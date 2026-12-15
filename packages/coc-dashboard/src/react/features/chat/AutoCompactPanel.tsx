@@ -6,16 +6,15 @@
  * without compaction cannot be turned on.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-    AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES,
-    AUTO_COMPACT_THRESHOLD_DEFAULT,
-    type CocClient,
-    type ProcessAutoCompactState,
-} from '@plusplusoneplusplus/coc-client';
+import { type CocClient } from '../../api/coc-client';
+import { AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES, AUTO_COMPACT_THRESHOLD_DEFAULT, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui/cn';
 import { formatTokenCount, type ContextAutoCompact, type ContextAutoCompactStatus } from '../../ui/ContextUsagePopover';
 import { formatThresholdInput, parseThresholdInput } from '../../utils/autoCompactThreshold';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { AutoCompact } from '@plusplusoneplusplus/coc-api';
+import { chatRpc } from '../../api/chatRpc';
 
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
@@ -29,6 +28,18 @@ export function isJobManagedChat(metadata: { workspaceId?: unknown; mode?: unkno
     const job = metadata?.sentinelScheduledJob as { jobId?: unknown; processId?: unknown; workspaceId?: unknown } | undefined;
     return !!job && typeof job.jobId === 'string' && typeof job.processId === 'string'
         && job.workspaceId === metadata?.workspaceId && (metadata?.mode === 'ask' || metadata?.mode === 'autopilot');
+}
+
+/** The panel's state from the Chat's auto_compact field. */
+export function autoCompactState(auto: AutoCompact | undefined): ProcessAutoCompactState {
+    if (!auto) {return { enabled: false, thresholdTokens: 0 };}
+    const at = auto.lastAt ? timestampDate(auto.lastAt).toISOString() : '';
+    return {
+        enabled: auto.enabled,
+        thresholdTokens: Number(auto.thresholdTokens),
+        ...(auto.pausedReason ? { paused: { reason: auto.pausedReason as 'failures' | 'unsupported', at } } : {}),
+        ...(auto.lastOutcome ? { lastResult: { outcome: auto.lastOutcome as NonNullable<ProcessAutoCompactState['lastResult']>['outcome'], at, ...(auto.lastError ? { error: auto.lastError } : {}) } } : {}),
+    };
 }
 
 function validState(state: ProcessAutoCompactState | undefined): ProcessAutoCompactState | undefined {
@@ -121,8 +132,8 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
             <div className="flex min-w-0 items-center gap-1.5" data-testid="auto-compact-row">
                 <button type="button" role="switch" aria-checked={draftEnabled} aria-label="Auto-compact" disabled={switchDisabled}
                     aria-describedby={`${id}-status`} data-testid="auto-compact-switch" onClick={() => props.onDraftChange({ enabled: !draftEnabled })}
-                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#0078d4]',
-                        draftEnabled ? 'bg-[#0078d4] dark:bg-[#3794ff]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
+                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb]',
+                        draftEnabled ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
                     <span aria-hidden="true" className={cn('inline-block h-3 w-3 rounded-full bg-white transition-transform', draftEnabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
                 </button>
                 <label htmlFor={`${id}-input`} className="min-w-0">Auto-compact at</label>
@@ -134,13 +145,13 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
                         onBlur={props.onSave} onKeyDown={event => {
                             if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); props.onSave(); }
                         }}
-                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]" />
+                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]" />
                     <span aria-hidden="true" className="pr-1 text-[#848484] dark:text-[#999999]">k</span>
                 </span>
                 {props.manualCompact && <button type="button" title="Compact now" aria-label="Compact now"
                     aria-busy={props.manualCompact.pending || undefined} disabled={props.manualCompact.disabled || props.manualCompact.pending}
                     onClick={() => { void props.manualCompact?.onCompact(); }}
-                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]">
+                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]">
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
                         className={props.manualCompact.pending ? 'animate-spin' : undefined}>
                         {props.manualCompact.pending ? <path d="M13 8a5 5 0 1 1-5-5" /> : <path d="M1 3l4 5-4 5M15 3l-4 5 4 5M5 8h6" />}
@@ -203,7 +214,6 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
     const dirty = () => !!session.draft && (session.draft.enabled !== (session.saved?.enabled ?? false)
         || parseThresholdInput(session.draft.threshold) !== (session.saved?.thresholdTokens ?? AUTO_COMPACT_THRESHOLD_DEFAULT));
     const notify = () => { if (active.current === session) render(value => value + 1); };
-    const query = workspaceId ? { workspace: workspaceId } : undefined;
 
     async function save() {
         if (active.current !== session || !available || jobManaged || readOnly || !processId) return;
@@ -218,7 +228,11 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         session.saveState = { kind: 'saving' };
         notify();
         try {
-            const { autoCompact } = await client.processes.updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
+            const { chat } = await chatRpc(client).updateChat({
+                chat: { id: processId, autoCompact: { enabled: submitted.enabled, thresholdTokens: BigInt(Math.trunc(tokens)) } },
+                updateMask: { paths: ['auto_compact'] },
+            });
+            const autoCompact = autoCompactState(chat?.autoCompact);
             if (active.current !== session) return;
             session.saved = autoCompact;
             if (session.draft?.enabled === submitted.enabled && session.draft.threshold === submitted.threshold
@@ -248,8 +262,8 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         try {
             if (kind === 'cancel') await onCancelQueued();
             else {
-                const { autoCompact } = await client.processes.resumeAutoCompact(processId, query);
-                if (active.current === session) onState(autoCompact);
+                const { chat } = await chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['auto_compact.paused'] } });
+                if (active.current === session) onState(autoCompactState(chat?.autoCompact));
             }
         } catch (error) {
             if (active.current === session) session.actionError = `Could not ${kind}: ${getSpaCocClientErrorMessage(error, 'Request failed.')}`;

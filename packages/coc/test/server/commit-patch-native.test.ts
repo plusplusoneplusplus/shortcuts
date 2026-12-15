@@ -5,9 +5,8 @@ import * as path from 'node:path';
 import * as http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { registerGitCommitRoutes } from '../../src/server/routes/api-git-commit-routes';
-import { registerGitWorkingTreeRoutes } from '../../src/server/routes/api-git-working-tree-routes';
-import type { ApiRouteContext } from '../../src/server/routes/api-shared';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
+import { withGitRpc } from './helpers/git-rpc';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -41,7 +40,7 @@ function fixture(marker: string) {
 async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
     const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
     const routes: Route[] = [];
-    registerGitCommitRoutes({ routes, store } as unknown as ApiRouteContext);
+    registerGitRestRoutes(routes, { store });
     const server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
     servers.push(server);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -52,7 +51,7 @@ async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
 }
 
 describe('production commit routes with real Rust/Git processing', () => {
-    it.each(['combined', 'file', 'staged', 'unstaged'] as const)('cancels executing %s Git when its HTTP client disconnects', async mode => {
+    it.each(['combined', 'file', 'staged', 'unstaged'] as const)('cancels executing %s Git when its RPC client disconnects', async mode => {
         const repo = fixture('initial');
         fs.writeFileSync(path.join(repo.root, '[ab].txt'), 'staged\n');
         git(repo.root, 'add', '.');
@@ -103,21 +102,19 @@ const timer = setInterval(() => {
             }
             return ticket;
         });
-        const routes: Route[] = [];
-        const ctx = {
-            routes, store: createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] }),
-        } as ApiRouteContext;
-        registerGitCommitRoutes(ctx);
-        registerGitWorkingTreeRoutes(ctx);
-        const server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
+        const server = http.createServer(withGitRpc(createRouter({ routes: [], spaHtml: '<html></html>' }), { store: workspaces }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const file = encodeURIComponent('[ab].txt');
-        const endpoint = mode === 'combined' ? `commits/${repo.head}/diff`
-            : mode === 'file' ? `commits/${repo.head}/files/${file}/diff`
-                : `changes/files/${file}/diff?stage=${mode}`;
-        const client = http.get(`http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/api/workspaces/one/git/${endpoint}`);
+        // GitService Diff over Connect JSON; dropping the connection cancels the call.
+        const body = JSON.stringify(mode === 'combined' ? { repoId: 'one', commitSha: repo.head }
+            : mode === 'file' ? { repoId: 'one', path: '[ab].txt', commitSha: repo.head }
+                : { repoId: 'one', path: '[ab].txt', stage: mode === 'staged' ? 'CHANGE_STAGE_STAGED' : 'CHANGE_STAGE_UNSTAGED' });
+        const client = http.request(`http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/rpc/coc.v1.GitService/Diff`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+        });
         client.on('error', () => undefined);
+        client.end(body);
         try {
             await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true), { timeout: 10000 });
             client.destroy();
@@ -128,7 +125,7 @@ const timer = setInterval(() => {
             begin.mockRestore();
             fs.writeFileSync(release, 'done');
             await vi.waitFor(() => expect(fs.existsSync(finished)).toBe(true), { timeout: 10000 });
-            // Cancelling the HTTP request must not dispose its shared native store.
+            // Cancelling the RPC must not dispose its shared native store.
             expect((await store.revisionPatch('show', repo.head)).files).toHaveLength(2);
         } finally {
             client.destroy();
@@ -140,7 +137,7 @@ const timer = setInterval(() => {
         }
     });
 
-    it('preserves root/ordinary/merge git-show behavior and literal file selection across workspaces', async () => {
+    it('diffs root/ordinary/merge commits against their first parent with literal file selection across workspaces', async () => {
         const one = fixture('one'), two = fixture('two');
         expect(git(one.root, 'show', '--format=', '--patch', one.head, '--', '[ab].txt')).toContain('+glob');
         // A workspace can point at another clone while retaining its ID.
@@ -160,11 +157,18 @@ const timer = setInterval(() => {
         const head = git(one.root, 'rev-parse', 'HEAD');
         const side = git(one.root, 'commit-tree', 'HEAD^{tree}', '-p', one.head, '-m', 'side');
         const merge = git(one.root, 'commit-tree', 'HEAD^{tree}', '-p', one.head, '-p', side, '-m', 'merge');
-        for (const commit of [one.head, head, merge]) {
+        for (const commit of [one.head, head]) {
             const result = await request(`/api/workspaces/one/git/commits/${commit}/diff`);
             expect(result).toEqual({ status: 200, body: { diff: git(one.root, 'show', '--format=', '--patch', '-M', '-C', commit) } });
         }
+        // git show's combined diff of a clean merge is empty, but the commit's
+        // file list is first-parent, so the diff must be too.
         expect(git(one.root, 'show', '--format=', '--patch', merge)).toBe('');
+        const mergeDiff = await request(`/api/workspaces/one/git/commits/${merge}/diff`);
+        expect(mergeDiff).toEqual({ status: 200, body: { diff: git(one.root, 'diff', '-M', '-C', one.head, merge) } });
+        expect(mergeDiff.body.diff).toContain('+ordinary');
+        const mergeFile = await request(`/api/workspaces/one/git/commits/${merge}/files/${encodeURIComponent('[ab].txt')}/diff`);
+        expect(mergeFile.body.diff).toContain('+ordinary');
     });
 
     it('lists root/merge metadata and literal rename paths without stale workspace caches', async () => {
@@ -193,7 +197,7 @@ const timer = setInterval(() => {
             const result = await request(`/api/workspaces/one/git/commits/${commit}/files`);
             expect(result.status).toBe(200);
             expect(result.body.files).toEqual([
-                { status: 'A', path: 'binary.bin' },
+                { status: 'A', path: 'binary.bin', additions: 0, deletions: 0 }, // GitService line counts are plain ints
                 { status: 'R', path: literal, oldPath: '[ab].txt', additions: 0, deletions: 0 },
                 { status: 'A', path: 'empty.txt', additions: 0, deletions: 0 },
             ]);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { Dialog } from '../../ui/Dialog';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { BrowserDemoSnapshot } from './browser-bridge';
@@ -9,6 +9,7 @@ import {
     browserDemoTabRef, buildBrowserDemoAttachment, clearBrowserDemoEdits, describeBrowserDemoStep, getBrowserDemoEdits, looksLikeSecret,
     setBrowserDemoEdits, type BrowserDemoEdits,
 } from './browser-demo-review';
+import { chatMessages } from '../../api/chatMessages';
 
 export interface BrowserDemoReviewProps {
     demoId: string;
@@ -84,7 +85,7 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
         setPending(true);
         setError(null);
         try {
-            await client.processes.sendMessage(draft.owner.processId, {
+            await chatMessages(client).sendMessage(draft.owner.processId, {
                 content: browserDemoMessageContent(edits, attachment),
                 deliveryMode: 'enqueue',
                 browserDemo: { inputAllowed: false },
@@ -198,14 +199,14 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
                     </span>
                     {preview ? <>
                         <button type="button" className={button} disabled={pending} onClick={() => setPreview(false)}>Back</button>
-                        <button type="button" className={`${button} bg-[#0078d4] text-white hover:bg-[#106ebe]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
                             onClick={() => { void send(); }}>{pending ? 'Sending…' : error ? 'Retry send' : 'Send demo'}</button>
                     </> : <>
                         <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(true)}>Discard</button>
                         <button type="button" className={button} disabled={pending || !inView}
                             title={!inView ? 'Open the recording chat to continue.' : undefined}
                             onClick={() => { void resume(); }}>Resume recording</button>
-                        <button type="button" className={`${button} bg-[#0078d4] text-white hover:bg-[#106ebe]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
                             onClick={() => setPreview(true)}>Send to chat…</button>
                     </>}
                 </>}

@@ -16,6 +16,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedConversationTurns, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 import { openMoreMenuTimestamp } from './helpers/message-menu';
+import { connectError, routeSendMessage } from './fixtures/chat-rpc';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -73,7 +74,7 @@ async function waitForStreamingToComplete(page: Page): Promise<void> {
 }
 
 /**
- * Instrument EventSource so a test can deterministically wait until the server's
+ * Instrument fetch so a test can deterministically wait until the server's
  * SSE output subscription is live. The SSE handler registers its output
  * subscriber and *then* sends an immediate `heartbeat` frame
  * (sse-handler.ts: `store.onProcessOutput(...)` followed by
@@ -81,40 +82,59 @@ async function waitForStreamingToComplete(page: Page): Promise<void> {
  * subscription exists and any subsequently-released chunk is delivered rather
  * than dropped in the pre-subscription window.
  *
- * Only the MAIN process stream relays chunks. A conversation view also opens a
- * warm-only stream (`/processes/:id/stream?warm=1`, from `useWarmClientStatus`)
- * that sends its OWN immediate heartbeat — but it subscribes on a chunk-less
- * path and, unlike the main stream, skips the `await store.requestFlush(...)`
- * step, so its heartbeat almost always lands first. Counting it would resolve
- * {@link waitForSseSubscribed} before the chunk subscription is live, letting
- * the first released chunk slip through the pre-subscription window — the exact
- * flake this guard exists to prevent. So we ignore the `warm=1` stream and only
- * latch on the main stream's heartbeat.
+ * The main and warm-status subscriptions can share one Watch. Only the main
+ * subscription's activity heartbeat proves that its output listener is ready;
+ * neither the stream-wide heartbeat nor warm-status events are sufficient.
  *
- * Must be called BEFORE navigation so the init script patches `EventSource`
+ * Must be called BEFORE navigation so the init script patches `fetch`
  * before app scripts construct it. The flag resets on every document load.
  */
 async function instrumentSseHeartbeat(page: Page): Promise<void> {
     await page.addInitScript(() => {
-        const NativeES = window.EventSource;
+        const nativeFetch = window.fetch.bind(window);
         (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = false;
-        class InstrumentedEventSource extends NativeES {
-            constructor(url: string | URL, init?: EventSourceInit) {
-                super(url, init);
-                const href = String(url);
-                if (href.includes('/stream') && !href.includes('warm=1')) {
-                    this.addEventListener('heartbeat', () => {
-                        (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
-                    });
-                }
+        const bodyText = (body: unknown) => typeof body === 'string' ? body
+            : body instanceof Uint8Array ? new TextDecoder().decode(body) : '';
+        window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const response = await nativeFetch(input, init);
+            const href = String(input instanceof Request ? input.url : input);
+            if (!href.includes('EventService/Watch') || !response.body) {
+                return response;
             }
-        }
-        window.EventSource = InstrumentedEventSource as unknown as typeof EventSource;
+            const sent = bodyText(init?.body);
+            // The request is one Connect envelope, followed by its JSON body.
+            const request = JSON.parse(sent.slice(5));
+            const mainIds = new Set(request.subscriptions
+                .filter((s: any) => s.chat?.activity && !s.chat.warmOnly).map((s: any) => s.id));
+            if (!mainIds.size) return response;
+            let pending = new Uint8Array(0);
+            const watched = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, controller) {
+                    const bytes = new Uint8Array(pending.length + chunk.length);
+                    bytes.set(pending);
+                    bytes.set(chunk, pending.length);
+                    pending = bytes;
+                    while (pending.length >= 5) {
+                        const length = new DataView(pending.buffer, pending.byteOffset, pending.byteLength).getUint32(1);
+                        if (pending.length < length + 5) break;
+                        if (pending[0] === 0) {
+                            const event = JSON.parse(new TextDecoder().decode(pending.subarray(5, length + 5)));
+                            if (mainIds.has(event.subscriptionId) && event.activity?.kind === 'heartbeat') {
+                                (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
+                            }
+                        }
+                        pending = pending.slice(length + 5);
+                    }
+                    controller.enqueue(chunk);
+                },
+            }));
+            return new Response(watched, { status: response.status, statusText: response.statusText, headers: response.headers });
+        }) as typeof fetch;
     });
 }
 
 /**
- * Wait until the instrumented EventSource (see {@link instrumentSseHeartbeat})
+ * Wait until the instrumented chat activity stream (see {@link instrumentSseHeartbeat})
  * has observed the server's immediate post-subscribe `heartbeat`, guaranteeing
  * that gated chunks released afterwards reach the browser deterministically.
  */
@@ -910,13 +930,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 500
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.fulfill({
-                    status: 500,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Internal server error' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.fulfill(connectError('internal', 'Internal server error', 500)));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Follow-up');
@@ -941,13 +955,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 410 (session expired)
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.fulfill({
-                    status: 410,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'session_expired', message: 'Session has ended.' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.fulfill(connectError('failed_precondition', 'Session has ended.', 410, 'SESSION_EXPIRED')));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Expired');
@@ -980,9 +988,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to abort (simulate network error)
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.abort('connectionfailed');
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.abort('connectionfailed'));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Network fail');

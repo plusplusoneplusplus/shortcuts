@@ -6,55 +6,35 @@
  * Settings (the config file) are SettingService over /rpc.
  *
  * Domains:
- *   - data      → admin-data-routes.ts (wipe / export / import)
- *   - prompts   → admin-prompt-routes.ts (+ admin-prompt-catalog.ts)
- *   - system    → admin-system-routes.ts (version / restart)
- *   - storage   → admin-storage-routes.ts (status / migration / directory import)
- *   - providers → admin-provider-routes.ts
- *   - browser   → admin-browser-routes.ts (always-allowed sites)
+ *   - data      → admin-data-ops.ts (stats / wipe / restart, ServerService)
+ *                 + admin-data-routes.ts (export / import file transfers)
+ *   - prompts   → admin-prompt-catalog.ts
  */
 
 import type { Route } from '../types';
-import { registerBrowserRoutes } from './admin-browser-routes';
+import { createAdminDataOps, type AdminDataOps } from './admin-data-ops';
 import { registerDataRoutes } from './admin-data-routes';
-import { registerProviderRoutes } from './admin-provider-routes';
-import { registerPromptRoutes } from './admin-prompt-routes';
 import type { AdminRouteOptions } from './admin-route-types';
-import { registerStorageRoutes } from './admin-storage-routes';
-import { registerSystemRoutes } from './admin-system-routes';
 
 // ============================================================================
 // Backward-compatible re-exports
 // ============================================================================
 
 export type { AdminConfigFunctions, AdminRouteOptions } from './admin-route-types';
+export type { AdminDataOps, AdminDataStats } from './admin-data-ops';
 export type { BuiltInPrompt } from './admin-prompt-catalog';
-export { getBuiltInPrompts, getPromptsWithOverrides, validatePromptOverride } from './admin-prompt-catalog';
-export {
-    generateImportToken,
-    generateWipeToken,
-    importTokenManager,
-    resetImportToken,
-    resetWipeToken,
-    TOKEN_EXPIRY_MS,
-    TokenManager,
-    validateImportToken,
-    validateWipeToken,
-    wipeTokenManager,
-} from './token-manager';
+export { getBuiltInPrompts } from './admin-prompt-catalog';
 
 // ============================================================================
 // Route Registration
 // ============================================================================
 
 /**
- * Mutates the `routes` array in-place by composing per-domain route modules.
+ * Mutates the `routes` array in-place by composing per-domain route modules,
+ * and returns the data ops ServerService serves.
  */
-export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): void {
-    registerDataRoutes(routes, options);
-    registerPromptRoutes(routes, options);
-    registerSystemRoutes(routes, options);
-    registerStorageRoutes(routes, options);
-    registerProviderRoutes(routes, options);
-    registerBrowserRoutes(routes, options);
+export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): AdminDataOps {
+    const ops = createAdminDataOps(options);
+    registerDataRoutes(routes, options, ops);
+    return ops;
 }

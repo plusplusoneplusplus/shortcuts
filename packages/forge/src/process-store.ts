@@ -12,6 +12,25 @@ import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-req
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 /** Where a forked copy lands, for moving a chat to another workspace. */
+/** The columns {@link ProcessStore.listProcessHeads} returns for one process. */
+export interface ProcessHead {
+    id: string;
+    type: string;
+    status: AIProcessStatus;
+    archived: boolean;
+    pinnedAt?: string;
+    startTime: Date;
+    endTime?: Date;
+    lastEventAt?: Date;
+    /** `metadata` has a `dreamStep` key (dream-cycle steps stay out of chat lists). */
+    hasDreamStep: boolean;
+    /**
+     * `metadata` holds a waiting question (`__pendingAskUser`) or a thread
+     * resolution mark: state a chat list can't derive from the columns alone.
+     */
+    hasOpenMarks: boolean;
+}
+
 export interface ForkProcessOptions {
     /** Workspace that owns the copy; defaults to the source's. */
     workspaceId?: string;
@@ -32,6 +51,11 @@ export interface ConversationTurnsPage {
 export interface ProcessHistoryOptions {
     limit?: number;
     beforeTurnIndex?: number;
+    /**
+     * Leave out the process's stored result, structured result and full prompt
+     * (can be megabytes). For chat views, which show only the turns.
+     */
+    light?: boolean;
 }
 
 /**
@@ -106,7 +130,7 @@ export interface HookStepEvent {
 }
 
 export interface ProcessOutputEvent {
-    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
+    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
     /** Binding reported by the provider executing the assistant turn at turnIndex. */
     activeProviderSession?: ActiveProviderSession;
     /** Partial output text (for 'chunk' events). */
@@ -188,6 +212,8 @@ export interface ProcessOutputEvent {
     backgroundTotalActive?: number;
     /** Whether the session is waiting for background tasks to drain (for 'background-tasks' events). */
     backgroundWaitingForDrain?: boolean;
+    /** The agent's reply is done and only background tasks remain (for 'background-tasks' events). */
+    backgroundAgentIdle?: boolean;
     /** The pending message that was added (for 'pending-message-added' events). */
     pendingMessage?: { id: string; content: string; mode?: string; createdAt: string; images?: string[] };
     /** Note file edit event data (for 'note-file-edit' events). */
@@ -278,6 +304,8 @@ export interface ProcessFilter {
     parentProcessId?: string;
     status?: AIProcessStatus | AIProcessStatus[];
     type?: AIProcessType;
+    /** Only these processes (summaries reads). An empty list matches none. */
+    ids?: string[];
     /**
      * Inclusive lower time bound. Lightweight metadata/history queries interpret this
      * as conversation activity time: COALESCE(lastEventAt, startTime), so follow-ups
@@ -354,6 +382,10 @@ export interface ProcessIndexEntry {
      * views to surface an "awaiting input" indicator without loading the full process.
      */
     pendingAskUserCount?: number;
+    /** Open decision cards (`request_decision`) waiting on the user. */
+    openDecisionCount?: number;
+    /** Summaries only: the pending usage-limit retry (`metadata.usageLimitRetry`): when it fires and when the provider says the limit ends. */
+    usageLimitRetry?: { firesAt: string; resetsAt?: string };
     /**
      * In-progress `/compact` lifecycle, forwarded from the process metadata
      * (`GenericProcessMetadata.compaction`). Lets list/sidebar views bucket a
@@ -392,6 +424,19 @@ export interface ProcessStore {
     addProcess(process: AIProcess): Promise<void>;
     updateProcess(id: string, updates: Partial<AIProcess>): Promise<void>;
     getProcess(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
+    /**
+     * The process without its conversation turns, full prompt or result: one
+     * small row instead of the whole transcript. For callers that only need
+     * status, title, metadata, pending questions and the like. Optional; use
+     * {@link getProcessInfo} to fall back to {@link getProcess}.
+     */
+    getProcessInfo?(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
+    /**
+     * A few columns of every process in one workspace (optionally only some
+     * statuses), for lists that sort, count and filter many chats but show a
+     * page of them. No JSON is parsed per row. Optional.
+     */
+    listProcessHeads?(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]>;
     /** Exact workspace ownership when supplied; exclusive cursor, chronological page. */
     getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined>;
     getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]>;
@@ -740,4 +785,20 @@ export interface ProcessStore {
         upToTurnIndex?: number,
         options?: ForkProcessOptions,
     ): Promise<AIProcess>;
+}
+
+/**
+ * A process without its turns, prompt or result when the store can read just
+ * that (SQLite), else the whole process. Use it wherever only status, title,
+ * metadata or pending questions are read: a full read of a long chat is
+ * megabytes, and these run several times per turn.
+ */
+export function getProcessInfo(
+    store: Pick<ProcessStore, 'getProcess' | 'getProcessInfo'>,
+    id: string,
+    workspaceId?: string,
+): Promise<AIProcess | undefined> {
+    return typeof store.getProcessInfo === 'function'
+        ? store.getProcessInfo(id, workspaceId)
+        : store.getProcess(id, workspaceId);
 }

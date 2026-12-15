@@ -1,53 +1,36 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PluginsPanel } from '../../../../src/react/admin/plugins/PluginsPanel';
+import { fakePlugin, fakePluginsApi, pluginComponents } from '../../../helpers/fake-plugins-api';
 
-const mocks = vi.hoisted(() => {
-    const request = vi.fn();
-    return { request, server: { client: { request: (...args: unknown[]) => request(...args) } } };
-});
-vi.mock('../../../../src/react/admin/adminTarget', () => ({
-    useAdminServer: () => mocks.server,
+const mocks = vi.hoisted(() => ({ fake: null as unknown as ReturnType<typeof import('../../../helpers/fake-plugins-api').fakePluginsApi> }));
+vi.mock('../../../../src/react/admin/adminTarget', () => ({ useAdminServer: () => ({ client: { options: {} } }) }));
+vi.mock('../../../../src/react/admin/plugins/pluginsApi', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../src/react/admin/plugins/pluginsApi')>(),
+    pluginsApi: () => mocks.fake.api,
 }));
 
-const components = { skills: ['fmt'], agents: [], commands: [], mcpServers: ['gh'], hooks: false, lspServers: false, bin: false };
-const fmt = {
-    id: 'fmt@tools', name: 'fmt', marketplace: 'tools', version: '1.0.0', installedAt: '', updatedAt: '',
-    source: { kind: 'marketplace', path: 'plugins/fmt', sha: 'a'.repeat(40) },
-    manifest: { name: 'fmt', description: 'Formats code', format: 'claude', components, providers: ['claude', 'copilot'] },
-    update: { version: '1.1.0' },
-};
-const tools = { name: 'tools', source: { kind: 'github', host: 'github.com', owner: 'acme', repo: 'plugins' }, fetchedAt: '2026-12-13T00:00:00Z', fetchedWith: 'me', plugins: 2 };
+import { PluginsPanel } from '../../../../src/react/admin/plugins/PluginsPanel';
+
+const fmt = fakePlugin('fmt@tools', 'fmt', ['claude', 'copilot'], {
+    version: '1.0.0', description: 'Formats code', components: pluginComponents({ skills: ['fmt'], mcpServers: ['gh'] }), update: { version: '1.1.0' },
+});
+const tools = { name: 'tools', source: 'acme/plugins', fetchedAt: '2026-12-13T00:00:00Z', fetchedWith: 'me', plugins: 2 };
 const state = (over: object = {}) => ({
     plugins: [fmt], marketplaces: [tools], enablement: { global: {}, projects: {}, chats: {} }, settings: { autoUpdate: false }, ...over,
 });
 
-function route(handlers: Record<string, (body?: unknown) => unknown>) {
-    mocks.request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
-        const key = `${options?.method ?? 'GET'} ${path}`;
-        const handler = handlers[key];
-        if (!handler) throw new Error(`unexpected ${key}`);
-        return handler(options?.body);
-    });
-}
-
 describe('PluginsPanel', () => {
     const addToast = vi.fn();
-    beforeEach(() => { mocks.request.mockReset(); addToast.mockReset(); });
+    beforeEach(() => { mocks.fake = fakePluginsApi(state()); addToast.mockReset(); });
 
-    it('says where to turn plugins on when the server answers 404', async () => {
-        mocks.request.mockRejectedValue(new CocApiError({ status: 404, statusText: 'Not Found', url: '/api/plugins', message: 'Not found', body: { error: 'Not found' } }));
+    it('says where to turn plugins on when the server has them off', async () => {
+        mocks.fake.api.list.mockRejectedValue(new ConnectError('plugins are turned off (plugins.enabled)', Code.FailedPrecondition));
         render(<PluginsPanel addToast={addToast} />);
         expect((await screen.findByTestId('plugins-disabled')).textContent).toContain('Configure > Features');
     });
 
     it('lists installed plugins with providers, components and an update, and turns one off globally', async () => {
-        let current = state();
-        route({
-            'GET /plugins': () => current,
-            'PUT /plugins/fmt%40tools/enabled': body => { current = state({ enablement: { global: { 'fmt@tools': false }, projects: {}, chats: {} } }); return { ok: true, body }; },
-        });
         render(<PluginsPanel addToast={addToast} />);
         const row = await screen.findByTestId('plugin-row-fmt@tools');
         expect(row.textContent).toContain('v1.0.0 · tools');
@@ -56,32 +39,28 @@ describe('PluginsPanel', () => {
         expect(screen.getByTestId('plugin-update').textContent).toBe('Update to v1.1.0');
         await act(async () => { fireEvent.click(screen.getByTestId('plugin-toggle-fmt@tools')); });
         await waitFor(() => expect(addToast).toHaveBeenCalledWith('fmt turned off', 'success'));
-        expect(mocks.request).toHaveBeenCalledWith('/plugins/fmt%40tools/enabled', { method: 'PUT', body: { scope: 'global', enabled: false } });
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'global', false);
     });
 
     it('turning a plugin back on clears the global override', async () => {
-        route({
-            'GET /plugins': () => state({ enablement: { global: { 'fmt@tools': false }, projects: {}, chats: {} } }),
-            'PUT /plugins/fmt%40tools/enabled': () => ({ ok: true }),
-        });
+        mocks.fake = fakePluginsApi(state({ enablement: { global: { 'fmt@tools': false }, projects: {}, chats: {} } }));
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugin-row-fmt@tools');
         await act(async () => { fireEvent.click(screen.getByTestId('plugin-toggle-fmt@tools')); });
-        expect(mocks.request).toHaveBeenCalledWith('/plugins/fmt%40tools/enabled', { method: 'PUT', body: { scope: 'global', enabled: null } });
+        expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'global', null);
     });
 
     it('removes a plugin only after confirming', async () => {
-        route({ 'GET /plugins': () => state(), 'DELETE /plugins/fmt%40tools': () => ({ ok: true }) });
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugin-row-fmt@tools');
         fireEvent.click(screen.getByTestId('plugin-remove'));
-        expect(mocks.request).not.toHaveBeenCalledWith('/plugins/fmt%40tools', { method: 'DELETE' });
+        expect(mocks.fake.api.remove).not.toHaveBeenCalled();
         await act(async () => { fireEvent.click(screen.getByTestId('plugin-remove-confirm')); });
         await waitFor(() => expect(addToast).toHaveBeenCalledWith('Removed fmt', 'success'));
+        expect(mocks.fake.api.remove).toHaveBeenCalledWith('fmt@tools');
     });
 
     it('checks for updates and reports how many were found', async () => {
-        route({ 'GET /plugins': () => state(), 'POST /plugins/check-updates': () => ({ results: [{ id: 'fmt@tools', from: {}, to: {}, applied: false }] }) });
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugin-row-fmt@tools');
         await act(async () => { fireEvent.click(screen.getByTestId('plugins-check-updates')); });
@@ -89,7 +68,7 @@ describe('PluginsPanel', () => {
     });
 
     it('adds a marketplace and shows which account read it', async () => {
-        route({ 'GET /plugins': () => state(), 'POST /plugins/marketplaces': () => tools });
+        mocks.fake.api.addMarketplace.mockResolvedValue(tools);
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugins-panel');
         fireEvent.click(screen.getByTestId('plugins-view-marketplaces'));
@@ -98,35 +77,28 @@ describe('PluginsPanel', () => {
         fireEvent.change(screen.getByTestId('plugins-marketplace-input'), { target: { value: 'acme/private' } });
         await act(async () => { fireEvent.click(screen.getByTestId('plugins-marketplace-add')); });
         await waitFor(() => expect(addToast).toHaveBeenCalledWith('Added acme/private', 'success'));
-        expect(mocks.request).toHaveBeenCalledWith('/plugins/marketplaces', { method: 'POST', body: { source: 'acme/private' } });
+        expect(mocks.fake.api.addMarketplace).toHaveBeenCalledWith('acme/private');
         expect((screen.getByTestId('plugins-marketplace-input') as HTMLInputElement).value).toBe('');
     });
 
     it('shows the server error when a private marketplace cannot be read', async () => {
-        route({
-            'GET /plugins': () => state(),
-            'POST /plugins/marketplaces': () => { throw new CocApiError({ status: 400, statusText: 'Bad Request', url: '/api/plugins/marketplaces', message: 'Bad request', body: { error: 'No connected account can read acme/secret' } }); },
-        });
+        mocks.fake.api.addMarketplace.mockRejectedValue(new ConnectError('No connected account can read acme/secret', Code.FailedPrecondition));
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugins-panel');
         fireEvent.click(screen.getByTestId('plugins-view-marketplaces'));
         fireEvent.change(screen.getByTestId('plugins-marketplace-input'), { target: { value: 'acme/secret' } });
         await act(async () => { fireEvent.click(screen.getByTestId('plugins-marketplace-add')); });
-        await waitFor(() => expect(addToast).toHaveBeenCalledWith('No connected account can read acme/secret', 'error'));
+        await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('No connected account can read acme/secret'), 'error'));
         expect((screen.getByTestId('plugins-marketplace-input') as HTMLInputElement).value).toBe('acme/secret');
     });
 
     it('browses, searches and installs only after the trust confirmation', async () => {
-        const catalog = [
+        mocks.fake.api.catalog.mockResolvedValue({ plugins: [
             { id: 'fmt@tools', name: 'fmt', marketplace: 'tools', installed: true, supported: true },
             { id: 'review@tools', name: 'review', marketplace: 'tools', description: 'Reviews PRs', installed: false, supported: true },
             { id: 'npm-thing@tools', name: 'npm-thing', marketplace: 'tools', installed: false, supported: false },
-        ];
-        route({
-            'GET /plugins': () => state(),
-            'GET /plugins/catalog': () => ({ plugins: catalog }),
-            'POST /plugins/install': () => ({ ...fmt, id: 'review@tools', name: 'review' }),
-        });
+        ] });
+        mocks.fake.api.install.mockResolvedValue(fakePlugin('review@tools', 'review'));
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugins-panel');
         fireEvent.click(screen.getByTestId('plugins-view-browse'));
@@ -137,20 +109,15 @@ describe('PluginsPanel', () => {
         expect(screen.queryByTestId('catalog-row-fmt@tools')).toBeNull();
         fireEvent.click(screen.getByTestId('catalog-install'));
         expect(screen.getByTestId('plugins-install-confirm').textContent).toContain('Only install plugins you trust');
-        expect(mocks.request).not.toHaveBeenCalledWith('/plugins/install', expect.anything());
+        expect(mocks.fake.api.install).not.toHaveBeenCalled();
         await act(async () => { fireEvent.click(screen.getByTestId('plugins-install-confirm-button')); });
         await waitFor(() => expect(addToast).toHaveBeenCalledWith('Installed review', 'success'));
-        expect(mocks.request).toHaveBeenCalledWith('/plugins/install', { method: 'POST', body: { spec: 'review@tools' } });
+        expect(mocks.fake.api.install).toHaveBeenCalledWith('review@tools');
         expect(screen.queryByTestId('plugins-install-confirm')).toBeNull();
     });
 
     it('opens the install confirm right under the clicked row and holds other installs until answered', async () => {
-        const catalog = [
-            { id: 'a@tools', name: 'a', marketplace: 'tools', installed: false, supported: true },
-            { id: 'b@tools', name: 'b', marketplace: 'tools', installed: false, supported: true },
-            { id: 'c@tools', name: 'c', marketplace: 'tools', installed: false, supported: true },
-        ];
-        route({ 'GET /plugins': () => state(), 'GET /plugins/catalog': () => ({ plugins: catalog }) });
+        mocks.fake.api.catalog.mockResolvedValue({ plugins: ['a', 'b', 'c'].map(n => ({ id: `${n}@tools`, name: n, marketplace: 'tools', installed: false, supported: true })) });
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugins-panel');
         fireEvent.click(screen.getByTestId('plugins-view-browse'));
@@ -168,11 +135,30 @@ describe('PluginsPanel', () => {
     });
 
     it('asks for a marketplace before browsing when none is added', async () => {
-        route({ 'GET /plugins': () => state({ marketplaces: [], plugins: [] }) });
+        mocks.fake = fakePluginsApi(state({ marketplaces: [], plugins: [] }));
         render(<PluginsPanel addToast={addToast} />);
         await screen.findByTestId('plugins-installed-empty');
         fireEvent.click(screen.getByTestId('plugins-view-browse'));
         fireEvent.click(screen.getByTestId('plugins-browse-add-marketplace'));
         expect(screen.getByTestId('plugins-marketplaces-empty')).toBeTruthy();
+    });
+
+    it('offers the well-known marketplaces as one-click adds until they are added', async () => {
+        mocks.fake = fakePluginsApi(state({ marketplaces: [], plugins: [] }));
+        mocks.fake.api.addMarketplace.mockImplementation(async (source: string) => {
+            mocks.fake.holder.state.marketplaces.push({ name: source.split('/')[1], source: `${source}#main`, plugins: 3 });
+        });
+        render(<PluginsPanel addToast={addToast} />);
+        await screen.findByTestId('plugins-installed-empty');
+        fireEvent.click(screen.getByTestId('plugins-view-browse'));
+        const claude = screen.getByTestId('suggested-marketplace-anthropics/claude-plugins-official');
+        expect(screen.getByTestId('suggested-marketplace-github/copilot-plugins')).toBeTruthy();
+        await act(async () => { fireEvent.click(claude.querySelector('[data-testid="suggested-marketplace-add"]')!); });
+        expect(mocks.fake.api.addMarketplace).toHaveBeenCalledWith('anthropics/claude-plugins-official');
+        expect(addToast).toHaveBeenCalledWith('Added anthropics/claude-plugins-official', 'success');
+        await screen.findByTestId('plugins-search');
+        fireEvent.click(screen.getByTestId('plugins-view-marketplaces'));
+        expect(screen.queryByTestId('suggested-marketplace-anthropics/claude-plugins-official')).toBeNull();
+        expect(screen.getByTestId('suggested-marketplace-github/copilot-plugins')).toBeTruthy();
     });
 });

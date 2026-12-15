@@ -778,15 +778,20 @@ export class CodexSDKService implements ISDKService {
         const env = options.environmentVariables && Object.keys(options.environmentVariables).length > 0
             ? codexProcessEnv(options.environmentVariables)
             : undefined;
-        if (!this.codexCtor || ((!tools || tools.length === 0) && !env)) {
+        const extraConfig = options.codexThreadConfig && Object.keys(options.codexThreadConfig).length > 0
+            ? options.codexThreadConfig
+            : undefined;
+        if (!this.codexCtor || ((!tools || tools.length === 0) && !env && (!extraConfig || baseClient))) {
             // No tools: reuse the warm client when one was acquired for this
-            // turn, otherwise the shared cold-turn client. Neither carries MCP config.
-            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(undefined);
+            // turn, otherwise the shared cold-turn client. Only the warm client
+            // takes the turn's own thread config; the shared one never does.
+            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(extraConfig);
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
         }
         if (!tools || tools.length === 0) {
-            // Environment variables only: a fresh client launched with them.
-            const client = this.createAppServerClient({ idleClose: true, env });
+            // Environment variables or thread config only: a fresh client.
+            const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
+            if (extraConfig) client.setThreadConfig?.(extraConfig);
             return { client, cleanup: () => client.close?.() };
         }
 
@@ -795,6 +800,7 @@ export class CodexSDKService implements ISDKService {
         const threadConfig = (registration: CocToolBridgeRegistration) => {
             const http = buildCocLlmToolsHttpMcpConfig(registration);
             return {
+                ...extraConfig,
                 mcp_servers: {
                     [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
                         url: http.url,
@@ -833,6 +839,13 @@ export class CodexSDKService implements ISDKService {
             },
         };
     }
+
+    /**
+     * Thread id -> warm key of the parked app-server that last ran it. That
+     * process keeps the thread loaded as its only writer, so an out-of-band
+     * operation on the thread (compaction) must release it first.
+     */
+    private readonly warmThreadKeys = new Map<string, string>();
 
     /** Bridge routes owned by warm clients; released when the warm client stops. */
     private readonly warmBridgeRegistrations = new WeakMap<object, CocToolBridgeRegistration>();
@@ -1259,6 +1272,10 @@ export class CodexSDKService implements ISDKService {
                 // Keep warm only on a clean, un-aborted success; abort/error tears
                 // the entry down.
                 const keepWarm = result.success === true && options.signal?.aborted !== true;
+                // The parked app-server keeps this thread loaded and stays its
+                // writer; remember which key holds it so compaction can release it.
+                const threadId = result.sessionId ?? options.sessionId;
+                if (keepWarm && threadId) this.warmThreadKeys.set(threadId, key);
                 return { result, keepWarm };
             },
         });
@@ -2357,11 +2374,26 @@ export class CodexSDKService implements ISDKService {
      * `thread/compact/start` method (JSON-RPC `-32601`), matching the capability
      * gate the backend already understands.
      */
+    /** Stop the parked warm app-server that holds `threadId` loaded, if any. */
+    private async releaseWarmThread(threadId: string): Promise<void> {
+        const key = this.warmThreadKeys.get(threadId);
+        if (!key) return;
+        this.warmThreadKeys.delete(threadId);
+        if (this.warmRegistry.isActive(key)) return; // a turn owns it; never kill it mid-turn
+        await this.warmRegistry.evict(key);
+    }
+
     public async compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult> {
         if (this.disposed) throw new Error('CodexSDKService has been disposed');
 
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+
+        // Compaction runs on its own app-server, which must resume the thread.
+        // A warm app-server that still has it loaded is the thread's writer and
+        // makes that resume fail ("already has an active writer"), so stop it
+        // first; the next turn starts a fresh one on the compacted thread.
+        await this.releaseWarmThread(sessionId);
 
         if (customInstructions && customInstructions.trim() !== '') {
             getSDKLogger().warn(

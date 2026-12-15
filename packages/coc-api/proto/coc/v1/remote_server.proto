@@ -2,30 +2,11 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/git.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
-// RemoteServerService covers the other CoC servers this one connects to:
-// by URL, through a Dev Tunnel, or over an SSH port forward.
-service RemoteServerService {
-  rpc ListRemoteServers(ListRemoteServersRequest) returns (ListRemoteServersResponse);
-  rpc AddRemoteServer(AddRemoteServerRequest) returns (AddRemoteServerResponse);
-  // UpdateRemoteServer writes label, address or local_port.
-  rpc UpdateRemoteServer(UpdateRemoteServerRequest) returns (UpdateRemoteServerResponse);
-  rpc RemoveRemoteServer(RemoveRemoteServerRequest) returns (RemoveRemoteServerResponse);
-  // TestRemoteServer checks a server before adding it.
-  rpc TestRemoteServer(TestRemoteServerRequest) returns (TestRemoteServerResponse);
-  // ConnectRemoteServer opens the tunnel or forward, or reopens a stale one.
-  rpc ConnectRemoteServer(ConnectRemoteServerRequest) returns (ConnectRemoteServerResponse);
-  rpc DisconnectRemoteServer(DisconnectRemoteServerRequest) returns (DisconnectRemoteServerResponse);
-  // RestartRemoteServer asks the remote CoC process to restart itself.
-  rpc RestartRemoteServer(RestartRemoteServerRequest) returns (RestartRemoteServerResponse);
-  // ReconnectRemoteServer drops and re-opens the connection (tunnel or
-  // forward), for one that looks connected but can't reach the server.
-  rpc ReconnectRemoteServer(ReconnectRemoteServerRequest) returns (ReconnectRemoteServerResponse);
-  // GetRemoteServerHealth asks the remote for its health now.
-  rpc GetRemoteServerHealth(GetRemoteServerHealthRequest) returns (GetRemoteServerHealthResponse);
-}
+// The other CoC servers this one connects to, served by ServerService.
 
 enum RemoteServerKind {
   REMOTE_SERVER_KIND_UNSPECIFIED = 0;
@@ -90,16 +71,31 @@ message ListRemoteServersResponse {
   repeated RemoteServer servers = 1;
 }
 
-message AddRemoteServerRequest {
+message GetRemoteServerRequest {
+  string id = 1;
+}
+
+message GetRemoteServerResponse {
+  RemoteServer server = 1;
+  // Checked now.
+  RemoteServerHealth health = 2;
+}
+
+message CreateRemoteServerRequest {
   RemoteServerKind kind = 1;
   string label = 2;
   string address = 3;
   // SSH only.
   int32 local_port = 4;
+  // Check the remote and answer its health; save nothing.
+  bool validate_only = 5;
 }
 
-message AddRemoteServerResponse {
+message CreateRemoteServerResponse {
+  // Unset with validate_only.
   RemoteServer server = 1;
+  // Set with validate_only: the check of the remote.
+  RemoteServerHealth health = 2;
 }
 
 message UpdateRemoteServerRequest {
@@ -112,64 +108,51 @@ message UpdateRemoteServerResponse {
   RemoteServer server = 1;
 }
 
-message RemoveRemoteServerRequest {
+message DeleteRemoteServerRequest {
   string id = 1;
 }
 
-message RemoveRemoteServerResponse {}
+message DeleteRemoteServerResponse {}
 
-message TestRemoteServerRequest {
-  RemoteServerKind kind = 1;
-  string address = 2;
-  int32 local_port = 3;
+enum RemoteServerAction {
+  REMOTE_SERVER_ACTION_UNSPECIFIED = 0;
+  // Drop and re-open the connection (tunnel or forward), for one that looks
+  // connected but can't reach the server.
+  REMOTE_SERVER_ACTION_RECONNECT = 1;
+  // Ask the remote CoC process to restart itself.
+  REMOTE_SERVER_ACTION_RESTART = 2;
 }
 
-message TestRemoteServerResponse {
-  bool online = 1;
-  // The remote's CoC version and name when online.
-  string version = 2;
-  string server_name = 3;
-  string error = 4;
-  // The whole check.
-  RemoteServerHealth health = 5;
-}
-
-message ConnectRemoteServerRequest {
+message RunRemoteServerRequest {
   string id = 1;
+  RemoteServerAction action = 2;
 }
 
-message ConnectRemoteServerResponse {
+message RunRemoteServerResponse {
+  // The record after the action.
   RemoteServer server = 1;
+  // What happened, for example "Server is restarting...".
+  string message = 2;
 }
 
-message DisconnectRemoteServerRequest {
-  string id = 1;
+message TransferCommitsRequest {
+  // Empty = this server.
+  string source_server_id = 1;
+  string source_repo_id = 2;
+  // Oldest first.
+  repeated string shas = 3;
+  // Empty = this server.
+  string target_server_id = 4;
+  string target_repo_id = 5;
+  // Stash the target's changes first instead of refusing a dirty tree.
+  bool stash = 6;
 }
 
-message DisconnectRemoteServerResponse {
-  RemoteServer server = 1;
-}
-
-message RestartRemoteServerRequest {
-  string id = 1;
-}
-
-message RestartRemoteServerResponse {
-  string message = 1;
-}
-
-message ReconnectRemoteServerRequest {
-  string id = 1;
-}
-
-message ReconnectRemoteServerResponse {
-  RemoteServer server = 1;
-}
-
-message GetRemoteServerHealthRequest {
-  string id = 1;
-}
-
-message GetRemoteServerHealthResponse {
-  RemoteServerHealth health = 1;
+message TransferCommitsResponse {
+  // The target's GitService.Run{apply_patch} answer; a refusal (dirty tree,
+  // conflicts, repo-mismatch) comes back here with success false.
+  RunResponse result = 1;
+  // What was exported, with server_id and server_label filled in.
+  PatchSource source = 2;
+  string target_server_label = 3;
 }

@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BrowserNavigationApprovals } from '../../src/server/llm-tools/browser-navigation-approval';
-import { BROWSER_ACTIONS } from '@plusplusoneplusplus/coc-client';
+import { BROWSER_ACTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 
 const client = (id: string) => ({ id, send: vi.fn<(data: string) => void>() });
 const request = (client: ReturnType<typeof client>) => JSON.parse(client.send.mock.calls.at(-1)![0]).request;
@@ -426,7 +426,7 @@ describe('real existing WebSocket protocol', () => {
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`);
         const broadcasts = vi.fn();
-        sockets.onBroadcast(broadcasts);
+        sockets.onProcessEvent(broadcasts);
         try {
             await new Promise<void>(resolve => ws.once('open', resolve));
             ws.send(JSON.stringify({ type: 'browser-capability', workspaceId: 'w', focused: true }));

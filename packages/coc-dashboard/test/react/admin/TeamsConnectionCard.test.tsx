@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TeamsConnectionCard } from '../../../src/react/admin/TeamsConnectionCard';
-import { IMSettingsSection } from '../../../src/react/admin/IMSettingsSection';
 
 vi.mock('../../../src/react/admin/AdminWorkspaceSelect', () => ({
     AdminWorkspaceSelect: ({ value, onChange, label }: { value: string; onChange(value: string): void; label: string }) =>
@@ -224,29 +223,6 @@ describe('TeamsConnectionCard', () => {
         expect(warning.getAttribute('role')).toBe('alert');
         expect(warning.closest('details')).toBeNull();
         expect(screen.getByText(/60-second fallback reads/)).toBeDefined();
-    });
-    it.each(['amer', 'emea', 'apac', ''] as const)('saves container region %s with the existing form and reconnect guidance', async region => {
-        let current = { ...status, enabled: true, mode: 'mcp', ic3Region: region === '' ? 'emea' : null as string | null };
-        const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-            if (url.endsWith('/teams/config')) current = { ...current, ...JSON.parse(String(options?.body)) };
-            return { ok: true, json: async () => url.includes('/teams/') ? current : {
-                enabled: false, status: 'disconnected', qr: null, error: null, userName: 'CoC',
-            } };
-        });
-        vi.stubGlobal('fetch', fetch);
-        render(<IMSettingsSection />);
-        const select = await screen.findByLabelText('IC3 region') as HTMLSelectElement;
-        expect(select.value).toBe(region === '' ? 'emea' : '');
-        expect(Array.from(select.options).map(option => option.value)).toEqual(['', 'amer', 'emea', 'apac']);
-        fireEvent.change(select, { target: { value: region } });
-        fireEvent.click(screen.getByRole('button', { name: 'Save channel' }));
-        await waitFor(() => expect(fetch).toHaveBeenCalledWith(
-            expect.stringMatching(/\/container\/messaging\/teams\/config$/),
-            expect.objectContaining({ body: JSON.stringify({
-                teamName: 'Engineering', channelName: 'General', ic3Region: region || null,
-            }) }),
-        ));
-        expect(screen.getByText(/Save to restart own commands; reconnect the bridge/)).toBeDefined();
     });
 
     const active = {

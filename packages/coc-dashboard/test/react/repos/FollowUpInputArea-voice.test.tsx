@@ -4,6 +4,8 @@
  * tools into the ⋯ overflow menu.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
+import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -26,7 +28,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
     isBrowserControlEnabled: () => false,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => voice.enabled,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
@@ -45,8 +46,8 @@ vi.mock('../../../src/react/features/chat/hooks/useContainerWidth', () => ({
 vi.mock('../../../src/react/api/cocClient', () => {
     const client = () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: vi.fn().mockResolvedValue({ process: { metadata: {} } }) },
-        preferences: { getLlmToolsConfig: vi.fn().mockResolvedValue({ tools: [], disabledLlmTools: [], conversationRetrievalAvailable: false }) },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(vi.fn().mockResolvedValue({ process: { metadata: {} } }))(req) },
+        options: llmToolsOptions(async () => ({})),
     });
     return { getCocClientFor: client, getSpaCocClient: client };
 });

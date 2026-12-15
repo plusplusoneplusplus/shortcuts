@@ -35,15 +35,13 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 const mockLoadContent = vi.fn();
 const mockIOSaveContent = vi.fn();
 const mockUploadImage = vi.fn();
-const mockIngestPaper = vi.fn();
 const mockImageApiUrl = vi.fn((wsId: string, relPath: string) =>
-    `/api/workspaces/${encodeURIComponent(wsId)}/notes/image?path=${encodeURIComponent(relPath)}`);
+    `/api/raw?root=notes&id=${encodeURIComponent(wsId)}&path=${encodeURIComponent(relPath)}`);
 
 const mockIo = {
     loadContent: (...args: unknown[]) => mockLoadContent(...(args as [string, string])),
     saveContent: (...args: unknown[]) => mockIOSaveContent(...(args as [string, string, string])),
     uploadImage: (...args: unknown[]) => mockUploadImage(...(args as [string, string, string])),
-    ingestPaper: (...args: unknown[]) => mockIngestPaper(...(args as [string, string, string?])),
     imageApiUrl: (...args: unknown[]) => mockImageApiUrl(...(args as [string, string])),
 };
 
@@ -120,14 +118,10 @@ vi.mock('../../../src/react/features/notes/editor/RichEditorCore', () => ({
 
 // Mock config for isRalphEnabled
 let mockRalphEnabled = true;
-let mockArxivPaperIngestEnabled = false;
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
-    isArxivPaperIngestEnabled: () => mockArxivPaperIngestEnabled,
     // NoteEditor mounts NoteQuickAskLayer, whose feature-flag hook reads these.
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -141,6 +135,7 @@ vi.mock('../../../src/react/shared/RalphLaunchDialog', () => ({
 }));
 
 import { NoteEditor } from '../../../src/react/features/notes/editor/NoteEditor';
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
@@ -151,11 +146,10 @@ describe('NoteEditor', () => {
         mockLoadContent.mockReset();
         mockIOSaveContent.mockReset();
         mockUploadImage.mockReset();
-        mockIngestPaper.mockReset();
         mockInsertContent.mockClear();
         mockImageApiUrl.mockClear();
         mockImageApiUrl.mockImplementation((wsId: string, relPath: string) =>
-            `/api/workspaces/${encodeURIComponent(wsId)}/notes/image?path=${encodeURIComponent(relPath)}`);
+            `/api/raw?root=notes&id=${encodeURIComponent(wsId)}&path=${encodeURIComponent(relPath)}`);
         mockSetContent.mockReset();
         mockClearContent.mockReset();
         mockGetHTML.mockReturnValue('<p>content</p>');
@@ -167,7 +161,6 @@ describe('NoteEditor', () => {
         reportEditorReadyImmediately = true;
         reportEditorReady = null;
         mockQueueDispatch.mockReset();
-        mockArxivPaperIngestEnabled = false;
     });
 
     afterEach(() => {
@@ -410,7 +403,7 @@ describe('NoteEditor', () => {
         await waitFor(() => expect(mockSetContent).toHaveBeenCalledTimes(1));
     });
 
-    it('uses normal paste behavior and does not ingest arXiv links when the flag is disabled', async () => {
+    it('pastes a lone arXiv link as plain text', async () => {
         mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
 
         await act(async () => {
@@ -429,52 +422,6 @@ describe('NoteEditor', () => {
 
         expect(handled).toBe(false);
         expect(preventDefault).not.toHaveBeenCalled();
-        expect(mockIngestPaper).not.toHaveBeenCalled();
-    });
-
-    it('auto-ingests and embeds a lone arXiv link when the flag is enabled', async () => {
-        mockArxivPaperIngestEnabled = true;
-        mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
-        mockIngestPaper.mockResolvedValue({
-            arxivId: '1802.05799',
-            pdfPath: '.papers/1802.05799.pdf',
-        });
-
-        await act(async () => {
-            render(<NoteEditor workspaceId="ws1" notePath="paper.md" io={mockIo} root="notes-a" />);
-        });
-        await waitFor(() => expect(capturedHandlePaste).not.toBeNull());
-
-        const preventDefault = vi.fn();
-        const handled = capturedHandlePaste?.({}, {
-            clipboardData: {
-                getData: () => ' https://arxiv.org/abs/1802.05799 ',
-                items: [],
-            },
-            preventDefault,
-        } as unknown as ClipboardEvent);
-
-        expect(handled).toBe(true);
-        expect(preventDefault).toHaveBeenCalledOnce();
-        await waitFor(() => {
-            expect(mockIngestPaper).toHaveBeenCalledWith(
-                'ws1',
-                'https://arxiv.org/abs/1802.05799',
-                'notes-a',
-            );
-            expect(mockImageApiUrl).toHaveBeenCalledWith(
-                'ws1',
-                '.papers/1802.05799.pdf',
-                'notes-a',
-            );
-            expect(mockInsertContent).toHaveBeenCalledWith({
-                type: 'pdfBlock',
-                attrs: {
-                    url: '/api/workspaces/ws1/notes/image?path=.papers%2F1802.05799.pdf',
-                    label: '1802.05799',
-                },
-            });
-        });
     });
 
     // ── Load error ──────────────────────────────────────────────────────
@@ -1120,9 +1067,7 @@ describe('NoteEditor', () => {
 
             // Dispatch notes-changed event
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             await waitFor(() => {
@@ -1142,9 +1087,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Updated by AI', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => {
                 expect(mockSetContent).toHaveBeenCalledWith('<p># Updated by AI</p>', { emitUpdate: false });
@@ -1173,9 +1116,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Original', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => expect(mockLoadContent).toHaveBeenCalledWith('ws1', 'page.md', undefined));
             expect(mockSetContent).not.toHaveBeenCalled();
@@ -1201,9 +1142,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Updated by AI', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => {
                 expect(mockSetContent).toHaveBeenCalledWith('<p># Updated by AI</p>', { emitUpdate: false });
@@ -1237,9 +1176,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws-other', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws-other'], ['page.md']);
             });
 
             // Should not reload
@@ -1258,9 +1195,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['other.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['other.md']);
             });
 
             expect(mockLoadContent).not.toHaveBeenCalled();
@@ -1281,9 +1216,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             // Should not reload because there are unsaved edits
@@ -1313,9 +1246,7 @@ describe('NoteEditor', () => {
             fireEvent.change(textarea, { target: { value: '# User draft' } });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             expect(mockLoadContent).not.toHaveBeenCalled();
@@ -1328,15 +1259,10 @@ describe('NoteEditor', () => {
         });
 
         it('does not listen when notePath is null', () => {
-            const addSpy = vi.spyOn(window, 'addEventListener');
-
             render(<NoteEditor workspaceId="ws1" notePath={null} io={mockIo} />);
 
-            const notesCalls = addSpy.mock.calls.filter(c => c[0] === 'notes-changed');
-            // The effect should not have added a listener (it returns early)
-            expect(notesCalls).toHaveLength(0);
-
-            addSpy.mockRestore();
+            // The effect should not have subscribed (it returns early)
+            expect(serverChangesFake.listeners.get('notes')?.size ?? 0).toBe(0);
         });
 
         it('skips auto-reload when notes-changed arrives shortly after save', async () => {
@@ -1364,9 +1290,7 @@ describe('NoteEditor', () => {
 
             // Fire the echo notes-changed event right after save (within 1s)
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             // Should NOT reload — the event is an echo of our own save
@@ -1397,9 +1321,7 @@ describe('NoteEditor', () => {
 
         // What the server's file watcher broadcasts after any note write.
         function broadcastNotesChanged() {
-            window.dispatchEvent(new CustomEvent('notes-changed', {
-                detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-            }));
+            emitServerChange('notes', ['ws1'], ['page.md']);
         }
 
         function sourceTextarea(view: string): HTMLTextAreaElement {

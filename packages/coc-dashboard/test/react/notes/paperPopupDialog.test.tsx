@@ -2,8 +2,8 @@
  * paperPopupDialog.test.tsx — paper-link-embed AC-04 (⛶ Popout maximized modal).
  *
  * Clicking ⛶ Popout on a decorated paper link opens a maximized modal. This
- * component resolves the paper to a pdf.js-loadable target (arXiv → ingest →
- * cached PDF; direct `.pdf` → the href) and then delegates to the shared
+ * component resolves the paper to a pdf.js-loadable target (a
+ * direct `.pdf` → the href) and then delegates to the shared
  * PdfPopupDialog. While resolving it shows a loading modal; a resolution failure
  * shows an error with an "open in a new tab" escape hatch; `paper === null`
  * renders nothing (closed / unmounted).
@@ -31,19 +31,9 @@ vi.mock('@plusplusoneplusplus/tiptap-embeds/pdf', async (importOriginal) => ({
 import { PaperPopupDialog } from '../../../src/react/features/notes/editor/extensions/PaperPopupDialog';
 import type { PaperLinkInfo } from '../../../src/react/features/notes/editor/extensions/paperLink';
 
-const ARXIV: PaperLinkInfo = {
-    kind: 'arxiv',
-    href: 'https://arxiv.org/pdf/2104.04473',
-    arxiv: {
-        arxivId: '2104.04473',
-        arxivIdBase: '2104.04473',
-        pdfUrl: 'https://arxiv.org/pdf/2104.04473',
-        absUrl: 'https://arxiv.org/abs/2104.04473',
-        filename: '2104.04473',
-    } as any,
-};
+const ARXIV: PaperLinkInfo = { kind: 'pdf', href: 'https://example.org/pdf/2104.04473.pdf' };
 
-const CACHE_URL = '/api/workspaces/ws1/notes/image?path=.papers%2F2104.04473.pdf';
+const CACHE_URL = '/api/raw?root=notes&id=ws1&path=.papers%2F2104.04473.pdf';
 
 beforeEach(() => {
     vi.restoreAllMocks();

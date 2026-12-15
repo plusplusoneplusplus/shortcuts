@@ -14,6 +14,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
+import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
 import type {
     AgentMode,
     Attachment,
@@ -50,10 +51,11 @@ import {
     rewriteLargePrompt,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
+    getProcessInfo,
 } from '@plusplusoneplusplus/forge';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
-import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
@@ -76,6 +78,7 @@ import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
+import { chatImageIdsBlock } from '../processes/chat-image-ids';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
@@ -87,6 +90,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
+import { resolveReplyText } from './reply-text';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
@@ -337,6 +341,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
         const controller = new AbortController();
+        // A new turn is active work: drop any "reply finished, still running"
+        // line an earlier turn (or a server restart) left behind.
+        this.writeResidualLiveStatus(processId, undefined, true);
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
@@ -345,6 +352,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
         return controller;
+    }
+
+    /** Messages queued for the chat go in now: the agent is idle, only background tasks run. */
+    protected override onBackgroundAgentIdle(processId: string): void {
+        this.runtime.onAgentIdle?.(processId);
     }
 
     /** Record the live session of this turn so a steer can reach it before the id is persisted. */
@@ -374,8 +386,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * Whether this executor's turns should keep the provider client process warm
      * after a clean completion (warm-client keep-alive). Interactive chat-process
      * turns (manual ask, queued follow-up, autopilot, ralph) opt in so the next
-     * turn reuses a live process; one-shot background executors (classification,
-     * task-generation, note-create, resolve-comments) inherit the cold default so
+     * turn reuses a live process; one-shot background executors
+     * (task-generation, note-create, resolve-comments) inherit the cold default so
      * they never hold a child process past their single run. The SDK service only
      * acts on this for providers that can stay warm (Copilot/Codex); Claude
      * ignores it and stays cold. Default: cold.
@@ -405,7 +417,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     /** Run a script with any chat's unattended CoC tools, narrowed to `allowTools`. No provider turn starts. */
     readonly runOwnerScript: OwnerScriptRunner = async ({ workspaceId, processId, code, state, allowTools, signal, includeMcpTools, completeMcpResults, toolOperation }) => {
         signal?.throwIfAborted();
-        const owner = await this.store.getProcess(processId, workspaceId);
+        const owner = await getProcessInfo(this.store, processId, workspaceId);
         signal?.throwIfAborted();
         if (!this.dataDir || owner?.id !== processId || owner.type !== 'chat'
             || owner.metadata?.workspaceId !== workspaceId || owner.archived) {
@@ -504,6 +516,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         return {
             workspaceId, processId, workingDirectory, store: this.store, dataDir: this.dataDir,
             getCreateTrigger: () => this.runtime.getTriggerInfra?.()?.createTrigger,
+            autoRepairProjectThreads: () => this.runtime.getTriggerInfra?.()?.autoRepairProjectThreads?.() ?? true,
         };
     }
 
@@ -649,6 +662,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
          * Receives the resolved context so a follow-up can consult it.
          */
         shouldInjectRepoGroup: (context: RepoGroupChatContext | undefined) => boolean;
+        /** This turn's image data URLs; their ids ride the prompt so the agent can forward them. */
+        images?: readonly unknown[];
     }): Promise<{
         prompt: string;
         /**
@@ -687,7 +702,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         );
 
         return {
-            prompt: appendRemoteRepoRefs(appendRepoGroupContext(withSkills, injectedRepoGroupContext), remoteRepoRefs),
+            prompt: appendRemoteRepoRefs(appendRepoGroupContext(withSkills, injectedRepoGroupContext), remoteRepoRefs)
+                + chatImageIdsBlock(input.images),
             repoGroupContext,
         };
     }
@@ -739,16 +755,37 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.turnPerformance.abandon(processId);
         // Background tasks cannot outlive the turn; drop the replay snapshot
         // on every exit path, including a drain-cap abort that never settles.
-        this.backgroundTasks.clear(processId);
+        // Tell live viewers too: a Stop must not leave "Waiting for background
+        // tasks" and its task list on screen.
+        if (this.backgroundTasks.get(processId)) {
+            this.backgroundTasks.clear(processId);
+            try {
+                this.store.emitProcessEvent(processId, {
+                    type: 'background-tasks',
+                    backgroundAgents: [],
+                    backgroundShells: [],
+                    backgroundTotalActive: 0,
+                    backgroundWaitingForDrain: false,
+                });
+            } catch {
+                // Non-fatal
+            }
+        }
+        this.writeResidualLiveStatus(processId, undefined);
         // Rejected images never reached the provider, so no child can need them.
         if (opts.imagesAccepted) cleanupChatAttachmentTempDir(opts.imageTempDir, opts.attachments, opts.images);
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);
         if (opts.pasteCleanup) { opts.pasteCleanup(); }
         opts.dispose?.();
-        // Cancel any pending ask-user questions before cleanup
+        // A turn that ended on its own can leave a question open: a Codex
+        // code-mode `exec` returns before the user answers and the model ends
+        // the turn. Keep such questions (detached) so the answer starts a
+        // resume turn. Stop cancels them.
+        const keepQuestions = !opts.controller.signal.aborted
+            && this.getAskUserHandles(processId)?.hasPending?.() === true;
         this.cancelAskUserHandles(processId);
         try {
-            await this.clearPendingAskUser(processId);
+            await this.settlePendingAskUserAtTurnEnd(processId, keepQuestions);
         } catch (err) {
             getLogger().debug(
                 LogCategory.AI,
@@ -811,7 +848,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             deps: {
                 emitQuestions: async (questionPayloads, control) => {
                     let questionsToEmit = questionPayloads;
-                    const process = await this.store.getProcess(processId);
+                    const process = await getProcessInfo(this.store, processId);
                     const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
                         ? process.metadata.messagingOrigin : undefined;
                     const requestId = opts.questionRelayRequestId?.() ?? (origin ? questionsToEmit[0]?.batchId : undefined);
@@ -1296,13 +1333,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 processId,
                 prompt: effectivePrompt,
                 workspaceId: taskWorkspaceId,
-                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload | PrClassificationPayload),
+                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload),
                 skillDirectories,
                 disabledSkills,
                 // Unconditional: this path only ever opens a brand-new SDK
                 // session, which is exactly the first-turn case the follow-up
                 // path re-injects for.
                 shouldInjectRepoGroup: () => true,
+                images: payloadImages as unknown[] | undefined,
             });
             effectivePrompt = decorated.prompt;
             const repoGroupContext = decorated.repoGroupContext;
@@ -1331,6 +1369,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     );
                 },
                 requestedEffort: task.config.reasoningEffort,
+                // `pinWarm` is set exactly for project orchestrator chats, which
+                // run at a fixed, lowest effort.
+                lowestEffort: pinWarm,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, taskProvider, effectiveAiService),
             });
@@ -1357,6 +1398,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
             const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
+            // A first turn has no usage yet, so only Codex's background compaction switch applies.
+            const { codexThreadConfig } = nativeCompactionOptions(taskProvider, undefined, readNativeCompactionSettings(this.dataDir));
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1386,6 +1429,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(codexThreadConfig ? { codexThreadConfig } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     ...(dangerousCommandGuard ? { dangerousCommandGuard } : {}),
@@ -1466,7 +1510,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             });
 
             return {
-                response: result.response || '(Task completed via tool execution — no text response produced)',
+                response: resolveReplyText(result.response, result.toolCalls) || '(Task completed via tool execution — no text response produced)',
                 sessionId: result.sessionId,
                 toolCalls: result.toolCalls,
                 timeline: finalTimeline,
@@ -1492,14 +1536,16 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
             const partial = this.capturePartialTurn(processId);
 
-            if (partial.hasPartial) {
+            // A reply the user stopped is always settled as a Stopped turn, even
+            // with no output: otherwise its streaming placeholder is left behind.
+            if (partial.hasPartial || turnAbort.signal.aborted) {
                 const errorMsg = err instanceof Error ? err.message : String(err);
                 try {
                     await this.appendFinalConversationTurn(
                         processId,
                         (turnIndex) => ({
                             role: 'assistant' as const,
-                            content: partial.content || `Error: ${errorMsg}`,
+                            content: partial.content || (turnAbort.signal.aborted ? '' : `Error: ${errorMsg}`),
                             timestamp: new Date(),
                             turnIndex,
                             timeline: partial.timeline,
@@ -1534,7 +1580,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
 }
 
-function resolvePayloadSkillNames(payload: ChatPayload | PrClassificationPayload): string[] | undefined {
+function resolvePayloadSkillNames(payload: ChatPayload): string[] | undefined {
     const topLevelSkills = (payload as unknown as { skills?: unknown }).skills;
     if (Array.isArray(topLevelSkills)) {
         return topLevelSkills.filter((skill): skill is string => typeof skill === 'string');

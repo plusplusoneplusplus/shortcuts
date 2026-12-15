@@ -30,8 +30,6 @@ import { PrChecksTable, PrMergeReadiness } from './PrChecksAndReadiness';
 import { PrFilesPanel } from './PrFilesPanel';
 import { PrAiAssistantDrawer } from './PrAiAssistantDrawer';
 import { PullRequestChatPlacementFrame } from './PullRequestChatPlacementFrame';
-import { SHOW_FOCUSED_DIFF } from '../../featureFlags';
-import type { ClassificationKey } from '../git/diff/diffSource';
 import { createPrDiffSource } from '../git/diff/diffSource';
 import { buildGitPrPopOutUrl } from '../../layout/Router';
 import { resolveCanonicalOriginId } from '../../repos/originScope';
@@ -132,19 +130,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         [workspaceId, remoteUrl],
     );
 
-    // Classification hook — passes undefined key when feature flag is off or no real headSha yet.
-    // Never fall back to sourceBranch: two PRs on the same branch would alias to the same key.
+    // Never fall back to sourceBranch: two PRs on the same branch would alias.
     const headSha = pr?.headSha;
-    const classificationKey: ClassificationKey | undefined =
-        SHOW_FOCUSED_DIFF && repoId && prId && headSha
-            ? {
-                type: 'pr',
-                repoId: String(repoId),
-                originId,
-                workspaceId,
-                identifier: `${prId}:${headSha}`,
-            }
-            : undefined;
     const prChatTarget = useMemo<ReviewChatTarget>(() => ({
         type: 'pr',
         workspaceId,
@@ -205,14 +192,14 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         const providerOptions = { workspaceId, repoId: repoIdStr };
 
         Promise.all([
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getForOrigin(originId, prIdStr, { ...providerOptions, force })
-                .then(body => body as PullRequest),
+                .then(body => body as unknown as PullRequest),
             prReads(cloneClient)
                 .getThreadsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => (body.threads ?? []) as CommentThread[])
                 .catch(() => [] as CommentThread[]),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getDiffForOrigin(originId, prIdStr, providerOptions)
                 .then(text => ({ kind: 'ok' as const, parsed: parseDiffFileList(text), raw: text }))
                 .catch((err: unknown) => ({
@@ -622,7 +609,6 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                                 isMobile={isMobile}
                                 workspaceId={workspaceId}
                                 attachmentDestinationId={attachmentDestinationId}
-                                classificationKey={classificationKey}
                                 onPopOut={handlePopOut}
                                 diffSource={prDiffSource}
                                 headSha={headSha}

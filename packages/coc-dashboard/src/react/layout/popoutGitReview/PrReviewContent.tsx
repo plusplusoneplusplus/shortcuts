@@ -21,16 +21,13 @@ import { useReviewContentSearchController } from '../../features/git/diff/useRev
 import { createPrDiffSource } from '../../features/git/diff/diffSource';
 import { parseDiffFileList } from '../../features/git/diff/UnifiedDiffViewer';
 import { useReviewChatPresentation } from '../../features/git/hooks/useReviewChatPresentation';
-import { useClassification } from '../../features/git/diff/useClassification';
 import { usePrReviewProgress } from '../../features/git/diff/usePrReviewProgress';
-import { useModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { PopOutClassificationToolbar } from './PopOutClassificationToolbar';
 import { PopOutReviewLayout } from './PopOutReviewLayout';
 import { PopOutReviewChatLens, PopOutReviewChatSidePanel } from './PopOutReviewChatSlot';
 import { popOutDiffPanelProps, usePopOutReviewModel } from './usePopOutReviewModel';
-import type { ClassificationKey } from '../../features/git/diff/diffSource';
 import type { FileChange } from '../../features/git/diff/FileTree';
 import type { ReviewChatTarget } from '../../features/git/commits/commitChatPlacement';
+import { prReads } from '../../api/pullRequests';
 
 export interface PrReviewContentProps {
     workspaceId: string;
@@ -63,18 +60,13 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
         () => originId ?? resolveCanonicalOriginId({ workspaceId }),
         [originId, workspaceId],
     );
-    // Classification hook for PR diff
-    const classificationKey: ClassificationKey | undefined =
-        headSha ? { type: 'pr', repoId, originId: progressOriginId, workspaceId, identifier: `${prId}:${headSha}` } : undefined;
-    const aiSelection = useModalJobAiSelection({ workspaceId, mode: 'ask' });
-    const classification = useClassification(classificationKey, aiSelection.resolved, { workspaceId });
     const progress = usePrReviewProgress(headSha, {
         persistence: { originId: progressOriginId, workspaceId, repoId, prId },
     });
 
     const endpoint = useCloneBaseUrl(attachmentDestinationId ?? workspaceId);
     const identity = JSON.stringify([workspaceId, attachmentDestinationId, endpoint, progressOriginId, repoId, prId, pr?.baseSha, headSha]);
-    const model = usePopOutReviewModel({ files: fileList, progress, classification, diffIdentity: identity });
+    const model = usePopOutReviewModel({ files: fileList, progress, diffIdentity: identity });
     const source = useMemo(() => createPrDiffSource(workspaceId, repoId, prId, {
         originId: progressOriginId, baseSha: pr?.baseSha, headSha, files: fileList.map(file => file.path), title: prTitle,
         routingTarget: attachmentDestinationId === workspaceId ? null : attachmentDestinationId,
@@ -104,8 +96,8 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
         const client = getCocClientForWorkspace(attachmentDestinationId === workspaceId ? null : attachmentDestinationId ?? workspaceId);
 
         Promise.all([
-            client.pullRequests.getForOrigin(progressOriginId, prId, { workspaceId, repoId }) as Promise<PullRequest>,
-            client.pullRequests.getDiffForOrigin(progressOriginId, prId, { workspaceId, repoId }),
+            prReads(client).getForOrigin(progressOriginId, prId, { workspaceId, repoId }) as unknown as Promise<PullRequest>,
+            prReads(client).getDiffForOrigin(progressOriginId, prId, { workspaceId, repoId }),
         ])
             .then(([prData, diffText]) => {
                 if (cancelled) return;
@@ -159,19 +151,25 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                     <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-[#616161] dark:text-[#aaa]">
                         {pr.author?.displayName && <span>{pr.author.displayName}</span>}
                         {pr.sourceBranch && <span className="font-mono break-all">{pr.sourceBranch} → {pr.targetBranch}</span>}
-                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#0078d4] hover:underline">Open in browser</a>}
+                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] hover:underline">Open in browser</a>}
                     </div>
                     <PrDescription description={getPullRequestReviewSummaryText(pr) || 'No PR description provided.'} />
                 </div>
             )}
-            <PopOutClassificationToolbar
-                testIdPrefix="pr-popout"
-                classification={classification}
-                classificationEnabled={model.classificationEnabled}
-                aiSelection={aiSelection}
-                chatOpen={chat.chatOpen}
-                onToggleChat={chat.toggleChat}
-            />
+            <div className="flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#2a2a2a] px-3 py-1.5" data-testid="pr-popout-toolbar">
+                <button
+                    type="button"
+                    onClick={chat.toggleChat}
+                    className={`inline-flex h-6 shrink-0 whitespace-nowrap items-center gap-1 rounded border px-2 text-[11px] font-medium ${
+                        chat.chatOpen
+                            ? 'border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-900/30 dark:text-blue-200'
+                            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+                    }`}
+                    data-testid="pr-popout-chat-toggle"
+                >
+                    💬 Chat
+                </button>
+            </div>
             <PopOutReviewLayout
                 identity={identity}
                 contentSearch={controller ? { controller, onOpenMatch: (file, match) => {
@@ -182,7 +180,6 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                 files={fileList}
                 model={reviewModel}
                 progress={progress}
-                classification={classification}
                 renderDiff={filePath => (
                     <FileDiffPanel
                         key={`pr-${prId}-${filePath}`}
@@ -192,7 +189,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                         source={source}
                         contentSearchTarget={contentSearchTarget}
                         showSourceLabel={false}
-                        {...popOutDiffPanelProps(reviewModel, filePath, { progress, classification })}
+                        {...popOutDiffPanelProps(reviewModel, filePath, { progress })}
                     />
                 )}
                 overview={(

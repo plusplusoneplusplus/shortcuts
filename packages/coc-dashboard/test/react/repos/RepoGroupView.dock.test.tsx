@@ -50,8 +50,8 @@ vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../../src/react/layout/StatusActions', () => ({
     StatusActions: () => <div data-testid="stub-status-actions" />,
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
     REPO_GROUP_DESCRIPTION_MAX_LENGTH: 280,
 }));
 vi.mock('../../../src/react/repos/RepoGroupGitTab', () => ({
@@ -109,8 +109,8 @@ import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/u
 const GROUP_ID = 'group-ai-repos';
 
 const MEMBERS = [
-    { workspaceId: 'r1', stale: false, name: 'shortcuts', rootPath: '/r/r1' },
-    { workspaceId: 'r2', stale: false, name: 'docs', rootPath: '/r/r2' },
+    { id: 'r1', missing: false, name: 'shortcuts', rootPath: '/r/r1' },
+    { id: 'r2', missing: false, name: 'docs', rootPath: '/r/r2' },
 ];
 
 beforeEach(() => {
@@ -186,8 +186,8 @@ describe('repoGroupDockTargets', () => {
 
     it('disables a stale member and names the reason in its label', () => {
         const targets = repoGroupDockTargets(GROUP_ID, [
-            { workspaceId: 'r1', stale: true, staleReason: 'workspace-removed' as const },
-            { workspaceId: 'r2', stale: true, staleReason: 'path-missing' as const, name: 'docs' },
+            { id: 'r1', missing: true, missingReason: 'workspace-removed' as const },
+            { id: 'r2', missing: true, missingReason: 'path-missing' as const, name: 'docs' },
         ]);
         expect(targets.slice(1)).toEqual([
             { workspaceId: 'r1', label: 'r1 (removed)', disabled: true },
@@ -366,8 +366,8 @@ describe('RepoGroupView right panel', () => {
             id: GROUP_ID,
             name: 'AI Repos',
             members: [
-                { workspaceId: 'r1', stale: true, staleReason: 'path-missing', name: 'shortcuts' },
-                { workspaceId: 'r2', stale: false, name: 'docs', rootPath: '/r/r2' },
+                { id: 'r1', missing: true, missingReason: 'path-missing', name: 'shortcuts' },
+                { id: 'r2', missing: false, name: 'docs', rootPath: '/r/r2' },
             ],
         });
         renderOpen();

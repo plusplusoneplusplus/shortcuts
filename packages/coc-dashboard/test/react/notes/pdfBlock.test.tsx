@@ -46,7 +46,7 @@ beforeEach(() => {
     pdfjsStub.lastProps = null;
 });
 
-const pdfUrl = '/api/workspaces/ws1/notes/image?path=.attachments%2Fsample.pdf';
+const pdfUrl = '/api/raw?root=notes&id=ws1&path=.attachments%2Fsample.pdf';
 const externalPdfUrl = 'https://files.example/sample.pdf';
 
 type ExtensionConfig = {
@@ -73,13 +73,9 @@ const PdfBlockView = nodeViewConfig.addNodeView() as React.FC<any>;
 
 function makeExtension(
     onRequestFullWindow: ((req: { url: string; label: string }) => void) | undefined = vi.fn(),
-    onChatAboutPaper?: (paperTextRelPath: string) => void,
 ) {
-    return { options: { onRequestFullWindow, onChatAboutPaper } };
+    return { options: { onRequestFullWindow } };
 }
-
-/** A cached, ingested arXiv paper embed (has a `.txt` sidecar to ground on). */
-const cachedPaperUrl = '/api/workspaces/ws1/notes/image?path=.papers%2F1802.05799.pdf';
 
 function makeProps(
     url = pdfUrl,
@@ -537,39 +533,3 @@ describe('PdfBlockView collapse', () => {
     });
 });
 
-describe('PdfBlockView chat-about-paper button (Goal 3, AC-03)', () => {
-    afterEach(cleanup);
-
-    function makeChatProps(
-        url: string,
-        onChatAboutPaper: ((p: string) => void) | undefined,
-    ) {
-        return {
-            node: { attrs: { url, label: 'paper.pdf' } },
-            updateAttributes: vi.fn(),
-            extension: makeExtension(vi.fn(), onChatAboutPaper),
-        } as any;
-    }
-
-    it('shows the 💬 button for a cached-paper embed when a handler is provided', () => {
-        render(<PdfBlockView {...makeChatProps(cachedPaperUrl, vi.fn())} />);
-        expect(screen.getByTestId('pdf-node-view-chat-about-paper')).toBeTruthy();
-    });
-
-    it('fires onChatAboutPaper with the .txt sidecar relpath on click', () => {
-        const onChatAboutPaper = vi.fn();
-        render(<PdfBlockView {...makeChatProps(cachedPaperUrl, onChatAboutPaper)} />);
-        fireEvent.click(screen.getByTestId('pdf-node-view-chat-about-paper'));
-        expect(onChatAboutPaper).toHaveBeenCalledWith('.papers/1802.05799.txt');
-    });
-
-    it('hides the button for a non-cached PDF (uploaded attachment)', () => {
-        render(<PdfBlockView {...makeChatProps(pdfUrl, vi.fn())} />);
-        expect(screen.queryByTestId('pdf-node-view-chat-about-paper')).toBeNull();
-    });
-
-    it('hides the button when no handler is wired even for a cached paper', () => {
-        render(<PdfBlockView {...makeChatProps(cachedPaperUrl, undefined)} />);
-        expect(screen.queryByTestId('pdf-node-view-chat-about-paper')).toBeNull();
-    });
-});

@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { getUserTurnReaction } from './conversation/reactions';
 import { latestChecklist } from './conversation/checklist';
 import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectSteeringSections } from './conversation/steeringSections';
-import { CompactionBubble } from './CompactionBubble';
+import { steeredThreadResults } from './conversation/relayMessages';
+import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
+import { CompactionDivider, isCompactionResultTurn } from './conversation/CompactionDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
@@ -29,6 +32,7 @@ import type { ChatMode } from '../../repos/modeConfig';
 import { getProviderLabel, type ChatProvider } from './ProviderBadge';
 import type { ClientSideNote, QuickAskSelection } from './quick-ask/types';
 import { scrollToTurnElement, type useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { isBottomPinned, releaseBottomPin } from './hooks/useStickToBottom';
 import { turnMatchesReference, type TurnReference } from './conversation/turnReference';
 
 export const INTERRUPTED_TURN_CONTINUE_MESSAGE = 'Please continue from where the last response was interrupted.';
@@ -41,6 +45,18 @@ export function buildInterruptedTurnFollowUpMessage(reason?: string | null): str
         return INTERRUPTED_TURN_RETRY_MESSAGE;
     }
     return INTERRUPTED_TURN_CONTINUE_MESSAGE;
+}
+
+/**
+ * The user message a "not delivered" turn answers: the nearest earlier user
+ * turn. Retry sends it again as it was, since the agent never received it.
+ */
+export function undeliveredUserMessage(turns: ClientConversationTurn[], turn: ClientConversationTurn): string | undefined {
+    if (turn.interruptionReason !== PROMPT_NOT_DELIVERED_REASON || turn.turnIndex === undefined) return undefined;
+    const user = [...turns].reverse().find(candidate => candidate.role === 'user' && !candidate.deletedAt
+        && candidate.turnIndex !== undefined && candidate.turnIndex < turn.turnIndex!);
+    const content = user?.content?.trim();
+    return content || undefined;
 }
 
 export function hasProviderSegmentBoundary(
@@ -61,6 +77,30 @@ export function hasProviderSegmentBoundary(
     return false;
 }
 
+/**
+ * The model a user turn switched to, or undefined when it kept the selection.
+ *
+ * A user turn's `model` is the selection it was sent with, and the composer
+ * resends it on every reply. An assistant turn's `model` is what the provider
+ * reported running, which is often a resolved name for an alias or `auto`.
+ * So compare with the previous user turn's selection, not the last reply's
+ * reported model. Only when the previous user turn ran on the default (no
+ * selection) does the nearest reported model stand in for it.
+ */
+export function modelSwitchTarget(
+    turns: ClientConversationTurn[],
+    index: number,
+): string | undefined {
+    const current = turns[index];
+    if (current?.role !== 'user' || !current.model || index === 0) return undefined;
+
+    const previousUser = turns.slice(0, index).reverse().find(turn => turn.role === 'user');
+    // Previous message used the default: fall back to the nearest recorded model.
+    const previous = previousUser?.model
+        ?? turns.slice(0, index).reverse().find(turn => turn.model)?.model;
+    return previous === current.model ? undefined : current.model;
+}
+
 function compareConversationTurns(a: ClientConversationTurn, b: ClientConversationTurn): number {
     const ai = a.turnIndex;
     const bi = b.turnIndex;
@@ -76,6 +116,8 @@ export interface ConversationAreaProps {
     turns: ClientConversationTurn[];
     pendingQueue: QueuedMessage[];
     backgroundTasks?: BackgroundTasksState | null;
+    /** Stops the chat, ending its background tasks (shown while only they run). */
+    onStopBackgroundTasks?: () => void;
     /** Pending ask-user question batch from the AI, if any. */
     pendingAskUserBatch?: AskUserBatch | null;
     /** Called when the user answers or skips the pending question batch. */
@@ -184,8 +226,7 @@ export interface ConversationAreaProps {
     };
     /**
      * Quick Ask side-notes for this process (persisted + optimistic). Forwarded
-     * to {@link ConversationTurnBubble}; only rendered on assistant turns when
-     * the admin `features.quickAskSidenotes` flag is on.
+     * to {@link ConversationTurnBubble}; only rendered on assistant turns.
      */
     sidenotes?: ClientSideNote[];
     /** Run a Quick Ask lookup for a captured selection. */
@@ -202,6 +243,8 @@ export interface ConversationAreaProps {
     postConversationContent?: ReactNode;
     /** "Restart with…" control shown on the failure card and interrupted-turn banner. */
     restartAction?: ReactNode;
+    /** The chat waits out a provider usage limit: its banner replaces the error text, the partial notice and the red box. */
+    waitingOnUsageLimit?: boolean;
     /**
      * True while a `/compact` action is running for this conversation (AC-02).
      * Renders a synthetic, user-message-style "Compacting context…" bubble near
@@ -214,6 +257,8 @@ export interface ConversationAreaProps {
     compactionQueued?: boolean;
     onCancelCompaction?: () => void;
     compactionError?: string;
+    /** Hides the failed-compaction note. */
+    onDismissCompactionError?: () => void;
     /** Custom instructions typed after the `/compact` token, surfaced in the compacting bubble. */
     compactInstructions?: string;
     /**
@@ -225,12 +270,31 @@ export interface ConversationAreaProps {
     historyPaging?: ReturnType<typeof useChatHistoryPaging>;
 }
 
+/**
+ * The conversation scroller never scrolls sideways: wide content (tables, code)
+ * scrolls inside its own box, and the column stays at scrollLeft 0 even if focus
+ * or a text-selection drag nudges it (pinScrollLeft).
+ */
+export function conversationScrollClass(variant?: string): string {
+    // `relative` makes the scroller the containing block of absolutely positioned
+    // content inside it (sr-only labels in the checklist card, popovers). Without
+    // it they anchored to the outer region and made it scrollable, so the chat
+    // could be scrolled past its end into blank space.
+    return cn('relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
+}
+
+/** Keeps the conversation column from ever scrolling horizontally. */
+export function pinScrollLeft(event: UIEvent<HTMLElement>): void {
+    if (event.currentTarget.scrollLeft !== 0) event.currentTarget.scrollLeft = 0;
+}
+
 export function ConversationArea({
     loading,
     error,
     turns,
     pendingQueue,
     backgroundTasks,
+    onStopBackgroundTasks,
     pendingAskUserBatch,
     onAskUserAnswered,
     workspaceId,
@@ -283,10 +347,12 @@ export function ConversationArea({
     onRetrySidenoteTurn,
     postConversationContent,
     restartAction,
+    waitingOnUsageLimit,
     isCompacting,
     compactionQueued,
     onCancelCompaction,
     compactionError,
+    onDismissCompactionError,
     compactInstructions,
     searchHighlightQuery,
     historyPaging,
@@ -297,6 +363,19 @@ export function ConversationArea({
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
     const containerRef = useRef<HTMLDivElement>(null);
+    // Opening a chat with unread messages that start above the viewport lands
+    // on the "New" divider instead of the bottom. An explicit target (turnIndex
+    // link, search hit) that already took over the scroll wins.
+    useEffect(() => {
+        const sc = scrollRef.current;
+        if (unreadTurnIndex == null || !sc || !isBottomPinned(sc)) return;
+        const divider = sc.querySelector<HTMLElement>('[data-testid="unread-divider"]');
+        if (!divider) return;
+        const offset = divider.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        if (offset >= 0) return;
+        releaseBottomPin(sc);
+        sc.scrollTop = Math.max(0, sc.scrollTop + offset - 8);
+    }, [unreadTurnIndex, scrollRef]);
     const latestTurns = useRef(turns);
     latestTurns.current = turns;
     const navigateToTurn = historyPaging?.navigateToTurn;
@@ -334,9 +413,10 @@ export function ConversationArea({
     }, [isSelecting, onCancelSelection]);
 
     const selectedCount = selectedTurns?.size ?? 0;
-    const continueInterruptedTurn = (reason?: string) => {
+    const continueInterruptedTurn = (turn: ClientConversationTurn) => {
         if (onSendInterruptedTurnFollowUp) {
-            onSendInterruptedTurnFollowUp(buildInterruptedTurnFollowUpMessage(reason));
+            onSendInterruptedTurnFollowUp(undeliveredUserMessage(turns, turn)
+                ?? buildInterruptedTurnFollowUpMessage(turn.interruptionReason));
             return;
         }
         inputRef?.current?.focus();
@@ -344,9 +424,11 @@ export function ConversationArea({
 
     return (
         <ChatUnreadTurnProvider value={unreadTurnIndex}>
+        {/* overflow-clip, not overflow-x-hidden: hiding one axis turns the other
+            into `auto`, which made this wrapper a second scroller around the chat. */}
         <div
             ref={containerRef}
-            className="relative flex-1 min-h-0 overflow-x-hidden min-w-0 focus:outline-none"
+            className="relative flex-1 min-h-0 overflow-clip min-w-0 focus:outline-none"
             tabIndex={-1}
             role="region"
             aria-label="Chat conversation"
@@ -355,8 +437,9 @@ export function ConversationArea({
             <div
                 ref={scrollRef}
                 data-testid="activity-chat-conversation"
-                className={cn('flex-1 min-h-0 overflow-y-auto h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4')}
+                className={conversationScrollClass(variant)}
                 style={historyPaging ? { overflowAnchor: 'none' } : undefined}
+                onScroll={pinScrollLeft}
             >
             {!loading && !isPending && historyPaging?.history && (
                 <>
@@ -386,7 +469,7 @@ export function ConversationArea({
                         <Spinner size="sm" /> Loading conversation...
                     </div>
                 ) : turns.length === 0 ? (
-                    processError ? (
+                    processError && !waitingOnUsageLimit ? (
                         <div
                             className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                             data-testid="process-error-banner"
@@ -439,8 +522,9 @@ export function ConversationArea({
                                                 onEditTurn={turns.some(t => t.turnIndex === turn.turnIndex) ? onEditTurn : undefined}
                                                 editTurnDisabledReason={editTurnDisabledReason}
                                                 inlineEditor={turn.turnIndex != null ? renderInlineTurnEditor?.(turn.turnIndex) : undefined}
-                                                onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
+                                                onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                 processId={processId}
                                                 openNotePath={openNotePath}
                                                 processType={processType}
@@ -486,6 +570,7 @@ export function ConversationArea({
                                 .filter(t => !t.deletedAt && (!t.archived || showArchived || !onArchiveTurn))
                                 .sort(compareConversationTurns));
                             const sortedTurns = sections.map(section => section.turn);
+                            const steeredResults = steeredThreadResults(sortedTurns);
                             return sections.map(({ turn, key, logicalTurn }, i) => {
                                 const idx = turn.turnIndex ?? i;
                                 const isSelected = isSelecting && selectedTurns?.has(idx);
@@ -508,36 +593,24 @@ export function ConversationArea({
                                     </div>
                                 ) : null;
 
-                                // Detect model change: show divider when a user turn
-                                // introduces a different model than the previous model-bearing turn,
-                                // or when switching from the default (no model field) for the first time
-                                let modelDivider: React.ReactNode = null;
-                                if (turn.role === 'user' && turn.model) {
-                                    let prevModel: string | undefined;
-                                    let hasPriorTurns = false;
-                                    for (let j = i - 1; j >= 0; j--) {
-                                        hasPriorTurns = true;
-                                        if (sortedTurns[j].model) { prevModel = sortedTurns[j].model; break; }
-                                    }
-                                    if (hasPriorTurns && prevModel !== turn.model) {
-                                        modelDivider = (
-                                            <div
-                                                className="model-divider flex items-center gap-3 mt-3.5 mb-2"
-                                                data-testid="model-change-divider"
-                                            >
-                                                <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
-                                                    switched to{' '}
-                                                    <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
-                                                        {turn.model}
-                                                    </strong>
-                                                </span>
-                                                <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
-                                            </div>
-                                        );
-                                    }
-                                }
+                                // Show a divider only when a user turn changes the model selection.
+                                const switchedModel = modelSwitchTarget(sortedTurns, i);
+                                const modelDivider = switchedModel ? (
+                                    <div
+                                        className="model-divider flex items-center gap-3 mt-3.5 mb-2"
+                                        data-testid="model-change-divider"
+                                    >
+                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
+                                            switched to{' '}
+                                            <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
+                                                {switchedModel}
+                                            </strong>
+                                        </span>
+                                        <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
+                                    </div>
+                                ) : null;
 
-                                // Detect mode change: same pattern as the model divider above.
+                                // Detect mode change: a user turn whose mode differs from the previous mode-bearing turn.
                                 let modeDivider: React.ReactNode = null;
                                 if (turn.role === 'user' && turn.mode) {
                                     let prevMode: string | undefined;
@@ -578,11 +651,14 @@ export function ConversationArea({
                                         {providerBoundary}
                                         {modelDivider}
                                         {modeDivider}
+                                        {isCompactionResultTurn(turn) && !isSelecting ? (
+                                            <CompactionDivider title={turn.content} summary={turn.compactionSummary} wsId={wsId} />
+                                        ) : (
                                         <div
                                             className={cn(
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
-                                                isSelected && 'ring-2 ring-[#0078d4] ring-offset-1 rounded-lg',
+                                                isSelected && 'ring-2 ring-[#5b4bdb] ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
                                         >
@@ -592,13 +668,14 @@ export function ConversationArea({
                                                         type="checkbox"
                                                         checked={isSelected ?? false}
                                                         readOnly
-                                                        className="w-4 h-4 accent-[#0078d4] pointer-events-none"
+                                                        className="w-4 h-4 accent-[#5b4bdb] pointer-events-none"
                                                         aria-label={`Select turn ${idx}`}
                                                     />
                                                 </div>
                                             )}
                                             <div className="flex-1 min-w-0">
                                                 <ConversationTurnBubble
+                                                    steeredResults={steeredResults[i]}
                                                     sourceSelectionId={sourceSelectionId}
                                                     sourceBaseUrl={sourceBaseUrl}
                                                     conversationMode={conversationMode}
@@ -617,8 +694,9 @@ export function ConversationArea({
                                                     onEditTurn={onEditTurn}
                                                     editTurnDisabledReason={editTurnDisabledReason}
                                                     inlineEditor={renderInlineTurnEditor?.(idx)}
-                                                    onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
+                                                    onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                         processId={processId}
                                                     openNotePath={openNotePath}
                                                     processType={processType}
@@ -636,6 +714,7 @@ export function ConversationArea({
                                                 />
                                             </div>
                                         </div>
+                                        )}
                                     </div>
                                 );
                             });
@@ -644,7 +723,7 @@ export function ConversationArea({
                         {(isCompacting || compactionQueued) && (
                             <CompactionBubble instructions={compactInstructions} queued={compactionQueued} onCancel={onCancelCompaction} />
                         )}
-                        {compactionError && <div role="alert" className="text-red-600">{compactionError}</div>}
+                        {compactionError && <CompactionErrorNote error={compactionError} onDismiss={onDismissCompactionError} />}
                         {pendingAskUserBatch && (
                             <AskUserInline
                                 key={pendingAskUserBatch.batchId}
@@ -660,9 +739,9 @@ export function ConversationArea({
                             <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} />
                         )}
                         {backgroundTasks && backgroundTasks.backgroundTotalActive > 0 && (
-                            <BackgroundTasksIndicator backgroundTasks={backgroundTasks} />
+                            <BackgroundTasksIndicator backgroundTasks={backgroundTasks} onStop={onStopBackgroundTasks} />
                         )}
-                        {processError && task?.status === 'failed' && (
+                        {processError && !waitingOnUsageLimit && task?.status === 'failed' && (
                             <div
                                 className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                                 data-testid="process-error-banner"
@@ -695,7 +774,7 @@ export function ConversationArea({
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
-                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#0078d4] text-white shadow-md hover:bg-[#106ebe] text-sm pointer-events-none opacity-0 transition-opacity',
+                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#5b4bdb] text-white shadow-md hover:bg-[#4a3bcc] text-sm pointer-events-none opacity-0 transition-opacity',
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}
@@ -707,20 +786,20 @@ export function ConversationArea({
             {isSelecting && selectedCount > 0 && (
                 <div
                     data-testid="selection-action-bar"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#0078d4] text-white shadow-lg text-sm"
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#5b4bdb] text-white shadow-lg text-sm"
                 >
                     <span className="font-medium">{selectedCount} turn{selectedCount !== 1 ? 's' : ''} selected</span>
                     <button
                         data-testid="copy-selected-html-btn"
                         onClick={onCopySelected}
-                        className="px-3 py-1 rounded-full bg-white text-[#0078d4] font-medium hover:bg-[#e8f3ff] transition-colors"
+                        className="px-3 py-1 rounded-full bg-white text-[#5b4bdb] font-medium hover:bg-[#f2f1fd] transition-colors"
                     >
                         Copy HTML
                     </button>
                     <button
                         data-testid="cancel-selection-btn"
                         onClick={onCancelSelection}
-                        className="px-2 py-1 rounded-full hover:bg-[#106ebe] transition-colors"
+                        className="px-2 py-1 rounded-full hover:bg-[#4a3bcc] transition-colors"
                     >
                         ✕
                     </button>

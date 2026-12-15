@@ -1,4 +1,4 @@
-import type { SkillInfo } from '@plusplusoneplusplus/coc-client';
+import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface SkillFileEntry {
     name: string;
@@ -33,7 +33,7 @@ export function SkillVersionBadge({
     if (!version) {return null;}
     return (
         <span
-            className={className ?? 'text-[10px] bg-[#e8f0fe] dark:bg-[#1a3a5c] text-[#1a73e8] dark:text-[#8ab4f8] px-1.5 py-0.5 rounded'}
+            className={className ?? 'text-[10px] bg-[#e5e2fb] dark:bg-[#2b2752] text-[#1a73e8] dark:text-[#8ab4f8] px-1.5 py-0.5 rounded'}
             data-testid={testId}
         >
             v{version}

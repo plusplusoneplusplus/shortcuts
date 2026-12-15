@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelTabStrip } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
 import {
     EMPTY_UNIFIED_PANEL, openTab, visibleTabs, type UnifiedPanelTab,

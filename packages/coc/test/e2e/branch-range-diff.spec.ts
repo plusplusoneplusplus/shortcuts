@@ -9,6 +9,8 @@ import { request, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
 import { encodeCommentId } from '@plusplusoneplusplus/coc-api';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
+import { legacyGitRoutes } from './fixtures/git-rpc';
 
 /** A REST-shaped diff comment as CommentService answers it. */
 function rpcComment(wsId: string, record: Record<string, unknown>) {
@@ -107,17 +109,18 @@ type MockOptions = {
 };
 
 async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): Promise<void> {
+    const git = legacyGitRoutes(page);
     const branchRange = { ...DEFAULT_BRANCH_RANGE, ...opts.branchRange };
     // The summary, not a separate file-list response, populates the review.
     const files = opts.files ?? branchRange.files;
     await useClassicDiffEngine(page);
 
     // Empty sidebar history deliberately differs from the range's commit scope.
-    await page.route(
+    await git.route(
         url => url.pathname.endsWith(`/workspaces/${wsId}/git/commits`),
         route => route.fulfill({ json: { commits: [], unpushedCount: 0 } }),
     );
-    await page.route(
+    await git.route(
         url => url.pathname.endsWith(`/workspaces/${wsId}/git/branch-range`),
         route => {
             const base = new URL(route.request().url()).searchParams.get('base');
@@ -127,11 +130,11 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
             });
         },
     );
-    await page.route(
+    await git.route(
         url => url.pathname.endsWith(`/workspaces/${wsId}/git/branch-range/files`),
         route => route.fulfill({ json: { files } }),
     );
-    await page.route(
+    await git.route(
         url => url.pathname.includes(`/workspaces/${wsId}/git/branch-range/files/`)
             && url.pathname.endsWith('/diff'),
         route => {
@@ -149,15 +152,11 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
             });
         },
     );
-    await page.route(
+    await git.route(
         url => url.pathname.includes(`/workspaces/${wsId}/git/changes`),
         route => route.fulfill({ json: { changes: [] } }),
     );
-    await page.route(
-        url => url.pathname.includes(`/workspaces/${wsId}/skills`),
-        route => route.fulfill({ json: { skills: [] } }),
-    );
-    await page.route(
+    await git.route(
         url => url.pathname.includes('/git/ops/latest'),
         route => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
     );
@@ -166,19 +165,7 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
         route => route.fulfill({ json: { comments: (opts.comments ?? []).map(c => rpcComment(wsId, c)) } }),
     );
     // Make the Git tab available for the fixture's non-Git temporary workspace.
-    await page.route(
-        url => url.pathname.includes('/git-info/batch'),
-        route => route.fulfill({
-            json: {
-                results: {
-                    [wsId]: {
-                        isGitRepo: true, branch: 'feature/test-branch', dirty: false,
-                        ahead: 2, behind: 0, remoteUrl: null,
-                    },
-                },
-            },
-        }),
-    );
+    await routeRepoGit(page, wsId, { branch: 'feature/test-branch', ahead: 2 });
 }
 
 async function openBranchRangeOverview(
@@ -239,14 +226,15 @@ test.describe('BranchRangeOverview — file list', () => {
     });
 
     test('commit scope uses range commits and returning to all commits restores the range', async ({ page, serverUrl }) => {
+        const git = legacyGitRoutes(page);
         const wsId = 'ws-bro-scope';
         await openBranchRangeOverview(page, serverUrl, wsId);
         const commitFile = { path: 'src/commit-only.ts', status: 'A', additions: 1, deletions: 0 };
-        await page.route(
+        await git.route(
             url => url.pathname.endsWith(`/workspaces/${wsId}/git/commits/${RANGE_COMMIT.hash}/files`),
             route => route.fulfill({ json: { files: [commitFile] } }),
         );
-        await page.route(
+        await git.route(
             url => url.pathname.includes(`/workspaces/${wsId}/git/commits/${RANGE_COMMIT.hash}/files/`)
                 && url.pathname.endsWith('/diff'),
             route => route.fulfill({
@@ -426,9 +414,9 @@ test.describe('BranchRangeOverview — large patches', () => {
         await expect(page.getByTestId('diff-find-count')).toHaveText('No results');
 
         const fullRequest = page.waitForRequest(request => {
-            const url = new URL(request.url());
-            return url.pathname.includes('/branch-range/files/') && url.pathname.endsWith('/diff')
-                && url.searchParams.get('full') === 'true';
+            if (!new URL(request.url()).pathname.endsWith('/rpc/coc.v1.GitService/Diff')) { return false; }
+            const body = JSON.parse(request.postData() ?? '{}');
+            return body.path === 'src/big.ts' && body.full === true && body.compare !== undefined;
         });
         await page.getByTestId('load-full-diff-btn').click();
         await fullRequest;
@@ -443,8 +431,9 @@ test.describe('BranchRangeOverview — base mode toggle', () => {
         const requestedBases: string[] = [];
         page.on('request', request => {
             const url = new URL(request.url());
-            if (url.pathname.endsWith('/git/branch-range')) {
-                requestedBases.push(url.searchParams.get('base') ?? 'default-branch');
+            if (url.pathname.endsWith('/rpc/coc.v1.GitService/Compare')) {
+                const body = JSON.parse(request.postData() ?? '{}');
+                requestedBases.push(body.base === 'COMPARE_BASE_UPSTREAM' ? 'upstream' : 'default-branch');
             }
         });
         await openBranchRangeOverview(page, serverUrl, 'ws-bro-bm-1', { upstreamRange: UNPUSHED_BRANCH_RANGE });
@@ -455,9 +444,9 @@ test.describe('BranchRangeOverview — base mode toggle', () => {
         expect(requestedBases[0]).toBe('default-branch');
 
         const upstreamPatch = page.waitForRequest(request => {
-            const url = new URL(request.url());
-            return url.pathname.includes('/branch-range/files/') && url.pathname.endsWith('/diff')
-                && url.searchParams.get('base') === 'upstream';
+            if (!new URL(request.url()).pathname.endsWith('/rpc/coc.v1.GitService/Diff')) { return false; }
+            const body = JSON.parse(request.postData() ?? '{}');
+            return Boolean(body.path) && body.compare === 'COMPARE_BASE_UPSTREAM';
         });
         await baseSelect.selectOption('upstream');
         await upstreamPatch;

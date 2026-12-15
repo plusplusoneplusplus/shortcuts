@@ -17,11 +17,14 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -98,6 +101,12 @@ describe('processToHistorySummary', () => {
     it('should fall back to id for displayName when no title or preview', () => {
         const proc = { ...baseProcess, title: undefined, promptPreview: '' };
         const summary = processToHistorySummary(proc);
+        expect(summary.displayName).toBe('queue_test-123');
+    });
+
+    it('never uses an old preview cut inside the hidden style block as displayName', () => {
+        const cut = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only...';
+        const summary = processToHistorySummary({ ...baseProcess, status: 'cancelled', promptPreview: cut });
         expect(summary.displayName).toBe('queue_test-123');
     });
 

@@ -1,5 +1,5 @@
 import type { ClientConversationTurn } from '../../../types/dashboard';
-import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
+import type { ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Extract conversation turns from a process/queue API response.
@@ -12,6 +12,19 @@ import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
  *   5. Fallback from task.payload.prompt
  */
 export function getConversationTurns(data: any, task?: any): ClientConversationTurn[] {
+    const turns = readConversationTurns(data, task);
+    // A stopped or finished run streams nothing more. A turn read while the
+    // server was still settling it can carry `streaming`, which would keep
+    // "Responding…" on screen until the next reload.
+    return STOPPED_STATUSES.has(String(data?.process?.status)) && turns.some(t => t.streaming)
+        ? turns.map(t => (t.streaming ? { ...t, streaming: false } : t))
+        : turns;
+}
+
+/** Process statuses after which no turn is still streaming. */
+const STOPPED_STATUSES = new Set(['completed', 'failed', 'cancelled', 'cancelling']);
+
+function readConversationTurns(data: any, task?: any): ClientConversationTurn[] {
     const process = data?.process;
     if (data?.history || typeof data?.historyRevision === 'number') {
         return process?.conversationTurns ?? data?.turns ?? [];
@@ -53,4 +66,27 @@ export function getRetryProvider(
         }
     }
     return undefined;
+}
+
+/** How long after a chat was stopped the server may still be saving its reply. */
+const STOP_SETTLE_WINDOW_MS = 30_000;
+
+/**
+ * True while a Stop is still being saved: the run is 'cancelling', or it was
+ * cancelled moments ago and its reply has not been written yet. Such a chat
+ * gets no more stream events, so the caller re-reads it until this is false.
+ */
+export function isStopSettling(
+    status: string | undefined,
+    turns: readonly ClientConversationTurn[],
+    endTime: string | Date | undefined,
+    now = Date.now(),
+): boolean {
+    if (status === 'cancelling') return true;
+    if (status !== 'cancelled') return false;
+    const ended = endTime ? new Date(endTime).getTime() : NaN;
+    if (Number.isFinite(ended) && now - ended > STOP_SETTLE_WINDOW_MS) return false;
+    const last = turns[turns.length - 1];
+    if (!last || last.role === 'user') return true;
+    return last.role === 'assistant' && !last.interrupted && !last.content && !last.timeline?.length;
 }

@@ -13,6 +13,8 @@ import {
     chatIdFromStore, storeConversationId,
     type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
 } from '../messaging/teams-chats-runtime';
+import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
+import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -120,7 +122,13 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
     });
 }
 
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): void {
+/**
+ * `connections` are the Teams/WhatsApp connection ops
+ * (rpc/messaging-connections.ts). `options.channels`
+ * serves the Teams channel RPCs; without it they are unimplemented.
+ */
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
+    options: { channels?: MessagingChannelsDeps } = {}): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
         id: m.messageId,
         conversationId: m.chatId,
@@ -209,6 +217,8 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     };
 
     const impl: ServiceImpl<typeof MessagingService> = {
+        ...createMessagingConnectionRpcs(connections),
+        ...channelHandlers(options.channels),
         async getMessagingStatus() {
             await deps.refreshStatus();
             const status = deps.status;
@@ -273,13 +283,6 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             const messageId = required(req.messageId, 'message_id');
             const reaction = required(req.reaction, 'reaction');
             await deps.call(client => client.react(chatId, messageId, reaction));
-            return {};
-        }),
-        removeReaction: req => run(async () => {
-            const chatId = required(req.conversationId, 'conversation_id');
-            const messageId = required(req.messageId, 'message_id');
-            const reaction = required(req.reaction, 'reaction');
-            await deps.call(client => client.unreact(chatId, messageId, reaction));
             return {};
         }),
         sendTyping: req => run(async () => {
@@ -362,4 +365,5 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         },
     };
     router.service(MessagingService, impl);
+    return impl;
 }

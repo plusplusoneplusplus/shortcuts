@@ -10,13 +10,12 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { SettingsCard } from '../SettingsCard';
 import { AdminToggle } from '../adminControls';
 import { useAdminServer } from '../adminTarget';
-import { pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
-import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, updateLabel, versionLabel } from './pluginsModel';
+import { isPluginsOff, pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
+import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, suggestedMarketplaces, updateLabel, versionLabel } from './pluginsModel';
 
 type View = 'installed' | 'marketplaces' | 'browse';
 
@@ -46,7 +45,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
             setDisabled(false);
             setLoadError(null);
         } catch (err) {
-            if (err instanceof CocApiError && err.status === 404) setDisabled(true);
+            if (isPluginsOff(err)) setDisabled(true);
             else setLoadError(getSpaCocClientErrorMessage(err, 'Could not load plugins'));
         }
     }, [api]);
@@ -88,7 +87,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
             </div>
             {view === 'installed' && <InstalledView api={api} state={state} run={run} onBrowse={() => setView('browse')} onChecked={msg => addToast(msg, 'success')} />}
             {view === 'marketplaces' && <MarketplacesView api={api} marketplaces={state.marketplaces} run={run} />}
-            {view === 'browse' && <BrowseView api={api} hasMarketplaces={state.marketplaces.length > 0} run={run} onAddMarketplace={() => setView('marketplaces')} />}
+            {view === 'browse' && <BrowseView api={api} marketplaces={state.marketplaces} run={run} onAddMarketplace={() => setView('marketplaces')} />}
         </div>
     );
 }
@@ -149,7 +148,7 @@ function InstalledRow({ plugin, on, onToggle, onUpdate, onRemove }: {
     onRemove: () => void;
 }) {
     const [confirm, setConfirm] = useState(false);
-    const components = componentSummary(plugin.manifest.components);
+    const components = componentSummary(plugin.components);
     const update = updateLabel(plugin);
     return (
         <div className="ar-row" data-testid={`plugin-row-${plugin.id}`}>
@@ -157,11 +156,11 @@ function InstalledRow({ plugin, on, onToggle, onUpdate, onRemove }: {
                 <div className="ar-name">
                     {plugin.name} <span className="ar-muted">{versionLabel(plugin)} · {plugin.marketplace}</span>
                 </div>
-                {plugin.manifest.description && <div className="ar-hint">{plugin.manifest.description}</div>}
+                {plugin.description && <div className="ar-hint">{plugin.description}</div>}
                 <div className="ar-hint" data-testid="plugin-components">
-                    {plugin.manifest.providers.map(p => p === 'claude' ? 'Claude' : 'Copilot').join(' and ') || 'No supported provider'}
+                    {plugin.providers.map(p => p === 'claude' ? 'Claude' : p === 'codex' ? 'Codex' : 'Copilot').join(' and ') || 'No supported provider'}
                     {components ? ` · ${components}` : ''}
-                    {runsCode(plugin.manifest.components) && <span className="ar-badge ar-badge-warning" style={{ marginLeft: 6 }} data-testid="plugin-runs-code">Runs code</span>}
+                    {runsCode(plugin.components) && <span className="ar-badge ar-badge-warning" style={{ marginLeft: 6 }} data-testid="plugin-runs-code">Runs code</span>}
                 </div>
             </div>
             <div className="ar-control" style={{ gap: 6 }}>
@@ -194,6 +193,7 @@ function MarketplacesView({ api, marketplaces, run }: { api: PluginsApi; marketp
             {marketplaces.map(m => <MarketplaceRow key={m.name} marketplace={m}
                 onRefresh={() => run(() => api.refreshMarketplace(m.name), `Refreshed ${m.name}`)}
                 onRemove={force => run(() => api.removeMarketplace(m.name, force), `Removed ${m.name}`)} />)}
+            <SuggestedMarketplaceRows api={api} marketplaces={marketplaces} run={run} />
             <form className="ar-row" data-testid="plugins-add-marketplace"
                 onSubmit={async e => {
                     e.preventDefault();
@@ -217,9 +217,37 @@ function MarketplacesView({ api, marketplaces, run }: { api: PluginsApi; marketp
     );
 }
 
+/** One-click adds for well-known public marketplaces not added yet. */
+function SuggestedMarketplaceRows({ api, marketplaces, run }: { api: PluginsApi; marketplaces: MarketplaceView[]; run: Run }) {
+    const [adding, setAdding] = useState<string | null>(null);
+    const suggestions = suggestedMarketplaces(marketplaces);
+    if (suggestions.length === 0) return null;
+    return (
+        <div data-testid="plugins-suggested-marketplaces">
+            <div className="ar-row ar-hint">Suggested</div>
+            {suggestions.map(s => (
+                <div key={s.source} className="ar-row" data-testid={`suggested-marketplace-${s.source}`}>
+                    <div className="ar-label-block min-w-0">
+                        <div className="ar-name">{s.label} <span className="ar-muted">{s.source}</span></div>
+                        <div className="ar-hint">{s.description}</div>
+                    </div>
+                    <div className="ar-control">
+                        <button type="button" className="ar-btn ar-btn-sm" disabled={adding !== null} data-testid="suggested-marketplace-add"
+                            onClick={async () => {
+                                setAdding(s.source);
+                                await run(() => api.addMarketplace(s.source), `Added ${s.source}`);
+                                setAdding(null);
+                            }}>{adding === s.source ? 'Adding…' : 'Add'}</button>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 function MarketplaceRow({ marketplace, onRefresh, onRemove }: { marketplace: MarketplaceView; onRefresh: () => void; onRemove: (force: boolean) => void }) {
     const [confirm, setConfirm] = useState(false);
-    const fetched = new Date(marketplace.fetchedAt);
+    const fetched = new Date(marketplace.fetchedAt ?? '');
     return (
         <div className="ar-row" data-testid={`marketplace-row-${marketplace.name}`}>
             <div className="ar-label-block min-w-0">
@@ -245,7 +273,7 @@ function MarketplaceRow({ marketplace, onRefresh, onRemove }: { marketplace: Mar
     );
 }
 
-function BrowseView({ api, hasMarketplaces, run, onAddMarketplace }: { api: PluginsApi; hasMarketplaces: boolean; run: Run; onAddMarketplace: () => void }) {
+function BrowseView({ api, marketplaces, run, onAddMarketplace }: { api: PluginsApi; marketplaces: MarketplaceView[]; run: Run; onAddMarketplace: () => void }) {
     const [entries, setEntries] = useState<CatalogEntryView[] | null>(null);
     const [query, setQuery] = useState('');
     const [pending, setPending] = useState<CatalogEntryView | null>(null);
@@ -258,11 +286,18 @@ function BrowseView({ api, hasMarketplaces, run, onAddMarketplace }: { api: Plug
 
     const shown = useMemo(() => filterCatalog(entries ?? [], query), [entries, query]);
 
-    if (!hasMarketplaces) {
+    if (marketplaces.length === 0) {
         return (
             <SettingsCard title="Browse plugins" data-testid="plugins-browse-card"
                 description="Add a marketplace first; its plugins show up here.">
-                <button type="button" className="ar-btn ar-btn-sm" onClick={onAddMarketplace} data-testid="plugins-browse-add-marketplace">Add a marketplace</button>
+                <SuggestedMarketplaceRows api={api} marketplaces={marketplaces} run={async (action, success) => {
+                    const ok = await run(action, success);
+                    if (ok) await load();
+                    return ok;
+                }} />
+                <div className="ar-row">
+                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onAddMarketplace} data-testid="plugins-browse-add-marketplace">Add another marketplace</button>
+                </div>
             </SettingsCard>
         );
     }

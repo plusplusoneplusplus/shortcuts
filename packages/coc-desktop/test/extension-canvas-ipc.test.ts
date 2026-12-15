@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -20,12 +21,16 @@ function sender(id = 1) {
     });
 }
 function event(contents = sender()) { return { sender: contents, senderFrame: contents.mainFrame }; }
-function response(overrides: Record<string, unknown> = {}, status = 200) {
+const OPEN_URL = 'http://127.0.0.1:4000/rpc/coc.v1.FileService/RunCanvas';
+const documentId = (canvasId = 'canvas-1') => recordDocumentId('workspace', canvasId);
+/** A RunCanvas reply; `file` overrides patch the file, the rest the response. */
+function response(overrides: Record<string, unknown> = {}, status = 200, file: Record<string, unknown> = {}) {
     return new Response(JSON.stringify({
-        success: true, canvasId: 'canvas-1', extensionKey: 'workspace:counter',
-        title: 'Counter', url: 'http://127.0.0.1:8123/', ...overrides,
+        file: { path: documentId(), name: 'Counter', ...file }, extensionKey: 'workspace:counter',
+        url: 'http://127.0.0.1:8123/', ...overrides,
     }), { status, headers: { 'Content-Type': 'application/json' } });
 }
+const bodyOf = (call: number) => JSON.parse(String(mocks.fetch.mock.calls[call][1].body));
 function deferred<T>() {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(done => { resolve = done; });
@@ -65,9 +70,9 @@ describe('extension canvas IPC', () => {
             ok: true, embed: 'webview', src: 'http://127.0.0.1:8123/', partition: 'owner-token', title: 'Counter',
         });
         const [url, options] = mocks.fetch.mock.calls[0];
-        expect(String(url)).toBe('http://127.0.0.1:4000/api/workspaces/workspace/canvases/canvas-1/copilot-extension/open');
+        expect(String(url)).toBe(OPEN_URL);
         expect(options).toMatchObject({ method: 'POST', redirect: 'error' });
-        expect(options).not.toHaveProperty('body');
+        expect(bodyOf(0)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: {} });
         expect(mocks.create).toHaveBeenCalledWith(
             { ownerId: owner.sender.id, extensionKey: 'workspace:counter', url: 'http://127.0.0.1:8123/' },
             expect.objectContaining({ state: expect.any(Function), closed: expect.any(Function) }),
@@ -87,11 +92,11 @@ describe('extension canvas IPC', () => {
         }
         expect(mocks.fetch).not.toHaveBeenCalled();
         expect(await h.open(owner, 'view', 'workspace', 'canvas-1', true)).toMatchObject({ ok: true });
-        expect(String(mocks.fetch.mock.calls[0][0])).toBe('http://127.0.0.1:4000/api/workspaces/workspace/canvases/canvas-1/copilot-extension/reload');
+        expect(String(mocks.fetch.mock.calls[0][0])).toBe(OPEN_URL);
         expect(mocks.fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', redirect: 'error' });
-        expect(mocks.fetch.mock.calls[0][1]).not.toHaveProperty('body');
+        expect(bodyOf(0)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: { reload: true } });
         expect(await h.open(owner, 'view', 'workspace', 'canvas-1', false)).toMatchObject({ ok: true });
-        expect(String(mocks.fetch.mock.calls[1][0])).toContain('/copilot-extension/open');
+        expect(bodyOf(1)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: {} });
     });
 
     it('rejects foreign frames, unknown embedders, remote servers and malformed identities before I/O', async () => {
@@ -117,11 +122,11 @@ describe('extension canvas IPC', () => {
 
     it('preserves server failures including disabled flags and structured CanvasError messages', async () => {
         const h = await harness();
-        for (const [status, error, message] of [
-            [404, 'Not found', 'Not found'],
-            [422, { code: 'fixture-error', message: 'Rejected action' }, 'Rejected action'],
+        for (const [status, code, message] of [
+            [404, 'not_found', 'Canvas extensions are turned off'],
+            [400, 'failed_precondition', 'Rejected action'],
         ] as const) {
-            mocks.fetch.mockResolvedValueOnce(response({ success: false, error }, status));
+            mocks.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ code, message }), { status }));
             expect(await h.open(event(), 'view', 'workspace', 'canvas-1')).toEqual({ ok: false, message });
         }
         mocks.fetch.mockRejectedValueOnce(new Error('Network failed'));
@@ -131,10 +136,10 @@ describe('extension canvas IPC', () => {
 
     it('rejects malformed or wrong-record replies and invalid runtime URLs', async () => {
         const h = await harness();
-        for (const overrides of [
-            { canvasId: 'other' }, { success: false }, { extensionKey: null }, { url: null }, { title: null },
-        ]) {
-            mocks.fetch.mockResolvedValueOnce(response(overrides));
+        for (const [overrides, document] of [
+            [{}, { path: documentId('other') }], [{ file: null }, {}], [{ extensionKey: null }, {}], [{ url: null }, {}], [{}, { name: null }],
+        ] as const) {
+            mocks.fetch.mockResolvedValueOnce(response(overrides, 200, document));
             expect(await h.open(event(), 'view', 'workspace', 'canvas-1')).toEqual({ ok: false, message: 'Invalid canvas reopening response.' });
         }
         mocks.create.mockImplementationOnce(() => { throw new Error('Invalid canvas extension source.'); });

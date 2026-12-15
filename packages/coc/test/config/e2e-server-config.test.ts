@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { resolveConfig } from '../../src/config';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { E2E_SERVER_CONFIG_YAML } from '../e2e/fixtures/e2e-server-config';
 
 describe('E2E server boot config', () => {
@@ -44,8 +44,8 @@ describe('E2E server boot config', () => {
             expect(runtime.showPlanDepTab).toBe(true);
 
             // The pin is a targeted override — other feature defaults (deep-merged
-            // from DEFAULT_CONFIG) must survive, e.g. pinnedScopes.
-            expect(resolved.features.pinnedScopes).toBe(true);
+            // from DEFAULT_CONFIG) must survive, e.g. explorerEditorTabs.
+            expect(resolved.features.explorerEditorTabs).toBe(true);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

@@ -4,6 +4,12 @@ export interface ExtractedInjectedBlocks {
     chatMode?: string;
     selectedSkills?: string;
     selectedSkillNames?: string[];
+    /**
+     * Server instructions that deliver a late ask_user answer: the
+     * `<coc-ask-user-resume>` block, or the legacy unwrapped wording. The
+     * questions and answers stay in `text`.
+     */
+    askUserResume?: string;
 }
 
 /** Tag wrapping the per-turn mode directive; mirrors `CHAT_MODE_DIRECTIVE_TAG`. */
@@ -11,8 +17,35 @@ const CHAT_MODE_TAG = 'coc-chat-mode';
 /** Dispatcher rules in turns stored by retired Sentinel chats; still parsed for display. */
 const SENTINEL_DISPATCHER_TAG = 'coc-sentinel-dispatcher';
 
+/** Wraps the ask_user resume instructions; mirrors `ASK_USER_RESUME_BLOCK_TAG` in coc-shared. */
+const ASK_USER_RESUME_TAG = 'coc-ask-user-resume';
+
 /** Tags the server injects ahead of the user prompt, in no guaranteed order. */
-const INJECTED_TAGS = ['chat-style', CHAT_MODE_TAG, 'selected_skills'] as const;
+const INJECTED_TAGS = ['chat-style', CHAT_MODE_TAG, 'selected_skills', ASK_USER_RESUME_TAG] as const;
+
+/**
+ * Turns stored before the `<coc-ask-user-resume>` block carried the same
+ * instructions unwrapped: this exact opening paragraph, the numbered answers,
+ * then a final `Continue.` line. Only that whole shape matches, so a user's
+ * own text that merely quotes part of it is left alone.
+ */
+const LEGACY_ASK_USER_RESUME_PREFIX =
+    'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
+    'you asked via the ask_user tool. The answers are below. Continue your turn as if these answers had ' +
+    'been returned to ask_user normally — do not call ask_user again for these same questions.\n\n';
+const LEGACY_ASK_USER_RESUME_SUFFIX = '\n\nContinue.';
+
+function extractLegacyAskUserResume(text: string): { text: string; block: string } | undefined {
+    const trimmed = text.trimEnd();
+    if (!trimmed.startsWith(LEGACY_ASK_USER_RESUME_PREFIX) || !trimmed.endsWith(LEGACY_ASK_USER_RESUME_SUFFIX)) {
+        return undefined;
+    }
+    const body = trimmed.slice(LEGACY_ASK_USER_RESUME_PREFIX.length, trimmed.length - LEGACY_ASK_USER_RESUME_SUFFIX.length);
+    if (!body.trim()) {
+        return undefined;
+    }
+    return { text: body, block: `${LEGACY_ASK_USER_RESUME_PREFIX.trimEnd()}\n\nContinue.` };
+}
 
 type InjectedTag = typeof INJECTED_TAGS[number];
 
@@ -74,7 +107,19 @@ export function extractInjectedBlocks(text: string): ExtractedInjectedBlocks {
         remaining = trimLeadingBlankLines(remaining.slice(blockEnd));
     }
 
+    let askUserResume = blocks.get(ASK_USER_RESUME_TAG);
+    if (askUserResume === undefined && blocks.size === 0) {
+        const legacy = extractLegacyAskUserResume(remaining);
+        if (legacy) {
+            askUserResume = legacy.block;
+            remaining = legacy.text;
+        }
+    }
+
     const result: ExtractedInjectedBlocks = { text: remaining };
+    if (askUserResume !== undefined) {
+        result.askUserResume = askUserResume;
+    }
     const chatStyle = blocks.get('chat-style');
     if (chatStyle !== undefined) {
         result.chatStyle = chatStyle;

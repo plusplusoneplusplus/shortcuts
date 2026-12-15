@@ -1,3 +1,5 @@
+import { requestNewChatFocus } from '../../../src/react/features/chat/newChatFocus';
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 /**
  * Tests for NewChatArea — the empty-state chat component on the Activity tab.
@@ -132,7 +134,6 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
@@ -146,7 +147,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => mockEffortLevelsEnabled.value,
     isChatStyleSelectorEnabled: () => mockChatStyleEnabled.value,
-    isComposerWordHintEnabled: () => true,
     getDefaultChatStyle: () => mockDefaultChatStyle.value,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
@@ -156,7 +156,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => {
     const makeClient = (baseUrl?: string) => ({
-        options: { baseUrl: baseUrl ?? '', apiBasePath: '/api' },
+        options: { ...llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)), baseUrl: baseUrl ?? '' },
         git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), }, comments: { listAll: async () => [] },
         health: { get: async () => (await mockFetch(`${baseUrl ?? ''}/api/health`)).json() },
         request: async (path: string) => (await mockFetch(`${baseUrl ?? ''}/api${path}`)).json(),
@@ -175,7 +175,6 @@ vi.mock('../../../src/react/api/cocClient', () => {
                 return Promise.resolve(mockRepoPrefs.value);
             },
             patchRepo: mockPatchRepo,
-            getLlmToolsConfig: mockGetLlmToolsConfig,
         },
         skills: { listAllWorkspace: vi.fn().mockResolvedValue({ merged: [] }) },
         agentProviders: { list: vi.fn().mockResolvedValue(mockAgentProvidersResponse), getReasoningEfforts: vi.fn().mockResolvedValue({ reasoningEfforts: {} }),
@@ -294,6 +293,7 @@ import { applyBrowserAnnotationEvents, getBrowserAnnotationChips, newChatBrowser
     resetBrowserAnnotationChipsForTest, sendImmediateBrowserAnnotation } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 import { InitialChatComposer, NewChatArea } from '../../../src/react/features/chat/NewChatArea';
+import { ORCHESTRATOR_EFFORT_NOTE } from '../../../src/react/features/chat/orchestratorEffort';
 import {
     createFileSelectionContextPayload,
     createDiffSelectionContextDragPayload,
@@ -434,8 +434,8 @@ beforeEach(() => {
         { id: 'claude', label: 'Claude', enabled: false, available: false, reason: 'Claude Code not installed' },
     ];
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // Stub fetch for non-queue uses (e.g. useOnboardingPreferences → patchGlobalPreferences)
@@ -631,6 +631,16 @@ describe('NewChatArea', () => {
         expect(getBrowserAnnotationChips(f.owner)[0].image).toBe(f.image);
     });
 
+    it('saves the unsent draft on pagehide without waiting for the debounce', () => {
+        render(<NewChatArea workspaceId="ws-1" />);
+        fireEvent.change(screen.getByTestId('new-chat-input'), { target: { value: 'Typed just before reload' } });
+        mockDraftStore.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockDraftStore.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockDraftStore.setDraft.mock.calls[0][0]).toBe('new-chat:ws-1');
+        expect(mockDraftStore.setDraft.mock.calls[0][1]).toBe('Typed just before reload');
+    });
+
     it('removes a first-message chip and its original pin', async () => {
         const f = annotationFixture();
         await f.session.start();
@@ -794,6 +804,13 @@ describe('NewChatArea', () => {
         expect(payload.mode).toBe('ask');
         expect(payload.context).toMatchObject({ orchestrator: true });
         expect(payload.prompt).toContain('Ship the export fix');
+    });
+
+    it('shows a project orchestrator\'s effort as fixed instead of offering a choice', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        const pill = await screen.findByTestId('effort-pill-trigger-btn') as HTMLButtonElement;
+        expect(pill.disabled).toBe(true);
+        expect(pill.getAttribute('title')).toBe(ORCHESTRATOR_EFFORT_NOTE);
     });
 
     it('send button is enabled after typing', () => {
@@ -1430,7 +1447,7 @@ describe('NewChatArea', () => {
 
             expect(dataTransfer.dropEffect).toBe('copy');
             expect(screen.getByTestId('session-context-drop-hint').textContent).toBe('Drop to copy context');
-            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#0078d4]/60');
+            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#5b4bdb]/60');
 
             fireEvent.drop(screen.getByTestId('chat-input-stack'), { dataTransfer });
             expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();
@@ -1505,8 +1522,8 @@ describe('NewChatArea', () => {
         it('shows a clear error when conversation retrieval is disabled', async () => {
             mockSessionContextAttachmentsEnabled.value = true;
             mockGetLlmToolsConfig.mockResolvedValueOnce({
-                tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-                disabledLlmTools: ['get_conversation'],
+                extensions: [{ name: 'get_conversation' }],
+                llmToolPolicy: { disabled: ['get_conversation'] },
                 conversationRetrievalAvailable: true,
             });
             render(<NewChatArea workspaceId="ws-1" />);
@@ -2627,7 +2644,7 @@ describe('NewChatArea', () => {
             act(() => pushNewChatSeedContext([fileSelection('ws-pending-owner')], 'remote:b:ws-pending-owner'));
             view.rerender(<NewChatArea workspaceId="ws-pending-owner" sourceSelectionId="remote:b:ws-pending-owner" />);
             await screen.findByTestId('attached-file-selection-context-chip');
-            await act(async () => resolveConfig({ conversationRetrievalAvailable: true, tools: [{ name: 'get_conversation', enabledByDefault: true }], disabledLlmTools: [] }));
+            await act(async () => resolveConfig({ conversationRetrievalAvailable: true, extensions: [{ name: 'get_conversation' }], llmToolPolicy: { disabled: [] } }));
             expect(screen.queryByTestId('attached-session-context-chip')).toBeNull();
             act(() => pushNewChatSeedContext([makeSessionPayload({ sourceWorkspaceId: 'ws-pending-owner' })], 'remote:b:ws-pending-owner'));
             await screen.findByTestId('attached-session-context-chip');
@@ -3814,5 +3831,24 @@ describe.each(['all', 'sidebar'] as const)('working changes %s → initial compo
         expect(prompt).toContain('read the current file at path');
         expect(prompt).toContain('If unavailable, report it.');
         expect(mockEnqueueBaseUrls.at(-1)).toBe(remote ? 'https://working.example' : undefined);
+    });
+});
+
+
+describe('New chat focus on entry', () => {
+    it('moves focus from the sidebar link to the desktop composer', async () => {
+        render(<><a href="#new" data-testid="sidebar-new">New chat</a><NewChatArea /></>);
+        await waitFor(() => expect(screen.getByTestId('new-chat-input')).toHaveFocus());
+        screen.getByTestId('sidebar-new').focus();
+        act(() => requestNewChatFocus());
+        expect(screen.getByTestId('new-chat-input')).toHaveFocus();
+    });
+
+    it('does not focus the composer at phone width', () => {
+        vi.stubGlobal('innerWidth', 375);
+        render(<NewChatArea />);
+        act(() => requestNewChatFocus());
+        expect(screen.getByTestId('new-chat-input')).not.toHaveFocus();
+        vi.unstubAllGlobals();
     });
 });

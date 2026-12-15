@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { napiCli, nativeTriple } from './build-native.mjs';
+import { ensureSubmodule } from './submodules.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,11 +62,10 @@ export function buildNativeSdks(options = {}) {
     const dts = `.napi-sdks-dts-${process.pid}.d.ts`;
     const destination = path.join(root, sdksBinaryName());
 
-    if (!fs.existsSync(path.join(root, SDKS_ADDON_DIR, '..', 'auth-sdk', 'node', 'Cargo.toml'))) {
-        throw new Error(
-            'The SDK submodules are missing or out of date (no sdks/auth-sdk/node). ' +
-                'Run `git submodule update --init --recursive`.',
-        );
+    // The addon links both SDKs' bindings crates (`node/` in each submodule).
+    const ensure = options.ensureSubmodule ?? ensureSubmodule;
+    for (const sdk of ['auth-sdk', 'messaging-sdk']) {
+        ensure(root, path.join('sdks', sdk), { marker: path.join('node', 'Cargo.toml'), logger });
     }
     try {
         run(process.execPath, [napiCli(), ...buildArgs({ profile, target, dts })], { cwd: root, stdio: 'inherit' });

@@ -13,7 +13,7 @@ import { createCache, type CacheHandle } from '../cache';
 
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
 export type TeamsChatClient = Pick<Ic3ChatClient,
-    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'unreact' | 'typing'
+    'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'typing'
     | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'
     | 'attachStore' | 'syncStore' | 'backfill'>;
 
@@ -44,6 +44,8 @@ export interface TeamsChatsRuntimeOptions {
     openStore?: ((directory: string) => TeamsChatsStore) | null;
     /** Delay before a requested store sync runs, so bursts share one. */
     syncDebounceMs?: number;
+    /** Whether Messages is turned on (`features.teamsMessages`); defaults to on. */
+    enabled?: boolean;
 }
 
 const MAX_RETRY_MS = 60_000;
@@ -71,6 +73,7 @@ export class TeamsChatsRuntime {
     private generation = 0;
     private readonly unsubscribeRegion: () => void;
     private disposed = false;
+    private enabled: boolean;
     private store?: TeamsChatsStore | null;
     private syncTimer?: ReturnType<typeof setTimeout>;
     private periodicTimer?: ReturnType<typeof setInterval>;
@@ -80,6 +83,7 @@ export class TeamsChatsRuntime {
 
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
         this.retryDelay = options.retryDelayMs ?? 5_000;
+        this.enabled = options.enabled ?? true;
         this.settings = this.loadSettings();
         this.configure();
         this.unsubscribeRegion = options.teams.onIc3RegionChange(() => this.configure());
@@ -262,9 +266,19 @@ export class TeamsChatsRuntime {
         this.store = null;
     }
 
+    /**
+     * Turns Messages on or off. Off drops the client, its live watch and
+     * store syncs, so nothing talks to Teams until it is turned on again.
+     */
+    setEnabled(enabled: boolean): void {
+        if (this.disposed || enabled === this.enabled) {return;}
+        this.enabled = enabled;
+        this.configure();
+    }
+
     private configure(): void {
         if (this.disposed) {return;}
-        const region = this.options.teams.getIc3Region();
+        const region = this.enabled ? this.options.teams.getIc3Region() : null;
         clearTimeout(this.retryTimer);
         this.generation++;
         this.client?.dispose();
@@ -276,7 +290,11 @@ export class TeamsChatsRuntime {
         this.account = undefined;
         this.lastError = undefined;
         this.client = region ? (this.options.createClient ?? (options => new Ic3ChatClient(options)))({ region }) : undefined;
-        if (!region) {this.lastError = 'Set the Teams IC3 region in Admin > Messaging to see your chats.';}
+        if (!this.enabled) {
+            this.lastError = 'Messages is turned off in Admin > Messaging.';
+        } else if (!region) {
+            this.lastError = 'Set the Teams IC3 region in Admin > Messaging to see your chats.';
+        }
         this.setState(region ? 'ready' : 'not-configured', true);
         if (this.client && this.subscribers.size > 0) {this.startWatch();}
     }

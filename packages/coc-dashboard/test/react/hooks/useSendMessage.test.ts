@@ -34,13 +34,13 @@ function queueAnnotation(comment = 'Look here', owner = annotationOwner, request
 // ── Mocks ────────────────────────────────────────────────────────────
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));
 
 vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     clearDraft: vi.fn(),
+    setDraft: vi.fn(),
 }));
 
 const mockUnarchiveChat = vi.fn();
@@ -261,7 +261,7 @@ describe('useSendMessage', () => {
         await act(async () => { await result.current.sendFollowUp('Check'); });
         expect(JSON.parse(fetchMock.mock.calls[1][1].body).images).toEqual([image.dataUrl]);
         expect(getBrowserAnnotationChips(annotationOwner)[0].image).toBe(image);
-        expect(opts.clearImages).not.toHaveBeenCalled();
+        expect(opts.clearImages).toHaveBeenCalledTimes(1);
     });
 
     it.each(['count', 'size', 'legacy-count'] as const)('rejects annotation screenshot %s overflow before clearing any draft state', async limit => {
@@ -376,6 +376,29 @@ describe('useSendMessage', () => {
         const { result } = renderHook(() => useSendMessage(opts));
         await act(async () => { await result.current.sendFollowUp(); });
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('reports a message that goes out, so the chat jumps to its newest message', async () => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        const onMessageSent = vi.fn();
+        const opts = makeOptions({ onMessageSent });
+        opts.followUpInputRef.current = 'hello';
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(onMessageSent).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalled();
+    });
+
+    it('does not report a send that never goes out', async () => {
+        const onMessageSent = vi.fn();
+        for (const overrides of [{ inputDisabled: true }, { processId: null }, {}]) {
+            const opts = makeOptions({ ...overrides, onMessageSent });
+            opts.followUpInputRef.current = 'inputDisabled' in overrides || 'processId' in overrides ? 'hello' : '   ';
+            const { result, unmount } = renderHook(() => useSendMessage(opts));
+            await act(async () => { await result.current.sendFollowUp(); });
+            unmount();
+        }
+        expect(onMessageSent).not.toHaveBeenCalled();
     });
 
     it('returns early without fetch when processId is null', async () => {

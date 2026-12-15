@@ -1,17 +1,19 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { CocClient, GitCommit, GitCommitListResponse, GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import type { GitCommit, GitCommitListResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../../src/react/repos/repoGitRead';
 import { RailOutgoingCommits } from '../../../src/react/features/repo-detail/RailOutgoingCommits';
 import { outgoingCommits } from '../../../src/react/features/git/commits/outgoingCommits';
 
-const info: GitInfoResponse = {
+const info = {
     branch: 'main', isGitRepo: true, upstream: 'origin/main', ahead: 2, behind: 0, detached: false,
-    dirty: false, remoteUrl: null,
-};
+    dirty: false, remoteUrl: '', error: false,
+} as RepoGit;
 const commit = (n: number): GitCommit => ({
     hash: n.toString(16).padStart(40, '0'), shortHash: n.toString(16).padStart(7, '0'),
-    subject: `Change ${n}`, author: 'Example', date: '2026-10-01T12:00:00Z', parentHashes: [],
+    subject: `Change ${n}`, author: 'Example', date: '2026-10-01T12:00:00.000Z', parentHashes: [],
 });
 function setup(baseUrl?: string) {
     const listCommits = vi.fn<(id: string, query: unknown) => Promise<GitCommitListResponse>>()
@@ -60,7 +62,7 @@ describe('rail outgoing history', () => {
 
     it.each([
         ['missing upstream', { info: { ...info, upstream: null } }, 'No upstream'],
-        ['unknown upstream', { info: { ...info, upstream: undefined } }, 'unavailable'],
+        ['unknown upstream', { info: { ...info, isGitRepo: false } }, 'unavailable'],
         ['detached', { info: { ...info, detached: true } }, 'detached HEAD'],
         ['not a repository', { info: { ...info, isGitRepo: false } }, 'unavailable'],
         ['status failed', { failed: true }, 'unavailable'],
@@ -95,7 +97,7 @@ describe('rail outgoing history', () => {
     it.each([
         ['loading zero', { info: { ...info, ahead: 0 }, loading: true }, 'Reading outgoing status'],
         ['failed zero', { info: { ...info, ahead: 0 }, failed: true }, 'unavailable'],
-        ['unknown comparison', { info: { ...info, ahead: 0, upstream: undefined } }, 'unavailable'],
+        ['unknown comparison', { info: { ...info, ahead: 0, isGitRepo: false } }, 'unavailable'],
         ['missing upstream', { info: { ...info, ahead: 0, upstream: null } }, 'No upstream'],
         ['detached zero', { info: { ...info, ahead: 0, detached: true } }, 'detached HEAD'],
         ['missing status', { info: null }, 'unavailable'],

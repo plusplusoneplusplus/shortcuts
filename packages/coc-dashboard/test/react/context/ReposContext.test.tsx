@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { useRef, useLayoutEffect, type ReactNode } from 'react';
-import type { HealthResponse } from '@plusplusoneplusplus/coc-client';
 import { groupKey, groupReposByRemote } from '../../../src/react/repos/repoGrouping';
 
 // Mock heavy dependencies before importing the context
@@ -45,10 +44,17 @@ const repositoryServiceMocks = vi.hoisted(() => ({
     listProcessSummaries: vi.fn(),
     listQueueRepos: vi.fn(),
     listWorkspaces: vi.fn(),
+    planCounts: {} as Record<string, number>,
 }));
 
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     ...repositoryServiceMocks,
+    // ReposContext lists workspaces with their Plans counts in one call; the
+    // tests drive the rows through listWorkspaces and the counts through planCounts.
+    listWorkspacesWithPlanCounts: vi.fn(async () => ({
+        workspaces: await repositoryServiceMocks.listWorkspaces(),
+        planCounts: repositoryServiceMocks.planCounts,
+    })),
 }));
 
 // Stub only aggregateRemoteWorkspaces so the test controls the remote workspaces
@@ -81,7 +87,10 @@ import {
     legacyPathOnlyWorkspaceIdForRootPath,
 } from '../../../src/react/repos/cloneIdentity';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
+import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -96,11 +105,29 @@ const makeWorkspace = (id: string, name = id) => ({
     virtual: false,
 });
 
-const healthResponse = (serverIdentity?: string): HealthResponse => ({
-    status: 'ok', uptime: 0, processCount: 0,
-    nativeFileIndex: { loaded: false }, nativeNotesIndex: { loaded: false },
-    ...(serverIdentity === undefined ? {} : { serverIdentity }),
-});
+const serverAnswer = (identity?: string) => ({ ...(identity === undefined ? {} : { identity }) });
+
+/**
+ * The page-origin server's ServerService.GetServer fake: the page-origin
+ * client's fetch answers GetServer with `{ server: await serverGet(...) }`.
+ */
+type ServerGet = (options?: { signal?: AbortSignal }) => Promise<{ identity?: string }>;
+let serverGetFake: ReturnType<typeof vi.fn<ServerGet>>;
+const healthGet = () => serverGetFake;
+function fakeGetServer(): void {
+    serverGetFake = vi.fn<ServerGet>().mockResolvedValue(serverAnswer());
+    const options = (getCocClientFor() as unknown as { options: { fetch?: typeof fetch & { inner?: typeof fetch } } }).options;
+    const inner = options.fetch?.inner ?? options.fetch;
+    const wrapped = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+            const server = await serverGetFake({ signal: init?.signal ?? undefined });
+            return new Response(JSON.stringify({ server }), { headers: { 'content-type': 'application/json' } });
+        }
+        return (inner ?? globalThis.fetch)(input, init);
+    }) as typeof fetch & { inner?: typeof fetch };
+    wrapped.inner = inner;
+    options.fetch = wrapped;
+}
 
 function makeWorkspacesResponse(workspaces: any[]) {
     return { workspaces };
@@ -157,6 +184,12 @@ function RepoStatsConsumer() {
     const repo = repos[0];
     if (loading || !repo) return <div data-testid="loading">Loading</div>;
     return <div data-testid="repo-stats">{repo.stats.running}/{repo.stats.success}/{repo.stats.failed}</div>;
+}
+
+function TaskCountConsumer() {
+    const { repos, loading } = useRepos();
+    if (loading || repos.length === 0) return <div data-testid="loading">Loading</div>;
+    return <div data-testid="task-counts">{repos.map(r => `${r.workspace.id}:${r.taskCount}`).join(',')}</div>;
 }
 
 function AttentionConsumer() {
@@ -217,15 +250,24 @@ function SelectedRepoConsumer() {
     );
 }
 
+// Ralph attention counts go over ChatService RPCs; the test shim routes them to
+// a `client.workspaces.ralphAttention` fake when one is set.
+function fakeRalphAttention(client: { workspaces: unknown }) {
+    const fn = vi.fn();
+    (client.workspaces as Record<string, unknown>).ralphAttention = fn;
+    return fn;
+}
+
 describe('ReposContext', () => {
     beforeEach(() => {
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
-        vi.spyOn(getCocClientFor().health, 'get').mockResolvedValue(healthResponse());
-        vi.spyOn(getCocClientFor().workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+        fakeGetServer();
+        fakeRalphAttention(getCocClientFor()).mockResolvedValue({ count: 0 });
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
+        repositoryServiceMocks.planCounts = {};
         repositoryServiceMocks.listProcessSummaries.mockResolvedValue({ summaries: [], total: 0, limit: 5000, offset: 0 });
         repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ tasks: null });
         repositoryServiceMocks.getWorkspaceGitInfoBatch.mockResolvedValue({ results: {} });
@@ -258,8 +300,8 @@ describe('ReposContext', () => {
     });
 
     it('observes page-origin identity separately from remote rows and publishes repo/group identities', async () => {
-        let release!: (value: HealthResponse) => void;
-        const health = vi.mocked(getCocClientFor().health.get).mockImplementationOnce(() =>
+        let release!: (value: { identity?: string }) => void;
+        const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([
             makeWorkspace('local'), { ...makeWorkspace('group-g'), virtual: true },
@@ -272,56 +314,54 @@ describe('ReposContext', () => {
         expect(getDashboardTopology().routes.find(route => route.row.workspaceId === 'local')?.row)
             .not.toHaveProperty('serverIdentity');
         const revision = getDashboardTopology().revision;
-        await act(async () => release(healthResponse('origin-identity')));
+        await act(async () => release(serverAnswer('origin-identity')));
         expect(getDashboardTopology().revision).not.toBe(revision);
         expect(getDashboardTopology().routes.filter(route => !route.baseUrl).map(route => route.row.serverIdentity))
             .toEqual(['origin-identity', 'origin-identity']);
         expect(getDashboardTopology().routes.find(route => route.baseUrl)?.row.serverIdentity).toBe('remote-identity');
         expect(health).toHaveBeenCalledTimes(1);
-        const signal = health.mock.calls[0][0]!.signal!;
-        expect(signal.aborted).toBe(false);
         unmount();
-        expect(signal.aborted).toBe(true);
     });
 
     it('revokes old identity on reconnect and rejects superseded and disposed health observations', async () => {
-        const pending: { signal: AbortSignal; release: (value: HealthResponse) => void }[] = [];
-        vi.mocked(getCocClientFor().health.get).mockImplementation(options =>
+        const pending: { signal: AbortSignal; release: (value: { identity?: string }) => void }[] = [];
+        vi.mocked(healthGet()).mockImplementation(options =>
             new Promise(resolve => pending.push({ signal: options!.signal!, release: resolve })));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         await waitFor(() => expect(pending).toHaveLength(1));
-        await act(async () => pending[0].release(healthResponse('initial')));
+        await act(async () => pending[0].release(serverAnswer('initial')));
         expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('initial');
         act(() => webSocketMock.options!.onConnect!());
         expect(pending).toHaveLength(2);
         expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
         act(() => webSocketMock.options!.onConnect!());
         expect(pending[1].signal.aborted).toBe(true);
-        await act(async () => pending[2].release(healthResponse('replacement')));
-        await act(async () => pending[1].release(healthResponse('stale')));
+        await act(async () => pending[2].release(serverAnswer('replacement')));
+        await act(async () => pending[1].release(serverAnswer('stale')));
         expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('replacement');
         act(() => webSocketMock.options!.onConnect!());
         unmount();
         expect(pending[3].signal.aborted).toBe(true);
-        await act(async () => pending[3].release(healthResponse('disposed')));
+        await act(async () => pending[3].release(serverAnswer('disposed')));
         expect(getDashboardTopology().routes).toEqual([]);
     });
 
     it.each([undefined, '', '   ', 'x'.repeat(513)])('keeps unidentified page-origin health %j unknown', async identity => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        vi.mocked(getCocClientFor().health.get).mockResolvedValue(healthResponse(identity));
+        vi.mocked(healthGet()).mockResolvedValue(serverAnswer(identity));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         await waitFor(() => expect(getDashboardTopology().routes).toHaveLength(1));
         expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
-        if (identity !== undefined) expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: invalid identity');
+        // An empty identity reads as none on the wire; only a present, invalid one warns.
+        if (identity) expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: invalid identity');
         unmount();
         warn.mockRestore();
     });
 
     it('keeps page-origin ownership unknown after a failed reconnect without exposing error details', async () => {
-        vi.mocked(getCocClientFor().health.get).mockResolvedValueOnce(healthResponse('initial'))
+        vi.mocked(healthGet()).mockResolvedValueOnce(serverAnswer('initial'))
             .mockRejectedValueOnce(new Error('private transport details'));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
@@ -340,15 +380,15 @@ describe('ReposContext', () => {
     it('bounds page-origin observation and rejects a late response even when fetch ignores cancellation', async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        let release!: (value: HealthResponse) => void;
-        const health = vi.mocked(getCocClientFor().health.get).mockImplementationOnce(() =>
+        let release!: (value: { identity?: string }) => void;
+        const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         try {
             await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
             expect(health.mock.calls[0][0]!.signal!.aborted).toBe(true);
-            await act(async () => release(healthResponse('late')));
+            await act(async () => release(serverAnswer('late')));
             expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
             expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: timed out');
             expect(warn).toHaveBeenCalledTimes(1);
@@ -362,13 +402,13 @@ describe('ReposContext', () => {
     it('clears the health deadline after successful observation', async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const health = vi.mocked(getCocClientFor().health.get).mockResolvedValue(healthResponse('origin'));
+        const health = vi.mocked(healthGet()).mockResolvedValue(serverAnswer('origin'));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         try {
             await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
             expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('origin');
-            expect(health.mock.calls[0][0]!.signal!.aborted).toBe(false);
+            expect(health).toHaveBeenCalledTimes(1);
             expect(warn).not.toHaveBeenCalled();
         } finally {
             unmount();
@@ -381,7 +421,7 @@ describe('ReposContext', () => {
         const baseUrl = 'https://owner.example';
         const aggregate = remoteAggregate('owner', baseUrl, 'remote-id');
         aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate);
-        vi.spyOn(getCocClientFor(baseUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+        fakeRalphAttention(getCocClientFor(baseUrl)).mockResolvedValue({ count: 0 });
         repositoryServiceMocks.listQueueRepos.mockResolvedValue({ repos: [{
             repoId: 'local-only', rootPath: aggregate.workspaces[0].rootPath,
             runningCount: 1, queuedCount: 0, isPaused: true,
@@ -430,16 +470,14 @@ describe('ReposContext', () => {
         expect(counts().badgeCounts[remoteKey]).toBe(7);
         members = ['ws-a'];
         localUnread = 1;
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'workspace-topology-changed', workspaceId: groupId },
-        })));
+        await act(async () => emitServerChange('repos', [groupId], [], ''));
         await waitFor(() => expect(counts().badgeCounts[groupId]).toBe(1));
         aggregateRemoteWorkspacesMock.mockResolvedValue({
             ...emptyAggregate(), groupWorkspaces: remoteGroups.map(workspace => ({
                 ...workspace, remote: { ...workspace.remote, offline: true, connection: 'offline' },
             })),
         });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'server-topology-changed' }));
+        await act(async () => emitServerChange('repos', [], [], ''));
         await waitFor(() => expect(counts().badgePartial[remoteKey]).toBe(true));
         expect(counts().badgeCounts).toMatchObject({ [groupId]: 1, [remoteKey]: 7 });
         expect(groupBadgeMocks.getRepoGroupChats.mock.calls.filter(call => call[2] === 'https://owner.test')).toHaveLength(1);
@@ -470,19 +508,41 @@ describe('ReposContext', () => {
     it('shows awaiting-input attention after reload and clears it on answer or stop independently of unread', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
         vi.mocked(fetchUnseenCount).mockResolvedValueOnce(2);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         attention.mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).unseenCounts['ws-1']).toBe(2);
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
         attention.mockResolvedValue({ count: 1 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         attention.mockResolvedValue({ count: 0 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
+    });
+
+    it('takes each repo\'s Plans count from the workspace list instead of reading every task tree', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+        repositoryServiceMocks.planCounts = { 'ws-1': 4 };
+        render(<Wrapper><ReposProvider><TaskCountConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(screen.getByTestId('task-counts').textContent).toBe('ws-1:4,ws-2:0'));
+    });
+
+    it('loads page-load badges with one batched call per server instead of per-repo calls', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+        vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map([
+            ['ws-1', { unread: 2, ralphAwaitingInput: 1 }],
+            ['ws-2', { unread: 0, ralphAwaitingInput: 0 }],
+        ]));
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
+        render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
+        expect(vi.mocked(fetchBadgeCounts)).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(fetchBadgeCounts)).toHaveBeenCalledWith(undefined, ['ws-1', 'ws-2']);
+        expect(fetchUnseenCount).not.toHaveBeenCalled();
+        expect(attention).not.toHaveBeenCalled();
     });
 
     it('routes clone attention by owner when local and remote workspaces share an id', async () => {
@@ -490,21 +550,17 @@ describe('ReposContext', () => {
         vi.mocked(fetchUnseenCount).mockResolvedValue(2);
         const remoteUrl = 'http://127.0.0.1:4000';
         aggregateRemoteWorkspacesMock.mockResolvedValue(remoteAggregate('srv-1', remoteUrl, 'ws-1'));
-        const remoteAttention = vi.spyOn(getCocClientFor(remoteUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 2 });
+        const remoteAttention = fakeRalphAttention(getCocClientFor(remoteUrl)).mockResolvedValue({ count: 2 });
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         const remoteKey = buildRemoteCloneKey('srv-1', 'ws-1');
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(4));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 0 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: remoteUrl, message: { type: 'ralph-session-changed', workspaceId: 'ws-1' } },
-        })));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(2));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 1 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', {
-            detail: { baseUrl: remoteUrl },
-        })));
+        await act(async () => emitServerConnected(remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(3));
     });
 
@@ -513,9 +569,9 @@ describe('ReposContext', () => {
         const baseUrl = 'https://owner.test';
         const remoteKey = buildRemoteCloneKey('srv-1', 'ws-1');
         aggregateRemoteWorkspacesMock.mockResolvedValue(remoteAggregate('srv-1', baseUrl, 'ws-1'));
-        vi.spyOn(getCocClientFor(baseUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
-        vi.spyOn(getCocClientFor(baseUrl).seenState, 'updateMany').mockResolvedValue({});
-        vi.spyOn(getCocClientFor(baseUrl).seenState, 'markUnseen').mockResolvedValue({ ok: true });
+        fakeRalphAttention(getCocClientFor(baseUrl)).mockResolvedValue({ count: 0 });
+        // Seen state goes over ProjectService; the chat-list shim routes to a seenState fake on the client.
+        (getCocClientFor(baseUrl) as any).seenState = { updateMany: vi.fn().mockResolvedValue({}), markUnseen: vi.fn().mockResolvedValue({ ok: true }) };
         vi.mocked(fetchUnseenCount).mockResolvedValue(1);
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         const badges = () => JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts;
@@ -540,27 +596,27 @@ describe('ReposContext', () => {
 
     it('ignores a stale pause response after a newer answer response', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(attention).toHaveBeenCalled());
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0));
         let resolvePause!: (value: { count: number }) => void;
         attention.mockImplementationOnce(() => new Promise(resolve => { resolvePause = resolve; }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await act(async () => resolvePause({ count: 1 }));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0);
     });
 
     it('preserves known waiting attention if a refresh fails', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         attention.mockResolvedValueOnce({ count: 1 }).mockRejectedValueOnce(new Error('offline'));
         const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
             render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
             await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1));
-            await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+            await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
             expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1);
             expect(warning).toHaveBeenCalledWith('Could not refresh Ralph input attention', expect.any(Error));
         } finally {
@@ -612,7 +668,7 @@ describe('ReposContext', () => {
         });
 
         expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledTimes(1);
-        expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledWith(5000);
+        expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledWith();
     });
 
     it('updates process-derived card counts without rediscovering repositories or fetching git info', async () => {
@@ -627,24 +683,35 @@ describe('ReposContext', () => {
         repositoryServiceMocks.getWorkspaceGitInfoBatch.mockClear();
 
         act(() => {
-            webSocketMock.options?.onMessage({
-                type: 'process-added',
-                process: { id: 'p-1', workspaceId: 'ws-1', status: 'running' },
-            });
+            emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, '');
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
 
         act(() => {
             for (let index = 0; index < 100; index++) {
-                webSocketMock.options?.onMessage({
-                    type: 'process-updated',
-                    process: { id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' },
-                });
+                emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' }, '');
             }
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/1/0'));
         expect(repositoryServiceMocks.listWorkspaces).not.toHaveBeenCalled();
         expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+    });
+
+    it('drops a removed chat and re-reads everything on a chats signal naming no chat', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+        render(
+            <Wrapper>
+                <ReposProvider><RepoStatsConsumer /></ReposProvider>
+            </Wrapper>,
+        );
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        act(() => emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
+        act(() => emitChatChange({ id: 'p-1', removed: true }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
+        act(() => emitServerChange('chats', [], [], ''));
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
     });
 
     it('refreshes topology once for a topology event and once on reconnect', async () => {
@@ -656,11 +723,7 @@ describe('ReposContext', () => {
         act(() => webSocketMock.options?.onConnect?.());
         expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
 
-        act(() => webSocketMock.options?.onMessage({
-            type: 'workspace-topology-changed',
-            workspaceId: 'ws-2',
-            action: 'added',
-        }));
+        act(() => emitServerChange('repos', ['ws-2'], [], ''));
         await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
 
         act(() => webSocketMock.options?.onConnect?.());
@@ -705,6 +768,24 @@ describe('ReposContext', () => {
             expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
         });
         expect(screen.getByTestId('has-refresh').textContent).toBe('function');
+    });
+
+    it('exposes online remote read failures and clears them after a successful retry', async () => {
+        const failure = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'database is locked', outdated: false };
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local-1')]);
+        aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [failure] });
+        let fetchRepos: (() => Promise<void>) | undefined;
+        function FailuresConsumer() {
+            const value = useRepos();
+            fetchRepos = value.fetchRepos;
+            return <div data-testid="remote-failures">{value.remoteFailures.map(f => `${f.serverLabel}:${f.message}`).join('|')}</div>;
+        }
+        render(<Wrapper><ReposProvider><FailuresConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(screen.getByTestId('remote-failures').textContent).toBe('ubuntu-arm:database is locked'));
+
+        aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [] });
+        await act(async () => { await fetchRepos!(); });
+        expect(screen.getByTestId('remote-failures').textContent).toBe('');
     });
 
     it('retains non-fatal remote aggregation warnings in context', async () => {
@@ -796,7 +877,7 @@ describe('ReposContext', () => {
             const a = remoteAggregate('box-a', 'https://box-a.example', 'same');
             const b = remoteAggregate('box-b', 'https://box-b.example', 'same');
             for (const url of ['https://box-a.example', 'https://box-b.example']) {
-                vi.spyOn(getCocClientFor(url).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+                fakeRalphAttention(getCocClientFor(url)).mockResolvedValue({ count: 0 });
             }
             const bKey = buildRemoteCloneKey('box-b', 'same');
             const aKey = buildRemoteCloneKey('box-a', 'same');

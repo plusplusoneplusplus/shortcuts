@@ -38,7 +38,7 @@ via `GET/PUT /api/workspaces/:id/llm-tools-config`. Responses also carry
 session-context attachments can be dropped into composers. Names in `REMOVED_LLM_TOOL_NAMES`
 (`create_bug`, `get_work_item`, `create_update_work_item`) are filtered out of config responses
 and out of preferences when those are rewritten. Work items are managed exclusively through
-`work-item-routes.ts` and the dashboard; the shared `work-items/work-item-commands.ts` service
+`WorkItemService` (over the `work-items/work-item-*-ops.ts` functions) and the dashboard; the shared `work-items/work-item-commands.ts` service
 owns hierarchy validation, provider sync, cache invalidation, and broadcasts for that path.
 
 ## Tool Factories
@@ -46,9 +46,8 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | File | Tool Name | Description |
 |------|-----------|-------------|
 | `add-diff-comment-tool.ts` | `add_diff_comment` | Anchored review comments on commit diff lines. Pre-binds workspace/commit context. Persists via `DiffCommentsManager`, broadcasts via WebSocket. |
-| `ask-user-tool.ts` | `ask_user` | Structured questions (select, multi-select, yes/no, confirm, text, textarea). Blocks until the user responds. `textarea` accepts an optional string draft, rejects options, and caps defaults/answers at 32 KiB UTF-8. Answers preserve whitespace and carry server-computed `edited`, comparing CRLF-normalized text to the draft. Persists the pending payload on `AIProcess.pendingAskUser` and emits an SSE event. Results distinguish answers, skips, cancellations, `deferred: true` / `reason: "needs-context"` responses with optional notes, and `reason: "unavailable"` short-circuits on non-interactive turns. With `features.sensitiveInput` (default off, live) the schema adds a `sensitive-input` type with `sink` (`SENSITIVE_INPUT_SINKS`, v1 `browser.cookies`) and `sinkArgs` (`domain`, optional `viewId`); the flag is re-checked per call, and the payload carries sink/sinkArgs but never options, defaults or the secret. It answers only through `answerQuestions` with a strict `receipt` (`{ ok: true, count }` / `{ ok: false, reason: 'invalid-input' | 'import-failed' }`, checked by `parseSensitiveInputReceipt` in the route, live path and post-restart resume); the model gets `{ ok, sink, domain, count | reason }`, and single-answer paths (relay) are refused. `AskUserInline` keeps the paste in a masked field outside the draft store, calls the desktop preload `importCookies` (which returns `{ ok, count }`) through `sensitiveInputSink.ts`, then posts only the receipt; a dashboard without the bridge answers `{ skipped: true, reason: 'unavailable' }` (sensitive-only input), which resolves with the desktop guidance. Sensitive questions never reach the WhatsApp/Teams relay; on a connector-owned turn (`AskUserQuestionRelay.owns`) `buildAskUserWiring` resolves them `unavailable` and leaves them out of `pendingAskUser` and SSE. |
+| `ask-user-tool.ts` | `ask_user` | Structured questions (select, multi-select, yes/no, confirm, text, textarea). Blocks until the user responds. `textarea` accepts an optional string draft, rejects options, and caps defaults/answers at 32 KiB UTF-8. Answers preserve whitespace and carry server-computed `edited`, comparing CRLF-normalized text to the draft. Persists the pending payload on `AIProcess.pendingAskUser` and emits an SSE event. A turn that ends on its own with a question still open (a Codex code-mode `exec` can return before the answer) keeps it as `detached` (approvals are dropped); answering a detached batch takes the durable `pendingAskUserAnswer` resume path also used after a restart, skipping it just clears it, and detached batches never block message drain or provider switches. Stop clears pending questions and emits `ask-user-cleared`; `AskUserInline` also closes on a 404 submit. Results distinguish answers, skips, cancellations, `deferred: true` / `reason: "needs-context"` responses with optional notes, and `reason: "unavailable"` short-circuits on non-interactive turns. With `features.sensitiveInput` (default off, live) the schema adds a `sensitive-input` type with `sink` (`SENSITIVE_INPUT_SINKS`, v1 `browser.cookies`) and `sinkArgs` (`domain`, optional `viewId`); the flag is re-checked per call, and the payload carries sink/sinkArgs but never options, defaults or the secret. It answers only through `answerQuestions` with a strict `receipt` (`{ ok: true, count }` / `{ ok: false, reason: 'invalid-input' | 'import-failed' }`, checked by `parseSensitiveInputReceipt` in the route, live path and post-restart resume); the model gets `{ ok, sink, domain, count | reason }`, and single-answer paths (relay) are refused. `AskUserInline` keeps the paste in a masked field outside the draft store, calls the desktop preload `importCookies` (which returns `{ ok, count }`) through `sensitiveInputSink.ts`, then posts only the receipt; a dashboard without the bridge answers `{ skipped: true, reason: 'unavailable' }` (sensitive-only input), which resolves with the desktop guidance. Sensitive questions never reach the WhatsApp/Teams relay; on a connector-owned turn (`AskUserQuestionRelay.owns`) `buildAskUserWiring` resolves them `unavailable` and leaves them out of `pendingAskUser` and SSE. |
 | `resolve-comment-tool.ts` | `resolve_comment` | Marks inline comments resolved; tracks resolved IDs in a per-invocation Map. |
-| `save-classification-tool.ts` | `saveClassification` | Persists per-hunk diff classifications for PR/commit/branch-range review. Categories: `logic`, `mechanical`, `test`, `simple`, `generated`. New `test` hunks require `testFidelityComment`, `logic` hunks require `summaryComment`; critical metadata is validated rather than dropped. |
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
 | `send-message-tool.ts`, `send-to-conversation-tool.ts` | `send_message`, `cancel_thread` | Start/continue threads (in place or in a sandbox) and local cancellation over one engine — see below. |
 | `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_message` targets — see below. |
@@ -74,7 +73,7 @@ chat's owning workspace and process: keys match ignoring case, spaces, `_` and `
 key appends a row, an existing key keeps its first label and takes the new value (last
 write wins over user edits), and an empty value deletes the row. Over-long input returns
 `{ success: false, error }`. Every write emits `pad-updated` via `emitPadUpdated` (full pad
-plus `editor` and `changedRowIds`); the user `PUT /api/processes/:id/pad` emits the same
+plus `editor` and `changedRowIds`); the user `ChatService.UpdateChat` mask `pad` emits the same
 event. The agent never reads the pad: there is no `pad_get` and no prompt injection.
 `LLM_TOOL_PARAMETER_SCHEMAS` mirrors its required string `key` and `value` fields
 for tool settings; the drift guard compares that summary with the live factory.
@@ -149,7 +148,7 @@ All three local modes (recent, keyword, title) skip archived chats unless
 Custom titles take precedence over generated titles and prompt previews. Ambiguous
 results instruct the Sentinel to ask which chat to attach. Remote clone keys use
 `WorkspaceDirectory.getRemoteChatSummaries` and the selected registered server's
-current endpoint (`GET /api/processes/summaries`). Results retain the clone key,
+current endpoint (ChatService `ListChats` with `all_workspaces`). Results retain the clone key,
 connection alias, optional durable `serverIdentity` and raw workspace ID. Directory
 rows/cache retain observed identity; a known replacement excludes cached rows. A
 summary scan binds to the listing identity and one internal endpoint/identity target;
@@ -179,6 +178,27 @@ origin/base, ranges and temporary worktrees use the member root. PR bindings use
 member's canonical origin while triggers and outcome watches retain the calling
 chat workspace/process. `BranchSubmitPrButton` includes the Git view's member ID
 as the explicit tool argument in its generated request.
+
+Sandbox chats (`sandbox-<id>`) run in the sandbox root, which is not a Git repo.
+`sandboxes/sandbox-pr-repo.ts` picks the target from the sandbox's own record: the
+writable repo named by `repository` (its folder name), else the only writable repo
+(`repository-selection-required` lists names when there are several). Registered
+workspace IDs, including the project's own checkout of the same remote, are rejected;
+the worktree must sit inside the sandbox root, and its `origin` must still resolve to
+the URL the sandbox cloned (missing `origin` is `unknown-remote`). The binding uses
+that repo's canonical origin; the trigger keeps the sandbox workspace, and the CI
+checks fetcher reads the PR through the sandbox repo for the monitored origin
+(never a registered workspace). Remote-hosted sandboxes behave the same on the host
+that runs the chat. `repository` is rejected outside sandbox chats.
+
+A push or provider call that the remote refuses for credentials (HTTP 401/403,
+"Permission to … denied", "Authentication failed", "Resource not accessible by …",
+ADO TF401027/TF401019) fails with `not-authorized` (`isAuthRefusal` /
+`notAuthorizedMessage` in `git/create-pull-request-service.ts`). The message keeps
+the remote's text, names the permissions the CoC account needs (fine-grained GitHub
+token: Contents and Pull requests Read and write; ADO: Code Read & write), and tells
+the agent to report it rather than hand the PR to another chat. The tool description
+says the same for every failure.
 
 The `submit-commits-as-pr` skill calls this tool with a nonempty exact commit SHA
 array, oldest first, and explicit `autoMerge: true` unless the user disables it.
@@ -212,6 +232,18 @@ router promotion and recovery. Other triggers/reviews keep ordinary priority.
 Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes require
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
+Both repair prompts come from one module, `coc-shared/src/coc/ci-fix-prompt.ts`
+(re-exported by the server's `ci-failure-prompt.ts` and the dashboard's
+`prAutoFixPrompt.ts`). A repair turn pushes, checks once that the push arrived and
+ends: no sleeping, polling or waiting for CI, because CoC wakes the thread again when
+a check fails (a new head SHA resets the attempt count and the old head's checks are
+ignored). It never reruns a run that is not for the PR's newest commit, and stops with
+a note when the failure is not caused by the PR.
+The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
+prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
+retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that
+opens to the full prompt, and the native search index holds only that label. Only this
+marker counts; identical typed text stays a user bubble.
 
 ### send_message and cancel_thread
 
@@ -225,14 +257,59 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
   on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
   refused with them. Without them the thread runs in place.
-- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "steer"`
-  maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
-  unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
-  queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
-  into a provider that cannot steer (OpenCode, ACP) is buffered as a pending message;
-  an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
-  the capability emits the same SSE delivery events as `POST /message`. `delivery` without
-  `thread`, and `repos`/`server` with `thread`, are errors.
+  A sandbox thread started by a chat reports back to it: the link records `parentProcessId`
+  and `report: { state: 'watching' }` (new links only; never backfilled), and the result says
+  `resultDelivery: { status: 'tracked', jobId: <link id> }`. The `remote-project-chats:report`
+  background job (every 10 s while any thread is watched) pulls each host's
+  `SandboxService.ListSandboxes(origin)` listing (sender-only, local or remote alike); each newly finished
+  run of the linked chat (key: its status and `endTime`), or a failed start, is read
+  (ChatService `GetChat` + `ListMessages` with 4 turns on a remote) and handed to `sandboxes/thread-run-reports.ts`.
+  The result read must match the listed terminal status and end time. Summaries use the latest
+  request's last eligible assistant response, taking only timeline text after its last tool or
+  steering boundary. Streaming, interrupted, historical and display-only output is excluded;
+  tool-only or missing final text yields an empty summary, with failed-run errors kept separately.
+  Failed or mismatched reads retry three times per listed run, with the count retained across
+  restarts. Exhausted reads report that run's listing preview (empty when absent), preserving its
+  terminal outcome and receipt and noting that the final reply could not be verified. A new run
+  gets a fresh read budget; a successful read never substitutes a preview for missing final text.
+  Each result goes to the parent via `deliverOnce` with a receipt hashed from the exact
+  parent, link, chat and run (`THREAD_RESULT_INSTRUCTIONS` + `THREAD_RESULT_PREFIX` + JSON; links
+  built from the owning server identity; the dashboard shows it as "Result from ‹thread›").
+  With `chat.threadResultBatching` on (default, live), a result steers into the parent's running
+  turn when that turn's `relayRequestId` is a thread-result receipt; otherwise it is held in memory
+  (the reporter answers `wait`, which costs no retry, so restarts re-offer it). After each pass,
+  `endReportPass` gets the parents with a thread still starting, running or unreadable, and posts
+  each held batch at once for a failed run or no running thread, else after `windowSeconds` (30)
+  without a new result, always by `maxWaitSeconds` (180), and never while a non-thread-result task
+  runs or the user typed in the last 60 s. Several results post as ONE message: receipt
+  `threadBatchReceipt` (hash of the sorted receipts), `THREAD_RESULTS_INSTRUCTIONS`, and a
+  `ThreadResultBatch` JSON (combined `title`/`summary`, so search indexes it unchanged, plus
+  `results[]` each with its own `receipt`; a later report finds its receipt in the turn and
+  answers `reported`). The dashboard shows a batch as `ThreadBatchRow`: "Results from" + a
+  violet "N threads" chip listing the threads (plus results steered into that reply later,
+  `steeredThreadResults`), chevron opens each result on the relay rail. A running thread with
+  `pendingAskUserCount` is reported once per question set as outcome `waiting` (key
+  `ask:<endTime>:<count>`), posts at once and doesn't count as running; the dashboard shows an
+  orange dot and "Needs your answer".
+  Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
+  another project's, archived or missing parent fails the run. Transient errors retry 30 times,
+  then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
+  sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
+  in-place threads are not reported.
+- `send_message` with `thread` posts a follow-up (engine post mode), always as a steer
+  (`deliveryMode: "steer"`, immediate); the tool has no queue option, and the /mcp
+  `send_message` does the same. A `mode`, `model` or `effortTier` change rides along for the
+  target's next turn. Remote follow-ups (plain and receipt-tracked) steer on the destination
+  too. A steer into a provider that cannot steer (OpenCode, ACP) is buffered as a pending
+  message; an idle target starts a turn. Results carry `delivery: steered | queued`, and
+  the capability emits the same SSE delivery events as `POST /message`. `repos`/`server`
+  with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) tells it to reuse
+  the open thread that owns a topic, and to send a quick related second message to the
+  thread the first one started, instead of starting a duplicate.
+- `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
+  thread or a follow-up, local or remote, as real image attachments (ids, resolution and
+  delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).
+  Ralph goals refuse them.
 - `cancel_thread { thread, workspaceId? }` maps to `{ action: "cancel", processId }`.
 - Results rename `processId` to `thread`.
 
@@ -243,7 +320,7 @@ default to the caller's workspace. Registration, repo tool preferences, and chat
 availability are shared with create/post dispatch.
 
 The route layer binds `runtime.cancelConversation` to
-`server/processes/cancel-conversation.ts`, shared with `POST /api/processes/:id/cancel`.
+`server/processes/cancel-conversation.ts`, shared with `ChatService.StopChat` (via chat-settings-ops).
 It resolves persisted IDs and `queue_<taskId>` tasks before process materialization,
 serializes on canonical process admission, and uses `MultiRepoQueueRouter.cancelProcess`
 to cancel linked queued/running tasks and abort the owning provider's in-flight turn.
@@ -321,7 +398,7 @@ Create-mode `workspaceId` accepts a local ID, a remote clone key `remote:<server
 or a repo name matched case-insensitively over the workspace directory (exact name first, then
 `name@server` against the server display name). An ambiguous name errors with every candidate
 `id (server)`; no match errors and points at `list_workspaces`. A remote target is started on
-that server's own `POST /api/queue` (Ralph: `POST /api/ralph-launch`, which accepts `title`) at its
+that server's own `POST /api/queue` (Ralph: `AutomationService.CreateAutomation` `ralph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
 effective URL via `WorkspaceDirectory.startRemoteChat`. Health reads bracket admission,
 pin installation identity separately from the registry alias, and reject changed endpoints
 or owners. Admission errors expose `dispatchState`: `not-started` before POST, `rejected`
@@ -329,13 +406,13 @@ for definitive 4xx rejection, or `uncertain` after timeouts, lost/invalid replie
 or post-admission ownership changes. Uncertain admission requires reconciliation without
 duplicate dispatch. Public POST errors include safe HTTP status, not private transport details.
 Native grilling first verifies version-1
-`/api/ralph-launch/capabilities`; unsupported targets fail before admission, and uncertain POST
+CreateAutomation `ralph.capabilities`; unsupported targets fail before admission, and uncertain POST
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).
-Remote Auto preflights `/api/config/runtime`; a disabled/missing routing flag or a 404
+Remote Auto preflights the remote's runtime config (`fetchRuntimeConfig`: `Server.features`, or `/api/config/runtime` on older servers); a disabled/missing routing flag or a 404
 capability endpoint selects the local parent's concrete provider, validated through the remote's
-`/api/agent-providers`. Other capability request failures abort. Only that fallback provider and
+`ExtensionService.ListExtensions` (EXTENSION_KIND_PROVIDER). Other capability request failures abort. Only that fallback provider and
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
 spawn link, messaging origin, or parent configuration travels. Dispatch is attempted once;
 the returned owning identity qualifies `openLink`.
@@ -351,7 +428,8 @@ verifies health identity and exact chat/workspace metadata before one scoped
 `POST /api/processes/:id/message?workspace=...`, then verifies the acknowledgment's owner.
 Remote-prefixed process IDs are ambiguous and rejected; repo names are create-only.
 The destination preserves its current provider and mode rules. Explicit effort tiers read
-that active provider's remote `/api/agent-providers/:provider/effort-tiers` mapping;
+that active provider's remote effort tiers (`ExtensionService.GetExtension`
+`provider:<id>`, `agent_provider.effort_tiers`);
 explicit models win, and origin defaults/origins never travel. `steer` maps to `immediate`;
 `enqueue` is the default. Buffered admission retains `turnIndex: -1`. Remote post responses
 use the same tracked/unavailable result contract. Admission errors use the same dispatch
@@ -448,10 +526,12 @@ route layer next to `SandboxService`); own registry toggle, enabled by default, 
 (`id: "local"`, status from `SandboxService.status({ forThisServer: true })`, so hosting off
 doesn't block its own projects) and then each registered remote: `id`, `name`, `kind`,
 `connection` (`online` | `connecting` | `not-connected` | `offline`) and, for online remotes,
-a summary of their `GET /api/sandboxes/status` (4s each): `state`, `slots`, `perRepo`,
+a summary of their `SandboxService.GetSandboxCapacity` (4s each): `state`, `slots`, `perRepo`,
 `disk` in GB, `cachedRepos`, `signIns`. Idle tunnels are never connected. The disk location
-and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). The same
-rows back the `/mcp` `list_remote_servers` tool ([mcp-settings.md](mcp-settings.md)).
+and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). In a
+project chat the chat tool marks the project's "Run chats on" row `projectDefault: true`
+(`runtime.projectRunOn`). The same rows back the `/mcp` `list_remote_servers` tool
+([mcp-settings.md](mcp-settings.md)).
 
 ### list_workspaces
 
@@ -499,8 +579,11 @@ delegated jobs; a requested steer steers.
 ### Canvas tools
 
 `write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
-the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions. Artifacts are file-like records (see
-[REST API](rest-api.md#canvases-and-artifacts)). `write_artifact` writes text: `kind`
+the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions;
+project chats (repo-group and sandbox workspaces, `isProjectThreadWorkspace`) always get them, with
+`PROJECT_ARTIFACT_GUIDANCE` telling them to publish plans, reports and designs as artifacts (shown on their
+Threads rows). Artifacts are file-like records (see
+[REST API](rest-api.md#services)). `write_artifact` writes text: `kind`
 is `markdown` (default), `code` (+ `language`), `svg` (stored as code with language
 `svg`), `excalidraw` or `html`, with revision-checked updates, comments and version
 snapshots through `CanvasStore` and its atomic writer queue. `save_artifact_file`
@@ -609,7 +692,7 @@ reaches a new root domain. `browserApprovalSite(url)` in
 `BrowserNavigationApprovals(dataDir)` keeps "Allow once" sites per
 [workspaceId, processId] in memory (dropped on process delete) and "Always allow"
 sites in global `<dataDir>/browser-approved-sites.json`, listed and removable in
-Admin → Browser. A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
+Admin → Browser (the SERVER setting `browser.approvedSites` over SettingService; removing the key restores the defaults). A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
 sign-in roots such as `microsoftonline.com`, `google.com`, `github.com`; no
 shared-hosting roots), so the first edit saves the defaults with it and removed
 defaults stay removed. While a prompt waits, the conversation's pending actions pause
@@ -760,7 +843,7 @@ Orchestrator-only (`executors/chat-turn-context-builder.ts`, when
 `runtime.projectMembership` is set); the project id is bound by the server. It
 resolves `workspaceId` with `send_message`'s `resolveCreateTarget` (local id or repo
 name; remote repos are rejected) and calls `addMember` on the `RepoGroupMembership`
-that `registerRepoGroupRoutes` returns. That shares the `PATCH /api/repo-groups/:id`
+that `registerRepoGroupRoutes` returns. That shares ProjectService `UpdateProject`'s
 save, broadcast and chat-reconcile path, so `updateRepoGroup` validates the member
 (registered, not a group); `addMember` rejects existing members. It returns the
 resolved member list. It only adds members: no removal, no new repo registration.
@@ -796,18 +879,26 @@ session approval authorizes only that call. Cancellation before dispatch prevent
 execution. Other tools retain their preference-based approval policies.
 
 A project orchestrator (`metadata.orchestrator`, a read-only Ask chat that a
-repo group records as `orchestratorProcessId`; see `executors/orchestrator-profile.ts`)
+repo group records as its project chat (`Project.project_chat_id`); see `executors/orchestrator-profile.ts`)
 is read-only by tool removal: `buildChatTurnContext` adds provider write, shell and
 sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes them as
 `disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
 `project_threads`, `update_project_instructions` and `add_project_repo` (see
-[add_project_repo](#add_project_repo)) plus orchestrator guidance. In create mode without `workspaceId`,
-`send_message` from an orchestrator starts the thread through
-`runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
-link `parentProcessId` = the orchestrator) when the project has `runOn`, else
-in the project folder as usual. `project_threads` lists what the project Threads tab
+[add_project_repo](#add_project_repo)) plus orchestrator guidance (omit `workspaceId` and
+`server`; pass `server` only when the user asks for another machine; on a failed start ask the
+user rather than retry elsewhere). Its turns keep their model but always run at
+that model's lowest reasoning effort (`resolveChatTurnPolicy` `lowestEffort`; a model
+with no known levels runs at its own default), whatever the composer sends. Its
+composer and the Project settings orchestrator row show `ORCHESTRATOR_EFFORT_NOTE`
+instead of an effort choice (tiers there only pick the model). In create mode, `send_message`
+from an orchestrator starts the thread through `runtime.projectThreads.start` →
+`RemoteProjectChats.startThread` (a fresh project sandbox, link `parentProcessId` = the
+orchestrator) when the project has `runOn`, also when its `workspaceId` names a local repo: a
+project member with a remote URL becomes `mainWorkspaceId`, checked out first. A non-member, a
+folder without a remote URL, a remote or unknown target, Ralph, or a project without `runOn`
+runs in place as usual. The project context names the `runOn` server. `project_threads` lists what the project Threads tab
 shows: every chat in the project workspace (any depth, except the orchestrator,
 with `startedBy`) and the project's sandbox links and their child chats. Open
 threads come back in full; resolved ones (Threads tab rule: cancelled, or
@@ -824,7 +915,7 @@ never deletes — project chats resolved longer than `chat.resolvedThreadArchive
 one minute after start and then daily (`project-threads:archive-resolved:*` scheduler
 jobs), reading pages of 100 unarchived terminal chats with activity before the cutoff and
 archiving each page before the next. It keeps open threads, running/queued chats and
-chats in the queue, the orchestrator, pinned, bot-controlled and waiting-on-user chats,
+chats in the queue, the orchestrator, pinned, bot-controlled and waiting-on-user chats (open questions or decisions),
 and any chat with a `pull_request_chat_bindings` row (PR state is not stored, so any bound
 PR counts as open). Sandbox threads are swept separately by the sandbox idle sweep.
 

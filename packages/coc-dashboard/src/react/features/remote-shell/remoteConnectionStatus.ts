@@ -16,7 +16,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type RemoteConnectionDot = 'connected' | 'connecting' | 'reconnecting' | 'offline';
 
@@ -137,6 +137,11 @@ export function useRemoteConnection(
 ): RemoteConnectionInfo {
     useSyncExternalStore(subscribe, getVersion, getVersion);
     return getRemoteConnection(serverId, fallback);
+}
+
+/** Re-render on every store change, for callers that read many servers with `getRemoteConnection`. */
+export function useRemoteConnectionVersion(): number {
+    return useSyncExternalStore(subscribe, getVersion, getVersion);
 }
 
 /** Test seam: clear all state. */

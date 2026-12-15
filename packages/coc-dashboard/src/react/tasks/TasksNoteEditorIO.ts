@@ -12,11 +12,14 @@
  * the default page-origin client, unchanged.
  */
 
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
+import { notesFiles } from '../features/notes/notesFiles';
+import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
 import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
+import { tasksFiles } from './tasksRpc';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {
@@ -63,14 +66,14 @@ export function createTasksNoteEditorIO(routingRef?: string | null): NoteEditorI
     return {
         async loadContent(workspaceId, path, root?) {
             const res = await withSpaErrors(
-                client(workspaceId).tasks.getContent(workspaceId, path, root ? { folder: root } : undefined),
+                tasksFiles(client(workspaceId)).getContent(workspaceId, path, root ? { folder: root } : undefined),
             );
             return { content: res.content, path: res.path, mtime: res.mtime };
         },
 
         async saveContent(workspaceId, path, markdown, expectedMtime?, root?) {
             const res = await withConflictError(
-                client(workspaceId).tasks.writeContent(workspaceId, {
+                tasksFiles(client(workspaceId)).writeContent(workspaceId, {
                     path,
                     content: markdown,
                     expectedMtime,
@@ -80,20 +83,20 @@ export function createTasksNoteEditorIO(routingRef?: string | null): NoteEditorI
             return { path: res.path, updated: res.updated, mtime: res.mtime };
         },
 
-        async uploadImage(workspaceId, fileName, dataUrl) {
-            // Reuse the notes image endpoint for V1; images land in .attachments/.
+        async uploadImage(workspaceId, _fileName, dataUrl) {
+            // Images land in the default notes root's .attachments/.
             const res = await withSpaErrors(
-                client(workspaceId).notes.uploadImage(workspaceId, fileName, dataUrl),
+                notesFiles(client(workspaceId)).uploadAttachment(workspaceId, dataUrl),
             );
             return { path: res.path };
         },
 
         imageApiUrl(workspaceId, relativePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/image?path=${encodeURIComponent(relativePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'notes', id: workspaceId, path: relativePath })}`;
         },
 
         localImageApiUrl(workspaceId, absolutePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/local-image?path=${encodeURIComponent(absolutePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'repo', id: workspaceId, path: absolutePath })}`;
         },
     };
 }

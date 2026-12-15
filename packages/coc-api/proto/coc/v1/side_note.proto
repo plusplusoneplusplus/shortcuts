@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// Quick Ask side notes: a cheap one-shot AI lookup on a text selection inside
+// an assistant turn of a chat. Side notes are Messages with role
+// ROLE_SIDE_NOTE that never enter the conversation:
+// - ListMessages side_notes_only lists a chat's side notes.
+// - SendMessage with side_note asks (and, with chat_id, saves) one; with
+//   side_note.side_note_id it adds a follow-up to that side note's thread.
+// - SendMessage with side_note and no chat_id is Quick Ask on a note or PDF
+//   selection: answered, nothing saved.
+// - DeleteMessage with a side note's id deletes it.
+
+// Where the selection sits in the turn, kept for fuzzy relocation.
+message SideNoteAnchor {
+  string selected_text = 1;
+  // Up to 400 characters before the selection.
+  string context_before = 2;
+  // Up to 400 characters after the selection.
+  string context_after = 3;
+  // Set by the server; ignored on create.
+  string fingerprint = 4;
+}
+
+// One question and answer of a side note thread or a Quick Ask history.
+message SideNoteTurn {
+  // Unset on the first turn's default "explain this" lookup.
+  optional string question = 1;
+  // Markdown.
+  string answer = 2;
+}
+
+// Message.side_note: what a ROLE_SIDE_NOTE message is about. The message's
+// text part is the first answer (Markdown).
+message SideNote {
+  // Index of the assistant turn the selection is in.
+  int32 turn_index = 1;
+  SideNoteAnchor anchor = 2;
+  optional string question = 3;
+  // Chip label: the start of the selection.
+  string label = 4;
+  optional string model = 5;
+  // The whole thread once a follow-up was answered; turn 0 mirrors
+  // question and the message text. Empty means a single turn.
+  repeated SideNoteTurn turns = 6;
+  // Quick Ask on an image crop: a vision model answered.
+  bool used_vision = 7;
+}
+
+// SendMessageRequest.side_note: ask about a selection instead of sending into
+// the conversation. SendMessageRequest.text is the question (blank asks for a
+// brief explanation); workspace_id is required.
+message SideNoteRequest {
+  // Follow-up in this saved side note's thread (ResourceExhausted once it has
+  // 10 turns); the fields below are ignored.
+  string side_note_id = 1;
+  int32 turn_index = 2;
+  SideNoteAnchor anchor = 3;
+  // Quick Ask (no chat_id) only: earlier turns, at most the last 10 used.
+  repeated SideNoteTurn history = 4;
+  // Quick Ask only: a base64 image data URL of a region crop; a vision model
+  // reads it and anchor.selected_text may be empty.
+  string image = 5;
+}

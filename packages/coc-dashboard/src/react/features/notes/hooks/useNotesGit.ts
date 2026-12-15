@@ -2,14 +2,15 @@
  * useNotesGit — encapsulates all notes-git API interactions and
  * window-event-driven auto-refresh.
  *
- * Fetches status + log on mount.  Listens for `notes-changed` CustomEvents
- * (dispatched by App.tsx when the server emits a WebSocket message) to keep
- * data fresh after auto-commits or manual saves.
+ * Fetches status + log on mount.  Re-reads when the server signals a notes
+ * change (EventService `changes` topic "notes") to keep data fresh after
+ * auto-commits or manual saves.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { notesApi } from '../notesApi';
-import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-client';
+import { subscribeNotesChanged } from '../notesChanges';
+import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface UseNotesGitReturn {
     status: NotesGitStatus | null;
@@ -115,23 +116,18 @@ export function useNotesGit(workspaceId: string, isDefaultRoot = true): UseNotes
         };
     }, [workspaceId, isDefaultRoot, fetchStatus, fetchLog]);
 
-    // ── Window event listener: notes-changed → debounced refresh ────
+    // ── Server notes changes → debounced refresh ────
 
     useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail as
-                | { wsId: string; changedPaths?: string[] }
-                | undefined;
-            if (detail?.wsId !== workspaceId) return;
-
+        if (!workspaceId) return;
+        const unsubscribe = subscribeNotesChanged(workspaceId, () => {
             if (debounceRef.current) clearTimeout(debounceRef.current);
             debounceRef.current = setTimeout(() => {
                 refresh();
             }, 500);
-        };
-        window.addEventListener('notes-changed', handler);
+        });
         return () => {
-            window.removeEventListener('notes-changed', handler);
+            unsubscribe();
             if (debounceRef.current) clearTimeout(debounceRef.current);
         };
     }, [workspaceId, refresh]);

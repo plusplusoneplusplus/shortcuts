@@ -17,9 +17,10 @@ import { act } from 'react';
 const mockCanvasesGet = vi.hoisted(() => vi.fn());
 // One stable client object: `CanvasEmbed`'s fetch effect keys on the client's
 // identity, so a fresh one per render would refetch forever.
-const mockClient = vi.hoisted(() => ({ canvases: { get: null as never } }));
+const mockClient = vi.hoisted(() => ({ fake: { getFile: (req: unknown) => mockCanvasesGet(req) } as Record<string, unknown>, client: null as unknown }));
+let recordsClientFor: (fake: Record<string, unknown>) => unknown;
 vi.mock('../../../src/react/repos/cloneRouting', () => ({
-    useCocClient: () => mockClient,
+    useCocClient: () => (mockClient.client ??= recordsClientFor(mockClient.fake)),
 }));
 // The other canvas types bring their own heavy stacks; the document preview is
 // enough to prove the shared open action sits above whichever body renders.
@@ -34,6 +35,7 @@ vi.mock('../../../src/react/shared/ExcalidrawPreview', () => ({
 import { CanvasEmbed } from '../../../src/react/shared/CanvasEmbed';
 import { ChatRenderContextProvider } from '../../../src/react/features/chat/conversation/ChatRenderContext';
 import {
+    CanvasTabGuestProvider,
     UnifiedPanelHostProvider,
     type UnifiedPanelHost,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -44,6 +46,9 @@ import {
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import { visibleTabs } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { recordRequest, recordsClient } from '../../helpers/canvas-rpc';
+
+recordsClientFor = fake => recordsClient(fake);
 
 function renderEmbed({
     host,
@@ -70,7 +75,6 @@ describe('canvas embed → unified panel canvas tab', () => {
         localStorage.clear();
         clearUnifiedPanelState();
         mockCanvasesGet.mockReset();
-        (mockClient.canvases as { get: unknown }).get = mockCanvasesGet;
         mockCanvasesGet.mockResolvedValue({
             id: 'canvas-9',
             title: 'Release plan',
@@ -95,7 +99,7 @@ describe('canvas embed → unified panel canvas tab', () => {
         const before = readUnifiedPanelState('group-acme');
         renderEmbed({ host: { workspaceId: 'group-acme', chatId: 'task-A' }, workspaceId: 'ws-member' });
         await screen.findByTestId('mock-kusto-view');
-        expect(mockCanvasesGet).toHaveBeenCalledWith('ws-member', 'canvas-9');
+        expect(mockCanvasesGet).toHaveBeenCalledWith(recordRequest('ws-member', 'canvas-9'));
         expect(readUnifiedPanelState('group-acme')).toBe(before);
         expect(localStorage.getItem(workspaceDockOpenStorageKey('group-acme'))).toBe('0');
         await act(async () => { screen.getByTestId('canvas-embed-open-in-panel').click(); });
@@ -131,6 +135,25 @@ describe('canvas embed → unified panel canvas tab', () => {
             browserChatId: 'task-A',
             ownerWorkspaceId: 'ws-1',
             label: 'Release plan',
+        });
+    });
+
+    // A project thread opened in the panel's Threads tab renders under
+    // host={null}; its canvases still open as tabs of the chat the panel shows.
+    it('opens an embed from a thread shown inside the panel as a tab of the panel\'s chat', async () => {
+        render(
+            <UnifiedPanelHostProvider host={null}>
+                <CanvasTabGuestProvider guest={{ chatId: 'thread-1', host: { workspaceId: 'group-acme', chatId: 'orchestrator' } }}>
+                    <ChatRenderContextProvider value={{ wsId: 'ws-member', chatId: 'thread-1' }}>
+                        <CanvasEmbed workspaceId="ws-member" canvasId="canvas-9" />
+                    </ChatRenderContextProvider>
+                </CanvasTabGuestProvider>
+            </UnifiedPanelHostProvider>,
+        );
+        await screen.findByTestId('canvas-embed-document');
+        await act(async () => { screen.getByTestId('canvas-embed-open-in-panel').click(); });
+        expect(visibleTabs(readUnifiedPanelState('group-acme'), 'orchestrator')[0]).toMatchObject({
+            kind: 'browser', browserUrl: 'coc://artifact/canvas-9', browserChatId: 'orchestrator', ownerWorkspaceId: 'ws-member',
         });
     });
 

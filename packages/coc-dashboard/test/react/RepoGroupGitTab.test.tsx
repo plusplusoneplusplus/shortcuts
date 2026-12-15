@@ -8,6 +8,7 @@
  *
  * @vitest-environment jsdom
  */
+import { emitServerChange } from '../helpers/server-changes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -41,7 +42,7 @@ vi.mock('../../src/react/features/git/RepoGitTab', async () => {
     };
 });
 
-// Badge plumbing: one batch call plus targeted refreshes driven by `git-changed`.
+// Badge plumbing: one batch call plus targeted refreshes driven by the server's `git` change signal.
 const batchSpy = vi.fn();
 const singleSpy = vi.fn();
 vi.mock('../../src/react/repos/repositoryService', () => ({
@@ -49,29 +50,20 @@ vi.mock('../../src/react/repos/repositoryService', () => ({
     getWorkspaceGitInfo: (...args: unknown[]) => singleSpy(...args),
 }));
 
-// Capture the websocket subscriber so a test can push a `git-changed` frame.
-let wsListener: ((msg: unknown) => void) | undefined;
-vi.mock('../../src/react/hooks/useWebSocket', () => ({
-    useWebSocket: ({ onMessage }: { onMessage: (msg: unknown) => void }) => {
-        wsListener = onMessage;
-        return { status: 'open' };
-    },
-}));
-
 function gitInfo(overrides: Record<string, unknown> = {}) {
-    return { branch: 'main', dirty: false, ahead: 0, behind: 0, isGitRepo: true, remoteUrl: null, ...overrides };
+    return { branch: 'main', detached: false, dirty: false, upstream: '', ahead: 0, behind: 0, isGitRepo: true, remoteUrl: '', error: false, ...overrides };
 }
 
 import {
     RepoGroupGitTab,
     resolveRepoGroupGitMember,
 } from '../../src/react/repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 const GROUP_ID = 'group-frontend';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, ...overrides } as RepoGroupMember;
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, ...overrides } as Repo;
 }
 
 function openMemberPicker() {
@@ -84,12 +76,11 @@ function selectMember(id: string) {
 }
 
 beforeEach(() => {
-    wsListener = undefined;
     panelMounts.length = 0;
     panelProps.length = 0;
     batchSpy.mockReset();
     singleSpy.mockReset();
-    batchSpy.mockResolvedValue({ results: {} });
+    batchSpy.mockResolvedValue({});
     singleSpy.mockResolvedValue(gitInfo());
 });
 
@@ -106,8 +97,8 @@ describe('resolveRepoGroupGitMember', () => {
 
     it('skips stale members entirely', () => {
         const members = [
-            member('a', { stale: true, staleReason: 'workspace-removed' }),
-            member('b', { stale: true, staleReason: 'path-missing' }),
+            member('a', { missing: true, missingReason: 'workspace-removed' }),
+            member('b', { missing: true, missingReason: 'path-missing' }),
             member('c'),
         ];
         expect(resolveRepoGroupGitMember(members, null)).toBe('c');
@@ -117,7 +108,7 @@ describe('resolveRepoGroupGitMember', () => {
     it('returns undefined when the group has no usable member', () => {
         expect(resolveRepoGroupGitMember([], null)).toBeUndefined();
         expect(resolveRepoGroupGitMember(undefined, 'a')).toBeUndefined();
-        expect(resolveRepoGroupGitMember([member('a', { stale: true, staleReason: 'path-missing' })], null))
+        expect(resolveRepoGroupGitMember([member('a', { missing: true, missingReason: 'path-missing' })], null))
             .toBeUndefined();
     });
 });
@@ -140,7 +131,7 @@ describe('RepoGroupGitTab', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -149,15 +140,16 @@ describe('RepoGroupGitTab', () => {
 });
 
 describe('RepoGroupGitTab member picker (AC-02)', () => {
-    it('uses one listbox inside the Git toolbar and switches the hosted panel', () => {
+    it('shows repo chips plus one listbox above the Git list and switches the hosted panel', () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
 
         const picker = screen.getByTestId('repo-group-git-member-trigger');
         expect(screen.getAllByTestId('repo-group-git-member-trigger')).toHaveLength(1);
         openMemberPicker();
         expect(screen.getAllByRole('option')).toHaveLength(2);
-        expect(screen.queryByRole('tablist', { name: 'Member repositories' })).toBeNull();
-        expect(screen.getByTestId('stub-git-toolbar').contains(picker)).toBe(true);
+        // The chip row sits outside the hosted list, so a switch never remounts it.
+        expect(screen.getByTestId('repo-group-git-member-chips').contains(picker)).toBe(true);
+        expect(screen.getByTestId('stub-repo-git-tab').contains(picker)).toBe(false);
         expect(screen.getByTestId('repo-group-git-member-picker').getAttribute('data-selected-member')).toBe('repo-a');
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
 
@@ -178,10 +170,8 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
 
     it('reads every badge from ONE batch request, not one call per member', async () => {
         batchSpy.mockResolvedValue({
-            results: {
-                'repo-a': gitInfo({ branch: 'feature/x', dirty: true, ahead: 2 }),
-                'repo-b': gitInfo({ branch: 'main', behind: 3 }),
-            },
+            'repo-a': gitInfo({ branch: 'feature/x', dirty: true, ahead: 2 }),
+            'repo-b': gitInfo({ branch: 'main', behind: 3 }),
         });
 
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
@@ -195,14 +185,14 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('repo-group-git-member-repo-b').textContent).toContain('↓3');
     });
 
-    it('refreshes just the changed member on a git-changed event', async () => {
-        batchSpy.mockResolvedValue({ results: { 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() } });
+    it('refreshes just the changed member on a git change signal', async () => {
+        batchSpy.mockResolvedValue({ 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() });
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         openMemberPicker();
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).toContain('↑1'));
 
         singleSpy.mockResolvedValue(gitInfo({ ahead: 0 }));
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'repo-a' }); });
+        await act(async () => { emitServerChange('git', ['repo-a']); });
 
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).not.toContain('↑1'));
         expect(singleSpy).toHaveBeenCalledTimes(1);
@@ -210,11 +200,11 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(batchSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('ignores git-changed for a workspace outside the group', async () => {
+    it('ignores git changes of a workspace outside the group', async () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a')]} />);
         await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
 
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'some-other-repo' }); });
+        await act(async () => { emitServerChange('git', ['some-other-repo']); });
 
         expect(singleSpy).not.toHaveBeenCalled();
     });
@@ -225,8 +215,8 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
                 workspaceId={GROUP_ID}
                 members={[
                     member('repo-a'),
-                    member('gone', { stale: true, staleReason: 'workspace-removed' }),
-                    member('moved', { stale: true, staleReason: 'path-missing' }),
+                    member('gone', { missing: true, missingReason: 'workspace-removed' }),
+                    member('moved', { missing: true, missingReason: 'path-missing' }),
                 ]}
             />
         );
@@ -254,7 +244,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 
@@ -265,7 +255,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -293,17 +283,49 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-b');
     });
 
-    it('preserves keyboard focus when switching remounts the hosted panel', () => {
+    it('keeps the picker and its focus across a switch (it lives outside the hosted panel)', () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         const picker = screen.getByTestId('repo-group-git-member-trigger');
         picker.focus();
         selectMember('repo-b');
-        const nextPicker = screen.getByTestId('repo-group-git-member-trigger');
-        expect(nextPicker).not.toBe(picker);
-        expect(document.activeElement).toBe(nextPicker);
+        expect(screen.getByTestId('repo-group-git-member-trigger')).toBe(picker);
+        expect(document.activeElement).toBe(picker);
         selectMember('repo-a');
-        expect(document.activeElement).toBe(screen.getByTestId('repo-group-git-member-trigger'));
+        expect(document.activeElement).toBe(picker);
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
+    });
+
+    it('switches with one click on a repo chip, the selected chip pressed', () => {
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-a').getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-b');
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-b').getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-a').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('jumps with Alt+digit and cycles with Alt+[ / Alt+]', () => {
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b'), member('repo-c')]} />);
+        const root = screen.getByTestId('repo-group-git-tab');
+        fireEvent.keyDown(root, { code: 'Digit3', key: '3', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+        fireEvent.keyDown(root, { code: 'BracketRight', key: ']', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
+        fireEvent.keyDown(root, { code: 'BracketLeft', key: '[', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+        // Without Alt the keys belong to the list.
+        fireEvent.keyDown(root, { code: 'Digit1', key: '1' });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+    });
+
+    it('puts members past the chip limit behind a "+N" picker that keeps the selected one a chip', () => {
+        const many = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'].map(id => member(id));
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={many} />);
+        expect(screen.getAllByTestId(/^repo-group-git-member-chip-/)).toHaveLength(5);
+        expect(screen.getByTestId('repo-group-git-member-label').textContent).toBe('+3');
+        selectMember('m8');
+        expect(screen.getByTestId('repo-group-git-member-chip-m8').getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getAllByTestId(/^repo-group-git-member-chip-/)).toHaveLength(5);
     });
 });
 
@@ -359,7 +381,7 @@ describe('RepoGroupGitTab panel isolation across members (AC-03)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 

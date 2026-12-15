@@ -1373,13 +1373,13 @@ describe('noteMarkdown', () => {
         });
 
         it('rewriteImageSrcToRelative — rewrites standard markdown image URLs', () => {
-            const md = '![alt](/api/workspaces/ws1/notes/image?path=.attachments%2Fimg.png)';
+            const md = '![alt](/api/raw?root=notes&id=ws1&path=.attachments%2Fimg.png)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![alt](.attachments/img.png)');
         });
 
         it('rewriteImageSrcToRelative — rewrites HTML <img> tags with API URLs', () => {
-            const md = '<img src="/api/workspaces/ws1/notes/image?path=.attachments%2Fimg.png" alt="shot" width="300" />';
+            const md = '<img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fimg.png" alt="shot" width="300" />';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toContain('src=".attachments/img.png"');
             expect(result).toContain('width="300"');
@@ -1389,7 +1389,7 @@ describe('noteMarkdown', () => {
         it('rewriteImageSrcToApi — rewrites relative src in HTML <img> tags', () => {
             const html = '<img src=".attachments/abc.png" alt="x" width="200">';
             const result = rewriteImageSrcToApi(html, 'ws1');
-            expect(result).toContain('src="/api/workspaces/ws1/notes/image?path=');
+            expect(result).toContain('src="/api/raw?root=notes&id=ws1&path=');
             expect(result).toContain('width="200"');
         });
 
@@ -1431,8 +1431,8 @@ describe('noteMarkdown', () => {
 
         it('rewriteImageSrcToRelative — handles both markdown and HTML images in same content', () => {
             const md = [
-                '![alt1](/api/workspaces/ws1/notes/image?path=.attachments%2Fa.png)',
-                '<img src="/api/workspaces/ws1/notes/image?path=.attachments%2Fb.png" alt="alt2" width="250" />',
+                '![alt1](/api/raw?root=notes&id=ws1&path=.attachments%2Fa.png)',
+                '<img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fb.png" alt="alt2" width="250" />',
             ].join('\n');
             const result = rewriteImageSrcToRelative(md);
             expect(result).toContain('![alt1](.attachments/a.png)');
@@ -1721,12 +1721,12 @@ describe('noteMarkdown', () => {
         it('rewriteImageSrcToApi — rewrites data-pdf-url to the notes image API URL', () => {
             const html = '<div class="md-pdf-embed" data-pdf-url=".attachments/sample.pdf" data-pdf-label="Doc"></div>';
             const result = rewriteImageSrcToApi(html, 'ws1');
-            expect(result).toContain('data-pdf-url="/api/workspaces/ws1/notes/image?path=');
+            expect(result).toContain('data-pdf-url="/api/raw?root=notes&id=ws1&path=');
             expect(result).toContain(encodeURIComponent('.attachments/sample.pdf'));
         });
 
         it('rewriteImageSrcToRelative — rewrites a pdf image API URL back to a relative path', () => {
-            const md = '![Doc](/api/workspaces/ws1/notes/image?path=.attachments%2Fsample.pdf)';
+            const md = '![Doc](/api/raw?root=notes&id=ws1&path=.attachments%2Fsample.pdf)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![Doc](.attachments/sample.pdf)');
         });
@@ -1735,33 +1735,15 @@ describe('noteMarkdown', () => {
         // that clone's origin. If the strip did not accept a `scheme://host`
         // prefix, the origin would be baked into the persisted `.md`.
         it('rewriteImageSrcToRelative — strips a remote clone origin from every URL form', () => {
-            const base = 'http://127.0.0.1:4001/api/workspaces/ws1/notes';
-            expect(rewriteImageSrcToRelative(`![Doc](${base}/image?path=.attachments%2Fsample.pdf)`))
+            const base = 'http://127.0.0.1:4001/api/raw';
+            expect(rewriteImageSrcToRelative(`![Doc](${base}?root=notes&id=ws1&path=.attachments%2Fsample.pdf)`))
                 .toBe('![Doc](.attachments/sample.pdf)');
-            expect(rewriteImageSrcToRelative(`<img src="${base}/image?path=.attachments%2Fa.png" />`))
+            expect(rewriteImageSrcToRelative(`<img src="${base}?root=notes&id=ws1&path=.attachments%2Fa.png" />`))
                 .toContain('src=".attachments/a.png"');
-            expect(rewriteImageSrcToRelative(`![C](${base}/local-image?path=%2Fhome%2Fu%2Fchart.png)`))
+            expect(rewriteImageSrcToRelative(`![C](${base}?root=repo&id=ws1&path=%2Fhome%2Fu%2Fchart.png)`))
                 .toBe('![C](/home/u/chart.png)');
-            expect(rewriteImageSrcToRelative(`<img src="${base}/local-image?path=%2Fhome%2Fu%2Fchart.png" />`))
+            expect(rewriteImageSrcToRelative(`<img src="${base}?root=repo&id=ws1&path=%2Fhome%2Fu%2Fchart.png" />`))
                 .toContain('src="/home/u/chart.png"');
-            expect(rewriteImageSrcToRelative(`<div data-pdf-url="${base}/image?path=.papers%2F1802.05799.pdf"></div>`))
-                .toContain('data-pdf-url=".papers/1802.05799.pdf"');
-        });
-
-        it('rewriteImageSrcToApi — rewrites a cached arXiv .papers/ pdf embed to the API URL', () => {
-            const html = '<div class="md-pdf-embed" data-pdf-url=".papers/1802.05799.pdf" data-pdf-label="1802.05799"></div>';
-            const result = rewriteImageSrcToApi(html, 'ws1');
-            expect(result).toContain('data-pdf-url="/api/workspaces/ws1/notes/image?path=');
-            expect(result).toContain(encodeURIComponent('.papers/1802.05799.pdf'));
-        });
-
-        it('round-trips a cached arXiv paper embed (markdown → API → relative)', () => {
-            const onDisk = '![1802.05799](.papers/1802.05799.pdf)\n';
-            const loaded = rewriteImageSrcToApi(markdownToHtml(onDisk), 'ws1');
-            expect(loaded).toContain('data-pdf-url="/api/workspaces/ws1/notes/image?path=');
-            const saved = rewriteImageSrcToRelative(htmlToMarkdown(loaded));
-            expect(saved).toContain('.papers/1802.05799.pdf');
-            expect(saved).not.toContain('/api/workspaces/');
         });
 
         // The canonical `![label](x.pdf)` form may carry Markdown escapes in the
@@ -1866,7 +1848,7 @@ describe('noteMarkdown', () => {
             // Save: the live editor carries the notes-image API URL; the raw <img>
             // must be rewritten back to the relative `.attachments/` path.
             const editorHtml =
-                '<img src="/api/workspaces/ws1/notes/image?path=.attachments%2Fa.png" alt="pic" width="300" data-indent="2">';
+                '<img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fa.png" alt="pic" width="300" data-indent="2">';
             const saved = rewriteImageSrcToRelative(htmlToMarkdown(editorHtml));
             expect(saved).toContain('src=".attachments/a.png"');
             expect(saved).toContain('width="300"');
@@ -1874,7 +1856,7 @@ describe('noteMarkdown', () => {
             expect(saved).not.toContain('/api/workspaces');
             // Load: the relative path is rewritten back to an API URL, indent intact.
             const loaded = rewriteImageSrcToApi(markdownToHtml(saved), 'ws1');
-            expect(loaded).toContain('src="/api/workspaces/ws1/notes/image?path=');
+            expect(loaded).toContain('src="/api/raw?root=notes&id=ws1&path=');
             expect(loaded).toContain('data-indent="2"');
         });
 
@@ -1882,7 +1864,7 @@ describe('noteMarkdown', () => {
             const markdownImg = '<img src="/home/u/chart.png" alt="c" width="200" data-indent="3" />';
             // Load: absolute path → local-image API URL, indent intact.
             const loaded = rewriteImageSrcToApi(markdownToHtml(markdownImg), 'ws1');
-            expect(loaded).toContain('local-image?path=');
+            expect(loaded).toContain('/api/raw?root=repo&id=ws1&path=');
             expect(loaded).toContain('data-indent="3"');
             // Save: local-image API URL → original absolute path, indent intact.
             const saved = rewriteImageSrcToRelative(htmlToMarkdown(loaded));
@@ -1924,13 +1906,13 @@ describe('noteMarkdown', () => {
 
         it('attachment URL rewriting round-trips with data-indent present', () => {
             const editorHtml =
-                '<div class="md-pdf-embed" data-pdf-url="/api/workspaces/ws1/notes/image?path=.attachments%2Fa.pdf" data-pdf-label="Doc" data-indent="2"></div>';
+                '<div class="md-pdf-embed" data-pdf-url="/api/raw?root=notes&id=ws1&path=.attachments%2Fa.pdf" data-pdf-label="Doc" data-indent="2"></div>';
             const saved = rewriteImageSrcToRelative(htmlToMarkdown(editorHtml));
             expect(saved).toContain('data-pdf-url=".attachments/a.pdf"');
             expect(saved).toContain('data-indent="2"');
             expect(saved).not.toContain('/api/workspaces');
             const loaded = rewriteImageSrcToApi(markdownToHtml(saved), 'ws1');
-            expect(loaded).toContain('data-pdf-url="/api/workspaces/ws1/notes/image?path=');
+            expect(loaded).toContain('data-pdf-url="/api/raw?root=notes&id=ws1&path=');
             expect(loaded).toContain('data-indent="2"');
         });
     });

@@ -202,6 +202,7 @@ function ContextRow({ item, canEdit, onAction, onUnpin }: { item: ProjectContext
                 </span>
                 {(item.rootPath ?? item.url) && <span className="truncate text-[11px] text-[#616161] dark:text-[#a0a0a0]">{item.rootPath ?? item.url}</span>}
                 {item.note && <span className="text-[11.5px] text-[#444] dark:text-[#c0c0c0]">{item.note}</span>}
+                {!!item.pinnedFiles?.length && <span className="text-[11px] text-[#616161] dark:text-[#a0a0a0]">Pinned for every chat:</span>}
                 {item.pinnedFiles?.map(pin => (
                     <span key={pin} data-testid="projects-context-pin" className="flex items-center gap-1.5 text-[11.5px]">
                         <span aria-hidden="true">📌</span>
@@ -224,6 +225,9 @@ const inputClass = 'rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text
 const labelClass = 'flex flex-col gap-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]';
 
 /** Repos from a listing, filtered by `query`, with a checkbox each. */
+/** Most Azure DevOps repos rendered in the picker at once. */
+export const MAX_ADO_REPOS_SHOWN = 200;
+
 function RepoChecklist({ repos, picked, onToggle }: { repos: RemoteRepoSummary[]; picked: ReadonlySet<string>; onToggle: (url: string) => void }) {
     return (
         <div className="max-h-56 overflow-y-auto rounded-md border border-[#e0e0e0] p-1 dark:border-[#3c3c3c]" data-testid="projects-context-repo-list">
@@ -284,10 +288,12 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
     const adoRepos = useListing(source === 'ado' && org && adoProject ? () => listAdoRepos(org, adoProject, baseUrl) : null, [source, org, adoProject, baseUrl]);
     useEffect(() => { if (!org && orgs.value?.length === 1) setOrg(orgs.value[0]); }, [orgs.value, org]);
 
-    const adoShown = useMemo(() => {
+    const adoMatches = useMemo(() => {
         const q = query.trim().toLowerCase();
         return (adoRepos.value ?? []).filter(r => !q || r.name.toLowerCase().includes(q));
     }, [adoRepos.value, query]);
+    // A project can hold thousands of repos: render the first few hundred and ask for a filter.
+    const adoShown = useMemo(() => adoMatches.slice(0, MAX_ADO_REPOS_SHOWN), [adoMatches]);
 
     const toggle = (u: string) => setPicked(prev => {
         const next = new Set(prev);
@@ -358,7 +364,14 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
                         className={inputClass} data-testid="projects-context-search" />
                 )}
                 {source === 'github' && (github.value ? <RepoChecklist repos={github.value} picked={picked} onToggle={toggle} /> : !github.error && <div className="text-[12px] text-[#616161]">Loading…</div>)}
-                {source === 'ado' && adoProject && (adoRepos.value ? <RepoChecklist repos={adoShown} picked={picked} onToggle={toggle} /> : !adoRepos.error && <div className="text-[12px] text-[#616161]">Loading…</div>)}
+                {source === 'ado' && adoProject && (adoRepos.value ? <>
+                    <RepoChecklist repos={adoShown} picked={picked} onToggle={toggle} />
+                    {adoMatches.length > adoShown.length && (
+                        <div className="text-[12px] text-[#616161]" data-testid="projects-context-ado-more">
+                            Showing {adoShown.length} of {adoMatches.length} repos. Type to filter.
+                        </div>
+                    )}
+                </> : !adoRepos.error && <div className="text-[12px] text-[#616161]">Loading…</div>)}
                 <label className="flex items-center gap-2 text-[12.5px]">
                     <input type="checkbox" checked={readOnly} onChange={e => setReadOnly(e.target.checked)} data-testid="projects-context-readonly" />
                     Read-only (chats read it but never change it)

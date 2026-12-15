@@ -6,12 +6,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-const listRemoteProjectChats = vi.fn();
+const listSandboxThreads = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', () => ({
-    applySandboxChat: vi.fn(),
-    forgetRemoteProjectChat: vi.fn(),
-    listRemoteProjectChats: (...args: unknown[]) => listRemoteProjectChats(...args),
-    startRemoteProjectChat: vi.fn(),
+    applySandboxThread: vi.fn(),
+    forgetSandboxThread: vi.fn(),
+    listSandboxThreads: (...args: unknown[]) => listSandboxThreads(...args),
+    startSandboxThread: vi.fn(),
     updateProjectThreads: vi.fn(),
     updateRepoGroup: vi.fn(),
 }));
@@ -22,17 +22,18 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 }));
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({ ChatDetail: () => null }));
 
-import { REMOTE_CHATS_REFRESH_MS, useRemoteProjectChats } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
+import { REMOTE_CHATS_REFRESH_MS, REMOTE_CHATS_SIGNALLED_REFRESH_MS, useRemoteProjectChats } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
 
 function slowReads() {
     const reads: Array<{ resolve: (value: unknown) => void; reject: (err: unknown) => void }> = [];
-    listRemoteProjectChats.mockImplementation(() => new Promise((resolve, reject) => { reads.push({ resolve, reject }); }));
+    listSandboxThreads.mockImplementation(() => new Promise((resolve, reject) => { reads.push({ resolve, reject }); }));
     return reads;
 }
 
 describe('useRemoteProjectChats on a slow server', () => {
     beforeEach(() => {
-        listRemoteProjectChats.mockReset();
+        listSandboxThreads.mockReset();
         vi.useFakeTimers();
     });
     afterEach(() => {
@@ -43,7 +44,7 @@ describe('useRemoteProjectChats on a slow server', () => {
         const reads = slowReads();
         const { result } = renderHook(() => useRemoteProjectChats('group-a', 'http://remote:4000'));
         expect(reads).toHaveLength(1);
-        expect(listRemoteProjectChats).toHaveBeenCalledWith('group-a', 'http://remote:4000');
+        expect(listSandboxThreads).toHaveBeenCalledWith('group-a', 'http://remote:4000');
         await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 4); });
         // Ticks during the read neither start more reads nor discard this one.
         expect(reads).toHaveLength(1);
@@ -78,5 +79,78 @@ describe('useRemoteProjectChats on a slow server', () => {
         expect(result.current.chats).toBeNull();
         await act(async () => { reads[2].resolve([{ id: 'fresh' }]); });
         expect(result.current.chats).toEqual([{ id: 'fresh' }]);
+    });
+});
+
+describe('useRemoteProjectChats shared between views', () => {
+    beforeEach(() => {
+        listSandboxThreads.mockReset();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('runs one refresh loop for every view of the same project', async () => {
+        listSandboxThreads.mockResolvedValue([{ id: 'rc1' }]);
+        const first = renderHook(() => useRemoteProjectChats('group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        const second = renderHook(() => useRemoteProjectChats('group-a'));
+        expect(second.result.current.chats).toEqual([{ id: 'rc1' }]);
+        expect(listSandboxThreads).toHaveBeenCalledTimes(1);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(2);
+        expect(first.result.current.chats).toEqual([{ id: 'rc1' }]);
+
+        first.unmount();
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(3);
+        second.unmount();
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 2); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps separate loops for different projects', async () => {
+        listSandboxThreads.mockResolvedValue([]);
+        const a = renderHook(() => useRemoteProjectChats('group-a'));
+        const b = renderHook(() => useRemoteProjectChats('group-b'));
+        expect(listSandboxThreads.mock.calls.map(c => c[0])).toEqual(['group-a', 'group-b']);
+        a.unmount();
+        b.unmount();
+    });
+});
+
+describe('useRemoteProjectChats with sandbox change signals', () => {
+    beforeEach(() => {
+        listSandboxThreads.mockReset();
+        listSandboxThreads.mockResolvedValue([]);
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        serverChangesFake.reset();
+        vi.useRealTimers();
+    });
+
+    it('re-reads on a sandboxes signal, at most once per refresh interval, and polls slowly while live', async () => {
+        serverChangesFake.live = true;
+        const { unmount } = renderHook(() => useRemoteProjectChats('proj-sig'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 3); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            emitServerChange('sandboxes');
+            emitServerChange('sandboxes');
+            await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(2);
+        // A signal right after a read waits for the interval.
+        await act(async () => { emitServerChange('sandboxes'); await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS - 1); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(2);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(3);
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_SIGNALLED_REFRESH_MS); });
+        expect(listSandboxThreads).toHaveBeenCalledTimes(4);
+        unmount();
+        expect(serverChangesFake.listeners.get('sandboxes')?.size).toBe(0);
     });
 });

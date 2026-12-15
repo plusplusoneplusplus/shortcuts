@@ -203,6 +203,19 @@ describe('resolveSourceCanvasTarget', () => {
         expect(r).toEqual({ error: 'No workspace root available', attemptedPath: 'src/foo.ts' });
     });
 
+    it('keeps a relative path relative for an unlisted sandbox workspace, so its server probes the checkouts', () => {
+        expect(resolveSourceCanvasTarget({ fullPath: 'packages/a/Row.tsx', wsId: 'sandbox-sb1' }, WS))
+            .toEqual({ wsId: 'sandbox-sb1', path: 'packages/a/Row.tsx' });
+        // The Projects look pins a remote sandbox chat's owner with no root.
+        expect(resolveSourceCanvasTarget({ fullPath: './src/x.ts', wsId: 'sandbox-sb1' }, [{ id: 'sandbox-sb1' }, ...WS]))
+            .toEqual({ wsId: 'sandbox-sb1', path: './src/x.ts' });
+    });
+
+    it('anchors a sandbox relative path at the sandbox root when the root is known', () => {
+        expect(resolveSourceCanvasTarget({ fullPath: 'src/x.ts', wsId: 'sandbox-sb1' }, [{ id: 'sandbox-sb1', rootPath: '/sb/sb1' }]))
+            .toEqual({ wsId: 'sandbox-sb1', path: '/sb/sb1/src/x.ts' });
+    });
+
     it('normalizes Windows backslashes for prefix matching', () => {
         const r = resolveSourceCanvasTarget(
             { fullPath: 'C:\\work\\proj\\src\\foo.ts' },

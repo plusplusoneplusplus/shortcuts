@@ -10,7 +10,8 @@
  * processes it spawned (`parentProcessId`), at any depth.
  */
 
-import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { formatUsageLimitRetryTime, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -39,6 +40,10 @@ export interface ShellProject {
     color?: string;
     /** Archived projects are listed apart, under a collapsed Archived section. */
     archived?: boolean;
+    /** Pinned on its server (shared with every client); unset when the server doesn't say (older servers). */
+    pinned?: boolean;
+    /** Place in the user's order on its server (ProjectService.ReorderProjects); unset on older servers. */
+    sortOrder?: number;
 }
 
 export interface ProjectSection {
@@ -50,10 +55,26 @@ export interface ProjectSection {
     baseUrl?: string;
     connection?: RemoteServerRuntimeStatus;
     projects: ShellProject[];
+    /** The server is online but its project list failed to load (remote sections only). */
+    error?: ProjectSectionError;
+}
+
+export interface ProjectSectionError {
+    message: string;
+    /** The server lacks the RPC or route we call: it runs older CoC. */
+    outdated: boolean;
+}
+
+/** An online remote server whose project list failed to load. */
+export interface RemoteSectionFailure extends ProjectSectionError {
+    serverId: string;
+    serverLabel: string;
+    baseUrl?: string;
 }
 
 function compareProjects(a: ShellProject, b: ShellProject): number {
     if (a.kind !== b.kind) {return a.kind === 'group' ? -1 : 1;}
+    if (a.sortOrder !== undefined && b.sortOrder !== undefined && a.sortOrder !== b.sortOrder) {return a.sortOrder - b.sortOrder;}
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
 
@@ -72,6 +93,8 @@ function toProject(ws: any): ShellProject | null {
         ...(group && typeof ws.projectIcon === 'string' ? { icon: ws.projectIcon } : {}),
         ...(group && typeof ws.projectColor === 'string' ? { color: ws.projectColor } : {}),
         ...(group && typeof ws.archivedAt === 'string' ? { archived: true } : {}),
+        ...(group && typeof ws.projectPinned === 'boolean' ? { pinned: ws.projectPinned } : {}),
+        ...(group && typeof ws.projectSortOrder === 'number' ? { sortOrder: ws.projectSortOrder } : {}),
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
             serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
@@ -86,10 +109,13 @@ function toProject(ws: any): ShellProject | null {
  * Build the sidebar's project sections from the local workspace list plus the
  * remote repos and groups that ReposContext aggregates. Local comes first;
  * remote servers follow in label order. Duplicate selection ids are dropped.
+ * An online server whose list failed to load (`failures`) keeps its section,
+ * with no projects or its cached ones, carrying the error.
  */
 export function buildProjectSections(
     localWorkspaces: readonly any[],
     remoteWorkspaces: readonly any[] = [],
+    failures: readonly RemoteSectionFailure[] = [],
 ): ProjectSection[] {
     const seen = new Set<string>();
     const local: ShellProject[] = [];
@@ -106,17 +132,27 @@ export function buildProjectSections(
         list.push(project);
         remote.set(project.serverLabel, list);
     }
+    const failureByLabel = new Map<string, RemoteSectionFailure>();
+    for (const failure of failures) {
+        failureByLabel.set(failure.serverLabel, failure);
+        if (!remote.has(failure.serverLabel)) {remote.set(failure.serverLabel, []);}
+    }
     const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
     for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
         const projects = remote.get(label)!.sort(compareProjects);
         const first = projects[0];
+        const failure = failureByLabel.get(label);
+        const serverId = first?.serverId ?? failure?.serverId;
+        const baseUrl = first?.baseUrl ?? failure?.baseUrl;
         sections.push({
             label,
             remote: true,
-            ...(first?.serverId ? { serverId: first.serverId } : {}),
-            ...(first?.baseUrl ? { baseUrl: first.baseUrl } : {}),
-            ...(first?.connection ? { connection: first.connection } : {}),
+            ...(serverId ? { serverId } : {}),
+            ...(baseUrl ? { baseUrl } : {}),
+            // A failed read means the server answered, so it is online.
+            ...(failure ? { connection: 'online' as const } : first?.connection ? { connection: first.connection } : {}),
             projects,
+            ...(failure ? { error: { message: failure.message, outdated: failure.outdated } } : {}),
         });
     }
     return sections;
@@ -156,15 +192,22 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
 
 // ── Chats and threads ────────────────────────────────────────────────────────
 
-export type ThreadState = 'needs-you' | 'working' | 'queued' | 'done' | 'failed' | 'cancelled';
+/**
+ * `residual`: the reply is finished but background work the agent started (a
+ * dev server, a long test run) still runs, so the turn is still open. Kept
+ * apart from `working`, which means the agent itself is busy.
+ */
+export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     'needs-you': 'Needs you',
     working: 'Working',
     queued: 'Queued',
+    residual: 'Still running',
     done: 'Done',
     failed: 'Failed',
-    cancelled: 'Cancelled',
+    cancelled: 'Stopped',
+    limited: 'Waiting',
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -182,12 +225,16 @@ export interface ProcessSummaryLike {
     activityAt?: string;
     archived?: boolean;
     pendingAskUserCount?: number;
+    /** Open decision cards waiting on the user (whether or not a turn runs). */
+    openDecisionCount?: number;
     /** The chat's last Resolve / Reopen (Projects look). */
     resolution?: ThreadResolution;
     /** Cleaned start of the latest assistant reply (summaries only). */
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (summaries only). */
     liveStatus?: string;
+    /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
+    usageLimitRetryAt?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -197,14 +244,18 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'working' | 'idle' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved' | 'limited';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
     waiting: 'Waiting on you',
+    failed: 'Failed',
     working: 'Working',
+    residual: 'Finished · still running',
     idle: 'Idle',
+    stopped: 'Stopped',
     resolved: 'Resolved',
+    limited: 'Waiting',
 };
 
 export interface StageInput {
@@ -223,14 +274,14 @@ export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']
 }
 
 /**
- * Whether a chat counts as resolved: cancelled, or finished (done or failed)
- * with no activity since its cutoff. The cutoff is its own Resolve mark, none
+ * Whether a chat counts as resolved: finished (done, failed or stopped) with
+ * no activity since its cutoff. The cutoff is its own Resolve mark, none
  * after a Reopen, else `adoptedAt` (a project's switch to the Projects look).
- * A view rule only: continuing a resolved chat reopens it by itself.
+ * Stopping a chat does not resolve it: Stop interrupts work, it does not
+ * finish it. A view rule only: continuing a resolved chat reopens it by itself.
  */
 export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
-    if (item.state === 'cancelled') {return true;}
-    if (item.state !== 'done' && item.state !== 'failed') {return false;}
+    if (item.state !== 'done' && item.state !== 'failed' && item.state !== 'cancelled') {return false;}
     const mark = item.resolution;
     const cutoff = mark ? (mark.resolved ? mark.at : undefined) : adoptedAt;
     if (!cutoff) {return false;}
@@ -243,7 +294,11 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     if (isThreadResolved(item, adoptedAt)) {return 'resolved';}
     switch (item.state) {
         case 'working': case 'queued': return 'working';
-        case 'needs-you': case 'failed': return 'waiting';
+        case 'residual': return 'residual';
+        case 'needs-you': return 'waiting';
+        case 'failed': return 'failed';
+        case 'limited': return 'limited';
+        case 'cancelled': return 'stopped';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
 }
@@ -264,19 +319,30 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
-    if ((summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
+    if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    if (summary.status === 'running' && isResidualTasksStatus(summary.liveStatus)) {return 'residual';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
-        case 'failed': return 'failed';
+        case 'failed': return usageLimitWaiting(summary.usageLimitRetryAt) ? 'limited' : 'failed';
         case 'cancelled': return 'cancelled';
         default: return 'done';
     }
 }
 
+/** True for a valid retry time: the chat waits out a provider usage limit and needs nobody. */
+export function usageLimitWaiting(retryAt: string | undefined): boolean {
+    return !!retryAt && Number.isFinite(Date.parse(retryAt));
+}
+
+/** Retry time, with the day for limits that do not end today. */
+export function usageLimitRetryLine(retryAt: string, now = Date.now()): string {
+    return `Retries at ${formatUsageLimitRetryTime(Date.parse(retryAt), now)}`;
+}
+
 export function chatTitle(summary: ProcessSummaryLike): string {
-    const text = summary.customTitle || summary.title || summary.promptPreview || '';
-    return text.trim() || 'Untitled chat';
+    return chatDisplayTitle(summary) || 'Untitled chat';
 }
 
 export interface ShellThread {
@@ -379,14 +445,14 @@ export function taskWorkspaceId(chats: readonly ShellChat[], taskId: string | nu
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
+/** An artifact open on the Artifacts page: its source's selection id (`remote:<server>:<id>` for a connected server) and its id. */
+export interface ArtifactRef { selectionId: string; artifactId: string }
+
 /**
  * The shell reuses the classic `#repos/<selectionId>/chats/<taskId>` hashes, so
  * links, pop-outs and the new-chat composer's post-send navigation all land in
  * the right place whichever shell is on.
  */
-/** An artifact, by the workspace that saved it (artifact ids are per workspace). */
-export interface ArtifactRef { workspaceId: string; artifactId: string }
-
 export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
@@ -400,15 +466,18 @@ export type ShellRoute =
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
     /** A chat this local project runs in a remote sandbox (by link id). */
-    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string };
+    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string }
+    /** A `#chat-references/…` link, held until its chat is found (see `DashboardChatReferenceRoute`). */
+    | { kind: 'chat-reference'; hash: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
+    if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
     if (segments[0] === 'artifacts') {
         return segments[1] && segments[2]
-            ? { kind: 'artifacts', open: { workspaceId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
+            ? { kind: 'artifacts', open: { selectionId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
             : { kind: 'artifacts' };
     }
     if (segments[0] === 'scheduled') {return { kind: 'scheduled' };}
@@ -462,8 +531,105 @@ export function withPanelThread(hash: string, threadId: string | null): string {
     return query ? `${path}?${query}` : path;
 }
 
+/**
+ * The chat a "View thread" style link opens: a `#chat-references/<server>/<workspace>/<process>`
+ * link (not an artifact one) or a `#repos/<selection>/chats/<process>` link; null for anything else.
+ */
+export function linkedChatProcessId(href: string | null | undefined): string | null {
+    if (!href) {return null;}
+    if (href.startsWith('#chat-references/')) {
+        const reference = parseDashboardChatReference(href);
+        return reference && reference.artifactPath === undefined ? reference.processId : null;
+    }
+    const segments = hashSegments(href.split('?')[0]);
+    return segments[0] === 'repos' && segments[2] === 'chats' && segments[3] && segments.length === 4
+        ? decodeSegment(segments[3]) : null;
+}
+
+/**
+ * A project's panel thread id for a chat id: the thread row with that id, a
+ * sandbox thread whose chat it is (`sandbox:<link>` for the linked chat,
+ * `sandbox:<link>:<process>` for another chat in its sandbox), or null when
+ * the project lists no such thread.
+ */
+export function projectThreadIdForChat(
+    chatId: string,
+    threads: readonly { id: string; processId?: string; linkId?: string }[],
+    sandboxLinks: readonly { id: string; chatId: string }[] = [],
+): string | null {
+    if (threads.some(t => t.id === chatId)) {return chatId;}
+    const link = sandboxLinks.find(l => l.chatId === chatId);
+    if (link) {return `sandbox:${link.id}`;}
+    return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
+}
+
+/** A project sandbox chat link (a `SandboxThread`), as `projectThreadPageHash` reads it. */
+export interface SandboxThreadLink {
+    id: string;
+    /** The linked chat. */
+    chatId?: string;
+    workspaceId?: string;
+    sandboxId?: string;
+    /** Other chats in the link's sandbox. */
+    sandboxChats?: readonly { chatId: string }[];
+}
+
+/**
+ * The full page of a project's thread, where narrow screens open it (the
+ * Threads panel is hidden there): a chat in one of the project's sandboxes
+ * opens the way the Inbox opens it (`#repos/<project>/remote-chats/<link>`),
+ * any other listed chat as a project chat page. `href` is the clicked link;
+ * a `#chat-references/…/sandbox-<id>/…` one names the sandbox even when its
+ * chat is not listed yet. Null when the project lists no such chat.
+ */
+export function projectThreadPageHash(
+    selectionId: string,
+    chatId: string,
+    chats: readonly ShellChat[],
+    sandboxLinks: readonly SandboxThreadLink[],
+    href?: string | null,
+): string | null {
+    for (const link of sandboxLinks) {
+        if (link.chatId === chatId) {return remoteChatHash(selectionId, link.id);}
+        if (link.sandboxChats?.some(c => c.chatId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
+    }
+    const reference = href?.startsWith('#chat-references/') ? parseDashboardChatReference(href) : null;
+    const workspace = reference?.workspaceId ?? '';
+    if (workspace.startsWith('sandbox-')) {
+        const link = sandboxLinks.find(l => l.workspaceId === workspace || l.sandboxId === workspace.slice('sandbox-'.length));
+        if (link) {return remoteChatHash(selectionId, link.id, chatId);}
+    }
+    return findChatForTask(chats, chatId) ? chatHash(selectionId, chatId) : null;
+}
+
+/** The full page of a Threads panel row id (`<chat>`, `sandbox:<link>` or `sandbox:<link>:<process>`). */
+export function panelThreadPageHash(selectionId: string, threadId: string): string {
+    if (!threadId.startsWith('sandbox:')) {return chatHash(selectionId, threadId);}
+    const rest = threadId.slice('sandbox:'.length);
+    const at = rest.indexOf(':');
+    return at < 0 ? remoteChatHash(selectionId, rest) : remoteChatHash(selectionId, rest.slice(0, at), rest.slice(at + 1));
+}
+
 export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
+}
+
+/**
+ * Where a link to a project's own chat lands in the Projects look: the project
+ * page, which shows that chat. The link's `?…` params (a panel thread, a turn
+ * to jump to) carry over.
+ */
+export function projectOwnChatHash(selectionId: string, linkHash: string): string {
+    const at = linkHash.indexOf('?');
+    return projectHash(selectionId) + (at < 0 ? '' : linkHash.slice(at));
+}
+
+/** The `?turnIndex=` (or `?turn=`) a chat link asks to jump to, or undefined. */
+export function turnIndexFromHash(hash: string): number | undefined {
+    const query = hash.split('?')[1];
+    const params = new URLSearchParams(query ?? '');
+    const raw = params.get('turnIndex') ?? params.get('turn');
+    return raw !== null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : undefined;
 }
 
 export function newChatHash(selectionId: string): string {
@@ -483,8 +649,8 @@ export const INBOX_HASH = '#inbox';
 export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
 /** One artifact open on the Artifacts page, so Back closes it and the URL can be shared or reloaded. */
-export function artifactHash(workspaceId: string, artifactId: string): string {
-    return `${ARTIFACTS_HASH}/${encodeSegment(workspaceId)}/${encodeSegment(artifactId)}`;
+export function artifactHash(selectionId: string, artifactId: string): string {
+    return `${ARTIFACTS_HASH}/${encodeSegment(selectionId)}/${encodeSegment(artifactId)}`;
 }
 export const SCHEDULED_HASH = '#scheduled';
 export const SEARCH_HASH = '#search';
@@ -498,7 +664,11 @@ export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
 // ── Pinned ───────────────────────────────────────────────────────────────────
 
-/** Pinned projects and chats, kept per browser (a POC: no server storage). */
+/**
+ * Pinned chats, kept per browser. Projects pin on their server
+ * (`ShellProject.pinned`); project keys stay here only for servers too old to
+ * say, and are moved to the server once it does (`effectivePinned`).
+ */
 export const PINNED_KEY = 'coc-projects-shell-pinned';
 
 export type PinRef = { kind: 'project'; selectionId: string } | { kind: 'chat'; taskId: string };
@@ -544,6 +714,83 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
         }
     }
     return out;
+}
+
+/**
+ * The pin keys the sidebar shows, in order: projects pinned on their server
+ * (local first, then remote servers, each in the user's order), then the
+ * browser's own keys (chats, and projects on servers that don't keep pins).
+ * Also returns the browser's project keys a server now keeps, to move there.
+ */
+export function effectivePinned(local: readonly string[], projects: readonly ShellProject[]): { pinned: string[]; toMigrate: ShellProject[] } {
+    const byKey = new Map(projects.map(p => [pinKey({ kind: 'project', selectionId: p.selectionId }), p]));
+    const serverPinned = projects.filter(p => p.pinned === true);
+    const serverKeys = serverPinned.map(p => pinKey({ kind: 'project', selectionId: p.selectionId }));
+    const toMigrate: ShellProject[] = [];
+    const rest: string[] = [];
+    for (const key of local) {
+        const project = byKey.get(key);
+        if (project?.pinned !== undefined) {
+            if (!project.pinned) {toMigrate.push(project);}
+            continue;
+        }
+        rest.push(key);
+    }
+    return { pinned: [...serverKeys, ...rest], toMigrate };
+}
+
+/** Pins and places the sidebar shows before the server confirms them. */
+export interface ProjectOverrides {
+    pinned: Readonly<Record<string, boolean>>;
+    sortOrder: Readonly<Record<string, number>>;
+}
+
+export const NO_PROJECT_OVERRIDES: ProjectOverrides = { pinned: {}, sortOrder: {} };
+
+/** Sections with the pending pins and places applied, re-sorted. */
+export function applyProjectOverrides(sections: readonly ProjectSection[], overrides: ProjectOverrides): ProjectSection[] {
+    if (Object.keys(overrides.pinned).length === 0 && Object.keys(overrides.sortOrder).length === 0) {return [...sections];}
+    return sections.map(section => ({
+        ...section,
+        projects: section.projects.map(p => ({
+            ...p,
+            ...(p.selectionId in overrides.pinned ? { pinned: overrides.pinned[p.selectionId] } : {}),
+            ...(p.selectionId in overrides.sortOrder ? { sortOrder: overrides.sortOrder[p.selectionId] } : {}),
+        })).sort(compareProjects),
+    }));
+}
+
+/**
+ * Places for a dragged list: the projects keep the sort_order values they
+ * hold, handed out in the new order (as the server's UpdateProject
+ * sort_order moves do).
+ */
+export function reorderedSortOrders(projects: readonly ShellProject[], newOrder: readonly string[]): Record<string, number> {
+    const slots = projects.map(p => p.sortOrder ?? 0).sort((a, b) => a - b);
+    return Object.fromEntries(newOrder.map((selectionId, i) => [selectionId, slots[i] ?? 0]));
+}
+
+/** The one id that moved between two orders of the same ids (a drag), or null. */
+export function movedId(before: readonly string[], after: readonly string[]): string | null {
+    if (before.length !== after.length) {return null;}
+    for (const id of before) {
+        const a = before.filter(x => x !== id);
+        const b = after.filter(x => x !== id);
+        if (before.indexOf(id) !== after.indexOf(id) && a.every((x, i) => x === b[i])) {return id;}
+    }
+    return null;
+}
+
+/**
+ * The new order after dragging `moved` onto `target` (above or below it).
+ * Returns null when nothing moves.
+ */
+export function reorderIds(ids: readonly string[], moved: string, target: string, position: 'above' | 'below'): string[] | null {
+    if (moved === target || !ids.includes(moved) || !ids.includes(target)) {return null;}
+    const rest = ids.filter(id => id !== moved);
+    const at = rest.indexOf(target) + (position === 'below' ? 1 : 0);
+    const next = [...rest.slice(0, at), moved, ...rest.slice(at)];
+    return next.every((id, i) => id === ids[i]) ? null : next;
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────────

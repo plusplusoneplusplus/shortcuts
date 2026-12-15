@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ExtensionService, type McpAuthRequest } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 import type { McpOAuthPromptData } from './useChatSSE';
+
+/** One chat's sign-in requests over ExtensionService, guarded to the chat that raised them. */
+export interface McpOAuthPromptAuth {
+    get(id: string): Promise<McpAuthRequest | undefined>;
+    completeAndRetry(id: string): Promise<unknown>;
+}
+
+const CALL_OPTIONS = { timeoutMs: 15_000 };
 
 /** Request IDs are retired for this mounted owner only; new IDs remain eligible. */
 export function useChatMcpOAuthPrompts(
     ownerKey: string,
-    client: Pick<CocClient, 'request'>,
+    client: Parameters<typeof rpcTargetOf>[0],
     workspaceId: string | undefined,
     processId: string | null,
     available = true,
@@ -29,15 +39,23 @@ export function useChatMcpOAuthPrompts(
     const refresh = useCallback(() => {
         if (current.current === scope) render(n => n + 1);
     }, [scope]);
-    const request = useCallback<CocClient['request']>((path, options) => {
-        if (!available || !workspaceId || !processId) return Promise.reject(new Error('Chat owner is unavailable'));
-        const id = decodeURIComponent(path.split('/')[3] ?? '');
-        if (options?.method !== 'DELETE' && (current.current !== scope || scope.retired.has(id))) {
-            return Promise.reject(new Error('Authentication request is no longer active'));
+    const owner = useCallback((id: string, cancelling = false) => {
+        if (!available || !workspaceId || !processId) throw new Error('Chat owner is unavailable');
+        if (!cancelling && (current.current !== scope || scope.retired.has(id))) {
+            throw new Error('Authentication request is no longer active');
         }
-        const query = new URLSearchParams({ workspaceId, processId });
-        return client.request(`${path}?${query}`, { ...options, timeoutMs: 15_000 });
+        return { rpc: createRpcClient(ExtensionService, rpcTargetOf(client)), guard: { id, repoId: workspaceId, chatId: processId } };
     }, [client, available, workspaceId, processId, scope]);
+    const auth = useMemo<McpOAuthPromptAuth>(() => ({
+        get: async id => {
+            const { rpc, guard } = owner(id);
+            return (await rpc.getMcpAuthRequest(guard, CALL_OPTIONS)).request;
+        },
+        completeAndRetry: async id => {
+            const { rpc, guard } = owner(id);
+            return rpc.updateMcpAuthRequest({ ...guard, retry: true }, CALL_OPTIONS);
+        },
+    }), [owner]);
     const add = useCallback((prompt: McpOAuthPromptData) => {
         if (current.current !== scope || scope.retired.has(prompt.requestId)) return;
         const index = scope.prompts.findIndex(p => p.requestId === prompt.requestId);
@@ -54,15 +72,16 @@ export function useChatMcpOAuthPrompts(
     const completed = useCallback((prompt: McpOAuthPromptData) => remove(prompt.requestId), [remove]);
     const cancel = useCallback(async (id: string) => {
         try {
-            await request(`/mcp-oauth/pending/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            const { rpc, guard } = owner(id, true);
+            await rpc.deleteMcpAuthRequest(guard, CALL_OPTIONS);
             scope.failed.delete(id);
         } catch (error) {
             // An expired/already removed flow is also dismissed.
-            if ((error as { status?: number }).status !== 404) scope.failed.add(id);
+            if (!(error instanceof ConnectError && error.code === Code.NotFound)) scope.failed.add(id);
         }
         // A pending cancellation can settle after navigation away and back.
         if (current.current?.failed === scope.failed) render(n => n + 1);
-    }, [request, scope]);
+    }, [owner, scope]);
     const dismiss = useCallback((ids: string[]) => {
         if (current.current !== scope) return;
         const shown = ids.filter(id => scope.prompts.some(p => p.requestId === id));
@@ -72,7 +91,7 @@ export function useChatMcpOAuthPrompts(
     }, [scope, remove, cancel]);
     return {
         prompts: scope.prompts,
-        add, remove, completed, dismiss, request,
+        add, remove, completed, dismiss, auth,
         cancellationFailed: scope.failed.size > 0,
         retryDismissal: () => {
             if (current.current === scope) void Promise.all([...scope.failed].map(cancel));

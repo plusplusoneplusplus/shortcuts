@@ -8,9 +8,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
-import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-client';
+import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { useMcpServerInspectorController } from '../../../../src/react/features/skills/useMcpServerInspectorController';
 import { McpOAuthFlowController } from '../../../../src/react/features/skills/mcpOAuthFlowController';
+import { rpcRequestBody } from '../../../helpers/rpc-fetch';
 
 const discoverMcpTools = vi.hoisted(() => vi.fn());
 const updateMcpConfig = vi.hoisted(() => vi.fn());
@@ -38,6 +39,12 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 const okResult: McpServerToolsResult = { status: 'ok', tools: [{ name: 'a' }, { name: 'b' }] };
 
 let fetchMock: ReturnType<typeof vi.fn>;
+
+/** ExtensionService.CreateMcpAuthRequest answers (proto JSON), fresh per call. */
+const started = (authorizationUrl: string) => async () => new Response(JSON.stringify({
+    request: { id: 'r1', serverName: 'srv', authorizationUrl, status: 'MCP_AUTH_STATUS_PENDING' },
+}), { headers: { 'content-type': 'application/json' } });
+const START = '/rpc/coc.v1.ExtensionService/CreateMcpAuthRequest';
 
 beforeEach(() => {
     discoverMcpTools.mockResolvedValue({ servers: {} });
@@ -134,7 +141,7 @@ describe('useMcpServerInspectorController — workspace isolation', () => {
     });
 
     it('clears the OAuth flow state on workspace switch', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ requestId: 'r1', authorizationUrl: 'https://auth' }) });
+        fetchMock.mockImplementation(started('https://auth'));
         const { result, rerender } = renderHook(
             ({ ws }) => useMcpServerInspectorController(ws, {}),
             { initialProps: { ws: 'ws-1' } },
@@ -149,32 +156,31 @@ describe('useMcpServerInspectorController — workspace isolation', () => {
 
 describe('useMcpServerInspectorController — OAuth', () => {
     it('starts a flow, opens the auth url and enters the authorizing phase', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ requestId: 'r1', authorizationUrl: 'https://auth.example' }) });
+        fetchMock.mockImplementation(started('https://auth.example'));
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
 
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
 
         expect(result.current.authFlow.srv?.phase).toBe('authorizing');
         expect(window.open).toHaveBeenCalledWith('https://auth.example', '_blank', 'noopener,noreferrer');
-        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes('/mcp-oauth/start'));
+        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes(START));
         expect(startCall).toBeTruthy();
-        expect(JSON.parse((startCall![1] as { body: string }).body)).toEqual({
+        expect(rpcRequestBody(startCall![1] as RequestInit)).toEqual({
             serverName: 'srv',
-            workspaceId: 'ws-1',
-            force: false,
+            repoId: 'ws-1',
         });
     });
 
     it('requests a forced flow when the user explicitly re-authenticates', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ requestId: 'r1', authorizationUrl: 'https://auth.example' }) });
+        fetchMock.mockImplementation(started('https://auth.example'));
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
 
         await act(async () => { result.current.authenticate('srv', true); await new Promise(r => setTimeout(r, 0)); });
 
-        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes('/mcp-oauth/start'));
-        expect(JSON.parse((startCall![1] as { body: string }).body)).toEqual({
+        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes(START));
+        expect(rpcRequestBody(startCall![1] as RequestInit)).toEqual({
             serverName: 'srv',
-            workspaceId: 'ws-1',
+            repoId: 'ws-1',
             force: true,
         });
     });
@@ -183,7 +189,7 @@ describe('useMcpServerInspectorController — OAuth', () => {
         let finishOldProbe!: (result: unknown) => void;
         discoverMcpTools.mockImplementationOnce(() => new Promise(resolve => { finishOldProbe = resolve; }))
             .mockResolvedValueOnce({ servers: { srv: okResult } });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ alreadyAuthenticated: true }) });
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ alreadyAuthenticated: true }), { headers: { 'content-type': 'application/json' } }));
         const onRefresh = vi.fn();
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', { onRefresh }));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
@@ -195,7 +201,7 @@ describe('useMcpServerInspectorController — OAuth', () => {
     });
 
     it('marks the flow failed when the start request is rejected', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 500, text: async () => 'server error' });
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ code: 'internal', message: 'server error' }), { status: 500, headers: { 'content-type': 'application/json' } }));
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
         expect(result.current.authFlow.srv?.phase).toBe('failed');

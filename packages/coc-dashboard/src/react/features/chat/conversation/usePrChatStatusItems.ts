@@ -29,12 +29,13 @@ import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { prReads } from '../../../api/pullRequests';
 import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey, buildRemoteCloneKey } from '../../../repos/cloneIdentity';
-import type { RepoGroupDetails } from '../../../repos/repoGroupService';
+import { getRepoGroup } from '../../../repos/repoGroupService';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { runWhenIdle } from '../../../utils/runWhenIdle';
 import { buildCheckRowsFromChecks } from '../../pull-requests/pr-derived-data';
 import type { PrIdentity, PullRequestCheck, PullRequestDiffStats, Reviewer } from '../../pull-requests/pr-utils';
 import {
+    applyAutoMergeNotices,
     authoredJoinKeys,
     detectedPrsNeedingBinding,
     gatherDetectedPrsFromTurns,
@@ -54,6 +55,7 @@ import {
 import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusFreshness';
 import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
+import { getRepoGit } from '../../../repos/repoGitRead';
 
 export interface UsePrChatStatusItemsOptions {
     /** Currently-loaded conversation turns (PRs are detected in their tool output). */
@@ -343,14 +345,14 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         if (!isGroup || !workspaceId || !rawWorkspaceId) return;
         let cancelled = false;
         const client = getCocClientForWorkspace(workspaceId);
-        void client.request<RepoGroupDetails>(`/repo-groups/${encodeURIComponent(rawWorkspaceId)}`)
-            .then(async group => {
-                const scopes = await Promise.all(group.members.filter(member => !member.stale).map(async member => {
+        void getRepoGroup(rawWorkspaceId, undefined, client)
+            .then(async project => {
+                const scopes = await Promise.all(project.repos.filter(repo => !repo.missing).map(async repo => {
                     try {
-                        const info = await client.workspaces.gitInfo(member.workspaceId);
+                        const info = await getRepoGit(client, repo.id);
                         if (!info.remoteUrl) return undefined;
-                        return { workspaceId: member.workspaceId, remoteUrl: info.remoteUrl,
-                            originId: resolveCanonicalOriginId({ workspaceId: member.workspaceId, remoteUrl: info.remoteUrl }) };
+                        return { workspaceId: repo.id, remoteUrl: info.remoteUrl,
+                            originId: resolveCanonicalOriginId({ workspaceId: repo.id, remoteUrl: info.remoteUrl }) };
                     } catch { return undefined; }
                 }));
                 if (cancelled) return;
@@ -362,7 +364,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         return () => { cancelled = true; };
     }, [workspaceId, rawWorkspaceId, isGroup]);
     const scopes = useMemo(() => {
-        if (isGroup) return groupScopes?.owner === workspaceId ? groupScopes.scopes : [];
+        if (isGroup) return groupScopes && groupScopes.owner === workspaceId ? groupScopes.scopes : [];
         return rawWorkspaceId && remoteUrl !== undefined
             ? [{ workspaceId: rawWorkspaceId, remoteUrl, originId: resolveCanonicalOriginId({ workspaceId: rawWorkspaceId, remoteUrl }) }]
             : [];
@@ -462,8 +464,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     ),
                 );
             }
-            return getCocClientForWorkspace(repoId)
-                .pullRequests.getForOrigin(association.originId, association.prId, {
+            return prReads(getCocClientForWorkspace(repoId))
+                .getForOrigin(association.originId, association.prId, {
                     workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
@@ -598,9 +600,9 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     const { originId: chatOriginId } = scope;
                     let bindings: PrChatBindingLike[] = [];
                     try {
-                        const response = await client.pullRequests.listChatBindingsForOrigin(
+                        const response = await prReads(client).listChatBindingsForOrigin(
                             chatOriginId,
-                            taskId ? { taskId } : undefined,
+                            { workspaceId: scope.workspaceId, ...(taskId ? { taskId } : {}) },
                         );
                         bindings = bindingsFromResponse(response.bindings);
                     } catch {
@@ -613,7 +615,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     // Persist newly detected member PRs so trimmed history can recover them.
                     if (taskId) {
                         for (const pending of detectedPrsNeedingBinding(detected, bindings, scope.workspaceId, chatOriginId)) {
-                            client.pullRequests.createChatBindingForOrigin(pending.originId, pending.prId, taskId)
+                            prReads(client).createChatBindingForOrigin(pending.originId, pending.prId, taskId, { workspaceId: scope.workspaceId })
                                 .catch(() => { /* best-effort persistence */ });
                         }
                     }
@@ -684,7 +686,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     // highest precision — a coc-submitted PR is always in here.
                     let candidates: AuthoredCandidate[] = [];
                     try {
-                        const response = await client.pullRequests.listChatBindingsForOrigin(chatOriginId);
+                        const response = await prReads(client).listChatBindingsForOrigin(chatOriginId, { workspaceId: scope.workspaceId });
                         candidates = Object.entries(response.bindings ?? {})
                             .sort((a, b) => String(b[1]?.createdAt ?? '').localeCompare(String(a[1]?.createdAt ?? '')))
                             .map(([prId]) => ({ prId }));
@@ -699,7 +701,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     if (!matchedPrId && isCurrent()) {
                         let openCandidates: AuthoredCandidate[] = [];
                         try {
-                            const response = await client.pullRequests.listForOrigin(chatOriginId, {
+                            const response = await prReads(client).listForOrigin(chatOriginId, {
                                 workspaceId: scope.workspaceId,
                                 status: 'open',
                                 top: MAX_AUTHORED_CANDIDATES,
@@ -844,5 +846,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         return () => clearInterval(intervalId);
     }, [isPolling]);
 
-    return { items, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt, isPolling };
+    const itemsWithNotices = useMemo(() => applyAutoMergeNotices(items, detected), [items, detected]);
+
+    return { items: itemsWithNotices, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt, isPolling };
 }

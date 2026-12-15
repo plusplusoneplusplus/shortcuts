@@ -137,6 +137,19 @@ While a turn runs, Stop replaces the Send button, so a `follow-up-delivery-mode-
 next to Stop shows the Enter action: `↵ Queue` by default, orange `⚡ Steer` while Ctrl/Cmd
 is held in the composer.
 
+Send saves pending text in tab-scoped sessionStorage before clearing the composer
+immediately. Failure or reload restores it after any newer draft; acknowledgement
+removes the saved copy without touching the composer. Saving is best-effort: IDs
+work on plain HTTP, and blocked/full storage falls back to in-memory recovery
+(not reload recovery). Failed sends restore files/images, large paste and context
+after newer composer attachments; failed requests from another chat become
+recoverable when that chat opens again. Different messages can queue
+while acknowledgements wait; only identical pending content/attachments are blocked.
+Send and Stop show nothing initially, then one short status line above the composer
+after five seconds. They keep waiting without cancelling or replaying the write.
+Late responses cannot clear newer text/attachments or affect another chat. Stop
+restoration removes the corresponding pending recovery copy; failures remain visible.
+
 Compaction (the tab's own `/compact` or Compact now, or persisted `metadata.compaction`
 `queued`/`running` passed as `compactionPending`) takes the same server-decides path: sends
 never steer or add optimistic turns, the server queues them behind the compaction boundary
@@ -183,6 +196,18 @@ Everyone else mounts `useSlashCommands` bare, and the hook reads the flags from
 the hook is mounted by surfaces with no slash-command UI (Resolve Context, the
 markdown editors, PR panels), and a render-time flag read makes every one of
 those suites depend on the config module.
+
+### Popup shell
+
+`SlashCommandMenu`, `ModelCommandMenu`, `RepoMentionMenu` and `FileMentionMenu` render
+inside `ComposerPopup` (anchored above the input, outside-click dismiss, highlighted
+`[data-menu-item]` scrolled into view) and share `popupRowClass` / `PopupGlyph`. They hold
+no selection state; the composer owns the highlight and the key chain.
+`NewChatArea` and `FollowUpInputArea` share that chain through `composerCore.tsx`:
+`routeComposerInput` (typing goes to the open `/model` filter, else to the `/`, `#` and file
+menus), `handleComposerMenuKeys` (priority model > `/` > `#repo` > file; Enter/Tab picks)
+and `<ComposerMenus>` (renders the three popups). `beforeInsert` lets the follow-up
+composer skip its next editor sync.
 
 ### Repo mentions (`#`)
 
@@ -516,8 +541,8 @@ target: with no `baseUrl` it reads live dashboard config and subscribes to
 `DASHBOARD_CONFIG_UPDATED_EVENT`; with one — the clone's raw server root from
 `useResolveCloneBaseUrl` / `sourceRemoteInfo`, the shape sibling hooks like
 `useAgentProviders` take — it appends the configured api base path itself (mirroring
-`cloneApiBase`; remote servers are never container-mode) and fetches
-`${root}${apiBasePath}/config/runtime`, cached per root, treating unreachable or older
+`cloneApiBase`) and fetches
+its runtime config with `fetchRuntimeConfig({ apiBase: root + apiBasePath })`, cached per root, treating unreachable or older
 servers as unsupported.
 
 `NewChatArea` shows the chip for Ask/Autopilot only and always starts on
@@ -556,7 +581,7 @@ Consumers: `queue/EnqueueDialog.tsx` (Advanced area — Ask AI, ad hoc autopilot
 skill/context-file runs, bulk submissions, floating-chat launches),
 `tasks/GenerateTaskDialog.tsx` (→ `/api/workspaces/:id/queue/generate`),
 `shared/UpdateDocumentDialog.tsx`, `features/work-items/WorkItemExecuteDialog.tsx` (through
-`RunSkillPanel` → `/api/workspaces/:id/work-items/:wid/execute`), and
+`RunSkillPanel` → `WorkItemService.RunWorkItem`), and
 `features/chat/SkillContextDialog.tsx` (git commit, multi-commit, branch-range skill runs).
 
 `queue/SkillPicker.tsx` splits its search box and repo/global grouped keyboard-navigable

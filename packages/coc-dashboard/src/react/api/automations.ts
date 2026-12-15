@@ -6,16 +6,15 @@
  * `schedulesApi(client)` keeps the answers of the removed
  * `/api/workspaces/:id/schedules*` routes (REST-shaped schedules with their
  * raw ids, run records, `{ deleted: true }`), so components and their caches
- * keep their shapes. Move, refine, API-token and events stay on
- * `client.schedules`.
+ * keep their shapes, including move, refine, the API-trigger token and
+ * repo-event status. Only the fire path stays on `client.schedules`.
  */
 
 import {
     AutomationService, createScheduleFacade,
 } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient, CreateScheduleRequest, Schedule, ScheduleRunRecord, UpdateScheduleRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
+import type { CreateScheduleRequest, Schedule, ScheduleEventsResponse, ScheduleRunRecord, UpdateScheduleRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export interface SchedulesApi {
@@ -27,6 +26,15 @@ export interface SchedulesApi {
     delete(workspaceId: string, scheduleId: string): Promise<{ deleted: true }>;
     run(workspaceId: string, scheduleId: string, request?: { text?: string }): Promise<{ run: ScheduleRunRecord }>;
     history(workspaceId: string, scheduleId: string): Promise<ScheduleRunRecord[]>;
+    move(workspaceId: string, scheduleId: string, destination: 'user' | 'repo'): Promise<{ schedule: Schedule }>;
+    createApiToken(workspaceId: string, scheduleId: string): Promise<{ token: string; schedule: Schedule }>;
+    deleteApiToken(workspaceId: string, scheduleId: string): Promise<{ schedule: Schedule }>;
+    events(workspaceId: string, scheduleId: string): Promise<ScheduleEventsResponse>;
+    refine(
+        workspaceId: string,
+        request: { instructions: string; hint?: string; model?: string },
+        options?: { signal?: AbortSignal },
+    ): Promise<{ refined: string; raw: string }>;
 }
 
 /** The RPC target behind a CocClient: its REST base and its fetch. */

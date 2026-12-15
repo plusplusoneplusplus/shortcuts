@@ -27,12 +27,31 @@
  *   - Shift+Tab cycles through Ask/Autopilot modes
  */
 
+import { SEND_MESSAGE_PATH, connectError, patchChatProcess, routeChatTurns, routeSendMessage } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+
+/** Answer skill listings (ExtensionService.ListExtensions with the skill kind) with these skills. */
+async function fakeSkills(page: Page, skills: { name: string; description: string }[]): Promise<void> {
+    await page.route('**/rpc/coc.v1.ExtensionService/ListExtensions', async (route) => {
+        const req = route.request().postDataJSON() as { kinds?: string[] } | null;
+        if (!req?.kinds?.includes('EXTENSION_KIND_SKILL')) { await route.continue(); return; }
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                extensions: skills.map(s => ({
+                    id: `skill:${s.name}`, kind: 'EXTENSION_KIND_SKILL', name: s.name, description: s.description,
+                    installed: true, supported: true, enabled: true, origin: 'SKILL_ORIGIN_REPO', source: 'repo',
+                })),
+            }),
+        });
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -177,12 +196,11 @@ test.describe('Mode Selector', () => {
                 'true',
             );
 
-            const messagePath = `/api/processes/queue_${task.id}/message`;
-            await page.route(url => url.pathname === messagePath, async (route) => {
+            await routeSendMessage(page, `queue_${task.id}`, async (route) => {
                 await route.fulfill({
                     status: 200,
                     contentType: 'application/json',
-                    body: JSON.stringify({ ok: true }),
+                    body: JSON.stringify({ delivery: { delivery: 'queued' } }),
                 });
             });
 
@@ -194,13 +212,13 @@ test.describe('Mode Selector', () => {
             });
 
             const followUpRequest = page.waitForRequest(request =>
-                request.method() === 'POST' && new URL(request.url()).pathname === messagePath);
+                request.method() === 'POST' && new URL(request.url()).pathname === SEND_MESSAGE_PATH);
             await page.fill('[data-testid="activity-chat-input"]', 'Follow-up in ask mode');
             await page.press('[data-testid="activity-chat-input"]', 'Enter');
 
             const sentRequest = await followUpRequest;
-            expect(sentRequest.postDataJSON().mode).toBe('ask');
-            expect(new URL(sentRequest.url()).searchParams.get('workspace')).toBe(wsId);
+            expect(sentRequest.postDataJSON().options.mode).toBe('ask');
+            expect(sentRequest.postDataJSON().workspaceId).toBe(wsId);
         } finally {
             cleanup();
         }
@@ -281,19 +299,17 @@ test.describe('Pending Task InfoPanel', () => {
             await gotoQueueTask(page, serverUrl, wsId, secondTask.id as string);
             await expect(page.locator('.pending-task-info')).toBeVisible({ timeout: 5_000 });
 
-            // Intercept DELETE to track the call
+            // Intercept ChatService.StopChat cancelling the queued chat
             let deleteCalled = false;
-            await page.route(`**/api/queue/${secondTask.id}`, async (route) => {
-                if (route.request().method() === 'DELETE') {
-                    deleteCalled = true;
-                    await route.fulfill({
-                        status: 200,
-                        contentType: 'application/json',
-                        body: JSON.stringify({ cancelled: true }),
-                    });
-                } else {
-                    await route.continue();
-                }
+            await page.route('**/rpc/coc.v1.ChatService/StopChat', async (route) => {
+                const body = route.request().postDataJSON() as { id?: string };
+                if (body.id !== `queue_${secondTask.id}`) {return route.continue();}
+                deleteCalled = true;
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ chat: { id: `queue_${secondTask.id}`, state: 'CHAT_STATE_IDLE' } }),
+                });
             });
 
             // Click Cancel
@@ -308,7 +324,7 @@ test.describe('Pending Task InfoPanel', () => {
         }
     });
 
-    test('Move to Top button calls POST /api/queue/:id/move-to-top', async ({ page, serverUrl, mockAI }) => {
+    test('Move to Top button moves the chat to the top over ChatService', async ({ page, serverUrl, mockAI }) => {
         const { wsId, cleanup } = await makeWorkspace(serverUrl, 'pending-3');
         let resolveFirst!: (v: unknown) => void;
         const firstTaskPromise = new Promise((r) => { resolveFirst = r; });
@@ -330,14 +346,16 @@ test.describe('Pending Task InfoPanel', () => {
             await gotoQueueTask(page, serverUrl, wsId, secondTask.id as string);
             await expect(page.locator('.pending-task-info')).toBeVisible({ timeout: 5_000 });
 
-            // Intercept POST /move-to-top
+            // Intercept ChatService.UpdateChat moving the chat to the top of its queue
             let moveTopCalled = false;
-            await page.route(`**/api/queue/${secondTask.id}/move-to-top`, async (route) => {
+            await page.route('**/rpc/coc.v1.ChatService/UpdateChat', async (route) => {
+                const body = route.request().postDataJSON() as { chat?: { id?: string }; updateMask?: string };
+                if (body.chat?.id !== `queue_${secondTask.id}` || !String(body.updateMask).includes('queue.position')) {return route.continue();}
                 moveTopCalled = true;
                 await route.fulfill({
                     status: 200,
                     contentType: 'application/json',
-                    body: JSON.stringify({ moved: true }),
+                    body: JSON.stringify({ chat: { id: `queue_${secondTask.id}` } }),
                 });
             });
 
@@ -367,13 +385,7 @@ test.describe('Retry Button', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 500
-            await page.route(url => url.pathname === `/api/processes/queue_${task.id}/message`, (route) => {
-                route.fulfill({
-                    status: 500,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Server error' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${task.id}`, (route) => route.fulfill(connectError('internal', 'Server error', 500)));
 
             await page.fill('[data-testid="activity-chat-input"]', 'Will fail');
             await page.press('[data-testid="activity-chat-input"]', 'Enter');
@@ -398,17 +410,10 @@ test.describe('Retry Button', () => {
 
             // First intercept: fail
             const sentMessages: { content: string; workspace: string | null }[] = [];
-            await page.route(url => url.pathname === `/api/processes/queue_${task.id}/message`, async (route) => {
-                sentMessages.push({
-                    content: route.request().postDataJSON().content,
-                    workspace: new URL(route.request().url()).searchParams.get('workspace'),
-                });
+            await routeSendMessage(page, `queue_${task.id}`, async (route, sent) => {
+                sentMessages.push({ content: sent.text, workspace: sent.workspaceId || null });
                 if (sentMessages.length === 1) {
-                    await route.fulfill({
-                        status: 500,
-                        contentType: 'application/json',
-                        body: JSON.stringify({ error: 'Server error' }),
-                    });
+                    await route.fulfill(connectError('internal', 'Server error', 500));
                 } else {
                     // Second attempt (retry): succeed — let it through to the server
                     mockAI.mockSendMessage.mockResolvedValueOnce({
@@ -462,19 +467,11 @@ test.describe('Slash Command Menu', () => {
             });
             await waitForTaskStatus(serverUrl, task.id as string, ['completed', 'failed']);
 
-            // Intercept GET /workspaces/:id/skills/all to return mock skills
-            await page.route('**/api/workspaces/*/skills/all', async (route) => {
-                await route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({
-                        merged: [
-                            { name: 'impl', description: 'Implement code changes' },
-                            { name: 'review', description: 'Review code' },
-                        ],
-                    }),
-                });
-            });
+            // Fake the repo's skills (ExtensionService.ListExtensions for skills)
+            await fakeSkills(page, [
+                { name: 'impl', description: 'Implement code changes' },
+                { name: 'review', description: 'Review code' },
+            ]);
 
             // Navigate via repo activity route so workspaceId is passed
             await gotoRepoActivity(page, serverUrl, wsId, task.id as string);
@@ -518,13 +515,7 @@ test.describe('Slash Command Menu', () => {
             });
             await waitForTaskStatus(serverUrl, task.id as string, ['completed', 'failed']);
 
-            await page.route('**/api/workspaces/*/skills/all', async (route) => {
-                await route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ merged: [{ name: 'impl', description: 'Implement' }] }),
-                });
-            });
+            await fakeSkills(page, [{ name: 'impl', description: 'Implement' }]);
 
             await gotoRepoActivity(page, serverUrl, wsId, task.id as string);
             await page.waitForTimeout(500);
@@ -843,30 +834,15 @@ test.describe('Cancelled Task', () => {
                 payload: { prompt: 'Cancelled task test' },
             });
 
-            // The SPA loads task status from /api/processes/{processId} (not the queue
-            // endpoint). Intercept the process API to override status to 'cancelled'.
-            // The trailing `**` is required to also match URLs that include a query
-            // string (e.g. `?workspace=ws-1`). Inside the handler we filter out
-            // sub-paths like `/stream` so we only modify the GET on the bare process
-            // resource itself.
+            // The SPA loads task status from ChatService.GetChat (not the queue
+            // endpoint). Override the chat's status to 'cancelled'.
             const processId = `queue_${task.id as string}`;
-            const exactProcessPath = `/api/processes/${processId}`;
-            await page.route(`**/api/processes/${processId}**`, async (route) => {
-                const url = new URL(route.request().url());
-                if (route.request().method() === 'GET' && url.pathname === exactProcessPath) {
-                    const res = await route.fetch();
-                    const json = await res.json();
-                    if (json.process) {
-                        json.process.status = 'cancelled';
-                        // Cancelled chats are resumable when a saved SDK session
-                        // exists; pin it explicitly so the composer-enabled path is
-                        // deterministic regardless of completion-flow persistence.
-                        json.process.sdkSessionId = 'sess-cancel-test';
-                    }
-                    await route.fulfill({ json });
-                } else {
-                    await route.continue();
-                }
+            await patchChatProcess(page, processId, process => {
+                process.status = 'cancelled';
+                // Cancelled chats are resumable when a saved SDK session
+                // exists; pin it explicitly so the composer-enabled path is
+                // deterministic regardless of completion-flow persistence.
+                process.sdkSessionId = 'sess-cancel-test';
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -953,32 +929,14 @@ test.describe('No-session State', () => {
             // The route handler can race with browser cleanup at the end of the test
             // when polling is still in flight, so we tolerate any errors that
             // surface from `route.fetch`/`route.fulfill` after the page has closed.
-            await page.route(`**/api/processes/**`, async (route) => {
-                try {
-                    const originalResponse = await route.fetch();
-                    const body = await originalResponse.json().catch(() => ({}));
-
-                    // Strip session IDs from the process data
-                    if (body?.process) {
-                        delete body.process.sdkSessionId;
-                        delete body.process.sessionId;
-                        if (body.process.metadata) {
-                            delete body.process.metadata.sessionId;
-                        }
-                        // Clear result to prevent parseSessionIdFromResult from finding one
-                        delete body.process.result;
-                    }
-
-                    await route.fulfill({
-                        status: originalResponse.status(),
-                        contentType: 'application/json',
-                        body: JSON.stringify(body),
-                    });
-                } catch {
-                    // Page/context may be torn down while a poll is mid-flight.
-                    // Swallow these — Playwright will mark the route as completed
-                    // once the page closes.
+            await patchChatProcess(page, () => true, process => {
+                delete process.sdkSessionId;
+                delete process.sessionId;
+                if (process.metadata) {
+                    delete process.metadata.sessionId;
                 }
+                // Clear result to prevent parseSessionIdFromResult from finding one
+                delete process.result;
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -1061,19 +1019,25 @@ test.describe('Loading Spinner', () => {
             const task = await seedAndWaitForTask(serverUrl, wsId, {
                 payload: { prompt: 'Loading spinner test' },
             });
-            const processPath = `/api/processes/${encodeURIComponent(`queue_${task.id}`)}`;
-            const isProcessRequest = (url: URL) =>
-                url.origin === serverUrl && url.pathname === processPath;
+            const processId = `queue_${task.id}`;
+            // The conversation read is ChatService.GetChat (full view) on the owning server.
+            const isProcessRequest = (request: { url(): string; postData(): string | null }) => {
+                const url = new URL(request.url());
+                if (url.origin !== serverUrl || url.pathname !== '/rpc/coc.v1.ChatService/GetChat') {return false;}
+                try {
+                    const body = JSON.parse(request.postData() || '{}');
+                    return body.id === processId && body.view === 'CHAT_VIEW_FULL';
+                } catch { return false; }
+            };
 
-            // Match the owning server's process read, including workspace query parameters.
-            await page.route(isProcessRequest, async (route) => {
+            await page.route('**/rpc/coc.v1.ChatService/GetChat', async (route) => {
+                if (!isProcessRequest(route.request())) {return route.fallback();}
                 await delayPromise;
-                await route.continue();
+                await route.fallback();
             });
 
             await Promise.all([
-                page.waitForRequest(request =>
-                    request.method() === 'GET' && isProcessRequest(new URL(request.url())), { timeout: 15_000 }),
+                page.waitForRequest(request => isProcessRequest(request), { timeout: 15_000 }),
                 gotoQueueTask(page, serverUrl, wsId, task.id as string),
             ]);
 
@@ -1082,8 +1046,7 @@ test.describe('Loading Spinner', () => {
             await expect(loading).toBeVisible();
             await expect(chatDetail.locator('.chat-message')).toHaveCount(0);
 
-            const processResponse = page.waitForResponse(response =>
-                response.request().method() === 'GET' && isProcessRequest(new URL(response.url())), { timeout: 8_000 });
+            const processResponse = page.waitForResponse(response => isProcessRequest(response.request()), { timeout: 8_000 });
             delayResolve();
             expect((await processResponse).ok()).toBe(true);
             await expect(loading).toBeHidden();
@@ -1113,33 +1076,15 @@ test.describe('Empty Conversation Fallback', () => {
                 payload: { prompt: 'Empty conversation test' },
             });
 
-            // Intercept process API to return empty conversation (clear all paths getConversationTurns checks)
-            const routePattern = `**/api/processes/**`;
-            await page.route(routePattern, async (route) => {
-                let originalResponse;
-                try {
-                    originalResponse = await route.fetch();
-                } catch {
-                    // Browser/server may close during cleanup; abort silently
-                    return route.abort().catch(() => {});
-                }
-                const body = await originalResponse.json().catch(() => ({}));
-
-                if (body?.process) {
-                    body.process.conversationTurns = [];
-                    // Also clear synthetic fallback fields
-                    delete body.process.fullPrompt;
-                    delete body.process.promptPreview;
-                    delete body.process.result;
-                }
-                body.conversation = [];
-                body.turns = [];
-
-                await route.fulfill({
-                    status: originalResponse.status(),
-                    contentType: 'application/json',
-                    body: JSON.stringify(body),
-                }).catch(() => {});
+            // Return an empty conversation (clear all paths getConversationTurns checks)
+            const processId = `queue_${task.id as string}`;
+            await routeChatTurns(page, processId, []);
+            await patchChatProcess(page, processId, process => {
+                process.conversationTurns = [];
+                // Also clear synthetic fallback fields
+                delete process.fullPrompt;
+                delete process.promptPreview;
+                delete process.result;
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -1148,7 +1093,7 @@ test.describe('Empty Conversation Fallback', () => {
             await expect(page.locator('text=No conversation data available.')).toBeVisible({ timeout: 5_000 });
 
             // Unroute before cleanup to avoid stale route handlers
-            await page.unroute(routePattern);
+            await page.unrouteAll({ behavior: 'ignoreErrors' });
         } finally {
             cleanup();
         }

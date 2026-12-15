@@ -21,6 +21,7 @@ Hosted by `coc://canvas/<canvasId>` or, for artifact records, `coc://artifact/<c
 ## Rules
 
 - Do not import `getSpaCocClient` from a kernel. `KustoView` uses the panel `routingRef` (`null` is page origin). Fence: `CanvasPanel-remote-workspace.test.tsx`.
+- A `remote:<server>:<workspace>` routing ref whose server is not registered renders `RemoteServerPending` (loading, then "can't be reached") instead of the panel. `useCocClient` would fall back to this machine. A key for a workspace the registry lacks (a sandbox's) routes to the server it names (`lookupServerBaseUrl`).
 - A newer AI revision while dirty sets `remoteUpdatePending`. `reloadNonce` is ignored while dirty. Only "Load latest" discards local edits.
 - Autosave keeps the dirty mark when `draftRef` changed in flight and echoes the local content.
 - `loadNonce` starts at 0 and bumps only on a successful load. Kernels skip fetch at 0.

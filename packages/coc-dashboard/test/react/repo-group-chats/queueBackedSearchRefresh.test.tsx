@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
+import { emitServerChange } from '../../helpers/server-changes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { RepoGroupChatFeedQuery, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedQuery, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildRepoGroupChatFeed, parseRepoGroupChatFeedQuery } from '../../../../coc/src/server/workspaces/repo-group-chat-feed';
 import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-shared';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
@@ -89,7 +90,10 @@ describe('queue serializer -> feed -> hook search refresh', () => {
         { statuses: ['running', 'queued', 'completed', 'failed', 'cancelled'] as RepoGroupChatStatus[], baseUrl: 'https://owner.example' },
     ])('retains three loaded $statuses pages on live and committed read-state refresh at $baseUrl', async ({ statuses, baseUrl }) => {
         await seed(statuses);
-        const seen = vi.spyOn(getCocClientFor(baseUrl).seenState, 'updateMany').mockImplementation(async (owner, entries) => {
+        // Seen state goes over ProjectService; the chat-list shim routes to a seenState fake on the client.
+        const owner = getCocClientFor(baseUrl) as unknown as { seenState: { updateMany: (...args: any[]) => Promise<Record<string, string>> } };
+        owner.seenState = { updateMany: async () => ({}) };
+        const seen = vi.spyOn(owner.seenState, 'updateMany').mockImplementation(async (owner, entries) => {
             for (const entry of entries) store.markSeen(entry.processId, entry.seenAt);
             return store.getSeenMap(owner);
         });
@@ -125,10 +129,7 @@ describe('queue serializer -> feed -> hook search refresh', () => {
         store.getDatabase().prepare('UPDATE processes SET last_event_at = ? WHERE id = ?')
             .run(new Date(start + 20 * 60_000).toISOString(), 'chat-5');
         act(() => {
-            const message = { type: 'process-updated', process: { id: 'chat-5', workspaceId: 'b' } };
-            window.dispatchEvent(new CustomEvent(baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message', {
-                detail: baseUrl ? { baseUrl, message } : message,
-            }));
+            emitServerChange('chats', ['b'], ['chat-5'], baseUrl ?? '');
         });
         await waitFor(() => expect(api.getRepoGroupChats).toHaveBeenCalledTimes(5));
         await waitFor(() => expect(rows()[0].canonicalId).toBe('chat-5'));

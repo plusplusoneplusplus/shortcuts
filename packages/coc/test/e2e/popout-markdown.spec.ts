@@ -9,12 +9,13 @@
  *  - Shell renders with valid workspace + filePath params
  *  - Markdown content (headings, code blocks) renders correctly
  *  - Document title is set from displayPath
- *  - fetchMode=tasks calls the tasks/content endpoint
- *  - fetchMode=auto loads via files/preview (workspace-file IO adapter)
+ *  - fetchMode=tasks reads through the TASKS file root
+ *  - fetchMode=auto loads via FileService GetFile preview (workspace-file IO adapter)
  */
 
 import { test, expect } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
+import { routeTaskContent } from './fixtures/tasks-rpc';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -37,23 +38,17 @@ function popoutUrl(
     return `${serverUrl}/${qs ? '?' + qs : ''}#popout/markdown`;
 }
 
-/** Mock the tasks/content endpoint for a workspace to return the given markdown. */
+/** Mock task file reads for a workspace to return the given markdown. */
 async function mockTasksContent(page: import('@playwright/test').Page, content: string): Promise<void> {
-    await page.route('**/api/workspaces/*/tasks/content*', (route) =>
-        route.fulfill({
-            status: 200,
-            body: JSON.stringify({ content }),
-            contentType: 'application/json',
-        }),
-    );
+    await routeTaskContent(page, () => ({ content }));
 }
 
-/** Mock the files/preview endpoint for a workspace to return the given markdown. */
+/** Mock FileService GetFile preview (workspace file previews) to return the given markdown. */
 async function mockFilesPreview(page: import('@playwright/test').Page, content: string): Promise<void> {
-    await page.route('**/api/workspaces/*/files/preview*', (route) =>
+    await page.route('**/rpc/coc.v1.FileService/GetFile', (route) => route.request().postDataJSON()?.view !== 'FILE_VIEW_PREVIEW' ? route.fallback() :
         route.fulfill({
             status: 200,
-            body: JSON.stringify({ content }),
+            body: JSON.stringify({ preview: { kind: 'PREVIEW_KIND_FILE', content } }),
             contentType: 'application/json',
         }),
     );
@@ -170,18 +165,14 @@ test.describe('PopOutMarkdownShell — content rendering', () => {
 // ── Fetch-mode tests ──────────────────────────────────────────────────────────
 
 test.describe('PopOutMarkdownShell — fetchMode', () => {
-    test('fetchMode=tasks calls the tasks/content endpoint', async ({ page, serverUrl }) => {
+    test('fetchMode=tasks reads through the TASKS file root', async ({ page, serverUrl }) => {
         const wsId = 'ws-popout-fetchmode-tasks';
         await seedWorkspace(serverUrl, wsId, 'popout-fetchmode-ws');
 
         let tasksContentCalled = false;
-        await page.route('**/api/workspaces/*/tasks/content*', (route) => {
+        await routeTaskContent(page, () => {
             tasksContentCalled = true;
-            return route.fulfill({
-                status: 200,
-                body: JSON.stringify({ content: '# From Tasks Content\n\nLoaded via tasks mode.' }),
-                contentType: 'application/json',
-            });
+            return { content: '# From Tasks Content\n\nLoaded via tasks mode.' };
         });
 
         await page.goto(popoutUrl(serverUrl, {
@@ -196,18 +187,18 @@ test.describe('PopOutMarkdownShell — fetchMode', () => {
         expect(tasksContentCalled).toBe(true);
     });
 
-    test('fetchMode=auto loads via files/preview (workspace-file IO adapter)', async ({
+    test('fetchMode=auto loads via GetFile preview (workspace-file IO adapter)', async ({
         page,
         serverUrl,
     }) => {
         const wsId = 'ws-popout-fetchmode-auto';
         await seedWorkspace(serverUrl, wsId, 'popout-auto-ws');
 
-        // Auto branch goes straight to files/preview — it never hits tasks/content.
+        // Auto branch goes straight to the GetFile preview — it never hits tasks/content.
         let tasksContentCalled = false;
-        await page.route('**/api/workspaces/*/tasks/content*', (route) => {
+        await routeTaskContent(page, () => {
             tasksContentCalled = true;
-            return route.fulfill({ status: 404, body: JSON.stringify({ error: 'Not found' }), contentType: 'application/json' });
+            return { content: '', status: 404 };
         });
         await mockFilesPreview(page, '# From Files Preview\n\nLoaded via fallback.');
 

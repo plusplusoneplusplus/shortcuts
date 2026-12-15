@@ -6,23 +6,28 @@
  * - `sent`   — this chat's `send_message` / `cancel_thread` tool call
  * - `from`   — a user turn another chat posted here (`turnSource.source === 'chat'`)
  * - `result` — a thread's result handed back automatically (delegated result turn)
+ * - `autofix` — a PR auto-fix repair prompt the CI/conflict monitor wrote here
  *
  * The transcript shows them Claude-style: a quiet collapsible row such as
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
  */
 
-import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { bareCocToolName } from '../../../utils/conversationScan';
+import { extractInjectedBlocks } from './injectedBlocks';
+import { prAutoFixVerb, readPrAutoFix } from './prAutoFixRow';
 
-export type RelayKind = 'sent' | 'stopped' | 'from' | 'result';
+export type RelayKind = 'sent' | 'stopped' | 'from' | 'result' | 'autofix';
 
 export interface RelayTarget {
     /** True for a project's orchestrator chat (shown as the word "orchestrator"). */
     orchestrator: boolean;
-    /** The other chat's title, when known. */
+    /** The other chat's title, when known; `#1623` for an auto-fix row's PR. */
     title?: string;
-    /** Where "View thread" goes, when known. */
+    /** Where "View thread" goes, when known; the PR's web page for an auto-fix row. */
     href?: string;
+    /** The other chat's id, when known: a project view names and opens its thread from it. */
+    chatId?: string;
 }
 
 export interface RelayItem {
@@ -35,6 +40,14 @@ export interface RelayItem {
     running?: boolean;
     /** Failure text for a call that did not go through. */
     error?: string;
+    /** Durable identity of the server whose files the content names (a thread result's thread server). */
+    fileServerIdentity?: string;
+    /** `autofix` only: the label before the PR, e.g. "Auto-fix: merge conflict on". */
+    verb?: string;
+    /** A thread result's first pull request and its state, e.g. "PR 12 merged". */
+    pullRequest?: string;
+    /** The thread is still running but waits for the user's answer. */
+    waiting?: boolean;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -92,10 +105,13 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
     const kind: RelayKind = name === CANCEL_TOOL || legacyCancel ? 'stopped' : 'sent';
     const title = str(result.title) ?? str(args.title);
     const href = str(result.openLink);
+    // A failed send has no result to name the thread: the id the call addressed does.
+    const chatId = str(result.processId) ?? str(result.thread) ?? str(args.thread) ?? str(args.processId);
     const target: RelayTarget = {
         orchestrator: result.orchestrator === true,
         ...(title ? { title } : {}),
         ...(href ? { href } : {}),
+        ...(chatId ? { chatId } : {}),
     };
     const content = kind === 'sent' ? str(args.content) ?? str(args.message) : undefined;
     const running = call.status === 'running' || call.status === 'pending';
@@ -114,15 +130,54 @@ interface RelayTurnLike {
     role?: string;
     content?: string;
     turnIndex?: number;
-    turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string };
+    turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string; prAutoFix?: unknown };
 }
 
-/** A user turn another chat posted, or a delegated result, as a relay item; null for a typed message. */
+/**
+ * A user turn another chat posted, or a delegated result, as relay items: one
+ * per thread for several results posted together, else at most one; empty for
+ * a typed message.
+ */
+export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
+    if (turn.role === 'user' && turn.turnSource?.source !== 'chat' && turn.content?.includes(THREAD_RESULT_PREFIX)) {
+        const entries = threadResultEntries(parseThreadResultPayload(turn.content));
+        if (entries.length > 1) {
+            return entries.map((entry, i) => resultItem(`turn-${turn.turnIndex ?? ''}-${i}`, threadResultFields(entry)));
+        }
+    }
+    const item = relayItemFromTurn(turn);
+    return item ? [item] : [];
+}
+
+/** Shown beside a thread result that waits for the user's answer. */
+export const WAITING_LABEL = 'Needs your answer';
+
+/**
+ * A user turn another chat posted, a delegated result, or a PR auto-fix
+ * prompt, as a relay item; null for a typed message.
+ */
 export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     if (turn.role !== 'user') return null;
     const source = turn.turnSource;
+    // Only the server's structured marker counts; the same words typed by a user stay a bubble.
+    const autoFix = readPrAutoFix(source);
+    if (autoFix) {
+        return {
+            key: `turn-${turn.turnIndex ?? ''}`,
+            kind: 'autofix',
+            verb: prAutoFixVerb(autoFix),
+            target: {
+                orchestrator: false,
+                title: `#${autoFix.prNumber}`,
+                ...(autoFix.prUrl ? { href: autoFix.prUrl } : {}),
+            },
+            // The exact prompt the model received, unchanged.
+            ...(turn.content?.trim() ? { content: turn.content } : {}),
+        };
+    }
     if (source?.source === 'chat') {
         const href = chatHref(source.workspaceId, source.chatId);
+        const text = messageText(turn.content);
         return {
             key: `turn-${turn.turnIndex ?? ''}`,
             kind: 'from',
@@ -130,14 +185,19 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
                 orchestrator: source.role === 'orchestrator',
                 ...(source.title ? { title: source.title } : {}),
                 ...(href ? { href } : {}),
+                ...(source.chatId ? { chatId: source.chatId } : {}),
             },
-            ...(turn.content?.trim() ? { content: turn.content } : {}),
+            ...(text ? { content: text } : {}),
         };
     }
     const delegated = parseDelegatedResultJson(turn.content);
     if (!delegated) return null;
+    return resultItem(`turn-${turn.turnIndex ?? ''}`, delegated);
+}
+
+function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
     return {
-        key: `turn-${turn.turnIndex ?? ''}`,
+        key,
         kind: 'result',
         target: {
             orchestrator: false,
@@ -145,7 +205,10 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
             ...(delegated.href ? { href: delegated.href } : {}),
         },
         ...(delegated.summary ? { content: delegated.summary } : {}),
-        ...(delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
+        ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
+        ...(delegated.pullRequest ? { pullRequest: delegated.pullRequest } : {}),
+        ...(delegated.outcome === 'waiting' ? { waiting: true }
+            : delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
 
@@ -160,11 +223,14 @@ interface DelegatedResultJson {
     summary?: string;
     outcome?: string;
     href?: string;
+    serverIdentity?: string;
+    pullRequest?: string;
 }
 
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
 export function parseDelegatedResultJson(content: string | undefined): DelegatedResultJson | null {
     if (!content) return null;
+    if (content.includes(THREAD_RESULT_PREFIX)) return threadResultFields(parseThreadResultPayload(content));
     const at = content.indexOf(SENTINEL_JOB_REVIEW_PREFIX);
     if (at < 0) return null;
     const parsed = parseObject(content.slice(at + SENTINEL_JOB_REVIEW_PREFIX.length).trim());
@@ -182,11 +248,40 @@ export function parseDelegatedResultJson(content: string | undefined): Delegated
     };
 }
 
+/** A project thread's result (`ThreadResultReport`): its chat link is the first application-generated link. */
+function threadResultFields(parsed: Record<string, unknown> | null): DelegatedResultJson {
+    if (!parsed) return { title: null };
+    const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
+    const outcome = str(parsed.outcome);
+    // A waiting thread's latest reply is its question; otherwise a failure reason wins.
+    const summary = outcome === 'waiting' ? str(parsed.summary) ?? str(parsed.reason) : str(parsed.reason) ?? str(parsed.summary);
+    // Paths in the summary are on the thread's server, not this one.
+    const serverIdentity = str(parseObject(parsed.thread)?.serverIdentity);
+    const pullRequest = pullRequestLabel(Array.isArray(parsed.pullRequests) ? parseObject(parsed.pullRequests[0]) : null);
+    return {
+        title: str(parsed.title) ?? null,
+        ...(summary ? { summary } : {}),
+        ...(outcome ? { outcome } : {}),
+        ...(href ? { href } : {}),
+        ...(serverIdentity ? { serverIdentity } : {}),
+        ...(pullRequest ? { pullRequest } : {}),
+    };
+}
+
+/** "PR 12 merged" from a result's `{ url, state }` pull request; the number comes from the URL. */
+function pullRequestLabel(pr: Record<string, unknown> | null): string | undefined {
+    const number = str(pr?.url)?.match(/\/(?:pull|pullrequest)\/(\d+)/i)?.[1];
+    if (!number) return undefined;
+    const state = str(pr?.state);
+    return state ? `PR ${number} ${state}` : `PR ${number}`;
+}
+
 const VERBS: Record<RelayKind, string> = {
     sent: 'Sent to',
     stopped: 'Stopped',
     from: 'From',
     result: 'Result from',
+    autofix: 'Auto-fix on',
 };
 
 /** "Sent to", "From", ... for an item label; lower-cased after the first entry of a summary. */
@@ -195,13 +290,62 @@ export function relayVerb(kind: RelayKind, first: boolean): string {
     return first ? verb : verb.charAt(0).toLowerCase() + verb.slice(1);
 }
 
-/** The words for a target that is not shown as a chip: "orchestrator", or "a thread" when untitled. */
-export function relayTargetText(target: RelayTarget): string {
+/** The words for a target: "orchestrator", its title (or `knownTitle`, what the view lists for it), or "a thread" when untitled. */
+export function relayTargetText(target: RelayTarget, knownTitle?: string): string {
     if (target.orchestrator) return 'orchestrator';
-    return target.title ?? 'a thread';
+    return target.title ?? knownTitle ?? 'a thread';
 }
 
-/** "View thread" / "View orchestrator" link text. */
-export function relayViewLabel(target: RelayTarget): string {
+/** A relayed message without the style/mode/skills blocks the server put ahead of it. */
+function messageText(content: string | undefined): string | undefined {
+    if (!content?.trim()) return undefined;
+    return extractInjectedBlocks(content).text.trim() || undefined;
+}
+
+const PREVIEW_MAX = 160;
+
+/**
+ * One line of a relayed message for its collapsed row: the first line with
+ * text, with headings, list markers, emphasis and link targets stripped.
+ */
+export function relayPreview(content: string | undefined): string | undefined {
+    if (!content) return undefined;
+    for (const raw of content.split(/\r?\n/)) {
+        const line = raw
+            .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/[*_`~]+/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!line || /^[-=|:]+$/.test(line)) continue;
+        return line.length > PREVIEW_MAX ? `${line.slice(0, PREVIEW_MAX - 1).trimEnd()}…` : line;
+    }
+    return undefined;
+}
+
+/** "View thread" / "View orchestrator" / "View PR" link text. */
+export function relayViewLabel(target: RelayTarget, kind?: RelayKind): string {
+    if (kind === 'autofix') return 'View PR';
     return target.orchestrator ? 'View orchestrator' : 'View thread';
+}
+
+/**
+ * For each turn, the thread results that steered into the reply it started:
+ * a thread result turn (not itself steered) collects the steered result turns
+ * that follow it, up to the next turn the user or another chat started. The
+ * reply's "N threads" chip counts them with the turn's own results.
+ */
+export function steeredThreadResults(turns: readonly (RelayTurnLike & { steered?: boolean })[]): RelayItem[][] {
+    const extra: RelayItem[][] = turns.map(() => []);
+    let owner = -1;
+    turns.forEach((turn, i) => {
+        if (turn.role !== 'user') return;
+        const items = relayItemsFromTurn(turn).filter(item => item.kind === 'result');
+        if (turn.steered) {
+            if (owner >= 0) extra[owner].push(...items);
+            return;
+        }
+        owner = items.length ? i : -1;
+    });
+    return extra;
 }

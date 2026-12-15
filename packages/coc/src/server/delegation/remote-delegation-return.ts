@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
-import { buildDashboardChatReference, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardChatReference, parseDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteChatAdmissionError } from '../servers/workspace-directory';
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from './remote-delegation-admission';
@@ -10,6 +10,8 @@ import { remoteDelegationBindingSchema, sameRemoteDelegationBinding, type Remote
 import { delegatedJobResultSchema, type DelegatedJob, type DelegatedJobStore } from './delegated-job-store';
 import { RemoteDelegationNotStartedError, RemoteDelegationRequestStore, type RemoteDelegationRequest } from './remote-delegation-request-store';
 import { getServerLogger } from '../logging/server-logger';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, ServerService } from '@plusplusoneplusplus/coc-api';
 
 const receiptSchema = remoteDelegationBindingSchema.extend({
     admission: z.discriminatedUnion('state', [
@@ -24,12 +26,22 @@ export interface RemoteResultOrigin {
     title: string;
     requestId?: string;
     messagingOrigin?: MessagingJobOrigin;
+    /**
+     * A message to another project's project chat. Tracked even while general
+     * remote result return is off, and from any chat (not only Sentinel).
+     */
+    purpose?: 'project-message';
 }
 export interface UnavailableRemoteResult {
     status: 'unavailable';
     code: 'unsupported' | 'unavailable';
     reason: string;
 }
+/** The delegation protocol's HTTP status for each Connect refusal; an older server without the RPCs reads as unsupported. */
+const HTTP_STATUS: Partial<Record<Code, number>> = {
+    [Code.InvalidArgument]: 400, [Code.PermissionDenied]: 403, [Code.NotFound]: 404, [Code.Unimplemented]: 404,
+};
+
 class RemoteResultHttpError extends Error {
     constructor(readonly status: number) { super('Remote receipt unavailable'); }
 }
@@ -95,7 +107,8 @@ export class RemoteDelegationReturn {
         diagnostic: { phase: string }, expectedIdentity?: string) {
         const existing = origin.requestId
             ? this.deps.requests.list(origin.parent.workspaceId).find(row => row.requestId === origin.requestId) : undefined;
-        if (!existing && !this.deps.enabled()) return undefined;
+        const projectMessage = (existing ?? origin).purpose === 'project-message';
+        if (!existing && !projectMessage && !this.deps.enabled()) return undefined;
         diagnostic.phase = 'validation';
         const parent = await this.deps.store.getProcess(origin.parent.processId, origin.parent.workspaceId);
         if (parent?.id !== origin.parent.processId || parent.type !== 'chat' || parent.archived
@@ -104,7 +117,7 @@ export class RemoteDelegationReturn {
                 ? 'Originating conversation is unavailable. Inspect the recorded remote work; it will not be repeated.'
                 : 'Originating conversation is unavailable. No remote work was sent.', existing ? 'uncertain' : 'not-started');
         }
-        if (parent.metadata.mode !== 'sentinel') {
+        if (!projectMessage && parent.metadata.mode !== 'sentinel') {
             if (existing) throw new RemoteChatAdmissionError('Originating Sentinel changed; inspect existing work, which will not be repeated.', 'uncertain');
             return undefined;
         }
@@ -123,7 +136,7 @@ export class RemoteDelegationReturn {
             diagnostic.phase = 'receipt';
             try {
                 const job = await this.receive(existing, await this.request(existing.destination.serverIdentity,
-                    existing.destination.serverId, '/api/remote-delegations/receipt', this.claim(existing)));
+                    existing.destination.serverId, 'receipt', this.claim(existing)));
                 if (!job) throw new Error('Admission is uncertain');
                 return this.tracked(existing, job.child);
             } catch {
@@ -141,7 +154,7 @@ export class RemoteDelegationReturn {
             status: 'unavailable' as const, code: 'unavailable' as const, reason: 'Authenticated destination identity is unavailable; automatic result return is unavailable.',
         } };
         let supported: unknown;
-        try { supported = await this.request(remote.serverIdentity, serverId, '/api/remote-delegations/capabilities'); }
+        try { supported = await this.request(remote.serverIdentity, serverId, 'capabilities'); }
         catch (error) { return { unavailable: {
             status: 'unavailable' as const, code: error instanceof RemoteResultHttpError && error.status === 404 ? 'unsupported' as const : 'unavailable' as const,
             reason: error instanceof RemoteResultHttpError && error.status === 404
@@ -160,7 +173,8 @@ export class RemoteDelegationReturn {
         }
         const currentParent = await this.deps.store.getProcess(origin.parent.processId, origin.parent.workspaceId);
         if (currentParent?.id !== origin.parent.processId || currentParent.archived || currentParent.type !== 'chat'
-            || currentParent.metadata?.workspaceId !== origin.parent.workspaceId || currentParent.metadata.mode !== 'sentinel') {
+            || currentParent.metadata?.workspaceId !== origin.parent.workspaceId
+            || (!projectMessage && currentParent.metadata.mode !== 'sentinel')) {
             throw new RemoteChatAdmissionError('Originating Sentinel changed before admission. No remote work was sent.', 'not-started');
         }
         let captured: ReturnType<typeof captureRemoteDelegationIntent>;
@@ -181,7 +195,7 @@ export class RemoteDelegationReturn {
         diagnostic.phase = claimed ? 'execution' : 'receipt';
         try {
             const response = await this.request(request.destination.serverIdentity, serverId,
-                claimed ? `/api/remote-delegations/${intent.kind === 'follow-up' ? 'follow-up' : 'launch'}` : '/api/remote-delegations/receipt',
+                claimed ? 'admit' : 'receipt',
                 claimed ? { claim: this.claim(request), intent } : this.claim(request));
             diagnostic.phase = 'receipt';
             const job = await this.receive(request, response);
@@ -254,7 +268,7 @@ export class RemoteDelegationReturn {
                         if (job?.terminal && !['pending', 'queued'].includes(job.terminal.delivery.state)) continue;
                         if (!job?.terminal) {
                             job = await this.receive(request, await this.request(request.destination.serverIdentity,
-                                request.destination.serverId, '/api/remote-delegations/receipt', this.claim(request)));
+                                request.destination.serverId, 'receipt', this.claim(request)));
                         } else await this.deps.onResult(job);
                         this.deps.requests.recordTransfer(workspace.id, request.requestId);
                     } catch {
@@ -324,7 +338,15 @@ export class RemoteDelegationReturn {
         return this.current(job);
     }
 
-    private async request(identity: string, hint: string, path: string, body?: unknown): Promise<unknown> {
+    /**
+     * One call to the destination's ServerService delegation RPCs, between two
+     * identity checks (GetServer), over the registered connection it was
+     * started on: a changed connection, an oversized answer or the abort
+     * signal ends it. A refusal throws {@link RemoteResultHttpError} with the
+     * protocol's status (400 nothing admitted, 403 foreign owner, 404
+     * unsupported or no receipt, 503 anything else).
+     */
+    private async request(identity: string, hint: string, op: 'capabilities' | 'admit' | 'receipt', body?: unknown): Promise<unknown> {
         const source = this.deps.remotes.list().find(row => row.id === hint && row.serverIdentity === identity && row.effectiveUrl)
             ?? this.deps.remotes.list().find(row => row.serverIdentity === identity && row.effectiveUrl);
         if (!source) throw new Error('Registered remote owner unavailable');
@@ -336,37 +358,54 @@ export class RemoteDelegationReturn {
             if (!row || row.effectiveUrl !== target.effectiveUrl || row.serverIdentity !== identity
                 || row.updatedAt !== target.updatedAt || row.kind !== target.kind) throw new Error('Remote connection changed');
         };
-        const read = async (route: string, payload?: unknown) => {
-            current();
-            const response = await (this.deps.fetchImpl ?? fetch)(`${target.effectiveUrl}${route}`, {
-                method: payload === undefined ? 'GET' : 'POST', signal, redirect: 'error', credentials: 'omit',
-                ...(payload === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
-            });
-            current();
-            const reader = response.body?.getReader();
-            if (!reader) throw new Error('Remote response unavailable');
-            const chunks: Uint8Array[] = [];
-            let size = 0;
-            const cancel = () => { void reader.cancel().catch(() => {}); };
-            signal.addEventListener('abort', cancel, { once: true });
+        /** The first guard failure inside a fetch; Connect would otherwise wrap it. */
+        let guardFailure: unknown;
+        const guardedFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
             try {
-                if (!response.ok) throw new RemoteResultHttpError(response.status);
-                for (;;) {
-                    const { done, value } = await reader.read();
-                    current();
-                    if (done) break;
-                    size += value.byteLength;
-                    if (size > 262_144) throw new Error('Remote receipt exceeds limit');
-                    chunks.push(value);
+                current();
+                const response = await (this.deps.fetchImpl ?? fetch)(input, { ...init, signal, redirect: 'error', credentials: 'omit' });
+                current();
+                const reader = response.body?.getReader();
+                if (!reader) throw new Error('Remote response unavailable');
+                const chunks: Uint8Array[] = [];
+                let size = 0;
+                const cancel = () => { void reader.cancel().catch(() => {}); };
+                signal.addEventListener('abort', cancel, { once: true });
+                try {
+                    for (;;) {
+                        const { done, value } = await reader.read();
+                        current();
+                        if (done) break;
+                        size += value.byteLength;
+                        if (size > 262_144) throw new Error('Remote receipt exceeds limit');
+                        chunks.push(value);
+                    }
+                } finally {
+                    signal.removeEventListener('abort', cancel);
+                    void reader.cancel().catch(() => {});
+                    reader.releaseLock();
                 }
-                return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-            } finally {
-                signal.removeEventListener('abort', cancel);
-                void reader.cancel().catch(() => {});
-                reader.releaseLock();
+                return new Response(Buffer.concat(chunks), { status: response.status, headers: response.headers });
+            } catch (error) {
+                guardFailure ??= error;
+                throw error;
             }
         };
-        const health = (value: unknown) => z.object({ serverIdentity: z.literal(identity) }).parse(value);
+        const rpc = createCocClient(ServerService, createCocTransport({ baseUrl: target.effectiveUrl!, fetch: guardedFetch as typeof fetch }));
+        const call = async <T>(work: () => Promise<T>): Promise<T> => {
+            try {
+                return await work();
+            } catch (error) {
+                if (guardFailure !== undefined) throw guardFailure;
+                if (error instanceof ConnectError) throw new RemoteResultHttpError(HTTP_STATUS[error.code] ?? 503);
+                throw error;
+            }
+        };
+        const health = async () => {
+            const { server } = await call(() => rpc.getServer({}, { signal }));
+            z.literal(identity).parse(server?.identity);
+        };
+        const receipt = (json: string) => JSON.parse(json) as unknown;
         let cancel!: () => void;
         const cancelled = new Promise<never>((_, reject) => {
             cancel = () => reject(signal.reason);
@@ -374,9 +413,19 @@ export class RemoteDelegationReturn {
         });
         try {
             return await Promise.race([cancelled, (async () => {
-                health(await read('/api/health'));
-                const result = await read(path, body);
-                health(await read('/api/health'));
+                await health();
+                let result: unknown;
+                if (op === 'capabilities') {
+                    const { server } = await call(() => rpc.getServer({}, { signal }));
+                    if (!server?.delegation) {throw new RemoteResultHttpError(404);}
+                    result = server.delegation;
+                } else if (op === 'admit') {
+                    const { claim, intent } = body as { claim: unknown; intent: unknown };
+                    result = receipt((await call(() => rpc.admitDelegation({ claimJson: JSON.stringify(claim), intentJson: JSON.stringify(intent) }, { signal }))).receiptJson);
+                } else {
+                    result = receipt((await call(() => rpc.getDelegationReceipt({ claimJson: JSON.stringify(body) }, { signal }))).receiptJson);
+                }
+                await health();
                 current();
                 return result;
             })()]);

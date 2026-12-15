@@ -41,8 +41,8 @@ vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../../src/react/hooks/feature-flags/useRepoGroupAggregatedChatsEnabled', () => ({
     useRepoGroupAggregatedChatsEnabled: () => mockFlag,
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
     getRepoGroupChats: (...args: unknown[]) => mockGetRepoGroupChats(...args),
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel', () => ({
@@ -334,7 +334,7 @@ describe('RepoGroupView — aggregated chats', () => {
     it('keeps unresolved remote refresh available without reading the local server', async () => {
         const { splitWorkspaceLeftCollapsedStorageKey } = await import('../../../src/react/features/repo-detail/WorkspaceLeftCollapse');
         localStorage.setItem(splitWorkspaceLeftCollapsedStorageKey(GROUP_ID), '1');
-        (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: true };
+        (window as any).__DASHBOARD_CONFIG__ = {};
         render(<RepoGroupView workspaceId={GROUP_ID} selectionId="remote:missing:group-ai" />);
         await waitFor(() => expect(screen.getByTestId('repo-group-chat-error')).toBeTruthy());
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh sidebar' })));

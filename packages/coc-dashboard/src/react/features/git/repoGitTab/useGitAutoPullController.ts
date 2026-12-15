@@ -15,10 +15,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
 import type { AutoPullSetting } from '../GitAutoPullControl';
+import { gitService } from '../gitService';
 
 /**
  * How often the client re-reads the server's auto-pull status. This polls a
@@ -39,7 +40,7 @@ export interface UseGitAutoPullControllerReturn {
     /** Persist a new interval per repo and reflect it locally right away. */
     setAutoPull: (next: AutoPullSetting) => void;
     /** The server's schedule and last run, or undefined until first read. */
-    autoPullStatus: GitAutoPullStatusResponse | undefined;
+    autoPullStatus: AutoPullStatus | undefined;
     /** Re-read the server status now (e.g. after a manual pull). */
     refreshStatus: () => void;
 }
@@ -51,7 +52,7 @@ export function useGitAutoPullController({
     const cloneClient = useCocClient(workspaceId);
 
     const [autoPull, setAutoPullState] = useState<AutoPullSetting | undefined>(undefined);
-    const [autoPullStatus, setAutoPullStatus] = useState<GitAutoPullStatusResponse | undefined>(undefined);
+    const [autoPullStatus, setAutoPullStatus] = useState<AutoPullStatus | undefined>(undefined);
 
     // Guards a late response from a previous workspace overwriting the current one.
     const workspaceRef = useRef(workspaceId);
@@ -59,8 +60,8 @@ export function useGitAutoPullController({
 
     const refreshStatus = useCallback(() => {
         const scope = workspaceId;
-        cloneClient.git.getAutoPullStatus(workspaceId)
-            .then(status => {
+        gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })
+            .then(({ autoPull: status }) => {
                 if (workspaceRef.current === scope) setAutoPullStatus(status);
             })
             .catch(() => {});

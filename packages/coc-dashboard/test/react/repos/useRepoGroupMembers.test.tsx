@@ -11,8 +11,8 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 const { getRepoGroup } = vi.hoisted(() => ({ getRepoGroup: vi.fn() }));
 
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup,
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => getRepoGroup(...a) })),
 }));
 
 import { useRepoGroupMembers } from '../../../src/react/repos/useRepoGroupMembers';

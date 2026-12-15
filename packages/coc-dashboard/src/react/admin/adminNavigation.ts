@@ -4,7 +4,7 @@
  * Owns settings sub-tab parsing, tab labels/icons/descriptions, sidebar nav
  * group construction, active-key derivation, breadcrumb group, page
  * description, and mobile <select> option shaping. Everything here is a pure
- * function of its inputs — container mode and `serversEnabled` are
+ * function of its inputs — `serversEnabled` is
  * passed in explicitly rather than read from module-level globals — so the routing
  * policy can be unit-tested without mounting `AdminPanel`.
  */
@@ -14,13 +14,12 @@ import type { AdminSubTab, DashboardTab } from '../types/dashboard';
 // Settings sections promoted into the sidebar. Each entry maps 1:1 to a
 // `SettingsCard` in the admin page. Selection is kept in component state and
 // synced to the URL fragment so refreshes land on the same section.
-export type SettingsSubTab = 'ai' | 'chat' | 'appearance' | 'editors' | 'features' | 'integrations' | 'providers' | 'advanced';
+export type SettingsSubTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers' | 'advanced';
 
 export const SETTINGS_SUBTABS: { id: SettingsSubTab; label: string; icon: string }[] = [
     { id: 'ai', label: 'AI & Execution', icon: '✦' },
     { id: 'chat', label: 'Chat', icon: '◌' },
     { id: 'appearance', label: 'Appearance', icon: '◐' },
-    { id: 'editors', label: 'Editors', icon: '⌨' },
     { id: 'features', label: 'Features', icon: '◫' },
     { id: 'integrations', label: 'Integrations', icon: '⇄' },
     { id: 'providers', label: 'Providers', icon: '◇' },
@@ -32,7 +31,6 @@ export const SETTINGS_SUBTAB_DESCRIPTIONS: Record<SettingsSubTab, string> = {
     ai: '',
     chat: 'Conversation behavior, follow-up suggestions, chat style, and chat capabilities.',
     appearance: 'Every interface preference: theme and layout, navigation, chat display, and editor UI.',
-    editors: 'Notes editor behavior.',
     features: 'Enable or disable optional workspace and dashboard features.',
     integrations: 'Desktop link handlers and local integration preferences.',
     providers: 'Manage credentials for GitHub, Azure DevOps, and other connected providers.',
@@ -51,10 +49,7 @@ export function parseSettingsSubTabFromHash(hash: string): SettingsSubTab | null
     return VALID_SETTINGS_SUBTABS.has(candidate) ? candidate : null;
 }
 
-// ── Admin sub-tab meta (container-mode aware) ───────────────────────────────
-// The `agents` tab is the only entry whose label/icon/description depend on
-// whether we are running in a container, so it is resolved through helpers that
-// take `isContainer` explicitly instead of reading a global at module load.
+// ── Admin sub-tab meta ──────────────────────────────────────────────────────
 const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
     settings: 'AI & Execution',
     providers: 'Providers',
@@ -62,7 +57,7 @@ const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
     server: 'Server',
     prompts: 'System Prompts',
     agents: 'AI Provider',
-    messaging: 'Messaging',
+    messaging: 'Teams',
     whatsapp: 'WhatsApp',
     browser: 'Browser',
     sandboxes: 'Sandboxes',
@@ -90,7 +85,7 @@ const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     server: 'Inspect the running CoC process, change its display name, or restart it.',
     prompts: 'Read-only view of the system prompts the assistant uses.',
     agents: '',
-    messaging: 'Configure messaging connections.',
+    messaging: 'Connect a Teams channel to CoC workspaces and manage Teams features.',
     whatsapp: 'Receive commands and chat messages in a selected WhatsApp group.',
     browser: 'Desktop browser engines, sign-ins and history, plus AI browser features.',
     sandboxes: 'Where sandboxes and Git worktrees are made, and hosting sandboxes for other CoC servers.',
@@ -98,18 +93,13 @@ const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     plugins: 'Claude Code and Copilot plugins from GitHub marketplaces, including private repos through your connected accounts.',
 };
 
-export function getAdminTabLabel(tab: AdminSubTab, isContainer: boolean): string {
-    if (tab === 'agents') return isContainer ? 'Agents' : 'AI Provider';
-    if (tab === 'messaging') return isContainer ? 'Messaging' : 'Teams';
+export function getAdminTabLabel(tab: AdminSubTab): string {
     return BASE_TAB_LABELS[tab];
 }
-export function getAdminTabIcon(tab: AdminSubTab, isContainer: boolean): string {
-    if (tab === 'agents') return isContainer ? '⊞' : '◉';
+export function getAdminTabIcon(tab: AdminSubTab): string {
     return BASE_TAB_ICONS[tab];
 }
-export function getAdminTabDescription(tab: AdminSubTab, isContainer: boolean): string {
-    if (tab === 'agents') return isContainer ? 'View and manage agents connected to this container.' : '';
-    if (tab === 'messaging' && !isContainer) return 'Connect a Teams channel to CoC workspaces and manage Teams features.';
+export function getAdminTabDescription(tab: AdminSubTab): string {
     return BASE_TAB_DESCRIPTIONS[tab];
 }
 
@@ -183,11 +173,11 @@ export function settingsNavItem(subTab: SettingsSubTab): AdminNavItem {
     };
 }
 
-export function adminNavItem(tab: AdminSubTab, isContainer: boolean): AdminNavItem {
+export function adminNavItem(tab: AdminSubTab): AdminNavItem {
     return {
         key: `admin:${tab}`,
-        label: getAdminTabLabel(tab, isContainer),
-        icon: getAdminTabIcon(tab, isContainer),
+        label: getAdminTabLabel(tab),
+        icon: getAdminTabIcon(tab),
         testId: `admin-tab-${tab}`,
         action: { kind: 'admin', tab },
     };
@@ -208,27 +198,18 @@ export function toolNavItem(tab: DashboardTab): AdminNavItem {
 }
 
 export interface AdminNavContext {
-    isContainer: boolean;
     serversEnabled: boolean;
 }
 
 /**
  * Builds the sidebar nav groups for the given runtime context. The Servers row
  * is gated by the dashboard runtime config (independent of the editable
- * `serversEnabled` Features form state), and the Agents/Messaging placement
- * depends on container mode. The Browser row always shows: its server-backed
+ * `serversEnabled` Features form state). The Browser row always shows: its server-backed
  * browser features apply everywhere, and its desktop-only preferences render
  * an availability state outside the desktop shell. Empty groups are dropped.
  */
-export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavContext): AdminNavGroup[] {
+export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminNavGroup[] {
     const serversNavItems = serversEnabled ? [toolNavItem('servers')] : [];
-    // Container mode keeps WhatsApp + Teams in one Messaging section; normal
-    // CoC gives each connector its own row.
-    const messagingNavItems = isContainer
-        ? [adminNavItem('messaging', isContainer)]
-        : [adminNavItem('messaging', isContainer), adminNavItem('whatsapp', isContainer)];
-    const containerAgentsNavItem = isContainer ? [adminNavItem('agents', isContainer)] : [];
-    const nonContainerAgentsNavItem = !isContainer ? [adminNavItem('agents', isContainer)] : [];
 
     return [
         {
@@ -241,11 +222,11 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
                     testId: 'settings-nav-configure',
                     action: { kind: 'settings', subTab: DEFAULT_SETTINGS_SUBTAB } as AdminNavAction,
                 },
-                ...nonContainerAgentsNavItem,
-                adminNavItem('browser', isContainer),
-                adminNavItem('sandboxes', isContainer),
-                adminNavItem('voice', isContainer),
-                adminNavItem('plugins', isContainer),
+                adminNavItem('agents'),
+                adminNavItem('browser'),
+                adminNavItem('sandboxes'),
+                adminNavItem('voice'),
+                adminNavItem('plugins'),
                 ...serversNavItems,
             ],
         },
@@ -259,8 +240,8 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
         {
             label: 'Connections',
             items: [
-                ...messagingNavItems,
-                ...containerAgentsNavItem,
+                adminNavItem('messaging'),
+                adminNavItem('whatsapp'),
             ],
         },
         {
@@ -268,14 +249,14 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
             items: [
                 toolNavItem('stats'),
                 toolNavItem('logs'),
-                adminNavItem('server', isContainer),
-                adminNavItem('data', isContainer),
+                adminNavItem('server'),
+                adminNavItem('data'),
             ],
         },
         {
             label: 'Developer / Internals',
             items: [
-                adminNavItem('prompts', isContainer),
+                adminNavItem('prompts'),
                 settingsNavItem('advanced'),
             ],
         },
@@ -283,7 +264,6 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
 }
 
 export interface ActiveNavInput {
-    isContainer: boolean;
     isToolEmbedded: boolean;
     activeDashboardTab: DashboardTab;
     activeTab: AdminSubTab;
@@ -299,7 +279,6 @@ export interface ActiveNavDerivation {
 
 /** Derives the highlighted nav key, breadcrumb group, tab label, and page description. */
 export function deriveActiveNav({
-    isContainer,
     isToolEmbedded,
     activeDashboardTab,
     activeTab,
@@ -312,7 +291,7 @@ export function deriveActiveNav({
             : `admin:${activeTab}`;
     const activeTabLabel = activeTab === 'settings'
         ? getSettingsSubTabMeta(settingsSubTab).label
-        : getAdminTabLabel(activeTab, isContainer);
+        : getAdminTabLabel(activeTab);
     const activeBreadcrumbGroup = isToolEmbedded
         ? TOOL_TAB_GROUP_LABELS[activeDashboardTab] ?? 'Operations'
         : activeTab === 'settings'
@@ -320,6 +299,6 @@ export function deriveActiveNav({
             : ADMIN_TAB_GROUP_LABELS[activeTab] ?? 'Configure';
     const activePageDescription = activeTab === 'settings'
         ? SETTINGS_SUBTAB_DESCRIPTIONS[settingsSubTab]
-        : getAdminTabDescription(activeTab, isContainer);
+        : getAdminTabDescription(activeTab);
     return { activeNavKey, activeTabLabel, activeBreadcrumbGroup, activePageDescription };
 }

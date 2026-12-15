@@ -24,6 +24,7 @@ import {
     appendRepoGroupContext,
     shouldInjectRepoGroupContext,
     resolveOwningProject,
+    SANDBOX_PULL_REQUESTS_SECTION,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
 import { projectFilesContextSection } from '../../src/server/workspaces/project-files';
@@ -344,6 +345,9 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('This sandbox has checked out shortcuts.');
         expect(block).toContain('- tiptap-kit [read-only]: https://github.com/o/tiptap-kit.git');
         expect(block).toContain('add_sandbox_repo');
+        // Sandbox threads open PRs with the tool, so the sandbox can close itself once they merge.
+        expect(block).toContain(SANDBOX_PULL_REQUESTS_SECTION);
+        expect(block).toContain('never `gh pr create`');
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 

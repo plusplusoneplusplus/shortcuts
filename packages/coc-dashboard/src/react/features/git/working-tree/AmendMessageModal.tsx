@@ -66,7 +66,7 @@ export function AmendMessageModal({ commit, onConfirm, onCancel, titleOnly }: Am
                         type="text"
                         value={title}
                         onChange={(e) => { setTitle(e.target.value); setTitleError(null); }}
-                        className={`w-full px-2 py-1.5 text-sm rounded border bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none ${titleError ? 'border-[#f44747]' : 'border-[var(--vscode-input-border,#555)]'} focus:border-[#0078d4]`}
+                        className={`w-full px-2 py-1.5 text-sm rounded border bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none ${titleError ? 'border-[#f44747]' : 'border-[var(--vscode-input-border,#555)]'} focus:border-[#5b4bdb]`}
                         placeholder="Commit title"
                     />
                     {titleError && (
@@ -82,7 +82,7 @@ export function AmendMessageModal({ commit, onConfirm, onCancel, titleOnly }: Am
                         value={body}
                         onChange={(e) => setBody(e.target.value)}
                         rows={5}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-[var(--vscode-input-border,#555)] bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none focus:border-[#0078d4] resize-y font-mono"
+                        className="w-full px-2 py-1.5 text-sm rounded border border-[var(--vscode-input-border,#555)] bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none focus:border-[#5b4bdb] resize-y font-mono"
                         placeholder="Extended description (optional)"
                     />
                 </div>
@@ -99,7 +99,7 @@ export function AmendMessageModal({ commit, onConfirm, onCancel, titleOnly }: Am
                     <button
                         data-testid="amend-confirm-btn"
                         onClick={handleConfirm}
-                        className="px-3 py-1.5 text-xs rounded bg-[#0078d4] hover:bg-[#1a8ad4] text-white font-medium transition-colors"
+                        className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] hover:bg-[#1a8ad4] text-white font-medium transition-colors"
                     >
                         Amend
                     </button>

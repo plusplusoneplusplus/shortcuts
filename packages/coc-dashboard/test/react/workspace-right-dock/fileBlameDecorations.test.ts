@@ -5,7 +5,7 @@
  * attributed label or the hover's hash link opens that commit.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { IMarkdownString } from 'monaco-editor';
 import {
     FILE_BLAME_OPEN_COMMIT_COMMAND,
@@ -15,22 +15,23 @@ import {
     buildBlameDecorations,
     formatBlameHover,
     formatBlameLabel,
+    type FileBlameData,
 } from '../../../src/react/features/repo-detail/unified-right-panel/fileBlameDecorations';
 
 const CONTENT_TEXT = 6;
 const CURSOR_STOPS_NONE = 3;
 
-const COMMIT_A = { hash: 'a'.repeat(40), shortHash: 'aaaaaaa', subject: 'Add *core* [module]', author: 'Alice Anderson-Longname', authorEmail: 'a@x', date: '2024-03-05T10:00:00Z', path: 'src/app.ts' };
-const COMMIT_B = { hash: 'b'.repeat(40), shortHash: 'bbbbbbb', subject: 'Tweak', author: 'Bob', authorEmail: 'b@x', date: '2024-04-01T10:00:00Z', path: 'src/old-app.ts' };
+const COMMIT_A = { sha: 'a'.repeat(40), shortSha: 'aaaaaaa', subject: 'Add *core* [module]', author: 'Alice Anderson-Longname', authorEmail: 'a@x', committedAt: timestampFromDate(new Date('2024-03-05T10:00:00Z')) };
+const COMMIT_B = { sha: 'b'.repeat(40), shortSha: 'bbbbbbb', subject: 'Tweak', author: 'Bob', authorEmail: 'b@x', committedAt: timestampFromDate(new Date('2024-04-01T10:00:00Z')) };
 
-const BLAME: GitFileBlameResponse = {
+const BLAME = {
     lines: [
-        { hash: COMMIT_A.hash, text: 'one' },
-        { hash: COMMIT_A.hash, text: 'two' },
-        { hash: COMMIT_B.hash, text: 'three' },
+        { sha: COMMIT_A.sha, text: 'one' },
+        { sha: COMMIT_A.sha, text: 'two' },
+        { sha: COMMIT_B.sha, text: 'three' },
     ],
-    commits: { [COMMIT_A.hash]: COMMIT_A, [COMMIT_B.hash]: COMMIT_B },
-};
+    commits: [COMMIT_A, COMMIT_B],
+} as unknown as FileBlameData;
 
 function labels(text: string) {
     return buildBlameDecorations(BLAME, text, CURSOR_STOPS_NONE).map(d => d.options.before!);
@@ -60,11 +61,11 @@ describe('buildBlameDecorations', () => {
         const before = labels('one\ntwo\nthree\n');
         expect(before).toHaveLength(3);
         expect(before[0].content).toContain('Alice');
-        expect(before[0].attachedData).toBe(COMMIT_A.hash);
+        expect(before[0].attachedData).toBe(COMMIT_A.sha);
         expect(before[1].content.trim()).toBe('');
-        expect(before[1].attachedData).toBe(COMMIT_A.hash);
+        expect(before[1].attachedData).toBe(COMMIT_A.sha);
         expect(before[2].content).toContain('Bob');
-        expect(before[2].attachedData).toBe(COMMIT_B.hash);
+        expect(before[2].attachedData).toBe(COMMIT_B.sha);
         expect(before.every(b => b.cursorStops === CURSOR_STOPS_NONE)).toBe(true);
     });
 
@@ -75,7 +76,7 @@ describe('buildBlameDecorations', () => {
         expect(before[1].attachedData).toBeUndefined();
         expect(before[2].content.trim()).toBe('');
         expect(before[2].attachedData).toBeUndefined();
-        expect(before[3].attachedData).toBe(COMMIT_B.hash);
+        expect(before[3].attachedData).toBe(COMMIT_B.sha);
     });
 
     it('keeps the empty-range labels visible (Monaco drops collapsed injected text otherwise)', () => {
@@ -88,7 +89,7 @@ describe('buildBlameDecorations', () => {
     });
 
     it('treats every line as not committed yet when HEAD has no blame (empty state)', () => {
-        const before = buildBlameDecorations({ lines: [], commits: {} }, 'a\nb', CURSOR_STOPS_NONE).map(d => d.options.before!);
+        const before = buildBlameDecorations({ lines: [], commits: [] } as unknown as FileBlameData, 'a\nb', CURSOR_STOPS_NONE).map(d => d.options.before!);
         expect(before.map(b => b.content.trim())).toEqual(['Not committed yet', '']);
     });
 });
@@ -169,13 +170,13 @@ describe('attachFileBlameDecorations', () => {
         const onOpenCommit = vi.fn();
         attachFileBlameDecorations(fake.context, BLAME, onOpenCommit);
 
-        fake.click(CONTENT_TEXT, COMMIT_B.hash);
-        expect(onOpenCommit).toHaveBeenCalledWith(COMMIT_B.hash);
+        fake.click(CONTENT_TEXT, COMMIT_B.sha);
+        expect(onOpenCommit).toHaveBeenCalledWith(COMMIT_B.sha);
 
         onOpenCommit.mockClear();
         fake.click(CONTENT_TEXT, undefined);
         fake.click(CONTENT_TEXT, 'c'.repeat(40));
-        fake.click(2, COMMIT_A.hash);
+        fake.click(2, COMMIT_A.sha);
         fake.clickPlainText();
         fake.clickPlainText({ mightBeForeignElement: false });
         fake.clickPlainText({ injectedText: null });
@@ -187,13 +188,13 @@ describe('attachFileBlameDecorations', () => {
         const onOpenCommit = vi.fn();
         attachFileBlameDecorations(fake.context, BLAME, onOpenCommit);
         const hovers = fake.hovers();
-        expect(hovers[0].value).toContain(`[\`${COMMIT_A.shortHash}\`](command:${FILE_BLAME_OPEN_COMMIT_COMMAND}.`);
+        expect(hovers[0].value).toContain(`[\`${COMMIT_A.shortSha}\`](command:${FILE_BLAME_OPEN_COMMIT_COMMAND}.`);
         expect(hovers[0].isTrusted).toEqual({ enabledCommands: [expect.stringMatching(new RegExp(`^${FILE_BLAME_OPEN_COMMIT_COMMAND.replace(/\./g, '\\.')}\\.\\d+$`))] });
         expect(hovers[3].value).not.toContain('command:');
         expect(hovers[3].isTrusted).toBeUndefined();
 
         expect(fake.runLink(hovers[2])).toBe(true);
-        expect(onOpenCommit).toHaveBeenCalledWith(COMMIT_B.hash);
+        expect(onOpenCommit).toHaveBeenCalledWith(COMMIT_B.sha);
 
         // A second editor gets its own command, so links never cross editors.
         const other = fakeEditor('one');
@@ -204,7 +205,7 @@ describe('attachFileBlameDecorations', () => {
 
     it('keeps the plain hash and trusts nothing without an open command', () => {
         const hover = formatBlameHover(COMMIT_A);
-        expect(hover.value).toContain(`\`${COMMIT_A.shortHash}\``);
+        expect(hover.value).toContain(`\`${COMMIT_A.shortSha}\``);
         expect(hover.value).not.toContain('command:');
         expect(hover.isTrusted).toBeUndefined();
     });

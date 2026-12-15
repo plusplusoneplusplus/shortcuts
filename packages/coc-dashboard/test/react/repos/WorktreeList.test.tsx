@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mocks = vi.hoisted(() => {
     const git = {

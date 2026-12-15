@@ -7,25 +7,28 @@
  * useSendMessage, useQueuedTaskPoll, and useChatWindowActions.
  */
 
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import type { AIProcess } from '@plusplusoneplusplus/coc-client';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { changeConcerns, subscribeServerChanges } from '../../api/serverChanges';
+import type { AIProcess } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCloneBaseUrl, useCocClient } from '../../repos/cloneRouting';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { useChatProviderSwitchingEnabled } from '../../hooks/feature-flags/useChatProviderSwitchingEnabled';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
-import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
+import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { DecisionHostProvider, settledFromStored, settledFromTurns, type DecisionHost } from './conversation/tool-calls/DecisionCard';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider } from './conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -43,7 +46,11 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
+import { takePendingAttachments, type ComposerAttachments } from './hooks/pendingSendStore';
+import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
+import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
+import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
@@ -66,6 +73,7 @@ import { publishUnifiedChatChanges, withdrawUnifiedChatChanges } from '../repo-d
 import { publishChatAutomationChat, withdrawChatAutomationChat } from '../repo-detail/unified-right-panel/chatAutomationChats';
 import { buildChatChangesContext } from './conversation/tool-calls/chatChangesModel';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../repo-detail/unified-right-panel/resolveChatFileLink';
+import { projectFileTabInput, routeProjectFileLinkNow } from '../../shared/project-files/projectFileLinks';
 import { useWorkspacesWithRemote } from '../../repos/workspacesWithRemote';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
 import { ChatCommitOpenerContext, type ChatCommitOpener } from './conversation/chatCommitOpener';
@@ -104,6 +112,7 @@ import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEff
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import type { CustomModelEffort } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { deriveEffort } from '../../utils/effortUtils';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
@@ -114,14 +123,15 @@ import { useImplementationRuns } from './hooks/useImplementationRuns';
 import { useTurnPinArchive } from './hooks/useTurnPinArchive';
 import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
-import { getRalphContext } from '@plusplusoneplusplus/coc-client';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
-import { readPendingRestartResume, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
 import { ToastContainer, useToast } from '../../ui/Toast';
-import { useConversationPin } from './hooks/useConversationPin';
+import { useConversationArchive, useConversationPin } from './hooks/useConversationPin';
+import { DeleteChatConfirmDialog } from './conversation/DeleteChatConfirmDialog';
 import { RewindConfirmDialog } from './conversation/RewindConfirmDialog';
 import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
@@ -133,12 +143,22 @@ import { useConversationRetrievalCapability } from './sessionContextDrop';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { isConcreteChatProvider, resolveActiveChatProvider, type AgentSelectorProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
 import { RestartWithProviderButton } from './RestartWithProviderButton';
+import { isQuotaFailure } from '../../utils/quotaFailure';
+import { providerSwitchResendPrompt } from './providerSwitchResend';
 import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { useStickToBottom } from './hooks/useStickToBottom';
+import { skillsApi } from '../../api/skills';
+import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
+import { chatRpc } from '../../api/chatRpc';
+import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
+/** How often, and how many times, a chat still settling a Stop is re-read. */
+const CANCELLING_REFRESH_MS = 1000;
+const CANCELLING_REFRESH_LIMIT = 30;
 
 function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
     return {
@@ -151,6 +171,7 @@ function chatTaskFromProcess(taskId: string, processId: string, process: AIProce
         title: process.title,
         customTitle: process.customTitle,
         lastMessagePreview: process.lastMessagePreview,
+        promptPreview: process.promptPreview,
         displayName: process.customTitle || process.title,
     };
 }
@@ -161,6 +182,8 @@ export interface ChatDetailProps {
     workspaceId?: string;
     /** Clone-qualified dashboard identity for launches and editor attachment routing. */
     sourceSelectionId?: string;
+    /** The host owns navigation when this chat is shown inside a project thread. */
+    onOpenProcess?: (processId: string) => void;
     /** Pop-out fallback for source routing when no server registry id is present. */
     sourceBaseUrl?: string;
     /** When true (i.e., rendered inside a pop-out window), hides the pop-out button. */
@@ -236,6 +259,11 @@ export interface ChatDetailProps {
      */
     onNotFound?: (taskId: string) => void;
     /**
+     * Leaves the chat after the header's Delete removed it (clear the selection,
+     * route to the list or landing page). Delete is offered only when set.
+     */
+    onChatDeleted?: (taskId: string) => void;
+    /**
      * Open file links full width over the conversation (a narrow panel thread),
      * with ‹ back to the same spot, instead of splitting off a side column.
      * "Open beside" switches the open file to the side column.
@@ -243,7 +271,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -428,12 +456,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         tier: EffortTierKey;
     }>>>({});
 
-    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, error: attachmentError, toPayload } = useFileAttachments();
+    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, appendRestoredAttachments, error: attachmentError, toPayload } = useFileAttachments();
     // AC-04: receive desktop-shell screenshot pushes into this conversation's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const { toasts, addToast, removeToast } = useToast();
     const textPaste = useTextPaste();
     const attachedContext = useAttachedContext();
+    const restoreComposerAttachments = useCallback((snapshot: ComposerAttachments) => {
+        appendRestoredAttachments(snapshot.files);
+        textPaste.restorePaste(snapshot.paste);
+        attachedContext.restore(snapshot.context);
+    }, [appendRestoredAttachments, textPaste.restorePaste, attachedContext.restore]);
     useEffect(() => {
         for (const item of attachedContext.getItems()) {
             // Turn snippets reference this conversation's turnIndex; never carry them to another chat.
@@ -489,7 +522,25 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // local flag (the compact POST is blocking); reloads and other tabs derive it
     // from the persisted process metadata fetched via processes.get.
     const persistedCompaction = metadataProcess?.metadata?.compaction as
-        { state?: string; customInstructions?: string; error?: string } | undefined;
+        { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string; completedAt?: string } | undefined;
+    // A failed compaction leaves a quiet note until the user dismisses it or
+    // newer work finishes after it; the dismissal is remembered per attempt so
+    // it doesn't come back on reload. The metadata itself is left as is.
+    const compactionFailureSuperseded = useMemo(
+        () => isCompactionFailureSuperseded(persistedCompaction, turns, metadataProcess),
+        [persistedCompaction, turns, metadataProcess],
+    );
+    const failedCompactionKey = persistedCompaction?.state === 'failed' && persistedCompaction.error && !compactionFailureSuperseded
+        ? `coc:compaction-dismissed:${processId}:${persistedCompaction.taskId ?? persistedCompaction.startedAt ?? ''}`
+        : undefined;
+    const [dismissedCompactionKey, setDismissedCompactionKey] = useState<string | undefined>(undefined);
+    const compactionErrorDismissed = failedCompactionKey !== undefined && (dismissedCompactionKey === failedCompactionKey
+        || (() => { try { return window.localStorage.getItem(failedCompactionKey) === '1'; } catch { return false; } })());
+    const dismissCompactionError = useCallback(() => {
+        if (!failedCompactionKey) return;
+        try { window.localStorage.setItem(failedCompactionKey, '1'); } catch { /* storage unavailable */ }
+        setDismissedCompactionKey(failedCompactionKey);
+    }, [failedCompactionKey]);
     const compactionQueued = persistedCompaction?.state === 'queued';
     const isCompacting = compacting || persistedCompaction?.state === 'running';
     const compactInstructions = compacting ? localCompactInstructions : persistedCompaction?.customInstructions;
@@ -532,16 +583,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             void compactionRefreshRef.current(update.processId);
         }
     });
-    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl);
-    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl);
+    // The composer's provider lists are not needed to show the messages; ask for them once the messages are in.
+    const providerDetailsReady = !loading;
+    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl, providerDetailsReady);
+    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl, providerDetailsReady);
     // Per-provider, per-model reasoning-effort preferences for mid-conversation model-swap re-derive.
-    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl);
-    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl);
+    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl, providerDetailsReady);
+    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl, undefined, providerDetailsReady);
     const followUpHasTiers = !followUpEffortTiersLoading && (['low', 'medium', 'high'] as EffortTierKey[]).some(k => !!followUpEffortTierMap[k]?.model);
     const useFollowUpEffortTierMode = isEffortLevelsEnabled() && followUpHasTiers;
     const pickableModels = selectPickableModels(availableModels);
     const modelCommand = useModelCommand(pickableModels);
-    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl);
+    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl, providerDetailsReady);
     const followUpProviderOptions = useMemo<AgentSelectorProvider[]>(() => rawFollowUpProviders
         .filter(provider => isConcreteChatProvider(provider.id))
         .map(provider => provider.id === conversationProvider
@@ -589,6 +642,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [renameOpen, setRenameOpen] = useState(false);
 
     const bareTaskId = isQueueProcessId(taskId) ? toTaskId(taskId) : taskId;
+    // Decision cards: stored state, close_decision calls in the conversation, and taps made here.
+    const decisionHost = useMemo<DecisionHost>(() => ({
+        settled: { ...settledFromStored(processDetails?.decisions), ...settledFromTurns(turns) },
+        ...(processId ? { answer: (id: string, _option: number, label: string) => answerDecision(client, processId, id, label) } : {}),
+    }), [processDetails?.decisions, turns, processId, client]);
     // Conversation identity used to key the per-chat open-view memory and the
     // quick-ask sidenotes: `processId ?? bareTaskId`, so a chat is one identity
     // whether or not its process has resolved yet.
@@ -828,7 +886,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
     }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
-    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
+    // Same order as the sidebar: a chat stopped before it got a title shows the
+    // user's own prompt text, never the hidden style block.
+    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName
+        || visiblePromptText(task?.promptPreview || task?.prompt) || undefined;
 
     // Hosted file links use the workspace panel. Async group/folder resolution
     // belongs to the initiating chat; a later selection must not claim it.
@@ -837,8 +898,28 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const fileLinkRequest = useRef<AbortController | null>(null);
     useEffect(() => () => fileLinkRequest.current?.abort(),
         [taskId, sourceSelectionId, unifiedPanelHost?.workspaceId, unifiedPanelHost?.chatId]);
-    const openFileRef = useCallback((fileRef: Parameters<typeof openSourceCanvas>[0], forceSourceViewer = false) => {
+    const openFileRef = useCallback((fileRef: Parameters<typeof openSourceCanvas>[0], forceSourceViewer = false, serverIdentity?: string) => {
         fileLinkRequest.current?.abort();
+        // A project file on another server opens from that server, never as a local path.
+        const projectFile = routeProjectFileLinkNow(fileRef.fullPath, appState.workspaces, {
+            serverIdentity, ownerSelectionId: sourceSelectionId,
+        });
+        if (projectFile?.kind === 'error') {
+            addToast(projectFile.message, 'error');
+            return;
+        }
+        if (projectFile) {
+            if (unifiedPanelHost) {
+                openUnifiedPanelTab(unifiedPanelHost.workspaceId, projectFileTabInput(projectFile, taskId, fileRef.line, fileRef.endLine));
+            } else {
+                openSourceCanvas({
+                    fullPath: projectFile.absolutePath, wsId: projectFile.group.id, kind: 'code',
+                    ...(projectFile.group.remote ? { routingRef: projectFile.group.selectionId } : {}),
+                    ...(fileRef.line === undefined ? {} : { line: fileRef.line, endLine: fileRef.endLine }),
+                });
+            }
+            return;
+        }
         if (!unifiedPanelHost) {
             openSourceCanvas(fileRef);
             return;
@@ -865,7 +946,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }).catch(err => {
             if (!request.signal.aborted) addToast(getSpaCocClientErrorMessage(err, 'Failed to open file.'), 'error');
         });
-    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast]);
+    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast, appState.workspaces]);
     useEffect(() => {
         const handler = (event: Event) => {
             const detail = (event as CustomEvent).detail || {};
@@ -881,7 +962,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 sourceFilePath: typeof detail.sourceFilePath === 'string' ? detail.sourceFilePath : undefined,
                 kind,
             };
-            openFileRef(fileRef, detail.forceSourceViewer === true);
+            openFileRef(fileRef, detail.forceSourceViewer === true,
+                typeof detail.serverIdentity === 'string' ? detail.serverIdentity : undefined);
         };
         window.addEventListener('coc-open-source-canvas', handler as EventListener);
         return () => window.removeEventListener('coc-open-source-canvas', handler as EventListener);
@@ -924,7 +1006,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const {
         isCancelling, isPending, isTerminal,
-        nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
+        nonRetryableFollowUpError, inputDisabled, disabledPlaceholder, noSessionForFollowUp,
     } = deriveFollowUpAvailability({
         effectiveStatus, processDetails, task, loading, sessionExpired,
         stoppedChatResumeUnavailableError: getStoppedChatResumeUnavailableMessage(processDetails)
@@ -1031,9 +1113,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planPatchedRef.current) return;
         if (!detectedPlanFile || planPath || task?.metadata?.planFilePath || !processId) return;
         planPatchedRef.current = true;
-        client.processes.patchMetadata(processId, { set: { planFilePath: detectedPlanFile } })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { planFilePath: detectedPlanFile } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedPlanFile, planPath, task?.metadata?.planFilePath, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1045,11 +1127,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planCanvasPatchedRef.current) return;
         if (!detectedPlanCanvas || detectedPlanFile || planPath || task?.metadata?.planCanvasId || !processId) return;
         planCanvasPatchedRef.current = true;
-        client.processes.patchMetadata(processId, {
-            set: { planCanvasId: detectedPlanCanvas.canvasId, planFilePath: detectedPlanCanvas.title },
-        })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { planCanvasId: detectedPlanCanvas.canvasId, planFilePath: detectedPlanCanvas.title } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedPlanCanvas, detectedPlanFile, planPath, task?.metadata?.planCanvasId, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1060,9 +1140,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (goalPatchedRef.current) return;
         if (!detectedGoalFile || task?.metadata?.goalFilePath || !processId) return;
         goalPatchedRef.current = true;
-        client.processes.patchMetadata(processId, { set: { goalFilePath: detectedGoalFile } })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { goalFilePath: detectedGoalFile } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedGoalFile, task?.metadata?.goalFilePath, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1268,10 +1348,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setFollowUpCustomModelEffort(null);
         setSelectedFollowUpEffortTier(tier);
         if (!processId) return;
-        client.processes.patchMetadata(processId, { set: { afterEffortTier: tier }, ...(hadCustom ? { unset: ['afterCustomModelEffort'] } : {}) })
-            .then((data: any) => {
-                if (data?.process) {
-                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { afterEffortTier: tier, ...(hadCustom ? { afterCustomModelEffort: null } : {}) } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) {
+                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: chat.metadata } : prev));
                 }
             })
             .catch((err: unknown) => {
@@ -1283,10 +1363,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         afterTierInitializedRef.current = true;
         setFollowUpCustomModelEffort(custom);
         if (!processId) return;
-        client.processes.patchMetadata(processId, custom ? { set: { afterCustomModelEffort: { ...custom } } } : { unset: ['afterCustomModelEffort'] })
-            .then((data: any) => {
-                if (data?.process) {
-                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { afterCustomModelEffort: custom ? { ...custom } : null } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) {
+                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: chat.metadata } : prev));
                 }
             })
             .catch((err: unknown) => {
@@ -1307,6 +1387,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             if (cacheable.length) appDispatch({ type: 'CACHE_CONVERSATION', processId: conversationStateKey, turns: cacheable, ...(pagingEnabled ? { paged: true } : {}) });
         }
     }, [taskId, conversationStateKey, appDispatch, pagingEnabled]);
+
+    // Stay on the newest message while late content (PR chips, relay rows,
+    // cards) grows, until the user scrolls up or a target link takes over.
+    const bottomPin = useStickToBottom(conversationContainerRef, `${conversationStateKey}|${effectiveNav.kind}`, !loading);
 
     const resetHistoryScroll = useCallback(() => {
         isInitialLoadRef.current = true;
@@ -1363,6 +1447,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             const params = new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search);
             const raw = detail?.turnIndex ?? targetTurnIndex ?? params.get('turnIndex') ?? params.get('turn');
             if (raw != null && /^\d+$/.test(String(raw)) && Number.isSafeInteger(Number(raw))) {
+                bottomPin.release();
                 if (pagingEnabled) void historyPaging.navigateToTurn(Number(raw));
                 else if (conversationContainerRef.current) scrollToTurnElement(conversationContainerRef.current, Number(raw));
             }
@@ -1441,6 +1526,24 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
+
+    // A chat read while a Stop is still being saved gets no more stream
+    // events, so re-read it until the server has written the stopped turn;
+    // otherwise the reply stays missing or empty without the Stopped card.
+    const cancellingRefreshes = useRef(0);
+    const stopSettling = isStopSettling(effectiveStatus, turns, processDetails?.endTime);
+    useEffect(() => {
+        if (!stopSettling || isStreaming || !processId) {
+            cancellingRefreshes.current = 0;
+            return;
+        }
+        if (cancellingRefreshes.current >= CANCELLING_REFRESH_LIMIT) return;
+        const timer = setTimeout(() => {
+            cancellingRefreshes.current++;
+            void refreshConversation(processId);
+        }, CANCELLING_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [stopSettling, isStreaming, processId, processDetails, refreshConversation]);
     useEffect(() => {
         if ((!scopedOwner && !historyBaseUrl) || !processId) return;
         let active = true;
@@ -1448,13 +1551,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         let scheduled = false;
         const ownerBaseUrl = scopedOwner?.baseUrl ?? historyBaseUrl;
         const ownerWorkspaceId = scopedOwner?.workspaceId ?? workspaceId;
-        const eventName = ownerBaseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
-        const handle = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (ownerBaseUrl && detail?.baseUrl !== ownerBaseUrl) return;
-            const message = ownerBaseUrl ? detail?.message : detail;
-            if (message?.type !== 'process-added' && message?.type !== 'process-updated') return;
-            if (message.process?.id !== processId || message.process?.workspaceId !== ownerWorkspaceId) return;
+        // The owning server signalled a change of this chat.
+        const owner = ownerBaseUrl ? getCocClientFor(ownerBaseUrl) : getSpaCocClient();
+        const stop = subscribeServerChanges(owner, 'chats', (workspaceIds, ids) => {
+            if (!changeConcerns(workspaceIds, ownerWorkspaceId) || (ids.length > 0 && !ids.includes(processId))) return;
             ++generation;
             if (scheduled) return;
             scheduled = true;
@@ -1464,9 +1564,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const request = generation;
                 void refreshConversation(processId, () => active && request === generation);
             });
-        };
-        window.addEventListener(eventName, handle);
-        return () => { active = false; window.removeEventListener(eventName, handle); };
+        });
+        return () => { active = false; stop(); };
     }, [scopedOwner, historyBaseUrl, workspaceId, processId, refreshConversation]);
 
     // Auto-compact control in the context-usage popover, shared by every chat
@@ -1477,7 +1576,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, []);
     const cancelQueuedAutoCompaction = useCallback(async () => {
         if (!processId) return;
-        await client.processes.cancelCompaction(processId, owningWorkspaceId ? { workspace: owningWorkspaceId } : undefined);
+        await chatRpc(client).compactChat({ chatId: processId, cancel: true });
         await refreshConversation(processId);
     }, [client, processId, owningWorkspaceId, refreshConversation]);
 
@@ -1514,7 +1613,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         ? followUpTierPayload.reasoningEffort as EffortLevel | null
         : effortOverride);
 
-    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
+    // Sending while scrolled up (or after a turnIndex jump) goes to the newest
+    // message and stays pinned there as the reply grows.
+    const jumpToNewest = useCallback(() => {
+        bottomPin.pin();
+        setIsScrolledUp(false);
+        const el = conversationContainerRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [bottomPin]);
+
+    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete, pendingSend, onQueuedMessagesRestored } = useSendMessage({
+        onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
         taskId,
@@ -1544,6 +1653,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         browserAnnotationOwner: browserWorkspaceId && browserRoutingRef && processId
             ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef, processId } : null,
         getAttachedContext: attachedContext.getItems,
+        getComposerAttachments: () => ({ files: attachments, paste: textPaste.pastedContent, context: attachedContext.getItems() }),
+        restoreComposerAttachments,
         clearAttachedContext: attachedContext.clear,
         modelOverride: effectiveFollowUpModelOverride,
         activeProvider: conversationProvider,
@@ -1727,6 +1838,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
         onSendComplete,
         onAskUserBatch: setPendingAskUserBatch,
+        onAskUserCleared: () => {
+            setPendingAskUserBatch(null);
+            setProcessDetails((prev: any) => prev?.pendingAskUser ? { ...prev, pendingAskUser: undefined } : prev);
+        },
         onMcpOAuthRequired: mcpOAuth.add,
         onMcpOAuthCompleted: mcpOAuth.completed,
         onPadUpdated: chatPad.applyUpdate,
@@ -1938,7 +2053,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        client.skills.listAllWorkspace(workspaceId)
+        skillsApi(client).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -1952,7 +2067,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Fetch full task data for pending tasks (metadata + payload)
     useEffect(() => {
         if (!taskId || !isPending) { setFullTask(null); return; }
-        client.queue.getTask(bareTaskId)
+        readQueueTask(client, bareTaskId)
             .then((data: any) => setFullTask(data?.task || null))
             .catch(() => setFullTask(null));
     }, [client, taskId, isPending, queueState.refreshVersion, bareTaskId]);
@@ -2012,6 +2127,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
         if (!reloading) {
             const draft = getDraft(conversationStateKey);
+            for (const snapshot of takePendingAttachments(conversationStateKey)) restoreComposerAttachments(snapshot);
             if (draft) {
                 setFollowUpInput(draft.text);
                 const draftMode = normalizeChatMode(draft.mode);
@@ -2086,7 +2202,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
-                const queueData = await client.queue.getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
 
@@ -2190,6 +2306,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         };
     }, [client, taskId, conversationStateKey, getOwnerProcess, pagingEnabled, loadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // A page reload skips effect cleanups, so save the follow-up draft on
+    // pagehide too; otherwise reloading (e.g. after a server update) drops it.
+    useEffect(() => {
+        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+        window.addEventListener('pagehide', saveOnPageHide);
+        return () => window.removeEventListener('pagehide', saveOnPageHide);
+    }, [conversationStateKey]);
+
     // Sync mode selector with the loaded task's mode. Depends on the task
     // object (not just its id): a freshly enqueued chat's first snapshot may
     // be a synthetic process with no mode yet, so the sync must retry when a
@@ -2257,7 +2381,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     // Fall through to queue fetch with bare taskId
                 }
 
-                const queueData = await client.queue.getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (!active) return;
                 const refreshedTask = queueData?.task ?? null;
 
@@ -2315,13 +2439,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             if (isInitialLoadRef.current) {
                 // Force scroll to bottom when a task is first selected
                 isInitialLoadRef.current = false;
-                requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
-            } else {
-                const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-                if (!isScrolledUp || dist < 100) el.scrollTop = el.scrollHeight;
+                requestAnimationFrame(() => { if (bottomPin.isPinned()) el.scrollTop = el.scrollHeight; });
+            } else if (bottomPin.isPinned()) {
+                el.scrollTop = el.scrollHeight;
             }
         }
-    }, [turns, loading, isScrolledUp]);
+    }, [turns, loading, bottomPin]);
 
     // Track scroll position
     useEffect(() => {
@@ -2339,13 +2462,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => () => { stopStreaming(); closeFollowUpStream(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleCancel = async () => {
-        await client.queue.cancel(bareTaskId);
+        await cancelQueuedTask(chatRpc(client), bareTaskId);
         if (!standalone) queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: workspaceId });
         onBack?.();
     };
 
     const handleMoveToTop = async () => {
-        await client.queue.moveToTop(bareTaskId);
+        await moveQueuedTaskToTop(chatRpc(client), bareTaskId);
         queueDispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
     };
 
@@ -2365,12 +2488,45 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const retryError = currentReadError ? retryRead : error && lastFailedMessageRef.current && !inputDisabled ? retryLastMessage : undefined;
     const retryLabel = currentReadError ? currentReadError.recovery === 'load' ? 'Reload chat' : 'Refresh chat' : 'Retry';
 
+    const stopScope = useMemo(() => ({ abort: new AbortController(), pending: false }), [readScope]);
+    const [stopNotice, setStopNotice] = useState<{ scope: typeof stopScope; text: string } | null>(null);
+    useEffect(() => {
+        stopScope.abort = new AbortController();
+        return () => stopScope.abort.abort();
+    }, [stopScope]);
     const handleStop = useCallback(async () => {
-        if (!processId) return;
+        if (!processId || stopScope.pending) return;
+        stopScope.pending = true;
+        setStopNotice(null);
+        let restored: string[] = [];
         try {
-            await client.processes.cancel(processId);
-        } catch { /* best-effort: SSE will reflect the actual state */ }
-    }, [client, processId]);
+            restored = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
+                setStopNotice({ scope: stopScope, text: 'Stop is not confirmed yet. The reply may continue.' });
+            }, stopScope.abort.signal);
+            if (stopScope.abort.signal.aborted) return;
+            setStopNotice(null);
+        } catch (error) {
+            if (!stopScope.abort.signal.aborted) {
+                setStopNotice({ scope: stopScope, text: getSpaCocClientErrorMessage(error, 'Could not confirm Stop. Check the reply before trying again.') });
+            }
+            return;
+        } finally {
+            stopScope.pending = false;
+        }
+        // Stop drops the messages the user queued; put their text back in
+        // the composer (after any draft) so nothing the user typed is lost.
+        if (restored.length > 0) {
+            onQueuedMessagesRestored?.(restored);
+            const next = composerTextAfterStop(followUpInputRef.current, restored);
+            setFollowUpInput(next);
+            richTextRef.current?.setValue(next, next.length);
+            // Only the user's own queued messages came back; ones CoC queued
+            // (thread results, relays) stay queued, so drop just these rows.
+            const restoredSet = new Set(restored);
+            setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
+            addToast(stopRestoreNotice(restored.length), 'info');
+        }
+    }, [client, processId, addToast, stopScope, onQueuedMessagesRestored]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.
@@ -2382,6 +2538,37 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             addToast(getSpaCocClientErrorMessage(err, pinned ? 'Failed to pin conversation.' : 'Failed to unpin conversation.'), 'error');
         }, [addToast]),
     });
+
+    // ── Conversation archive / delete (header overflow) ──
+    const conversationArchive = useConversationArchive({
+        processId: processDetails ? processId : null,
+        workspaceId,
+        persistedArchived: processDetails ? Boolean(processDetails.archived) : undefined,
+        onError: useCallback((err: unknown, archived: boolean) => {
+            addToast(getSpaCocClientErrorMessage(err, archived ? 'Failed to archive conversation.' : 'Failed to unarchive conversation.'), 'error');
+        }, [addToast]),
+    });
+    // The list offers Archive and Delete only for finished chats, and the
+    // server refuses to delete a running or queued one.
+    const cleanupBlocked = isActiveGeneration || effectiveStatus === 'queued';
+    const [deleteDialog, setDeleteDialog] = useState<{ pending: boolean; error: string | null } | null>(null);
+    const confirmDeleteConversation = useCallback(async () => {
+        if (!processId) return;
+        setDeleteDialog({ pending: true, error: null });
+        try {
+            // ChatService.DeleteChat on the chat's owning server (same call as the list's Delete).
+            await chatRpc(client).deleteChat({ id: processId });
+        } catch (err) {
+            setDeleteDialog({ pending: false, error: getSpaCocClientErrorMessage(err, 'Could not delete the chat.') });
+            return;
+        }
+        setDeleteDialog(null);
+        onChatDeleted?.(taskId);
+    }, [client, workspaceId, processId, taskId, onChatDeleted]);
+    const archiveInsteadOfDelete = useCallback(() => {
+        setDeleteDialog(null);
+        conversationArchive.toggleArchive();
+    }, [conversationArchive]);
 
     // ── Per-turn actions: pin, archive ──
     const { handlePinTurn, handleArchiveTurn } = useTurnPinArchive({ client, processId, turnsRef, historyRef, setTurnsAndRef });
@@ -2415,10 +2602,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const rewindUnsupportedProvider = conversationProvider === 'codex';
     const rewindAction = planChatBusy || rewindUnsupportedProvider ? undefined : rewind.requestRewind;
     const showImplementationBanners = !hidePlanBanners && effectiveConversationMode !== 'sentinel';
-    const workflowOwnsProvider = !!getRalphContext(task)
-        || loadedConversationMode === 'ralph'
-        || loadedConversationMode === 'sentinel'
-        || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
+    // A project orchestrator runs in a fixed read-only mode but may still move
+    // to another provider (e.g. when its provider's quota runs out).
+    const workflowOwnsProvider = isProjectOrchestrator
+        ? false
+        : !!getRalphContext(task)
+            || loadedConversationMode === 'ralph'
+            || loadedConversationMode === 'sentinel'
+            || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
     const providerSwitchDisabledReason = !chatProviderSwitchingEnabled
         ? 'locked to this conversation'
         : workflowOwnsProvider
@@ -2513,13 +2704,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [processId, forking, workspaceId]);
 
     const openChatProcess = useCallback((targetProcessId: string) => {
+        if (onOpenProcess) {
+            onOpenProcess(targetProcessId);
+            return;
+        }
         if (!standalone) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: workspaceId });
+            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: sourceSelectionId ?? workspaceId });
         }
         if (workspaceId) {
-            location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
+            location.hash = '#repos/' + encodeURIComponent(sourceSelectionId ?? workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
         }
-    }, [standalone, workspaceId, queueDispatch]);
+    }, [standalone, workspaceId, sourceSelectionId, onOpenProcess, queueDispatch]);
 
     // Re-run a failed task from its original payload in a new chat, optionally
     // on another provider. Enqueues a fresh copy server-side and navigates to it.
@@ -2527,7 +2722,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (retryingTask) return;
         setRetryingTask(true);
         try {
-            const res = await client.queue.retry(bareTaskId, provider ? { provider } : undefined);
+            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
             const newId = res?.task?.id;
             if (newId) {
                 openChatProcess(toQueueProcessId(String(newId)));
@@ -2537,7 +2732,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         } finally {
             setRetryingTask(false);
         }
-    }, [retryingTask, bareTaskId, openChatProcess]);
+    }, [retryingTask, bareTaskId, client, openChatProcess]);
     const handleRetrySameTask = useCallback(() => { void handleRetryTask(); }, [handleRetryTask]);
 
     // User follow-ups after the first message; a restart re-sends only the first.
@@ -2556,20 +2751,51 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const restartAction = canRetryFailedTask ? restartButton : undefined;
 
     const usageLimitRetry = readUsageLimitRetryState(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    // A known retry time: the banner stands in for the error text, the partial notice and the red box.
+    const waitingOnUsageLimit = !readOnly && !!usageLimitWaitAt(effectiveStatus, usageLimitRetry);
     const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
         <UsageLimitRetryBanner
             state={usageLimitRetry}
+            actions={waitingOnUsageLimit && canRetryFailedTask ? restartButton : undefined}
             onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
-            onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
+            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
         />
     ) : null;
 
-    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    // Orchestrator out of quota: continue the same conversation on another
+    // provider (behind the follow-up provider switching flag). The failed turn
+    // is already in the transcript the new provider receives, so the resend is
+    // a short continue prompt rather than a duplicate of the user's message.
+    const orchestratorQuotaHit = !!usageLimitRetry
+        || (effectiveStatus === 'failed' && isQuotaFailure(processDetails?.error ?? null));
+    const orchestratorSwitchBanner = isProjectOrchestrator && orchestratorQuotaHit && !readOnly
+        && chatProviderSwitchingEnabled && !providerSwitchDisabledReason ? (
+        <div className="mt-2" data-testid="orchestrator-provider-switch">
+            <RestartWithProviderButton
+                variant="switch"
+                currentProvider={conversationProvider}
+                error={processDetails?.error ?? 'usage limit'}
+                laterMessageCount={0}
+                baseUrl={owningServerBaseUrl}
+                quotaTarget={owningServerBaseUrl ?? workspaceId}
+                busy={sending}
+                onRestart={(provider) => {
+                    setPendingProvider(null);
+                    void sendFollowUp(providerSwitchResendPrompt(conversationProvider), 'enqueue', {
+                        includeComposerContext: false,
+                        providerOverride: provider,
+                    });
+                }}
+            />
+        </div>
+    ) : null;
+
+    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
     const restartResumeBanner = restartResume && !readOnly ? (
         <RestartResumeBanner
             state={restartResume}
-            onResumeNow={() => client.processes.resumeAfterRestartNow(processId)}
-            onCancel={() => client.processes.cancelRestartResume(processId)}
+            onResumeNow={() => chatRpc(client).retryNow({ chatId: processId })}
+            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['restart_resume'] } })}
         />
     ) : null;
 
@@ -2580,7 +2806,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedFrom && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedFrom)}
                     data-testid="restarted-from-link"
                 >
@@ -2590,7 +2816,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedAs?.processId && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedAs.processId!)}
                     data-testid="restarted-as-link"
                 >
@@ -2699,6 +2925,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     pinPending={conversationPin.pending}
                     onTogglePin={conversationPin.available && !readOnly ? conversationPin.togglePin : undefined}
                     onShowPad={chatPadEnabled && processId ? chatPadView.reveal : undefined}
+                    isArchived={conversationArchive.isArchived}
+                    archivePending={conversationArchive.pending}
+                    onToggleArchive={conversationArchive.available && !readOnly ? conversationArchive.toggleArchive : undefined}
+                    onDelete={onChatDeleted && conversationArchive.available && !readOnly ? () => setDeleteDialog({ pending: false, error: null }) : undefined}
+                    cleanupBlocked={cleanupBlocked}
                     viewToggle={hasSubAgents && !loading && !isPending && variant !== 'floating'
                         ? (
                             <AgentTreeMenu
@@ -2752,6 +2983,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     <AgentCanvas root={agentRoot} onOpenAgentDetail={openAgentDetail} />
                     ) : (
                     <>
+                    <DecisionHostProvider value={decisionHost}>
                     <ConversationArea
                         conversationMode={effectiveConversationMode}
                         conversationOwnerKey={JSON.stringify([historyOwner, historyBaseUrl])}
@@ -2763,6 +2995,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         historyPaging={pagingEnabled ? historyPaging : undefined}
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
+                        onStopBackgroundTasks={handleStop}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any
@@ -2814,21 +3047,23 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={usageLimitRetryBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{restartResumeBanner}{restartLinks}</> : null}
+                        postConversationContent={usageLimitRetryBanner || orchestratorSwitchBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{orchestratorSwitchBanner}{restartResumeBanner}{restartLinks}</> : null}
                         restartAction={restartAction}
+                        waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}
-                        compactionError={persistedCompaction?.state === 'failed' ? persistedCompaction.error : undefined}
+                        compactionError={failedCompactionKey && !compactionErrorDismissed ? persistedCompaction?.error : undefined}
+                        onDismissCompactionError={dismissCompactionError}
                         onCancelCompaction={() => {
                             if (!processId) return;
-                            void client.processes.cancelCompaction(processId,
-                                workspaceId ? { workspace: workspaceId } : undefined)
+                            void chatRpc(client).compactChat({ chatId: processId, cancel: true })
                                 .then(() => refreshConversation(processId))
                                 .catch(error => addToast(getSpaCocClientErrorMessage(error, 'Failed to cancel compaction.'), 'error'));
                         }}
                         compactInstructions={compactInstructions}
                         searchHighlightQuery={searchHighlightQuery}
                     />
+                    </DecisionHostProvider>
                     {chatPadEnabled && processId && !loading && (
                         <ChatPadCard
                             pad={chatPad.pad}
@@ -2959,6 +3194,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 noSessionNotice
             )}
             {!isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
+                <>
+                {(pendingSend?.slow || stopNotice?.scope === stopScope) && (
+                    <div role="status" className="shrink-0 px-3 py-1 text-xs text-amber-700 dark:text-amber-300">
+                        {stopNotice?.scope === stopScope
+                            ? `${pendingSend?.slow ? 'Send is not confirmed yet. ' : ''}${stopNotice.text}`
+                            : 'Send is not confirmed yet. Your message is saved.'}
+                    </div>
+                )}
                 <FollowUpInputArea
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
@@ -2975,7 +3218,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     nonRetryableError={nonRetryableFollowUpError}
                     onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
                     retryingTask={retryingTask}
-                    disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
+                    disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}
                     followUpInput={followUpInput}
                     setFollowUpInput={setFollowUpInput}
@@ -3037,6 +3280,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     effortOverride={effortOverride}
                     effortOptions={effortOptions}
                     effortDisabled={effortPickerDisabled}
+                    fixedEffortNote={isProjectOrchestrator ? ORCHESTRATOR_EFFORT_NOTE : undefined}
                     onEffortChange={handleEffortChange}
                     useEffortTierMode={useFollowUpEffortTierMode}
                     effortTierMap={followUpEffortTierMap}
@@ -3048,6 +3292,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
                     onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
                 />
+                </>
             )}
             </ChatCommitOpenerContext.Provider>
             </WhisperSkillDetailDialogProvider>
@@ -3064,7 +3309,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     setRenameOpen(false);
                     if (!processId) return;
                     try {
-                        await client.processes.update(processId, { customTitle: newTitle });
+                        await chatRpc(client).updateChat({ chat: { id: processId, title: newTitle }, updateMask: { paths: ['title'] } });
                     } catch { /* WS will sync eventually */ }
                 }}
             />
@@ -3073,6 +3318,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 pending={rewind.pending}
                 onConfirm={rewind.confirm}
                 onCancel={rewind.cancel}
+            />
+            <DeleteChatConfirmDialog
+                open={deleteDialog !== null}
+                pending={deleteDialog?.pending}
+                error={deleteDialog?.error}
+                onConfirm={() => { void confirmDeleteConversation(); }}
+                onCancel={() => setDeleteDialog(null)}
+                onArchiveInstead={conversationArchive.isArchived ? undefined : archiveInsteadOfDelete}
             />
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>

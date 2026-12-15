@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-client';
+import { canvasLanguageOf, canvasTypeOf, type CanvasDoc } from '../canvasRecords';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from '../../../shared/file-path/browser-bridge';
@@ -41,9 +41,9 @@ export interface CanvasBodyRendererProps {
     canvasId: string;
     loading: boolean;
     loadError: string | null;
-    canvas: Canvas | null;
+    canvas: CanvasDoc | null;
     kind: CanvasKind;
-    viewingVersion: CanvasVersion | null;
+    viewingVersion: CanvasDoc | null;
     viewingRevision: number;
     /** Content on screen — an older revision while browsing history. */
     displayedContent: string;
@@ -51,7 +51,7 @@ export interface CanvasBodyRendererProps {
     draft: string;
     onDraftChange: (next: string) => void;
     /** Interactive views (Kusto, extension) save through their own path. */
-    onCanvasSaved: (saved: Canvas) => void;
+    onCanvasSaved: (saved: CanvasDoc) => void;
     onSelectionChange?: (text: string | null) => void;
     onImageMenu: (menu: { x: number; y: number; src: string }) => void;
     notify: (message: string, kind: 'error' | 'info') => void;
@@ -66,6 +66,7 @@ export function CanvasBodyRenderer({
         () => (kind.isExcalidraw ? parseSceneContent(displayedContent) : null),
         [kind.isExcalidraw, displayedContent],
     );
+    const canvasType = canvasTypeOf(canvas);
     const previewMarkdown = previewMarkdownFor(kind, canvas, displayedContent, !!viewingVersion);
     // Canvas Preview uses the chat's clean marked-based renderer so markdown
     // source markers (###, **, backticks, >, list bullets, link URL syntax) are
@@ -75,8 +76,8 @@ export function CanvasBodyRenderer({
     // route to SvgCanvasView, and ordinary code canvases stay as source.
     const svgFenceEnabled = !kind.isCode && !kind.isExcalidraw && !kind.isHtml;
     const previewHtml = useMemo(
-        () => chatMarkdownToHtml(previewMarkdown, workspaceId, { svgFenceEnabled, canvasEmbedEnabled: canvas?.type === 'markdown' }),
-        [previewMarkdown, workspaceId, svgFenceEnabled, canvas?.type],
+        () => chatMarkdownToHtml(previewMarkdown, workspaceId, { svgFenceEnabled, canvasEmbedEnabled: canvasType === 'markdown' }),
+        [previewMarkdown, workspaceId, svgFenceEnabled, canvasType],
     );
 
     const handlePreviewMouseUp = useCallback(() => {
@@ -142,7 +143,7 @@ export function CanvasBodyRenderer({
     if (loadError) {
         return <div className="text-xs text-red-500 py-6 text-center" data-testid="canvas-panel-error">{loadError}</div>;
     }
-    if (canvas?.type === 'copilot-extension') {
+    if (canvas && canvasType === 'copilot-extension') {
         return <CopilotExtensionCanvasView
             workspaceId={workspaceId}
             routingRef={routingRef}
@@ -162,7 +163,7 @@ export function CanvasBodyRenderer({
         );
     }
     if (kind.isImage && canvas) {
-        return <ImageArtifactView content={displayedContent} mimeType={canvas.mimeType} title={canvas.title} />;
+        return <ImageArtifactView content={displayedContent} mimeType={canvas.document?.mimeType || undefined} title={canvas.name} />;
     }
     if (kind.isKusto && canvas) {
         return (
@@ -182,7 +183,7 @@ export function CanvasBodyRenderer({
             <div className="h-full min-h-[200px]" data-testid="canvas-panel-code-editor">
                 <MonacoFileEditor
                     value={draft}
-                    language={kind.isHtml ? 'html' : monacoLanguageFor(canvas?.language)}
+                    language={kind.isHtml ? 'html' : monacoLanguageFor(canvasLanguageOf(canvas))}
                     onChange={onDraftChange}
                 />
             </div>
@@ -214,7 +215,7 @@ export function CanvasBodyRenderer({
                 key={`${canvasId}:${viewingRevision}`}
                 source={displayedContent}
                 sourceHtml={previewHtml}
-                title={canvas?.title ?? 'HTML artifact'}
+                title={canvas?.name || 'HTML artifact'}
             />
         );
     }

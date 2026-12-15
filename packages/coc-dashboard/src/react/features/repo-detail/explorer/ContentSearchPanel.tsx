@@ -1,7 +1,7 @@
 /**
  * ContentSearchPanel — the Explorer sidebar's Search view.
  *
- * Types a query, debounces it, calls `GET /api/repos/:id/search/content` through
+ * Types a query, debounces it, calls FileService content search (`SearchFiles`, REPO root) through
  * `explorerApi`, and renders the capped result set grouped by file. Query and
  * toggles are persisted per workspace; results live in memory (see
  * explorerStateStore), so switching to the tree view and back shows the same
@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 import { Spinner } from '../../../ui';
 import { cn } from '../../../ui/cn';
 import { SearchBar, type SearchBarToggle } from './SearchBar';
@@ -606,7 +606,7 @@ export function ContentSearchPanel({
                                 <button
                                     type="button"
                                     onClick={onRestoreDismissed}
-                                    className="text-[#0078d4] dark:text-[#3794ff] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline bg-transparent border-none p-0 cursor-pointer"
                                     data-testid="content-search-dismissed-count"
                                 >
                                     {dismissedCount} dismissed

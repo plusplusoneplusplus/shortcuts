@@ -15,7 +15,8 @@ import type {
     PendingAskUserAnswerEntry,
     PendingAskUserQuestion,
 } from '@plusplusoneplusplus/forge';
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
+import { ASK_USER_RESUME_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { AskUserAnswerInput } from './ask-user-tool';
 import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT_SINKS } from './ask-user-tool';
 
@@ -24,10 +25,10 @@ import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT
  * proceed (session unresumable / provider rejects). Surfaced via AC-05.
  */
 export const ASK_USER_RESUME_FAILED_MESSAGE =
-    "We couldn't resume this conversation after the server restarted. Start a new turn to continue.";
+    "We couldn't resume this conversation with your answer. Start a new turn to continue.";
 
 const NEEDS_CONTEXT_GUIDANCE =
-    'The user needs more context before they can answer; provide the missing context and ask a revised version of this question again if the answer is still needed.';
+    'the user needs more context before they can answer; provide the missing context and ask a revised version of that question again if the answer is still needed.';
 
 function isDeferred(answer: AskUserAnswerInput): boolean {
     return answer.deferred === true || answer.reason === 'needs-context';
@@ -43,6 +44,20 @@ function coerceDurableAnswer(value: AskUserAnswerInput['answer']): string | stri
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (Array.isArray(value)) return value.map(String);
     return String(value);
+}
+
+/**
+ * The labels of the options a select answer chose, or undefined when every
+ * chosen value is its own label (or the question has no options). The
+ * resumed turn's bubble shows these instead of option ids.
+ */
+function chosenOptionLabels(question: PendingAskUserQuestion, answer: string | string[]): string | string[] | undefined {
+    const options = question.options;
+    if (!options?.length) return undefined;
+    const labelOf = (value: string) => options.find(option => option.value === value)?.label ?? value;
+    const labels = Array.isArray(answer) ? answer.map(labelOf) : labelOf(answer);
+    const same = Array.isArray(answer) ? answer.every((value, i) => value === labels[i]) : labels === answer;
+    return same ? undefined : labels;
 }
 
 /**
@@ -103,10 +118,13 @@ export function buildPendingAskUserAnswerRecord(
         }
 
         const note = typeof answer.note === 'string' ? answer.note.trim() : '';
+        const answerLabel = durableAnswer !== null && question.type !== 'sensitive-input'
+            ? chosenOptionLabels(question, durableAnswer) : undefined;
         entries.push({
             questionId: answer.questionId,
             question: question.question,
             answer: durableAnswer,
+            ...(answerLabel !== undefined ? { answerLabel } : {}),
             skipped,
             deferred,
             ...(question.type === 'textarea' && !skipped && !deferred
@@ -119,20 +137,64 @@ export function buildPendingAskUserAnswerRecord(
     return { batchId, answers: entries, submittedAt };
 }
 
+/**
+ * Whether a tool call is still waiting on any of these questions. Detached
+ * questions outlived the turn that asked them, so nothing is blocked on them.
+ */
+export function hasLiveAskUser(pending: readonly PendingAskUserQuestion[] | undefined): boolean {
+    return !!pending?.some(question => !question.detached);
+}
+
+/**
+ * The questions to keep when a turn ends while they are still open: every
+ * ask_user question, marked detached. Approval prompts gate a tool call of
+ * the ended turn, so they are dropped.
+ */
+export function detachOpenAskUserQuestions(pending: readonly PendingAskUserQuestion[] | undefined): PendingAskUserQuestion[] {
+    return (pending ?? [])
+        .filter(question => !(question as { approval?: unknown }).approval)
+        .map(question => ({ ...question, detached: true }));
+}
+
 function formatEntryAnswer(answer: string | string[]): string {
     return Array.isArray(answer) ? answer.join('; ') : answer;
 }
 
 function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
-    const lead = `${index + 1}. You asked: "${entry.question}"`;
+    const lead = `${index + 1}. Question: "${entry.question}"`;
     if (entry.skipped) {
-        return `${lead}\n   The user skipped this question (no answer provided).`;
+        return `${lead}\n   Answer: (skipped, no answer given)`;
     }
     if (entry.deferred) {
-        const note = entry.note ? ` They added: "${entry.note}"` : '';
-        return `${lead}\n   The user did not answer yet. ${NEEDS_CONTEXT_GUIDANCE}${note}`;
+        const note = entry.note ? `\n   Note: "${entry.note}"` : '';
+        return `${lead}\n   Answer: (not answered yet, needs more context)${note}`;
     }
-    return `${lead}\n   The user answered: ${formatEntryAnswer(entry.answer ?? '')}`;
+    return `${lead}\n   Answer: ${formatEntryAnswer(entry.answerLabel ?? entry.answer ?? '')}`;
+}
+
+/**
+ * The server-written instructions for the resumed agent. They go in a leading
+ * `<coc-ask-user-resume>` block, which titles, previews, search and the
+ * transcript hide like the other injected blocks (see
+ * `INJECTED_PROMPT_BLOCK_TAGS`), so the user's bubble shows only the questions
+ * and answers that follow it.
+ */
+function buildResumeInstructions(record: PendingAskUserAnswer): string {
+    const lines = [
+        'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
+        'you asked via the ask_user tool. Their answers follow this block. Continue your turn as if these answers had ' +
+        'been returned to ask_user normally — do not call ask_user again for these same questions.',
+    ];
+    if (record.answers.some(entry => entry.deferred)) {
+        lines.push(`For a question marked "not answered yet, needs more context": ${NEEDS_CONTEXT_GUIDANCE}`);
+    }
+    // The answers show option labels; the values the agent offered stay here, out of the user's bubble.
+    record.answers.forEach((entry, index) => {
+        if (entry.answerLabel !== undefined && entry.answer !== null) {
+            lines.push(`Answer ${index + 1} shows the chosen option label; its option value is: ${formatEntryAnswer(entry.answer)}`);
+        }
+    });
+    return lines.join('\n');
 }
 
 /**
@@ -140,14 +202,15 @@ function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
  * the resumed agent. Carries every question, its answer, and the
  * skipped/deferred semantics so the agent sees the same information a live
  * `ask_user` tool_result would have conveyed.
+ *
+ * Shape: a `<coc-ask-user-resume>` block with the instructions, a blank line,
+ * then one numbered question/answer entry per question. Only the entries are
+ * shown to the user.
  */
 export function buildAskUserResumeMessage(record: PendingAskUserAnswer): string {
     const body = record.answers.map((entry, index) => formatEntry(entry, index)).join('\n');
     return (
-        'The server restarted while you were waiting for the user to answer questions you asked ' +
-        'via the ask_user tool. The answers are below. Continue your turn as if these answers had ' +
-        'been returned to ask_user normally — do not call ask_user again for these same questions.\n\n' +
-        `${body}\n\n` +
-        'Continue.'
+        `<${ASK_USER_RESUME_BLOCK_TAG}>\n${buildResumeInstructions(record)}\n</${ASK_USER_RESUME_BLOCK_TAG}>\n\n` +
+        body
     );
 }

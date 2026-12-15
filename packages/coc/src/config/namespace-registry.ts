@@ -1,17 +1,8 @@
 import type { ConfigFieldSource } from '../config';
-import type {
-    AutoProviderRoutingConfig,
-    CLIConfig,
-    ResolvedCLIConfig,
-} from '@plusplusoneplusplus/coc-client';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    NAMESPACED_ADMIN_SETTING_KEYS,
-    getConfigValueAtPath,
-    setConfigValueAtPath,
-} from '@plusplusoneplusplus/coc-client';
-import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-client';
-import { flattenSpec } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderRoutingConfig, CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-shared/coc';
+import { flattenSpec } from '@plusplusoneplusplus/coc-shared/coc';
 
 type ConfigObject = Record<string, unknown>;
 type ResolvedAutoProviderRoutingConfig = ResolvedCLIConfig['agentProviderRouting']['auto'];
@@ -42,7 +33,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'canvas'
     | 'kusto'
     | 'LLMToolSystemOne'
-    | 'containerDefaultAgent'
     | 'agentProviderRouting'
     | 'codex'
     | 'claude'

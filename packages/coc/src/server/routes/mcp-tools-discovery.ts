@@ -18,7 +18,7 @@ import { listMcpTools, type McpTestRequest, type McpToolInfo } from './mcp-conne
 import { getTeamsOAuthCredential, TEAMS_NATIVE_MCP_NAME } from '../messaging/teams-native-auth';
 import { SdkMcpConnectionError, withSdkMcpSession, type SdkMcpClient } from '../llm-tools/sdk-mcp-client';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
-import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-client';
+import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type { McpServerToolsResult };
 export type CreateMcpProbeClient = (cwd: string) => Promise<SdkMcpClient>;

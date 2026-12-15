@@ -9,9 +9,11 @@ import { useApp } from '../contexts/AppContext';
 import { useGlobalToast } from '../contexts/ToastContext';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
-import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
+import { tasksFiles } from '../tasks/tasksRpc';
+import { enqueueTask } from '../queue/queueRpc';
 
 export interface UpdateDocumentDialogProps {
     wsId: string;
@@ -24,7 +26,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;
@@ -111,7 +113,7 @@ export function UpdateDocumentDialog({ wsId, taskPath, taskName, onClose }: Upda
                 body.config = config;
             }
 
-            await getSpaCocClient().queue.enqueue(body);
+            await enqueueTask(getSpaCocClient(), body);
             addToast('Queued successfully', 'success');
             onClose();
         } catch (err) {

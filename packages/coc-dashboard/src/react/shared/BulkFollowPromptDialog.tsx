@@ -19,6 +19,9 @@ import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
+import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../tasks/tasksRpc';
+import { enqueueTask } from '../queue/queueRpc';
 
 export interface BulkFollowPromptDialogProps {
     wsId: string;
@@ -35,7 +38,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;
@@ -100,7 +103,7 @@ export function BulkFollowPromptDialog({ wsId, folder, onClose }: BulkFollowProm
             try {
                 const [modelsRes, skillRes] = await Promise.all([
                     listProviderModels(getActiveProvider()),
-                    getSpaCocClient().skills.listWorkspace(selectedWsId),
+                    skillsApi(getSpaCocClient()).listWorkspace(selectedWsId),
                 ]);
                 if (cancelled) return;
                 setModels(Array.isArray(modelsRes.models) ? modelsRes.models.map((m: any) => m.id) : []);
@@ -160,7 +163,7 @@ export function BulkFollowPromptDialog({ wsId, folder, onClose }: BulkFollowProm
                 if (model) body.config = { model };
 
                 try {
-                    await getSpaCocClient().queue.enqueue(body);
+                    await enqueueTask(getSpaCocClient(), body);
                     succeeded++;
                 } catch {
                     failed++;

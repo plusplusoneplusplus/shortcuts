@@ -22,7 +22,7 @@ const SCHEDULE_MODE_OPTIONS = [
  *  - Interval vs Cron toggle
  *  - Interval inputs (value + unit) OR Cron expression + helper chips
  *
- * Extracted from CreateScheduleForm so custom timing controls can be reused in any schedule editor.
+ * Shared so custom timing controls can be reused in any schedule editor.
  */
 export function ScheduleTriggerPanel({
     mode,
@@ -78,7 +78,7 @@ export function ScheduleTriggerPanel({
                         min · hr · dom · mon · dow
                     </span>
                     {cronDescription && (
-                        <div className="text-[10px] text-[#0078d4] dark:text-[#4fc3f7]" data-testid="cron-description">
+                        <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-description">
                             {cronDescription}
                         </div>
                     )}

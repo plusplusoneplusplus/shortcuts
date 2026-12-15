@@ -71,6 +71,7 @@ describe('sqlite-schema', () => {
             'idx_processes_ws_status_activity',
             'idx_processes_ws_seen',
             'idx_processes_ws_activity',
+            'idx_processes_ws_heads',
             'idx_processes_activity',
             'idx_processes_ws_unarchived_activity',
             'idx_task_groups_workspace_type',
@@ -130,7 +131,7 @@ describe('sqlite-schema', () => {
                 expect(rows(table)).toEqual(before[index].filter(row => row.connector === 'teams'));
             }
             expect(rows('sentinel_mirror_imports')).toEqual([{ workspace_id: 'repo-a', imported_at: 'date', row_count: 4 }]);
-            expect(getSchemaVersion(db)).toBe(43);
+            expect(getSchemaVersion(db)).toBe(47);
 
             // Newly configured native state is authoritative on every later initialization.
             db.exec(`INSERT INTO sentinel_mirror_requests SELECT * FROM sentinel_mirror_requests_baileys_archive`);
@@ -149,7 +150,7 @@ describe('sqlite-schema', () => {
             expect(() => initializeDatabase(db)).toThrow('archive failure');
             expect(tables.map(rows)).toEqual(before);
             expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%baileys_archive' OR name = 'sentinel_mirror_migrations'").all()).toEqual([]);
-            expect(getSchemaVersion(db)).toBe(43);
+            expect(getSchemaVersion(db)).toBe(47);
             db.exec('DROP TRIGGER fail_archive');
             initializeDatabase(db);
             expect(rows('sentinel_mirror_migrations')).toEqual([{ id: 'native-whatsapp-v1' }]);
@@ -350,7 +351,7 @@ describe('sqlite-schema', () => {
     it('getSchemaVersion returns SCHEMA_VERSION after initialization', () => {
         initializeDatabase(db);
         expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION);
-        expect(SCHEMA_VERSION).toBe(43);
+        expect(SCHEMA_VERSION).toBe(47);
     });
 
     it('creates context-window breakdown columns on processes', () => {
@@ -505,6 +506,7 @@ describe('sqlite-schema', () => {
                 DROP TABLE sentinel_mirror_deliveries;
                 DROP TABLE sentinel_mirror_receipts;
                 DROP TABLE sentinel_mirror_imports;
+                DROP TRIGGER conversation_search_ai; DROP TRIGGER conversation_search_au;
                 ALTER TABLE conversation_turns DROP COLUMN turn_source;
             `);
             db.pragma(`user_version = ${MIN_SUPPORTED_SCHEMA_VERSION}`);

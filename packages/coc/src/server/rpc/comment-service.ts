@@ -1,10 +1,10 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    CommentService, commentFromRecord, commentTarget, commentWorkspace, decodeCommentId,
+    CommentService, CommentView, commentFromRecord, commentTarget, commentWorkspace, decodeCommentId,
     type Comment, type CommentRef, type CommentTarget,
 } from '@plusplusoneplusplus/coc-api';
-import { CommentRequestError, type CommentOps } from '../comments/comment-routes';
+import { CommentRequestError, type CommentOps } from '../comments/comment-ops';
 
 /** Fields a comment update may not change. */
 const FIXED = new Set(['id', 'createdAt', 'updatedAt', 'replies']);
@@ -15,6 +15,9 @@ function codeOf(status: number): Code {
         case 403: return Code.PermissionDenied;
         case 404: return Code.NotFound;
         case 409: return Code.FailedPrecondition;
+        // The AI backend failed (502) or isn't there (503).
+        case 502: return Code.Unknown;
+        case 503: return Code.Unavailable;
         default: return status >= 500 ? Code.Internal : Code.InvalidArgument;
     }
 }
@@ -61,6 +64,10 @@ export function createCommentService(ops: CommentOps): ServiceImpl<typeof Commen
     return {
         async listComments(req) {
             const t = targetOf(req.target);
+            if (req.view === CommentView.COUNTS || req.view === CommentView.TOTALS) {
+                const counts = await run(() => (req.view === CommentView.TOTALS ? ops.totals : ops.counts)(t.ws, t.kind, t.query));
+                return { comments: [], counts: Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, BigInt(n)])) };
+            }
             const records = await run(() => ops.list(t.ws, t.kind, t.key, t.query));
             return { comments: records.map(r => toComment(t.ws, t.kind, t.key ?? ops.keyOf(t.kind, r), t.params, r)) };
         },
@@ -76,9 +83,16 @@ export function createCommentService(ops: CommentOps): ServiceImpl<typeof Commen
             if (req.parentId) {
                 const ref = refOf(req.parentId);
                 if (ref.replyId) {throw new ConnectError('a reply cannot have replies', Code.InvalidArgument);}
+                if (req.askAi) {
+                    const out = await run(() => ops.askAI(ref.workspaceId, ref.kind, ref.key, ref.query, ref.commentId, req.data ?? {}));
+                    const parent = fromRef(ref, out.comment);
+                    return { comment: replyIn(parent, out.reply.id), parent, answer: out.aiResponse };
+                }
                 const out = await run(() => ops.addReply(ref.workspaceId, ref.kind, ref.key, ref.query, ref.commentId, data));
-                return { comment: replyIn(fromRef(ref, out.comment), out.reply.id) };
+                const parent = fromRef(ref, out.comment);
+                return { comment: replyIn(parent, out.reply.id), parent };
             }
+            if (req.askAi) {throw new ConnectError('ask_ai needs parent_id', Code.InvalidArgument);}
             const t = targetOf(req.target);
             const made = await run(() => ops.create(t.ws, t.kind, t.key, t.query, data));
             return { comment: toComment(t.ws, t.kind, made.key, t.params, made.comment) };
@@ -120,20 +134,6 @@ export function createCommentService(ops: CommentOps): ServiceImpl<typeof Commen
                 ? ops.deleteReply(ref.workspaceId, ref.kind, ref.key, ref.query, ref.commentId, ref.replyId)
                 : ops.delete(ref.workspaceId, ref.kind, ref.key, ref.query, ref.commentId));
             return {};
-        },
-
-        async countComments(req) {
-            const t = targetOf(req.target);
-            const counts = await run(() => (req.totals ? ops.totals : ops.counts)(t.ws, t.kind, t.query));
-            return { counts: Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, BigInt(n)])) };
-        },
-
-        async askCommentAI(req) {
-            const ref = refOf(req.id);
-            if (ref.replyId) {throw new ConnectError('ask AI about a comment, not a reply', Code.InvalidArgument);}
-            const out = await run(() => ops.askAI(ref.workspaceId, ref.kind, ref.key, ref.query, ref.commentId, req.data ?? {}));
-            const comment = fromRef(ref, out.comment);
-            return { comment, reply: replyIn(comment, out.reply.id), answer: out.aiResponse };
         },
 
         async resolveComments(req) {

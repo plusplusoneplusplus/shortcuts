@@ -49,6 +49,21 @@ import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-sh
 import { processToHistorySummary } from '../../../../coc/src/server/shared/process-history-mapper';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 
+// Pause markers are ChatService.UpdateQueue add_pause_marker; this reads a
+// captured call back as { afterIndex, repoId, durationHours?, scope? } with
+// the wire defaults (0, unset scope) filled in or left out like the old body.
+const markerOf = (call: any[]) => {
+    const raw = call[1]?.body as unknown;
+    const req = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+    const m = req.addPauseMarker ?? {};
+    return {
+        afterIndex: m.afterIndex ?? 0,
+        ...(req.repoId ? { repoId: req.repoId } : {}),
+        ...(m.durationHours ? { durationHours: m.durationHours } : {}),
+        ...(m.scope === 'QUEUE_SCOPE_AUTOPILOT' ? { scope: 'autopilot' } : m.scope === 'QUEUE_SCOPE_ALL' ? { scope: 'all' } : {}),
+    };
+};
+
 // ── Mocks ──────────────────────────────────────────────────────────────
 
 // Portal passthrough so ContextMenu renders inline
@@ -101,7 +116,6 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
 // ── Display settings ──
 let mockDisplaySettings = { taskCardDensity: 'normal' as string, showReportIntent: false };
 let mockSessionContextAttachmentsEnabled = false;
-let mockNativeCliSessionsEnabled = false;
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
     invalidateDisplaySettings: vi.fn(),
@@ -150,16 +164,13 @@ vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
 
 // ── Utilities / config ──
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isChatFoldersEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled,
-    isNativeCliSessionsEnabled: () => mockNativeCliSessionsEnabled,
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
@@ -179,16 +190,6 @@ vi.mock('../../../src/react/features/chat/SwipeableHistoryItem', () => ({
 // ── Summarize dialog — stub ──
 vi.mock('../../../src/react/features/chat/SummarizeChatDialog', () => ({
     SummarizeChatDialog: () => null,
-}));
-
-// ── Import Copilot chat dialog — stub exposing onImported ──
-vi.mock('../../../src/react/features/chat/ImportCopilotChatDialog', () => ({
-    ImportCopilotChatDialog: ({ workspaceId, onImported }: any) => (
-        <div data-testid="import-copilot-chat-dialog-stub" data-workspace-id={workspaceId}>
-            <button data-testid="stub-import-same" onClick={() => onImported(workspaceId, 'queue_imported')} />
-            <button data-testid="stub-import-member" onClick={() => onImported('ws-member', 'queue_member')} />
-        </div>
-    ),
 }));
 
 // ── useBreakpoint (used by Dialog inside RenameDialog) ──
@@ -307,10 +308,10 @@ describe('ChatListPane', () => {
         mockArchivedChatIds = new Set();
         mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
         mockSessionContextAttachmentsEnabled = false;
-        mockNativeCliSessionsEnabled = false;
         mockDesktopShell = false;
         mockGetDraft.mockReturnValue(null);
-        globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+        globalThis.fetch = vi.fn().mockImplementation(async () =>
+            new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         // Reset persisted scope so each test sees the default ('all'). The
         // Activity-tab scope segmented control writes to this key.
@@ -506,56 +507,13 @@ describe('ChatListPane', () => {
             expect(screen.getByTestId('queue-refresh-btn')).toBeTruthy();
         });
 
-        describe('Import Copilot chat button', () => {
-            it('is hidden when features.nativeCliSessions is off', () => {
-                renderPane({ history: [makeHistoryTask()], workspaceId: 'ws-1' });
-                expect(screen.queryByTestId('toolbar-import-copilot-chat-btn')).toBeNull();
-                expect(screen.getByTestId('toolbar-new-chat-btn')).toBeTruthy();
-            });
-
-            it('is hidden without a workspace even when the flag is on', () => {
-                mockNativeCliSessionsEnabled = true;
-                renderPane({ history: [makeHistoryTask()] });
-                expect(screen.queryByTestId('toolbar-import-copilot-chat-btn')).toBeNull();
-            });
-
-            it('sits between New chat and refresh without changing the New chat button', () => {
-                mockNativeCliSessionsEnabled = true;
-                const onNewChat = vi.fn();
-                renderPane({ history: [makeHistoryTask()], workspaceId: 'ws-1', onNewChat });
-                const importBtn = screen.getByTestId('toolbar-import-copilot-chat-btn');
-                expect(importBtn.getAttribute('title')).toBe('Import Copilot chat…');
-                const newChatBtn = screen.getByTestId('toolbar-new-chat-btn');
-                expect(newChatBtn.nextElementSibling).toBe(importBtn);
-                expect(importBtn.nextElementSibling).toBe(screen.getByTestId('queue-refresh-btn'));
-                expect(newChatBtn.textContent).toContain('New chat');
-                fireEvent.click(newChatBtn);
-                expect(onNewChat).toHaveBeenCalledTimes(1);
-                expect(screen.queryByTestId('import-copilot-chat-dialog-stub')).toBeNull();
-            });
-
-            it('opens the dialog and selects the imported chat in the same repo', () => {
-                mockNativeCliSessionsEnabled = true;
-                const { props } = renderPane({ history: [makeHistoryTask()], workspaceId: 'ws-1' });
-                fireEvent.click(screen.getByTestId('toolbar-import-copilot-chat-btn'));
-                const dialog = screen.getByTestId('import-copilot-chat-dialog-stub');
-                expect(dialog.getAttribute('data-workspace-id')).toBe('ws-1');
-
-                fireEvent.click(screen.getByTestId('stub-import-same'));
-                expect(props.onRefresh).toHaveBeenCalled();
-                expect(props.onSelectTask).toHaveBeenCalledWith('queue_imported');
-                expect(screen.queryByTestId('import-copilot-chat-dialog-stub')).toBeNull();
-            });
-
-            it('navigates to the member repo chat when imported from a repo group', () => {
-                mockNativeCliSessionsEnabled = true;
-                const { props } = renderPane({ history: [makeHistoryTask()], workspaceId: 'group-demo' });
-                fireEvent.click(screen.getByTestId('toolbar-import-copilot-chat-btn'));
-                fireEvent.click(screen.getByTestId('stub-import-member'));
-                expect(window.location.hash).toBe('#repos/ws-member/chats/queue_member');
-                expect(props.onSelectTask).not.toHaveBeenCalled();
-                window.location.hash = '';
-            });
+        it('New chat sits right before refresh', () => {
+            const onNewChat = vi.fn();
+            renderPane({ history: [makeHistoryTask()], workspaceId: 'ws-1', onNewChat });
+            const newChatBtn = screen.getByTestId('toolbar-new-chat-btn');
+            expect(newChatBtn.nextElementSibling).toBe(screen.getByTestId('queue-refresh-btn'));
+            fireEvent.click(newChatBtn);
+            expect(onNewChat).toHaveBeenCalledTimes(1);
         });
 
         it('pause button shows only the ALL scope tag when not paused (color signals state)', () => {
@@ -1311,8 +1269,8 @@ describe('ChatListPane', () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 3, scope: 'autopilot' }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1330,10 +1288,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                expect(JSON.parse(pauseMarkerCall![1].body)).toEqual({
+                expect(markerOf(pauseMarkerCall!)).toEqual({
                     afterIndex: 0,
                     repoId: 'ws-1',
                     durationHours: 3,
@@ -1346,8 +1304,8 @@ describe('ChatListPane', () => {
         it('sends scope=autopilot with no duration for the autopilot Until resumed row', async () => {
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: -1, scope: 'autopilot' }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1364,10 +1322,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: -1, repoId: 'ws-1', scope: 'autopilot' });
                 expect(body).not.toHaveProperty('durationHours');
             });
@@ -1376,8 +1334,8 @@ describe('ChatListPane', () => {
         it('omits scope entirely when an all-scope preset is chosen', async () => {
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 1 }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1394,10 +1352,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: 0, repoId: 'ws-1', durationHours: 1 });
                 expect(body).not.toHaveProperty('scope');
             });
@@ -1406,8 +1364,8 @@ describe('ChatListPane', () => {
         it('opens a duration menu from the insert zone and inserts a timed pause marker', async () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
-            fetchMock.mockResolvedValue(new Response(JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 2 }), {
-                status: 201,
+            fetchMock.mockResolvedValue(new Response(JSON.stringify({ pauseMarkerId: 'pm-new' }), {
+                status: 200,
                 headers: { 'content-type': 'application/json' },
             }));
             renderPane({
@@ -1432,10 +1390,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                expect(JSON.parse(pauseMarkerCall![1].body)).toEqual({
+                expect(markerOf(pauseMarkerCall!)).toEqual({
                     afterIndex: 0,
                     repoId: 'ws-1',
                     durationHours: 2,
@@ -1447,8 +1405,8 @@ describe('ChatListPane', () => {
         it('inserts an indefinite pause marker when Until resumed is selected', async () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
-            fetchMock.mockResolvedValue(new Response(JSON.stringify({ markerId: 'pm-new', afterIndex: -1 }), {
-                status: 201,
+            fetchMock.mockResolvedValue(new Response(JSON.stringify({ pauseMarkerId: 'pm-new' }), {
+                status: 200,
                 headers: { 'content-type': 'application/json' },
             }));
             renderPane({
@@ -1467,10 +1425,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: -1, repoId: 'ws-1' });
                 expect(body).not.toHaveProperty('durationHours');
                 expect(fetchQueue).toHaveBeenCalled();
@@ -2024,7 +1982,7 @@ describe('ChatListPane', () => {
                 });
             });
 
-            it('calls PATCH /api/processes/queue_<taskId> on rename confirm', async () => {
+            it('renames queue_<taskId> through UpdateChat on rename confirm', async () => {
                 const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
                 fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
                 renderPane({
@@ -2045,12 +2003,11 @@ describe('ChatListPane', () => {
                     fireEvent.click(screen.getByText('Rename'));
                 });
                 await waitFor(() => {
-                    const patchCall = fetchMock.mock.calls.find(
-                        (c: any[]) => typeof c[0] === 'string' && c[0].includes('/processes/queue_h-rename') && c[1]?.method === 'PATCH'
-                    );
-                    expect(patchCall).toBeTruthy();
-                    const body = JSON.parse(patchCall![1].body);
-                    expect(body.customTitle).toBe('New Name');
+                    const call = fetchMock.mock.calls.find((c: any[]) => String(c[0]).includes('.ChatService/UpdateChat'));
+                    expect(call).toBeTruthy();
+                    const raw = call![1].body;
+                    const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
+                    expect(body).toEqual({ chat: { id: 'queue_h-rename', title: 'New Name' }, updateMask: 'title' });
                 });
             });
         });
@@ -2174,7 +2131,7 @@ describe('ChatListPane', () => {
             fireEvent.click(document.querySelector('[data-task-id="h-1"]')!);
             fireEvent.click(document.querySelector('[data-task-id="h-3"]')!, { shiftKey: true });
             const card = document.querySelector('[data-task-id="h-2"]');
-            expect(card!.className).toContain('bg-[#0078d4]/10');
+            expect(card!.className).toContain('bg-[#5b4bdb]/10');
         });
 
         it('selected cards have outline class', () => {
@@ -2816,14 +2773,16 @@ describe('ChatListPane', () => {
             expect(window.confirm).toHaveBeenCalled();
         });
 
-        it('DELETE called when confirmed', async () => {
+        it('DeleteChat called when confirmed', async () => {
+            (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+                new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
             renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn(), workspaceId: 'ws-1' });
             fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
             fireEvent.click(screen.getByText(/Delete 1 chats/));
             await waitFor(() => {
                 expect(globalThis.fetch).toHaveBeenCalledWith(
-                    expect.stringContaining('/workspaces/ws-1/history/'),
-                    expect.objectContaining({ method: 'DELETE' }),
+                    expect.stringContaining('.ChatService/DeleteChat'),
+                    expect.objectContaining({ method: 'POST' }),
                 );
             });
         });
@@ -2858,6 +2817,15 @@ describe('ChatListPane', () => {
                 history: [makeHistoryTask({ displayName: undefined, title: undefined, prompt: longPrompt })],
             });
             expect(screen.getByText('A'.repeat(47) + '…')).toBeTruthy();
+        });
+
+        it('shows the user text, not the hidden style block, for a stopped untitled chat', () => {
+            const prompt = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\nFix the login bug';
+            renderPane({
+                history: [makeHistoryTask({ displayName: undefined, title: undefined, status: 'cancelled', prompt })],
+            });
+            expect(screen.getByText('Fix the login bug')).toBeTruthy();
+            expect(screen.queryByText(/Selected style/)).toBeNull();
         });
 
         it('does not surface prompts that match the skill-only pattern', () => {

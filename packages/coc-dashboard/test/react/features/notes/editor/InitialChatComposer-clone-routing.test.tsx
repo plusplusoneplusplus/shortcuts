@@ -76,7 +76,6 @@ function makeClient(label: string) {
             getRepo: vi.fn(async () => ({})),
             patchRepo: vi.fn(async () => ({})),
             patchGlobal: vi.fn(async () => ({})),
-            getLlmToolsConfig: vi.fn(async () => ({ tools: [], disabledLlmTools: [], conversationRetrievalAvailable: false })),
         },
         queue: { enqueue: vi.fn(async () => ({ task: { id: 't' } })) },
     };
@@ -149,9 +148,7 @@ vi.mock('../../../../../src/react/contexts/ReposContext', () => ({
     useReposOptional: () => null,
 }));
 vi.mock('../../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => false,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import { create } from '@bufbuild/protobuf';
+import { QuotaSnapshotSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot, type SnapshotInit } from '../../helpers/provider-quota';
 import {
     formatQuotaTypeLabel,
     getMostConstrainedProviderQuota,
@@ -9,17 +11,8 @@ import {
     getTightestFiniteQuotaType,
 } from '../../../src/react/shared/quotaUtils';
 
-function quotaType(overrides: Partial<ProviderQuotaType> & { type: string }): ProviderQuotaType {
-    return {
-        type: overrides.type,
-        isUnlimitedEntitlement: overrides.isUnlimitedEntitlement ?? false,
-        usedRequests: overrides.usedRequests ?? 0,
-        entitlementRequests: overrides.entitlementRequests ?? 100,
-        remainingPercentage: overrides.remainingPercentage ?? 1,
-        usageAllowedWithExhaustedQuota: overrides.usageAllowedWithExhaustedQuota ?? false,
-        overage: overrides.overage ?? 0,
-        resetDate: overrides.resetDate,
-    };
+function quotaType(init: SnapshotInit) {
+    return create(QuotaSnapshotSchema, snapshot(init));
 }
 
 describe('quotaUtils', () => {
@@ -50,21 +43,18 @@ describe('quotaUtils', () => {
         const tightest = getTightestFiniteQuotaType([
             quotaType({ type: 'weekly', remainingPercentage: 0.9 }),
             quotaType({ type: 'five_hour', remainingPercentage: 0.15 }),
-            quotaType({ type: 'unlimited', isUnlimitedEntitlement: true, remainingPercentage: 1 }),
+            quotaType({ type: 'unlimited', unlimited: true, remainingPercentage: 1 }),
         ]);
 
         expect(tightest?.type).toBe('five_hour');
     });
 
     it('selects the most constrained enabled provider quota', () => {
-        const quotaData: AgentProvidersQuotaResponse = {
-            lastUpdated: '2026-06-06T10:00:00.000Z',
-            providers: [
-                { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.8 })] },
-                { id: 'codex', quotaTypes: [quotaType({ type: 'five_hour', remainingPercentage: 0.2 })] },
-                { id: 'claude', quotaTypes: [quotaType({ type: 'seven_day', remainingPercentage: 0.1 })] },
-            ],
-        };
+        const quotaData = quotaList([
+            { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.8 })] },
+            { id: 'codex', snapshots: [snapshot({ type: 'five_hour', remainingPercentage: 0.2 })] },
+            { id: 'claude', snapshots: [snapshot({ type: 'seven_day', remainingPercentage: 0.1 })] },
+        ], '2026-06-06T10:00:00.000Z');
 
         const constrained = getMostConstrainedProviderQuota(quotaData, ['copilot', 'codex']);
 
@@ -75,25 +65,19 @@ describe('quotaUtils', () => {
     });
 
     it('ignores provider errors when selecting constrained quotas', () => {
-        const quotaData: AgentProvidersQuotaResponse = {
-            lastUpdated: '2026-06-06T10:00:00.000Z',
-            providers: [
-                { id: 'codex', quotaTypes: [quotaType({ type: 'five_hour', remainingPercentage: 0.01 })], error: 'quota unavailable' },
-                { id: 'claude', quotaTypes: [quotaType({ type: 'seven_day', remainingPercentage: 0.4 })] },
-            ],
-        };
+        const quotaData = quotaList([
+            { id: 'codex', snapshots: [snapshot({ type: 'five_hour', remainingPercentage: 0.01 })], error: 'quota unavailable' },
+            { id: 'claude', snapshots: [snapshot({ type: 'seven_day', remainingPercentage: 0.4 })] },
+        ], '2026-06-06T10:00:00.000Z');
 
         expect(getMostConstrainedProviderQuota(quotaData)?.provider.id).toBe('claude');
     });
 
     it('returns null when every provider quota is unlimited or absent', () => {
-        const quotaData: AgentProvidersQuotaResponse = {
-            lastUpdated: '2026-06-06T10:00:00.000Z',
-            providers: [
-                { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', isUnlimitedEntitlement: true })] },
-                { id: 'codex', quotaTypes: [] },
-            ],
-        };
+        const quotaData = quotaList([
+            { id: 'copilot', snapshots: [snapshot({ type: 'chat', unlimited: true })] },
+            { id: 'codex', snapshots: [] },
+        ], '2026-06-06T10:00:00.000Z');
 
         expect(getMostConstrainedProviderQuota(quotaData)).toBeNull();
     });

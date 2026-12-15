@@ -6,6 +6,7 @@
  * payload (including the resolved AI selection), local vs. remote routing,
  * canvas-backed plans, record persistence, and the close-without-enqueue paths.
  */
+import { metadataPatchVia } from '../../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
@@ -26,23 +27,21 @@ const mockRemoteAgentProvidersList = vi.fn();
 const mockRemoteAgentProvidersGetEffortTiers = vi.fn();
 
 // Stable remote client so observing fns survive useCocClient's memo per baseUrl.
-const remoteClient = {
+const remoteClient = recordsClient({ getFile: (req: unknown) => mockRemoteCanvasGet(req) }, {
     queue: { enqueue: mockRemoteEnqueue },
-    processes: { patchMetadata: mockRemoteUpdate },
+    chatRpc: { updateChat: (req: any) => metadataPatchVia(mockRemoteUpdate)(req) },
     explorer: { readTrustedBlob: mockRemoteReadTrustedBlob },
-    canvases: { get: mockRemoteCanvasGet },
     agentProviders: {
         list: mockRemoteAgentProvidersList,
         getEffortTiers: mockRemoteAgentProvidersGetEffortTiers,
     },
-};
+});
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
+    getSpaCocClient: () => recordsClient({ getFile: (req: unknown) => mockCanvasGet(req) }, {
         queue: { enqueue: mockEnqueue },
-        processes: { patchMetadata: mockProcessUpdate },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockProcessUpdate)(req) },
         explorer: { readTrustedBlob: mockReadTrustedBlob },
-        canvases: { get: mockCanvasGet },
     }),
     getCocClientFor: (_baseUrl: string) => remoteClient,
     getSpaCocClientErrorMessage: (err: any, fallback: string) =>
@@ -65,6 +64,7 @@ vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
 
 import { ImplementPlanLaunchDialog } from '../../../../src/react/features/chat/ImplementPlanLaunchDialog';
 import type { ImplementTarget } from '../../../../src/react/features/chat/ImplementPlanCard';
+import { recordRequest, recordsClient } from '../../../helpers/canvas-rpc';
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -443,7 +443,7 @@ describe('ImplementPlanLaunchDialog', () => {
             fireEvent.click(screen.getByTestId('implement-launch-confirm-btn'));
         });
 
-        await waitFor(() => expect(mockCanvasGet).toHaveBeenCalledWith('ws-local', 'plan-1'));
+        await waitFor(() => expect(mockCanvasGet).toHaveBeenCalledWith(recordRequest('ws-local', 'plan-1')));
         expect(mockReadTrustedBlob).not.toHaveBeenCalled();
         await waitFor(() => expect(mockEnqueue).toHaveBeenCalledTimes(1));
         const payload = mockEnqueue.mock.calls[0][0];
@@ -726,7 +726,7 @@ describe('ImplementPlanLaunchDialog', () => {
             expect((screen.getByTestId('implement-launch-preview') as HTMLTextAreaElement).value)
                 .toBe('# Canvas plan\nbody'),
         );
-        expect(mockCanvasGet).toHaveBeenCalledWith('ws-local', 'plan-1');
+        expect(mockCanvasGet).toHaveBeenCalledWith(recordRequest('ws-local', 'plan-1'));
         expect(mockReadTrustedBlob).not.toHaveBeenCalled();
         // The label (planFilePath) is the provenance for a canvas-backed plan.
         expect(screen.getByTestId('implement-launch-summary').textContent).toBe('My plan');

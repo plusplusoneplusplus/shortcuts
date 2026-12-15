@@ -13,7 +13,8 @@
  * the commit passes it along (`knownCommit.ts`) so the detail skips a refetch.
  */
 
-import type { CocClient, GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient } from '../../../api/cocClient';
 import type { AppAction } from '../../../contexts/AppContext';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
@@ -27,6 +28,8 @@ import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import { openPanelWorkspaceResource } from './unifiedPanelWorkspaceResources';
 import { parseCocAddress } from './unifiedPanelAddresses';
+import { gitService } from '../../git/gitService';
+import { commitItemOf } from '../../git/gitModels';
 
 export interface PanelGitCommitTarget {
     /** Workspace that owns the page: the group selection id, or the repo itself. */
@@ -227,8 +230,8 @@ export function gitTabOpenSource(
         ...(client ? {} : { unavailable: 'Recent commits unavailable: the owning server is not connected.' }),
         loadRecent: async owner => {
             if (!client) throw new Error('The owning server is not connected.');
-            const result = await client.git.listCommits(owner.workspaceId, { limit: GIT_OPEN_RECENT_LIMIT, refresh: true });
-            return result.commits.slice(0, GIT_OPEN_RECENT_LIMIT);
+            const result = await gitService(client).listCommits({ repoId: owner.workspaceId, pageSize: GIT_OPEN_RECENT_LIMIT, refresh: true });
+            return result.commits.slice(0, GIT_OPEN_RECENT_LIMIT).map(commitItemOf);
         },
         open: (owner, commit) => {
             if (commit) openPanelGitCommit(dispatch, owner.target, commit.hash, commit);

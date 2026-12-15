@@ -584,6 +584,17 @@ describe('BaseExecutor', () => {
                 expect((store.processes.get('proc-todo')!.metadata as any).liveStatus.at).toEqual(expect.any(String));
             });
 
+            it('keeps a call\'s start arguments when its completion carries none (Copilot)', async () => {
+                store.processes.set('proc-copilot', createTestProcess('proc-copilot'));
+                const handler = executor.buildToolEventHandlerPublic('proc-copilot', () => 0);
+                const todos = [{ id: 'a', title: 'Choose a theme', status: 'done' }, { id: 'b', title: 'Draft the lines', status: 'in_progress' }];
+                handler({ type: 'tool-start', toolCallId: 's1', toolName: 'update_todos', parameters: { todos } });
+                handler({ type: 'tool-complete', toolCallId: 's1', toolName: 'update_todos', result: '' });
+                const buffer = executor.getStreamingStatePublic('proc-copilot').timelineBuffer;
+                expect(buffer.map(i => [i.type, i.toolCall?.args])).toEqual([['tool-start', { todos }], ['tool-complete', { todos }]]);
+                await vi.waitFor(() => expect(liveStatus('proc-copilot')).toBe('Draft the lines'));
+            });
+
             it('leaves the live status alone for other tools', async () => {
                 store.processes.set('proc-other', createTestProcess('proc-other'));
                 const handler = executor.buildToolEventHandlerPublic('proc-other', () => 0);

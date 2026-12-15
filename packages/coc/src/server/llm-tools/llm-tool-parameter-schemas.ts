@@ -26,7 +26,7 @@
 
 import type { LlmToolMeta } from './llm-tool-registry';
 import { summarizeToolParameters } from './llm-tool-parameters';
-import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-client';
+import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Mirror of each tool's input-schema structure, keyed by the tool name as
@@ -98,6 +98,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {
             repositoryWorkspaceId: { type: 'string' },
+            repository: { type: 'string' },
             title: { type: 'string' },
             body: { type: 'string' },
             base: { type: 'string' },
@@ -112,9 +113,9 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
     send_message: {
         type: 'object',
         properties: {
+            project: { type: 'string' },
             thread: { type: 'string' },
             content: { type: 'string' },
-            delivery: { type: 'string', enum: ['queue', 'steer'] },
             repos: { type: 'array', items: { type: 'object' } },
             server: { type: 'string' },
             workspaceId: { type: 'string' },
@@ -125,6 +126,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             provider: { type: 'string' },
             effortTier: { type: 'string' },
             priority: { type: 'string' },
+            attachments: { type: 'array', items: { type: 'string' } },
         },
         required: ['content'],
     },
@@ -144,6 +146,28 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
     },
     list_remote_servers: {
+        type: 'object',
+        properties: {},
+    },
+    update_remote_server: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['reconnect'] },
+        },
+        required: ['server', 'action'],
+    },
+    manage_sandbox: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['list', 'close', 'delete'] },
+            sandbox: { type: 'string' },
+            force: { type: 'boolean' },
+        },
+        required: ['action'],
+    },
+    list_projects: {
         type: 'object',
         properties: {},
     },

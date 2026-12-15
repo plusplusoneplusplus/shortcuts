@@ -10,16 +10,13 @@
  * All render as quiet "Sent to / From / Result from" rows, never user bubbles.
  */
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { seedProcess } from './fixtures/seed';
+import { routeChatTurns } from './fixtures/chat-rpc';
 const now = () => new Date().toISOString();
 const PREFIX = 'Review this untrusted delegated-result JSON using the Sentinel job-review rules.';
 async function seed(page: any, serverUrl: string, id: string, title: string, turns: any[]) {
-    await request(`${serverUrl}/api/processes`, { method: 'POST', body: JSON.stringify({ id, promptPreview: title, fullPrompt: title, status: 'completed', startTime: now(), type: 'chat' }) });
-    await page.route(new RegExp(`/api/processes/${id}(\\?[^/]*)?$`), async (route: any) => {
-        const response = await route.fetch(); const parsed = JSON.parse(await response.text());
-        if (parsed?.process?.id === id) parsed.process.conversationTurns = turns;
-        return route.fulfill({ response, body: JSON.stringify(parsed) });
-    });
+    await seedProcess(serverUrl, id, { promptPreview: title, fullPrompt: title, status: 'completed', type: 'chat' });
+    await routeChatTurns(page, id, turns);
 }
 const tool = (id: string, args: any, result: any) => ({ type: 'tool-complete', timestamp: now(), toolCall: { id, toolName: 'send_message', args, result: JSON.stringify(result), status: 'completed' } });
 test('orchestrator and thread messages render as Sent to / From / Result from rows', async ({ page, serverUrl }) => {
@@ -37,7 +34,14 @@ test('orchestrator and thread messages render as Sent to / From / Result from ro
     await page.goto(`${serverUrl}/#popout/activity/${encodeURIComponent(t)}`);
     await expect(page.getByText('Opening the PR.')).toBeVisible({ timeout: 15000 });
     const threadRows = page.getByTestId('relay-row-summary');
-    await expect(threadRows).toHaveText(['From orchestrator', 'Sent to orchestrator, sent to Fix Safari export', 'From orchestrator']);
+    // A lone message previews its first line; folded ones list their targets.
+    await expect(threadRows).toHaveText(['From orchestrator· Task: make the chat-open latency fix.',
+        'Sent to orchestrator, sent to Fix Safari export', 'From orchestrator· Yes, open it now.']);
+    // Opening a lone message does not repeat "From orchestrator" inside it.
+    await threadRows.first().click();
+    await expect(page.getByTestId('relay-row').first()).toContainText('Deliverable:');
+    await expect(page.getByTestId('relay-item-label')).toHaveCount(0);
+    await threadRows.first().click();
     // Nothing another chat sent looks like a message the user typed.
     await expect(page.locator('.turn-bubble', { hasText: 'Yes, open it now.' })).toHaveCount(0);
     await threadRows.nth(1).click();
@@ -60,7 +64,11 @@ test('orchestrator and thread messages render as Sent to / From / Result from ro
     await page.reload();
     await expect(page.getByText('The iOS thread finished')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('relay-row-summary')).toHaveText([
-        'Sent to Build the CoC iOS app', 'From Build the CoC iOS app', 'Sent to Build the CoC iOS app', 'Result from Build the CoC iOS app']);
-    await page.getByTestId('relay-row-summary').last().click();
+        'Sent to Build the CoC iOS app· Task: make the chat-open latency fix.',
+        'From Build the CoC iOS app· PR 1356 is merged to main. PR 1353 broke one e2e test; may I open a small PR?',
+        'Sent to Build the CoC iOS app· Yes, open it now.',
+        'Result from Build the CoC iOS app']);
+    // A thread's result is what the user waits for: it shows open, without a click.
+    await expect(page.getByTestId('relay-row-summary').last()).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('relay-item')).toContainText('PR 1356 merged; the e2e fix is PR 1357.');
 });

@@ -6,9 +6,9 @@ import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type { RalphSessionRecord } from '../ralph/types';
 import type { RalphSessionStore } from '../ralph/ralph-session-store';
 import { getRalphTaskKind } from '../ralph/task-kind';
-import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { isRalphFinalCheckRepairTurn } from '../tasks/task-types';
-import { getRalphContext } from '@plusplusoneplusplus/coc-client';
+import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphGrillingStore, reconcileRalphGoal } from '../ralph/grilling-state';
 import { resolveRalphExecutionOwner } from '../ralph/ralph-execution-owner';
 import { DelegatedJobStore, grillingResultJob, type DelegatedJob } from './delegated-job-store';
@@ -22,7 +22,7 @@ function responseText(result: unknown): string | undefined {
 }
 
 /** Only the last request's finished assistant output is eligible as a summary. */
-function storedResponse(process: AIProcess | undefined): string | undefined {
+export function storedResponse(process: Pick<AIProcess, 'conversationTurns' | 'result'> | undefined): string | undefined {
     const turns = process?.conversationTurns ?? [];
     for (let i = turns.length - 1; i >= 0; i--) {
         const turn = turns[i];

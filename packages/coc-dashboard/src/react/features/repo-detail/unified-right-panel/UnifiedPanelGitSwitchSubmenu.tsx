@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import {
     BranchIcon,
     RepoGroupMemberGitStatus,
@@ -15,7 +15,7 @@ import {
     repoGroupMemberStaleReason,
 } from '../../../repos/RepoGroupGitMemberPicker';
 import { useRepoGroupMemberGitInfo } from '../../../repos/useRepoGroupMemberGitInfo';
-import { canSwitchRepoGroupGitMember, selectedRepoGroupGitMember } from '../../../repos/repoGroupGitMemberSelection';
+import { canSwitchRepoGroupGitMember, repoGroupGitLandingView, selectedRepoGroupGitMember } from '../../../repos/repoGroupGitMemberSelection';
 import { cocPageKindOf, parseCocAddress } from './unifiedPanelAddresses';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { setGitPageMember } from './useSplitGitPanel';
@@ -23,7 +23,7 @@ import { setGitPageMember } from './useSplitGitPanel';
 /** What a group Git tab's Switch repository submenu shows and does. */
 export interface UnifiedPanelGitSwitchSource {
     /** Every group member, in group order. */
-    members: readonly RepoGroupMember[];
+    members: readonly Repo[];
     /** The member the Git page shows now; undefined when none is usable. */
     selectedId: string | undefined;
     /** Switch the Git page to a member (ignored for the current or a stale one). */
@@ -35,14 +35,14 @@ export interface UnifiedPanelGitSwitchSource {
  * for any other tab (a single repo has no `members`). The current member and a
  * pick follow the Git toolbar picker's rules: the page's explicit member wins
  * over the remembered preference, and a pick of another healthy member updates
- * that preference and points the page at the member's Branch changes in place.
- * The Git page tab shows only the detail, so landing on an empty "select a
- * commit" state would leave no way to reach the new member's commits; Branch
- * changes carries the commit switcher.
+ * that preference and points the page, in place, at what that member last
+ * showed, or its Branch changes on a first visit. The Git page tab shows only
+ * the detail, so landing on an empty "select a commit" state would leave no way
+ * to reach the new member's commits; Branch changes carries the commit switcher.
  */
 export function gitTabSwitchSource(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'browserUrl'>,
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     preferredId: string | null,
     setPreferred: (memberId: string) => void,
 ): UnifiedPanelGitSwitchSource | null {
@@ -56,7 +56,7 @@ export function gitTabSwitchSource(
         select: memberId => {
             if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
             setPreferred(memberId);
-            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId, { type: 'branch-range' });
+            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId, repoGroupGitLandingView(tab.ownerWorkspaceId, memberId));
         },
     };
 }
@@ -73,7 +73,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
     onLayoutChange: () => void;
 }) {
     const healthyIds = useMemo(
-        () => source.members.filter(member => !member.stale).map(member => member.workspaceId),
+        () => source.members.filter(member => !member.missing).map(member => member.id),
         [source.members],
     );
     const gitInfo = useRepoGroupMemberGitInfo(healthyIds);
@@ -84,7 +84,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
     return (
         <>
             {source.members.map(member => {
-                const memberId = member.workspaceId;
+                const memberId = member.id;
                 const checked = memberId === source.selectedId;
                 const info = gitInfo[memberId];
                 const label = repoGroupMemberLabel(member);
@@ -94,22 +94,22 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
                         type="button"
                         role="menuitemradio"
                         aria-checked={checked}
-                        disabled={member.stale}
-                        aria-disabled={member.stale}
-                        title={member.stale ? `${label} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || label}
+                        disabled={member.missing}
+                        aria-disabled={member.missing}
+                        title={member.missing ? `${label} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || label}
                         data-testid={`unified-panel-git-switch-member-${memberId}`}
                         onClick={() => {
-                            if (member.stale) return;
+                            if (member.missing) return;
                             source.select(memberId);
                             onDone();
                         }}
-                        className={`${ITEM_CLASS} ${member.stale ? DISABLED_CLASS : ENABLED_CLASS}`}
+                        className={`${ITEM_CLASS} ${member.missing ? DISABLED_CLASS : ENABLED_CLASS}`}
                     >
-                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#0078d4] dark:text-[#3794ff]">
+                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
                             {checked ? '✓' : ''}
                         </span>
                         <span className="min-w-0 truncate">{label}</span>
-                        {member.stale ? (
+                        {member.missing ? (
                             <span className="shrink-0 text-[10px]" data-testid={`unified-panel-git-switch-stale-${memberId}`}>
                                 {repoGroupMemberStaleReason(member)}
                             </span>

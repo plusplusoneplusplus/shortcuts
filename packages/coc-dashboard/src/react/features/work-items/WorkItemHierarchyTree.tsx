@@ -16,15 +16,7 @@ import { WorkItemParentPicker } from './WorkItemParentPicker';
 import { ContextMenu } from '../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { createWorkItemContextDragPayload } from '../chat/sessionContextDrag';
-import {
-    ALLOWED_CHILD_TYPES,
-    type WorkItemSyncProvider,
-    type WorkItemSyncProviderStatus,
-    type WorkItemSyncStatusResponse,
-    type WorkItemTrackerKind,
-    type WorkItemTreeNode,
-    type WorkItemTreeResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { ALLOWED_CHILD_TYPES, type WorkItemSyncProvider, type WorkItemSyncProviderStatus, type WorkItemSyncStatusResponse, type WorkItemTrackerKind, type WorkItemTreeNode, type WorkItemTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { isWorkItemsSyncEnabled } from '../../utils/config';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
@@ -40,6 +32,7 @@ import {
     type WorkItemTrackerViewKind,
 } from './workItemTrackerViews';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const TYPE_CHILD_LABELS: Record<WorkItemTypeLabel, string> = {
     epic:        'Feature',
@@ -296,7 +289,7 @@ export function WorkItemHierarchyTree({
                 showDone,
             });
             const responses: WorkItemTreeResponse[] = await Promise.all(
-                filters.map(filter => client.workItems.treeForOrigin(workItemOriginId, filter, { workspaceId })),
+                filters.map(filter => workItemsApi(client).treeForOrigin(workItemOriginId, filter, { workspaceId })),
             );
             if (responses.some(resp => resp.disabled)) {
                 setError('Hierarchy feature is disabled.');
@@ -336,7 +329,7 @@ export function WorkItemHierarchyTree({
         }
         let cancelled = false;
         setRemoteStatus({ loading: true });
-        client.workItems.syncStatusForOrigin(workItemOriginId, { workspaceId })
+        workItemsApi(client).syncStatusForOrigin(workItemOriginId, { workspaceId })
             .then(response => {
                 if (!cancelled) setRemoteStatus({ loading: false, response });
             })
@@ -405,7 +398,7 @@ export function WorkItemHierarchyTree({
     const handleDelete = useCallback(async (id: string) => {
         if (!confirm('Delete this work item? Children must be moved or deleted first.')) return;
         try {
-            await client.workItems.deleteForOrigin(workItemOriginId, id, { workspaceId });
+            await workItemsApi(client).deleteForOrigin(workItemOriginId, id, { workspaceId });
             fetchTree();
         } catch (err: any) {
             alert(err.message ?? 'Failed to delete');
@@ -459,7 +452,7 @@ export function WorkItemHierarchyTree({
                     icon: '🔓',
                     onClick: async () => {
                         try {
-                            await client.workItems.updateForOrigin(workItemOriginId, node.item.id, { parentId: null }, { workspaceId });
+                            await workItemsApi(client).updateForOrigin(workItemOriginId, node.item.id, { parentId: null }, { workspaceId });
                             fetchTree();
                         } catch (err: any) {
                             alert(err.message ?? 'Failed to unlink');
@@ -484,7 +477,7 @@ export function WorkItemHierarchyTree({
             separator: true,
             onClick: async () => {
                 try {
-                    await client.workItems.pinForOrigin(workItemOriginId, node.item.id, !node.item.pinnedAt, { workspaceId });
+                    await workItemsApi(client).pinForOrigin(workItemOriginId, node.item.id, !node.item.pinnedAt, { workspaceId });
                     fetchTree();
                 } catch (err: any) {
                     alert(err.message ?? 'Failed to pin');
@@ -496,7 +489,7 @@ export function WorkItemHierarchyTree({
             icon: '🗄️',
             onClick: async () => {
                 try {
-                    await client.workItems.archiveForOrigin(workItemOriginId, node.item.id, !node.item.archivedAt, { workspaceId });
+                    await workItemsApi(client).archiveForOrigin(workItemOriginId, node.item.id, !node.item.archivedAt, { workspaceId });
                     fetchTree();
                 } catch (err: any) {
                     alert(err.message ?? 'Failed to archive');
@@ -633,7 +626,7 @@ export function WorkItemHierarchyTree({
                         className={cn(
                             'border rounded-full bg-white dark:bg-transparent h-6 px-2 text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition-colors',
                             !showDone && !showArchived
-                                ? 'border-[#0969da] text-[#0969da] bg-[#ddf4ff] dark:border-[#0969da] dark:text-[#58a6ff] dark:bg-[#0969da]/15 font-semibold'
+                                ? 'border-[#5b4bdb] text-[#5b4bdb] bg-[#eeecfc] dark:border-[#5b4bdb] dark:text-[#8577f5] dark:bg-[#5b4bdb]/15 font-semibold'
                                 : 'border-[#d0d7de] dark:border-[#555] text-[#656d76] dark:text-[#999]',
                         )}
                         onClick={() => { setShowDone(false); setShowArchived(false); }}
@@ -679,7 +672,7 @@ export function WorkItemHierarchyTree({
                                 className={cn(
                                     'border rounded-full bg-white dark:bg-transparent h-6 px-2 text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition-colors',
                                     active
-                                        ? 'border-[#0969da] text-[#0969da] bg-[#ddf4ff] dark:border-[#0969da] dark:text-[#58a6ff] dark:bg-[#0969da]/15 font-semibold'
+                                        ? 'border-[#5b4bdb] text-[#5b4bdb] bg-[#eeecfc] dark:border-[#5b4bdb] dark:text-[#8577f5] dark:bg-[#5b4bdb]/15 font-semibold'
                                         : 'border-[#d0d7de] dark:border-[#555] text-[#656d76] dark:text-[#999]',
                                 )}
                                 onClick={() => onRemoteProviderFilterChange?.(option.kind)}

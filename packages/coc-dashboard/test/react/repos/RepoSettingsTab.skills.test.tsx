@@ -2,6 +2,7 @@
  * Regression tests for RepoSettingsTab navigation behavior.
  */
 
+import { rpcFetch } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
@@ -33,16 +34,38 @@ const mockClient = vi.hoisted(() => ({
         updateInstruction: vi.fn(),
         gitInfo: vi.fn(),
     },
+    // Chat reads (the Info section's recent processes) go through chatReads(client).
+    processes: {
+        list: vi.fn(async () => ({ processes: [], total: 0, limit: 10, offset: 0 })),
+    },
 }));
 
 vi.mock('../../../src/react/hooks/useApi', () => ({
     fetchApi: (...args: any[]) => mockFetchApi(...args),
 }));
 
+// Repo instructions are `instructions.<mode>` WORKSPACE settings over SettingService:
+// answered from `workspaces.getInstructions` and written through `workspaces.updateInstruction`.
+(mockClient as any).options = {
+    baseUrl: '', apiBasePath: '/api',
+    fetch: rpcFetch({
+        'SettingService/GetSettings': async req => {
+            const view = await mockClient.workspaces.getInstructions(req.scope.id) ?? {};
+            return { values: Object.fromEntries(Object.entries(view).filter(([, v]) => typeof v === 'string').map(([mode, v]) => [`instructions.${mode}`, v])) };
+        },
+        'SettingService/UpdateSettings': async req => {
+            for (const [key, content] of Object.entries(req.values ?? {})) {
+                await mockClient.workspaces.updateInstruction(req.scope.id, key.replace(/^instructions\./, ''), { content });
+            }
+            return { values: req.values ?? {} };
+        },
+    }),
+};
+
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => mockClient,
-    getSpaCocClientErrorMessage: (error: unknown, fallback: string) =>
-        error instanceof Error ? error.message : fallback,
+    getSpaCocClientErrorMessage: (error: any, fallback: string) =>
+        error instanceof Error ? error.rawMessage ?? error.message : fallback,
 }));
 
 // RepoSettingsTab routes through the clone registry: typed calls via
@@ -409,12 +432,13 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         await waitFor(() => expect(screen.getByTestId('settings-header-refresh')).toBeTruthy());
         expect(screen.getByTestId('settings-header-copy')).toBeTruthy();
 
-        // Refresh re-issues the processes fetch.
+        // Refresh re-issues the processes read.
         mockFetchApi.mockClear();
+        mockClient.processes.list.mockClear();
         await act(async () => {
             fireEvent.click(screen.getByTestId('settings-header-refresh'));
         });
-        expect(mockFetchApi.mock.calls.some(([url]) => typeof url === 'string' && url.includes('/processes?workspace=ws-1'))).toBe(true);
+        expect(mockClient.processes.list).toHaveBeenCalledWith({ workspace: 'ws-1', limit: 10 });
 
         // Switching off Info hides the header actions.
         await act(async () => {

@@ -1,14 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { getEditTurnRewindErrorMessage } from '../utils/editTurnErrors';
+import { chatRpc } from '../../../api/chatRpc';
 import type { InlineTurnEditorSubmission } from '../conversation/InlineTurnEditor';
 import type { ChatAttachment } from '../../../types/attachments';
 
-/** Minimal client surface the hook needs (a subset of the SPA coc client). */
-export interface EditTurnCapableClient {
-    processes: {
-        rewindTurn: (processId: string, turnIndex: number) => Promise<unknown>;
-    };
-}
+/** The client whose server holds the chat; the rewind goes over its ChatService. */
+export type EditTurnCapableClient = Parameters<typeof chatRpc>[0];
 
 export interface UseEditTurnOptions {
     client: EditTurnCapableClient;
@@ -93,7 +90,7 @@ export function useEditTurn({
         setError(null);
 
         try {
-            await client.processes.rewindTurn(processId, turnIndex);
+            await chatRpc(client).deleteMessage({ chatId: processId, messageId: `t${turnIndex}` });
         } catch (err) {
             setError(getEditTurnRewindErrorMessage(err));
             inFlightRef.current = false;

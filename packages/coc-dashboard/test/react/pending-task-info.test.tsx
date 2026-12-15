@@ -30,9 +30,7 @@ vi.mock('../../src/react/contexts/ChatPreferencesContext', () => ({
 vi.mock('../../src/react/utils/config', () => ({
     isChatPadEnabled: () => false,
     getFeatureValue: () => undefined,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',
@@ -46,7 +44,6 @@ vi.mock('../../src/react/utils/config', () => ({
     getActiveProvider: () => 'copilot' as const,
     isSessionContextAttachmentsEnabled: () => false,
     isCanvasEnabled: () => false,
-    isQuickAskSidenotesEnabled: () => false,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getPrewarmDebounceMs: () => 500,

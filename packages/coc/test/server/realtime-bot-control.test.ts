@@ -7,17 +7,18 @@ import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { GitOpsStore, RepoQueueRegistry, SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-client';
+import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
 import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } from '../../src/server/streaming/websocket';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
-import { registerApiProcessRoutes } from '../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import { parseSSEFrames } from '../helpers/sse-test-utils';
 import type { Route } from '../../src/server/types';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 describe('bot control realtime read boundary', () => {
     let dir: string;
@@ -32,14 +33,17 @@ describe('bot control realtime read boundary', () => {
 
     async function serve(getEnabled?: () => boolean) {
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: ApiRouteContext = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             getLiveFeatureFlags: getEnabled && (() => ({
                 excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
                 chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
                 defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
             })),
-        });
+        };
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
             new EventEmitter() as ScheduleManager, undefined, undefined, getEnabled);
@@ -66,8 +70,9 @@ describe('bot control realtime read boundary', () => {
         const owner = await serve(() => enabled);
         baseUrl = owner.url;
         ws = owner.socket;
-        ws.onBroadcast(text => {
-            events.push(JSON.parse(text));
+        // Every published event, as the change feed sees it (serialized like the old /ws broadcast).
+        ws.onProcessEvent(message => {
+            events.push(JSON.parse(JSON.stringify(message)));
         });
     });
 
@@ -153,7 +158,7 @@ describe('bot control realtime read boundary', () => {
         const otherObserver = store.onProcessChange;
         store.onProcessChange = event => { ownerObserver?.(event); otherObserver?.(event); };
         const otherEvents: ServerMessage[] = [];
-        other.socket.onBroadcast(text => otherEvents.push(JSON.parse(text)));
+        other.socket.onProcessEvent(message => otherEvents.push(JSON.parse(JSON.stringify(message))));
         for (const gate of [false, true, false]) {
             enabled = gate;
             await store.updateProcess('topic', { title: `Gate ${gate}` });
@@ -300,8 +305,8 @@ describe('bot control realtime read boundary', () => {
         events.length = 0;
         const read = vi.spyOn(store, 'getProcess');
         await store.updateProcess('topic', { title: 'Updated title' });
-        // updateProcess rereads its saved record for the process event itself.
-        expect(read).toHaveBeenCalledTimes(1);
+        // The process event carries the header only: no full (all-turns) read.
+        expect(read).not.toHaveBeenCalled();
         expect(queueEvents()).toHaveLength(0);
         expect(events[0]).toMatchObject({ type: 'process-updated', process: { botControl: presentation('teams') } });
     });
@@ -396,22 +401,22 @@ describe('bot control realtime read boundary', () => {
         expect((await waitForQueues())[0].queue.queued[0].botControl).toEqual(presentation('teams'));
     });
 
-    it('sends safe managed process summaries over an actual workspace-scoped WebSocket', async () => {
-        const socket = new WebSocket(baseUrl.replace('http:', 'ws:') + '/ws?workspaceId=ws-first');
+    it('sends safe managed process updates over an actual WebSocket (its browser-control relay)', async () => {
+        const socket = new WebSocket(baseUrl.replace('http:', 'ws:') + '/ws');
         const messages: ServerMessage[] = [];
         socket.on('message', data => messages.push(JSON.parse(data.toString())));
         try {
             await new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
-            socket.send(JSON.stringify({ type: 'subscribe', workspaceId: 'ws-first' }));
             socket.send(JSON.stringify({ type: 'ping' }));
             await vi.waitFor(() => expect(messages.some(message => message.type === 'pong')).toBe(true));
             await add('teams');
-            await add('whatsapp', { id: 'other', metadata: { type: 'chat', workspaceId: 'ws-second',
-                botControl: createBotControlMetadata('whatsapp') } });
-            await vi.waitFor(() => expect(messages.some(message => message.type === 'process-added')).toBe(true));
-            expect(messages.filter(message => message.type === 'process-added')).toEqual([
+            await store.updateProcess('topic', { title: 'Updated title' });
+            await vi.waitFor(() => expect(messages.some(message => message.type === 'process-updated')).toBe(true));
+            // Only process-updated rides /ws; every other event reaches clients through EventService.Watch.
+            expect(messages.some(message => message.type === 'process-added')).toBe(false);
+            expect(messages.filter(message => message.type === 'process-updated')).toContainEqual(
                 expect.objectContaining({ process: expect.objectContaining({ id: 'topic', botControl: presentation('teams') }) }),
-            ]);
+            );
             expect(JSON.stringify(messages)).not.toMatch(/controllerKey|externalThreadUrl/);
         } finally {
             socket.close();

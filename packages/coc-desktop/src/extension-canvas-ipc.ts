@@ -1,4 +1,5 @@
 import { ipcMain, type WebContents } from 'electron';
+import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { ExtensionCanvasHost, type ExtensionCanvasGuest } from './extension-canvas-host';
 import { isBrowserEmbedder } from './browser-webview-guard';
 import { extensionCanvasUrl } from './extension-canvas-policy';
@@ -27,6 +28,8 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function serverError(value: unknown, status: number): string {
     if (record(value)) {
+        // Connect errors: { code, message }.
+        if (typeof value.message === 'string' && value.message) return value.message;
         if (typeof value.error === 'string') return value.error;
         if (record(value.error) && typeof value.error.message === 'string') return value.error.message;
     }
@@ -98,18 +101,21 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
             && owner.views.get(viewId) === view && trusted(event);
         try {
             const base = extensionCanvasUrl(serverUrl())!;
-            const response = await fetch(new URL(
-                `/api/workspaces/${encodeURIComponent(workspaceId)}/canvases/${encodeURIComponent(canvasId)}/copilot-extension/${reload === true ? 'reload' : 'open'}`, base,
-            ), {
-                method: 'POST', redirect: 'error',
+            const documentId = recordDocumentId(workspaceId, canvasId);
+            const response = await fetch(new URL('/rpc/coc.v1.FileService/RunCanvas', base), {
+                method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId, openExtension: reload === true ? { reload: true } : {},
+                }),
                 signal: AbortSignal.any([view.controller.signal, AbortSignal.timeout(60_000)]),
             });
             const opened: unknown = await response.json();
             if (!current()) throw new Error('Canvas view closed during reopening.');
             if (!response.ok) throw new Error(serverError(opened, response.status));
-            if (!record(opened) || opened.success !== true || opened.canvasId !== canvasId
-                || typeof opened.extensionKey !== 'string' || typeof opened.url !== 'string'
-                || typeof opened.title !== 'string') throw new Error('Invalid canvas reopening response.');
+            const file = record(opened) ? opened.file : undefined;
+            if (!record(opened) || !record(file) || file.path !== documentId
+                || typeof opened.extensionKey !== 'string' || typeof opened.url !== 'string' || !opened.url
+                || typeof file.name !== 'string') throw new Error('Invalid canvas reopening response.');
             view.guest = host.create({ ownerId: owner.contents.id, extensionKey: opened.extensionKey, url: opened.url }, {
                 state: state => {
                     if (current()) owner.contents.send(EXTENSION_CANVAS_STATE_CHANNEL, { viewId, ...state });
@@ -121,7 +127,7 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
                 },
             });
             return {
-                ok: true, embed: view.guest.embed, src: view.guest.src, partition: view.guest.partition, title: opened.title,
+                ok: true, embed: view.guest.embed, src: view.guest.src, partition: view.guest.partition, title: file.name,
             };
         } catch (error) {
             // A superseded opener must not close the replacement view.

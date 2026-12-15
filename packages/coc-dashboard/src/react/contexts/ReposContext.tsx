@@ -19,16 +19,15 @@ import { useQueue } from './QueueContext';
 import { fetchUnseenCount, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../hooks/preferences/seenStateApi';
 import { publishDashboardTopology } from '../shared/dashboard-discovery/topology';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { countTasks } from '../repos/repoGrouping';
-import { isContainerMode } from '../utils/config';
-import { fetchAgentApi } from '../hooks/useApi';
+import { subscribeServerChanges, subscribeServerConnected } from '../api/serverChanges';
+import { subscribeChatChanges } from '../api/chatChanges';
+import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
     getWorkspaceGitInfo,
     getWorkspaceGitInfoBatch,
-    getWorkspaceSummary,
     listProcessSummaries,
     listQueueRepos,
-    listWorkspaces,
+    listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
 import { aggregateRemoteWorkspaces, isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import {
@@ -52,14 +51,18 @@ import {
     rewriteRepoHashSelectionId,
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
-import { getCocClientFor } from '../api/cocClient';
+import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
 import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGroupBadgeFeed';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
-import type { AggregatedRemoteWorkspaces, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import { ralphSessions } from '../api/ralphSessions';
+import { getRepoGit } from '../repos/repoGitRead';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
@@ -77,6 +80,8 @@ export interface ReposContextValue {
      * local groups from `AppContext.workspaces`. (AC-02)
      */
     remoteGroupWorkspaces: RemoteWorkspaceInfo[];
+    /** Online remote servers whose list failed to load (their sections show the error and a Retry). */
+    remoteFailures: RemoteSourceFailure[];
     fetchRepos: () => Promise<void>;
     unseenCounts: Record<string, number>;
     /** Persisted Ralph requests for human input, independent of process seen-state. */
@@ -124,6 +129,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
+    const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
     const [targetServerSources, setTargetServerSources] = useState<AggregatedRemoteWorkspaces['sources']>([]);
     const [pageOriginIdentity, setPageOriginIdentity] = useState<string>();
     const [pageOriginObservation, setPageOriginObservation] = useState(0);
@@ -149,12 +155,12 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             controller.abort();
             console.warn('Could not observe dashboard page-origin identity: timed out');
         }, 5000);
-        void getCocClientFor().health.get({ signal: controller.signal }).then(health => {
+        void createRpcClient(ServerService, rpcTargetOf(getCocClientFor())).getServer({}, { signal: controller.signal }).then(({ server }) => {
             if (controller.signal.aborted) return;
-            const identity = health?.serverIdentity;
-            if (typeof identity === 'string' && identity.trim().length > 0 && identity.length <= 512) {
+            const identity = server?.identity ?? '';
+            if (identity.trim().length > 0 && identity.length <= 512) {
                 setPageOriginIdentity(identity);
-            } else if (identity !== undefined) {
+            } else if (identity) {
                 console.warn('Could not observe dashboard page-origin identity: invalid identity');
             }
         }).catch(() => {
@@ -200,7 +206,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 const client = isRemoteWorkspace(repo.workspace)
                     ? getCocClientFor(repo.workspace.baseUrl)
                     : getCocClientFor();
-                const { count } = await client.workspaces.ralphAttention(repo.workspace.id);
+                const { count } = await ralphSessions(client).ralphAttention(repo.workspace.id);
                 if (attentionRequestsRef.current[key] === request) {
                     setRalphAttentionCounts(prev => ({ ...prev, [key]: count }));
                 }
@@ -219,7 +225,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         void refreshRalphAttention(targets);
     }, [refreshRalphAttention]);
 
-    // Seed repoQueueMap from /api/queue/repos (single call for all repos)
+    // Seed repoQueueMap from GetQueue include_repos (single call for all repos)
     const seedRepoQueueStats = useCallback(async (enriched: RepoData[]) => {
         try {
             const queueReposRes = await listQueueRepos();
@@ -278,13 +284,53 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         };
     }, [refreshUnseenCounts]);
 
+    // Page-load badges: one ListRepos `badges` per server instead of an unread
+    // and a Ralph request per repo; when it fails, the per-repo calls.
+    const refreshBadges = useCallback(async (targets: RepoData[]) => {
+        const byServer = new Map<string, RepoData[]>();
+        for (const repo of targets) {
+            const key = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+            byServer.set(key, [...(byServer.get(key) ?? []), repo]);
+        }
+        await Promise.all([...byServer].map(async ([baseUrl, repos]) => {
+            const tokens = repos.map(repo => {
+                const key = getRepoSelectionId(repo);
+                const seen = (seenRequestsRef.current[key] ?? 0) + 1;
+                const attention = (attentionRequestsRef.current[key] ?? 0) + 1;
+                seenRequestsRef.current[key] = seen;
+                attentionRequestsRef.current[key] = attention;
+                return { repo, key, seen, attention };
+            });
+            let counts: Awaited<ReturnType<typeof fetchBadgeCounts>>;
+            try {
+                counts = await fetchBadgeCounts(baseUrl || undefined, repos.map(repo => repo.workspace.id));
+            } catch (error) {
+                console.warn('Could not load list badge counts', error);
+            }
+            if (!counts) {
+                await Promise.all([refreshUnseenCounts(repos.map(getRepoSelectionId)), refreshRalphAttention(repos)]);
+                return;
+            }
+            const unseen: Record<string, number> = {};
+            const attention: Record<string, number> = {};
+            for (const t of tokens) {
+                const c = counts.get(t.repo.workspace.id);
+                if (!c) continue;
+                if (seenRequestsRef.current[t.key] === t.seen) unseen[t.key] = c.unread;
+                if (attentionRequestsRef.current[t.key] === t.attention) attention[t.key] = c.ralphAwaitingInput;
+            }
+            setUnseenCounts(prev => ({ ...prev, ...unseen }));
+            setRalphAttentionCounts(prev => ({ ...prev, ...attention }));
+        }));
+    }, [refreshUnseenCounts, refreshRalphAttention]);
+
     const fetchRepos = useCallback(async (trigger: GitInfoBatchTrigger = 'manual-refresh') => {
         try {
             // Fetch local workspaces, process summaries, and remote-server
             // workspaces in parallel.
-            const [workspaces, processRes, remoteAggregate] = await Promise.all([
-                listWorkspaces(),
-                listProcessSummaries(5000).catch(() => null),
+            const [workspaceRows, processRes, remoteAggregate] = await Promise.all([
+                listWorkspacesWithPlanCounts(),
+                listProcessSummaries().catch(() => null),
                 aggregateRemoteWorkspaces().catch((error: unknown): AggregatedRemoteWorkspaces => ({
                     sources: [],
                     workspaces: [],
@@ -295,11 +341,15 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                             ? error.message
                             : 'Failed to load remote CoC workspaces',
                     ],
+                    failures: [],
                 })),
             ]);
             setRemoteWarnings(remoteAggregate.warnings);
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
+            setRemoteFailures(remoteAggregate.failures ?? []);
+            const workspaces = workspaceRows?.workspaces;
+            const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
                 setRepos([]);
                 setLoading(false);
@@ -319,29 +369,25 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // has a workspace with the same id (project ids are name slugs).
             registerLocalWorkspaceIds(workspaces.map((ws: any) => ws?.id).filter((id: unknown): id is string => typeof id === 'string'));
 
-            // Per-workspace: fetch summary only; derive process stats from global data
-            const enriched: RepoData[] = await Promise.all(
-                visibleWorkspaces.map(async (ws: any) => {
-                    const summaryRes = await getWorkspaceSummary(ws.id).catch(() => null);
+            // Per-workspace: Plans count came with the list; derive process stats from global data
+            const enriched: RepoData[] = visibleWorkspaces.map((ws: any) => {
+                // Derive process stats by filtering global summaries
+                const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
+                const stats = { success: 0, failed: 0, running: 0 };
+                for (const p of wsProcesses) {
+                    if (p.status === 'completed') stats.success++;
+                    else if (p.status === 'failed') stats.failed++;
+                    else if (p.status === 'running') stats.running++;
+                }
 
-                    // Derive process stats by filtering global summaries
-                    const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
-                    const stats = { success: 0, failed: 0, running: 0 };
-                    for (const p of wsProcesses) {
-                        if (p.status === 'completed') stats.success++;
-                        else if (p.status === 'failed') stats.failed++;
-                        else if (p.status === 'running') stats.running++;
-                    }
-
-                    return {
-                        workspace: ws,
-                        gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
-                        gitInfoLoading: true,
-                        stats,
-                        taskCount: countTasks(summaryRes?.tasks ?? null),
-                    };
-                })
-            );
+                return {
+                    workspace: ws,
+                    gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
+                    gitInfoLoading: true,
+                    stats,
+                    taskCount: planCounts[ws.id] ?? 0,
+                };
+            });
 
             // Merge in remote-server workspaces. Remote rows already carry git-info
             // from the per-server batch, so they render fully resolved alongside
@@ -357,8 +403,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // Seed per-repo queue stats for card badges
             seedRepoQueueStats(combined);
 
-            refreshUnseenCounts(combined.map(getRepoSelectionId));
-            void refreshRalphAttention(combined);
+            void refreshBadges(combined);
 
             // Clear selection if repo was removed.
             // Check against the full workspaces list (not enriched) so virtual
@@ -431,47 +476,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             const wsIds = enriched.map(r => r.workspace.id);
 
-            if (isContainerMode()) {
-                // In container mode, split batch by agent and proxy each
-                const byAgent = new Map<string, string[]>();
-                for (const r of enriched) {
-                    const aid = r.workspace.agentId as string | undefined;
-                    if (!aid) continue;
-                    if (!byAgent.has(aid)) byAgent.set(aid, []);
-                    byAgent.get(aid)!.push(r.workspace.id);
-                }
-                Promise.all(
-                    [...byAgent.entries()].map(([agentId, ids]) =>
-                        fetchAgentApi(agentId, '/git-info/batch', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ workspaceIds: ids, trigger }),
-                            // Kept in the body for older agents, which ignore unknown fields.
-                            // Newer agents include it in privacy-safe batch diagnostics.
-                            signal: abortController.signal,
-                        }).catch(() => ({ results: {} }))
-                    )
-                ).then((responses) => {
-                    if (abortController.signal.aborted) return;
-                    const merged: Record<string, any> = {};
-                    for (const data of responses) Object.assign(merged, data?.results || {});
-                    setRepos(prev => prev.map(r => (
-                        // Remote rows are resolved by the per-server batch; leave them untouched.
-                        isRemoteWorkspace(r.workspace) ? r : {
-                            ...r,
-                            // Preserve Phase 1 gitInfo (has isGitRepo) when batch result is absent
-                            gitInfo: merged[r.workspace.id] || r.gitInfo || undefined,
-                            gitInfoLoading: false,
-                        }
-                    )));
-                }).catch((err: unknown) => {
-                    if (err instanceof Error && err.name === 'AbortError') return;
-                    setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
-                });
-            } else {
             getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger).then((data: any) => {
                 if (abortController.signal.aborted) return;
-                const results = data?.results || {};
+                const results = data || {};
                 setRepos(prev => prev.map(r => (
                     // Remote rows are resolved by the per-server batch; leave them untouched.
                     isRemoteWorkspace(r.workspace) ? r : {
@@ -484,13 +491,12 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 if (err instanceof Error && err.name === 'AbortError') return;
                 setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
             });
-            }
         } catch {
             setRepos([]);
             setRemoteWarnings([]);
             setLoading(false);
         }
-    }, [dispatch, refreshUnseenCounts, refreshRalphAttention, seedRepoQueueStats]);
+    }, [dispatch, refreshBadges, seedRepoQueueStats]);
 
     // Process lifecycle events update AppContext directly. Derive card counts from
     // that live index instead of re-running workspace discovery or Git-info batches.
@@ -512,10 +518,10 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }));
     }, [appState.processes]);
 
-    // Targeted git-info refresh for a single workspace (triggered by WebSocket)
+    // Targeted git-info refresh for a single workspace (on the server's git signal)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
-            ? getCocClientFor(baseUrl).workspaces.gitInfo(wsId)
+            ? getRepoGit(getCocClientFor(baseUrl), wsId)
             : getWorkspaceGitInfo(wsId);
         request
             .catch(() => null)
@@ -529,59 +535,61 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             });
     }, []);
 
-    // RemoteCloneEventBridge feeds remote server events to AppContext and emits
-    // this scoped browser event so repository metadata can preserve owner routing.
+    // Change signals from this server and every remote that owns a listed repo:
+    // Git operations refresh that repo's git info, Ralph session changes its
+    // attention badge, and repo list changes (topology, project order) the list.
+    const remoteServersKey = useMemo(() => [...new Set(repos
+        .map(repo => isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : undefined)
+        .filter((baseUrl): baseUrl is string => !!baseUrl))].sort().join('|'), [repos]);
+    const changeHandlersRef = useRef({ fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention });
+    changeHandlersRef.current = { fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention };
     useEffect(() => {
-        const handleRemoteMessage = (event: Event) => {
-            const detail = (event as CustomEvent<{ message?: any; baseUrl?: string }>).detail;
-            const message = detail?.message;
-            const baseUrl = detail?.baseUrl;
-            if (!message || !baseUrl) return;
-            if (message.type === 'git-changed' && message.workspaceId) {
-                refreshGitInfoForWorkspace(message.workspaceId, baseUrl);
-            } else if (message.type === 'ralph-session-changed' && message.workspaceId) {
-                refreshAttentionForEvent(message.workspaceId, baseUrl);
-            } else if (message.type === 'workspace-topology-changed') {
-                fetchRepos('topology-change');
-            }
-        };
-        const handleRemoteConnect = (event: Event) => {
-            const baseUrl = (event as CustomEvent<{ baseUrl?: string }>).detail?.baseUrl;
-            if (baseUrl) {
-                void refreshRalphAttention(reposRef.current.filter(repo =>
-                    isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl));
-            }
-        };
-        window.addEventListener('coc-remote-ws-message', handleRemoteMessage);
-        window.addEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        return () => {
-            window.removeEventListener('coc-remote-ws-message', handleRemoteMessage);
-            window.removeEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        };
-    }, [fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention]);
+        const handlers = () => changeHandlersRef.current;
+        const reposOn = (baseUrl: string | undefined) => reposRef.current.filter(repo => baseUrl
+            ? isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl
+            : !isRemoteWorkspace(repo.workspace));
+        const servers = [undefined, ...(remoteServersKey ? remoteServersKey.split('|') : [])];
+        const stops = servers.flatMap(baseUrl => {
+            const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
+            const named = (workspaceIds: string[]) => workspaceIds.length > 0 ? workspaceIds : reposOn(baseUrl).map(repo => repo.workspace.id);
+            return [
+                subscribeServerChanges(client, 'git', workspaceIds => {
+                    for (const id of named(workspaceIds)) handlers().refreshGitInfoForWorkspace(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'ralph', workspaceIds => {
+                    for (const id of named(workspaceIds)) handlers().refreshAttentionForEvent(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'repos', () => { handlers().fetchRepos('topology-change'); }),
+                // A remote's changes while its stream was down were never signalled.
+                ...(baseUrl ? [subscribeServerConnected(client, () => { void handlers().refreshRalphAttention(reposOn(baseUrl)); })] : []),
+            ];
+        });
+        return () => { for (const stop of stops) stop(); };
+    }, [remoteServersKey]);
 
-    // WebSocket: update process state in memory; reserve repository discovery for
-    // topology changes and reconnect recovery. Git mutations refresh one workspace.
+    // Chats of this server: each changed chat's summary updates the in-memory
+    // index (no repository rediscovery). A signal naming no chat (all chats
+    // cleared, data imported) re-reads everything.
+    useEffect(() => {
+        const client = getSpaCocClient();
+        const stops = [
+            subscribeChatChanges(client, change => {
+                if (change.removed) dispatch({ type: 'PROCESS_REMOVED', processId: change.id });
+                else dispatch({ type: 'PROCESS_UPDATED', process: change.process });
+            }),
+            subscribeServerChanges(client, 'chats', (_workspaceIds, ids) => {
+                if (ids.length === 0) changeHandlersRef.current.fetchRepos('reconnect');
+            }),
+        ];
+        return () => { for (const stop of stops) stop(); };
+    }, [dispatch]);
+
+    // /ws carries the browser-control and dashboard-discovery relays; its
+    // reconnect (a restarted server) re-reads repositories and chats.
     const { connect, disconnect } = useWebSocket({
         browserRoutingRef: appState.selectedRepoId,
-        broadcastProcessUpdates: true,
-        onMessage: useCallback((msg: any) => {
-            if (msg.type === 'git-changed' && msg.workspaceId) {
-                refreshGitInfoForWorkspace(msg.workspaceId);
-            }
-            if (msg.type === 'ralph-session-changed' && msg.workspaceId) {
-                refreshAttentionForEvent(msg.workspaceId);
-            }
-            if (msg.type === 'workspace-topology-changed' || msg.type === 'server-topology-changed') {
-                fetchRepos('topology-change');
-            } else if (msg.type === 'process-added' && msg.process) {
-                dispatch({ type: 'PROCESS_ADDED', process: msg.process });
-            } else if (msg.type === 'process-updated' && msg.process) {
-                dispatch({ type: 'PROCESS_UPDATED', process: msg.process });
-            } else if (msg.type === 'process-removed' && msg.processId) {
-                dispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
-            }
-        }, [dispatch, refreshGitInfoForWorkspace, refreshAttentionForEvent, fetchRepos]),
+        discoveryRelay: true,
+        onMessage: useCallback(() => {}, []),
         onConnect: useCallback(() => {
             setPageOriginObservation(value => value + 1);
             if (hasConnectedOnceRef.current) {
@@ -660,8 +668,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     })), [badgeGroups, groupBadges]);
 
     const value = useMemo<ReposContextValue>(
-        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
-        [repos, loading, remoteWarnings, remoteGroupWorkspaces, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
+        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
+        [repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
     );
 
     return <ReposContext.Provider value={value}>

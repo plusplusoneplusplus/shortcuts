@@ -56,9 +56,6 @@ vi.mock('../../../src/react/hooks/useScopeNavigation', () => ({
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
-    usePinnedScopesEnabled: () => mockPinnedScopesEnabled,
-}));
 vi.mock('../../../src/react/repos/AddFolderDialog', () => ({ AddFolderDialog: () => null }));
 vi.mock('../../../src/react/repos/AddRepoDialog', () => ({ AddRepoDialog: () => null }));
 vi.mock('../../../src/react/repos/CloneRepoDialog', () => ({ CloneRepoDialog: () => null }));
@@ -81,7 +78,7 @@ const SHORTCUTS = 'https://github.com/acme/shortcuts.git';
 const FORGE = 'https://github.com/acme/forge.git';
 
 const repo = (id: string, name: string, remoteUrl: string) => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl },
 });
 

@@ -8,7 +8,7 @@
  * server, so a prefetch can make a switch faster but never staler.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useApp } from '../contexts/AppContext';
 import { useQueue } from '../contexts/QueueContext';
 import { workspaceReadSource } from '../api/workspaceReads';
@@ -19,6 +19,8 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { getRepoSelectionId } from './cloneIdentity';
 import { useResolveCloneBaseUrl } from './cloneRouting';
 import type { RepoData } from './repoGrouping';
+import { chatReads } from '../api/chatReads';
+import { listRepoChatHistory } from '../features/chat/repoChatRows';
 
 /** How long the pointer must rest before prefetching (skips pass-by hovers). */
 export const HOVER_PREFETCH_DELAY_MS = 150;
@@ -83,7 +85,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         if ((lastPrefetchAt.get(key) ?? 0) > now - HOVER_PREFETCH_FRESH_MS) return;
         lastPrefetchAt.set(key, now);
 
-        void client.workspaces.history(workspaceId, { limit: 100, offset: 0 }, { priority: 'low' })
+        void listRepoChatHistory(client, workspaceId, { limit: 100, offset: 0 })
             .then(data => queueDispatch({
                 type: 'REPO_HISTORY_UPDATED', repoId: workspaceId, source,
                 items: data.history ?? [], hasMore: data.hasMore ?? false,
@@ -98,7 +100,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         // non-virtual workspace (owner-scoped keys need the owner's paging probe).
         const local = !client.options?.baseUrl && selectionId === workspaceId && !isVirtualWorkspaceId(workspaceId);
         if (!local || !chatId || !isQueueProcessId(chatId)) return;
-        void client.processes.get(chatId, { workspace: workspaceId, turnsLimit: LATEST_PAGE_TURNS }, { priority: 'low' })
+        void chatReads(client).get(chatId, { workspace: workspaceId, turnsLimit: LATEST_PAGE_TURNS }, { priority: 'low' })
             .then(data => {
                 const process = data?.process;
                 // A running chat is still changing; only settled chats are cached.

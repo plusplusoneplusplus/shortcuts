@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { parse } from 'postcss';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-client';
+import type { CanvasDoc } from '../../src/react/features/canvas/canvasRecords';
+import { recordDoc } from '../helpers/canvas-rpc';
 import { CanvasBodyRenderer } from '../../src/react/features/canvas/components/CanvasBodyRenderer';
 import { canvasKind } from '../../src/react/features/canvas/canvas-panel-model';
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/markdownHtml';
@@ -38,18 +39,19 @@ function canvasBody(content = CONTENT, options: {
     routingRef?: string | null;
     revision?: number;
     mode?: 'preview' | 'edit';
-    viewingVersion?: CanvasVersion;
+    viewingVersion?: CanvasDoc;
 } = {}) {
-    const canvas: Canvas = {
-        id: options.id ?? 'report', workspaceId: options.workspaceId ?? 'ws-a',
-        type: 'markdown', title: 'Report', content, revision: options.revision ?? 1,
-        lastEditor: 'ai', createdAt: '', updatedAt: '',
-    };
+    const workspaceId = options.workspaceId ?? 'ws-a';
+    const canvasId = options.id ?? 'report';
+    const revision = options.revision ?? 1;
+    const canvas = recordDoc({
+        id: canvasId, workspaceId, type: 'markdown', title: 'Report', content, revision, lastEditor: 'ai',
+    });
     return <CanvasBodyRenderer
-        workspaceId={canvas.workspaceId} routingRef={options.routingRef}
-        canvasId={canvas.id} canvas={canvas} kind={canvasKind(canvas, content)}
+        workspaceId={workspaceId} routingRef={options.routingRef}
+        canvasId={canvasId} canvas={canvas} kind={canvasKind(canvas, content)}
         loading={false} loadError={null} viewingVersion={options.viewingVersion ?? null}
-        viewingRevision={options.viewingVersion?.revision ?? canvas.revision}
+        viewingRevision={options.viewingVersion ? Number(options.viewingVersion.revision) : revision}
         displayedContent={content} draft={content} mode={options.mode ?? 'preview'}
         onDraftChange={onDraftChange} onCanvasSaved={onCanvasSaved}
         onSelectionChange={() => {}} onImageMenu={() => {}} notify={() => {}}
@@ -211,7 +213,7 @@ describe('Markdown canvas shares response table wrapping', () => {
         expect(container.querySelectorAll('.interactive-table-mount')).toHaveLength(1);
         expect(wrap(interactive(container))).toHaveAttribute('aria-pressed', 'false');
         expect(interactive(container).querySelectorAll('tbody tr')).toHaveLength(6);
-        const viewingVersion: CanvasVersion = { revision: 1, title: 'Report', editor: 'ai', content: CONTENT, updatedAt: '' };
+        const viewingVersion = recordDoc({ id: 'report', workspaceId: 'ws-a', revision: 1, title: 'Report', lastEditor: 'ai', content: CONTENT });
         rerender(canvasBody(CONTENT, { revision: 2, viewingVersion }));
         expect(wrap(interactive(container))).toHaveAttribute('aria-pressed', 'false');
         expect(interactive(container).querySelectorAll('tbody tr')).toHaveLength(5);

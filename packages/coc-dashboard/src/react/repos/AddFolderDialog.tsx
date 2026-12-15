@@ -14,8 +14,6 @@ import {
     registerWorkspace,
 } from './repositoryService';
 import { describeServerFailure, useServerSelection } from './useServerSelection';
-import { isContainerMode, setCurrentAgentId } from '../utils/config';
-import { useContainerAgents } from '../contexts/ContainerAgentContext';
 import { useRepositoryDialogSession } from './useRepositoryDialogSession';
 import { joinBrowserPath, useRepositoryFolderBrowser } from './useRepositoryFolderBrowser';
 import { RepositoryBrowseRoots } from './RepositoryBrowseRoots';
@@ -44,18 +42,14 @@ type Phase = 'pick' | 'checklist' | 'adding' | 'done';
 
 export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: AddFolderDialogProps) {
     const [phase, setPhase] = useState<Phase>('pick');
-    const { agents } = useContainerAgents();
-    const availableAgents = agents;
-    const [selectedAgentId, setSelectedAgentId] = useState(() => isContainerMode() ? availableAgents[0]?.id ?? '' : '');
     const server = useServerSelection(open, serverId, baseUrl);
     const selectedServer = server.selected;
-    const { capture, invalidate } = useRepositoryDialogSession(open, server, selectedServer.baseUrl ? undefined : selectedAgentId);
+    const { capture, invalidate } = useRepositoryDialogSession(open, server);
 
     // Browser state
     const browser = useRepositoryFolderBrowser({
         open,
         server,
-        agent: isContainerMode() ? availableAgents.find(a => a.id === selectedAgentId) : undefined,
         formatError: () => 'Unable to browse this path',
     });
     const { browserPath, browserEntries, browserParent, browserLoading, browserError, navigateTo, resetBrowser } = browser;
@@ -88,9 +82,6 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             setNotAdded([]);
             cancelRef.current = false;
             invalidate();
-            if (isContainerMode() && availableAgents.length > 0) {
-                setSelectedAgentId(availableAgents[0].id);
-            }
             navigateTo('~', serverId || LOCAL_REPO_GROUP_SERVER_ID);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +107,6 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         setScanError(null);
         const target = selectedServer;
         try {
-            if (!target.baseUrl && isContainerMode() && selectedAgentId) setCurrentAgentId(selectedAgentId);
             const data = await discoverWorkspaces(browserPath, target.baseUrl) as { repos: DiscoveredRepo[] };
             if (!isCurrent()) return;
             setRepos(data.repos);
@@ -126,7 +116,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             if (isCurrent()) setScanError(describeServerFailure(getRepositoryApiErrorMessage(error, 'Failed to scan folder'), target));
         }
         if (isCurrent()) setScanning(false);
-    }, [browserPath, selectedAgentId, selectedServer, capture]);
+    }, [browserPath, selectedServer, capture]);
 
     const toggleCheck = (repoPath: string) => {
         setChecked(prev => {
@@ -167,7 +157,6 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
             }
             setAddingIdx(i + 1);
             try {
-                if (!target.baseUrl && isContainerMode() && selectedAgentId) setCurrentAgentId(selectedAgentId);
                 // Id is server-authoritative (machine-scoped); the server computes
                 // the canonical workspace id from each repo path.
                 await registerWorkspace({
@@ -191,7 +180,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         setAdded(addedNames);
         setNotAdded(notAddedNames);
         setPhase('done');
-    }, [repos, checked, selectedAgentId, selectedServer, capture]);
+    }, [repos, checked, selectedServer, capture]);
 
     const handleClose = useCallback(() => {
         cancelRef.current = true;
@@ -259,32 +248,6 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
         if (phase === 'pick') {
             return (
                 <div className="flex flex-col gap-2">
-                    {/* Agent selector (container mode only, Local target only) */}
-                    {isContainerMode() && !selectedServer.baseUrl && (
-                        <>
-                            <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Agent</label>
-                            <select
-                                className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
-                                value={selectedAgentId}
-                                onChange={e => {
-                                    setSelectedAgentId(e.target.value);
-                                    setRepos([]);
-                                    setChecked(new Set());
-                                    setScanError(null);
-                                    setScanning(false);
-                                }}
-                            >
-                                {availableAgents.length === 0 && (
-                                    <option value="" disabled>No agents available</option>
-                                )}
-                                {availableAgents.map(agent => (
-                                    <option key={agent.id} value={agent.id}>
-                                        {agent.name} ({agent.address}){agent.status === 'offline' ? ' [offline]' : ''}
-                                    </option>
-                                ))}
-                            </select>
-                        </>
-                    )}
                     <p className="text-xs text-[#616161] dark:text-[#999]">
                         Select a parent folder. CoC will scan its direct child directories for git repositories.
                     </p>
@@ -361,7 +324,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         {repos.length > 0 && (
                             <button
                                 type="button"
-                                className="text-[#0078d4] hover:underline text-[11px]"
+                                className="text-[#5b4bdb] hover:underline text-[11px]"
                                 onClick={toggleAll}
                             >
                                 {checked.size === repos.length ? 'Deselect all' : 'Select all'}
@@ -408,7 +371,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     </div>
                     <div className="h-1.5 rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
                         <div
-                            className="h-full bg-[#0078d4] transition-all duration-200"
+                            className="h-full bg-[#5b4bdb] transition-all duration-200"
                             style={{ width: `${Math.round((addingIdx / selected.length) * 100)}%` }}
                         />
                     </div>

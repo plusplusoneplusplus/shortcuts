@@ -22,7 +22,9 @@
  * group member's terminal is ended on the member's server, not the page origin.
  */
 
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
+import { isTerminalNotFound } from '../../terminal/terminalErrors';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 
 /** What a terminal view reports about one of its sessions. */
@@ -69,10 +71,10 @@ export async function terminateTerminalSessions(
     const client = getCocClientForWorkspace(workspaceId);
     for (const sessionId of sessionIds) {
         try {
-            await client.workspaces.deleteTerminal(workspaceId, sessionId);
+            await createRpcClient(ServerService, rpcTargetOf(client)).deleteTerminal({ repoId: workspaceId, id: sessionId });
         } catch (err) {
             // Already gone is the outcome we wanted, not an error to report.
-            if (err instanceof CocApiError && err.status === 404) continue;
+            if (isTerminalNotFound(err)) continue;
             throw err;
         }
     }

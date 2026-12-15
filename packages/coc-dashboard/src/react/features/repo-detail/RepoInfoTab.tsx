@@ -8,6 +8,9 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences } from '../../api/repoPreferences';
 import { formatRelativeTime } from '../../utils/format';
+import { tasksFiles } from '../../tasks/tasksRpc';
+import { chatReads } from '../../api/chatReads';
+import { updateWorkspace } from '../../repos/repositoryService';
 
 interface RepoInfoTabProps {
     repo: RepoData;
@@ -86,14 +89,14 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
 
     useEffect(() => {
         setLoadingProcesses(true);
-        getSpaCocClient().processes.list({ workspace: ws.id, limit: 10 })
+        chatReads(getSpaCocClient()).list({ workspace: ws.id, limit: 10 })
             .then(res => setProcesses(res?.processes || []))
             .catch(() => setProcesses([]))
             .finally(() => setLoadingProcesses(false));
     }, [ws.id]);
 
     useEffect(() => {
-        getSpaCocClient().preferences.getTaskSettings(ws.id)
+        tasksFiles(getSpaCocClient()).getSettings(ws.id)
             .then(res => setTasksFolder(res?.taskRootPath || res?.folderPath || null))
             .catch(() => setTasksFolder(null));
     }, [ws.id]);
@@ -139,7 +142,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
                 <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Description</h3>
                 <textarea
                     id="repo-description-textarea"
-                    className="w-full text-xs text-[#1e1e1e] dark:text-[#cccccc] bg-transparent border border-[#848484]/40 rounded px-2 py-1.5 resize-none focus:outline-none focus:border-[#0078d4] dark:focus:border-[#3794ff]"
+                    className="w-full text-xs text-[#1e1e1e] dark:text-[#cccccc] bg-transparent border border-[#848484]/40 rounded px-2 py-1.5 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                     rows={3}
                     placeholder="Add a description for this repo…"
                     value={desc}
@@ -148,7 +151,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
                         if (desc === (ws.description ?? '')) return;
                         setSavingDesc(true);
                         try {
-                            await getSpaCocClient().workspaces.update(ws.id, { description: desc });
+                            await updateWorkspace(ws.id, { description: desc });
                         } finally {
                             setSavingDesc(false);
                         }

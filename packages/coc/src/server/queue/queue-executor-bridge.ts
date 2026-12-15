@@ -1,4 +1,4 @@
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
 import {
     isChatPayload,
@@ -7,20 +7,21 @@ import {
     resolveChatProvider,
     resolveChatProviderOrDefault,
 } from '../tasks/task-types';
-import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
 import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils';
 import { processToQueuedTask } from '../shared/process-history-mapper';
 import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
 import type { Attachment, ISDKService, StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
-import { createQueueExecutor, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
+import { steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
 import { compactProcess } from '../processes/compact-process';
-import { maybeAutoCompactAfterResponse, settleAutoCompaction } from '../processes/auto-compact';
+import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
 import { APIError } from '../errors';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
@@ -38,9 +39,9 @@ import { getRalphTaskKind } from '../ralph/task-kind';
 import { isAutoProviderRoutingRequested, type AutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import { createFixedQueueRuntimeConfig } from './queue-runtime-config';
 import type { QueueRuntimeConfig } from './queue-runtime-config';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
-import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord } from '../llm-tools/ask-user-resume';
+import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { buildAskUserResumeTaskInput } from '../processes/resume-pending-ask-user-answers';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
@@ -130,8 +131,15 @@ export interface QueueExecutorBridge {
     recoverPendingMessages?(workspaceId: string, processId: string): Promise<void>;
     executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: string, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void>;
     isSessionAlive(processId: string): Promise<boolean>;
+    /** Chats with a provider turn running now. Synchronous (read on shutdown). */
+    getLiveTurns?(): Array<{ processId: string; provider: string }>;
     cancelProcess?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
+    /**
+     * End the background tasks of a running turn whose reply is finished, so
+     * the turn completes normally. False when the turn is not in that state.
+     */
+    stopBackgroundTasks?(processId: string): Promise<boolean>;
     /** Answer a pending ask-user question. Returns true if the question was found and answered. */
     answerAskUserQuestion?(processId: string, questionId: string, answer: AskUserAnswerValue): Promise<boolean>;
     /** Skip a pending ask-user question. Returns true if the question was found and skipped. */
@@ -249,6 +257,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             ...(options.runtime ?? EMPTY_EXECUTOR_RUNTIME),
             getDreamRunExecutor: () => this.dreamRunExecutor,
             inFlightTurns: this.inFlightTurns,
+            onAgentIdle: (processId) => { void this.deliverPendingWhileIdle(processId); },
         };
         this.titleGenerationService = new TitleGenerationService({
             store,
@@ -637,7 +646,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         try {
             if (task.payload.kind === 'compact') {
                 const proc = await processOperationAdmission.runExclusive(task.processId!, async () => {
-                    const current = await this.store.getProcess(task.processId!, task.payload.workspaceId as string | undefined);
+                    const current = await getProcessInfo(this.store, task.processId!, task.payload.workspaceId as string | undefined);
                     if (!current) throw new Error('Conversation is unavailable');
                     if (current.metadata?.compaction?.taskId !== task.id || current.metadata.compaction.state !== 'queued') {
                         throw new Error('Compaction admission was not completed');
@@ -657,7 +666,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                             error: error instanceof Error ? error.message : String(error),
                         }).catch(settleError => getLogger().warn(LogCategory.AI, `[AutoCompact] Failed to record outcome for ${proc.id}: ${settleError instanceof Error ? settleError.message : String(settleError)}`));
                     }
-                    const current = await this.store.getProcess(proc.id);
+                    const current = await getProcessInfo(this.store, proc.id);
                     if (current?.metadata?.compaction?.state !== 'failed') {
                         await this.store.updateProcess(proc.id, { metadata: { ...current?.metadata!, compaction: {
                             ...proc.metadata!.compaction!, state: 'failed', completedAt: new Date().toISOString(),
@@ -758,7 +767,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             || !ctx?.sessionId || kind === 'submit' || ctx.phase === 'grilling'
             || !payload.workspaceId || !this.dataDir) return;
         const processId = payload.processId ?? task.processId ?? toQueueProcessId(task.id);
-        const process = await this.store.getProcess(processId, payload.workspaceId);
+        const process = await getProcessInfo(this.store, processId, payload.workspaceId);
         const cancelled = this.cancelledTasks.has(task.id)
             || (process?.metadata?.workspaceId === payload.workspaceId && process.status === 'cancelled');
         if (result.success && !cancelled) return;
@@ -795,6 +804,19 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const completion = record.completion!;
         this.broadcastRalphSessionComplete(payload.workspaceId, ctx.sessionId, completion.processId,
             completion.totalIterations, completion.reason);
+    }
+
+    /**
+     * Chats with a provider turn running now, whatever their queue task says.
+     * A chat continued after Stop, or one run without a queue task, still has
+     * a live turn here. Synchronous: the restart record reads it on shutdown.
+     */
+    getLiveTurns(): Array<{ processId: string; provider: string }> {
+        return [...this.inFlightTurns].map(([processId, turn]) => ({ processId, provider: turn.provider }));
+    }
+
+    forgetCancelled(taskId: string): void {
+        this.cancelledTasks.delete(taskId);
     }
 
     cancel(taskId: string): void {
@@ -841,7 +863,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         // persisted an sdkSessionId.
         this.inFlightTurns.get(processId)?.controller.abort();
         try {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc) return;
             // The in-flight provider wins over the persisted binding: during a
             // cross-provider switch the binding still names the outgoing
@@ -863,7 +885,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     async steerProcess(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary> {
         try {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc) return false;
             if (proc.metadata?.compaction?.state === 'queued' || proc.metadata?.compaction?.state === 'running') return false;
             if (this.queueManager?.getAll().some(task => task.processId === processId
@@ -889,10 +911,22 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         }
     }
 
+    async stopBackgroundTasks(processId: string): Promise<boolean> {
+        try {
+            const turn = this.inFlightTurns.get(processId);
+            if (!turn?.sessionId || turn.controller.signal.aborted) return false;
+            const service = this.getAiServiceForProvider(turn.provider);
+            return await service.stopBackgroundTasks?.(turn.sessionId) ?? false;
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Bridge] Failed to stop background tasks for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            return false;
+        }
+    }
+
     async answerAskUserQuestion(processId: string, questionId: string, answer: AskUserAnswerValue): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
         if (!handles) return false;
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (proc && !this.ownsProcess(proc)) return false;
         const resolved = handles.answerQuestion(questionId, answer);
         if (resolved) {
@@ -904,7 +938,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     async skipAskUserQuestion(processId: string, questionId: string): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
         if (!handles) return false;
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (proc && !this.ownsProcess(proc)) return false;
         const resolved = handles.skipQuestion(questionId);
         if (resolved) {
@@ -915,13 +949,16 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     async answerAskUserQuestions(processId: string, batchId: string, answers: AskUserAnswerInput[]): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         const pendingBatchId = proc?.pendingAskUser?.[0]?.batchId;
+        // A detached batch outlived its turn: no resolver waits on it, even
+        // when a later turn's handles are registered.
+        const detached = proc?.pendingAskUser?.[0]?.detached === true;
 
         // Live fast path (AC-07): the in-memory resolver is still present (no
         // restart). Resolve the awaiting Promise directly; a batchId mismatch or
         // an already-answered batch still returns false (→ 404). No resume task.
-        if (handles) {
+        if (handles && !detached) {
             if (pendingBatchId !== batchId) return false;
             const resolved = handles.answerQuestions(answers);
             if (resolved) {
@@ -930,8 +967,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             return resolved;
         }
 
-        // Post-restart path (AC-01/AC-02): the live handles are gone (executor
-        // torn down by a restart) but the persisted batch matches. Persist the
+        // Resume path (AC-01/AC-02): the live handles are gone (executor torn
+        // down by a restart) or the batch is detached, but the persisted batch
+        // matches. Persist the
         // answer durably, clear the pending question (so the UI stops showing it
         // and it can't be double-submitted), and enqueue a resume task.
         //
@@ -968,6 +1006,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             new Date().toISOString(),
         );
         if (!record) return false;
+        // Skipping a detached batch needs no turn: nothing is waiting on it.
+        if (proc.pendingAskUser?.[0]?.detached && record.answers.every(entry => entry.skipped)) {
+            await this.store.updateProcess(proc.id, { pendingAskUser: undefined });
+            return true;
+        }
         if (!this.queueManager) return false;
 
         // Persist the durable answer and clear the live question atomically so a
@@ -1000,7 +1043,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * can't re-enqueue an endless resume loop (AC-04/AC-05).
      */
     async resumePendingAskUser(processId: string): Promise<void> {
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         const pending = proc?.pendingAskUserAnswer;
         if (!proc || !pending) {
             // Idempotent: the durable answer was already consumed by a prior
@@ -1027,9 +1070,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         try {
             // executeFollowUp resumes via the persisted sdkSessionId and, on a
             // non-strict failure, marks the process failed without throwing.
-            await this.executeFollowUp(processId, synthesized, undefined, 'ask');
+            // Keep the chat's own mode (an orchestrator runs in its own mode).
+            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
         } finally {
-            const after = await this.store.getProcess(processId);
+            const after = await getProcessInfo(this.store, processId);
             // Consume the durable answer in all cases. On failure, replace the
             // raw provider error with a clear "couldn't resume" message (AC-05).
             await this.store.updateProcess(processId, {
@@ -1046,10 +1090,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     /** Recover buffered work only when the recorded parent is idle and can continue. */
     async recoverPendingMessages(workspaceId: string, processId: string): Promise<void> {
         await processOperationAdmission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc || proc.metadata?.workspaceId !== workspaceId || !this.queueManager
                 || !['completed', 'failed'].includes(proc.status)) return;
-            if (proc.pendingAskUser?.length || proc.pendingAskUserAnswer) return;
+            if (hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return;
             // Queue state wins over a stale terminal process snapshot. Recovery
             // admits only the head; subsequent turns use the normal lifecycle drain.
             if (this.queueManager.getAll().some(task => task.processId === processId
@@ -1095,15 +1139,37 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 cancelQueuedTask: id => queue.getTask(id)?.status === 'queued' && queue.cancelTask(id),
                 findCompactionTask: pid => active(pid, true),
                 findTaskByProcessId: pid => active(pid, false),
-            }, processId);
+            }, processId, undefined, readNativeCompactionSettings(this.dataDir));
         } catch (error) {
             getLogger().warn(LogCategory.AI, `[AutoCompact] Check failed for ${processId}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 
+    /**
+     * The running turn's agent is idle (only background tasks keep it open):
+     * steer the chat's queued messages into it instead of leaving them behind
+     * the tasks. Messages a steer cannot carry stay queued for the normal drain.
+     */
+    private async deliverPendingWhileIdle(processId: string): Promise<void> {
+        try {
+            await processOperationAdmission.runExclusive(processId, async () => {
+                const delivered = await steerPendingMessagesWhileIdle({
+                    store: this.store,
+                    steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
+                    provider: this.inFlightTurns.get(processId)?.provider,
+                }, processId);
+                if (delivered > 0) {
+                    getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
+                }
+            });
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+
     private async drainPendingMessages(processId: string, _taskId: string): Promise<void> {
         await processOperationAdmission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (proc?.status !== 'cancelled') await this.drainPendingMessageAdmitted(processId);
         });
     }

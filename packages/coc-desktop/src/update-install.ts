@@ -22,7 +22,7 @@ export function isInAppUpdateSupported(
         || (platform === 'win32' && arch === 'x64');
 }
 
-/** Never select a container installer or an explicitly incompatible architecture. */
+/** Never select an explicitly incompatible architecture. */
 export function selectUpdateAssets(
     release: ReleaseInfo,
     platform: NodeJS.Platform,

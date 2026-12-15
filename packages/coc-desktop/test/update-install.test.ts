@@ -18,7 +18,6 @@ const release: ReleaseInfo = {
     version: '3.5.3', tag: 'v3.5.3', htmlUrl: 'https://example.com/release',
     notes: '', isPrerelease: false,
     assets: [
-        'CoCContainer-3.5.3-arm64.dmg', 'CoCContainer.Setup.3.5.3.exe',
         'CoC-3.5.3-x64.dmg', macName, `${macName}.sha256`, winName, `${winName}.sha256`,
     ].map(asset),
 };
@@ -78,8 +77,8 @@ describe('selectUpdateAssets', () => {
         expect(() => selectUpdateAssets(release, platform, arch)).toThrow('No supported');
     });
 
-    it('rejects a release with only container installers or incompatible architecture', () => {
-        expect(() => selectUpdateAssets({ ...release, assets: release.assets.slice(0, 3) }, 'darwin', 'arm64'))
+    it('rejects a release with only incompatible-architecture installers', () => {
+        expect(() => selectUpdateAssets({ ...release, assets: release.assets.slice(0, 1) }, 'darwin', 'arm64'))
             .toThrow('No supported');
     });
 

@@ -23,6 +23,7 @@ import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { useCocClient } from '../../repos/cloneRouting';
 import { createWorkItemContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const PAGE_SIZE = 20;
 
@@ -133,7 +134,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
     const fetchGroupedWorkItems = useCallback(async (query?: string) => {
         dispatch({ type: 'SET_LOADING', repoId: workItemOriginId, loading: true });
         try {
-            const data = await client.workItems.groupedForOrigin(workItemOriginId, {
+            const data = await workItemsApi(client).groupedForOrigin(workItemOriginId, {
                 limit: PAGE_SIZE,
                 q: query,
             }, originOptions);
@@ -153,7 +154,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
 
         loadingStatusesRef.current.add(status);
         try {
-            const data = await client.workItems.listForOrigin(workItemOriginId, {
+            const data = await workItemsApi(client).listForOrigin(workItemOriginId, {
                 status,
                 limit: PAGE_SIZE,
                 offset: statusPagination.offset,
@@ -193,7 +194,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         // Optimistic update
         dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: { ...item, pinnedAt: pinned ? new Date().toISOString() : undefined } });
         try {
-            await client.workItems.pinForOrigin(workItemOriginId, item.id, pinned, originOptions);
+            await workItemsApi(client).pinForOrigin(workItemOriginId, item.id, pinned, originOptions);
         } catch {
             // Revert on failure
             dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item });
@@ -204,7 +205,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         const archived = !item.archivedAt;
         dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: { ...item, archivedAt: archived ? new Date().toISOString() : undefined } });
         try {
-            await client.workItems.archiveForOrigin(workItemOriginId, item.id, archived, originOptions);
+            await workItemsApi(client).archiveForOrigin(workItemOriginId, item.id, archived, originOptions);
         } catch {
             dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item });
         }
@@ -214,7 +215,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         if (!confirm('Delete this work item?')) return;
         dispatch({ type: 'WORK_ITEM_REMOVED', repoId: workItemOriginId, id: item.id });
         try {
-            await client.workItems.deleteForOrigin(workItemOriginId, item.id, originOptions);
+            await workItemsApi(client).deleteForOrigin(workItemOriginId, item.id, originOptions);
         } catch {
             // Re-add on failure
             dispatch({ type: 'WORK_ITEM_ADDED', repoId: workItemOriginId, item });
@@ -311,7 +312,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                         className={cn(
                             'ml-auto text-[10px] px-1.5 py-0.5 rounded transition-colors',
                             showArchived
-                                ? 'bg-[#0078d4]/10 text-[#0078d4] dark:text-[#3794ff]'
+                                ? 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]'
                                 : 'text-[#848484] hover:text-[#333] dark:hover:text-[#eee]',
                         )}
                         onClick={() => setShowArchived(v => !v)}
@@ -331,7 +332,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                     value={searchInput}
                     onChange={e => onSearchChange(e.target.value)}
                     placeholder="Search work items… (Ctrl+F)"
-                    className="w-full text-xs px-2 py-1.5 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#333] dark:text-[#ddd] placeholder-[#999] dark:placeholder-[#777] focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                    className="w-full text-xs px-2 py-1.5 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#333] dark:text-[#ddd] placeholder-[#999] dark:placeholder-[#777] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                     data-testid="work-item-search-input"
                 />
                 {searchInput && (
@@ -392,9 +393,9 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                                                 className={cn(
                                                     'p-2 cursor-pointer',
                                                     sessionContextPayload && 'cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-sky-300 dark:hover:ring-sky-700',
-                                                    selectedWorkItemId === item.id && 'ring-2 ring-[#0078d4]',
+                                                    selectedWorkItemId === item.id && 'ring-2 ring-[#5b4bdb]',
                                                     item.archivedAt && 'opacity-50',
-                                                    highlightedWorkItemId === item.id && 'animate-pulse ring-2 ring-[#0078d4]/50',
+                                                    highlightedWorkItemId === item.id && 'animate-pulse ring-2 ring-[#5b4bdb]/50',
                                                 )}
                                                 onClick={() => onSelectWorkItem(item.id)}
                                                 onContextMenu={(e) => handleContextMenu(e, item)}

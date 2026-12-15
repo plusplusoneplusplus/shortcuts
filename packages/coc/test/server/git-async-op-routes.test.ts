@@ -18,6 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -119,6 +120,7 @@ describe('Async GitService.Run ops', () => {
             routes, store, undefined, tmpDir,
             () => ({ broadcastGitChanged } as any),
         );
+        registerGitRestRoutes(routes, { store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged }) });
         server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), {
             store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged }),
         }));
@@ -201,7 +203,6 @@ describe('Async GitService.Run ops', () => {
             const job = await waitForTerminal(base(), WS_A, jobId);
             expect(job).toMatchObject({ id: jobId, workspaceId: WS_A, op: op.name, status: 'success' });
             expect(job.finishedAt).toBeTruthy();
-            expect(job.pid).toBe(process.pid);
 
             const latest = await request(`${base()}/api/workspaces/${WS_A}/git/ops/latest?op=${op.name}`);
             expect(latest.json().id).toBe(jobId);

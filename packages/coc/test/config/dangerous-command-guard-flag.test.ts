@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ADMIN_SETTING_DEFINITIONS, buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
 import {

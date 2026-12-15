@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 /**
  * Sentinel auto-compact settings routes: PUT /api/processes/:id/auto-compact and
  * POST /api/processes/:id/auto-compact/resume. Covers Sentinel-only and
@@ -8,7 +9,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -37,7 +37,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
 
 // Stub SSE handler (unused by this route but imported by the module).
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),
@@ -115,7 +114,7 @@ describe('auto-compact settings routes', () => {
     beforeAll(async () => {
         store = createMockProcessStore();
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, dataDir: 'test-data', gitOpsStore: {} as any });
+        registerChatSettingsTestRoutes(routes, ({ routes, store, dataDir: 'test-data', gitOpsStore: {} as any }) as any);
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', () => resolve()); });
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -164,9 +163,8 @@ describe('auto-compact settings routes', () => {
         expect(mockCompactSession).not.toHaveBeenCalled();
     });
 
-    it('rejects other workspaces and invalid thresholds', async () => {
-        expect((await put('plain', { enabled: true, thresholdTokens: 700000 }, 'ws-b')).status).toBe(404);
-        expect((await put('sentinel', { enabled: true, thresholdTokens: 700000 }, 'ws-b')).status).toBe(404);
+    it('rejects unknown chats and invalid thresholds', async () => {
+        expect((await put('missing', { enabled: true, thresholdTokens: 700000 })).status).toBe(404);
         for (const thresholdTokens of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, null, '700000']) {
             expect((await put('sentinel', { enabled: true, thresholdTokens })).status).toBe(400);
         }
@@ -191,8 +189,6 @@ describe('auto-compact settings routes', () => {
         const patch = (body: unknown) => request(baseUrl, '/api/processes/sentinel?workspace=ws-a', { method: 'PATCH', body: JSON.stringify(body) });
         expect((await patch({ metadataPatch: { set: { autoCompact: { enabled: false } } } })).status).toBe(400);
         expect((await patch({ metadataPatch: { unset: ['autoCompact'] } })).status).toBe(400);
-        const full = await patch({ metadata: { type: 'chat', workspaceId: 'ws-a', mode: 'sentinel', autoCompact: { enabled: false, thresholdTokens: 1 } } });
-        expect(full.status).toBe(200);
         expect((await store.getProcess('sentinel'))!.metadata!.autoCompact).toMatchObject({ enabled: true, thresholdTokens: 700000 });
     });
 

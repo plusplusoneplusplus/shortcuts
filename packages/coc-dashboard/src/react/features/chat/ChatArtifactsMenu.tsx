@@ -134,9 +134,9 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                 type="button"
                 className={cn(
                     'inline-flex items-center gap-1 rounded border border-transparent px-2 py-[3px] text-xs transition-colors',
-                    'text-[#0078d4] hover:border-[#b3d7ff] hover:bg-[#ddf4ff] dark:text-[#3794ff]',
-                    'dark:hover:border-[rgba(56,139,253,0.4)] dark:hover:bg-[rgba(56,139,253,0.15)]',
-                    open && 'border-[#b3d7ff] bg-[#ddf4ff] dark:border-[rgba(56,139,253,0.4)] dark:bg-[rgba(56,139,253,0.15)]',
+                    'text-[#5b4bdb] hover:border-[#cdc7f8] hover:bg-[#eeecfc] dark:text-[#8577f5]',
+                    'dark:hover:border-[rgba(133,119,245,0.4)] dark:hover:bg-[rgba(133,119,245,0.15)]',
+                    open && 'border-[#cdc7f8] bg-[#eeecfc] dark:border-[rgba(133,119,245,0.4)] dark:bg-[rgba(133,119,245,0.15)]',
                 )}
                 aria-haspopup="dialog"
                 aria-expanded={open}
@@ -145,7 +145,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                 data-testid="chat-artifacts-button"
             >
                 <span>Artifacts</span>
-                <span className="inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#b3d7ff] bg-white px-1.5 font-mono text-[10.5px] dark:border-[rgba(56,139,253,0.4)] dark:bg-[#252526]">
+                <span className="inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#cdc7f8] bg-white px-1.5 font-mono text-[10.5px] dark:border-[rgba(133,119,245,0.4)] dark:bg-[#252526]">
                     {total}
                 </span>
                 <span className="text-[9px] opacity-70" aria-hidden="true">▾</span>

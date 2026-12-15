@@ -99,6 +99,18 @@ describe('archiveResolvedThreads', () => {
         expect(prLookups.flat()).toContain('with-pr2');
     });
 
+    it('keeps chats waiting on the user and bot-controlled chats, and never deletes', async () => {
+        await chat('asking', 'cancelled', OLD, { metadata: { __pendingAskUser: [{ id: 'q1' }] } as never });
+        await chat('deciding', 'cancelled', OLD, { metadata: { __decisions: [{ state: 'open' }] } as never });
+        await chat('bot', 'cancelled', OLD, { metadata: { botControl: { enabled: true } } as never });
+        await chat('plain', 'cancelled', OLD);
+
+        await archiveResolvedThreads(deps({ adoptedAt: '2026-11-01T00:00:00.000Z' }));
+
+        expect(await archivedIds()).toEqual(['plain']);
+        expect((await store.getProcessSummaries({ workspaceId: PROJECT })).total).toBe(4);
+    });
+
     it('does nothing when the setting is off', async () => {
         await chat('cancelled-old', 'cancelled', OLD);
         const summaries = vi.spyOn(store, 'getProcessSummaries');

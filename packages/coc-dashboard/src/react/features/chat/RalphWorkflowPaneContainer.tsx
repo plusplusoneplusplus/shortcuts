@@ -25,6 +25,7 @@ import { useRalphSessionView } from './useRalphSessionView';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { ResolvedModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { RalphInputAnswer } from './RalphAwaitingInputNode';
+import { ralphSessions } from '../../api/ralphSessions';
 
 export interface RalphWorkflowPaneContainerProps {
     workspaceId: string;
@@ -74,7 +75,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleContinue = useCallback(
         async (additionalIterations: number, aiSelection?: ResolvedModalJobAiSelection) => {
-            await cloneClient.workspaces.continueRalphSession(
+            await ralphSessions(cloneClient).continueRalphSession(
                 workspaceId,
                 sessionId,
                 buildRalphContinueRequest(additionalIterations, aiSelection),
@@ -86,7 +87,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleNewLoop = useCallback(
         async (newGoal: string, additionalIterations: number) => {
-            await cloneClient.workspaces.startNewRalphLoop(workspaceId, sessionId, {
+            await ralphSessions(cloneClient).startNewRalphLoop(workspaceId, sessionId, {
                 newGoal,
                 additionalIterations,
             });
@@ -97,7 +98,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleResume = useCallback(
         async (aiSelection?: ResolvedModalJobAiSelection) => {
-            await cloneClient.workspaces.resumeRalphSession(
+            await ralphSessions(cloneClient).resumeRalphSession(
                 workspaceId,
                 sessionId,
                 buildRalphResumeRequest(aiSelection),
@@ -109,7 +110,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleSubmitPr = useCallback(
         async () => {
-            await cloneClient.workspaces.submitRalphPr(workspaceId, sessionId);
+            await ralphSessions(cloneClient).submitRalphPr(workspaceId, sessionId);
             refresh();
         },
         [workspaceId, sessionId, refresh, cloneClient],
@@ -117,7 +118,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleSubmitInput = useCallback(
         async (answers: RalphInputAnswer[], note: string | undefined) => {
-            await cloneClient.workspaces.submitRalphInput(workspaceId, sessionId, {
+            await ralphSessions(cloneClient).submitRalphInput(workspaceId, sessionId, {
                 answers,
                 ...(note ? { note } : {}),
             });
@@ -128,7 +129,7 @@ export function RalphWorkflowPaneContainer(
 
     const handleStopSession = useCallback(
         async () => {
-            await cloneClient.workspaces.stopRalphSession(workspaceId, sessionId);
+            await ralphSessions(cloneClient).stopRalphSession(workspaceId, sessionId);
             refresh();
         },
         [workspaceId, sessionId, refresh, cloneClient],

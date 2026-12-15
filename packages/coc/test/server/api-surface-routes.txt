@@ -1,0 +1,9 @@
+# Public REST routes the CoC server mounts, one `METHOD pattern` per line, sorted.
+# Pinned by api-surface-guard.test.ts. New features add an RPC (or a field) in
+# packages/coc-api/proto instead of a route here. Change this file only with an
+# explicit reason in the PR description.
+GET /api/admin/export
+GET /api/health
+GET /api/raw
+POST /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/fire$/
+POST /api/admin/import

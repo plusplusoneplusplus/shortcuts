@@ -1,9 +1,11 @@
 /**
- * Client wrappers for the repo-group REST endpoints (`/api/repo-groups`).
+ * Client calls for repo groups (projects) over ProjectService, answering in
+ * its proto types (a project is a `Project`, its members `Repo`s), plus the
+ * group search, chat feed and Pull all routes.
  *
  * A repo group is a virtual workspace referencing already-registered repo
  * workspaces; membership is validated server-side against the workspace
- * registry, so these wrappers only ever send workspace IDs — never paths.
+ * registry, so these calls only ever send workspace IDs — never paths.
  *
  * Every call takes an optional `baseUrl`: omit it for a group that lives in the
  * local server's registry, or pass an online remote server's `effectiveUrl` to
@@ -12,104 +14,100 @@
  * remote workspace aggregation and clone routing already talk to it. A group's
  * members are always ids from the one server that owns the group.
  */
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import type {
-    SandboxApplyResult,
-    SandboxApplyResponse,
-    CocRequestOptions,
-    ExplorerContentSearchOptions,
-    ExplorerRepoGroupContentSearchResponse,
-    ExplorerRepoGroupSearchResponse,
-    ExplorerSearchOptions,
-    ProjectRunOn,
-    ProjectSandboxSetup,
-    RemoteProjectChat,
-    RemoteProjectChatResponse,
-    RemoteProjectChatsResponse,
-    StartRemoteProjectChatRequest,
-    RemoteServer,
-    RepoGroupChatFeedQuery,
-    RepoGroupChatFeedResponse,
-    WorkspaceInfo,
-} from '@plusplusoneplusplus/coc-client';
-import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
-import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
-
-/** A group member as resolved against the live workspace registry. */
-export interface RepoGroupMember {
-    workspaceId: string;
-    /** True when the member cannot currently be used for context injection. */
-    stale: boolean;
-    /** Why the member is stale; absent for live members. */
-    staleReason?: 'workspace-removed' | 'path-missing';
-    /** Registry workspace name; absent when the workspace was removed. */
-    name?: string;
-    /** Registry absolute root path; absent when the workspace was removed. */
-    rootPath?: string;
-    /**
-     * Free-form note about this repo's role in THIS group; absent when unset.
-     * Scoped to the membership, so the same repo can read differently in another
-     * group. The server appends it to the member listing it injects into chats.
-     */
-    description?: string;
-    /** Whether provider tools enforce this member root as read-only. */
-    readOnly: boolean;
-}
+import { readProjectChatFeed, searchProjectContent, searchProjectFiles } from './projectRpc';
+import type { CocRequestOptions } from '../api/coc-client';
+import type { ExplorerContentSearchOptions, ExplorerRepoGroupContentSearchResponse, ExplorerRepoGroupSearchResponse, ExplorerSearchOptions, RemoteServer, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import {
+    GitService, ProjectService, SandboxApplyMode, SandboxService,
+    type CreateProjectRequestSchema, type Project, type ProjectSchema, type Repo, type RepoSchema, type SandboxApplyResult, type SandboxThread, type ThreadMark,
+} from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetForBaseUrl, rpcTargetOf } from '../api/rpc';
 
 /** Max length of a member description, mirrored from the server. */
 export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
 
-export interface RepoGroupDetails {
-    id: string;
-    name: string;
-    members: RepoGroupMember[];
-    /** Where this project's new chats run; absent = this computer. */
-    runOn?: ProjectRunOn;
-    /** The project's orchestrator chat (Projects look), once it has one. */
-    orchestratorProcessId?: string;
-    /** When the project was first shown in the Projects look; older finished chats count as resolved threads. */
-    adoptedAt?: string;
-    /** Per-thread Resolve / Reopen, keyed by thread id. */
-    threadMarks?: Record<string, ProjectThreadMark>;
-    /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
-    sandboxSetup?: Record<string, ProjectSandboxSetup>;
-    /** Rules every chat in the project reads (project settings). */
-    instructions?: string;
-    /** Project files (relative to its files folder) named in every chat's context. */
-    pinnedFiles?: string[];
-    /** Default AI picks for the orchestrator and for threads (project settings). */
-    models?: ProjectModels;
-    /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
-    usageLimitAutoRetry?: boolean;
-    /** True keeps member repos' chats in their repos; absent = they belong to the project. */
-    memberChatsInRepos?: boolean;
-    /** Saved environment (Settings > Sandboxes > Environments) every chat here uses. */
-    environmentId?: string;
-}
+/** Which project events notify: needsInput and projectChat default on, threads off. */
+export const DEFAULT_PROJECT_NOTIFICATIONS = { needsInput: true, projectChat: true, threads: false };
 
 /** Longest project instructions, mirrored from the server. */
 export const PROJECT_INSTRUCTIONS_MAX_LENGTH = 16_000;
 
-export interface ProjectModels {
-    orchestrator?: ResolvedComposerAiSelection;
-    threads?: ResolvedComposerAiSelection;
-}
-
+/** A Resolve / Reopen mark in ISO times. */
 export interface ProjectThreadMark {
     resolved: boolean;
     /** When it was marked: later activity reopens a resolved thread. */
     at: string;
+    /** An open thread set aside until this time ("Reminder set"). */
+    remindAt?: string;
 }
 
-export type ProjectThreadsState = Pick<RepoGroupDetails, 'adoptedAt' | 'threadMarks'>;
+/** A project's adoptedAt cutoff and its per-thread marks. */
+export type ProjectThreadsState = Partial<Pick<Project, 'adoptedAt' | 'threadMarks'>>;
+
+/** A proto thread mark in ISO times. */
+export function projectThreadMark(mark: ThreadMark | undefined): ProjectThreadMark | undefined {
+    if (!mark) return undefined;
+    return {
+        resolved: mark.resolved,
+        at: mark.markedAt ? timestampDate(mark.markedAt).toISOString() : '',
+        ...(mark.remindAt ? { remindAt: timestampDate(mark.remindAt).toISOString() } : {}),
+    };
+}
+
+/** A server's client (a workspace owner's), when the call goes through it rather than by base URL. */
+type RpcOwner = Parameters<typeof rpcTargetOf>[0];
+
+/** ProjectService on the server behind `client`, else behind `baseUrl` (omit for this one). */
+export function projectRpc(baseUrl?: string, client?: RpcOwner) {
+    return createRpcClient(ProjectService, client ? rpcTargetOf(client) : rpcTargetForBaseUrl(baseUrl));
+}
+
+/** Project fields to save; `paths` (proto field-mask names) says which. */
+export type ProjectFields = Omit<Exclude<MessageInitShape<typeof ProjectSchema>, Project>, 'id' | '$typeName'>;
+
+/** Save the named fields of a project; answers the saved project. */
+export async function updateProject(groupId: string, fields: ProjectFields, paths: string[], baseUrl?: string, client?: RpcOwner): Promise<Project> {
+    const { project } = await projectRpc(baseUrl, client).updateProject({ project: { ...fields, id: groupId }, updateMask: { paths } });
+    return project!;
+}
+
+/**
+ * The `repos` of an update: the membership in order, each with the note or
+ * read-only flag to change (one left out keeps its saved value; an empty
+ * note clears it).
+ */
+export function memberRepos(
+    ids: readonly string[],
+    patch: { descriptions?: Record<string, string>; readOnly?: Record<string, boolean> } = {},
+): MessageInitShape<typeof RepoSchema>[] {
+    return ids.map(id => ({
+        id,
+        ...(patch.descriptions && id in patch.descriptions ? { description: patch.descriptions[id] } : {}),
+        ...(patch.readOnly && id in patch.readOnly ? { readOnly: patch.readOnly[id] } : {}),
+    }));
+}
 
 /** Stamp the project's adoptedAt (once), or resolve / reopen one thread. */
-export function updateProjectThreads(
+export async function updateProjectThreads(
     groupId: string,
-    body: { adopt: true } | { threadId: string; resolved: boolean },
+    body: { adopt: true } | { threadId: string; resolved: boolean; remindAt?: string },
     baseUrl?: string,
 ): Promise<ProjectThreadsState> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/threads`, { method: 'POST', body });
+    const project = 'threadId' in body
+        ? await updateProject(groupId, { threadMarks: { [body.threadId]: {
+            resolved: body.resolved,
+            ...(body.remindAt ? { remindAt: timestampOf(body.remindAt) } : {}),
+        } } }, ['thread_marks'], baseUrl)
+        : await updateProject(groupId, {}, ['adopted_at'], baseUrl);
+    return { adoptedAt: project.adoptedAt, threadMarks: project.threadMarks };
+}
+
+function timestampOf(iso: string) {
+    const ms = Date.parse(iso);
+    return { seconds: BigInt(Math.floor(ms / 1000)), nanos: (ms % 1000) * 1_000_000 };
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */
@@ -156,7 +154,7 @@ export async function listRepoGroupServerOptions(): Promise<RepoGroupServerOptio
     ];
 }
 
-/** One member's result from `POST /api/repo-groups/:id/git/pull-all`, in member order. */
+/** One member's Pull all result (GitService.Run `pull_all`), in member order. */
 export interface RepoGroupPullResult {
     workspaceId: string;
     name?: string;
@@ -177,15 +175,27 @@ export interface RepoGroupPullResult {
 
 /** Pull --rebase (current branch only) every live member on the group's owning server. */
 export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ results: RepoGroupPullResult[] }> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/git/pull-all`, { method: 'POST', body: {} });
+    return createRpcClient(GitService, rpcTargetForBaseUrl(baseUrl)).run({ repoId: groupId, op: { case: 'pullAll', value: {} } }).then(res => ({
+        results: res.memberPulls.map(m => ({
+            workspaceId: m.repoId,
+            ...(m.name ? { name: m.name } : {}),
+            outcome: m.outcome as RepoGroupPullResult['outcome'],
+            ...(m.message ? { message: m.message } : {}),
+            ...(m.updated !== undefined ? { updated: m.updated } : {}),
+        })),
+    }));
 }
 
-export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: ProjectRunOn | null }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
-    return getCocClientFor(baseUrl).request('/repo-groups', { method: 'POST', body: request });
+/** Create a project on the server behind `baseUrl`. */
+export async function createRepoGroup(request: MessageInitShape<typeof CreateProjectRequestSchema>, baseUrl?: string): Promise<Project> {
+    const { project } = await projectRpc(baseUrl).createProject(request);
+    return project!;
 }
 
-export function getRepoGroup(groupId: string, baseUrl?: string): Promise<RepoGroupDetails> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}`);
+/** A project with its members resolved against the live registry. */
+export async function getRepoGroup(groupId: string, baseUrl?: string, client?: RpcOwner): Promise<Project> {
+    const { project } = await projectRpc(baseUrl, client).getProject({ id: groupId });
+    return project!;
 }
 
 /**
@@ -200,15 +210,7 @@ export function getRepoGroupChats(
     baseUrl?: string,
     signal?: AbortSignal,
 ): Promise<RepoGroupChatFeedResponse> {
-    const params: Record<string, string | number> = {};
-    if (query.limit !== undefined) params.limit = query.limit;
-    if (query.cursor) params.cursor = query.cursor;
-    if (query.owners && query.owners.length > 0) params.owners = query.owners.join(',');
-    if (query.statuses && query.statuses.length > 0) params.statuses = query.statuses.join(',');
-    if (query.archived) params.archived = query.archived;
-    if (query.type) params.type = query.type;
-    if (query.q) params.q = query.q;
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/chats`, { query: params, signal });
+    return readProjectChatFeed(groupId, query, baseUrl, signal);
 }
 
 export function searchRepoGroupFiles(
@@ -217,7 +219,7 @@ export function searchRepoGroupFiles(
     options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupFiles(groupId, query, options);
+    return searchProjectFiles(groupId, query, options, baseUrl);
 }
 
 /**
@@ -234,67 +236,74 @@ export function searchRepoGroupContent(
     options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupContentSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupContent(groupId, query, options);
+    return searchProjectContent(groupId, query, options, baseUrl);
 }
+
+export async function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).deleteProject({ id: groupId });
+}
+
+/** SandboxService on the server behind `baseUrl` (omit for this one). */
+export function sandboxRpc(baseUrl?: string) {
+    return createRpcClient(SandboxService, rpcTargetForBaseUrl(baseUrl));
+}
+
+/** How long a finished sandbox thread listing answers repeat reads (the Threads tab and the Inbox read on the same signal). */
+export const SANDBOX_THREADS_REUSE_MS = 2_000;
+const sandboxThreadReads = new Map<string, { at?: number; read: Promise<SandboxThread[]> }>();
 
 /**
- * `descriptions` is a PARTIAL patch server-side: only the supplied workspace ids
- * change, an empty string clears one, and members left out keep their text — so
- * a single edited row can be sent on its own.
- *
- * `readOnly` patches the same way: only the supplied ids change, `false` clears
- * one (the server never persists a `false`), and members left out keep their
- * flag.
+ * A project's sandbox threads, from the server that owns the project (`baseUrl`;
+ * omit for this one). Callers share a read in flight and one that finished
+ * under {@link SANDBOX_THREADS_REUSE_MS} ago; thread writes here drop it.
  */
-export function updateRepoGroup(groupId: string, updates: {
-    name?: string;
-    members?: string[];
-    descriptions?: Record<string, string>;
-    readOnly?: Record<string, boolean>;
-    /** `null` clears it (chats run on this computer again). */
-    runOn?: ProjectRunOn | null;
-    /** Per member; `null` clears that member's setup, members left out keep theirs. */
-    sandboxSetup?: Record<string, ProjectSandboxSetup | null>;
-    /** Projects look icon and color keys; `null` clears. */
-    icon?: string | null;
-    color?: string | null;
-    /** Archive (hide) or unarchive the project; nothing is deleted. */
-    archived?: boolean;
-    /** Project settings; `null` clears each (a model role left out keeps its pick). */
-    instructions?: string | null;
-    models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
-    usageLimitAutoRetry?: boolean | null;
-    memberChatsInRepos?: boolean;
-    /** Saved environment id; `null` detaches it. */
-    environmentId?: string | null;
-}, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
-    return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
+export function listSandboxThreads(groupId: string, baseUrl?: string): Promise<SandboxThread[]> {
+    const key = `${baseUrl ?? ''}\u0000${groupId}`;
+    const cached = sandboxThreadReads.get(key);
+    if (cached && (cached.at === undefined || Date.now() - cached.at < SANDBOX_THREADS_REUSE_MS)) return cached.read;
+    const entry: { at?: number; read: Promise<SandboxThread[]> } = {
+        read: sandboxRpc(baseUrl).listSandboxThreads({ projectId: groupId }).then(r => r.threads),
+    };
+    sandboxThreadReads.set(key, entry);
+    entry.read.then(
+        () => { entry.at = Date.now(); },
+        () => { if (sandboxThreadReads.get(key) === entry) sandboxThreadReads.delete(key); },
+    );
+    return entry.read;
 }
 
-export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void> {
-    return getCocClientFor(baseUrl).request<void>(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+/** Forget shared sandbox thread reads, so the next listing asks the server. */
+export function resetSandboxThreadReads(): void {
+    sandboxThreadReads.clear();
 }
 
-/** A project's sandbox chats, from the server that owns the project (`baseUrl`; omit for this one). */
-export async function listRemoteProjectChats(groupId: string, baseUrl?: string): Promise<RemoteProjectChat[]> {
-    const res = await getCocClientFor(baseUrl).request<RemoteProjectChatsResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`);
-    return res.chats ?? [];
+/** Ask the project's server to make a sandbox and start a thread in it. */
+export async function startSandboxThread(groupId: string, body: { content: string; mode?: 'ask' | 'autopilot' }): Promise<SandboxThread> {
+    try {
+        const { thread } = await sandboxRpc().createSandboxThread({ projectId: groupId, content: body.content, mode: body.mode ?? '' });
+        return thread!;
+    } finally {
+        resetSandboxThreadReads();
+    }
 }
 
-/** Ask the project's remote to make a sandbox and start a chat in it. */
-export async function startRemoteProjectChat(groupId: string, body: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
-    const res = await getSpaCocClient().request<RemoteProjectChatResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`, { method: 'POST', body });
-    return res.chat;
+/** Forget a sandbox thread link (a deleted sandbox's chats are purged on its host). */
+export async function forgetSandboxThread(groupId: string, threadId: string): Promise<void> {
+    try {
+        await sandboxRpc().deleteSandboxThread({ projectId: groupId, id: threadId });
+    } finally {
+        resetSandboxThreadReads();
+    }
 }
 
-/** Forget a remote chat link (the remote sandbox is left as is). */
-export function forgetRemoteProjectChat(groupId: string, chatId: string): Promise<void> {
-    return getSpaCocClient().request<void>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' });
-}
-
-/** Bring a local sandbox chat's commits into the project's own folders (squash by default). */
-export async function applySandboxChat(groupId: string, chatId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
-    const res = await getSpaCocClient().request<SandboxApplyResponse>(
-        `/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}/apply`, { method: 'POST', body: { mode } });
-    return res.results;
+/** Bring a local sandbox thread's commits into the project's own folders (squash by default). */
+export async function applySandboxThread(groupId: string, threadId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
+    try {
+        const { results } = await sandboxRpc().applySandboxThread({
+            projectId: groupId, id: threadId, mode: mode === 'merge' ? SandboxApplyMode.MERGE : SandboxApplyMode.SQUASH,
+        });
+        return results;
+    } finally {
+        resetSandboxThreadReads();
+    }
 }

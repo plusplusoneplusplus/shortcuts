@@ -2,15 +2,270 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/admin.proto";
+import "coc/v1/device.proto";
+import "coc/v1/remote_server.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// ServerService describes the CoC server a client is talking to.
+// ServerService is the CoC server a client is talking to: the server itself,
+// its log, its data, the remote servers it connects to and the phones paired
+// with it.
 service ServerService {
-  // GetServer returns the server's name, version and identity.
+  // GetServer returns the server's name, version and identity. Costly parts
+  // (data_stats, voice) are filled only when read_mask names them.
   rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  // RestartServer restarts this CoC process; the call answers before it goes.
+  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
+  // WipeData deletes all runtime data (chats, workspaces, queues, schedules,
+  // git ops, preferences). Config files are kept. Server.data_stats sizes it.
+  rpc WipeData(WipeDataRequest) returns (WipeDataResponse);
+  // WatchLogs streams the log live: first the recent entries (oldest first,
+  // up to 200), then each new entry as it is written, and an empty message
+  // every 15 seconds so a client can tell the stream is alive.
+  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
+
+  // Remote servers: the other CoC servers this one connects to, by URL,
+  // through a Dev Tunnel, or over an SSH port forward.
+  rpc ListRemoteServers(ListRemoteServersRequest) returns (ListRemoteServersResponse);
+  // GetRemoteServer answers the record and asks the remote for its health now.
+  rpc GetRemoteServer(GetRemoteServerRequest) returns (GetRemoteServerResponse);
+  // CreateRemoteServer adds a remote. With validate_only it only checks the
+  // remote (answering its health) and saves nothing.
+  rpc CreateRemoteServer(CreateRemoteServerRequest) returns (CreateRemoteServerResponse);
+  // UpdateRemoteServer writes label, address or local_port.
+  rpc UpdateRemoteServer(UpdateRemoteServerRequest) returns (UpdateRemoteServerResponse);
+  rpc DeleteRemoteServer(DeleteRemoteServerRequest) returns (DeleteRemoteServerResponse);
+  // RunRemoteServer reconnects a remote (drops and re-opens its tunnel or
+  // forward) or asks the remote CoC process to restart itself.
+  rpc RunRemoteServer(RunRemoteServerRequest) returns (RunRemoteServerResponse);
+  // TransferCommits exports commits from a repo on one server (this one or a
+  // remote) and applies them to a repo on another, server to server.
+  rpc TransferCommits(TransferCommitsRequest) returns (TransferCommitsResponse);
+
+  // Devices: phones paired with this server by QR code. The server opens a
+  // short pairing window and shows a QR code that carries a PairingPayload;
+  // the phone scans it, reaches the server over SSH or a Dev Tunnel, and
+  // calls CreateDevice. The phone never signs in anywhere: for Dev Tunnels
+  // the server mints and renews its connect tokens.
+  // CreatePairing opens a pairing window (10 minutes) and returns the QR
+  // code's contents.
+  rpc CreatePairing(CreatePairingRequest) returns (CreatePairingResponse);
+  // DeletePairing closes a pairing window early and removes its one-time SSH key.
+  rpc DeletePairing(DeletePairingRequest) returns (DeletePairingResponse);
+  // CreateDevice is called by the phone with the secret from the QR code. Ends the window.
+  rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceResponse);
+  // RenewTunnelAccess is called by a Dev Tunnel phone before its token expires.
+  rpc RenewTunnelAccess(RenewTunnelAccessRequest) returns (RenewTunnelAccessResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  // DeleteDevice removes a phone: its SSH key leaves authorized_keys and its
+  // tunnel token is no longer renewed (a token already issued lasts until it
+  // expires).
+  rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
+
+  // Tokens and cost per day and model, across every chat on the server.
+  rpc ListTokenUsage(ListTokenUsageRequest) returns (ListTokenUsageResponse);
+  // Time to first token and tokens per second of finished turns, grouped.
+  rpc ListTurnPerformance(ListTurnPerformanceRequest) returns (ListTurnPerformanceResponse);
+  // Remote delegation, called by another CoC server that sends a chat, a Ralph
+  // run or a follow-up here. The caller polls; this server never calls back.
+  // Server.delegation says whether this server takes delegations with result
+  // return (unset when it does not).
+  // AdmitDelegation admits a launch, Ralph run or follow-up once per request
+  // and answers its receipt. InvalidArgument proves nothing was admitted;
+  // PermissionDenied: the request belongs to another caller.
+  rpc AdmitDelegation(AdmitDelegationRequest) returns (AdmitDelegationResponse);
+  // GetDelegationReceipt reads an admitted request's receipt again.
+  rpc GetDelegationReceipt(GetDelegationReceiptRequest) returns (GetDelegationReceiptResponse);
+  // Voice dictation on this machine: Server.voice (read_mask "voice") has the
+  // engine state and the whisper.cpp model catalog. Transcription always runs
+  // on the server that serves the client.
+  // InstallVoice downloads a whisper.cpp model in the background (`model`),
+  // or, with no model, starts the one-click whisper.cpp install. ALREADY_EXISTS
+  // while whisper.cpp is installing; INVALID_ARGUMENT for an unknown model.
+  rpc InstallVoice(InstallVoiceRequest) returns (InstallVoiceResponse);
+  // DeleteVoiceModel removes a downloaded model (FAILED_PRECONDITION while it
+  // downloads).
+  rpc DeleteVoiceModel(DeleteVoiceModelRequest) returns (DeleteVoiceModelResponse);
+  // TranscribeVoice turns a WAV recording (16 kHz mono works best; at most
+  // 25 MB) into text. FAILED_PRECONDITION while dictation is off,
+  // UNAVAILABLE with how to fix it when the engine is missing.
+  rpc TranscribeVoice(TranscribeVoiceRequest) returns (TranscribeVoiceResponse);
+  // Terminal sessions of a repo on this machine, live and exited. Terminal
+  // input and output stay on the /ws WebSocket; these manage the sessions.
+  // Empty when terminals are off.
+  rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
+  // DeleteTerminal kills a session. NOT_FOUND when it is already gone.
+  rpc DeleteTerminal(DeleteTerminalRequest) returns (DeleteTerminalResponse);
+  // RestartTerminal respawns an exited session in its recorded directory,
+  // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
+  // still runs.
+  rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
 }
 
-message GetServerRequest {}
+// Remote delegation this server takes (Server.delegation).
+message DelegationCapabilities {
+  int32 version = 1;
+  // Results of admitted work can be read back.
+  bool results = 2;
+  // The caller polls for receipts; this server never calls it.
+  bool sender_polling = 3;
+  string server_identity = 4;
+}
+
+// Delegation payloads are carried as the JSON the delegation protocol signs and
+// digests, so both sides hash the same bytes.
+message AdmitDelegationRequest {
+  // The caller's claim, with its private per-request proof token.
+  string claim_json = 1;
+  // What to run: kind (launch, ralph or follow-up), workspace and body.
+  string intent_json = 2;
+}
+
+message AdmitDelegationResponse {
+  string receipt_json = 1;
+}
+
+message GetDelegationReceiptRequest {
+  string claim_json = 1;
+}
+
+message GetDelegationReceiptResponse {
+  string receipt_json = 1;
+}
+
+message VoiceDownload {
+  int64 received_bytes = 1;
+  // From Content-Length; 0 when unknown.
+  int64 total_bytes = 2;
+}
+
+message VoiceModel {
+  // whisper.cpp model id, for example "base.en".
+  string id = 1;
+  int32 size_mb = 2;
+  bool english_only = 3;
+  string note = 4;
+  bool recommended = 5;
+  bool downloaded = 6;
+  // Bytes on disk when downloaded.
+  int64 size_bytes = 7;
+  // Set while it downloads.
+  VoiceDownload download = 8;
+  // Why the last download failed.
+  string error = 9;
+}
+
+// The running or last one-click whisper.cpp install.
+message VoiceInstall {
+  // "running", "failed" or "done".
+  string status = 1;
+  string step = 2;
+  int64 received_bytes = 3;
+  int64 total_bytes = 4;
+  string error = 5;
+}
+
+message Voice {
+  bool enabled = 1;
+  // "whisper-cpp" or "foundry-local".
+  string engine = 2;
+  bool ready = 3;
+  // Live previews: the client may re-send the phrase being spoken about once
+  // a second (whisper.cpp with whisper-server).
+  bool live = 4;
+  // The selected model (voice.model, or the Foundry model).
+  string model = 5;
+  // whisper.cpp: the selected model is on disk.
+  bool model_downloaded = 6;
+  // whisper.cpp: the selected model is downloading.
+  VoiceDownload download = 7;
+  // Why the engine is not ready, with how to fix it.
+  string problem = 8;
+  // Path of the whisper.cpp CLI when found.
+  string binary = 9;
+  // How InstallVoice installs whisper.cpp here: "zip", "brew" or "none".
+  string installer = 10;
+  string homebrew_install_command = 11;
+  VoiceInstall install = 12;
+  // whisper.cpp model catalog with download state.
+  repeated VoiceModel models = 13;
+}
+
+message InstallVoiceRequest {
+  // A model id to download; empty installs whisper.cpp itself.
+  string model = 1;
+}
+
+message InstallVoiceResponse {
+  Voice voice = 1;
+}
+
+message DeleteVoiceModelRequest {
+  string model = 1;
+}
+
+message DeleteVoiceModelResponse {
+  Voice voice = 1;
+}
+
+message TranscribeVoiceRequest {
+  bytes audio = 1;
+}
+
+message TranscribeVoiceResponse {
+  string text = 1;
+}
+
+message Terminal {
+  string id = 1;
+  string repo_id = 2;
+  // "running" or "exited"; exited sessions are read-only and restartable.
+  string status = 3;
+  int32 cols = 4;
+  int32 rows = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp last_activity_at = 7;
+  // PID of the live PTY; 0 once it exited.
+  int32 pid = 8;
+  google.protobuf.Timestamp exited_at = 9;
+  optional int32 exit_code = 10;
+  // Working directory the shell started in (reused by restart).
+  string cwd = 11;
+  string title = 12;
+}
+
+message ListTerminalsRequest {
+  string repo_id = 1;
+}
+
+message ListTerminalsResponse {
+  repeated Terminal terminals = 1;
+}
+
+message DeleteTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message DeleteTerminalResponse {}
+
+message RestartTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message RestartTerminalResponse {
+  Terminal terminal = 1;
+  // Set when the recorded directory was gone and the repo root was used.
+  string notice = 2;
+}
+
+message GetServerRequest {
+  // Extra parts to fill: "data_stats", "voice". Empty: only the cheap fields.
+  google.protobuf.FieldMask read_mask = 1;
+}
 
 message GetServerResponse {
   Server server = 1;
@@ -39,4 +294,138 @@ message Server {
   // checks for the method it needs; servers older than this field leave it
   // empty, so fall back to api_version there.
   repeated string methods = 9;
+  // Content hash of the dashboard bundle this server serves now, so an open
+  // dashboard tab can tell the server was updated under it.
+  string dashboard_build = 10;
+  // Number of chats (processes) in the store.
+  int64 chat_count = 11;
+  // Git commit this build was made from ("dev" for a source checkout).
+  string commit = 12;
+  // The dashboard's feature flags and capability signals from the live
+  // config, for example {"serversEnabled": true}; servers older than this
+  // field leave it unset.
+  google.protobuf.Struct features = 13;
+  // Bumps with every config write.
+  int64 config_revision = 14;
+  // Address the HTTP server is bound to, for example "127.0.0.1".
+  string bind_address = 15;
+  // What WipeData would delete now; only when read_mask names "data_stats".
+  ServerDataStats data_stats = 16;
+  // Remote delegation with result return; unset when this server takes none.
+  DelegationCapabilities delegation = 17;
+  // Voice dictation state and model catalog; only when read_mask names "voice".
+  Voice voice = 18;
+}
+
+// The server's runtime data and the storage it lives in.
+message ServerDataStats {
+  // What WipeData would delete now.
+  DataStats stats = 1;
+  // Storage backend, for example "sqlite".
+  string backend = 2;
+  // Path of the database file, when it exists.
+  string db_path = 3;
+}
+
+message TokenCostBreakdown {
+  double input_usd = 1;
+  double cached_input_usd = 2;
+  double cache_write_usd = 3;
+  double output_usd = 4;
+}
+
+message TokenUsage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  int64 cache_read_tokens = 3;
+  int64 cache_write_tokens = 4;
+  int64 total_tokens = 5;
+  int32 turn_count = 6;
+  // Non-USD billing units, such as Copilot premium requests.
+  optional double cost = 7;
+  // Provider-reported USD cost.
+  optional double actual_usd_cost = 8;
+  // USD cost estimated from published per-token prices.
+  optional double estimated_usd_cost = 9;
+  // actual_usd_cost when known, else estimated_usd_cost.
+  optional double displayed_usd_cost = 10;
+  // native, estimated or mixed.
+  string displayed_usd_cost_source = 11;
+  TokenCostBreakdown cost_breakdown = 12;
+  string pricing_source = 13;
+  // Some models had no price entry.
+  bool pricing_unavailable = 14;
+  optional int64 duration_ms = 15;
+}
+
+message DailyTokenUsage {
+  // YYYY-MM-DD in the response's time zone.
+  string date = 1;
+  map<string, TokenUsage> by_model = 2;
+  TokenUsage total = 3;
+}
+
+message ListTokenUsageRequest {
+  // Only the last n days; 0 = all time.
+  int32 days = 1;
+  // IANA zone the days follow; empty = UTC.
+  string time_zone = 2;
+}
+
+message ListTokenUsageResponse {
+  // Newest day first.
+  repeated DailyTokenUsage days = 1;
+  // Every model seen, sorted.
+  repeated string models = 2;
+  google.protobuf.Timestamp generated_at = 3;
+  // The zone the days are in; empty = UTC.
+  string time_zone = 4;
+}
+
+// Distribution of one metric; the optional fields are unset when n is 0.
+message Distribution {
+  optional double p50 = 1;
+  optional double p90 = 2;
+  optional double p99 = 3;
+  optional double mean = 4;
+  optional double min = 5;
+  optional double max = 6;
+  int32 n = 7;
+}
+
+message TurnPerformanceGroup {
+  // One entry per group_by dimension (a string or a number).
+  map<string, google.protobuf.Value> key = 1;
+  int32 turn_count = 2;
+  Distribution ttft_ms = 3;
+  Distribution tps_generation = 4;
+  Distribution tps_wall = 5;
+  int64 output_tokens = 6;
+}
+
+message ListTurnPerformanceRequest {
+  // Only turns started in the last n days; 0 = all time.
+  int32 days = 1;
+  // provider, model, workspace, turnIndex... Empty = provider. Unknown names
+  // are InvalidArgument.
+  repeated string group_by = 2;
+  // Only each chat's first turn.
+  bool first_turn_only = 3;
+  // Only this chat's turns.
+  string chat_id = 4;
+}
+
+message ListTurnPerformanceResponse {
+  repeated TurnPerformanceGroup groups = 1;
+  repeated string group_by = 2;
+  // The day window; unset = all time.
+  optional int32 days = 3;
+  int32 total_events = 4;
+  // Errored or cancelled turns, left out of every group.
+  int32 excluded_non_completed = 5;
+  // Finished turns with no first output (time to first token unknown).
+  int32 excluded_no_first_token = 6;
+  // Finished turns with no token counts (tokens per second unknown).
+  int32 excluded_no_token_usage = 7;
+  google.protobuf.Timestamp generated_at = 8;
 }

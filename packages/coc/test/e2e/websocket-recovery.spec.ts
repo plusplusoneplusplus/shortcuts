@@ -15,7 +15,9 @@ import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { safeRmSync } from '../helpers/safe-rm';
+import { seedProcess as seedProcessRecord } from '../helpers/seed-process';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
+import { registerRepo } from './fixtures/workspaces-rpc';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
 const { createExecutionServer } = require('../../dist/server/index');
@@ -112,8 +114,8 @@ function postJson(baseUrl: string, urlPath: string, data: unknown): Promise<{ st
     });
 }
 
-async function seedProcess(baseUrl: string, id: string, workspaceId?: string): Promise<void> {
-    await postJson(baseUrl, '/api/processes', {
+async function seedProcess(server: ExecutionServer, id: string, workspaceId?: string): Promise<void> {
+    await seedProcessRecord(server.store, {
         id,
         promptPreview: `Process ${id}`,
         fullPrompt: `Full prompt for ${id}`,
@@ -127,20 +129,22 @@ async function seedProcess(baseUrl: string, id: string, workspaceId?: string): P
 /** Provision a workspace so per-repo activity routes have a real target. */
 async function seedWorkspace(baseUrl: string, id: string, name = id): Promise<void> {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `coc-e2e-ws-recovery-${id}-`));
-    await postJson(baseUrl, '/api/workspaces', { id, name, rootPath: tmp });
+    await registerRepo(baseUrl, { id, name, rootPath: tmp });
 }
 
 /** Seed a queue task scoped to a workspace; returns the created task id. */
 async function seedScopedQueueTask(baseUrl: string, wsId: string, displayName: string): Promise<string> {
-    const res = await postJson(baseUrl, '/api/queue', {
-        type: 'chat',
-        priority: 'normal',
-        displayName,
-        repoId: wsId,
-        payload: { workspaceId: wsId, prompt: `Test prompt for ${displayName}` },
+    const res = await postJson(baseUrl, '/rpc/coc.v1.ChatService/CreateChat', {
+        task: {
+            type: 'chat',
+            priority: 'normal',
+            displayName,
+            repoId: wsId,
+            payload: { workspaceId: wsId, prompt: `Test prompt for ${displayName}` },
+        },
     });
     const json = JSON.parse(res.body);
-    return (json.task ?? json).id as string;
+    return json.chat.queue.id as string;
 }
 
 async function setupPage(page: Page): Promise<void> {
@@ -362,9 +366,9 @@ test.describe('Section 9: Multi-Tab Event Synchronization', () => {
 
             // Create 3 workspace-scoped processes in rapid succession
             await Promise.all([
-                seedProcess(server.url, 'rapid-proc-1', wsId),
-                seedProcess(server.url, 'rapid-proc-2', wsId),
-                seedProcess(server.url, 'rapid-proc-3', wsId),
+                seedProcess(server, 'rapid-proc-1', wsId),
+                seedProcess(server, 'rapid-proc-2', wsId),
+                seedProcess(server, 'rapid-proc-3', wsId),
             ]);
 
             // Both tabs should not crash or disconnect
@@ -399,8 +403,8 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             await setupPage(page2);
 
             // Register two workspaces
-            await postJson(server.url, '/api/workspaces', { id: 'ws-a-e2e', name: 'Workspace A', rootPath: '/tmp/ws-a' });
-            await postJson(server.url, '/api/workspaces', { id: 'ws-b-e2e', name: 'Workspace B', rootPath: '/tmp/ws-b' });
+            await registerRepo(server.url, { id: 'ws-a-e2e', name: 'Workspace A', rootPath: '/tmp/ws-a' });
+            await registerRepo(server.url, { id: 'ws-b-e2e', name: 'Workspace B', rootPath: '/tmp/ws-b' });
 
             await page1.goto(`${server.url}/#repos`);
             await page2.goto(`${server.url}/#repos`);
@@ -413,7 +417,7 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             );
 
             // Seed a process for workspace A only
-            await seedProcess(server.url, 'ws-a-only-proc', 'ws-a-e2e');
+            await seedProcess(server, 'ws-a-only-proc', 'ws-a-e2e');
 
             // Wait for events to propagate
             await page1.waitForTimeout(2000);
@@ -451,8 +455,10 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             // Track tasks API requests on page2
             const page2TaskRequests: string[] = [];
             page2.on('request', req => {
-                if (req.url().includes('/tasks')) {
-                    page2TaskRequests.push(req.url());
+                // Task trees load over FileService (TASKS root): the workspace id is in the body.
+                const body = req.postData() ?? '';
+                if (req.url().includes('/tasks') || (req.url().includes('FileService') && body.includes('TASKS'))) {
+                    page2TaskRequests.push(`${req.url()} ${body}`);
                 }
             });
             const requestsBeforeBroadcast = page2TaskRequests.length;
@@ -486,8 +492,8 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             await setupPage(page1);
             await setupPage(page2);
 
-            await postJson(server.url, '/api/workspaces', { id: 'git-ws-a', name: 'Git Repo A', rootPath: '/tmp/git-a' });
-            await postJson(server.url, '/api/workspaces', { id: 'git-ws-b', name: 'Git Repo B', rootPath: '/tmp/git-b' });
+            await registerRepo(server.url, { id: 'git-ws-a', name: 'Git Repo A', rootPath: '/tmp/git-a' });
+            await registerRepo(server.url, { id: 'git-ws-b', name: 'Git Repo B', rootPath: '/tmp/git-b' });
 
             await page1.goto(`${server.url}/#repos`);
             await page2.goto(`${server.url}/#repos`);

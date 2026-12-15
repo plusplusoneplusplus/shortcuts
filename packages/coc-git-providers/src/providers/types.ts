@@ -23,10 +23,16 @@ export interface Comment {
     url?: string;
 }
 
+/**
+ * A thread's state. GitHub only has `active` and `resolved`; ADO also has
+ * `wont-fix`, `closed`, `by-design` and `pending`.
+ */
+export type CommentThreadStatus = 'active' | 'resolved' | 'wont-fix' | 'closed' | 'by-design' | 'pending';
+
 export interface CommentThread {
     id: number | string;
     comments: Comment[];
-    status: 'active' | 'resolved' | 'closed' | 'unknown';
+    status: CommentThreadStatus | 'unknown';
     createdAt: Date;
     threadContext?: {
         /** Repository-relative path for file-scoped review comments. */
@@ -40,6 +46,118 @@ export interface CommentThread {
         /** Diff side the line belongs to: right/new file or left/old file. */
         side?: 'right' | 'left' | 'unknown';
     };
+    /**
+     * What the thread is: `discussion` (a comment thread people reply to and
+     * resolve: GitHub line comments, every ADO text thread), `review-summary`
+     * (a GitHub review's body), `comment` (a GitHub conversation comment) or
+     * `system` (an ADO event such as a vote or policy note). Absent = `discussion`.
+     */
+    kind?: 'discussion' | 'review-summary' | 'comment' | 'system';
+    /** Whether `replyToThread` / `setThreadResolved` accept it; absent = true. */
+    canReply?: boolean;
+    canResolve?: boolean;
+}
+
+/** Where a new review comment goes: a file and 1-based lines on one side of the diff. */
+export interface ReviewCommentPosition {
+    /** Repository-relative path, no leading slash. */
+    filePath: string;
+    /** 1-based last line of the range. */
+    endLine: number;
+    /** 1-based first line; equal to `endLine` (or absent) for one line. */
+    startLine?: number;
+    /** `left` = the old file, `right` (default) = the new one. */
+    side?: 'left' | 'right';
+}
+
+export interface NewReviewComment extends ReviewCommentPosition {
+    body: string;
+}
+
+/**
+ * `approve`, `request-changes` (ADO: "waiting for author") or `comment` (no
+ * vote). ADO also takes `approve-with-suggestions`, `reject` and `reset-vote`
+ * (back to no vote); GitHub refuses those.
+ */
+export type ReviewEvent = 'approve' | 'request-changes' | 'comment' | 'approve-with-suggestions' | 'reject' | 'reset-vote';
+
+export interface SubmitReviewInput {
+    event: ReviewEvent;
+    /** Markdown; may be empty for `approve`. */
+    body?: string;
+    comments?: NewReviewComment[];
+}
+
+export interface SubmittedReview {
+    /** The provider's review id (GitHub), or empty when the provider has no review object (ADO). */
+    id: string;
+    url?: string;
+}
+
+export interface CreateReviewThreadInput {
+    body: string;
+    /** Absent for a general (not on lines) comment. */
+    position?: ReviewCommentPosition;
+}
+
+/** The end of one check's log. */
+export interface CheckLog {
+    /** The last lines, oldest first, without trailing newlines. */
+    lines: string[];
+    /** How many lines the whole log has. */
+    totalLines: number;
+    /** Which part of the check the lines come from (an ADO task name, a GitHub job name). */
+    step?: string;
+    /** Web page of the log, when known. */
+    url?: string;
+}
+
+export interface MergePullRequestInput {
+    /** merge, squash or rebase; absent = the provider's default. */
+    mergeMethod?: string;
+    commitTitle?: string;
+    commitMessage?: string;
+    deleteSourceBranch?: boolean;
+    /** Refuse to merge when the head moved past this commit. */
+    expectedHeadSha?: string;
+}
+
+export interface MergePullRequestResult {
+    /** False when the provider accepted the merge but finishes it later (ADO). */
+    merged: boolean;
+    mergeCommitSha?: string;
+}
+
+/**
+ * A provider write the pull request cannot take as it is: not mergeable,
+ * head changed, merge method not allowed. Maps to HTTP 409 / FailedPrecondition.
+ */
+export class PullRequestPreconditionError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'PullRequestPreconditionError';
+    }
+}
+
+/**
+ * Why a provider refused to turn on auto-merge:
+ * - `clean`: the PR can merge right now (no required checks or reviews
+ *   pending), so GitHub has nothing to wait for. Right after creation this
+ *   can pass once checks register.
+ * - `not-ready`: GitHub is still working out the PR's merge state.
+ * - `not-enabled`: the request was accepted but the PR shows no auto-merge.
+ * - `not-allowed`: auto-merge is off for the repository.
+ * - `draft`, `merge-method`, `permission`, `other`: as named.
+ */
+export type AutoMergeRefusalReason =
+    | 'clean' | 'not-ready' | 'not-enabled' | 'not-allowed' | 'draft' | 'merge-method' | 'permission' | 'other';
+
+/** The provider refused to enable auto-merge. `transient` refusals may pass if retried shortly. */
+export class AutoMergeRefusedError extends PullRequestPreconditionError {
+    constructor(message: string, readonly reason: AutoMergeRefusalReason, readonly transient: boolean) {
+        super(message);
+        this.name = 'AutoMergeRefusedError';
+    }
 }
 
 export type PullRequestStatus = 'open' | 'closed' | 'merged' | 'draft';
@@ -199,31 +317,6 @@ export interface PullRequestCommit {
     url?: string;
     /** Provider-specific raw object, for fields not in the canonical shape. */
     raw?: unknown;
-}
-
-// ── Reviewed pull-request summary (for review-history fetch) ─
-
-/**
- * Lightweight summary of a pull request the user has previously reviewed.
- * Used by the PR-suggestion feature to learn the user's review patterns.
- */
-export interface ReviewedPullRequest {
-    /** PR number. */
-    number: number;
-    /** PR title at time of review. */
-    title: string;
-    /** PR author identity. */
-    author: Identity;
-    /** Repository-relative file paths changed in the PR. */
-    filesChanged: string[];
-    /** Labels on the PR at time of review. */
-    labels: string[];
-    /** When the user submitted their review. */
-    reviewedAt: Date;
-    /** Target branch (e.g. 'main'). */
-    targetBranch: string;
-    /** Web URL for the PR. */
-    url: string;
 }
 
 // ── Canonical pull-request entity ────────────────────────────

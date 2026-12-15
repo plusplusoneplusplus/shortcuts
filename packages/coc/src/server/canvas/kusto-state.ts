@@ -14,14 +14,7 @@
  * Pure — no I/O, no Node built-ins beyond JSON.
  */
 
-import {
-    MAX_KUSTO_ROWS,
-    type KustoCellValue,
-    type KustoChartConfig,
-    type KustoColumn,
-    type KustoRunInfo,
-    type KustoCanvasState,
-} from '@plusplusoneplusplus/coc-client';
+import { MAX_KUSTO_ROWS, type KustoCellValue, type KustoChartConfig, type KustoColumn, type KustoRunInfo, type KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
 
 export {
     MAX_KUSTO_ROWS,

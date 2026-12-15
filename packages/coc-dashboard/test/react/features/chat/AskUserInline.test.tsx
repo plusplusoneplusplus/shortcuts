@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { AskUserInline } from '../../../../src/react/features/chat/AskUserInline';
 import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/features/chat/hooks/useChatSSE';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
@@ -12,17 +13,27 @@ import { getAskUserDraft } from '../../../../src/react/features/chat/hooks/useAs
 // rename there fails this suite instead of silently changing what the user sees.
 import { ASK_USER_APPROVAL_OPTIONS, ASK_USER_LLM_TOOL_APPROVAL_OPTIONS } from '../../../../../coc/src/server/llm-tools/ask-user-tool';
 
-const mocks = vi.hoisted(() => ({
-    processes: {
-        askUserResponse: vi.fn(),
-    },
-}));
+const mocks = vi.hoisted(() => {
+    const processes = { askUserResponse: vi.fn() };
+    // AnswerQuestion requests, read back as the (chatId, { batchId, answers }) the
+    // card used to post, so the expectations below stay readable.
+    const fromProto = (a: Record<string, unknown>) => {
+        const { questionId, text, yes, options, note, ...rest } = a;
+        const answer = yes !== undefined ? yes : options !== undefined ? options : text;
+        return { questionId, ...(answer !== undefined ? { answer } : {}), ...rest, ...(note ? { note } : {}) };
+    };
+    const chatRpc = {
+        answerQuestion: vi.fn((req: { chatId: string; batchId: string; answers: Record<string, unknown>[] }) =>
+            processes.askUserResponse(req.chatId, { batchId: req.batchId, answers: req.answers.map(fromProto) })),
+    };
+    return { processes, chatRpc };
+});
 
 vi.mock('../../../../src/react/api/cocClient', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../src/react/api/cocClient')>();
     return {
         ...actual,
-        getSpaCocClient: () => ({ processes: mocks.processes }),
+        getSpaCocClient: () => ({ chatRpc: mocks.chatRpc }),
     };
 });
 
@@ -129,6 +140,16 @@ describe('AskUserInline', () => {
                 },
             );
         });
+    });
+
+    it('closes the card when nothing waits for the batch any more (404)', async () => {
+        mocks.processes.askUserResponse.mockRejectedValueOnce(new ConnectError('Question batch not found or already answered', Code.NotFound));
+        const onAnswered = vi.fn();
+        render(<AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={onAnswered} />);
+
+        fireEvent.click(screen.getByTestId('ask-user-skip-all-btn'));
+
+        await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
     });
 
     it('supports skipping an individual question', async () => {
@@ -334,7 +355,7 @@ describe('AskUserInline', () => {
         it.each(['remote-a', 'remote-b'])('routes Enter through the owning workspace client (%s)', async workspaceId => {
             const baseUrl = workspaceId === 'remote-a' ? 'http://remote-a.test' : 'http://remote-b.test';
             registerCloneBaseUrls([{ workspaceId, baseUrl }]);
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true }), {
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({}), {
                 status: 200, headers: { 'Content-Type': 'application/json' },
             }));
             const onAnswered = vi.fn();
@@ -343,10 +364,10 @@ describe('AskUserInline', () => {
             fireEvent.change(screen.getByTestId('ask-user-deferred-note-input'), { target: { value: 'Explain targets' } });
             fireEvent.keyDown(screen.getByTestId('ask-user-deferred-note-input'), { key: 'Enter' });
             await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
-            expect(fetchSpy).toHaveBeenCalledWith(`${baseUrl}/api/processes/proc-1/ask-user-response`, expect.objectContaining({
-                method: 'POST',
-                body: JSON.stringify({ batchId: 'batch-1', answers: [{ questionId: 'q-1', deferred: true, reason: 'needs-context', note: 'Explain targets' }] }),
-            }));
+            const [url, init] = fetchSpy.mock.calls[0];
+            expect(String(url)).toBe(`${baseUrl}/rpc/coc.v1.ChatService/AnswerQuestion`);
+            const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array);
+            expect(JSON.parse(body)).toEqual({ chatId: 'proc-1', batchId: 'batch-1', answers: [{ questionId: 'q-1', deferred: true, reason: 'needs-context', note: 'Explain targets' }] });
             expect(mocks.processes.askUserResponse).not.toHaveBeenCalled();
         });
 

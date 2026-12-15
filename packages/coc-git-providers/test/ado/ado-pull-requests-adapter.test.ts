@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AdoPullRequestsAdapter, mapAdoAutoMerge } from '../../src/ado/ado-pull-requests-adapter';
+import { AdoPullRequestsAdapter, mapAdoAutoMerge, mapAdoPolicyCheck } from '../../src/ado/ado-pull-requests-adapter';
 import type { AdoPullRequestsService } from '../../src/ado/pull-requests-service';
 import { VersionControlChangeType } from '../../src/ado/pull-requests-service';
 import {
@@ -91,9 +91,6 @@ function makeMockService(overrides: Partial<Record<string, ReturnType<typeof vi.
         getPullRequestCommits: vi.fn().mockResolvedValue([mockAdoCommit]),
         getPullRequestIterations: vi.fn().mockResolvedValue([]),
         getPullRequestIterationChanges: vi.fn().mockResolvedValue({ changeEntries: [] }),
-        listReviewedPullRequestCandidates: vi.fn().mockResolvedValue([
-            { pullRequest: mockAdoPr, reviewer: mockAdoReviewer },
-        ]),
         getFileContent: vi.fn().mockResolvedValue(''),
         getPullRequestStatuses: vi.fn().mockResolvedValue([]),
         getCommitStatuses: vi.fn().mockResolvedValue([]),
@@ -560,24 +557,75 @@ describe('AdoPullRequestsAdapter', () => {
             expect(diff).toContain('@@');
         });
 
-        it('returns empty string when no iterations', async () => {
+        it('fails when the PR has no iterations', async () => {
             const svc = makeMockService({
                 getPullRequestIterations: vi.fn().mockResolvedValue([]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/PR #42.*no iterations/);
             expect(svc.getPullRequestIterationChanges).not.toHaveBeenCalled();
             expect(svc.getFileContent).not.toHaveBeenCalled();
         });
 
-        it('returns empty string when iteration is missing SHAs', async () => {
+        it('fails when the iteration is missing its commits', async () => {
             const svc = makeMockService({
-                getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1 }]),
+                getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1, sourceRefCommit: { commitId: 'h' } }]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/no base commit/);
+        });
+
+        it('pages through every iteration change', async () => {
+            const entry = (i: number) => ({ item: { path: `/f${i}.ts` }, changeType: VersionControlChangeType.Add });
+            const changes = vi.fn()
+                .mockResolvedValueOnce({ changeEntries: Array.from({ length: 100 }, (_, i) => entry(i)), nextSkip: 100 })
+                .mockResolvedValueOnce({ changeEntries: Array.from({ length: 50 }, (_, i) => entry(100 + i)), nextSkip: 0 });
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: changes,
+                getFileContent: vi.fn().mockResolvedValue('x\n'),
+            });
+            const diff = await new AdoPullRequestsAdapter(svc, 'my-project').getDiff('repo-id', 42);
+            expect(changes.mock.calls.map(c => c.slice(4))).toEqual([[1000, 0], [1000, 100]]);
+            expect(svc.getFileContent).toHaveBeenCalledTimes(150);
+            expect(diff).toContain('b/f149.ts');
+        });
+
+        it('lists a rename once, not also as a delete of the old path', async () => {
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: vi.fn().mockResolvedValue({ changeEntries: [
+                    { item: { path: '/src/new.ts' }, originalPath: '/src/old.ts', changeType: VersionControlChangeType.Rename | VersionControlChangeType.Edit },
+                    { item: { path: '/src/old.ts' }, changeType: VersionControlChangeType.Delete | VersionControlChangeType.SourceRename },
+                ] }),
+                getFileContent: vi.fn().mockImplementation((_r: string, _p: string, sha: string) => Promise.resolve(sha === 'base-sha-xyz' ? 'a\n' : 'b\n')),
+            });
+            const diff = await new AdoPullRequestsAdapter(svc, 'my-project').getDiff('repo-id', 42);
+            expect(diff.match(/^diff --git /gm)).toHaveLength(1);
+            expect(diff).toContain('a/src/old.ts');
+            expect(diff).toContain('b/src/new.ts');
+        });
+
+        it('retries a dropped read and fails when it keeps failing', async () => {
+            const flaky = vi.fn()
+                .mockRejectedValueOnce(new Error('socket hang up'))
+                .mockResolvedValue('content\n');
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: vi.fn().mockResolvedValue({ changeEntries: [{ item: { path: '/a.ts' }, changeType: VersionControlChangeType.Add }] }),
+                getFileContent: flaky,
+            });
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            expect(await a.getDiff('repo-id', 42)).toContain('b/a.ts');
+            expect(flaky).toHaveBeenCalledTimes(2);
+
+            flaky.mockReset().mockRejectedValue(new Error('socket hang up'));
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/PR #42: socket hang up/);
+            expect(flaky).toHaveBeenCalledTimes(3);
+
+            flaky.mockReset().mockRejectedValue(Object.assign(new Error('HTTP 404'), { statusCode: 404 }));
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/HTTP 404/);
+            expect(flaky).toHaveBeenCalledTimes(1);
         });
 
         it('returns empty string when no change entries', async () => {
@@ -638,13 +686,12 @@ describe('AdoPullRequestsAdapter', () => {
             expect(diff).toContain('b/src/renamed.ts');
         });
 
-        it('returns empty string on service error (outer catch)', async () => {
+        it('reports a service error instead of an empty diff', async () => {
             const svc = makeMockService({
                 getPullRequestIterations: vi.fn().mockRejectedValue(new Error('network timeout')),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/network timeout/);
             const warnCalls = (mockLogger.warn as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[1] as string);
             expect(warnCalls.some(m => m.includes('getDiff failed') && m.includes('network timeout'))).toBe(true);
         });
@@ -860,84 +907,6 @@ describe('AdoPullRequestsAdapter', () => {
         });
     });
 
-    // ── getReviewedPullRequests ────────────────────────────────
-
-    describe('getReviewedPullRequests', () => {
-        it('returns empty history when currentUserId is unavailable', async () => {
-            const svc = makeMockService();
-            const a = new AdoPullRequestsAdapter(svc, 'my-project');
-
-            const reviews = await a.getReviewedPullRequests('repo-id');
-
-            expect(reviews).toEqual([]);
-            expect(svc.listReviewedPullRequestCandidates).not.toHaveBeenCalled();
-        });
-
-        it('maps reviewed-history candidates and changed files from the latest iteration', async () => {
-            const svc = makeMockService({
-                listReviewedPullRequestCandidates: vi.fn().mockResolvedValue([
-                    { pullRequest: mockAdoPr, reviewer: mockAdoReviewer },
-                ]),
-                getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1 }, { id: 3 }, { id: 2 }]),
-                getPullRequestIterationChanges: vi.fn().mockResolvedValue({
-                    changeEntries: [
-                        { item: { path: '/src/foo.ts' } },
-                        { item: { path: '/src/foo.ts' } },
-                        { item: { path: '/src/bar.ts' } },
-                        { item: {} },
-                    ],
-                }),
-            });
-            const a = new AdoPullRequestsAdapter(svc, 'my-project', undefined, 'user-2');
-
-            const reviews = await a.getReviewedPullRequests('repo-id', 25);
-
-            expect(svc.listReviewedPullRequestCandidates).toHaveBeenCalledWith('repo-id', 'user-2', 'my-project', 25);
-            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('repo-id', 42, 3, 'my-project');
-            expect(reviews).toEqual([{
-                number: 42,
-                title: 'Fix bug',
-                author: {
-                    id: 'user-1',
-                    displayName: 'Alice',
-                    email: 'alice@example.com',
-                    avatarUrl: 'https://avatar.example.com/alice',
-                },
-                filesChanged: ['/src/foo.ts', '/src/bar.ts'],
-                labels: ['bug'],
-                reviewedAt: new Date('2024-01-05T00:00:00Z'),
-                targetBranch: 'main',
-                url: 'https://dev.azure.com/org/proj/_git/repo/pullrequest/42',
-            }]);
-        });
-
-        it('uses the constructor repo override while preserving review mapping', async () => {
-            const svc = makeMockService({
-                getPullRequestIterations: vi.fn().mockResolvedValue([]),
-            });
-            const a = new AdoPullRequestsAdapter(svc, 'my-project', 'ado-repo-name', 'user-2');
-
-            await a.getReviewedPullRequests('workspace-id', 5);
-
-            expect(svc.listReviewedPullRequestCandidates).toHaveBeenCalledWith('ado-repo-name', 'user-2', 'my-project', 5);
-            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('ado-repo-name', 42, 'my-project');
-        });
-
-        it('still returns reviewed PRs when changed-file lookup fails', async () => {
-            const svc = makeMockService({
-                getPullRequestIterations: vi.fn().mockRejectedValue(new Error('iterations unavailable')),
-            });
-            const a = new AdoPullRequestsAdapter(svc, 'my-project', undefined, 'user-2');
-
-            const reviews = await a.getReviewedPullRequests('repo-id');
-
-            expect(reviews).toHaveLength(1);
-            expect(reviews[0].filesChanged).toEqual([]);
-            const warnCalls = (mockLogger.warn as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[1] as string);
-            expect(warnCalls.some(m => m.includes('changed-file fetch failed') && m.includes('iterations unavailable'))).toBe(true);
-        });
-    });
-
     // ── URL mapping ────────────────────────────────────────────
 
     describe('URL mapping', () => {
@@ -1137,8 +1106,8 @@ describe('AdoPullRequestsAdapter', () => {
             await adapterWithRepo.getDiff('ws-48cyxk', 99);
 
             // All three service calls must use 'my-repo', not the workspace id 'ws-48cyxk'
-            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('my-repo', 99, 'my-project');
-            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('my-repo', 99, 1, 'my-project');
+            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('my-repo', 99, 'my-project', true);
+            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('my-repo', 99, 1, 'my-project', 1000, 0);
             expect(svc.getFileContent).toHaveBeenCalledWith('my-repo', expect.any(String), expect.any(String), 'my-project', true);
         });
 
@@ -1159,8 +1128,8 @@ describe('AdoPullRequestsAdapter', () => {
 
             await adapterNoRepo.getDiff('fallback-repo', 99);
 
-            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('fallback-repo', 99, 'my-project');
-            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('fallback-repo', 99, 1, 'my-project');
+            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('fallback-repo', 99, 'my-project', true);
+            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('fallback-repo', 99, 1, 'my-project', 1000, 0);
             expect(svc.getFileContent).toHaveBeenCalledWith('fallback-repo', expect.any(String), expect.any(String), 'my-project', true);
         });
     });
@@ -1297,5 +1266,72 @@ describe('AdoPullRequestsAdapter', () => {
             const pr = await adapter.getPullRequest('repo-id', 42);
             expect(pr.autoMerge).toMatchObject({ enabled: true, state: 'queued', mergeMethod: 'rebase' });
         });
+    });
+});
+
+describe('AdoPullRequestsAdapter build validation policies', () => {
+    const prInProject = {
+        ...mockAdoPr,
+        repository: { ...(mockAdoPr as { repository?: object }).repository, project: { id: 'proj-guid' }, webUrl: 'https://dev.azure.com/org/proj/_git/repo' },
+    };
+    const buildPolicy = (over: Record<string, unknown> = {}) => ({
+        evaluationId: 'eval-1',
+        status: 'rejected',
+        startedDate: '2024-02-01T10:00:00Z',
+        completedDate: '2024-02-01T10:05:00Z',
+        configuration: {
+            id: 3, isEnabled: true, isBlocking: true,
+            type: { id: '0609b952-1397-4640-95ec-e00a01b2c241', displayName: 'Build' },
+            settings: { displayName: 'PR build', buildDefinitionId: 12 },
+        },
+        context: { buildId: 555 },
+        ...over,
+    });
+
+    it('lists build validation policies as checks, with a link to the build', async () => {
+        const getPolicyEvaluations = vi.fn().mockResolvedValue([
+            buildPolicy(),
+            buildPolicy({ evaluationId: 'eval-2', status: 'notApplicable' }),
+            { evaluationId: 'eval-3', status: 'approved', configuration: { id: 4, isEnabled: true, type: { id: 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', displayName: 'Minimum number of reviewers' }, settings: {} } },
+        ]);
+        const svc = makeMockService({ getPullRequestById: vi.fn().mockResolvedValue(prInProject), getPolicyEvaluations });
+        const checks = await new AdoPullRequestsAdapter(svc, 'my-project').getChecks('repo-id', 42);
+
+        expect(getPolicyEvaluations).toHaveBeenCalledWith('proj-guid', 42, 'my-project', undefined);
+        expect(checks).toHaveLength(1);
+        expect(checks[0]).toMatchObject({
+            id: 'policy-eval-1', name: 'PR build', group: 'Build validation', status: 'failure', source: 'check',
+            detailsUrl: 'https://dev.azure.com/org/proj/_build/results?buildId=555', durationMs: 300_000,
+        });
+    });
+
+    it('maps numeric statuses, expired builds and optional policies', () => {
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 1 }))?.status).toBe('running');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 0 }))?.status).toBe('pending');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 2 }))?.status).toBe('success');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 4 }))).toBeNull();
+        const expired = mapAdoPolicyCheck(buildPolicy({ status: 'approved', context: { buildId: 1, isExpired: true } }));
+        expect(expired?.status).toBe('warning');
+        expect(expired?.description).toContain('Expired');
+        const optional = buildPolicy();
+        optional.configuration.isBlocking = false;
+        expect(mapAdoPolicyCheck(optional)?.description).toBe('Optional');
+        const disabled = buildPolicy();
+        disabled.configuration.isEnabled = false;
+        expect(mapAdoPolicyCheck(disabled)).toBeNull();
+    });
+
+    it('skips policies on head-pinned reads and when the policy read fails', async () => {
+        const getPolicyEvaluations = vi.fn().mockRejectedValue(new Error('403'));
+        const svc = makeMockService({ getPullRequestById: vi.fn().mockResolvedValue(prInProject), getPolicyEvaluations });
+        await expect(new AdoPullRequestsAdapter(svc, 'my-project').getChecks('repo-id', 42)).resolves.toEqual([]);
+
+        const pinnedSvc = makeMockService({
+            getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1, sourceRefCommit: { commitId: 'h' } }]),
+            getPolicyEvaluations,
+        });
+        getPolicyEvaluations.mockClear();
+        await new AdoPullRequestsAdapter(pinnedSvc, 'my-project').getChecks('repo-id', 42, 'h');
+        expect(getPolicyEvaluations).not.toHaveBeenCalled();
     });
 });

@@ -1,16 +1,5 @@
 import { useState } from 'react';
-import {
-    REPO_EVENT_ACTIONS,
-    REPO_EVENT_FILTER_FIELDS,
-    REPO_EVENT_FILTER_OPS,
-    MAX_REPO_EVENT_TRIGGERS,
-    MAX_REPO_EVENT_FILTERS,
-    parseRepoEventTriggers,
-    type RepoEventFilterField,
-    type RepoEventFilterOp,
-    type RepoEventKind,
-    type RepoEventTrigger,
-} from '@plusplusoneplusplus/coc-client';
+import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MAX_REPO_EVENT_TRIGGERS, MAX_REPO_EVENT_FILTERS, parseRepoEventTriggers, type RepoEventFilterField, type RepoEventFilterOp, type RepoEventKind, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
 
 /** Editor labels for event kinds; the chip text comes from describeRepoEventTrigger. */
@@ -206,7 +195,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                         {d.filters.length < MAX_REPO_EVENT_FILTERS && (
                             <button
                                 type="button"
-                                className="self-start text-xs text-[#0969da] hover:underline"
+                                className="self-start text-xs text-[#5b4bdb] hover:underline"
                                 data-testid={`repo-event-add-filter-${i}`}
                                 onClick={() => update(i, cur => ({
                                     ...cur,
@@ -222,7 +211,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
             {drafts.length < MAX_REPO_EVENT_TRIGGERS && (
                 <button
                     type="button"
-                    className="self-start text-xs text-[#0969da] hover:underline"
+                    className="self-start text-xs text-[#5b4bdb] hover:underline"
                     onClick={() => setDrafts(prev => [...prev, newTrigger()])}
                     data-testid="repo-event-add"
                 >

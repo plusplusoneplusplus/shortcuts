@@ -5,7 +5,7 @@
  * the folder list in `useChatFolders`: a remote SSH clone's processes never
  * enter the page-origin summaries index, so deriving the map from
  * `AppContext.state.processes` leaves remote folders permanently empty. This
- * hook fetches `processes.summaries({ workspace })` through the clone registry
+ * hook reads the workspace's chat summaries (ChatService) through the clone registry
  * instead — a local id resolves to the default client, so the local path keeps
  * its existing origin.
  *
@@ -15,6 +15,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { buildFolderIdByProcess } from '../chat-folder-tree';
+import { chatReads } from '../../../api/chatReads';
 
 /**
  * Matches the page-load summaries fetch in `ReposContext`, which caps at 5000
@@ -58,14 +59,14 @@ export function useChatFolderMembership(workspaceId: string | undefined, enabled
         }
         // Membership lives on the server that owns the workspace; a remote
         // clone's process ids do not exist on the page-origin server.
-        const client = getCocClientForWorkspace(workspaceId) as any;
-        if (typeof client?.processes?.summaries !== 'function') {
+        const client = getCocClientForWorkspace(workspaceId);
+        if (!client) {
             setBaseMap(EMPTY_MAP);
             setOverrides(EMPTY_OVERRIDES);
             return;
         }
         const epochAtFetch = overrideEpochRef.current;
-        client.processes.summaries({ workspace: workspaceId, limit: SUMMARY_LIMIT })
+        chatReads(client).summaries({ workspace: workspaceId, limit: SUMMARY_LIMIT })
             .then((res: { summaries?: unknown[] }) => {
                 if (!mountedRef.current) {return;}
                 setBaseMap(buildFolderIdByProcess(res?.summaries as any[]));

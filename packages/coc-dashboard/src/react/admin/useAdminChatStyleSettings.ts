@@ -13,19 +13,12 @@
  * "put the built-in text back" and saving drops the key.
  */
 import { useCallback, useMemo, useState } from 'react';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { useAdminServer } from './adminTarget';
-import { ADMIN_SETTING_DEFINITIONS, readAdminSettingValue } from '@plusplusoneplusplus/coc-client';
-import {
-    CHAT_STYLE_FOCUS_LINES,
-    CHAT_STYLE_PROMPTS_KEY,
-    EDITABLE_CHAT_STYLES,
-    normalizeChatStylePromptOverrides,
-    type ChatStylePromptOverrides,
-    type EditableChatStyle,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, readAdminSettingValue } from '@plusplusoneplusplus/coc-shared/coc';
+import { CHAT_STYLE_FOCUS_LINES, CHAT_STYLE_PROMPTS_KEY, EDITABLE_CHAT_STYLES, normalizeChatStylePromptOverrides, type ChatStylePromptOverrides, type EditableChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { updateServerConfig } from '../api/settings';
 
 const DEFAULT_CHAT_STYLE_KEY = 'features.defaultChatStyle';

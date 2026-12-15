@@ -3,12 +3,15 @@
  * `local`, then each registered remote CoC server) with its connection state
  * and sandbox capacity, so an agent can pick a `server` for a sandbox thread.
  *
- * Capacity comes from each server's own `GET /api/sandboxes/status`. Listing
+ * Capacity comes from each server's own `SandboxService.GetSandboxCapacity`. Listing
  * never connects an idle tunnel, and rows never carry paths, URLs or
  * credentials (the disk location is dropped).
  */
 
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
+import { capacityJson } from '../sandboxes/sandbox-messages';
+import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteServerSource } from './workspace-directory';
 
 export const LOCAL_SERVER_ROW_ID = 'local';
@@ -36,6 +39,8 @@ export interface ServerListRow {
     sandboxes?: ServerSandboxSummary;
     /** Why `sandboxes` is missing. */
     error?: string;
+    /** Where the calling project's new threads run (its "Run chats on"); chat tool only. */
+    projectDefault?: true;
 }
 
 export interface ServerListOptions {
@@ -69,7 +74,7 @@ export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSand
     };
 }
 
-function toConnection(status: string | undefined): ServerConnection {
+export function toConnection(status: string | undefined): ServerConnection {
     if (status === 'online' || status === 'connecting') {return status;}
     if (status === 'idle' || status === undefined) {return 'not-connected';}
     return 'offline';
@@ -94,10 +99,15 @@ export function createServerList(options: ServerListOptions): () => Promise<Serv
     }
 
     async function remoteStatus(baseUrl: string): Promise<SandboxManagerStatus> {
-        const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/api/sandboxes/status`, { signal: AbortSignal.timeout(timeoutMs) });
-        if (response.status === 404) {throw new Error('this server runs an older CoC without sandbox status');}
-        if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
-        return await response.json() as SandboxManagerStatus;
+        const client = createCocClient(SandboxService, createCocTransport({ baseUrl, fetch: fetchImpl }));
+        try {
+            return capacityJson(await client.getSandboxCapacity({}, { timeoutMs }));
+        } catch (err) {
+            if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
+                throw new Error('this server runs an older CoC without sandbox status');
+            }
+            throw new Error(err instanceof ConnectError ? err.rawMessage : errorText(err));
+        }
     }
 
     return async () => {
@@ -123,4 +133,6 @@ export const LIST_REMOTE_SERVERS_DESCRIPTION =
     + 'Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, '
     + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
     + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
-    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. Read-only.';
+    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. '
+    + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. '
+    + 'A remote that is `offline` or `not-connected` can be reconnected with update_remote_server. Read-only.';

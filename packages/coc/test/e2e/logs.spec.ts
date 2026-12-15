@@ -6,7 +6,6 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
@@ -260,46 +259,5 @@ test.describe('Logs view — clear button', () => {
 
         await expect(page.locator('[data-testid="log-empty-state"]')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('[data-testid="log-row"]')).toHaveCount(0);
-    });
-});
-
-// ── REST API ───────────────────────────────────────────────────────────────
-
-test.describe('/api/logs/history REST endpoint', () => {
-    test('returns buffered log entries', async ({ serverUrl }) => {
-        clearLogBuffer();
-        captureEntry(fakeEntry({ level: 'info', msg: 'API test entry' }));
-
-        const res = await request(`${serverUrl}/api/logs/history`);
-        const body = JSON.parse(res.body);
-
-        expect(res.status).toBe(200);
-        expect(Array.isArray(body.entries)).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'API test entry')).toBe(true);
-    });
-
-    test('level filter is applied by the API', async ({ serverUrl }) => {
-        clearLogBuffer();
-        captureEntry(fakeEntry({ level: 'debug', msg: 'Debug only' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Error only' }));
-
-        const res = await request(`${serverUrl}/api/logs/history?level=error`);
-        const body = JSON.parse(res.body);
-
-        expect(body.entries.every((e: any) => e.level === 'error' || e.level === 'fatal')).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'Error only')).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'Debug only')).toBe(false);
-    });
-});
-
-test.describe('/api/logs/sources REST endpoint', () => {
-    test('returns sources list with in-process source', async ({ serverUrl }) => {
-        const res = await request(`${serverUrl}/api/logs/sources`);
-        const body = JSON.parse(res.body);
-
-        expect(res.status).toBe(200);
-        expect(body.sources).toBeInstanceOf(Array);
-        const inProc = body.sources.find((s: any) => s.id === 'in-process');
-        expect(inProc).toBeDefined();
     });
 });

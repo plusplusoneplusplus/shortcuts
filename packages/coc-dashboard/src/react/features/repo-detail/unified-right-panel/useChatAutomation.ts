@@ -7,8 +7,9 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient, CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
-import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isCronEnabled } from '../../../utils/config';
 import { chatTargetForClient, retryUsageLimitNow } from '../../../api/chatUpdates';
@@ -21,9 +22,13 @@ import {
     type ChatAutomationSummary,
 } from './chatAutomationModel';
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
+import { chatReads } from '../../../api/chatReads';
+import { chatRpc } from '../../../api/chatRpc';
+import { backgroundRefreshPaused } from '../../../shared/backgroundRefresh';
 
 /** Polling backstop for missed socket events, while the window is visible. */
-const POLL_MS = 30_000;
+// Cron, trigger and wake-up changes arrive as /ws events; this is only a safety re-read.
+const POLL_MS = 120_000;
 
 export interface ChatAutomationState {
     groups: { group: ChatAutomationGroup; items: ChatAutomationItem[] }[];
@@ -84,7 +89,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
-                ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
+                ? Promise.resolve().then(() => chatReads(client).get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
                 : Promise.resolve(null),
         ]);
         if (seq !== sequence.current) return;
@@ -113,7 +118,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             workspaceId: ownerWorkspaceId,
             onMessage: message => { if (isChatAutomationEvent(message, target)) void load(); },
         });
-        const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, POLL_MS);
+        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void load(); }, POLL_MS);
         return () => { sequence.current++; connection.close(); clearInterval(timer); };
     }, [client, load, ownerWorkspaceId, processId]);
 
@@ -155,7 +160,7 @@ export async function runAutomationAction(
     if (item.source === 'usage-limit-retry') {
         if (!processId) throw new Error('A usage-limit retry needs its chat.');
         // "Resume" on a waiting retry means retry now; it has no pause.
-        if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
+        if (action === 'remove') await chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } });
         else if (action === 'resume') await retryUsageLimitNow(processId, chatTargetForClient(client));
         return;
     }

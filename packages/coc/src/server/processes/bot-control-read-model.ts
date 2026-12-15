@@ -1,5 +1,5 @@
 import { toQueueProcessId, type AIProcess, type ProcessIndexEntry, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
-import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     BotControlValidationError, validateBotControlMetadata,
     type AuthorizeBotThreadUrl,

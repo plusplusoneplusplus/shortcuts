@@ -45,9 +45,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
     isSentinelEnabled: () => false,
@@ -72,7 +70,6 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
             patchGlobal: vi.fn().mockResolvedValue({}),
             getRepo: vi.fn().mockResolvedValue({}),
             patchRepo: vi.fn().mockResolvedValue({}),
-            getLlmToolsConfig: vi.fn().mockResolvedValue({}),
         },
         skills: { listAllWorkspace: vi.fn().mockResolvedValue({ merged: [] }) },
         agentProviders: { list: vi.fn().mockResolvedValue({ providers: mockAgentProviders }), getReasoningEfforts: vi.fn().mockResolvedValue({ reasoningEfforts: {} }),

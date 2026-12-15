@@ -9,12 +9,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isPullRequestsSuggestionsEnabled: () => false,
-    isPullRequestsAutoClassifyTeamEnabled: () => false,
-    isFocusedDiffEnabled: () => true,
     getActiveProvider: () => 'copilot',
     isSessionContextAttachmentsEnabled: () => false,
 }));

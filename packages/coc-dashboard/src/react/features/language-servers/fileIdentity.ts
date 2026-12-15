@@ -1,3 +1,4 @@
+import { repoFiles } from '../repo-detail/explorer/repoFiles';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from '../../repos/cloneRegistry';
 
 export interface FileOwner {
@@ -18,10 +19,7 @@ export async function resolveOwnedFile(owner: FileOwner, path: string, signal: A
     const unsubscribe = subscribeCloneBaseUrl(ref, () => { changed = true; });
     let result: { path: string };
     try {
-        result = await client.request<{ path: string }>(
-            `/repos/${encodeURIComponent(owner.workspaceId)}/file-identity`,
-            { query: { path }, signal, timeoutMs: 10_000 },
-        );
+        result = await repoFiles(client).fileIdentity(owner.workspaceId, path, { signal, timeoutMs: 10_000 });
     } finally {
         unsubscribe();
     }

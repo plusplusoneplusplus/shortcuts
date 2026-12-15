@@ -5,14 +5,7 @@ package coc.v1;
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// AdminService covers this server's own administration: its log and
-// restarting it. Settings are on SettingService.
-service AdminService {
-  // ListLogs is the server's recent log, newest first.
-  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
-  // RestartServer restarts this CoC process; the call answers before it goes.
-  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
-}
+// The server log and runtime data, served by ServerService.
 
 enum LogLevel {
   LOG_LEVEL_UNSPECIFIED = 0;
@@ -35,23 +28,37 @@ message LogEntry {
   google.protobuf.Struct fields = 6;
 }
 
-message ListLogsRequest {
+message WatchLogsRequest {
   // Lowest level to include; unspecified for all.
   LogLevel min_level = 1;
-  string component = 2;
-  string session_id = 3;
-  // Matches message, component and session id, ignoring case.
-  string query = 4;
-  // Only entries before this time, to page back.
-  google.protobuf.Timestamp before = 5;
-  // At most 1000; 0 means 200.
-  int32 limit = 6;
+  string session_id = 2;
 }
 
-message ListLogsResponse {
+message WatchLogsResponse {
+  // Empty in a heartbeat.
   repeated LogEntry entries = 1;
 }
 
 message RestartServerRequest {}
 
 message RestartServerResponse {}
+
+message DataStats {
+  int64 processes = 1;
+  int64 workspaces = 2;
+  int64 queues = 3;
+  int64 schedules = 4;
+  int64 git_ops = 5;
+  int64 repo_preferences = 6;
+  bool preferences = 7;
+  // Files that WipeData leaves in place.
+  repeated string preserved_files = 8;
+  repeated string errors = 9;
+}
+
+message WipeDataRequest {}
+
+message WipeDataResponse {
+  // What was deleted.
+  DataStats deleted = 1;
+}

@@ -8,7 +8,7 @@
  */
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-client';
+import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-shared/coc';
 import type {
     WorkspaceGitSummary,
     WorkspaceGitTarget,

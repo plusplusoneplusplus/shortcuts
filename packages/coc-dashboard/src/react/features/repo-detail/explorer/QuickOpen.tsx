@@ -20,10 +20,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import type {
-    ExplorerRepoGroupSearchResult,
-    ExplorerSearchResult,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerRepoGroupSearchResult, ExplorerSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../../ui/cn';
 import { searchRepoGroupFiles } from '../../../repos/repoGroupService';
 import { useRepoGroupMembers } from '../../../repos/useRepoGroupMembers';
@@ -133,7 +130,7 @@ export function highlightMatches(target: string, indices: readonly number[]): (s
     for (let i = 0; i < target.length; i++) {
         if (marked.has(i)) {
             if (buf) { parts.push(buf); buf = ''; }
-            parts.push(<span key={keyIdx++} className="text-[#0078d4] dark:text-[#3794ff] font-semibold">{target[i]}</span>);
+            parts.push(<span key={keyIdx++} className="text-[#5b4bdb] dark:text-[#8577f5] font-semibold">{target[i]}</span>);
         } else {
             buf += target[i];
         }
@@ -208,7 +205,7 @@ function FileNameLabel({
             <span className="truncate">{highlightMatches(parts.stem, parts.stemIndices)}</span>
             {parts.suffix && (
                 <span
-                    className="flex-shrink-0 font-mono text-[#0067b8] dark:text-[#75beff]"
+                    className="flex-shrink-0 font-mono text-[#0067b8] dark:text-[#a69cf8]"
                     data-testid={suffixTestId}
                 >
                     {highlightMatches(parts.suffix, parts.suffixIndices)}
@@ -277,8 +274,8 @@ export function QuickOpen({
             return [{ workspaceId: scope.workspaceId, routingRef: scope.routingRef }];
         }
         return (groupMembers ?? [])
-            .filter(member => !member.stale)
-            .map(member => ({ workspaceId: member.workspaceId, repoName: member.name ?? member.workspaceId }));
+            .filter(member => !member.missing)
+            .map(member => ({ workspaceId: member.id, repoName: member.name || member.id }));
     }, [scopeKey, groupMembers]);
     const symbols = useWorkspaceSymbols({
         open: open && symbolsMode,
@@ -599,7 +596,7 @@ export function QuickOpen({
                                     className={cn(
                                         'flex items-center px-3 py-1.5 cursor-pointer text-sm',
                                         idx === highlightIndex
-                                            ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/20'
+                                            ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/20'
                                             : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]',
                                     )}
                                     onClick={() => void handleSelect(result)}

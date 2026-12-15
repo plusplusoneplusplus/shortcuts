@@ -35,7 +35,6 @@ vi.mock('../../../src/react/shared/ModalJobAiControls', () => ({
 vi.mock('../../../src/react/featureFlags', () => ({
     RALPH_MULTI_LOOP: false,
     SHOW_WELCOME_TUTORIAL: true,
-    SHOW_FOCUSED_DIFF: true,
     SHOW_EXCALIDRAW_DIAGRAMS: true,
 }));
 
@@ -43,7 +42,7 @@ import {
     RalphWorkflowPane,
     type RalphSessionView,
 } from '../../../src/react/features/chat/RalphWorkflowPane';
-import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-client';
+import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 const CAP_PATH = '/workspaces/ws-1/ralph-sessions/sess-1/max-iterations';
 

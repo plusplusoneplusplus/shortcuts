@@ -17,49 +17,59 @@ import { request } from './seed';
 /** One entry of the config payload; the fields are opaque to this helper. */
 type Definition = Record<string, unknown>;
 
+const RPC = '/rpc/coc.v1.ExtensionService/';
+
+/** The repo's language-server config (protobuf JSON of `LanguageServers`). */
+export async function readLanguageServers(baseURL: string, workspaceId: string): Promise<{ effective: Definition[] }> {
+    const read = await request(`${baseURL}${RPC}GetLanguageServers`, { method: 'POST', body: JSON.stringify({ repoId: workspaceId }) });
+    if (read.status !== 200) {
+        throw new Error(`Failed to read language-server config: ${read.status} ${read.body}`);
+    }
+    const { languageServers } = JSON.parse(read.body) as { languageServers?: { effective?: Definition[] } };
+    return { effective: languageServers?.effective ?? [] };
+}
+
+/** Replace the repo's stored definitions; resolves to the raw RPC answer. */
+export function replaceLanguageServers(
+    baseURL: string,
+    workspaceId: string,
+    definitions: Definition[],
+): Promise<{ status: number; body: string }> {
+    return request(`${baseURL}${RPC}UpdateLanguageServers`, {
+        method: 'POST',
+        body: JSON.stringify({ repoId: workspaceId, languageServers: { definitions } }),
+    });
+}
+
 /** Turn language support on for one workspace. Call before `page.goto`. */
 export async function enableLanguageServers(
     baseURL: string,
     workspaceId: string,
     definitionId?: string,
 ): Promise<void> {
-    const url = `${baseURL}/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers`;
-
-    const read = await request(url);
-    if (read.status !== 200) {
-        throw new Error(`Failed to read language-server config: ${read.status} ${read.body}`);
-    }
-    const { effective } = JSON.parse(read.body) as { effective: Definition[] };
+    const { effective } = await readLanguageServers(baseURL, workspaceId);
     const definitions = effective.map(definition => ({
         ...definition,
         enabled: definitionId ? definition.id === definitionId : true,
     }));
 
-    const write = await request(url, {
-        method: 'PUT',
-        body: JSON.stringify({ enabled: true, definitions }),
-    });
+    const write = await replaceLanguageServers(baseURL, workspaceId, definitions);
     if (write.status !== 200) {
         throw new Error(`Failed to enable language servers: ${write.status} ${write.body}`);
     }
 }
 
 /**
- * Save a legacy "off" config for one workspace. Call before `page.goto`.
+ * Save an empty config for one workspace. Call before `page.goto`.
  *
  * Reads strip saved enable fields, so this no longer turns language support
- * off; specs use it to prove a stale saved `false` is ignored.
+ * off; specs use it to prove a stale saved config is ignored.
  */
 export async function disableLanguageServers(
     baseURL: string,
     workspaceId: string,
 ): Promise<void> {
-    const url = `${baseURL}/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers`;
-
-    const write = await request(url, {
-        method: 'PUT',
-        body: JSON.stringify({ enabled: false, definitions: [] }),
-    });
+    const write = await replaceLanguageServers(baseURL, workspaceId, []);
     if (write.status !== 200) {
         throw new Error(`Failed to disable language servers: ${write.status} ${write.body}`);
     }

@@ -20,9 +20,9 @@ function createConversationDOM(): HTMLDivElement {
     const container = document.createElement('div');
     container.innerHTML = `
         <div class="chat-message user" data-turn-index="0">
-            <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#e8f3ff]">
+            <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#f2f1fd]">
                 <div class="flex items-center gap-2 text-[11px] text-[#848484] mb-2">
-                    <span class="font-medium uppercase tracking-wide role-label text-[#005a9e]">You</span>
+                    <span class="font-medium uppercase tracking-wide role-label text-[#4a3bcc]">You</span>
                     <button class="bubble-copy-btn">📋</button>
                     <button class="bubble-copy-html-btn">HTML</button>
                     <button class="bubble-raw-btn">&lt;/&gt;</button>
@@ -48,7 +48,7 @@ function createConversationDOM(): HTMLDivElement {
                 <div aria-expanded="false">
                     <div class="hidden">Hidden tool content</div>
                 </div>
-                <img src="/api/workspaces/ws1/files/image?path=test.png" alt="test image">
+                <img src="/api/raw?root=repo&id=ws1&path=test.png" alt="test image">
                 <a href="/repos/ws1">Repo link</a>
             </div>
         </div>
@@ -155,7 +155,7 @@ describe('rewriteRelativeUrls', () => {
         rewriteRelativeUrls(container, 'http://localhost:4000');
 
         const img = container.querySelector('img');
-        expect(img?.getAttribute('src')).toBe('http://localhost:4000/api/workspaces/ws1/files/image?path=test.png');
+        expect(img?.getAttribute('src')).toBe('http://localhost:4000/api/raw?root=repo&id=ws1&path=test.png');
     });
 
     it('makes relative link URLs absolute', () => {

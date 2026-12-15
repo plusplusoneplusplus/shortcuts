@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({
     processGet: vi.fn(),
     prGet: vi.fn(),
+    prChecks: vi.fn(),
+    prReviewers: vi.fn(),
     bindings: vi.fn(),
     repos: [] as unknown[],
 }));
@@ -18,7 +20,10 @@ vi.mock('../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...(await importOriginal<object>()),
     getCocClientForWorkspace: () => ({
         processes: { get: mock.processGet },
-        pullRequests: { getForOrigin: mock.prGet, listChatBindingsForOrigin: mock.bindings },
+        pullRequests: {
+            getForOrigin: mock.prGet, listChatBindingsForOrigin: mock.bindings,
+            getChecksForOrigin: mock.prChecks, getReviewersForOrigin: mock.prReviewers,
+        },
     }),
 }));
 
@@ -48,6 +53,8 @@ beforeEach(() => {
     clearLinkChipCache();
     mock.processGet.mockReset();
     mock.prGet.mockReset();
+    mock.prChecks.mockReset().mockResolvedValue({ checks: [] });
+    mock.prReviewers.mockReset().mockResolvedValue({ reviewers: [] });
     mock.bindings.mockReset();
     mock.repos = [{ workspace: { id: 'ws-1' }, gitInfo: { remoteUrl: 'https://github.com/acme/app.git' } }];
 });
@@ -57,8 +64,18 @@ afterEach(() => {
 });
 
 describe('useLinkChips', () => {
-    it('marks a resolved chat link and shows its stage card on hover', async () => {
+    it('shows a stopped chat as Stopped, not resolved', async () => {
         mock.processGet.mockResolvedValue({ process: { status: 'cancelled', lastEventAt: new Date().toISOString(), metadata: { workspaceId: 'ws-1' } } });
+        mock.bindings.mockResolvedValue({ bindings: {} });
+        render(<Host html={'<p><a href="#repos/ws-1/chats/t1">Fix toggle</a></p>'} />);
+        const link = screen.getByText('Fix toggle').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('stopped'));
+        expect(link.classList.contains('coc-link-chip-resolved')).toBe(false);
+    });
+
+    it('marks a resolved chat link and shows its stage card on hover', async () => {
+        const at = new Date().toISOString();
+        mock.processGet.mockResolvedValue({ process: { status: 'cancelled', lastEventAt: new Date(Date.now() - 60_000).toISOString(), metadata: { workspaceId: 'ws-1', threadResolution: { resolved: true, at } } } });
         mock.bindings.mockResolvedValue({ bindings: {} });
         render(<Host html={'<p><a href="#repos/ws-1/chats/t1">Fix toggle</a></p>'} />);
         const link = screen.getByText('Fix toggle').closest('a')!;
@@ -79,7 +96,7 @@ describe('useLinkChips', () => {
         await waitFor(() => expect(mock.processGet).toHaveBeenCalled());
         fireEvent.mouseEnter(link);
         await waitFor(() => expect(screen.getByTestId('link-chip-chat-card')).toHaveTextContent(/Ready for review.*1 open/), { timeout: 2000 });
-        expect(mock.bindings).toHaveBeenCalledWith(expect.any(String), { taskId: 't1' });
+        expect(mock.bindings).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ taskId: 't1' }));
     });
 
     it('shortens a bare PR URL and shows the PR card', async () => {
@@ -88,6 +105,9 @@ describe('useLinkChips', () => {
         render(<Host html={`<p><a href="${url}">${url}</a></p>`} />);
         const link = screen.getByText('app #1264').closest('a')!;
         expect(link.classList.contains('coc-link-chip-pr')).toBe(true);
+        // The hover card replaces the URL tooltip and hint.
+        expect(link.hasAttribute('data-hover-card')).toBe(true);
+        expect(link.hasAttribute('title')).toBe(false);
         await waitFor(() => expect(link.dataset.linkChipState).toBe('merged'));
         expect(mock.prGet).toHaveBeenCalledWith(expect.any(String), '1264', { workspaceId: 'ws-1' });
 
@@ -98,6 +118,42 @@ describe('useLinkChips', () => {
         expect(card).toHaveTextContent('+24');
         expect(card).toHaveTextContent('2 files');
         expect(card).toHaveTextContent('Merged');
+    });
+
+    it('shows an open Azure DevOps PR\'s checks, reviews and merge state on hover', async () => {
+        mock.repos = [{ workspace: { id: 'ws-ado' }, gitInfo: { remoteUrl: 'https://dev.azure.com/org/proj/_git/app' } }];
+        mock.prGet.mockResolvedValue({
+            ...prDetail('open'),
+            mergeability: { state: 'blocked' },
+            autoMerge: { enabled: true, state: 'armed' },
+        });
+        mock.prChecks.mockResolvedValue({ checks: [{ id: '1', name: 'build', status: 'failure', source: 'pr-status' }] });
+        mock.prReviewers.mockResolvedValue({ reviewers: [
+            { identity: { id: 'a', displayName: 'Ana' }, vote: 'approved', isRequired: false },
+            { identity: { id: 'b', displayName: 'Bo' }, vote: 'no-vote', isRequired: true },
+        ] });
+        const url = 'https://dev.azure.com/org/proj/_git/app/pullrequest/77';
+        render(<Host html={`<p><a href="${url}">${url}</a></p>`} />);
+        const link = screen.getByText('app #77').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('open'));
+        fireEvent.mouseEnter(link);
+        const card = await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(card).toHaveTextContent('proj/app #77');
+        await waitFor(() => expect(screen.getByTestId('pr-card-ci').textContent).toBe('1 check failing'));
+        expect(screen.getByTestId('pr-card-review').textContent).toBe('Waiting on required reviewer Bo');
+        expect(screen.getByTestId('pr-card-merge').textContent).toBe('Blocked by branch policies · Auto-complete on');
+        expect(mock.prReviewers).toHaveBeenCalledWith(expect.any(String), '77', { workspaceId: 'ws-ado' });
+    });
+
+    it('shows no status lines for a merged PR', async () => {
+        mock.prGet.mockResolvedValue({ ...prDetail('merged'), mergeability: { state: 'mergeable' } });
+        render(<Host html={'<p><a href="https://github.com/acme/app/pull/9">PR 9</a></p>'} />);
+        const link = screen.getByText('PR 9').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('merged'));
+        fireEvent.mouseEnter(link);
+        await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(screen.queryByTestId('pr-card-status')).toBeNull();
+        expect(mock.prChecks).not.toHaveBeenCalled();
     });
 
     it('strikes through a closed PR', async () => {
@@ -117,7 +173,9 @@ describe('useLinkChips', () => {
 
     it('leaves ordinary links alone', () => {
         render(<Host html={'<p><a href="https://example.com">site</a></p>'} />);
-        expect(screen.getByText('site').closest('a')!.classList.contains('coc-link-chip')).toBe(false);
+        const link = screen.getByText('site').closest('a')!;
+        expect(link.classList.contains('coc-link-chip')).toBe(false);
+        expect(link.hasAttribute('data-hover-card')).toBe(false);
     });
 });
 

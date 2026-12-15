@@ -1,92 +1,25 @@
 /**
- * Destructive/data-movement operations: storage stats preview, data wipe,
- * full export, and import (preview + execute). Wipe and import are guarded by
- * one-time confirmation tokens and broadcast a WebSocket event on success.
+ * Full data export and import as file transfers. Import only takes an
+ * `application/json` body, so a cross-site page can't send one without a CORS
+ * preflight (which only loopback origins pass); it broadcasts a WebSocket
+ * event on success. Stats and wipe are ServerService (/rpc). The dashboard
+ * previews an export file itself before uploading it.
  */
 
 import * as url from 'url';
 import { parseBody, sendJSON } from '../core/api-handler';
-import { badRequest, forbidden, handleAPIError, invalidJSON } from '../errors';
+import { APIError, badRequest, handleAPIError, invalidJSON } from '../errors';
 import { exportAllData } from '../storage/data-exporter';
 import { importData } from '../storage/data-importer';
-import { DataWiper } from '../storage/data-wiper';
 import type { CoCExportPayload, ImportMode } from '../storage/export-import-types';
 import { validateExportPayload } from '../storage/export-import-types';
-import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { Route } from '../types';
+import type { AdminDataOps } from './admin-data-ops';
 import type { AdminRouteOptions } from './admin-route-types';
-import { TokenManager } from './token-manager';
 
-export function registerDataRoutes(routes: Route[], options: AdminRouteOptions): void {
-    const { store, dataDir, getWsServer, configFunctions } = options;
-    const wiper = new DataWiper(dataDir, store, options.beforeDataWipe);
-
-    // Route-scoped token managers — isolated per server instance; TTL configurable for tests.
-    const routeWipeTokenMgr = new TokenManager(options.tokenTtlMs);
-    const routeImportTokenMgr = new TokenManager(options.tokenTtlMs);
-
-    /** Broadcast an admin data event to all connected WebSocket clients. */
-    const broadcast = (event: Record<string, unknown>): void => {
-        const wsServer: ProcessWebSocketServer | undefined = getWsServer?.();
-        if (wsServer) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            wsServer.broadcastProcessEvent(event as any);
-        }
-    };
-
-    // ------------------------------------------------------------------
-    // GET /api/admin/data/wipe-token — Generate a wipe confirmation token
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/data/wipe-token',
-        handler: async (_req, res) => {
-            const wt = routeWipeTokenMgr.generate();
-            sendJSON(res, 200, {
-                token: wt.token,
-                expiresIn: routeWipeTokenMgr.ttl / 1000,
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/admin/data/stats — Get storage statistics (dry-run preview)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/data/stats',
-        handler: async (req, res) => {
-            const summary = await wiper.getDryRunSummary();
-            sendJSON(res, 200, summary);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // DELETE /api/admin/data — Wipe all runtime data
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'DELETE',
-        pattern: '/api/admin/data',
-        handler: async (req, res) => {
-            const parsed = url.parse(req.url || '/', true);
-            const confirmToken = typeof parsed.query.confirm === 'string' ? parsed.query.confirm : '';
-
-            if (!confirmToken) {
-                return handleAPIError(res, badRequest('Missing confirmation token. GET /api/admin/data/wipe-token first.'));
-            }
-
-            if (!routeWipeTokenMgr.validate(confirmToken)) {
-                return handleAPIError(res, forbidden('Invalid or expired confirmation token'));
-            }
-
-            const result = await wiper.wipeData();
-
-            // Broadcast wipe event to all WebSocket clients
-            broadcast({ type: 'data-wiped', timestamp: Date.now() });
-
-            sendJSON(res, 200, result);
-        },
-    });
+export function registerDataRoutes(routes: Route[], options: AdminRouteOptions, ops: AdminDataOps): void {
+    const { store, dataDir, configFunctions } = options;
+    const { wiper, broadcast } = ops;
 
     // ------------------------------------------------------------------
     // GET /api/admin/export — Download full export as JSON attachment
@@ -112,72 +45,19 @@ export function registerDataRoutes(routes: Route[], options: AdminRouteOptions):
     });
 
     // ------------------------------------------------------------------
-    // GET /api/admin/import-token — Generate an import confirmation token
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/import-token',
-        handler: async (_req, res) => {
-            const it = routeImportTokenMgr.generate();
-            sendJSON(res, 200, {
-                token: it.token,
-                expiresIn: routeImportTokenMgr.ttl / 1000,
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/admin/import/preview — Validate payload and return preview
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: '/api/admin/import/preview',
-        handler: async (req, res) => {
-            let body: unknown;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return handleAPIError(res, invalidJSON());
-            }
-
-            const validation = validateExportPayload(body);
-            if (!validation.valid) {
-                return sendJSON(res, 400, {
-                    valid: false,
-                    error: validation.error,
-                });
-            }
-
-            const payload = body as CoCExportPayload;
-            sendJSON(res, 200, {
-                valid: true,
-                preview: {
-                    processCount: payload.metadata.processCount,
-                    workspaceCount: payload.metadata.workspaceCount,
-                    queueFileCount: payload.metadata.queueFileCount,
-                    sampleProcessIds: payload.processes.slice(0, 5).map(p => p.id),
-                },
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/admin/import — Execute import with token confirmation
+    // POST /api/admin/import?mode=replace|merge — Execute an import
     // ------------------------------------------------------------------
     routes.push({
         method: 'POST',
         pattern: '/api/admin/import',
         handler: async (req, res) => {
             const parsed = url.parse(req.url || '/', true);
-            const confirmToken = typeof parsed.query.confirm === 'string' ? parsed.query.confirm : '';
             const mode: ImportMode = parsed.query.mode === 'merge' ? 'merge' : 'replace';
 
-            if (!confirmToken) {
-                return handleAPIError(res, badRequest('Missing confirmation token. GET /api/admin/import-token first.'));
-            }
-
-            if (!routeImportTokenMgr.validate(confirmToken)) {
-                return handleAPIError(res, forbidden('Invalid or expired confirmation token'));
+            // A JSON content type can't be sent cross-site without a preflight.
+            const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+            if (contentType !== 'application/json') {
+                return handleAPIError(res, new APIError(415, 'Import takes an application/json body', 'UNSUPPORTED_MEDIA_TYPE'));
             }
 
             let body: unknown;

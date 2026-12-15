@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createUpdateProjectInstructionsTool } from '../../../src/server/llm-tools/update-project-instructions-tool';
+import {
+    createUpdateProjectInstructionsTool,
+    UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT,
+} from '../../../src/server/llm-tools/update-project-instructions-tool';
 
 function setup(current?: string) {
     const instructions = {
@@ -31,6 +34,38 @@ describe('update_project_instructions', () => {
         expect(await call({})).toEqual({ error: 'instructions must be a string' });
         expect(await call({ instructions: 'x'.repeat(16_001) })).toEqual({ error: expect.stringContaining('at most 16000') });
         expect(instructions.write).not.toHaveBeenCalled();
+    });
+
+    it('saves 8,000 characters without a hint', async () => {
+        const { instructions, call } = setup();
+        const text = 'x'.repeat(8_000);
+        const result = await call({ instructions: text });
+        expect(result).toEqual({ updated: true, length: 8_000 });
+        expect(instructions.write).toHaveBeenCalledWith('group-p', text);
+    });
+
+    it('saves 8,001 characters and adds a hint to move task lists to a project file', async () => {
+        const { instructions, call } = setup('Old rule.');
+        const text = 'x'.repeat(8_001);
+        const result = await call({ instructions: text });
+        expect(result).toEqual({ updated: true, length: 8_001, previous: 'Old rule.', hint: UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT });
+        expect(instructions.write).toHaveBeenCalledWith('group-p', text);
+        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toContain('8,000 characters');
+        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toContain('project file');
+        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toMatch(/task queues/);
+    });
+
+    it('still saves at the 16,000 limit with the hint', async () => {
+        const { instructions, call } = setup();
+        const text = 'x'.repeat(16_000);
+        expect(await call({ instructions: text })).toEqual({ updated: true, length: 16_000, hint: UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT });
+        expect(instructions.write).toHaveBeenCalledWith('group-p', text);
+    });
+
+    it('tells the model in its description that task lists belong in a project file', () => {
+        const { tool } = setup();
+        expect(tool.description).toContain('Only lasting rules every thread needs belong here');
+        expect(tool.description).toContain('project file');
     });
 
     it('returns an error result instead of throwing', async () => {

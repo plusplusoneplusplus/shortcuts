@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
-import type { CocClient, ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import type { ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn } from '../../../types/dashboard';
+import { chatReads } from '../../../api/chatReads';
+import { releaseBottomPin } from './useStickToBottom';
 
 export interface ChatHistoryPage {
     oldestTurnIndex: number | null;
@@ -41,6 +44,7 @@ const turnElementSelector = (index: number) => `[data-turn-index="${index}"]:not
 export function scrollToTurnElement(sc: HTMLElement, index: number): boolean {
     const el = sc.querySelector<HTMLElement>(turnElementSelector(index));
     if (!el) return false;
+    releaseBottomPin(sc);
     const top = Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 14);
     if (typeof sc.scrollTo === 'function') sc.scrollTo({ top, behavior: 'smooth' });
     else sc.scrollTop = top;
@@ -162,8 +166,8 @@ export function useChatHistoryPaging({
         try {
             const options = { ...(workspaceId ? { workspace: workspaceId } : {}), ...(enabled ? { turnsLimit: PAGE_TURNS } : {}) };
             data = enabled
-                ? await client.processes.get(id, options, { signal: controller.signal, priority: 'high' })
-                : workspaceId ? await client.processes.get(id, options, { priority: 'high' }) : await client.processes.get(id, undefined, { priority: 'high' });
+                ? await chatReads(client).get(id, options, { signal: controller.signal, priority: 'high' })
+                : workspaceId ? await chatReads(client).get(id, options, { priority: 'high' }) : await chatReads(client).get(id, undefined, { priority: 'high' });
         } catch (error) {
             if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
             throw error;
@@ -216,7 +220,7 @@ export function useChatHistoryPaging({
         let promise: Promise<boolean>;
         promise = Promise.resolve().then(async () => {
             try {
-                const page = await client.processes.listTurns(processId, { workspace: workspaceId, beforeTurnIndex: current.oldestTurnIndex!, limit: PAGE_TURNS }, { signal: controller.signal });
+                const page = await chatReads(client).listTurns(processId, { workspace: workspaceId, beforeTurnIndex: current.oldestTurnIndex!, limit: PAGE_TURNS }, { signal: controller.signal });
                 if (controller.signal.aborted || epoch !== generation.current) return false;
                 if (page.historyRevision !== historyRef.current?.historyRevision) {
                     inflight.current = null;
@@ -268,6 +272,7 @@ export function useChatHistoryPaging({
     const navigateToTurn = useCallback(async (index: number, accept?: (turn: ClientConversationTurn) => boolean): Promise<boolean> => {
         if (!Number.isInteger(index) || index < 0) return false;
         const epoch = generation.current;
+        releaseBottomPin(scrollRef.current);
         navigation.current = index;
         if (!turnsRef.current.some(t => t.turnIndex === index)) setTarget(index);
         while (epoch === generation.current && navigation.current === index && !turnsRef.current.some(t => t.turnIndex === index) && historyRef.current?.hasMore) {
@@ -316,7 +321,7 @@ export function useChatHistoryPaging({
         pinsRequest.current = controller;
         const epoch = generation.current;
         requests.current.add(controller);
-        void client.processes.pinnedTurns(processId, { workspace: workspaceId }, { signal: controller.signal })
+        void chatReads(client).pinnedTurns(processId, { workspace: workspaceId }, { signal: controller.signal })
             .then(data => {
                 if (!controller.signal.aborted && epoch === generation.current) setPins(clientTurns(data.turns));
                 if (!controller.signal.aborted && epoch === generation.current) setPinsError(false);

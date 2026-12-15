@@ -16,7 +16,7 @@ coc serve
 | `coc skills list\|install\|install-bundled\|delete\|check-updates` | Manage skills in `.github/skills/` or `~/.coc/skills/` |
 | `coc admin wipe-data` | Delete all runtime data |
 
-Run `coc <command> --help` for options. Notable `serve` flags: `--host`/`--port`, `--data-dir`, `--container-url` (register with a coccontainer gateway), and `--mcp` (expose CoC as a loopback-only Streamable HTTP MCP server at `/mcp` for this run; `features.mcpServer` enables it persistently).
+Run `coc <command> --help` for options. Notable `serve` flags: `--host`/`--port`, `--data-dir`, and `--mcp` (expose CoC as a loopback-only Streamable HTTP MCP server at `/mcp` for this run; `features.mcpServer` enables it persistently).
 
 `coc serve` binds to loopback by default. `--host 0.0.0.0` (or `serve.host` in config) accepts remote connections.
 
@@ -60,7 +60,7 @@ CoC verifies the chat is the exact `oneOnOne` between the signed-in account and 
 
 ## Client library
 
-`@plusplusoneplusplus/coc-client` calls a running server from Node or the browser; see its [README](../coc-client/README.md).
+`@plusplusoneplusplus/coc-api` holds the protobuf services and the generated Connect client for calling a running server; see [packages/coc-api](../coc-api/).
 
 ## Development
 

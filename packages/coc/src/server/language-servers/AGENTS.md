@@ -8,10 +8,10 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - `adapters.ts` plus `typescript-adapter.ts`, `rust-adapter.ts`, `python-adapter.ts`, `clangd-adapter.ts`, `symbols-adapter.ts`, `toolchain-adapter.ts` — the only language branches. Each may rewrite `command`, `args`, and `initializationOptions` and returns `runtimeLabel` plus `commandLabel`.
 - `jsonrpc.ts`, `connection.ts`, `session.ts`, `manager.ts`, `client-requests.ts` — framing, stdio session, process manager, server-to-client answers.
 - `installer.ts` — one-click install of toolchain servers into `<dataDir>/language-servers/<id>/`.
-- `routes.ts`, `repository.ts` — `GET`/`PUT`/`PATCH /api/workspaces/:id/language-servers`, `POST …/retry`, `POST …/install`. Config is `language-servers.json` under `getRepoDataPath`.
+- `config-ops.ts`, `repository.ts` — config read/write, install and retry, served as ExtensionService `GetLanguageServers`/`UpdateLanguageServers`/`InstallLanguageServer`/`RetryLanguageServer` (`rpc/language-server-extensions.ts`). Config is `language-servers.json` under `getRepoDataPath`.
 - `search-paths.ts` — validates workspace `searchPaths` and builds the effective environment (`buildLanguageServerEnv`).
 - `uri-mapping.ts`, `ws-bridge.ts`, `external-sources.ts` — browser `coc-file://` mapping, `/ws/language-server`, and `coc-lsp-external://` grants.
-- SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. coc-client: `client.languageServers`.
+- SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. RPC: ExtensionService language server methods.
 
 ## Rules
 
@@ -35,7 +35,7 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - Browser URI is `coc-file://<workspaceId>/<relative>`. `toServerUri` rejects another scheme, another workspace, and path escape. External targets become `coc-lsp-external://<capability>/<basename>` only for definition-family results that name a readable regular file. The browser sends the opaque id, never a path. Re-canonicalize before read. NUL means binary. Diagnostics for out-of-workspace `file:` URIs are dropped.
 - Socket messages are `lsp-attach`, `lsp-attach-workspace`, `lsp-detach`, `lsp-request`, `lsp-cancel`, `lsp-notify`, `lsp-restart`, `lsp-external-source`, `lsp-external-semantic-tokens`, `ping`, and the matching server replies. Attaching a document starts its session. `lsp-attached` is sent before handshake. Restart is coalesced per session and keeps the attachment.
 - Browser clients key by concrete clone route, workspace, and editing session. An unresolved remote route is `remote-route-unavailable` and never opens on the page origin. An explicitly local clone behind the agent proxy is `container-unsupported`.
-- Contract changes in coc-client require `npm run build` in `packages/coc-client` before `packages/coc` typechecks.
+- Contract changes in coc-shared require `npm run build` in `packages/coc-shared` before `packages/coc` typechecks.
 
 ## Tests
 

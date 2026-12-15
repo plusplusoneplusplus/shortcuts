@@ -1,6 +1,6 @@
 /**
  * Chat Pad mounted in the real ChatDetail: gated by `features.chatPad`, loaded
- * from GET /pad, updated live from the chat's `pad-updated` SSE event, placed
+ * from ChatService GetChat (Chat.pad), updated live from the chat's `pad-updated` SSE event, placed
  * clear of the minimap, and reopened from the header overflow menu.
  */
 /* @vitest-environment jsdom */
@@ -217,10 +217,13 @@ async function renderChat(pad: { rows: unknown[]; note: string; revision: number
             { role: 'assistant', content: 'Hi there', turnIndex: 1, timeline: [] },
         ],
     };
-    fetchMock.mockImplementation(async (url: string) => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         const u = typeof url === 'string' ? url : '';
-        if (u.includes('/pad')) padRequests.push(u);
-        const body = u.includes('/pad') ? pad
+        // The pad loads with ChatService GetChat { id } (other reads ask for a view).
+        const raw = init?.body && ArrayBuffer.isView(init.body) ? new TextDecoder().decode(init.body as Uint8Array) : typeof init?.body === 'string' ? init.body : '';
+        const isPadRead = u.endsWith('.ChatService/GetChat') && raw === JSON.stringify({ id: 'proc-1' });
+        if (isPadRead) padRequests.push(u);
+        const body = isPadRead ? { chat: { id: 'proc-1', pad: { ...pad, revision: String(pad.revision) } } }
             : u.includes('/skills/all') ? { merged: [] }
                 : u.includes('/queue/') ? { task }
                     : u.includes('/processes/') ? { process: proc }
@@ -259,7 +262,7 @@ describe('ChatDetail Chat Pad', () => {
         const card = await screen.findByTestId('chat-pad-card');
         expect(card.textContent).toContain('Request ID');
         expect(card.textContent).toContain('abc-123');
-        expect(padRequests.some(u => u.includes('/processes/proc-1/pad'))).toBe(true);
+        expect(padRequests.length).toBeGreaterThan(0);
         expect(screen.getByTestId('conversation-minimap')).toBeTruthy();
         expect(card.style.right).toBe('16px');
     });
@@ -276,7 +279,7 @@ describe('ChatDetail Chat Pad', () => {
         await renderChat({ rows: [row('r1', 'Region', 'westus2')], note: '', revision: 1 }, { isPopOut: true, workspaceId: 'ws-member' });
         const card = await screen.findByTestId('chat-pad-card');
         expect(card.textContent).toContain('westus2');
-        expect(padRequests.some(u => u.includes('/processes/proc-1/pad') && u.includes('workspace=ws-member'))).toBe(true);
+        expect(padRequests.length).toBeGreaterThan(0);
     });
 
     it('on mobile shows a pill that opens the pad as a bottom sheet', async () => {

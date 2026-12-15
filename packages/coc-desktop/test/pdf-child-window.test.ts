@@ -36,13 +36,13 @@ describe('isSameOriginPdfChildUrl', () => {
         expect(isSameOriginPdfChildUrl(`${appUrl}/files/report.PDF`, appUrl)).toBe(true);
         expect(
             isSameOriginPdfChildUrl(
-                `${appUrl}/api/workspaces/ws-1/notes/image?path=.attachments%2Freport.pdf`,
+                `${appUrl}/api/raw?root=notes&id=ws-1&path=.attachments%2Freport.pdf`,
                 appUrl,
             ),
         ).toBe(true);
         expect(
             isSameOriginPdfChildUrl(
-                `${appUrl}/api/workspaces/ws-1/notes/local-image?path=${encodeURIComponent('C:\\notes\\report.pdf')}`,
+                `${appUrl}/api/raw?root=repo&id=ws-1&path=${encodeURIComponent('C:\\notes\\report.pdf')}`,
                 `${appUrl}/#repos/ws-1/notes`,
             ),
         ).toBe(true);
@@ -54,7 +54,7 @@ describe('isSameOriginPdfChildUrl', () => {
         expect(isSameOriginPdfChildUrl(`${appUrl}/popup?redirect=report.pdf`, appUrl)).toBe(false);
         expect(
             isSameOriginPdfChildUrl(
-                `${appUrl}/api/workspaces/ws-1/notes/image?path=one.pdf&path=two.pdf`,
+                `${appUrl}/api/raw?root=notes&id=ws-1&path=one.pdf&path=two.pdf`,
                 appUrl,
             ),
         ).toBe(false);

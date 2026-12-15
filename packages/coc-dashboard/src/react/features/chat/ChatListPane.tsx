@@ -18,7 +18,8 @@ import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { BotManagementBadge } from './BotManagementBadge';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { useContainerWidth } from './hooks/useContainerWidth';
-import type { BotControlPresentation, QueueFreezeDurationHours, QueueRepoGate } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation, QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
+import type { QueueFreezeDurationHours } from './chat-list-context-menu';
 import { ScheduledSlideSchedules } from '../schedules/ScheduledSlideSchedules';
 import { getDraft } from './hooks/useDraftStore';
 import { useLongPress } from '../../hooks/ui/useLongPress';
@@ -33,8 +34,6 @@ import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
 import { useScopedFindShortcut, isWithinDetailPane } from '../../hooks/useScopedFindShortcut';
 import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
-import { ImportCopilotChatDialog } from './ImportCopilotChatDialog';
-import { useNativeCliSessionsEnabled } from '../../hooks/feature-flags/useNativeCliSessionsEnabled';
 import { groupHistoryByPlanFile, type HistoryGroup } from '../git/history-grouping';
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
 import { groupByRalphSession, type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
@@ -46,7 +45,6 @@ import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedS
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
 import { isRalphEnabled, isCronEnabled, isCommitChatLensEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
-import { useSchedulerDelayHintEnabled } from '../../hooks/feature-flags/useSchedulerDelayHintEnabled';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
 import { useChatFoldersEnabled } from '../../hooks/feature-flags/useChatFoldersEnabled';
 import { useChatFolders } from './hooks/useChatFolders';
@@ -70,8 +68,8 @@ import {
     buildMoveToFolderLabel,
     shouldShowFolderFilter,
 } from './chat-folder-assignment';
-import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-client';
-import type { ChatFolderColor } from '@plusplusoneplusplus/coc-client';
+import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildChatFolderRows,
     buildFolderMemberCounts,
@@ -92,7 +90,7 @@ import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
 import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
-import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
 import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';
@@ -104,6 +102,10 @@ import { useActivityScope } from './hooks/useActivityScope';
 import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
+import { summarizeChats } from '../../queue/queueRpc';
+import { chatRpc } from '../../api/chatRpc';
+import { chatIdOfQueueTask } from '@plusplusoneplusplus/coc-api';
+import { addPauseMarker, admitQueuedTask, cancelQueuedTask, freezeQueuedTask, moveQueuedTask, moveQueuedTaskToTop, moveQueuedTaskUp, removePauseMarker } from '../../queue/queueControls';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
 export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
@@ -356,21 +358,8 @@ export function ChatListPane({
     // target this clone's server. workspaceId may be undefined (e.g. floating
     // panes) → default origin client, unchanged.
     const cloneClient = useCocClient(workspaceId);
-    const nativeCliSessionsEnabled = useNativeCliSessionsEnabled();
-    const schedulerDelayHintEnabled = useSchedulerDelayHintEnabled();
-    const allDelayLabel = schedulerDelayHintEnabled ? schedulerDelayLabel(taskDelayMinutes, 'all') : undefined;
-    const autopilotDelayLabel = schedulerDelayHintEnabled ? schedulerDelayLabel(autopilotTaskDelayMinutes, 'autopilot') : undefined;
-    const [importCopilotOpen, setImportCopilotOpen] = useState(false);
-    const handleCopilotChatImported = useCallback((targetWorkspaceId: string, processId: string) => {
-        setImportCopilotOpen(false);
-        if (targetWorkspaceId === workspaceId) {
-            onRefresh();
-            onSelectTask(processId);
-        } else {
-            // Repo-group view: the chat lives in the chosen member repo's list.
-            location.hash = '#repos/' + encodeURIComponent(targetWorkspaceId) + '/chats/' + encodeURIComponent(processId);
-        }
-    }, [workspaceId, onRefresh, onSelectTask]);
+    const allDelayLabel = schedulerDelayLabel(taskDelayMinutes, 'all');
+    const autopilotDelayLabel = schedulerDelayLabel(autopilotTaskDelayMinutes, 'autopilot');
 
     /** Check if a task is the currently selected one (processId-aware). */
     const isSelected = useCallback((taskId: string): boolean => {
@@ -857,7 +846,7 @@ export function ChatListPane({
         const prev = root.querySelectorAll<HTMLElement>('[data-cursor="true"]');
         prev.forEach(el => {
             el.removeAttribute('data-cursor');
-            el.classList.remove('outline', 'outline-1', 'outline-[#0078d4]/60');
+            el.classList.remove('outline', 'outline-1', 'outline-[#5b4bdb]/60');
         });
         if (!cursorTaskId) return;
         let target: HTMLElement | null = null;
@@ -868,7 +857,7 @@ export function ChatListPane({
         }
         if (!target) return;
         target.setAttribute('data-cursor', 'true');
-        target.classList.add('outline', 'outline-1', 'outline-[#0078d4]/60');
+        target.classList.add('outline', 'outline-1', 'outline-[#5b4bdb]/60');
     }, [cursorTaskId, running, queued, history, searchResults]);
 
     // AC-01: Ctrl+F opens the list search, routed by keyboard focus through the
@@ -1730,15 +1719,15 @@ export function ChatListPane({
     }, [visibleHistoryRangeRows]);
 
     const handleCancel = async (taskId: string) => {
-        await cloneClient.queue.cancel(taskId);
+        await cancelQueuedTask(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
     const deleteChatDirect = async (taskId: string) => {
         if (workspaceId) {
-            await cloneClient.workspaces.deleteHistory(workspaceId, taskId);
+            await chatRpc(cloneClient).deleteChat({ id: taskId });
         } else {
-            await cloneClient.queue.deleteHistoryEntry(taskId);
+            await chatRpc(cloneClient).deleteChat({ id: chatIdOfQueueTask(taskId) });
         }
         fetchQueue();
     };
@@ -1749,27 +1738,27 @@ export function ChatListPane({
     };
 
     const handleMoveUp = async (taskId: string) => {
-        await cloneClient.queue.moveUp(taskId);
+        await moveQueuedTaskUp(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
     const handleMoveToTop = async (taskId: string) => {
-        await cloneClient.queue.moveToTop(taskId);
+        await moveQueuedTaskToTop(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
     const handleMoveToPosition = async (taskId: string, newIndex: number) => {
-        await cloneClient.queue.moveToPosition(taskId, newIndex);
+        await moveQueuedTask(chatRpc(cloneClient), taskId, newIndex);
         fetchQueue();
     };
 
     const handleFreeze = async (taskId: string, durationHours?: QueueFreezeDurationHours) => {
-        await cloneClient.queue.freeze(taskId, durationHours === undefined ? undefined : { durationHours });
+        await freezeQueuedTask(chatRpc(cloneClient), taskId, true, durationHours);
         fetchQueue();
     };
 
     const handleUnfreeze = async (taskId: string) => {
-        await cloneClient.queue.unfreeze(taskId);
+        await freezeQueuedTask(chatRpc(cloneClient), taskId, false);
         fetchQueue();
     };
 
@@ -1778,7 +1767,7 @@ export function ChatListPane({
     const handleAdmit = async (taskId: string) => {
         setIsAdmitting(true);
         try {
-            await cloneClient.queue.admit(taskId);
+            await admitQueuedTask(chatRpc(cloneClient), taskId, true);
             await fetchQueue();
         } finally {
             setIsAdmitting(false);
@@ -1786,20 +1775,18 @@ export function ChatListPane({
     };
 
     const handleUnadmit = async (taskId: string) => {
-        await cloneClient.queue.unadmit(taskId);
+        await admitQueuedTask(chatRpc(cloneClient), taskId, false);
         fetchQueue();
     };
 
     const handleInsertPauseMarker = async (afterIndex: number, options?: QueuePauseInsertOptions) => {
         setInsertingPauseAt(null);
         setPauseMarkerMenuIndex(null);
-        await cloneClient.queue.insertPauseMarker({
+        await addPauseMarker(chatRpc(cloneClient), {
             afterIndex,
-            ...(workspaceId ? { repoId: workspaceId } : {}),
-            ...(options?.durationHours !== undefined ? { durationHours: options.durationHours } : {}),
-            // An all-scoped marker omits `scope` entirely, so the request stays
-            // byte-identical to what pre-scope clients sent.
-            ...(options?.scope === 'autopilot' ? { scope: 'autopilot' as const } : {}),
+            repoId: workspaceId,
+            durationHours: options?.durationHours,
+            scope: options?.scope === 'autopilot' ? 'autopilot' : undefined,
         });
         fetchQueue();
     };
@@ -1810,7 +1797,7 @@ export function ChatListPane({
     }, []);
 
     const handleRemovePauseMarker = async (markerId: string) => {
-        await cloneClient.queue.removePauseMarker(markerId);
+        await removePauseMarker(chatRpc(cloneClient), markerId);
         fetchQueue();
     };
 
@@ -1957,7 +1944,7 @@ export function ChatListPane({
         const processId = ensureQueueProcessId(renameTarget.taskId);
         setRenameTarget(null);
         try {
-            await cloneClient.processes.update(processId, { customTitle: newTitle });
+            await chatRpc(cloneClient).updateChat({ chat: { id: processId, title: newTitle }, updateMask: { paths: ['title'] } });
             fetchQueue();
         } catch { /* WS will sync eventually */ }
     }, [renameTarget, fetchQueue, cloneClient]);
@@ -2133,7 +2120,7 @@ export function ChatListPane({
                         isArchived && 'opacity-70',
                         isAwaitingInput && 'bg-amber-50/70 dark:bg-amber-500/[0.08] border-l-2 border-l-amber-400 dark:border-l-amber-500',
                         !isAwaitingInput && isPinned && !isQueued && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
-                        isHistorySelected && 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10 outline outline-1 outline-[#0078d4]/40 dark:outline-[#3794ff]/40',
+                        isHistorySelected && 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 outline outline-1 outline-[#5b4bdb]/40 dark:outline-[#8577f5]/40',
                         !isHistorySelected && isRowSelected && CHAT_ROW_SELECTED_CLASSES,
                         selectedHistoryIds.size > 0 && 'select-none',
                     )}
@@ -2175,10 +2162,10 @@ export function ChatListPane({
                     <span className={modeBadgeClasses} title={modeTitle}>{modeLabel}</span>
                     <span className="min-w-0 flex items-center gap-1 overflow-hidden">
                         {isHistorySelected && (
-                            <span className="shrink-0 text-[#0078d4] dark:text-[#3794ff] text-[10px]" data-testid="selection-checkbox">☑</span>
+                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5] text-[10px]" data-testid="selection-checkbox">☑</span>
                         )}
                         {isUnseen && (
-                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#0078d4] dark:bg-[#3794ff]" data-testid="unseen-dot" />
+                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-testid="unseen-dot" />
                         )}
                         {isPinned && !isQueued && (
                             <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" title="Pinned" aria-hidden="true">📌</span>
@@ -2256,7 +2243,7 @@ export function ChatListPane({
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1" data-testid="thinking-indicator">
-                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#0078d4] dark:bg-[#3794ff] animate-pulse" />
+                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" />
                                             {statusLabel('running', task.type)}
                                         </span>
                                     )
@@ -2554,7 +2541,7 @@ export function ChatListPane({
                     <div
                         aria-hidden="true"
                         className={cn(
-                            'absolute left-0 right-0 h-[2px] bg-[#0078d4] dark:bg-[#3794ff] pointer-events-none z-[3]',
+                            'absolute left-0 right-0 h-[2px] bg-[#5b4bdb] dark:bg-[#8577f5] pointer-events-none z-[3]',
                             dropPosition === 'above' ? 'top-0' : 'bottom-0',
                         )}
                     />
@@ -2695,7 +2682,7 @@ export function ChatListPane({
                                 placeholder="Search…"
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
-                                className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#0078d4] dark:focus:border-[#3794ff] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(0,120,212,0.22)]"
+                                className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                                 data-testid="queue-search-input"
                                 aria-label="Search conversations"
                             />
@@ -2743,18 +2730,18 @@ export function ChatListPane({
                                             className={cn(
                                                 'inline-flex items-center gap-[5px] rounded-[5px] border px-[7px] py-[4px] text-[11.5px] leading-none transition-[background-color,color,border-color] duration-100',
                                                 isOn
-                                                    ? 'text-[#1e1e1e] dark:text-[#ffffff] bg-[#0078d4]/[0.10] dark:bg-[#3794ff]/[0.16] border-[#0078d4]/35 dark:border-[#3794ff]/40'
+                                                    ? 'text-[#1e1e1e] dark:text-[#ffffff] bg-[#5b4bdb]/[0.10] dark:bg-[#8577f5]/[0.16] border-[#5b4bdb]/35 dark:border-[#8577f5]/40'
                                                     : 'text-[#606060] dark:text-[#9d9d9d] border-transparent hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                                             )}
                                         >
                                             {chip.dot === 'running' && (
-                                                <span className="inline-block w-[5px] h-[5px] rounded-full bg-[#0078d4] dark:bg-[#3794ff] animate-pulse" aria-hidden="true" />
+                                                <span className="inline-block w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
                                             )}
                                             {chip.dot === 'failed' && (
                                                 <span className="inline-block w-[5px] h-[5px] rounded-full bg-red-500" aria-hidden="true" />
                                             )}
                                             <span>{chip.label}</span>
-                                            <span className={cn('font-mono text-[10.5px] tabular-nums', isOn ? 'text-[#0078d4] dark:text-[#3794ff]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]')}>
+                                            <span className={cn('font-mono text-[10.5px] tabular-nums', isOn ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]')}>
                                                 {chip.count}
                                             </span>
                                         </button>
@@ -2836,28 +2823,28 @@ export function ChatListPane({
                                                 <div
                                                     className={cn(
                                                         'sticky top-0 z-[2] flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150',
-                                                        section.variant === 'running' && 'bg-[#0078d4]/[0.07] dark:bg-[#3794ff]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
+                                                        section.variant === 'running' && 'bg-[#5b4bdb]/[0.07] dark:bg-[#8577f5]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
                                                         section.variant === 'pinned' && 'bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
                                                         section.variant === 'plain' && 'bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
                                                     )}
                                                 >
                                                     <span className={cn(
                                                         'inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em]',
-                                                        section.variant === 'running' && 'text-[#0078d4] dark:text-[#3794ff]',
+                                                        section.variant === 'running' && 'text-[#5b4bdb] dark:text-[#8577f5]',
                                                         section.variant === 'pinned' && 'text-[#848484] dark:text-[#a0a0a0]',
                                                         section.variant === 'plain' && 'text-[#848484] dark:text-[#a0a0a0]',
                                                     )}>
                                                         {section.variant === 'running' && (
-                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#0078d4] dark:bg-[#3794ff] animate-pulse" aria-hidden="true" />
+                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
                                                         )}
                                                         {section.variant === 'pinned' && (
-                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#0078d4] dark:bg-[#3794ff]" aria-hidden="true" />
+                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden="true" />
                                                         )}
                                                         {section.label}
                                                     </span>
                                                     <span className={cn(
                                                         'text-[10px] leading-none font-mono tabular-nums',
-                                                        section.variant === 'running' ? 'text-[#0078d4] dark:text-[#3794ff] font-semibold' : 'text-[#848484] dark:text-[#a0a0a0]',
+                                                        section.variant === 'running' ? 'text-[#5b4bdb] dark:text-[#8577f5] font-semibold' : 'text-[#848484] dark:text-[#a0a0a0]',
                                                     )}>{section.items.length}</span>
                                                  </div>
                                                  {section.variant === 'pinned' && section.items.map(entry => renderPinnedEntry(entry as PinnedListEntry, chatRangeRows))}
@@ -2986,7 +2973,7 @@ export function ChatListPane({
                         className={cn(
                             'flex-1 min-w-0 inline-flex items-center gap-1.5 h-7 pl-2 pr-2 rounded-md text-[12px] leading-none font-medium tracking-tight transition-colors active:translate-y-[0.5px]',
                             newChatDropActive
-                                ? 'bg-[#eaf4ff] dark:bg-[#06314f] text-[#005a9e] dark:text-[#9cdcfe] ring-2 ring-[#0078d4]/60 ring-inset'
+                                ? 'bg-[#f2f1fd] dark:bg-[#06314f] text-[#4a3bcc] dark:text-[#9cdcfe] ring-2 ring-[#5b4bdb]/60 ring-inset'
                                 : 'bg-[#f3f3f3] hover:bg-[#e8e8e8] dark:bg-[#1e1e1e] dark:hover:bg-[#2a2a2a] text-[#1e1e1e] dark:text-white',
                         )}
                     >
@@ -3000,22 +2987,6 @@ export function ChatListPane({
                             <kbd className="[@media(pointer:coarse)]:hidden font-mono text-[10px] tracking-wider rounded-[3px] px-1 py-px border border-[#1e1e1e]/30 dark:border-white/30 text-[#1e1e1e]/85 dark:text-white/85 select-none flex-shrink-0">{newChatKbdLabel}</kbd>
                         )}
                     </button>
-
-                    {nativeCliSessionsEnabled && workspaceId && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setImportCopilotOpen(true)}
-                            title="Import Copilot chat…"
-                            aria-label="Import Copilot chat…"
-                            data-testid="toolbar-import-copilot-chat-btn"
-                            className="!h-7 !w-7 !p-0 !min-h-0 grid place-items-center bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#474749] rounded-md !text-[#606060] dark:!text-[#9d9d9d] hover:!bg-[#f5f5f5] dark:hover:!bg-[#252526] hover:!text-[#1e1e1e] dark:hover:!text-[#cccccc]"
-                        >
-                            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M7 1.5v7.5M4 6l3 3 3-3M2 10.5v1.5h10v-1.5" />
-                            </svg>
-                        </Button>
-                    )}
 
                     <Button
                         variant="ghost"
@@ -3298,7 +3269,7 @@ export function ChatListPane({
                                     <span
                                         className={cn(
                                             'text-[10.5px] font-mono tabular-nums whitespace-nowrap flex-shrink-0',
-                                            on ? 'text-[#0078d4] dark:text-[#3794ff]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]',
+                                            on ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]',
                                         )}
                                         data-testid={`activity-scope-count-${scope.id}`}
                                     >
@@ -3332,7 +3303,7 @@ export function ChatListPane({
                         placeholder="Search all conversations…"
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#0078d4] dark:focus:border-[#3794ff] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(0,120,212,0.22)]"
+                        className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                         data-testid="queue-search-input"
                         aria-label="Search conversations"
                     />
@@ -3372,17 +3343,17 @@ export function ChatListPane({
                     <div data-section="running" className="-mx-2 md:-mx-4">
                         <button
                             type="button"
-                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-[#0078d4]/[0.07] dark:bg-[#3794ff]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:brightness-95 transition-[filter]"
+                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-[#5b4bdb]/[0.07] dark:bg-[#8577f5]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:brightness-95 transition-[filter]"
                             onClick={() => setShowRunning(!showRunning)}
                             data-testid="running-tasks-section-toggle"
                             aria-expanded={showRunning}
                         >
-                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#0078d4] dark:text-[#3794ff]">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#5b4bdb] dark:text-[#8577f5]">
                                 <span className="text-[10px]">{showRunning ? '▼' : '▶'}</span>
-                                <span className="w-[5px] h-[5px] rounded-full bg-[#0078d4] dark:bg-[#3794ff] animate-pulse" aria-hidden="true" />
+                                <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
                                 Running Tasks
                             </span>
-                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#0078d4] dark:text-[#3794ff] font-semibold">{activityRunningEntries.length}</span>
+                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#5b4bdb] dark:text-[#8577f5] font-semibold">{activityRunningEntries.length}</span>
                         </button>
                         {showRunning && (
                             <div className="flex flex-col">
@@ -3568,25 +3539,25 @@ export function ChatListPane({
                         <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
                             <button
                                 type="button"
-                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors"
+                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
                                 onClick={() => setShowPinned(!showPinned)}
                                 data-testid="pinned-chats-section-toggle"
                                 aria-expanded={showPinned}
                             >
                                 <span className="text-[10px]">{showPinned ? '▼' : '▶'}</span>
-                                <span className="w-[5px] h-[5px] rounded-full bg-[#0078d4] dark:bg-[#3794ff]" aria-hidden="true" />
+                                <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden="true" />
                                 Pinned
                                 {unseenProcessIds && (() => {
                                     const count = pinnedActivityEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
-                                        <span className="ml-1 text-[9px] bg-[#0078d4] text-white px-1.5 py-px rounded-full" data-testid="unseen-pinned-count-badge">{count}</span>
+                                        <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-pinned-count-badge">{count}</span>
                                     ) : null;
                                 })()}
                             </button>
                             <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{pinnedActivityEntries.length + pinnedRunningCount}</span>
                             {onMarkAllRead && unseenProcessIds && pinnedActivityEntries.some(entry => entryHasUnseen(entry, unseenProcessIds)) && (
                                 <button
-                                    className="text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:underline transition-colors"
+                                    className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
                                     onClick={() => onMarkAllRead(pinnedActivityMarkReadTasks)}
                                     data-testid="mark-all-read-pinned-btn"
                                 >
@@ -3609,7 +3580,7 @@ export function ChatListPane({
                         <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
                             <button
                                 type="button"
-                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors"
+                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
                                 onClick={() => { setShowHistory(!showHistory); setSelectedHistoryIds(new Set()); setAnchorHistoryId(null); }}
                                 aria-expanded={showHistory}
                             >
@@ -3618,14 +3589,14 @@ export function ChatListPane({
                                 {unseenProcessIds && (() => {
                                     const count = activityCompletedEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
-                                        <span className="ml-1 text-[9px] bg-[#0078d4] text-white px-1.5 py-px rounded-full" data-testid="unseen-count-badge">{count}</span>
+                                        <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-count-badge">{count}</span>
                                     ) : null;
                                 })()}
                             </button>
                             <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{activityCompletedEntries.length}</span>
                             {onMarkAllRead && unseenProcessIds && activityCompletedEntries.some(entry => entryHasUnseen(entry, unseenProcessIds)) && (
                                 <button
-                                    className="text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:underline transition-colors"
+                                    className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
                                     onClick={() => onMarkAllRead(activityCompletedMarkReadTasks)}
                                     data-testid="mark-all-read-btn"
                                 >
@@ -3633,7 +3604,7 @@ export function ChatListPane({
                                 </button>
                             )}
                             {selectedHistoryIds.size >= 2 && (
-                                <span className="inline-flex items-center gap-1 text-[10px] bg-[#0078d4]/15 text-[#0078d4] dark:bg-[#3794ff]/15 dark:text-[#3794ff] px-2 py-0.5 rounded-full" data-testid="selection-count-pill">
+                                <span className="inline-flex items-center gap-1 text-[10px] bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#8577f5]/15 dark:text-[#8577f5] px-2 py-0.5 rounded-full" data-testid="selection-count-pill">
                                     {selectedHistoryIds.size} selected
                                     <button className="leading-none hover:text-red-500" onClick={() => { setSelectedHistoryIds(new Set()); setAnchorHistoryId(null); }} data-testid="selection-clear-btn">✕</button>
                                 </span>
@@ -3712,7 +3683,7 @@ export function ChatListPane({
                     <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
                         <button
                             type="button"
-                            className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors"
+                            className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
                             onClick={() => setShowArchived(!showArchived)}
                             data-testid="archived-chats-section-toggle"
                             aria-expanded={showArchived}
@@ -3722,14 +3693,14 @@ export function ChatListPane({
                             {unseenProcessIds && (() => {
                                 const count = visibleFilteredArchived.filter(t => unseenProcessIds.has(t.id)).length;
                                 return count > 0 ? (
-                                    <span className="ml-1 text-[9px] bg-[#0078d4] text-white px-1.5 py-px rounded-full" data-testid="unseen-archived-count-badge">{count}</span>
+                                    <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-archived-count-badge">{count}</span>
                                 ) : null;
                             })()}
                         </button>
                         <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{visibleFilteredArchived.length + archivedSpawnedTreeGroups.length}</span>
                         {onMarkAllRead && unseenProcessIds && visibleFilteredArchived.some(t => unseenProcessIds.has(t.id)) && (
                             <button
-                                className="text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:underline transition-colors"
+                                className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
                             onClick={() => onMarkAllRead(visibleFilteredArchived)}
                                 data-testid="mark-all-read-archived-btn"
                             >
@@ -3813,20 +3784,12 @@ export function ChatListPane({
                 onDismiss={chatFolderArchive.dismissUndoArchive}
             />
         )}
-        {nativeCliSessionsEnabled && workspaceId && importCopilotOpen && (
-            <ImportCopilotChatDialog
-                open={importCopilotOpen}
-                onClose={() => setImportCopilotOpen(false)}
-                workspaceId={workspaceId}
-                onImported={handleCopilotChatImported}
-            />
-        )}
         <SummarizeChatDialog
             open={summarizeDialogOpen}
             chatCount={summarizeDialogIds.length}
             onClose={() => setSummarizeDialogOpen(false)}
             onConfirm={async (userPrompt) => {
-                const data = await cloneClient.queue.summarize({
+                const data = await summarizeChats(cloneClient, {
                     processIds: summarizeDialogIds,
                     workspaceId,
                     userPrompt: userPrompt || undefined,

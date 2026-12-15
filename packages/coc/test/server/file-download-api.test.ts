@@ -9,6 +9,11 @@ import { registerTaskRoutes } from '../../src/server/tasks/tasks-read-handler';
 import { createRouter } from '../../src/server/shared/router';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../src/server/types';
+import { FileService } from '@plusplusoneplusplus/coc-api';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { createFileService, type FileServiceDeps } from '../../src/server/rpc/file-service';
+import { createFilePreviewOps } from '../../src/server/tasks/file-preview-ops';
+import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
 
 const TEMP_ROOTS = [...new Set([os.tmpdir(), ...(process.platform === 'darwin' ? ['/tmp', '/private/tmp'] : [])])];
 
@@ -30,7 +35,12 @@ describe('File download API', () => {
         await store.registerWorkspace(workspace);
         const routes: Route[] = [];
         registerTaskRoutes(routes, store, dataDir);
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        const rest = createRouter({ routes, spaHtml: '' });
+        // Previews and resolves are FileService RPCs; downloads are GET /api/raw.
+        const rpc = createRpcHandler(router => router.service(FileService, createFileService({
+            previews: createFilePreviewOps(store, dataDir),
+        } as unknown as FileServiceDeps)));
+        server = http.createServer((req, res) => { if (!rpc(req, res)) {void rest(req, res);} });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -45,7 +55,15 @@ describe('File download API', () => {
         const query = new URLSearchParams({ download });
         if (resolve) query.set('resolve', 'true');
         if (filePath !== undefined) query.set('path', filePath);
-        const response = await fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/files/preview?${query}`);
+        const url = `${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/files/preview?${query}`;
+        if (isFilePreviewUrl(url)) {
+            const r = await filePreviewRequest(url);
+            return { status: r.status, headers: new Headers({ 'content-type': 'application/json' }), body: Buffer.from(r.body) };
+        }
+        const raw = new URLSearchParams({ root: 'repo', id: workspaceId });
+        if (download === 'true') raw.set('download', '1');
+        if (filePath !== undefined) raw.set('path', filePath);
+        const response = await fetch(`${baseUrl}/api/raw?${raw}`);
         return {
             status: response.status,
             headers: response.headers,

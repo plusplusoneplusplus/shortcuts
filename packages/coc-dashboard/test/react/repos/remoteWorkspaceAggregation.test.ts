@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RemoteServer, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServer, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -45,8 +45,8 @@ const remoteResponses = new Map<string, RemoteResponse>();
 const constructedBaseUrls: string[] = [];
 const summaryCalls: string[] = [];
 
-vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-client')>();
+vi.mock('../../../src/react/api/coc-client', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/react/api/coc-client')>();
     class MockCocClient {
         private readonly baseUrl: string;
         readonly workspaces: {
@@ -84,14 +84,17 @@ vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
 });
 
 // Import after mocks are registered.
+import { Code, ConnectError } from '@connectrpc/connect';
 import {
+    OUTDATED_SERVER_MESSAGE,
     aggregateRemoteWorkspaces,
+    describeRemoteLoadError,
     getRemoteWorkspacesSnapshot,
     isRemoteWorkspace,
     remoteQueueStatusFromRepo,
     tagRemoteWorkspaces,
 } from '../../../src/react/repos/remoteWorkspaceAggregation';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     _resetRemoteWorkspaceCache,
     loadRemoteWorkspaceCache,
@@ -697,5 +700,79 @@ describe('aggregateRemoteWorkspaces — destination identity', () => {
         const result = await aggregateRemoteWorkspaces();
         expect(result.workspaces[0].remote.serverIdentity).toBeUndefined();
         expect(loadRemoteWorkspaceCache().route.serverIdentity).toBeUndefined();
+    });
+});
+
+describe('aggregateRemoteWorkspaces — online server read failures', () => {
+    const url = 'http://127.0.0.1:4000';
+    const failWith = (listError: Error) => {
+        serversList.mockResolvedValue([onlineServer('srv-1', 'ubuntu-arm', url)]);
+        remoteResponses.set(url, { listError });
+    };
+
+    it('reports an older server when the project RPC is missing (unimplemented)', async () => {
+        failWith(new ConnectError('HTTP 404', Code.Unimplemented));
+        const result = await aggregateRemoteWorkspaces();
+        expect(result.sources).toHaveLength(0);
+        expect(result.failures).toEqual([{
+            serverId: 'srv-1', serverLabel: 'ubuntu-arm', baseUrl: url, message: OUTDATED_SERVER_MESSAGE, outdated: true,
+        }]);
+    });
+
+    it('reports an older server when a route answers 404', async () => {
+        failWith(Object.assign(new Error('Not Found'), { status: 404 }));
+        const [failure] = (await aggregateRemoteWorkspaces()).failures;
+        expect(failure).toMatchObject({ outdated: true, message: OUTDATED_SERVER_MESSAGE });
+    });
+
+    it('shows the real error for any other failure', async () => {
+        failWith(new ConnectError('database is locked', Code.Internal));
+        expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'database is locked' });
+
+        failWith(new Error('ECONNREFUSED'));
+        expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'ECONNREFUSED' });
+
+        failWith(Object.assign(new Error('Internal Server Error'), { status: 500 }));
+        expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'Internal Server Error' });
+    });
+
+    it('keeps cached rows next to the failure when the server has a cache', async () => {
+        saveRemoteWorkspaceCacheEntry('srv-1', { baseUrl: url, workspaces: [ws('group-cached', 'Cached', { virtual: true })] });
+        failWith(new ConnectError('HTTP 404', Code.Unimplemented));
+        const result = await aggregateRemoteWorkspaces();
+        expect(result.groupWorkspaces.map(w => w.id)).toEqual(['group-cached']);
+        expect(result.failures).toHaveLength(1);
+    });
+
+    it('clears the failure once a retry succeeds', async () => {
+        failWith(new ConnectError('HTTP 404', Code.Unimplemented));
+        expect((await aggregateRemoteWorkspaces()).failures).toHaveLength(1);
+
+        remoteResponses.set(url, { workspaces: [ws('group-p', 'P', { virtual: true })] });
+        const result = await aggregateRemoteWorkspaces();
+        expect(result.failures).toEqual([]);
+        expect(result.groupWorkspaces.map(w => w.id)).toEqual(['group-p']);
+    });
+
+    it('records no failure for offline, empty or healthy servers', async () => {
+        serversList.mockResolvedValue([
+            offlineServer('srv-off', 'Off'),
+            onlineServer('srv-empty', 'Empty', 'http://127.0.0.1:5000'),
+            onlineServer('srv-ok', 'Ok', 'http://127.0.0.1:6000'),
+        ]);
+        remoteResponses.set('http://127.0.0.1:6000', { workspaces: [ws('w1')] });
+        const result = await aggregateRemoteWorkspaces();
+        expect(result.failures).toEqual([]);
+        expect(result.workspaces.map(w => w.id)).toEqual(['w1']);
+    });
+});
+
+describe('describeRemoteLoadError', () => {
+    it('only calls unimplemented RPCs and 404 routes an older server', () => {
+        expect(describeRemoteLoadError(new ConnectError('x', Code.Unimplemented)).outdated).toBe(true);
+        expect(describeRemoteLoadError({ status: 404 }).outdated).toBe(true);
+        expect(describeRemoteLoadError(new ConnectError('gone', Code.NotFound))).toEqual({ message: 'gone', outdated: false });
+        expect(describeRemoteLoadError(new ConnectError('x', Code.DeadlineExceeded)).outdated).toBe(false);
+        expect(describeRemoteLoadError('weird')).toEqual({ message: 'Could not load projects', outdated: false });
     });
 });

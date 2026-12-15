@@ -16,6 +16,7 @@
  * - Barrel exports, RepoDetail wiring, TypeScript interfaces — TypeScript covers
  */
 
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { noteRestoredRoute, resetRestoredRouteForTests } from '../../../src/react/layout/restoredRoute';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
@@ -30,6 +31,9 @@ import { buildRepoGroupChatHash } from '../../../src/react/layout/dashboardRoute
 import { Router } from '../../../src/react/layout/Router';
 import { buildRemoteCloneKey, getWorkspaceIdFromSelectionId } from '../../../src/react/repos/cloneIdentity';
 import { workspaceReadCacheKey } from '../../../src/react/api/workspaceReads';
+vi.mock('../../../src/react/features/chat/repoChatRows', async (importOriginal) =>
+    (await import('../../../test/helpers/repo-chat-list-rpc')).repoChatRowsViaClient(await importOriginal()));
+
 
 vi.mock('../../../src/react/repos', () => ({ ReposView: () => null }));
 
@@ -224,6 +228,7 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
 // ── Mock fetchApi ──────────────────────────────────────────────────────
 
 const mockFetchApi = vi.fn();
+const mockUpdateQueue = vi.fn(async (_req: any) => ({}));
 const mockRemoteQueue = vi.fn();
 const mockRemoteHistory = vi.fn(async (_baseUrl: string, _id: string) => ({ history: [] as any[] }));
 const mockRemotePinned = vi.fn(async (_baseUrl: string, _id: string) => ({ entries: [] as any[] }));
@@ -254,13 +259,9 @@ vi.mock('../../../src/react/api/cocClient', () => ({
         queue: {
             list: (query?: { repoId?: string }) => mockFetchApi('/queue?repoId=' + encodeURIComponent(query?.repoId ?? '')),
             getTask: (taskId: string) => mockFetchApi(`/queue/${encodeURIComponent(taskId)}`),
-            pause: (scope?: { repoId?: string }, options?: any) => mockFetchApi('/queue/pause?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', ...(options ? { body: options } : {}) }),
-            resume: (scope?: { repoId?: string }) => mockFetchApi('/queue/resume?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST' }),
-            pauseAutopilot: (scope?: { repoId?: string }, options?: any) => mockFetchApi('/queue/pause-autopilot?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', ...(options ? { body: options } : {}) }),
-            resumeAutopilot: (scope?: { repoId?: string }) => mockFetchApi('/queue/resume-autopilot?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST' }),
-            setTaskDelay: (request: any, scope?: { repoId?: string }) => mockFetchApi('/queue/task-delay?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', body: request }),
-            skipTaskDelay: (scopeName: string, scope?: { repoId?: string }) => mockFetchApi('/queue/task-delay/skip?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', body: { scope: scopeName } }),
         },
+        // Queue controls are ChatService.UpdateQueue.
+        chatRpc: { updateQueue: (req: any) => mockUpdateQueue(req) },
         processes: {
             get: (processId: string, query?: any) => mockFetchApi(`/processes/${encodeURIComponent(processId)}`, query ? { query } : undefined),
             listGroupPins: (workspaceId: string) => mockFetchApi(`/workspaces/${encodeURIComponent(workspaceId)}/group-pins`),
@@ -279,6 +280,7 @@ vi.mock('../../../src/react/layout/DockedStatusFooter', () => ({
 
 // ── Import component under test (after mocks) ─────────────────────────
 
+import { QueueScope } from '@plusplusoneplusplus/coc-api';
 import { RepoChatTab } from '../../../src/react/features/chat/RepoChatTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { dispatchRalphIterationSelect } from '../../../src/react/features/chat/ralphIterationSelect';
@@ -684,6 +686,15 @@ describe('RepoChatTab: data fetching', () => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('RepoChatTab: task selection', () => {
+    it('restores the latest completed execution instead of an earlier failed run', async () => {
+        const original = makeHistoryTask('first', { processId: 'queue_first', status: 'failed', createdAt: 1, startedAt: 2, completedAt: 100 });
+        const resumed = makeHistoryTask('resume', { processId: 'queue_first', createdAt: 3, startedAt: 4, completedAt: 5 });
+        setupFetchMock({ history: [original, resumed] });
+        await renderTabWithDeepLink('queue_first');
+        await waitFor(() => {
+            expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTask).toMatchObject({ id: 'resume', status: 'completed' });
+        });
+    });
     it('clicking a task updates selectedTaskId in list and detail panes', async () => {
         const r1 = makeRunningTask('r1');
         setupFetchMock({ running: [r1] });
@@ -1209,10 +1220,7 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', controls: { paused: true, pausedUntil: undefined }, updateMask: { paths: ['paused'] } });
         });
     });
 
@@ -1225,10 +1233,7 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/resume?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', controls: { paused: false, pausedUntil: undefined }, updateMask: { paths: ['paused'] } });
         });
     });
 
@@ -1241,10 +1246,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause-autopilot?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({
+                repoId: 'ws-1', controls: { autopilotPaused: true, autopilotPausedUntil: undefined }, updateMask: { paths: ['autopilot_paused'] },
+            });
         });
     });
 
@@ -1258,10 +1262,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST', body: { durationHours: 2 } }),
-            );
+            const req = mockUpdateQueue.mock.calls.at(-1)?.[0];
+            expect(req).toMatchObject({ repoId: 'ws-1', controls: { paused: true }, updateMask: { paths: ['paused'] } });
+            expect(Math.abs(Number(req.controls.pausedUntil.seconds) * 1000 - (Date.now() + 2 * 3_600_000))).toBeLessThan(60_000);
         });
     });
 
@@ -1275,10 +1278,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                '/queue/task-delay?repoId=ws-1',
-                { method: 'POST', body: { scope: 'autopilot', delayMinutes: 15 } },
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({
+                repoId: 'ws-1', controls: { autopilotTaskDelayMinutes: 15 }, updateMask: { paths: ['autopilot_task_delay_minutes'] },
+            });
         });
     });
 
@@ -1300,10 +1302,7 @@ describe('RepoChatTab: pause/resume', () => {
             await props.onSkipTaskDelay('autopilot');
         });
 
-        expect(mockFetchApi).toHaveBeenCalledWith(
-            '/queue/task-delay/skip?repoId=ws-1',
-            { method: 'POST', body: { scope: 'autopilot' } },
-        );
+        expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', skipTaskDelay: QueueScope.AUTOPILOT });
     });
 
     it('timed autopilot pause passes duration options to queue client', async () => {
@@ -1316,10 +1315,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause-autopilot?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST', body: { durationHours: 3 } }),
-            );
+            const req = mockUpdateQueue.mock.calls.at(-1)?.[0];
+            expect(req).toMatchObject({ repoId: 'ws-1', controls: { autopilotPaused: true }, updateMask: { paths: ['autopilot_paused'] } });
+            expect(Math.abs(Number(req.controls.autopilotPausedUntil.seconds) * 1000 - (Date.now() + 3 * 3_600_000))).toBeLessThan(60_000);
         });
     });
 
@@ -1779,6 +1777,25 @@ describe('RepoChatTab: selection-clearing fallback', () => {
         expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed');
     });
 
+    it('leaves an explicitly linked chat once the header deleted it', async () => {
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onChatDeleted?.('queue_listed'); });
+        expect(location.hash).toBe('#repos/ws-1/activity');
+        expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId ?? null).toBeNull();
+    });
+
+    it('ignores a delete report for a chat that is no longer selected', async () => {
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onChatDeleted?.('queue_other'); });
+        expect(location.hash).toBe('#repos/ws-1/activity/queue_listed');
+    });
+
     it('probes a deep-linked process without downloading its conversation', async () => {
         await renderTabWithDeepLink('queue_unlisted');
 
@@ -1949,7 +1966,7 @@ describe('RepoChatTab: reactive title updates from AppContext', () => {
         const normalRead = mockFetchApi.getMockImplementation()!;
         mockFetchApi.mockImplementation((url: string, init?: any) => url.includes('/history')
             ? new Promise(resolve => { finish = resolve; }) : normalRead(url, init));
-        act(() => window.dispatchEvent(new CustomEvent('ralph-session-awaiting-input', { detail: { repoId: 'ws-1' } })));
+        act(() => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(finish).toBeTypeOf('function'));
         act(() => {
             queueRef.current!({ running: [], queued: [] });
@@ -3031,7 +3048,7 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
         });
         await act(async () => renderWithProviders(React.createElement(RepoChatTab, { workspaceId })));
         await waitFor(() => expect(finishInitial).toBeTypeOf('function'));
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} })));
+        await act(async () => emitServerConnected(''));
         expect(reads).toBe(2);
         await waitFor(() => expect(screen.getByTestId('task-missed-running')).toBeInTheDocument());
         await act(async () => finishInitial({ running: [], queued: [] }));
@@ -3047,11 +3064,11 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
         mockRemoteQueue.mockClear();
         mockRemoteQueue.mockResolvedValue({ running: [makeRunningTask('remote-missed')], queued: [] });
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} }));
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'https://other.example' } }));
+            emitServerConnected('');
+            emitServerConnected('https://other.example');
         });
         expect(mockRemoteQueue).not.toHaveBeenCalled();
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'https://owner.example' } })));
+        await act(async () => emitServerConnected('https://owner.example'));
         expect(mockRemoteQueue).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('task-remote-missed')).toBeInTheDocument();
     });
@@ -3061,7 +3078,7 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
 describe('RepoChatTab: manual rail refresh', () => {
     let host: HTMLElement;
     beforeEach(() => {
-        (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: true };
+        (window as any).__DASHBOARD_CONFIG__ = {};
         host = document.createElement('div');
         document.body.appendChild(host);
     });
@@ -3071,23 +3088,6 @@ describe('RepoChatTab: manual rail refresh', () => {
     });
     const latestList = () => mockListPane.mock.calls.at(-1)![0];
     const refresh = () => host.querySelector<HTMLButtonElement>('[aria-label="Refresh sidebar"]')!;
-
-    it('defaults on and tracks explicit live opt-out and opt-in changes', async () => {
-        delete (window as any).__DASHBOARD_CONFIG__;
-        await renderTab('ws-1', undefined, props());
-        expect(refresh()).toHaveAttribute('title', 'Refresh chats and Git status');
-        const { DASHBOARD_CONFIG_UPDATED_EVENT } = await import('../../../src/react/utils/config');
-        act(() => {
-            (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: false };
-            window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT));
-        });
-        expect(refresh()).toBeNull();
-        act(() => {
-            (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: true };
-            window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT));
-        });
-        expect(refresh()).toHaveAttribute('title', 'Refresh chats and Git status');
-    });
 
     it('reloads rail data, and preserves chat/route/scroll', async () => {
         const sentinel = makeHistoryTask('queue_sn', { mode: 'sentinel', pinnedAt: '2026-10-01T00:00:00Z' });

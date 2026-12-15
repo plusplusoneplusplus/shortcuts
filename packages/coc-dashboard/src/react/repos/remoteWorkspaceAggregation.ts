@@ -20,16 +20,10 @@
  * per-clone request routing).
  */
 
+import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import {
-    CocClient,
-    type GitInfoResponse,
-    type QueueReposResponse,
-    type RemoteServer,
-    type RemoteServerRuntimeStatus,
-    type WorkspaceInfo,
-    type WorkspacesResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../api/coc-client';
+import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import {
@@ -38,6 +32,9 @@ import {
 } from './remoteWorkspaceCache';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
+import { readQueueRepos } from '../queue/queueRpc';
+import { listRepoGit, type RepoGit } from './repoGitRead';
+import { listWorkspaceRows } from './projectRepos';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status.
@@ -49,7 +46,7 @@ export type RemoteConnectionStatus = RemoteServerRuntimeStatus;
 
 /**
  * Remote queue state for a single remote workspace, derived from the remote
- * server's `/api/queue/repos`. Same vocabulary as the local clone-status map so
+ * server's GetQueue include_repos. Same vocabulary as the local clone-status map so
  * the dot renders identically once a server is online.
  */
 export type RemoteQueueStatus = 'idle' | 'running' | 'queued' | 'paused';
@@ -96,7 +93,7 @@ export type RemoteWorkspaceInfo = WorkspaceInfo & {
 };
 
 /** Per-server git-info results keyed by remote workspace id. */
-export type RemoteGitInfoMap = Record<string, GitInfoResponse | null>;
+export type RemoteGitInfoMap = Record<string, RepoGit | null>;
 
 export interface RemoteWorkspaceSource {
     serverId: string;
@@ -118,6 +115,36 @@ export interface RemoteWorkspaceSource {
     gitInfo: RemoteGitInfoMap;
 }
 
+/**
+ * An online server whose workspace list could not be read. Its projects
+ * section stays visible with this error and a Retry instead of vanishing.
+ */
+export interface RemoteSourceFailure {
+    serverId: string;
+    serverLabel: string;
+    baseUrl: string;
+    /** Short text to show under the server's heading. */
+    message: string;
+    /** True when the server lacks the RPC or route this dashboard calls (it runs older CoC). */
+    outdated: boolean;
+}
+
+/** Shown when an online server answers that it lacks the RPC or route we call. */
+export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. Update it to see its projects.';
+
+/**
+ * Turn a failed remote read into the text the projects section shows. Only a
+ * missing RPC (Connect `unimplemented`, which a 404 also maps to) or a 404
+ * route means "older server"; anything else shows the error itself.
+ */
+export function describeRemoteLoadError(error: unknown): { message: string; outdated: boolean } {
+    const status = (error as { status?: unknown } | null)?.status;
+    const outdated = error instanceof ConnectError ? error.code === Code.Unimplemented : status === 404;
+    if (outdated) {return { message: OUTDATED_SERVER_MESSAGE, outdated };}
+    const raw = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
+    return { message: raw.trim() || 'Could not load projects', outdated };
+}
+
 export interface AggregatedRemoteWorkspaces {
     sources: RemoteWorkspaceSource[];
     /** Flat list of all tagged remote workspaces across every source. */
@@ -128,6 +155,8 @@ export interface AggregatedRemoteWorkspaces {
     gitInfo: RemoteGitInfoMap;
     /** Non-fatal per-server problems (e.g. fetch failures) for surfacing/logging. */
     warnings: string[];
+    /** Online servers whose list failed to load; their sections show the error and a Retry. */
+    failures: RemoteSourceFailure[];
 }
 
 const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
@@ -136,6 +165,7 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
     groupWorkspaces: [],
     gitInfo: {},
     warnings: [],
+    failures: [],
 };
 
 /**
@@ -148,10 +178,17 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
  * `registerCloneBaseUrls` does for routing.
  */
 let remoteWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
+/** Last aggregated remote project (repo-group) rows; kept apart from repos. */
+let remoteGroupWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
 
 /** The most recently aggregated remote workspaces (empty when none/flag off). */
 export function getRemoteWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
     return remoteWorkspaceSnapshot;
+}
+
+/** The most recently aggregated remote projects (repo groups), online and cached. */
+export function getRemoteGroupWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
+    return remoteGroupWorkspaceSnapshot;
 }
 
 /** True when a remote workspace (carries a `remote` marker / `baseUrl`). */
@@ -207,7 +244,7 @@ export function tagRemoteWorkspaces(
 }
 
 /**
- * Derive a remote workspace's queue status from a `/api/queue/repos` entry.
+ * Derive a remote workspace's queue status from a GetQueue include_repos entry.
  * Mirrors the local clone-status precedence: paused > running > queued > idle.
  * Pure; tolerant of partial/legacy entries.
  */
@@ -239,12 +276,6 @@ function isServerOnline(server: RemoteServer): server is RemoteServer & { effect
     return server.status === 'online' && typeof server.effectiveUrl === 'string' && server.effectiveUrl.length > 0;
 }
 
-function normalizeWorkspacesResponse(response: WorkspacesResponse | WorkspaceInfo[]): WorkspaceInfo[] {
-    if (Array.isArray(response)) {
-        return response;
-    }
-    return Array.isArray(response?.workspaces) ? response.workspaces : [];
-}
 
 /**
  * Split a server's raw workspace list into the repo rows the grid shows and the
@@ -302,6 +333,8 @@ function offlineSourceFromCache(
     };
 }
 
+interface SourceResult { source?: RemoteWorkspaceSource; warning?: string; failure?: RemoteSourceFailure }
+
 /**
  * Fetch + tag one online server's workspaces (and git-info batch) directly at
  * its effectiveUrl, and refresh its cache entry. On failure, fall back to the
@@ -310,25 +343,25 @@ function offlineSourceFromCache(
 async function loadOnlineSource(
     server: RemoteServer & { effectiveUrl: string },
     cache: ReturnType<typeof loadRemoteWorkspaceCache>,
-): Promise<{ source?: RemoteWorkspaceSource; warning?: string }> {
+): Promise<SourceResult> {
     const serverLabel = server.label || server.id;
     const baseUrl = server.effectiveUrl;
     try {
         const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
-        const rawWorkspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
+        const rawWorkspaces = await listWorkspaceRows(remoteClient);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = visible.length > 0
-            ? (await remoteClient.workspaces.gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
+            ? (await listRepoGit(remoteClient, visible.map(ws => ws.id), { trigger: 'remote-topology-load' }))
             : {};
 
         // Remote queue status (AC-05) for the status dot. Resilient: a queue
         // fetch failure must never drop the server — fall back to an idle map.
         let queueByWorkspace: Record<string, RemoteQueueStatus> = {};
         try {
-            queueByWorkspace = queueMapFromReposResponse(await remoteClient.queue.repos());
+            queueByWorkspace = queueMapFromReposResponse(await readQueueRepos(remoteClient));
         } catch {
             queueByWorkspace = {};
         }
@@ -358,10 +391,12 @@ async function loadOnlineSource(
     } catch (error) {
         const offline = offlineSourceFromCache(server, cache);
         const reason = error instanceof Error ? error.message : 'failed to load remote workspaces';
+        // The server is online, so its section must stay visible and say why it is empty or stale.
+        const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...describeRemoteLoadError(error) };
         if (offline) {
-            return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)` };
+            return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)`, failure };
         }
-        return { warning: `${serverLabel}: ${reason}` };
+        return { warning: `${serverLabel}: ${reason}`, failure };
     }
 }
 
@@ -379,12 +414,13 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
         // Registry unavailable: nothing to aggregate. Local flow is unaffected.
         registerCloneBaseUrls([]);
         remoteWorkspaceSnapshot = [];
+        remoteGroupWorkspaceSnapshot = [];
         return EMPTY_AGGREGATE;
     }
 
     const cache = loadRemoteWorkspaceCache();
 
-    const results = await Promise.all(servers.map(async (server): Promise<{ source?: RemoteWorkspaceSource; warning?: string }> => {
+    const results = await Promise.all(servers.map(async (server): Promise<SourceResult> => {
         if (isServerOnline(server)) {
             return loadOnlineSource(server, cache);
         }
@@ -394,6 +430,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     const sources = results.flatMap(result => (result.source ? [result.source] : []));
     const warnings = results.flatMap(result => (result.warning ? [result.warning] : []));
+    const failures = results.flatMap(result => (result.failure ? [result.failure] : []));
 
     const workspaces: RemoteWorkspaceInfo[] = [];
     const groupWorkspaces: RemoteWorkspaceInfo[] = [];
@@ -429,6 +466,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     // Publish the same list for non-React resolution (see the snapshot doc above).
     remoteWorkspaceSnapshot = workspaces;
+    remoteGroupWorkspaceSnapshot = groupWorkspaces;
 
-    return { sources, workspaces, groupWorkspaces, gitInfo, warnings };
+    return { sources, workspaces, groupWorkspaces, gitInfo, warnings, failures };
 }

@@ -487,7 +487,7 @@ test.describe('Admin: Server restart', () => {
         });
 
         // Mock the restart endpoint
-        await page.route('**/api/admin/restart', route =>
+        await page.route('**/rpc/coc.v1.ServerService/RestartServer', route =>
             route.fulfill({
                 status: 200,
                 contentType: 'application/json',
@@ -496,8 +496,9 @@ test.describe('Admin: Server restart', () => {
         );
 
         // Mock stats to keep polling from reloading
-        await page.route('**/api/admin/data/stats**', route =>
-            route.fulfill({
+        await page.route('**/rpc/coc.v1.ServerService/GetServer', route => !route.request().postData()?.includes('dataStats')
+            ? route.continue()
+            : route.fulfill({
                 status: 503,
                 contentType: 'application/json',
                 body: JSON.stringify({ error: 'restarting' }),
@@ -508,7 +509,7 @@ test.describe('Admin: Server restart', () => {
         await page.click('[data-testid="admin-tab-server"]');
 
         const restartPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/restart') && req.method() === 'POST',
+            req.url().includes('/rpc/coc.v1.ServerService/RestartServer') && req.method() === 'POST',
         );
 
         await page.click('#admin-restart-btn');
@@ -532,7 +533,7 @@ test.describe('Admin: Server restart', () => {
         });
 
         // Mock restart endpoint to fail
-        await page.route('**/api/admin/restart', route =>
+        await page.route('**/rpc/coc.v1.ServerService/RestartServer', route =>
             route.fulfill({
                 status: 503,
                 contentType: 'application/json',

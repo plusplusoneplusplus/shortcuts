@@ -18,11 +18,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import { buildChatStyleBlock, setChatStylePromptOverridesProvider, shouldInjectChatStyle } from '../../src/server/executors/chat-style-prompt';
 import { buildChatModeDisplayBlock } from '../../src/server/executors/chat-mode-directive';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -100,6 +101,14 @@ describe('chat style on the first turn of a conversation', () => {
         expect(executedPrompt).toBe(`${HUMAN_BLOCK}\n\nWhat broke the build?`);
         expect(process?.metadata?.chatStyle).toBe('human');
         expect(process?.metadata?.chatStyleContext).toMatchObject({ style: 'human', block: HUMAN_BLOCK, turnIndex: 0 });
+    });
+
+    it('keeps the style block out of the prompt preview used for titles', async () => {
+        const { process } = await runTask(chatTask('t-preview', 'direct'));
+
+        expect(process?.promptPreview).toBe('What broke the build?');
+        // The transcript still opens with the block, so its chip still shows.
+        expect(process?.fullPrompt?.startsWith(DIRECT_BLOCK)).toBe(true);
     });
 
     it('does not establish context when initial execution fails', async () => {
@@ -245,7 +254,6 @@ describe('chat style on the first turn of a conversation', () => {
         { taskGeneration: {} },
         { resolveComments: {} },
         { resolveDiffCommentsMulti: {} },
-        { classifyDiff: { repoId: 'workspace', prId: '1', headSha: 'head' } },
     ])('keeps specialized initial context %j out of style injection', async context => {
         const { process, executedPrompt } = await runTask(chatTask('t-specialized', 'human', { context }));
         expect(executedPrompt).not.toContain('<chat-style>');
@@ -311,7 +319,7 @@ describe('chat style on follow-up turns', () => {
         mockBridge = createMockBridge();
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
+        registerApiTestRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
             excalidrawEnabled: false,
             canvasEnabled: false,
             kustoEnabled: false,

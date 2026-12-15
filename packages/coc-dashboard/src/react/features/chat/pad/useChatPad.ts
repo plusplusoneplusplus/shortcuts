@@ -5,8 +5,13 @@
  * the server's current pad, so the card can keep the user's unsaved draft.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CocApiError, type ChatPad, type CocClient, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { ChatPad as RpcChatPad } from '@plusplusoneplusplus/coc-api';
+import type { CocClient } from '../../../api/coc-client';
+import { type ChatPad, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { chatRpc } from '../../../api/chatRpc';
 
 export const EMPTY_CHAT_PAD: ChatPad = { rows: [], note: '', revision: 0 };
 
@@ -25,6 +30,20 @@ export interface UseChatPadResult {
     applyUpdate: (event: ChatPadUpdatedEvent) => void;
     save: (rows: ChatPadRowInput[], note: string) => Promise<ChatPadSaveResult>;
     reload: () => void;
+}
+
+/** The pad from the Chat's pad field. */
+export function chatPadOf(pad: RpcChatPad | undefined): ChatPad {
+    if (!pad) {return { ...EMPTY_CHAT_PAD };}
+    return {
+        rows: pad.rows.map(r => ({
+            id: r.id, key: r.key, value: r.value,
+            updatedAt: r.updatedAt ? timestampDate(r.updatedAt).toISOString() : '',
+            updatedBy: r.updatedBy === 'ai' ? 'ai' : 'user',
+        })),
+        note: pad.note,
+        revision: Number(pad.revision),
+    };
 }
 
 function isChatPad(value: unknown): value is ChatPad {
@@ -67,10 +86,10 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
     useEffect(() => {
         if (!enabled || !processId) return;
         let cancelled = false;
-        client.processes.getPad(processId, { workspace: workspaceId })
-            .then(next => {
-                if (cancelled || !isChatPad(next)) return;
-                adopt(next);
+        chatRpc(client).getChat({ id: processId })
+            .then(({ chat }) => {
+                if (cancelled) return;
+                adopt(chatPadOf(chat?.pad));
                 setLoaded(true);
             })
             .catch(() => { if (!cancelled) setLoaded(true); });
@@ -89,20 +108,26 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
     const save = useCallback(async (rows: ChatPadRowInput[], note: string): Promise<ChatPadSaveResult> => {
         if (!processId) return { ok: false, conflict: false, error: 'No chat selected.' };
         try {
-            const next = await client.processes.updatePad(
-                processId,
-                { rows, note, expectedRevision: padRef.current.revision },
-                { workspace: workspaceId },
-            );
+            const { chat } = await chatRpc(client).updateChat({
+                chat: { id: processId, pad: { rows: rows.map(r => ({ id: r.id ?? '', key: r.key, value: r.value })), note } },
+                updateMask: { paths: ['pad'] },
+                padRevision: BigInt(padRef.current.revision),
+            });
+            const next = chatPadOf(chat?.pad);
             adopt(next);
             return { ok: true, pad: next };
         } catch (error) {
-            if (error instanceof CocApiError && error.status === 409 && isChatPad(error.body)) {
-                const current = { rows: error.body.rows, note: error.body.note, revision: error.body.revision };
-                adopt(current);
-                return { ok: false, conflict: true, pad: current };
+            // A save from an old revision: adopt the pad as it is now.
+            if (error instanceof ConnectError && error.code === Code.Aborted) {
+                try {
+                    const { chat } = await chatRpc(client).getChat({ id: processId });
+                    const current = chatPadOf(chat?.pad);
+                    adopt(current);
+                    return { ok: false, conflict: true, pad: current };
+                } catch { /* fall through to the error */ }
             }
-            return { ok: false, conflict: false, error: error instanceof Error ? error.message : 'Could not save the pad.' };
+            const message = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
+            return { ok: false, conflict: false, error: message || 'Could not save the pad.' };
         }
     }, [client, processId, workspaceId, adopt]);
 

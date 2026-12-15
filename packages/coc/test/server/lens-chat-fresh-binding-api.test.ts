@@ -4,8 +4,12 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { createWorkItemChatBindingOps } from '../../src/server/work-items/work-item-chat-binding-ops';
+import type { WorkItemOps } from '../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from './helpers/work-item-ops-request';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { MockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('child_process', function () { return ({
@@ -28,10 +32,20 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     };
 });
 
-function request(
+/** Work item chat bindings are served only by WorkItemService; their URLs call its ops. */
+let workItemOps: Partial<WorkItemOps> | undefined;
+
+async function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; json: () => any }> {
+    if (new URL(url).pathname.includes('/work-item-chat-bindings')) {
+        const parsed = new URL(url);
+        const answer = await callWorkItemOp(workItemOps!, options.method || 'GET', parsed.pathname + parsed.search,
+            options.body ? JSON.parse(options.body) : undefined);
+        const bodyStr = answer.status === 204 ? '' : JSON.stringify(answer.body);
+        return { status: answer.status, body: bodyStr, json: () => JSON.parse(bodyStr) };
+    }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -61,6 +75,8 @@ function request(
     });
 }
 
+// Pull request chat bindings moved to PullRequestService.UpdatePullRequestChat
+// (archive_bound_chat): see rpc-pull-request-state.test.ts.
 describe('Lens chat fresh binding API endpoints', () => {
     let server: http.Server;
     let port: number;
@@ -82,6 +98,9 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
+        workItemOps = createWorkItemChatBindingOps({ store, db });
+        // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
+        registerGitRestRoutes(routes, { store, db });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -140,15 +159,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             taskId: 'task-commit-old',
         },
         {
-            name: 'Pull Request',
-            originScoped: true,
-            createPath: 'pull-request-chat-bindings',
-            targetPath: 'pull-request-chat-bindings/PR-42',
-            createBody: { prId: 'PR-42', taskId: 'task-pr-old' },
-            archivedResponse: { prId: 'PR-42', archivedTaskId: 'task-pr-old' },
-            taskId: 'task-pr-old',
-        },
-        {
             name: 'Work Item',
             originScoped: false,
             createPath: 'work-item-chat-bindings',
@@ -184,14 +194,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             targetPath: 'commit-chat-bindings/deadbeef',
             bodyA: { commitHash: 'deadbeef', taskId: 'task-a' },
             bodyB: { commitHash: 'deadbeef', taskId: 'task-b' },
-        },
-        {
-            name: 'Pull Request',
-            originScoped: true,
-            createPath: 'pull-request-chat-bindings',
-            targetPath: 'pull-request-chat-bindings/777',
-            bodyA: { prId: '777', taskId: 'task-a' },
-            bodyB: { prId: '777', taskId: 'task-b' },
         },
         {
             name: 'Work Item',
@@ -236,16 +238,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             freshResponse: { commitHash: 'badf00d', archivedTaskId: null },
             replacementTaskId: 'replacement-commit-task',
             replacementBody: { commitHash: 'badf00d', taskId: 'replacement-commit-task' },
-        },
-        {
-            name: 'Pull Request',
-            originScoped: true,
-            createPath: 'pull-request-chat-bindings',
-            targetPath: 'pull-request-chat-bindings/stale-pr',
-            staleBody: { prId: 'stale-pr', taskId: 'missing-pr-task' },
-            freshResponse: { prId: 'stale-pr', archivedTaskId: null },
-            replacementTaskId: 'replacement-pr-task',
-            replacementBody: { prId: 'stale-pr', taskId: 'replacement-pr-task' },
         },
         {
             name: 'Work Item',

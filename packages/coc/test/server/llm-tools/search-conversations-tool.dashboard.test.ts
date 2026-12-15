@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DashboardChatSearchResult, DashboardDiscoveryRuntime } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatSearchResult, DashboardDiscoveryRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSearchConversationsTool } from '../../../src/server/llm-tools/search-conversations-tool';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';

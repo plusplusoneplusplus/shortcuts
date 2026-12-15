@@ -3,10 +3,33 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpOAuthPrompts } from '../../src/react/features/chat/McpOAuthPrompt';
 import { useChatMcpOAuthPrompts } from '../../src/react/features/chat/hooks/useChatMcpOAuthPrompts';
+import { rpcError, rpcRequestBody } from '../helpers/rpc-fetch';
 
 let controls: ReturnType<typeof useChatMcpOAuthPrompts>;
-const request = vi.fn();
-const client = { request };
+/**
+ * A chat owner's server: its fetch answers ExtensionService sign-in calls
+ * from `rpc(method, body)` (proto JSON) and records each call's timeout.
+ */
+type Rpc = (method: string, body: unknown) => unknown;
+function ownerClient(rpc: Rpc, timeouts: (string | null)[] = []) {
+    const fetch = async (url: string, init?: RequestInit) => {
+        const method = /ExtensionService\/(\w+)$/.exec(url)?.[1] ?? url;
+        timeouts.push(new Headers(init?.headers).get('connect-timeout-ms'));
+        const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body ?? {}), { status, headers: { 'content-type': 'application/json' } });
+        try {
+            return answer(await rpc(method, rpcRequestBody(init)));
+        } catch (error) {
+            const code = (error as { rpcCode?: string }).rpcCode ?? 'unavailable';
+            return answer({ code, message: String(error) }, code === 'not_found' ? 404 : 503);
+        }
+    };
+    return { options: { baseUrl: '', apiBasePath: '/api', fetch } };
+}
+const request = vi.fn<Rpc>();
+const timeouts: (string | null)[] = [];
+const client = ownerClient(request, timeouts);
+const signIn = (status: 'pending' | 'completed' | 'failed') => ({ request: { id: 'one', status: `MCP_AUTH_STATUS_${status.toUpperCase()}` } });
+const owned = (id: string) => ({ id, repoId: 'workspace', chatId: 'chat' });
 function Harness({ owner = 'remote-a/workspace/chat', workspace = 'workspace', process = 'chat', available = true, ownerClient = client }) {
     controls = useChatMcpOAuthPrompts(owner, ownerClient, workspace, process, available);
     return <McpOAuthPrompts controls={controls} />;
@@ -19,7 +42,8 @@ const flush = () => act(async () => { await Promise.resolve(); });
 
 beforeEach(() => {
     vi.useFakeTimers();
-    request.mockReset().mockResolvedValue({ status: 'pending' });
+    request.mockReset().mockResolvedValue(signIn('pending'));
+    timeouts.length = 0;
     vi.spyOn(window, 'open').mockImplementation(() => null);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -44,9 +68,7 @@ describe('chat MCP authentication dismissal', () => {
         expect(screen.queryByText('Server one')).toBeNull();
         expect(screen.getByText('Server two')).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Dismiss all MCP/ })).toBeNull();
-        expect(request.mock.calls).toEqual([[
-            '/mcp-oauth/pending/one?workspaceId=workspace&processId=chat', { method: 'DELETE', timeoutMs: 15_000 },
-        ]]);
+        expect(request.mock.calls).toEqual([['DeleteMcpAuthRequest', owned('one')]]);
         add('one', 'fresh');
         expect(screen.queryByText('Server one')).toBeNull();
         expect(screen.getByText('Server fresh')).toBeTruthy();
@@ -60,9 +82,9 @@ describe('chat MCP authentication dismissal', () => {
         await flush();
         expect(screen.getAllByTestId('mcp-oauth-prompt')).toHaveLength(1);
         expect(screen.getByText('Server fresh')).toBeTruthy();
-        expect(request.mock.calls.map(([path]) => path)).toEqual([
-            '/mcp-oauth/pending/one?workspaceId=workspace&processId=chat',
-            '/mcp-oauth/pending/two?workspaceId=workspace&processId=chat',
+        expect(request.mock.calls).toEqual([
+            ['DeleteMcpAuthRequest', owned('one')],
+            ['DeleteMcpAuthRequest', owned('two')],
         ]);
         act(() => controls.add({ ...prompt('another'), serverName: 'Server one' }));
         expect(screen.getByText('Server one')).toBeTruthy();
@@ -70,18 +92,18 @@ describe('chat MCP authentication dismissal', () => {
 
     it.each(['individual', 'all'])('blocks late poll completion and retry after %s dismissal', async mode => {
         let resolvePoll!: (value: unknown) => void;
-        request.mockImplementation((_path, options) => options?.method === 'DELETE'
-            ? Promise.resolve({ removed: true }) : new Promise(resolve => { resolvePoll = resolve; }));
+        request.mockImplementation(method => method === 'DeleteMcpAuthRequest'
+            ? Promise.resolve({}) : new Promise(resolve => { resolvePoll = resolve; }));
         render(<Harness />);
         act(() => controls.add(prompt('one', 'https://auth.example')));
         if (mode === 'all') add('two');
         await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
         fireEvent.click(screen.getByRole('button', { name: mode === 'all' ? /Dismiss all MCP/ : 'Dismiss authentication request for Server one' }));
-        await act(async () => { resolvePoll({ status: 'completed' }); await Promise.resolve(); });
+        await act(async () => { resolvePoll(signIn('completed')); await Promise.resolve(); });
         await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
         expect(screen.queryByTestId('mcp-oauth-prompt')).toBeNull();
-        expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toEqual([]);
-        expect(request.mock.calls.filter(([, options]) => !options?.method)).toHaveLength(1);
+        expect(request.mock.calls.filter(([method]) => method === 'UpdateMcpAuthRequest')).toEqual([]);
+        expect(request.mock.calls.filter(([method]) => method === 'GetMcpAuthRequest')).toHaveLength(1);
     });
 
     it.each([
@@ -104,8 +126,8 @@ describe('chat MCP authentication dismissal', () => {
     });
 
     it('retains dismissal across navigation back to the same owner, using each owner client', async () => {
-        const remoteRequest = vi.fn().mockResolvedValue({ removed: true });
-        const remoteClient = { request: remoteRequest };
+        const remoteRequest = vi.fn<Rpc>().mockResolvedValue({});
+        const remoteClient = ownerClient(remoteRequest);
         const view = render(<Harness />);
         add('same');
         fireEvent.click(screen.getByRole('button', { name: /Dismiss authentication/ }));
@@ -128,7 +150,7 @@ describe('chat MCP authentication dismissal', () => {
         act(() => controls.add(prompt('one', 'https://auth.example')));
         await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
         view.rerender(<Harness owner="other" process="other" />);
-        await act(async () => { resolvePoll({ status: 'completed' }); });
+        await act(async () => { resolvePoll(signIn('completed')); });
         expect(request).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('mcp-oauth-prompt')).toBeNull();
     });
@@ -168,7 +190,7 @@ describe('chat MCP authentication dismissal', () => {
     });
 
     it('treats a missing request as dismissed and fails closed for unavailable owners', async () => {
-        request.mockRejectedValueOnce({ status: 404 });
+        request.mockRejectedValueOnce(rpcError('not_found'));
         const view = render(<Harness />);
         add('one');
         fireEvent.click(screen.getByRole('button', { name: /Dismiss authentication/ }));
@@ -182,16 +204,17 @@ describe('chat MCP authentication dismissal', () => {
         expect(screen.getByRole('alert')).toBeTruthy();
     });
 
-    it('keeps sign-in and successful polling on the owner request path', async () => {
-        request.mockResolvedValue({ status: 'completed' });
+    it('keeps sign-in and successful polling on the owner\'s guarded requests', async () => {
+        request.mockResolvedValue(signIn('completed'));
         render(<Harness />);
         act(() => controls.add(prompt('one', 'https://auth.example')));
         expect(window.open).toHaveBeenCalledWith('https://auth.example', '_blank', 'noopener,noreferrer');
         expect(screen.getByRole('link', { name: /Open authorization page again/ })).toBeTruthy();
         await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
         expect(request.mock.calls).toEqual([
-            ['/mcp-oauth/pending/one?workspaceId=workspace&processId=chat', { timeoutMs: 15_000 }],
-            ['/mcp-oauth/pending/one/complete-and-retry?workspaceId=workspace&processId=chat', { method: 'POST', timeoutMs: 15_000 }],
+            ['GetMcpAuthRequest', owned('one')],
+            ['UpdateMcpAuthRequest', { ...owned('one'), retry: true }],
         ]);
+        expect(timeouts).toEqual(['15000', '15000']);
     });
 });

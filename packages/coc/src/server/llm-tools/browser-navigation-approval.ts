@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-export { browserApprovalSite } from '@plusplusoneplusplus/coc-client';
+export { browserApprovalSite } from '@plusplusoneplusplus/coc-shared/coc';
 
 const ALWAYS_ALLOWED_FILE = 'browser-approved-sites.json';
 
@@ -38,7 +38,8 @@ export function readBrowserApprovedSites(dataDir: string): string[] {
     }
 }
 
-function writeBrowserApprovedSites(dataDir: string, sites: string[]): void {
+/** Replaces the global "Always allow" list. */
+export function writeBrowserApprovedSites(dataDir: string, sites: string[]): void {
     const file = getBrowserApprovedSitesPath(dataDir);
     const temp = `${file}.${randomUUID()}.tmp`;
     fs.mkdirSync(dataDir, { recursive: true });
@@ -56,15 +57,6 @@ export function addBrowserApprovedSite(dataDir: string, site: string): void {
     const normalized = site.trim().toLowerCase();
     if (!normalized || sites.includes(normalized)) return;
     writeBrowserApprovedSites(dataDir, [...sites, normalized]);
-}
-
-/** Removes a site from the global "Always allow" list. Returns whether it was listed. */
-export function removeBrowserApprovedSite(dataDir: string, site: string): boolean {
-    const sites = readBrowserApprovedSites(dataDir);
-    const normalized = site.trim().toLowerCase();
-    if (!sites.includes(normalized)) return false;
-    writeBrowserApprovedSites(dataDir, sites.filter(entry => entry !== normalized));
-    return true;
 }
 
 /**

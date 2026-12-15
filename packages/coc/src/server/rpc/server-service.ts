@@ -1,9 +1,24 @@
 import * as fs from 'fs';
+import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
+import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
-import { create } from '@bufbuild/protobuf';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import type { ConnectRouter } from '@connectrpc/connect';
-import { API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods } from '@plusplusoneplusplus/coc-api';
+import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import type { AdminDataOps } from '../admin/admin-data-ops';
+import { readDataStats } from './admin-service';
+import {
+    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
+    type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
+} from '@plusplusoneplusplus/coc-api';
+import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
+import type { TerminalSessionInfo } from '../terminal/types';
+import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
+
+type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
+type ForgeDistribution = TurnPerformanceStatsResponse['groups'][number]['ttftMs'];
 
 export interface ServerServiceDeps {
     /** Current display name (configured server name or short host name). */
@@ -17,16 +32,115 @@ export interface ServerServiceDeps {
     dataDir?: string;
     /** The config file SettingService writes at SERVER scope. */
     configFilePath?: () => string;
+    /** Content hash of the dashboard bundle served now. */
+    dashboardBuild?: () => string;
+    /** Number of chats (processes) in the store. */
+    chatCount?: () => Promise<number>;
+    /** Token usage and turn performance aggregates. */
+    stats?: StatsOps;
+    /** Remote delegation admission (destination side). */
+    delegation?: RemoteDelegationOps;
+    /** Terminal sessions (terminal/terminal-ops.ts); the terminal RPCs are Unimplemented without it. */
+    terminals?: TerminalOps;
+    /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
+    voice?: VoiceOps;
+    /** The dashboard's feature flags and the config revision (Server.features, config_revision). */
+    runtime?: () => { features: Record<string, unknown>; revision: number };
+    /** Address the HTTP server is bound to. */
+    bindAddress?: string;
+    /** Server.data_stats (read_mask "data_stats"). */
+    admin?: Pick<AdminDataOps, 'stats'>;
+}
+
+/** The commit this build was made from ("dev" when build-info.ts was not generated). */
+export function readBuildCommit(): string {
+    try {
+        const info = require('../core/build-info');
+        return typeof info.BUILD_COMMIT === 'string' ? info.BUILD_COMMIT : 'dev';
+    } catch {
+        return 'dev';
+    }
+}
+
+const timestampOf = (iso: string) => {
+    const date = new Date(iso);
+    return timestampFromDate(Number.isFinite(date.getTime()) ? date : new Date());
+};
+
+export function toTokenUsageMessage(u: ForgeTokenUsage): MessageInitShape<typeof TokenUsageSchema> {
+    return {
+        inputTokens: BigInt(Math.round(u.inputTokens)),
+        outputTokens: BigInt(Math.round(u.outputTokens)),
+        cacheReadTokens: BigInt(Math.round(u.cacheReadTokens)),
+        cacheWriteTokens: BigInt(Math.round(u.cacheWriteTokens)),
+        totalTokens: BigInt(Math.round(u.totalTokens)),
+        turnCount: u.turnCount,
+        cost: u.cost,
+        actualUsdCost: u.actualUsdCost,
+        estimatedUsdCost: u.estimatedUsdCost,
+        displayedUsdCost: u.displayedUsdCost,
+        displayedUsdCostSource: u.displayedUsdCostSource ?? '',
+        costBreakdown: u.costBreakdown,
+        pricingSource: u.pricingSource ?? '',
+        pricingUnavailable: u.pricingUnavailable === true,
+        durationMs: u.duration !== undefined ? BigInt(Math.round(u.duration)) : undefined,
+    };
+}
+
+export function toTokenUsageResponse(r: TokenUsageStatsResponse): MessageInitShape<typeof ListTokenUsageResponseSchema> {
+    return {
+        days: r.entries.map(e => ({
+            date: e.date,
+            byModel: Object.fromEntries(Object.entries(e.byModel).map(([model, usage]) => [model, toTokenUsageMessage(usage)])),
+            total: toTokenUsageMessage(e.dayTotal),
+        })),
+        models: r.models,
+        generatedAt: timestampOf(r.generatedAt),
+        timeZone: r.timeZone ?? '',
+    };
+}
+
+const distributionOf = (d: ForgeDistribution): MessageInitShape<typeof DistributionSchema> => ({
+    p50: d.p50 ?? undefined, p90: d.p90 ?? undefined, p99: d.p99 ?? undefined,
+    mean: d.mean ?? undefined, min: d.min ?? undefined, max: d.max ?? undefined, n: d.n,
+});
+
+export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): MessageInitShape<typeof ListTurnPerformanceResponseSchema> {
+    return {
+        groups: r.groups.map(g => ({
+            key: Object.fromEntries(Object.entries(g.key).map(([dim, value]) => [dim, fromJson(ValueSchema, value)])),
+            turnCount: g.turnCount,
+            ttftMs: distributionOf(g.ttftMs),
+            tpsGeneration: distributionOf(g.tpsGeneration),
+            tpsWall: distributionOf(g.tpsWall),
+            outputTokens: BigInt(Math.round(g.outputTokens)),
+        })),
+        groupBy: r.groupBy,
+        days: r.days ?? undefined,
+        totalEvents: r.totalEvents,
+        excludedNonCompleted: r.excludedEvents.nonCompleted,
+        excludedNoFirstToken: r.excludedEvents.noFirstToken,
+        excludedNoTokenUsage: r.excludedEvents.noTokenUsage,
+        generatedAt: timestampOf(r.generatedAt),
+    };
 }
 
 /**
  * Registers ServerService. `Server.methods` is read from the router when a
- * client asks, so it includes services registered after this one.
+ * client asks, so it includes services registered after this one. `more`
+ * carries the methods built elsewhere (log and data, remote servers, devices).
  */
-
-export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
+export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
-        getServer() {
+        ...more,
+        ...createDelegationMethods(deps.delegation),
+        async getServer(req) {
+            const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
+            if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
+            const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
+            const voice = wants('voice') ? await (async () => { const ops = voiceOps(); return toVoice(await ops.status(), ops.models()); })() : undefined;
+            const chatCount = await deps.chatCount?.() ?? 0;
+            const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
                 server: create(ServerSchema, {
                     name: deps.getName(),
@@ -38,9 +152,158 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dataDir: deps.dataDir ?? '',
                     configFilePath: deps.configFilePath?.() ?? '',
                     methods: servedMethods(router),
+                    dashboardBuild: deps.dashboardBuild?.() ?? '',
+                    chatCount: BigInt(chatCount),
+                    commit: readBuildCommit(),
+                    features: runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : undefined,
+                    configRevision: BigInt(runtime?.revision ?? 0),
+                    bindAddress: deps.bindAddress ?? '',
+                    dataStats,
+                    delegation: delegationCapabilities(deps.delegation),
+                    voice,
                 }),
             });
         },
+        async listTokenUsage(req) {
+            if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
+            return toTokenUsageResponse(await deps.stats.tokenUsage({ days: req.days || undefined, timeZone: req.timeZone || undefined }));
+        },
+        listTurnPerformance(req) {
+            if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
+            try {
+                return toTurnPerformanceResponse(deps.stats.turnPerformance({
+                    days: req.days || undefined, groupBy: req.groupBy, firstTurnOnly: req.firstTurnOnly, processId: req.chatId || undefined,
+                }));
+            } catch (error) {
+                if (error instanceof InvalidGroupByError) {throw new ConnectError(error.message, Code.InvalidArgument);}
+                throw error;
+            }
+        },
+
+        async listTerminals(req) {
+            const sessions = await terminalCall(() => terminalOps().list(req.repoId));
+            return { terminals: sessions.map(toTerminal) };
+        },
+
+        async deleteTerminal(req) {
+            await terminalCall(() => terminalOps().delete(req.repoId, req.id));
+            return {};
+        },
+
+        async restartTerminal(req) {
+            const { session, notice } = await terminalCall(() => terminalOps().restart(req.repoId, req.id));
+            return { terminal: toTerminal(session), notice: notice ?? '' };
+        },
+
+        async installVoice(req) {
+            const ops = voiceOps();
+            const models = voiceCall(() => ops.install(req.model));
+            return { voice: toVoice(await ops.status(), models) };
+        },
+
+        async deleteVoiceModel(req) {
+            const ops = voiceOps();
+            const models = voiceCall(() => ops.deleteModel(req.model));
+            return { voice: toVoice(await ops.status(), models) };
+        },
+
+        async transcribeVoice(req) {
+            const ops = voiceOps();
+            try {
+                return { text: await ops.transcribe(Buffer.from(req.audio)) };
+            } catch (error) {
+                throw voiceError(error);
+            }
+        },
+    });
+
+    function terminalOps(): TerminalOps {
+        if (!deps.terminals) {throw new ConnectError('terminals are not available on this server', Code.Unimplemented);}
+        return deps.terminals;
+    }
+
+    function voiceOps(): VoiceOps {
+        if (!deps.voice) {throw new ConnectError('voice dictation is not available on this server', Code.Unimplemented);}
+        return deps.voice;
+    }
+}
+
+async function terminalCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof TerminalOpError) {
+            throw new ConnectError(error.message, error.kind === 'running' ? Code.FailedPrecondition : Code.NotFound);
+        }
+        throw error;
+    }
+}
+
+/** A terminal session as a Terminal message. */
+export function toTerminal(s: TerminalSessionInfo): Terminal {
+    const at = (ms: number | undefined) => (ms ? timestampFromDate(new Date(ms)) : undefined);
+    return create(TerminalSchema, {
+        id: s.id,
+        repoId: s.workspaceId,
+        status: s.status,
+        cols: s.cols,
+        rows: s.rows,
+        createdAt: at(s.createdAt),
+        lastActivityAt: at(s.lastActivity),
+        pid: s.pid ?? 0,
+        exitedAt: at(s.exitedAt),
+        ...(s.exitCode !== undefined ? { exitCode: s.exitCode } : {}),
+        cwd: s.cwd,
+        title: s.title,
+    });
+}
+
+const VOICE_CODES: Record<VoiceOpError['kind'], Code> = {
+    disabled: Code.FailedPrecondition,
+    invalid: Code.InvalidArgument,
+    busy: Code.AlreadyExists,
+    downloading: Code.FailedPrecondition,
+    engine: Code.Unavailable,
+    failed: Code.Internal,
+};
+
+function voiceError(error: unknown): unknown {
+    return error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
+}
+
+function voiceCall<T>(work: () => T): T {
+    try {
+        return work();
+    } catch (error) {
+        throw voiceError(error);
+    }
+}
+
+/** Status and the model catalog as one Voice. */
+export function toVoice(status: VoiceStatus, models: VoiceModelsResponse): Voice {
+    const bytes = (n: number | undefined) => BigInt(n ?? 0);
+    return create(VoiceSchema, {
+        enabled: status.enabled,
+        engine: status.engine,
+        ready: status.ready,
+        live: status.live,
+        model: status.model ?? '',
+        modelDownloaded: status.modelDownloaded ?? false,
+        ...(status.download ? { download: { receivedBytes: bytes(status.download.receivedBytes), totalBytes: bytes(status.download.totalBytes) } } : {}),
+        problem: status.problem ?? models.problem ?? '',
+        binary: models.binary ?? '',
+        installer: models.installer,
+        homebrewInstallCommand: models.homebrewInstallCommand ?? '',
+        ...(models.install ? { install: {
+            status: models.install.status, step: models.install.step,
+            receivedBytes: bytes(models.install.receivedBytes), totalBytes: bytes(models.install.totalBytes), error: models.install.error ?? '',
+        } } : {}),
+        models: models.models.map(m => ({
+            id: m.id, sizeMb: m.sizeMB, englishOnly: m.englishOnly, note: m.note, recommended: m.recommended, downloaded: m.downloaded,
+            sizeBytes: bytes(m.sizeBytes),
+            ...(m.download ? { download: { receivedBytes: bytes(m.download.receivedBytes), totalBytes: bytes(m.download.totalBytes) } } : {}),
+            error: m.error ?? '',
+        })),
     });
 }
 

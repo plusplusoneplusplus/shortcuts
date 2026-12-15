@@ -1,0 +1,159 @@
+import type { GitFileDiffContentResponse } from './git';
+
+// ── PR data routes ──────────────────────────────────────────────────
+
+export interface PullRequestListQuery {
+  workspaceId?: string;
+  status?: string;
+  scope?: 'mine' | 'all' | 'team';
+  top?: number;
+  skip?: number;
+  force?: boolean;
+  author?: string;
+  search?: string;
+}
+
+export interface PullRequestDiffStats {
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+}
+
+export interface PullRequestListItem {
+  [key: string]: unknown;
+  number?: string | number;
+  status?: string;
+  headSha?: string;
+  author?: {
+    id?: string | number;
+    displayName?: string;
+  };
+  diffStats?: PullRequestDiffStats;
+}
+
+export interface PullRequestListResponse {
+  pullRequests: PullRequestListItem[];
+  total: number;
+  fetchedAt?: number;
+}
+
+/** Both full-text sides of one pull-request file. */
+export type PullRequestFileDiffContentResponse = GitFileDiffContentResponse;
+
+export interface PullRequestFileContentFailureResponse {
+  error: string;
+  code: 'missing-pr-shas' | 'provider-not-supported' | 'content-unavailable';
+}
+
+// ── Recently opened PRs ─────────────────────────────────────────────
+
+export interface RecentOpenedPullRequestEntry {
+  workspaceId: string;
+  repoId: string;
+  number: number;
+  title: string;
+  webUrl?: string;
+  /** ISO 8601 string. */
+  openedAt: string;
+}
+
+export interface RecentOpenedPullRequestsResponse {
+  entries: RecentOpenedPullRequestEntry[];
+}
+
+export interface RecordRecentOpenedPullRequestRequest {
+  number: number;
+  title: string;
+  webUrl?: string;
+}
+
+export interface PullRequestThreadsResponse {
+  threads: unknown[];
+}
+
+export interface PullRequestReviewersResponse {
+  reviewers: unknown[];
+}
+
+export interface PullRequestCommitsResponse {
+  commits: unknown[];
+}
+
+// ── PR checks / CI status (provider-agnostic) ──────────────────────
+
+/**
+ * Status of a pull-request check. Mirrors the `CheckStatus` union from
+ * `@plusplusoneplusplus/forge`'s provider abstraction.
+ */
+export type PullRequestCheckStatus =
+  | 'pending'
+  | 'running'
+  | 'success'
+  | 'failure'
+  | 'cancelled'
+  | 'skipped'
+  | 'warning'
+  | 'unknown';
+
+export type PullRequestCheckSource = 'check' | 'status';
+
+/**
+ * Generic, provider-agnostic check result. The server returns this shape
+ * for both GitHub (check-runs + commit statuses) and ADO (PR statuses +
+ * commit statuses) pull requests.
+ */
+export interface PullRequestCheck {
+  id: string;
+  name: string;
+  group?: string;
+  status: PullRequestCheckStatus;
+  source: PullRequestCheckSource;
+  description?: string;
+  detailsUrl?: string;
+  /** ISO 8601 string. */
+  startedAt?: string;
+  /** ISO 8601 string. */
+  completedAt?: string;
+  durationMs?: number;
+}
+
+export interface PullRequestChecksResponse {
+  checks: PullRequestCheck[];
+}
+
+// ── PR chat bindings ───────────────────────────────────────────────
+
+export interface PullRequestChatBinding {
+  prId: string;
+  taskId: string;
+}
+
+/** Response shape for listing bindings; map keyed by prId. */
+export interface PullRequestChatBindingListResponse {
+  bindings: Record<string, { taskId: string; createdAt: string }>;
+}
+
+export interface PullRequestChatFreshResponse {
+  prId: string;
+  archivedTaskId: string | null;
+}
+
+// ── PR review progress ───────────────────────────────────────────────
+
+export interface PullRequestReviewProgressRecord {
+  repoId: string;
+  prId: string;
+  headSha: string;
+  reviewedFiles: string[];
+  visitedFiles: string[];
+  lastSelectedFile: string | null;
+  /** ISO 8601 string. */
+  updatedAt: string;
+}
+
+export interface SavePullRequestReviewProgressRequest {
+  headSha: string;
+  reviewedFiles?: string[];
+  visitedFiles?: string[];
+  lastSelectedFile?: string | null;
+}

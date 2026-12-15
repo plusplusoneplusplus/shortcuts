@@ -13,10 +13,22 @@
  * `member/{memberId}` address segment, so a reopen or an external open names
  * the same repository even after the remembered member changes.
  *
- * A dropdown in the Git toolbar lists every member with its git status, so the
- * user switches repos inside the group without leaving the tab. The Git page
- * tab's right-click "Switch repository" submenu offers the same choice with the
- * same rules (`canSwitchRepoGroupGitMember`). Stale members
+ * A row of repo chips above the Git list (`RepoGroupGitMemberChips`) switches
+ * members in one click, with git badges, Alt+1…9 / Alt+[ ] shortcuts and a
+ * searchable "all repositories" picker at its end. The Git page tab's
+ * right-click "Switch repository" submenu offers the same choice with the same
+ * rules (`canSwitchRepoGroupGitMember`).
+ *
+ * Switching is meant to feel instant:
+ *  - With a desktop panel, the last `KEEP_ALIVE_MEMBERS` visited members stay
+ *    mounted (hidden, not unmounted), so switching back keeps their list,
+ *    scroll and search, and no request is made.
+ *  - Each member remembers what its Git page last showed; a switch lands there,
+ *    or on Branch changes on a first visit (`repoGroupGitLandingView`).
+ *  - Members are prefetched in the background once the tab is shown, and a
+ *    chip prefetches its repo on hover, so a first visit draws from cache.
+ *
+ * Stale members
  * (`workspace-removed` / `path-missing`) are listed but disabled and are never
  * selected: they have no usable root path, so the host falls back to the first
  * healthy member.
@@ -32,21 +44,47 @@
  * row switches the picker to that member.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { RepoGitTab } from '../features/git/RepoGitTab';
-import { RepoGroupGitMemberPicker } from './RepoGroupGitMemberPicker';
-import { setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
-import { pullAllRepoGroup, type RepoGroupMember, type RepoGroupPullResult } from './repoGroupService';
+import { RepoGroupGitMemberChips } from './RepoGroupGitMemberChips';
+import { useCocClient } from './cloneRouting';
+import { prefetchRepoGitData } from '../features/git/repoGitTab/gitDataCacheEntries';
+import { setGitPageLabel, setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
+import { pullAllRepoGroup, type RepoGroupPullResult } from './repoGroupService';
 import { RepoGroupPullAllResults } from './RepoGroupPullAllResults';
 import { routingRefForPanelOwner } from '../features/repo-detail/unified-right-panel/unifiedPanelOwnerRouting';
 import { useRepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 import {
     canSwitchRepoGroupGitMember,
     healthyRepoGroupMembers,
+    rememberRepoGroupGitView,
+    repoGroupGitLandingView,
     resolveRepoGroupGitMember,
     selectedRepoGroupGitMember,
     useRepoGroupGitMemberPreference,
 } from './repoGroupGitMemberSelection';
+
+/** Members whose Git list stays mounted (hidden) after a switch away. */
+export const KEEP_ALIVE_MEMBERS = 4;
+/** Members warmed in the background after the tab is first shown. */
+const BACKGROUND_PREFETCH_MEMBERS = 8;
+/** Wait before warming, then between members, so the shown repo reads first. */
+const PREFETCH_START_MS = 1500;
+const PREFETCH_STAGGER_MS = 400;
+
+/**
+ * Warms one member's first commit page and branch range through the member's
+ * own routed client (a remote member reads its own server). Renders nothing.
+ */
+function RepoGitPrefetch({ workspaceId, delayMs }: { workspaceId: string; delayMs: number }) {
+    const client = useCocClient(workspaceId);
+    useEffect(() => {
+        const timer = setTimeout(() => { void prefetchRepoGitData(client, workspaceId); }, delayMs);
+        return () => clearTimeout(timer);
+    }, [client, workspaceId, delayMs]);
+    return null;
+}
 
 export { healthyRepoGroupMembers, resolveRepoGroupGitMember } from './repoGroupGitMemberSelection';
 
@@ -56,7 +94,7 @@ export interface RepoGroupGitTabProps {
     /** Qualified UI route and preference key; defaults to workspaceId locally. */
     selectionId?: string;
     /** Members as resolved by `GET /api/repo-groups/:id`; `undefined` = loading. */
-    members: readonly RepoGroupMember[] | undefined;
+    members: readonly Repo[] | undefined;
     /**
      * Split-workspace wiring, forwarded verbatim to the hosted `RepoGitTab` so a
      * group's git list can live inside `SplitWorkspacePanel` exactly like a
@@ -109,7 +147,7 @@ export function RepoGroupGitTab({
     const gitPageOpen = explicitAddress !== null;
 
     const healthyIds = useMemo(
-        () => healthyRepoGroupMembers(members ?? []).map(member => member.workspaceId),
+        () => healthyRepoGroupMembers(members ?? []).map(member => member.id),
         [members],
     );
     const membersLoaded = members !== undefined;
@@ -169,19 +207,83 @@ export function RepoGroupGitTab({
         members, preferredId, setPreferredId, canonicalizeToMember,
     ]);
 
+    // What the page shows for its member is that member's remembered view, so
+    // a later switch back lands on it (the detail's own writes land here too).
+    const explicitView = explicitAddress?.view;
+    useEffect(() => {
+        if (explicitMemberId && explicitView) rememberRepoGroupGitView(workspaceId, explicitMemberId, explicitView);
+    }, [workspaceId, explicitMemberId, explicitView]);
+
+    // The Git page tab names the repo it shows ("Git · shortcuts").
+    const selectedName = members?.find(member => member.id === selectedId)?.name || null;
+    const pageAddressKey = explicitAddress ? JSON.stringify(explicitAddress) : null;
+    useEffect(() => {
+        if (!rightPanel || !pageAddressKey || !selectedName) return;
+        setGitPageLabel(workspaceId, rightPanel.ownerRoutingRef, `Git · ${selectedName}`);
+    }, [rightPanel, pageAddressKey, selectedName, workspaceId]);
+
     // Badges for every member the picker can select, from one batch request.
     const gitInfo = useRepoGroupMemberGitInfo(healthyIds);
 
     /**
-     * Switching member is a NAVIGATION, not a local state change: it opens the
-     * new member's plain history, which clears the previous member's commit
-     * and file before the keyed panel mounts.
+     * Switching member is a NAVIGATION, not a local state change: the page's
+     * address names the new member and the view it lands on (what it last
+     * showed, else Branch changes).
      */
     const handleSelect = useCallback((memberId: string) => {
         if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
         setPreferredId(memberId);
-        if (rightPanel) canonicalizeToMember(memberId);
-    }, [members, selectedId, setPreferredId, rightPanel, canonicalizeToMember]);
+        if (rightPanel) setGitPageMember(workspaceId, rightPanel.ownerRoutingRef, memberId, repoGroupGitLandingView(workspaceId, memberId));
+    }, [members, selectedId, setPreferredId, rightPanel, workspaceId]);
+
+    /** Alt+1…9 picks a healthy member by position; Alt+[ / Alt+] cycle. */
+    const handleKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+        if (!event.altKey || event.ctrlKey || event.metaKey || healthyIds.length < 2) return;
+        let target: string | undefined;
+        const digit = /^Digit([1-9])$/.exec(event.code);
+        if (digit) {
+            target = healthyIds[Number(digit[1]) - 1];
+        } else if (event.code === 'BracketLeft' || event.code === 'BracketRight') {
+            const current = selectedId ? healthyIds.indexOf(selectedId) : -1;
+            const step = event.code === 'BracketRight' ? 1 : -1;
+            target = healthyIds[(current + step + healthyIds.length) % healthyIds.length];
+        } else {
+            return;
+        }
+        event.preventDefault();
+        if (target) handleSelect(target);
+    }, [healthyIds, selectedId, handleSelect]);
+
+    // Members whose lists stay mounted, most recent first. Only a desktop
+    // panel keeps them: its detail lives in the Git page, which the shown
+    // member alone drives.
+    const keepAlive = !!rightPanel;
+    const [recentIds, setRecentIds] = useState<string[]>([]);
+    useEffect(() => {
+        if (!selectedId) return;
+        setRecentIds(prev => prev[0] === selectedId ? prev : [selectedId, ...prev.filter(id => id !== selectedId)].slice(0, KEEP_ALIVE_MEMBERS));
+    }, [selectedId]);
+    const mountedIds = useMemo(() => {
+        if (!selectedId) return [];
+        if (!keepAlive) return [selectedId];
+        const keep = new Set([selectedId, ...recentIds.filter(id => healthyIds.includes(id))].slice(0, KEEP_ALIVE_MEMBERS));
+        // Group order, not recency, so a switch never moves a mounted list's DOM.
+        return healthyIds.filter(id => keep.has(id));
+    }, [keepAlive, selectedId, recentIds, healthyIds]);
+
+    // A hidden list keeps the address props it last had as the shown one, so
+    // hiding it never reads as an external open (which would reset its view).
+    const frozenRef = useRef(new Map<string, { viewScopeKey?: string; restoreView?: typeof splitGitPanel.restoreView }>());
+    if (selectedId) {
+        frozenRef.current.set(selectedId, { viewScopeKey: splitGitPanel.viewScopeKey, restoreView: splitGitPanel.restoreView });
+    }
+
+    // Warm members in the background once the tab is shown, plus one on hover.
+    const [hoveredId, setHoveredId] = useState<string | null>(null);
+    const prefetchIds = useMemo(
+        () => (active === false ? [] : healthyIds.filter(id => id !== selectedId).slice(0, BACKGROUND_PREFETCH_MEMBERS)),
+        [active, healthyIds, selectedId],
+    );
 
     const [pullAllRunning, setPullAllRunning] = useState(false);
     const [pullAllResults, setPullAllResults] = useState<readonly RepoGroupPullResult[] | null>(null);
@@ -207,21 +309,6 @@ export function RepoGroupGitTab({
         onClick: () => { void runPullAll(); },
     }), [healthyIds.length, pullAllRunning, runPullAll]);
 
-    const selectorRef = useRef<HTMLButtonElement | null>(null);
-    const restoreSelectorFocus = useRef(false);
-    // The keyed Git panel and its loading/error views remount the selector.
-    // Carry keyboard focus with it so arrow-key navigation can continue.
-    const setSelectorRef = useCallback((element: HTMLButtonElement | null) => {
-        if (!element && selectorRef.current === document.activeElement) {
-            restoreSelectorFocus.current = true;
-        }
-        selectorRef.current = element;
-        if (element && restoreSelectorFocus.current) {
-            element.focus();
-            restoreSelectorFocus.current = false;
-        }
-    }, []);
-
     if (members === undefined) {
         return (
             <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-loading">
@@ -231,12 +318,12 @@ export function RepoGroupGitTab({
     }
 
     const repositorySelector = (
-        <RepoGroupGitMemberPicker
+        <RepoGroupGitMemberChips
             members={members}
             selectedId={selectedId}
             onSelect={handleSelect}
+            onHover={setHoveredId}
             gitInfo={gitInfo}
-            selectRef={setSelectorRef}
         />
     );
 
@@ -246,7 +333,15 @@ export function RepoGroupGitTab({
             data-testid="repo-group-git-tab"
             data-group={workspaceId}
             data-member={selectedId ?? ''}
+            onKeyDown={handleKeyDown}
         >
+            {prefetchIds.map((id, index) => (
+                <RepoGitPrefetch key={id} workspaceId={id} delayMs={id === hoveredId ? 0 : PREFETCH_START_MS + index * PREFETCH_STAGGER_MS} />
+            ))}
+            {hoveredId && !prefetchIds.includes(hoveredId) && hoveredId !== selectedId && (
+                <RepoGitPrefetch key={`hover:${hoveredId}`} workspaceId={hoveredId} delayMs={0} />
+            )}
+            {repositorySelector}
             {pullAllResults && (
                 <RepoGroupPullAllResults
                     results={pullAllResults}
@@ -256,28 +351,38 @@ export function RepoGroupGitTab({
                 />
             )}
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
-                {selectedId ? (
-                    <RepoGitTab
-                        key={selectedId}
-                        workspaceId={selectedId}
-                        sourceSelectionId={routingRefForPanelOwner(selectionId, selectedId) ?? selectedId}
-                        repositorySelector={repositorySelector}
-                        pullAll={pullAll}
-                        layout={layout}
-                        detailContainer={rightPanel ? splitGitPanel.detailContainer : detailContainer}
-                        detailActive={rightPanel ? splitGitPanel.detailActive : detailActive}
-                        onActivateDetail={onActivateDetail}
-                        onViewChange={splitGitPanel.onViewChange}
-                        detailOpen={splitGitPanel.detailOpen}
-                        restoreView={splitGitPanel.restoreView}
-                        viewScopeKey={splitGitPanel.viewScopeKey}
-                        reloadRequest={splitGitPanel.reloadRequest}
-                        onDetailDirtyChange={splitGitPanel.onDetailDirtyChange}
-                        onDetailRegisterSave={splitGitPanel.onDetailRegisterSave}
-                        headerToolbarContainer={headerToolbarContainer}
-                        active={active}
-                    />
-                ) : unavailableMemberId ? (
+                {selectedId ? mountedIds.map(memberId => {
+                    const shown = memberId === selectedId;
+                    const frozen = frozenRef.current.get(memberId);
+                    return (
+                        <div
+                            key={memberId}
+                            className="h-full min-h-0 min-w-0"
+                            style={shown ? undefined : { display: 'none' }}
+                            data-testid={`repo-group-git-member-pane-${memberId}`}
+                            data-shown={shown ? 'true' : 'false'}
+                        >
+                            <RepoGitTab
+                                workspaceId={memberId}
+                                sourceSelectionId={routingRefForPanelOwner(selectionId, memberId) ?? memberId}
+                                pullAll={pullAll}
+                                layout={layout}
+                                detailContainer={shown ? (rightPanel ? splitGitPanel.detailContainer : detailContainer) : null}
+                                detailActive={shown ? (rightPanel ? splitGitPanel.detailActive : detailActive) : false}
+                                onActivateDetail={shown ? onActivateDetail : undefined}
+                                onViewChange={shown ? splitGitPanel.onViewChange : undefined}
+                                detailOpen={shown ? splitGitPanel.detailOpen : undefined}
+                                restoreView={shown ? splitGitPanel.restoreView : frozen?.restoreView}
+                                viewScopeKey={shown ? splitGitPanel.viewScopeKey : frozen?.viewScopeKey}
+                                reloadRequest={splitGitPanel.reloadRequest}
+                                onDetailDirtyChange={shown ? splitGitPanel.onDetailDirtyChange : undefined}
+                                onDetailRegisterSave={shown ? splitGitPanel.onDetailRegisterSave : undefined}
+                                headerToolbarContainer={shown ? headerToolbarContainer : undefined}
+                                active={shown ? active : false}
+                            />
+                        </div>
+                    );
+                }) : unavailableMemberId ? (
                     // The link names a repo this group cannot show. Keep the
                     // group open and the picker usable rather than silently
                     // resolving the commit against some other member's history.
@@ -286,16 +391,14 @@ export function RepoGroupGitTab({
                         data-testid="repo-group-git-unavailable-member"
                         data-requested-member={unavailableMemberId}
                     >
-                        {repositorySelector}
-                        <p className="mt-2">
+                        <p>
                             This link points at a repository that is no longer part of this project. Pick
                             one of its repositories to continue.
                         </p>
                     </div>
                 ) : (
                     <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-empty">
-                        {repositorySelector}
-                        <p className="mt-2">This project has no usable member repo to show git history for.</p>
+                        <p>This project has no usable member repo to show git history for.</p>
                     </div>
                 )}
             </div>

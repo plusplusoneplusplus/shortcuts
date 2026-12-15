@@ -8,10 +8,7 @@ import { forwardRef, useImperativeHandle } from 'react';
 
 // --- Module mocks (hoisted by Vitest) ---
 
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
-const setDiffFilePicker = (enabled: boolean) => applyRuntimeConfigPatch({ diffFilePickerEnabled: enabled });
-afterEach(() => { setDiffFilePicker(true); });
 
 const mockAddComment = vi.fn();
 const mockUseDiffComments = vi.fn();
@@ -265,8 +262,7 @@ function makeFileDiffHook(overrides: Record<string, unknown> = {}) {
 function makeBranchSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'Branch diff',
-        fileDiffUrl: (fp: string, full?: boolean) => `/ws/branch-range/files/${fp}/diff${full ? '?full=true' : ''}`,
-        fullDiffUrl: () => null,
+        fetchFileDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'branch-base', newRef: 'branch-head' }),
         files: [],
         chat: null,
@@ -279,8 +275,8 @@ function makeBranchSource(overrides: Partial<DiffSource> = {}): DiffSource {
 function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: '',
-        fileDiffUrl: (fp: string, full?: boolean) => `/ws/commits/abc123/files/${fp}/diff${full ? '?full=true' : ''}`,
-        fullDiffUrl: () => '/ws/commits/abc123/diff',
+        fetchFileDiff: vi.fn(),
+        fetchFullDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'abc123^', newRef: 'abc123' }),
         files: [],
         chat: { workspaceId: 'ws1', commitHash: 'abc123', commitMessage: 'fix: something' },
@@ -294,9 +290,9 @@ function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
 function makePrSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'PR #42',
-        fileDiffUrl: (fp: string) => `/api/origins/gh_owner_repo/pull-requests/42/diff/files/${fp}?workspaceId=ws1&repoId=repo1`,
-        fullContextFileDiffUrl: (fp: string) => `/api/origins/gh_owner_repo/pull-requests/42/diff/files/${fp}?workspaceId=ws1&repoId=repo1&fullContext=true`,
-        fullDiffUrl: () => `/api/origins/gh_owner_repo/pull-requests/42/diff?workspaceId=ws1&repoId=repo1`,
+        fetchFileDiff: vi.fn(),
+        supportsFullContext: true,
+        fetchFullDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'pr-42-base', newRef: 'pr-42-head' }),
         files: [],
         chat: null,
@@ -322,7 +318,6 @@ describe('FileDiffPanel', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        setDiffFilePicker(true);
         mockViewMode = 'unified';
         mockMonacoProps = null;
         mockCrossFileNavOptions = null;
@@ -558,7 +553,7 @@ describe('FileDiffPanel', () => {
             const loader = vi.fn().mockResolvedValue(mdContent());
             mocked.mockImplementation((target) => {
                 const client = real(target);
-                return { ...client, [area]: Object.assign(Object.create(client[area]), { [method]: loader }) } as typeof client;
+                return { ...client, [area]: Object.assign(Object.create((client as unknown as Record<string, object>)[area] ?? {}), { [method]: loader }) } as typeof client;
             });
             try {
                 render(<FileDiffPanel workspaceId="ws1" filePath="docs/readme.md" source={makeSource()} />);
@@ -992,26 +987,18 @@ describe('FileDiffPanel', () => {
 
     // ── useFileDiff integration ──
 
-    it('passes correct URLs to useFileDiff for branch source', () => {
+    it('passes the source and file to useFileDiff for branch source', () => {
         const source = makeBranchSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
 
-        expect(mockUseFileDiff).toHaveBeenCalledWith(
-            '/ws/branch-range/files/src/foo.ts/diff',
-            '/ws/branch-range/files/src/foo.ts/diff?full=true',
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenCalledWith(source, 'src/foo.ts', false, 'ws1');
     });
 
-    it('passes null fullUrl to useFileDiff for commit source', () => {
+    it('never asks a commit source for full-file context', () => {
         const source = makeCommitSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
 
-        expect(mockUseFileDiff).toHaveBeenCalledWith(
-            '/ws/commits/abc123/files/src/foo.ts/diff',
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenCalledWith(source, 'src/foo.ts', false, 'ws1');
     });
 
     // ── Popup submit ──
@@ -1062,39 +1049,31 @@ describe('FileDiffPanel', () => {
 
     // ── Full-context diff toggle (AC-02) ──
 
-    it('shows full-context toggle button when source supports fullContextFileDiffUrl', () => {
+    it('shows full-context toggle button when source supports full context', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makePrSource()} />);
 
         expect(screen.getByTestId('full-context-toggle-btn')).toBeTruthy();
     });
 
-    it('does not show full-context toggle button when source has no fullContextFileDiffUrl', () => {
+    it('does not show full-context toggle button when source has no full context', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
 
         expect(screen.queryByTestId('full-context-toggle-btn')).toBeNull();
     });
 
-    it('clicking full-context toggle fetches the full-context URL', async () => {
+    it('clicking full-context toggle asks for full-file context', async () => {
         const prSource = makePrSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={prSource} />);
 
         // Before toggle: standard URL
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', false, 'ws1');
 
         await act(async () => {
             fireEvent.click(screen.getByTestId('full-context-toggle-btn'));
         });
 
         // After toggle: full-context URL
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1&fullContext=true`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', true, 'ws1');
     });
 
     it('full-context toggle button shows active state when in full-context mode', async () => {
@@ -1134,21 +1113,13 @@ describe('FileDiffPanel', () => {
         await act(async () => {
             fireEvent.click(screen.getByTestId('full-context-toggle-btn'));
         });
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1&fullContext=true`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', true, 'ws1');
 
         // Navigate to a different file
         rerender(<FileDiffPanel workspaceId="ws1" filePath="src/bar.ts" source={prSource} />);
 
         // Mode should reset — standard URL used again
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/bar.ts?workspaceId=ws1&repoId=repo1`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/bar.ts', false, 'ws1');
     });
 
     // ── headerActions slot ──
@@ -1191,25 +1162,13 @@ describe('FileDiffPanel', () => {
     describe('changed-file picker', () => {
         const files = ['src/foo.ts', 'assets/image.png', 'src/deleted.ts', 'src/renamed.ts'];
 
-        it('is enabled when the admin setting is unset', () => {
-            applyRuntimeConfigPatch({ diffFilePickerEnabled: undefined });
+        it('opens the changed-file picker', () => {
             render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={makeCommitSource({ files })} onNavigateToFile={vi.fn()} />);
             fireEvent.click(screen.getByRole('button', { name: `Jump to file: ${files[0]}` }));
             expect(screen.getByRole('dialog', { name: 'Jump to changed file' })).toBeTruthy();
         });
 
-        it('keeps a passive path when the admin setting is explicitly off', () => {
-            setDiffFilePicker(false);
-            const onNavigateToFile = vi.fn();
-            render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={makeCommitSource({ files })} onNavigateToFile={onNavigateToFile} />);
-            expect(screen.getByTestId('file-diff-path').tagName).toBe('SPAN');
-            fireEvent.click(screen.getByTestId('file-diff-path').querySelector('strong')!);
-            expect(screen.queryByRole('dialog', { name: 'Jump to changed file' })).toBeNull();
-            expect(onNavigateToFile).not.toHaveBeenCalled();
-        });
-
         it('jumps to the selected file first hunk without opening a panel tab', () => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             const source = makeCommitSource({ files });
             render(
@@ -1228,7 +1187,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['no callback', 'single file', 'empty list'])('keeps a noninteractive path for %s', fallback => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             render(<FileDiffPanel workspaceId="ws1" filePath={files[0]}
                 source={makeCommitSource({ files: fallback === 'single file' ? files.slice(0, 1) : fallback === 'empty list' ? [] : files })}
@@ -1240,7 +1198,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['ctrlKey', 'metaKey'])('preserves %s+click to open a file tab without opening the picker', key => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             render(
                 <UnifiedPanelHostProvider host={{ workspaceId: 'ws-scope', chatId: 'chat-1' }}>
@@ -1256,7 +1213,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['workspace', 'source'])('discards fetched paths and closes the picker on %s switch', async kind => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             const oldSource = makeCommitSource({ fetchFileList: vi.fn().mockResolvedValue(files) });
             let resolveFiles!: (paths: string[]) => void;
@@ -1280,7 +1236,6 @@ describe('FileDiffPanel', () => {
         });
 
         it('closes the picker and marks the new current file after host navigation', () => {
-            setDiffFilePicker(true);
             const source = makeCommitSource({ files });
             const onNavigateToFile = vi.fn();
             const view = render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={source} onNavigateToFile={onNavigateToFile} />);
@@ -1296,7 +1251,6 @@ describe('FileDiffPanel', () => {
         });
 
         it('ignores a file-list response from a previous workspace arriving after the current one', async () => {
-            setDiffFilePicker(true);
             let resolveOld!: (paths: string[]) => void;
             const oldSource = makeCommitSource({ fetchFileList: vi.fn().mockReturnValue(new Promise<string[]>(resolve => { resolveOld = resolve; })) });
             const nextSource = makeCommitSource({ fetchFileList: vi.fn().mockResolvedValue([files[0], 'src/current.ts']) });

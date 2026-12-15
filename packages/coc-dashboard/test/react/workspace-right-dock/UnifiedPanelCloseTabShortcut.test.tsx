@@ -47,7 +47,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         workspaces: { deleteTerminal: async () => undefined },
     }),
     lookupCloneBaseUrl: () => null,
@@ -75,6 +75,7 @@ import { clearUnifiedTreeState } from '../../../src/react/features/repo-detail/u
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { getUnifiedGitTabDirtyBridge, useUnifiedGitTabHost } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedGitTabHost';
 import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 

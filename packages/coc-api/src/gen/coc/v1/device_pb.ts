@@ -2,8 +2,8 @@
 // @generated from file coc/v1/device.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,12 +12,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/device.proto.
  */
 export const file_coc_v1_device: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvZGV2aWNlLnByb3RvEgZjb2MudjEibgoTU3RhcnRQYWlyaW5nUmVxdWVzdBIhCgRtb2RlGAEgASgOMhMuY29jLnYxLlBhaXJpbmdNb2RlEhAKCHNzaF9ob3N0GAIgASgJEhAKCHNzaF9wb3J0GAMgASgFEhAKCHNzaF91c2VyGAQgASgJImsKFFN0YXJ0UGFpcmluZ1Jlc3BvbnNlEhIKCnBhaXJpbmdfaWQYASABKAkSDwoHcXJfdGV4dBgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLxAQoOUGFpcmluZ1BheWxvYWQSDwoHdmVyc2lvbhgBIAEoBRITCgtzZXJ2ZXJfbmFtZRgCIAEoCRIXCg9zZXJ2ZXJfaWRlbnRpdHkYAyABKAkSFgoOcGFpcmluZ19zZWNyZXQYBCABKAkSLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIQoDc3NoGAYgASgLMhIuY29jLnYxLlNzaFBhaXJpbmdIABInCgZ0dW5uZWwYByABKAsyFS5jb2MudjEuVHVubmVsUGFpcmluZ0gAQgwKCmNvbm5lY3Rpb24igQEKClNzaFBhaXJpbmcSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEgwKBHVzZXIYAyABKAkSHQoVaG9zdF9rZXlfZmluZ2VycHJpbnRzGAQgAygJEhUKDWJvb3RzdHJhcF9rZXkYBSABKAkSEwoLcmVtb3RlX3BvcnQYBiABKAUiYQoNVHVubmVsUGFpcmluZxILCgN1cmwYASABKAkSDQoFdG9rZW4YAiABKAkSNAoQdG9rZW5fZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiKgoUQ2FuY2VsUGFpcmluZ1JlcXVlc3QSEgoKcGFpcmluZ19pZBgBIAEoCSIXChVDYW5jZWxQYWlyaW5nUmVzcG9uc2UiUQoVUmVnaXN0ZXJEZXZpY2VSZXF1ZXN0EhYKDnBhaXJpbmdfc2VjcmV0GAEgASgJEgwKBG5hbWUYAiABKAkSEgoKcHVibGljX2tleRgDIAEoCSKiAQoWUmVnaXN0ZXJEZXZpY2VSZXNwb25zZRIeCgZkZXZpY2UYASABKAsyDi5jb2MudjEuRGV2aWNlEhUKDWRldmljZV9zZWNyZXQYAiABKAkSFAoMdHVubmVsX3Rva2VuGAMgASgJEjsKF3R1bm5lbF90b2tlbl9leHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJEChhSZW5ld1R1bm5lbEFjY2Vzc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhUKDWRldmljZV9zZWNyZXQYAiABKAkiWgoZUmVuZXdUdW5uZWxBY2Nlc3NSZXNwb25zZRINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKmAQoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIQoEbW9kZRgDIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRItCglwYWlyZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3Rfc2Vlbl9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFAoSTGlzdERldmljZXNSZXF1ZXN0IjYKE0xpc3REZXZpY2VzUmVzcG9uc2USHwoHZGV2aWNlcxgBIAMoCzIOLmNvYy52MS5EZXZpY2UiIQoTUmVtb3ZlRGV2aWNlUmVxdWVzdBIKCgJpZBgBIAEoCSIWChRSZW1vdmVEZXZpY2VSZXNwb25zZSpeCgtQYWlyaW5nTW9kZRIcChhQQUlSSU5HX01PREVfVU5TUEVDSUZJRUQQABIUChBQQUlSSU5HX01PREVfU1NIEAESGwoXUEFJUklOR19NT0RFX0RFVl9UVU5ORUwQAjLmAwoNRGV2aWNlU2VydmljZRJJCgxTdGFydFBhaXJpbmcSGy5jb2MudjEuU3RhcnRQYWlyaW5nUmVxdWVzdBocLmNvYy52MS5TdGFydFBhaXJpbmdSZXNwb25zZRJMCg1DYW5jZWxQYWlyaW5nEhwuY29jLnYxLkNhbmNlbFBhaXJpbmdSZXF1ZXN0Gh0uY29jLnYxLkNhbmNlbFBhaXJpbmdSZXNwb25zZRJPCg5SZWdpc3RlckRldmljZRIdLmNvYy52MS5SZWdpc3RlckRldmljZVJlcXVlc3QaHi5jb2MudjEuUmVnaXN0ZXJEZXZpY2VSZXNwb25zZRJYChFSZW5ld1R1bm5lbEFjY2VzcxIgLmNvYy52MS5SZW5ld1R1bm5lbEFjY2Vzc1JlcXVlc3QaIS5jb2MudjEuUmVuZXdUdW5uZWxBY2Nlc3NSZXNwb25zZRJGCgtMaXN0RGV2aWNlcxIaLmNvYy52MS5MaXN0RGV2aWNlc1JlcXVlc3QaGy5jb2MudjEuTGlzdERldmljZXNSZXNwb25zZRJJCgxSZW1vdmVEZXZpY2USGy5jb2MudjEuUmVtb3ZlRGV2aWNlUmVxdWVzdBocLmNvYy52MS5SZW1vdmVEZXZpY2VSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvZGV2aWNlLnByb3RvEgZjb2MudjEibwoUQ3JlYXRlUGFpcmluZ1JlcXVlc3QSIQoEbW9kZRgBIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRIQCghzc2hfaG9zdBgCIAEoCRIQCghzc2hfcG9ydBgDIAEoBRIQCghzc2hfdXNlchgEIAEoCSJsChVDcmVhdGVQYWlyaW5nUmVzcG9uc2USEgoKcGFpcmluZ19pZBgBIAEoCRIPCgdxcl90ZXh0GAIgASgJEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqACCg5QYWlyaW5nUGF5bG9hZBIPCgd2ZXJzaW9uGAEgASgFEhMKC3NlcnZlcl9uYW1lGAIgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgDIAEoCRIWCg5wYWlyaW5nX3NlY3JldBgEIAEoCRIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhCgNzc2gYBiABKAsyEi5jb2MudjEuU3NoUGFpcmluZ0gAEicKBnR1bm5lbBgHIAEoCzIVLmNvYy52MS5UdW5uZWxQYWlyaW5nSAASLQoJdGFpbHNjYWxlGAggASgLMhguY29jLnYxLlRhaWxzY2FsZVBhaXJpbmdIAEIMCgpjb25uZWN0aW9uIoEBCgpTc2hQYWlyaW5nEgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoBRIMCgR1c2VyGAMgASgJEh0KFWhvc3Rfa2V5X2ZpbmdlcnByaW50cxgEIAMoCRIVCg1ib290c3RyYXBfa2V5GAUgASgJEhMKC3JlbW90ZV9wb3J0GAYgASgFImEKDVR1bm5lbFBhaXJpbmcSCwoDdXJsGAEgASgJEg0KBXRva2VuGAIgASgJEjQKEHRva2VuX2V4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIh8KEFRhaWxzY2FsZVBhaXJpbmcSCwoDdXJsGAEgASgJIioKFERlbGV0ZVBhaXJpbmdSZXF1ZXN0EhIKCnBhaXJpbmdfaWQYASABKAkiFwoVRGVsZXRlUGFpcmluZ1Jlc3BvbnNlIk8KE0NyZWF0ZURldmljZVJlcXVlc3QSFgoOcGFpcmluZ19zZWNyZXQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpwdWJsaWNfa2V5GAMgASgJIqABChRDcmVhdGVEZXZpY2VSZXNwb25zZRIeCgZkZXZpY2UYASABKAsyDi5jb2MudjEuRGV2aWNlEhUKDWRldmljZV9zZWNyZXQYAiABKAkSFAoMdHVubmVsX3Rva2VuGAMgASgJEjsKF3R1bm5lbF90b2tlbl9leHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJEChhSZW5ld1R1bm5lbEFjY2Vzc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhUKDWRldmljZV9zZWNyZXQYAiABKAkiWgoZUmVuZXdUdW5uZWxBY2Nlc3NSZXNwb25zZRINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKmAQoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIQoEbW9kZRgDIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRItCglwYWlyZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3Rfc2Vlbl9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFAoSTGlzdERldmljZXNSZXF1ZXN0IjYKE0xpc3REZXZpY2VzUmVzcG9uc2USHwoHZGV2aWNlcxgBIAMoCzIOLmNvYy52MS5EZXZpY2UiIQoTRGVsZXRlRGV2aWNlUmVxdWVzdBIKCgJpZBgBIAEoCSIWChREZWxldGVEZXZpY2VSZXNwb25zZSp6CgtQYWlyaW5nTW9kZRIcChhQQUlSSU5HX01PREVfVU5TUEVDSUZJRUQQABIUChBQQUlSSU5HX01PREVfU1NIEAESGwoXUEFJUklOR19NT0RFX0RFVl9UVU5ORUwQAhIaChZQQUlSSU5HX01PREVfVEFJTFNDQUxFEANiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
- * @generated from message coc.v1.StartPairingRequest
+ * @generated from message coc.v1.CreatePairingRequest
  */
-export type StartPairingRequest = Message<"coc.v1.StartPairingRequest"> & {
+export type CreatePairingRequest = Message<"coc.v1.CreatePairingRequest"> & {
   /**
    * @generated from field: coc.v1.PairingMode mode = 1;
    */
@@ -46,16 +46,16 @@ export type StartPairingRequest = Message<"coc.v1.StartPairingRequest"> & {
 };
 
 /**
- * Describes the message coc.v1.StartPairingRequest.
- * Use `create(StartPairingRequestSchema)` to create a new message.
+ * Describes the message coc.v1.CreatePairingRequest.
+ * Use `create(CreatePairingRequestSchema)` to create a new message.
  */
-export const StartPairingRequestSchema: GenMessage<StartPairingRequest> = /*@__PURE__*/
+export const CreatePairingRequestSchema: GenMessage<CreatePairingRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_device, 0);
 
 /**
- * @generated from message coc.v1.StartPairingResponse
+ * @generated from message coc.v1.CreatePairingResponse
  */
-export type StartPairingResponse = Message<"coc.v1.StartPairingResponse"> & {
+export type CreatePairingResponse = Message<"coc.v1.CreatePairingResponse"> & {
   /**
    * @generated from field: string pairing_id = 1;
    */
@@ -75,10 +75,10 @@ export type StartPairingResponse = Message<"coc.v1.StartPairingResponse"> & {
 };
 
 /**
- * Describes the message coc.v1.StartPairingResponse.
- * Use `create(StartPairingResponseSchema)` to create a new message.
+ * Describes the message coc.v1.CreatePairingResponse.
+ * Use `create(CreatePairingResponseSchema)` to create a new message.
  */
-export const StartPairingResponseSchema: GenMessage<StartPairingResponse> = /*@__PURE__*/
+export const CreatePairingResponseSchema: GenMessage<CreatePairingResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_device, 1);
 
 /**
@@ -105,7 +105,7 @@ export type PairingPayload = Message<"coc.v1.PairingPayload"> & {
   serverIdentity: string;
 
   /**
-   * One-time secret for RegisterDevice.
+   * One-time secret for CreateDevice.
    *
    * @generated from field: string pairing_secret = 4;
    */
@@ -131,6 +131,12 @@ export type PairingPayload = Message<"coc.v1.PairingPayload"> & {
      */
     value: TunnelPairing;
     case: "tunnel";
+  } | {
+    /**
+     * @generated from field: coc.v1.TailscalePairing tailscale = 8;
+     */
+    value: TailscalePairing;
+    case: "tailscale";
   } | { case: undefined; value?: undefined };
 };
 
@@ -224,9 +230,33 @@ export const TunnelPairingSchema: GenMessage<TunnelPairing> = /*@__PURE__*/
   messageDesc(file_coc_v1_device, 4);
 
 /**
- * @generated from message coc.v1.CancelPairingRequest
+ * The server listens on its Tailscale address too, only for paired phones:
+ * every request there carries "X-Coc-Device: <device id> <device secret>"
+ * (CreateDevice is the one exception). Tailscale encrypts the traffic, so
+ * the URL is plain http.
+ *
+ * @generated from message coc.v1.TailscalePairing
  */
-export type CancelPairingRequest = Message<"coc.v1.CancelPairingRequest"> & {
+export type TailscalePairing = Message<"coc.v1.TailscalePairing"> & {
+  /**
+   * http://<tailscale ip>:<port>
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+};
+
+/**
+ * Describes the message coc.v1.TailscalePairing.
+ * Use `create(TailscalePairingSchema)` to create a new message.
+ */
+export const TailscalePairingSchema: GenMessage<TailscalePairing> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 5);
+
+/**
+ * @generated from message coc.v1.DeletePairingRequest
+ */
+export type DeletePairingRequest = Message<"coc.v1.DeletePairingRequest"> & {
   /**
    * @generated from field: string pairing_id = 1;
    */
@@ -234,29 +264,29 @@ export type CancelPairingRequest = Message<"coc.v1.CancelPairingRequest"> & {
 };
 
 /**
- * Describes the message coc.v1.CancelPairingRequest.
- * Use `create(CancelPairingRequestSchema)` to create a new message.
+ * Describes the message coc.v1.DeletePairingRequest.
+ * Use `create(DeletePairingRequestSchema)` to create a new message.
  */
-export const CancelPairingRequestSchema: GenMessage<CancelPairingRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 5);
-
-/**
- * @generated from message coc.v1.CancelPairingResponse
- */
-export type CancelPairingResponse = Message<"coc.v1.CancelPairingResponse"> & {
-};
-
-/**
- * Describes the message coc.v1.CancelPairingResponse.
- * Use `create(CancelPairingResponseSchema)` to create a new message.
- */
-export const CancelPairingResponseSchema: GenMessage<CancelPairingResponse> = /*@__PURE__*/
+export const DeletePairingRequestSchema: GenMessage<DeletePairingRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_device, 6);
 
 /**
- * @generated from message coc.v1.RegisterDeviceRequest
+ * @generated from message coc.v1.DeletePairingResponse
  */
-export type RegisterDeviceRequest = Message<"coc.v1.RegisterDeviceRequest"> & {
+export type DeletePairingResponse = Message<"coc.v1.DeletePairingResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeletePairingResponse.
+ * Use `create(DeletePairingResponseSchema)` to create a new message.
+ */
+export const DeletePairingResponseSchema: GenMessage<DeletePairingResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 7);
+
+/**
+ * @generated from message coc.v1.CreateDeviceRequest
+ */
+export type CreateDeviceRequest = Message<"coc.v1.CreateDeviceRequest"> & {
   /**
    * @generated from field: string pairing_secret = 1;
    */
@@ -279,16 +309,16 @@ export type RegisterDeviceRequest = Message<"coc.v1.RegisterDeviceRequest"> & {
 };
 
 /**
- * Describes the message coc.v1.RegisterDeviceRequest.
- * Use `create(RegisterDeviceRequestSchema)` to create a new message.
+ * Describes the message coc.v1.CreateDeviceRequest.
+ * Use `create(CreateDeviceRequestSchema)` to create a new message.
  */
-export const RegisterDeviceRequestSchema: GenMessage<RegisterDeviceRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 7);
+export const CreateDeviceRequestSchema: GenMessage<CreateDeviceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 8);
 
 /**
- * @generated from message coc.v1.RegisterDeviceResponse
+ * @generated from message coc.v1.CreateDeviceResponse
  */
-export type RegisterDeviceResponse = Message<"coc.v1.RegisterDeviceResponse"> & {
+export type CreateDeviceResponse = Message<"coc.v1.CreateDeviceResponse"> & {
   /**
    * @generated from field: coc.v1.Device device = 1;
    */
@@ -315,11 +345,11 @@ export type RegisterDeviceResponse = Message<"coc.v1.RegisterDeviceResponse"> & 
 };
 
 /**
- * Describes the message coc.v1.RegisterDeviceResponse.
- * Use `create(RegisterDeviceResponseSchema)` to create a new message.
+ * Describes the message coc.v1.CreateDeviceResponse.
+ * Use `create(CreateDeviceResponseSchema)` to create a new message.
  */
-export const RegisterDeviceResponseSchema: GenMessage<RegisterDeviceResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 8);
+export const CreateDeviceResponseSchema: GenMessage<CreateDeviceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 9);
 
 /**
  * @generated from message coc.v1.RenewTunnelAccessRequest
@@ -341,7 +371,7 @@ export type RenewTunnelAccessRequest = Message<"coc.v1.RenewTunnelAccessRequest"
  * Use `create(RenewTunnelAccessRequestSchema)` to create a new message.
  */
 export const RenewTunnelAccessRequestSchema: GenMessage<RenewTunnelAccessRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 9);
+  messageDesc(file_coc_v1_device, 10);
 
 /**
  * @generated from message coc.v1.RenewTunnelAccessResponse
@@ -363,7 +393,7 @@ export type RenewTunnelAccessResponse = Message<"coc.v1.RenewTunnelAccessRespons
  * Use `create(RenewTunnelAccessResponseSchema)` to create a new message.
  */
 export const RenewTunnelAccessResponseSchema: GenMessage<RenewTunnelAccessResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 10);
+  messageDesc(file_coc_v1_device, 11);
 
 /**
  * @generated from message coc.v1.Device
@@ -400,7 +430,7 @@ export type Device = Message<"coc.v1.Device"> & {
  * Use `create(DeviceSchema)` to create a new message.
  */
 export const DeviceSchema: GenMessage<Device> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 11);
+  messageDesc(file_coc_v1_device, 12);
 
 /**
  * @generated from message coc.v1.ListDevicesRequest
@@ -413,7 +443,7 @@ export type ListDevicesRequest = Message<"coc.v1.ListDevicesRequest"> & {
  * Use `create(ListDevicesRequestSchema)` to create a new message.
  */
 export const ListDevicesRequestSchema: GenMessage<ListDevicesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 12);
+  messageDesc(file_coc_v1_device, 13);
 
 /**
  * @generated from message coc.v1.ListDevicesResponse
@@ -430,12 +460,12 @@ export type ListDevicesResponse = Message<"coc.v1.ListDevicesResponse"> & {
  * Use `create(ListDevicesResponseSchema)` to create a new message.
  */
 export const ListDevicesResponseSchema: GenMessage<ListDevicesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 13);
+  messageDesc(file_coc_v1_device, 14);
 
 /**
- * @generated from message coc.v1.RemoveDeviceRequest
+ * @generated from message coc.v1.DeleteDeviceRequest
  */
-export type RemoveDeviceRequest = Message<"coc.v1.RemoveDeviceRequest"> & {
+export type DeleteDeviceRequest = Message<"coc.v1.DeleteDeviceRequest"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -443,24 +473,24 @@ export type RemoveDeviceRequest = Message<"coc.v1.RemoveDeviceRequest"> & {
 };
 
 /**
- * Describes the message coc.v1.RemoveDeviceRequest.
- * Use `create(RemoveDeviceRequestSchema)` to create a new message.
+ * Describes the message coc.v1.DeleteDeviceRequest.
+ * Use `create(DeleteDeviceRequestSchema)` to create a new message.
  */
-export const RemoveDeviceRequestSchema: GenMessage<RemoveDeviceRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 14);
+export const DeleteDeviceRequestSchema: GenMessage<DeleteDeviceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 15);
 
 /**
- * @generated from message coc.v1.RemoveDeviceResponse
+ * @generated from message coc.v1.DeleteDeviceResponse
  */
-export type RemoveDeviceResponse = Message<"coc.v1.RemoveDeviceResponse"> & {
+export type DeleteDeviceResponse = Message<"coc.v1.DeleteDeviceResponse"> & {
 };
 
 /**
- * Describes the message coc.v1.RemoveDeviceResponse.
- * Use `create(RemoveDeviceResponseSchema)` to create a new message.
+ * Describes the message coc.v1.DeleteDeviceResponse.
+ * Use `create(DeleteDeviceResponseSchema)` to create a new message.
  */
-export const RemoveDeviceResponseSchema: GenMessage<RemoveDeviceResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_device, 15);
+export const DeleteDeviceResponseSchema: GenMessage<DeleteDeviceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_device, 16);
 
 /**
  * @generated from enum coc.v1.PairingMode
@@ -480,6 +510,13 @@ export enum PairingMode {
    * @generated from enum value: PAIRING_MODE_DEV_TUNNEL = 2;
    */
   DEV_TUNNEL = 2,
+
+  /**
+   * Phone and server on the same tailnet; no setup beyond Tailscale itself.
+   *
+   * @generated from enum value: PAIRING_MODE_TAILSCALE = 3;
+   */
+  TAILSCALE = 3,
 }
 
 /**
@@ -487,76 +524,4 @@ export enum PairingMode {
  */
 export const PairingModeSchema: GenEnum<PairingMode> = /*@__PURE__*/
   enumDesc(file_coc_v1_device, 0);
-
-/**
- * DeviceService pairs phones with this server by QR code and keeps track of
- * them. The server opens a short pairing window and shows a QR code that
- * carries a PairingPayload; the phone scans it, reaches the server over SSH or
- * a Dev Tunnel, and calls RegisterDevice. The phone never signs in anywhere:
- * for Dev Tunnels the server mints and renews its connect tokens.
- *
- * @generated from service coc.v1.DeviceService
- */
-export const DeviceService: GenService<{
-  /**
-   * Opens a pairing window (10 minutes) and returns the QR code's contents.
-   *
-   * @generated from rpc coc.v1.DeviceService.StartPairing
-   */
-  startPairing: {
-    methodKind: "unary";
-    input: typeof StartPairingRequestSchema;
-    output: typeof StartPairingResponseSchema;
-  },
-  /**
-   * Closes a pairing window early and removes its one-time SSH key.
-   *
-   * @generated from rpc coc.v1.DeviceService.CancelPairing
-   */
-  cancelPairing: {
-    methodKind: "unary";
-    input: typeof CancelPairingRequestSchema;
-    output: typeof CancelPairingResponseSchema;
-  },
-  /**
-   * Called by the phone with the secret from the QR code. Ends the window.
-   *
-   * @generated from rpc coc.v1.DeviceService.RegisterDevice
-   */
-  registerDevice: {
-    methodKind: "unary";
-    input: typeof RegisterDeviceRequestSchema;
-    output: typeof RegisterDeviceResponseSchema;
-  },
-  /**
-   * Called by a Dev Tunnel phone before its token expires.
-   *
-   * @generated from rpc coc.v1.DeviceService.RenewTunnelAccess
-   */
-  renewTunnelAccess: {
-    methodKind: "unary";
-    input: typeof RenewTunnelAccessRequestSchema;
-    output: typeof RenewTunnelAccessResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.DeviceService.ListDevices
-   */
-  listDevices: {
-    methodKind: "unary";
-    input: typeof ListDevicesRequestSchema;
-    output: typeof ListDevicesResponseSchema;
-  },
-  /**
-   * Removes a phone: its SSH key leaves authorized_keys and its tunnel token
-   * is no longer renewed (a token already issued lasts until it expires).
-   *
-   * @generated from rpc coc.v1.DeviceService.RemoveDevice
-   */
-  removeDevice: {
-    methodKind: "unary";
-    input: typeof RemoveDeviceRequestSchema;
-    output: typeof RemoveDeviceResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_coc_v1_device, 0);
 

@@ -1,0 +1,469 @@
+/**
+ * The task queue's scheduling state: the queue-wide and autopilot pauses and
+ * their deadlines, cooldowns between tasks, drain mode, paused repositories
+ * and why each was paused, the conversations running or still-settling tasks
+ * own, the repository gates (which implement-plan chain each repository lets
+ * through, with its PR progress), the queue order and running set (each
+ * item's scheduling fields and status), and the history (each finished
+ * task's id and status, newest first, trimmed to the manager's cap).
+ *
+ * forge's `TaskQueueManager` holds one {@link NativeTaskQueueState}. The
+ * manager keeps the task objects, keyed by the key each queued item or
+ * history entry gets here, and the change events; it re-syncs an item
+ * whenever it changes a field the scheduler reads. Mutators answer whether
+ * anything changed so it emits only then. Pinned to the TypeScript it
+ * replaced by `rust/core/tests/fixtures/queue_state/golden.json`,
+ * `queue_gates/golden.json`, `queue_order/golden.json` and
+ * `queue_history/golden.json`. There is no JavaScript fallback.
+ *
+ * Pause reasons are stored as JSON and come back as fresh copies.
+ *
+ * Gates come back as plain objects shaped as the manager's records were:
+ * their own keys in the order they were first set, a key assigned
+ * `undefined` still present. Updates merge like `Object.assign`.
+ *
+ * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
+ * in `rust/napi/src/queue_state.rs`.
+ */
+
+import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type * as Bindings from './native-bindings';
+import type { NativeAddonStatus } from './types';
+
+/** One queue item's scheduling fields. A pause marker sets only `marker` and `id`. */
+export type NativeQueueSchedulerEntry = Bindings.QueueSchedulerEntry;
+export type NativeQueueDelayScope = 'all' | 'autopilot';
+
+export type NativeQueueStateSnapshot = Bindings.QueueStateSnapshot;
+export type NativeQueueStateReservation = Bindings.QueueStateReservation;
+/** A queued item's key and its index in the queue, markers included. */
+export type NativeQueueOrderSlot = Bindings.QueueOrderSlot;
+export type NativeQueueOrderItem = Bindings.QueueOrderItem;
+export type NativeQueueHistoryStatus = Bindings.QueueHistoryStatus;
+export type NativeQueueHistoryItem = Bindings.QueueHistoryItem;
+export type NativeQueueHistoryAdd = Bindings.QueueHistoryAdd;
+export type NativeQueueOrderAdmission = Bindings.QueueOrderAdmission;
+export type NativeQueueOrderSweep = Bindings.QueueOrderSweep;
+/** What a lookup by id matches. */
+export type NativeQueueItemKind = 'task' | 'marker' | 'any';
+
+/** A repository's implement-plan gate: the chain it lets through and the chain's PR progress. */
+export interface NativeRepoGate {
+    chainId: string;
+    /** The chain's first task, whose execution defines the PR commit range. */
+    implementTaskId: string;
+    implementProcessId?: string;
+    taskKind?: 'pr-submit';
+    baselineSha?: string;
+    endSha?: string;
+    commitShas?: string[];
+    outcome?: 'commits-recorded' | 'no-commits';
+    submissionStatus?: 'pending' | 'submitted' | 'failed';
+    prUrl?: string;
+    prNumber?: number;
+    reason?: string;
+}
+
+/** Fields merged into a gate; a key set to `undefined` clears that field. */
+export type NativeRepoGateUpdate = Partial<Omit<NativeRepoGate, 'chainId' | 'implementTaskId'>>;
+
+/** The exact addon slice the queue state requires. */
+export interface NativeQueueStateAddon {
+    NativeTaskQueueStateHandle: typeof Bindings.NativeTaskQueueStateHandle;
+}
+
+/** The handle, from a binary new enough to hold the history. */
+function isQueueStateAddon(addon: unknown): addon is NativeQueueStateAddon {
+    const handle = (addon as NativeQueueStateAddon | null)?.NativeTaskQueueStateHandle;
+    return typeof handle === 'function' && typeof handle.prototype?.addHistory === 'function';
+}
+
+/** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
+export function loadNativeQueueState(): NativeQueueStateAddon {
+    const addon = loadNativeAddon();
+    if (isQueueStateAddon(addon)) return addon;
+    const { binaryPath } = nativeAddonStatus();
+    throw new NativeAddonLoadError(
+        `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the task queue state.\n` +
+            'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
+    );
+}
+
+/** Whether the capability is usable, and why not. Never throws. */
+export function nativeQueueStateStatus(): NativeAddonStatus {
+    const status = nativeAddonStatus();
+    if (!status.loaded) return status;
+    if (isQueueStateAddon(loadNativeAddon())) return status;
+    return {
+        loaded: false,
+        binaryPath: status.binaryPath,
+        reason: `${status.binaryPath} does not export the task queue state`,
+    };
+}
+
+const opt = <T>(value: T | null | undefined): T | undefined => (value === null ? undefined : value);
+
+/** The object a record stands for: its keys in order, values or `undefined`. */
+function fromRecord(record: Bindings.RepoGateRecord | null | undefined): NativeRepoGate | undefined {
+    if (!record) return undefined;
+    const values = record as unknown as Record<string, unknown>;
+    const gate: Record<string, unknown> = {};
+    for (const key of record.keys) gate[key] = values[key] ?? undefined;
+    return gate as unknown as NativeRepoGate;
+}
+
+/** A gate or update with its own keys, in order. */
+function toRecord<T extends object>(value: T): T & { keys: string[] } {
+    return { ...value, keys: Object.keys(value) };
+}
+
+/** One task queue's scheduling state. Every call is synchronous. */
+export class NativeTaskQueueState {
+    private readonly handle: Bindings.NativeTaskQueueStateHandle;
+
+    public constructor() {
+        this.handle = new (loadNativeQueueState().NativeTaskQueueStateHandle)();
+    }
+
+    /** Everything the state holds. */
+    public snapshot(): NativeQueueStateSnapshot {
+        return this.handle.snapshot();
+    }
+
+    /** Replace the scheduling state with `snapshot`; the gates stay. */
+    public restore(snapshot: NativeQueueStateSnapshot): void {
+        this.handle.restore(snapshot);
+    }
+
+    /** Back to a fresh queue's state, gates, order and history included; the history's cap and the pause reasons stay. */
+    public reset(): void {
+        this.handle.reset();
+    }
+
+    /** Pause, until `until` when it is a finite number. Whether anything changed. */
+    public pause(until?: number): boolean {
+        return this.handle.pause(until);
+    }
+
+    public resume(): boolean {
+        return this.handle.resume();
+    }
+
+    public isPaused(): boolean {
+        return this.handle.isPaused();
+    }
+
+    public pausedUntil(): number | undefined {
+        return opt(this.handle.pausedUntil());
+    }
+
+    /** Pause autopilot work, until `until` when finite. Whether anything changed. */
+    public pauseAutopilot(until?: number): boolean {
+        return this.handle.pauseAutopilot(until);
+    }
+
+    public resumeAutopilot(): boolean {
+        return this.handle.resumeAutopilot();
+    }
+
+    public isAutopilotPaused(): boolean {
+        return this.handle.isAutopilotPaused();
+    }
+
+    public autopilotPausedUntil(): number | undefined {
+        return opt(this.handle.autopilotPausedUntil());
+    }
+
+    /** Whether a timed queue or autopilot pause is in force. */
+    public hasTimedPause(): boolean {
+        return this.handle.hasTimedPause();
+    }
+
+    /** Set a cooldown, or turn it off with `null`; the caller checks the range. Whether it changed. */
+    public setTaskDelayMinutes(scope: NativeQueueDelayScope, minutes: number | null): boolean {
+        return this.handle.setTaskDelayMinutes(scope, minutes);
+    }
+
+    public taskDelayMinutes(scope: NativeQueueDelayScope): number | undefined {
+        return opt(this.handle.taskDelayMinutes(scope));
+    }
+
+    /** Whether a cooldown is set and a task has ended since: only then can it hold anything. */
+    public taskDelayArmed(scope: NativeQueueDelayScope): boolean {
+        return this.handle.taskDelayArmed(scope);
+    }
+
+    /** A task ended at `now`; `exclusive` also starts the autopilot clock. */
+    public recordTaskEnd(now: number, exclusive: boolean): void {
+        this.handle.recordTaskEnd(now, exclusive);
+    }
+
+    public enterDrainMode(): boolean {
+        return this.handle.enterDrainMode();
+    }
+
+    public exitDrainMode(): boolean {
+        return this.handle.exitDrainMode();
+    }
+
+    public isDraining(): boolean {
+        return this.handle.isDraining();
+    }
+
+    /**
+     * Whether the repository was newly paused; only then is `reason`
+     * recorded (as `JSON.stringify` writes it), replacing a reason that
+     * outlived a reset.
+     */
+    public pauseRepo(repoId: string, reason?: unknown): boolean {
+        return this.handle.pauseRepo(repoId, reason === undefined ? undefined : JSON.stringify(reason));
+    }
+
+    /** Whether the repository was paused; only then is its reason dropped. */
+    public resumeRepo(repoId: string): boolean {
+        return this.handle.resumeRepo(repoId);
+    }
+
+    public isRepoPaused(repoId: string): boolean {
+        return this.handle.isRepoPaused(repoId);
+    }
+
+    /** In pause order. */
+    public pausedRepos(): string[] {
+        return this.handle.pausedRepos();
+    }
+
+    /** A copy of why the repository was paused. */
+    public pauseReason<T = unknown>(repoId: string): T | undefined {
+        const reason = this.handle.pauseReason(repoId);
+        return reason === null ? undefined : (JSON.parse(reason) as T);
+    }
+
+    /** Copies of every pause reason, in `Map` order. */
+    public pauseReasons<T = unknown>(): Map<string, T> {
+        return new Map(this.handle.pauseReasons().map(({ repoId, reason }) => [repoId, JSON.parse(reason) as T]));
+    }
+
+    public taskStarted(processId: string): void {
+        this.handle.taskStarted(processId);
+    }
+
+    public taskEnded(processId: string): void {
+        this.handle.taskEnded(processId);
+    }
+
+    public beginExecution(taskId: string, processId: string): void {
+        this.handle.beginExecution(taskId, processId);
+    }
+
+    public endExecution(taskId: string): void {
+        this.handle.endExecution(taskId);
+    }
+
+    /** A copy of the repository's gate. */
+    public repoGate(repoId: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.repoGate(repoId));
+    }
+
+    public hasRepoGate(repoId: string): boolean {
+        return this.handle.hasRepoGate(repoId);
+    }
+
+    /** Copies of every gate, in activation order. */
+    public repoGates(): Map<string, NativeRepoGate> {
+        return new Map(this.handle.repoGates().map(({ repoId, gate }) => [repoId, fromRecord(gate)!]));
+    }
+
+    /** Put a persisted gate in place; a repository that has one keeps its position. */
+    public restoreRepoGate(repoId: string, gate: NativeRepoGate): void {
+        this.handle.restoreRepoGate(repoId, toRecord(gate));
+    }
+
+    /** Gate the repository for `chainId` unless it has a gate. The new gate, or `undefined`. */
+    public activateRepoGate(repoId: string, chainId: string, implementTaskId: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.activateRepoGate(repoId, chainId, implementTaskId));
+    }
+
+    /**
+     * Merge `update` into the gate when it is `chainId`'s and, given
+     * `implementTaskId`, that task's. The merged gate, or `undefined` when
+     * none matched; a match counts even when no value differs.
+     */
+    public updateRepoGate(
+        repoId: string,
+        chainId: string,
+        implementTaskId: string | undefined,
+        update: NativeRepoGateUpdate,
+    ): NativeRepoGate | undefined {
+        return fromRecord(this.handle.updateRepoGate(repoId, chainId, implementTaskId, toRecord(update)));
+    }
+
+    /** Remove the gate if `chainId` (when given) is its chain. The released gate, or `undefined`. */
+    public releaseRepoGate(repoId: string, chainId?: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.releaseRepoGate(repoId, chainId));
+    }
+
+    // ---- queue order ------------------------------------------------------
+
+    /** Every queued item's key, in order. */
+    public queuedKeys(): number[] {
+        return this.handle.queuedKeys();
+    }
+
+    /** Queued items, pause markers included. */
+    public queuedLength(): number {
+        return this.handle.queuedLength();
+    }
+
+    /** Queued tasks, pause markers excluded. */
+    public queuedTaskCount(): number {
+        return this.handle.queuedTaskCount();
+    }
+
+    /** The first queued item of `kind` with `id`. */
+    public findQueued(id: string, kind: NativeQueueItemKind): NativeQueueOrderSlot | undefined {
+        return opt(this.handle.findQueued(id, kind));
+    }
+
+    /** Append an item; its key. */
+    public pushQueued(item: NativeQueueSchedulerEntry, status: string | undefined): number {
+        return this.handle.pushQueued(item, status);
+    }
+
+    /** Insert a task in admission order (`route`) or priority order alone; its key. */
+    public insertQueued(item: NativeQueueSchedulerEntry, status: string | undefined, route: boolean): number {
+        return this.handle.insertQueued(item, status, route);
+    }
+
+    /** Insert an item at a whole `index`, clamped to the end; its key. */
+    public insertQueuedAt(index: number, item: NativeQueueSchedulerEntry, status: string | undefined): number {
+        return this.handle.insertQueuedAt(index, item, status);
+    }
+
+    /** Whether the item with `key` was queued and is now removed. */
+    public removeQueued(key: number): boolean {
+        return this.handle.removeQueued(key);
+    }
+
+    /** Move the item at `from` to the whole index `to`, clamped to the end. */
+    public moveQueued(from: number, to: number): boolean {
+        return this.handle.moveQueued(from, to);
+    }
+
+    /** Replace an item's fields and status in place. Whether it was queued. */
+    public syncQueued(key: number, item: NativeQueueSchedulerEntry, status: string | undefined): boolean {
+        return this.handle.syncQueued(key, item, status);
+    }
+
+    /** Empty the queue; the keys it held, in order. */
+    public clearQueued(): number[] {
+        return this.handle.clearQueued();
+    }
+
+    /** Every queued task loses its admission. */
+    public clearQueuedAdmissions(): void {
+        this.handle.clearQueuedAdmissions();
+    }
+
+    /** The queued items in order, with keys and statuses. */
+    public queuedItems(): NativeQueueOrderItem[] {
+        return this.handle.queuedItems();
+    }
+
+    /** Set a running task by id; one that runs already is replaced in place. */
+    public setRunning(item: NativeQueueSchedulerEntry, status: string | undefined): void {
+        this.handle.setRunning(item, status);
+    }
+
+    /** Whether a task with `id` was running and is now removed. */
+    public deleteRunning(id: string): boolean {
+        return this.handle.deleteRunning(id);
+    }
+
+    /** The running tasks in start order, with statuses. */
+    public runningItems(): NativeQueueOrderItem[] {
+        return this.handle.runningItems();
+    }
+
+    // ---- history -----------------------------------------------------------
+
+    /** Whether finished tasks are kept, and the cap, read as `Number(maxHistorySize)` (`NaN` never trims). */
+    public configureHistory(keep: boolean, maxSize: number): void {
+        this.handle.configureHistory(keep, maxSize);
+    }
+
+    /** Record a finished task as the newest entry and trim to the cap; `undefined` when history is off. */
+    public addHistory(id: string, status: string | undefined): NativeQueueHistoryAdd | undefined {
+        return opt(this.handle.addHistory(id, status));
+    }
+
+    /** The key of the newest entry with `id`. */
+    public findHistory(id: string): number | undefined {
+        return opt(this.handle.findHistory(id));
+    }
+
+    /** Whether the entry with `key` was in history and is now removed. */
+    public removeHistory(key: number): boolean {
+        return this.handle.removeHistory(key);
+    }
+
+    /** Replace an entry's id and status in place. Whether it was there. */
+    public syncHistory(key: number, id: string, status: string | undefined): boolean {
+        return this.handle.syncHistory(key, id, status);
+    }
+
+    /** Empty the history; the keys it held, newest first. */
+    public clearHistory(): number[] {
+        return this.handle.clearHistory();
+    }
+
+    /** The keys of the entries with `status` (all when omitted), newest first. */
+    public historyKeys(status?: string): number[] {
+        return this.handle.historyKeys(status);
+    }
+
+    /** How many entries have `status` (all when omitted). */
+    public historyCount(status?: string): number {
+        return this.handle.historyCount(status);
+    }
+
+    /** The entries, newest first. */
+    public historyItems(): NativeQueueHistoryItem[] {
+        return this.handle.historyItems();
+    }
+
+    /** Per id, the newest history entry's status when it is `queued` or `running`. */
+    public historyStatuses(): NativeQueueHistoryStatus[] {
+        return this.handle.historyStatuses();
+    }
+
+    /** The queued item that runs next; nothing is removed. */
+    public pickQueued(mode: 'peek' | 'dequeue', now: number): NativeQueueOrderSlot | undefined {
+        return opt(this.handle.pickQueued(mode, now));
+    }
+
+    /** Which timed pauses and freezes of queued tasks expired by `now`. Nothing is applied. */
+    public sweepQueued(now: number): NativeQueueOrderSweep {
+        return this.handle.sweepQueued(now);
+    }
+
+    /** When the scope's cooldown elapses over the queue, or `undefined`. */
+    public queuedTaskDelayUntil(scope: NativeQueueDelayScope, now: number): number | undefined {
+        return opt(this.handle.queuedTaskDelayUntil(scope, now));
+    }
+
+    /** Release the scope's pending cooldown over the queue. Whether one was pending. */
+    public skipQueuedTaskDelay(scope: NativeQueueDelayScope, now: number): boolean {
+        return this.handle.skipQueuedTaskDelay(scope, now);
+    }
+
+    /** The dependency links for a task joining conversation `processId`; heads are keys. */
+    public planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): NativeQueueOrderAdmission {
+        return this.handle.planQueuedAdmission(processId, hasPredecessorKey, beforeQueued);
+    }
+
+    /** The key of the queued task whose chain takes the released gate. */
+    public queuedGateSuccessor(repoId: string, releasedChain: string): number | undefined {
+        return opt(this.handle.queuedGateSuccessor(repoId, releasedChain));
+    }
+}

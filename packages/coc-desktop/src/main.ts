@@ -26,10 +26,11 @@ import {
 } from './desktop-logging';
 import { splashDataUrl } from './splash';
 import { messagesChatHash, startMessagesNotifier } from './messages-notifier';
+import { startProjectNotifier } from './project-notifier';
 import { detectAgentClis, missingAgentClis, runFirstRunPreflight } from './agent-preflight';
 import { EXECUTABLE_PATHS_GET_CHANNEL, EXECUTABLE_PATHS_SET_CHANNEL, getExecutablePathsState, pathEnvKey, readExecutableSearchPaths, saveExecutablePaths, type DesktopServerPathsStatus } from './executable-search-paths';
 import { isBrowserEmbedder } from './browser-webview-guard';
-import { shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from './lifecycle';
+import { isNewAppWindowOpen, shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from './lifecycle';
 import { resolveIconPath, TRAY_ICON_FALLBACK_DATA_URL } from './app-icon';
 import { APP_NAME, buildAboutPanelOptions, readDesktopVersion } from './app-identity';
 import { detectElevation, elevationStatusLabel, type ElevationState } from './elevation';
@@ -121,10 +122,11 @@ let desktopLogger: RotatingFileLogger | null = null;
 /**
  * AC-01/03/04: shared DevTunnel Electron glue. Null until lazily created on
  * win32. Owns the host manager, modal lifecycle, config persistence, and menu
- * snapshot — the logic that used to be duplicated with container-main.ts.
+ * snapshot.
  */
 let devTunnel: DevTunnelGlue | null = null;
 let messagesNotifier: { stop(): void } | null = null;
+let projectNotifier: { stop(): void } | null = null;
 /** The Report an Issue… modal window, while open (all platforms). */
 let reportIssueModalWindow: BrowserWindow | null = null;
 /** Guard so the Report an Issue… IPC handlers are registered only once. */
@@ -218,6 +220,10 @@ function wireExternalLinkRouting(win: BrowserWindow, servedUrl: string): void {
             void shell.openExternal(url);
             return { action: 'deny' };
         }
+        if (isNewAppWindowOpen(url, frameName, servedUrl)) {
+            openAppWindow(url, servedUrl, win);
+            return { action: 'deny' };
+        }
         if (isPopOutChildUrl(url, servedUrl)) {
             createPopOutWindow({
                 url,
@@ -237,6 +243,30 @@ function wireExternalLinkRouting(win: BrowserWindow, servedUrl: string): void {
             void shell.openExternal(url);
         }
     });
+}
+
+/**
+ * "Open in new window" (the Projects look's project ⋯ menu): another full app
+ * window on the same served SPA, opened at `url` (a hash route such as
+ * `#repos/<id>`), cascaded from the window that asked. Unlike the main window
+ * it is not tracked in `mainWindow`: tray, menu and update actions keep
+ * targeting the first window, and closing this one just closes it.
+ */
+function openAppWindow(url: string, servedUrl: string, opener: BrowserWindow): void {
+    const win = createWindow();
+    if (!opener.isDestroyed() && !opener.isMaximized() && !opener.isFullScreen()) {
+        const [x, y] = opener.getPosition();
+        const [width, height] = opener.getSize();
+        win.setBounds({ x: x + 28, y: y + 28, width, height });
+    }
+    registerBrowserEmbedder(win, servedUrl);
+    wireExternalLinkRouting(win, servedUrl);
+    attachFindBar(win);
+    wireMacTitleBarInset(win);
+    win.once('ready-to-show', () => {
+        if (!win.isDestroyed()) { win.show(); win.focus(); }
+    });
+    void win.loadURL(url);
 }
 
 /**
@@ -923,6 +953,32 @@ function startTeamsNotifications(serverUrl: string): void {
     });
 }
 
+/**
+ * Project notifications (a thread needs input, a turn finished), from the
+ * local server's EventService stream, filtered there by each project's
+ * Notifications switches. Shown only while the window is not focused.
+ */
+function startProjectNotifications(serverUrl: string): void {
+    projectNotifier?.stop();
+    projectNotifier = startProjectNotifier({
+        baseUrl: serverUrl,
+        show: ({ title, body, onClick }) => {
+            const notification = new Notification({ title, body, silent: false });
+            notification.on('click', onClick);
+            if (Notification.isSupported()) notification.show();
+            return { close: () => notification.close() };
+        },
+        isFocused: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
+        openHash: hash => {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(hash)}`).catch(() => undefined);
+        },
+        log: line => process.stdout.write(`${line}\n`),
+    });
+}
+
 /** Lazily create the DevTunnel glue with CoC Desktop's identity. */
 function getDevTunnelGlue(): DevTunnelGlue {
     if (!devTunnel) {
@@ -1097,6 +1153,7 @@ async function bootstrap(): Promise<void> {
         await showServedSpa(serverHandle.url);
         void refreshMcpServerMenuState();
         startTeamsNotifications(serverHandle.url);
+        startProjectNotifications(serverHandle.url);
         // AC-05: a tray to show/hide + quit, now that a window exists.
         createTray();
         // AC-01/03/04 (Windows only): construct the DevTunnel host manager and,
@@ -1188,6 +1245,8 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
     messagesNotifier?.stop();
     messagesNotifier = null;
+    projectNotifier?.stop();
+    projectNotifier = null;
     unregisterScreenshotShortcut(globalShortcut);
 });
 

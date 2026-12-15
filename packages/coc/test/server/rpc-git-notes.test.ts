@@ -34,7 +34,7 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-notes-'));
         const store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: WS, name: 'Repo', rootPath: dataDir }]);
-        const handleRpc = createRpcHandler(router => registerGitService(router, { getLocalBaseUrl: () => 'http://127.0.0.1:1', store, dataDir }));
+        const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -132,7 +132,7 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
         const history = await client().listCommits({ repoId: WS, notes: true, path: 'n.md' });
         expect(history.commits.map(c => [c.subject, c.checkpoint])).toEqual([['[v] Draft', true], ['plain', false]]);
         const oldSha = history.commits[1].sha;
-        expect((await client().readRevision({ repoId: WS, notes: true, sha: oldSha, path: 'n.md' })).content).toBe('v1');
+        expect((await client().diff({ repoId: WS, notes: true, sides: true, path: 'n.md', source: { case: 'commitSha', value: oldSha } })).head?.content).toBe('v1');
 
         const restored = await client().run({ repoId: WS, notes: true, op: { case: 'restoreFile', value: { path: 'n.md', sha: oldSha } } });
         expect(restored.mtimeMs).toBeGreaterThan(0);
@@ -142,7 +142,7 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
     it('rejects paths outside the notes folder', async () => {
         await init();
         expect(await code(client().listCommits({ repoId: WS, notes: true, path: '../escape.md' }))).toBe(Code.PermissionDenied);
-        expect(await code(client().readRevision({ repoId: WS, notes: true, sha: 'abcd', path: '../../x' }))).toBe(Code.PermissionDenied);
+        expect(await code(client().diff({ repoId: WS, notes: true, sides: true, path: '../../x', source: { case: 'commitSha', value: 'abcd' } }))).toBe(Code.PermissionDenied);
         expect(await code(commit('[v] x', ['../x.md']))).toBe(Code.PermissionDenied);
         expect(await code(client().run({ repoId: WS, notes: true, op: { case: 'restoreFile', value: { path: '../x.md', sha: 'abcd' } } }))).toBe(Code.PermissionDenied);
     });
@@ -199,6 +199,6 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
         expect(await code(client().getStatus({ repoId: 'nope', notes: true }))).toBe(Code.NotFound);
         expect(await code(client().run({ repoId: WS, op: { case: 'init', value: {} } }))).toBe(Code.InvalidArgument);
         expect(await code(client().run({ repoId: WS, notes: true, op: { case: 'push', value: {} } }))).toBe(Code.InvalidArgument);
-        expect(await code(client().readRevision({ repoId: WS, sha: 'abcd', path: 'a.md' }))).toBe(Code.InvalidArgument);
+        expect(await code(client().diff({ repoId: WS, notes: true, sides: true, path: 'a.md', source: { case: 'stage', value: ChangeStage.STAGED } }))).toBe(Code.InvalidArgument);
     });
 });

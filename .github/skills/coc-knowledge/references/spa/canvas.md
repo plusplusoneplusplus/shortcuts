@@ -44,7 +44,7 @@ The routed client is passed into every kernel **explicitly** — that is what ke
 clone workspaces hitting the workspace-owning server, and every canvas call in this file
 (record load/save, versions, comments, export, run, extension reopen/reload, embeds, source previews) goes through it (see
 [clone-routing.md](clone-routing.md)). The right panel's `+` menu discovers linked
-canvases via `client.canvases.list(workspaceId, { processId })` and opens each as its own
+canvases via `canvasesApi(client).list(workspaceId, { processId })` and opens each as its own
 tab; the tab strip is the canvas switcher, so the header's in-panel switcher only appears
 for a host that passes `availableCanvases`. `ChatDetail` no longer lists canvases at all —
 it only routes live `canvas-updated` SSE events (`useChatSSE`'s `onCanvasUpdated`) to the
@@ -63,7 +63,7 @@ textarea). Tables share response [wrapping controls and styles](chat-conversatio
 The viewer is keyed by workspace, routing ref and canvas id; content/history revisions
 retain per-table wrap choices, while owner/document changes or remount reset them.
 Wrapping is display-only and never triggers autosave.
-Edits autosave debounced through `client.canvases.save(...)` carrying `expectedRevision`;
+Edits autosave debounced through `canvasesApi(client).save(...)` carrying `expectedRevision`;
 HTTP 409 surfaces a conflict, and a live AI update arriving over unsaved local edits is
 held rather than clobbering the draft. The header revision chip steps through the canvas
 versions API, showing older snapshots read-only and restoring one as a new revision
@@ -95,7 +95,7 @@ Markdown Preview and Edit selections use `shared/SelectionActionsGroup`, the cod
 selection pill. `useCanvasSelection` owns native range/textarea tracking, clipped
 positioning, focus retention and dismissal. Content, revision, mode and owner changes
 revoke actions; history is read-only. Comments keep selected text as their anchor and
-use the shared comment route (`client.comments`, `kind=artifact`, key = record id); they
+use CommentService (`commentsApi(client)`, `kind=artifact`, key = record id); they
 are stored in the record's `comments.json`, so they move and are deleted with it. The
 comments panel shows them on the shared `CommentCard` with resolve, reopen, edit, reply
 and delete.
@@ -114,7 +114,7 @@ writes discard late UI results after a server/workspace/canvas change; a batch i
 `copyImageToClipboard` copies a preview image as an `image/png` bitmap;
 `copySelectionWithInlineImages` (`utils/format.ts`) inlines images in a copied selection as
 base64 `data:` URIs in the `text/html` clipboard flavor so they survive an external paste.
-Markdown export can save to Notes, writing `canvases/<slug>.md` via `notes.saveContent`.
+Markdown export can save to Notes, writing `canvases/<slug>.md` via `notesFiles(client).saveContent` (FileService).
 
 ## Canvas types
 
@@ -207,7 +207,7 @@ Tool and command calls run outside the per-extension operation queue (`useHost`)
 holding the runtime against idle expiry.
 
 A composer message that is exactly `/name args`, claimed by no meta-command or skill, goes to
-`POST /api/workspaces/:ws/canvas-extensions/commands/run`; the owning extension runs it
+`ChatService.RunCommand` (`extensionCanvasesApi(client).runCopilotExtensionCommand`); the owning extension runs it
 (`command.execute` → `session.commands.handlePendingCommand` → `command.completed`) and the
 text never reaches the model. `{ handled: false }` (or a 404 from an older server) sends it
 as a normal message. Hooks are observational: the event bridge invokes `hooks.invoke` for
@@ -358,18 +358,19 @@ marker retains reopen input while excluding that record from runtime hydration.
 operation. Group records belong to the group conversation; runtime descriptors retain
 member cwd. `instance-service.ts` shares opening, persistence and per-conversation
 serialization across tool factories and tab reopening, preventing duplicate records and
-close/open races. `GET /api/workspaces/:id/canvas-extensions` lists discovered
-extensions (key, name, description) from discovery alone, never starting a child, and
-returns an empty list while the flag is off. `POST /api/workspaces/:id/canvas-extensions/open`
-with `{ processId, extensionKey }` opens the extension's first declared canvas in that
-conversation, always reusing its saved instance regardless of the singleton flag; it
-shares the owner queue and failure envelopes below. The panel's `+` menu uses both through `canvases.listCopilotExtensions`
-and `canvases.openCopilotExtensionByKey`.
-`POST /api/workspaces/:id/canvases/:canvasId/copilot-extension/open`
+close/open races. These operations reach clients through `canvas-extensions/canvas-extension-ops.ts`
+over RPC (there are no canvas-extension REST routes). `ExtensionService.ListExtensions` with
+kind `CANVAS_EXTENSION` and `repo_id` lists discovered extensions (`canvas-extension:<key>`,
+name, description) from discovery alone, never starting a child, and returns an empty list
+while the flag is off. `DocumentService.OpenDocument` with `chat_id` + `extension_key` opens
+the extension's first declared canvas in that conversation, always reusing its saved instance
+regardless of the singleton flag; it shares the owner queue and failures below. The panel's `+`
+menu uses both through `extensionCanvasesApi(client)` (`features/canvas/canvasRecords.ts`).
+`DocumentService.OpenDocument` with a saved record's document `id`
 derives the conversation and extension identity/input from the saved record, revalidates
 the live owner/gate, re-sends `canvas.open` and returns an uncached runtime URL plus
 extension key. Closed records reopen with their original input. Request bodies cannot
-override ownership or input. The matching `POST .../copilot-extension/reload` route
+override ownership or input. With `reload: true` it
 shares tool reload and refreshes all saved open instances of the selected extension,
 including a closed target explicitly reopened by the desktop. Both operations
 share the owner queue with tools and wait for running owner operations to finish.
@@ -430,7 +431,7 @@ opening a runtime. Each mount/effect gets a unique attachment identity; record u
 retain the guest without reopening. The header keeps title, extension badge, fullscreen
 and close, while descriptor editing, export, history and comments stay unavailable.
 
-The typed client exposes `canvases.openCopilotExtension` for saved-record reopening.
+The desktop main process reopens saved records with `OpenDocument` (`extension-canvas-ipc.ts`).
 Native Copilot loading/rendering remain opted out on create/resume/fallback; the pinned
 runtime's opt-in controls and one-process/tool-set conformance are covered by
 `copilot-native-loader.test.ts`. See [SDK ownership](../sdk-wrapper.md#canvas-extension-ownership).
@@ -494,7 +495,7 @@ columns as toggle chips (`aria-pressed`, swatch matches the plotted series), and
 Split-by select. The panel passes its explicit `routingRef` into `KustoView`;
 Run, chart saves and Ask AI resolve through that owner route (`null` means page
 origin), while request payloads retain raw workspace IDs. Inline views without
-an explicit route use workspace ownership. Run executes server-side via `client.canvases.run(...)` with no AI turn;
+an explicit route use workspace ownership. Run executes server-side via `canvasesApi(client).run(...)` with no AI turn;
 Shift/Ctrl/Cmd+Enter in the editor also runs (`isRunShortcut`). When linked to a chat (and
 not compact or read-only), the Ask AI toggle opens a one-line prompt that sends a follow-up
 naming `kusto_query`.
@@ -506,7 +507,7 @@ It owns persistence, not SDK construction or execution transport. Built-in Run u
 and without MCP or extension identity. The fixed script passes resolved inputs as
 state, validates the complete tool result and honors owner preferences/approval.
 This internal path needs no optional canvas host/script flags. The route remains
-`client.canvases.run`'s UI transport and has no SDK factory or execution fallback;
+`canvasesApi(client).run`'s UI transport (DocumentService `RunDocument`) and has no SDK factory or execution fallback;
 `kusto_query` supplies its shared executor directly as a canvas-producing convenience.
 Run requires the stored conversation to be a live, unarchived chat in the exact
 workspace. Its pre-persistence guard rechecks that owner, live Kusto enablement and
@@ -689,7 +690,7 @@ tables, and canvas embeds stay inline. CSV files render as text; PDF, Office, me
 and archives have no general file viewer. File tabs offer Download for unsupported,
 oversized, and binary previews through the same owning server's authorized endpoint.
 
-With `features.htmlPageTab` on in the desktop host, assistant `.html`/`.htm`
+In the desktop host, assistant `.html`/`.htm`
 links resolve through `resolveSourceCanvasTarget` and open through
 `window.cocDesktop.htmlPage.open`; repo-group relative paths first use the
 preview endpoint to identify the owning member. The owning local server then

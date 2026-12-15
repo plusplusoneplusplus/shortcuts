@@ -6,8 +6,8 @@
  * bindings and enqueue wiring stay in the router.
  */
 
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
-import { getFiniteQuotaTypes, getQuotaPercent, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { getFiniteQuotaTypes, getQuotaPercent, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatMessagingHelp, type MessagingHelpFormat, type MessagingControlCommand } from '@plusplusoneplusplus/coc-connector';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';

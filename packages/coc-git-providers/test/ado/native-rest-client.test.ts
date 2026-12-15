@@ -57,6 +57,7 @@ const LOCATIONS: Record<string, unknown[]> = {
     location: [location('E81700F7-3BE2-46DE-8624-2EB35882FCAA', 'Location', 'ResourceAreas', '_apis/{resource}/{areaId}', '7.2', '7.1', 1)],
     git: [
         location('9946fd70-0d40-406e-b686-b4744cbbcc37', 'git', 'pullRequests', '{project}/_apis/{area}/repositories/{repositoryId}/{resource}/{pullRequestId}', '7.2', '7.1', 2),
+        location('225f7195-f9c7-4d14-ab28-a83f7ff77e1f', 'git', 'repositories', '{project}/_apis/{area}/{resource}/{repositoryId}', '7.2', '7.1', 2),
         location('01a46dea-7d46-4d40-bc84-319e7c260d99', 'git', 'pullRequests', '{project}/_apis/{area}/{resource}/{pullRequestId}', '7.2', '7.1', 2),
         location('ab6e2e5d-a0b7-4153-b64a-a4efe0d49449', 'git', 'threads', `${PR_ROUTE}/{resource}/{threadId}`, '7.2', '7.1', 1),
         location('4b6702c7-aa35-4b89-9c96-b9abf6d3e540', 'git', 'reviewers', `${PR_ROUTE}/{resource}/{reviewerId}`, '7.2', '7.1', 1),
@@ -120,6 +121,8 @@ function route(method: string, url: string): Reply {
                 { id: GIT_AREA.toUpperCase(), name: 'git', locationUrl: `${base}/org/` },
                 { id: WIT_AREA, name: 'wit', locationUrl: `${base}/org/` },
             ]);
+        case `GET ${repo}`:
+            return json({ id: 'repo-id', name: 'repo', defaultBranch: 'refs/heads/main', project: PR.repository.project, creationDate: '2023-01-01T00:00:00Z' });
         case `GET ${repo}/pullRequests`: return list([PR, { ...PR, pullRequestId: 43, status: 'completed' }]);
         case `POST ${repo}/pullRequests`: return json(PR, 201);
         case 'GET /proj/_apis/git/pullRequests/42':
@@ -266,6 +269,8 @@ async function scenario(connection: Connection): Promise<{ results: unknown[]; r
     await capture('missing file', () => prs.getFileContent('repo', '/missing.ts', 'head-sha', 'proj', true));
     await capture('bytes', async () => [...await prs.getFileBytes('repo', '/src/a b.ts', 'head-sha', 'proj')]);
     const git = await connection.getGitApi();
+    await capture('repository', () => git.getRepository('repo', 'proj'));
+    await capture('missing repository', () => git.getRepository('missing', 'proj'));
     for (const id of [401, 403, 203, 500, 502, 429, 301]) {
         await capture(`pr ${id}`, () => git.getPullRequestById(id, 'proj'));
     }
@@ -307,6 +312,8 @@ describe('native Azure DevOps client parity with azure-devops-node-api', () => {
     it('returns the same results and errors', () => {
         expect(native.results.length).toBe(sdk.results.length);
         for (let i = 0; i < sdk.results.length; i++) {
+            // Deliberate divergence: the SDK returned a 404 body as file text.
+            if ((sdk.results[i] as unknown[])[0] === 'missing file') {continue;}
             expect(native.results[i]).toEqual(sdk.results[i]);
         }
     });
@@ -317,7 +324,10 @@ describe('native Azure DevOps client parity with azure-devops-node-api', () => {
         expect(get('get').status).toBe(PullRequestStatus.Active);
         expect(get('changes').changeEntries[0].changeType).toBe(VersionControlChangeType.Edit | VersionControlChangeType.Rename);
         expect(get('commits').rateLimit).toEqual({ limit: 100, remaining: 90 });
-        expect(get('missing file')).toBe('TF401174: The item could not be found.');
+        // An error status is an error, not file content (the SDK returned the 404 body).
+        const missing = native.results.find(r => (r as unknown[])[0] === 'missing file') as unknown[];
+        expect(missing[1]).toBe('threw');
+        expect(JSON.stringify(missing[2])).toContain('404');
     });
 
     it('reports errors as typed-rest-client did, with a kind', async () => {

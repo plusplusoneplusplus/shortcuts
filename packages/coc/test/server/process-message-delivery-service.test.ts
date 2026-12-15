@@ -9,7 +9,8 @@
  * asserted directly. End-to-end route coverage lives in follow-up-api.test.ts.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { backgroundTasksRegistry } from '../../src/server/streaming/background-tasks-registry';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -469,6 +470,60 @@ describe('ProcessMessageDeliveryService.deliver', () => {
         expect(result.events.map(e => e.kind)).toEqual(['message-queued', 'message-steering']);
         expect(store.turns[0]).toMatchObject({ optimisticId: 'opt-1', steered: true,
             timeline: [{ type: 'steering', steeringId: 'opt-1' }] });
+    });
+
+    describe('while only background tasks keep the turn open (agent idle)', () => {
+        const idleSnapshot = (agentIdle: boolean) => ({
+            backgroundAgents: [], backgroundShells: [{ id: 's1', description: 'vitest run' }],
+            backgroundTotalActive: 1, backgroundWaitingForDrain: true, agentIdle,
+        });
+        afterEach(() => backgroundTasksRegistry.clear('proc-1'));
+
+        const runningBridge = (steerProcess = vi.fn().mockResolvedValue(true)) => ({
+            enqueue: vi.fn(),
+            findTaskByProcessId: vi.fn().mockReturnValue({ id: 't1', type: 'chat', status: 'running' }),
+            steerProcess,
+        });
+
+        it('steers a plain queued message in at once instead of buffering it', async () => {
+            backgroundTasksRegistry.record('proc-1', idleSnapshot(true));
+            const store = makeStore();
+            const bridge = runningBridge();
+            const result = await makeService(store, bridge).deliver(makeProc({ status: 'running' }), makeInput({ deliveryMode: 'enqueue', optimisticId: 'opt-q' }));
+            expect(result.path).toBe('steered');
+            expect(bridge.steerProcess).toHaveBeenCalledWith('proc-1', 'hello', 'opt-q');
+            expect(store.appendPendingMessage).not.toHaveBeenCalled();
+            expect(store.turns[0]).toMatchObject({ steered: true });
+        });
+
+        it('still buffers a queued message while the agent is working', async () => {
+            backgroundTasksRegistry.record('proc-1', idleSnapshot(false));
+            const store = makeStore();
+            const bridge = runningBridge();
+            const result = await makeService(store, bridge).deliver(makeProc({ status: 'running' }), makeInput({ deliveryMode: 'enqueue' }));
+            expect(result.path).toBe('buffered');
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+        });
+
+        it('keeps queueing what a steer cannot carry (images, skills)', async () => {
+            backgroundTasksRegistry.record('proc-1', idleSnapshot(true));
+            for (const extra of [{ images: ['data:image/png;base64,AA=='] }, { selectedSkillNames: ['impl'] }]) {
+                const store = makeStore();
+                const bridge = runningBridge();
+                const result = await makeService(store, bridge).deliver(makeProc({ status: 'running' }), makeInput({ deliveryMode: 'enqueue', ...extra }));
+                expect(result.path).toBe('buffered');
+                expect(bridge.steerProcess).not.toHaveBeenCalled();
+            }
+        });
+
+        it('buffers when the turn refuses the steer (it started to settle)', async () => {
+            backgroundTasksRegistry.record('proc-1', idleSnapshot(true));
+            const store = makeStore();
+            const bridge = runningBridge(vi.fn().mockResolvedValue(false));
+            const result = await makeService(store, bridge).deliver(makeProc({ status: 'running' }), makeInput({ deliveryMode: 'enqueue' }));
+            expect(result.path).toBe('buffered');
+            expect(store.appendPendingMessage).toHaveBeenCalledOnce();
+        });
     });
 
     it('assigns a durable correlation when the sender has no optimistic id and preserves a settled status', async () => {
@@ -1008,6 +1063,12 @@ describe('isIdleForProviderSwitch', () => {
             status: 'completed',
             pendingAskUser: [{ question: 'which one?' }],
         })).toBe(false);
+    });
+    it('is idle when the only ask_user batch is detached from an ended turn', () => {
+        expect(isIdleForProviderSwitch({
+            status: 'completed',
+            pendingAskUser: [{ question: 'which one?', detached: true }],
+        })).toBe(true);
     });
     it('ignores an empty pendingAskUser list', () => {
         expect(isIdleForProviderSwitch({ status: 'completed', pendingAskUser: [] })).toBe(true);

@@ -9,13 +9,13 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),
@@ -121,12 +121,15 @@ describe('GET /api/processes/:id perf behaviour', () => {
         store.processes.set('big-1', big as any);
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: ApiRouteContext = {
             routes,
             store,
             dataDir: '/tmp/test-coc-perf',
             gitOpsStore: {} as any,
-        });
+        };
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

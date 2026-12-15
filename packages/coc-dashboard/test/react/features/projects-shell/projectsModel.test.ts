@@ -4,12 +4,14 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { sandboxThread } from '../../../helpers/sandbox-rpc';
 import {
     shellRouteSelectionId,
     GLOBAL_WORKSPACE_ID,
     statusLine,
     buildChats,
     buildProjectSections,
+    chatTitle,
     chatHash,
     findChatForTask,
     findProject,
@@ -21,14 +23,21 @@ import {
     artifactHash,
     splitProjects,
     projectHash,
+    projectOwnChatHash,
+    turnIndexFromHash,
     readPinned,
     resolvePinned,
     threadState,
+    usageLimitRetryLine,
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
     panelThreadFromHash,
     withPanelThread,
+    linkedChatProcessId,
+    panelThreadPageHash,
+    projectThreadIdForChat,
+    projectThreadPageHash,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
@@ -100,6 +109,9 @@ describe('splitProjects', () => {
 });
 
 describe('threadState', () => {
+    it.each(['completed', 'failed', 'cancelled'] as const)('ignores stale pending questions after %s', status => {
+        expect(threadState({ id: 'chat', status, pendingAskUserCount: 2 })).toBe(status === 'completed' ? 'done' : status);
+    });
     it('maps process status and pending questions', () => {
         expect(threadState({ id: '1', status: 'running' })).toBe('working');
         expect(threadState({ id: '1', status: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
@@ -107,6 +119,21 @@ describe('threadState', () => {
         expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
         expect(threadState({ id: '1', status: 'cancelled' })).toBe('cancelled');
         expect(threadState({ id: '1', status: 'completed' })).toBe('done');
+    });
+    it('shows a failed chat that waits for a usage limit as waiting, other failures as failed', () => {
+        const retryAt = '2026-12-14T09:07:00Z';
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: retryAt })).toBe('limited');
+        expect(usageLimitRetryLine(retryAt, Date.parse(retryAt))).toMatch(/^Retries at \d{1,2}:07/);
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: 'soon' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'running', usageLimitRetryAt: retryAt })).toBe('working');
+    });
+    it('includes the day for a weekly usage limit', () => {
+        const now = new Date(2026, 11, 11, 8).getTime();
+        const retry = new Date(2026, 11, 18, 9, 7);
+        expect(usageLimitRetryLine(retry.toISOString(), now)).toBe(`Retries at ${retry.toLocaleString([], {
+            weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        })}`);
     });
 });
 
@@ -153,6 +180,37 @@ describe('buildChats', () => {
     });
 });
 
+describe('chatTitle', () => {
+    const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only what the user needs.\n</chat-style>';
+    // promptPreview is cut at 80 characters, so an old preview ends inside the block.
+    const cutPreview = `${STYLE_BLOCK}\n\nFix the title`.substring(0, 77) + '...';
+
+    it('never shows the hidden style block of a stopped chat', () => {
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: cutPreview })).toBe('Untitled chat');
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: `${STYLE_BLOCK}\n\nFix the title` })).toBe('Fix the title');
+    });
+
+    it('prefers custom and generated titles over the prompt', () => {
+        expect(chatTitle({ id: 'x', customTitle: 'Mine', title: 'Generated', promptPreview: 'Prompt' })).toBe('Mine');
+        expect(chatTitle({ id: 'x', title: 'Generated', promptPreview: cutPreview })).toBe('Generated');
+    });
+});
+
+describe('project own-chat links', () => {
+    it('lands on the project page and keeps the link params', () => {
+        expect(projectOwnChatHash('group-coc', '#repos/group-coc/chats/own')).toBe('#repos/group-coc/project');
+        expect(projectOwnChatHash('group-coc', '#repos/group-coc/chats/own?thread=t1&turnIndex=2')).toBe('#repos/group-coc/project?thread=t1&turnIndex=2');
+        expect(projectOwnChatHash('remote:srv:group-coc', '#repos/x/chats/own?turn=1')).toBe(projectHash('remote:srv:group-coc') + '?turn=1');
+    });
+
+    it('reads the turn a link jumps to', () => {
+        expect(turnIndexFromHash('#repos/g/project?turnIndex=7')).toBe(7);
+        expect(turnIndexFromHash('#repos/g/project?thread=t&turn=0')).toBe(0);
+        expect(turnIndexFromHash('#repos/g/project?turnIndex=x')).toBeUndefined();
+        expect(turnIndexFromHash('#repos/g/project')).toBeUndefined();
+    });
+});
+
 describe('routes', () => {
     it('round-trips project, new-thread and thread hashes, including remote ids', () => {
         const remote = 'remote:devbox:ws-x';
@@ -168,14 +226,20 @@ describe('routes', () => {
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
         expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
-        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
-        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
         expect(parseShellRoute('#artifacts/ws-only')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
         expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
         expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
         expect(parseShellRoute('')).toEqual({ kind: 'home' });
         expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });
+    });
+
+    it('holds chat reference links for the reference route instead of falling back to home', () => {
+        const hash = '#chat-references/srv/sandbox-sb1/queue_1';
+        expect(parseShellRoute(hash)).toEqual({ kind: 'chat-reference', hash });
+        expect(shellRouteSelectionId(hash)).toBeNull();
     });
 });
 
@@ -293,5 +357,94 @@ describe('panel thread in the hash', () => {
         expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
         expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
         expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
+    });
+});
+
+describe('"View thread" links in a project', () => {
+    it('reads the chat a thread link opens', () => {
+        expect(linkedChatProcessId('#chat-references/srv/sandbox-sb1/queue_1')).toBe('queue_1');
+        expect(linkedChatProcessId('#chat-references/srv/ws%2F1/q%201')).toBe('q 1');
+        expect(linkedChatProcessId('#repos/group-coc/chats/queue_2')).toBe('queue_2');
+        // Artifact links, other routes and malformed references are not thread links.
+        expect(linkedChatProcessId('#chat-references/srv/ws/q/artifacts/a.md')).toBeNull();
+        expect(linkedChatProcessId('#chat-references/srv/ws')).toBeNull();
+        expect(linkedChatProcessId('#repos/group-coc/project')).toBeNull();
+        expect(linkedChatProcessId('#repos/group-coc/chats')).toBeNull();
+        expect(linkedChatProcessId('https://example.com')).toBeNull();
+        expect(linkedChatProcessId(null)).toBeNull();
+    });
+
+    it('maps a chat id to the project thread row that shows it', () => {
+        const rows = [
+            { id: 'queue_local' },
+            { id: 'sandbox:link1', linkId: 'link1' },
+            { id: 'sandbox:link1:queue_child', linkId: 'link1', processId: 'queue_child' },
+        ];
+        const links = [{ id: 'link1', chatId: 'queue_linked' }, { id: 'link2', chatId: '' }];
+        expect(projectThreadIdForChat('queue_local', rows, links)).toBe('queue_local');
+        expect(projectThreadIdForChat('queue_linked', rows, links)).toBe('sandbox:link1');
+        expect(projectThreadIdForChat('queue_child', rows, links)).toBe('sandbox:link1:queue_child');
+        expect(projectThreadIdForChat('sandbox:link1', rows, links)).toBe('sandbox:link1');
+        expect(projectThreadIdForChat('queue_unknown', rows, links)).toBeNull();
+        expect(projectThreadIdForChat('queue_linked', rows)).toBeNull();
+    });
+
+    it('opens a thread\'s full page the way the Inbox does (narrow screens)', () => {
+        const links = [
+            { id: 'link1', chatId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ chatId: 'queue_child' }] },
+            { id: 'link2', sandboxId: 'sb2' },
+        ];
+        const chats = buildChats([{ id: 'queue_local', status: 'completed', promptPreview: 'Local' } as ProcessSummaryLike]);
+        expect(projectThreadPageHash('group-p', 'queue_linked', chats, links)).toBe('#repos/group-p/remote-chats/link1');
+        expect(projectThreadPageHash('group-p', 'queue_child', chats, links)).toBe('#repos/group-p/remote-chats/link1/queue_child');
+        // A chat the links don't list yet, in a project sandbox the link names.
+        expect(projectThreadPageHash('group-p', 'queue_new', chats, links, '#chat-references/srv/sandbox-sb2/queue_new')).toBe('#repos/group-p/remote-chats/link2/queue_new');
+        expect(projectThreadPageHash('group-p', 'queue_local', chats, links)).toBe('#repos/group-p/chats/queue_local');
+        expect(projectThreadPageHash('group-p', 'queue_new', chats, links, '#chat-references/srv/sandbox-other/queue_new')).toBeNull();
+        expect(projectThreadPageHash('group-p', 'queue_unknown', chats, links)).toBeNull();
+    });
+
+    it('reads the proto SandboxThread the project lists (chatId, sandboxChats[].chatId)', () => {
+        // Regression: the links are SandboxThread messages; matching an old `processId`
+        // field sent narrow screens to the wrong page (the project chat, or a child path).
+        const links = [sandboxThread({ id: 'link1', chatId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ chatId: 'queue_child', title: 'Child' }] })];
+        expect(projectThreadPageHash('group-p', 'queue_linked', [], links)).toBe('#repos/group-p/remote-chats/link1');
+        expect(projectThreadPageHash('group-p', 'queue_child', [], links)).toBe('#repos/group-p/remote-chats/link1/queue_child');
+    });
+
+    it('turns a Threads panel row id into its full page', () => {
+        expect(panelThreadPageHash('group-p', 'queue_local')).toBe('#repos/group-p/chats/queue_local');
+        expect(panelThreadPageHash('group-p', 'sandbox:link1')).toBe('#repos/group-p/remote-chats/link1');
+        expect(panelThreadPageHash('group-p', 'sandbox:link1:queue_child')).toBe('#repos/group-p/remote-chats/link1/queue_child');
+    });
+});
+
+describe('buildProjectSections with remote read failures', () => {
+    const failure = { serverId: 'arm-id', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'This server runs an older CoC version. Update it to see its projects.', outdated: true };
+
+    it('keeps an online server section with no projects when its list failed', () => {
+        const sections = buildProjectSections([{ id: 'ws-a', name: 'alpha' }], [], [failure]);
+        expect(sections.map(s => s.label)).toEqual(['Local', 'ubuntu-arm']);
+        expect(sections[1]).toEqual({
+            label: 'ubuntu-arm', remote: true, serverId: 'arm-id', baseUrl: 'http://arm', connection: 'online',
+            projects: [], error: { message: failure.message, outdated: true },
+        });
+    });
+
+    it('attaches the error to a section that still has cached projects', () => {
+        const sections = buildProjectSections([], [
+            { id: 'group-g', name: 'Cached', virtual: true, baseUrl: 'http://arm', remote: { serverId: 'arm-id', serverLabel: 'ubuntu-arm', connection: 'online' } },
+        ], [{ ...failure, message: 'database is locked', outdated: false }]);
+        expect(sections[1].projects.map(p => p.name)).toEqual(['Cached']);
+        expect(sections[1].error).toEqual({ message: 'database is locked', outdated: false });
+    });
+
+    it('adds no section or error for servers without failures', () => {
+        const sections = buildProjectSections([], [
+            { id: 'group-g', name: 'G', virtual: true, baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox', connection: 'offline' } },
+        ]);
+        expect(sections.map(s => s.label)).toEqual(['Local', 'devbox']);
+        expect(sections[1].error).toBeUndefined();
+        expect(sections[1].connection).toBe('offline');
     });
 });

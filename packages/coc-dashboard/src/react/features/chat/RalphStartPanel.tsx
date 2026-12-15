@@ -4,7 +4,7 @@
  *
  * Source of the goal spec (independent of endpoint):
  * - **File-based:** when `goalFilePath` is set, reads the goal spec from that
- *   file via `/api/fs/blob`. This is preferred whenever a goal file exists,
+ *   file via FileService (the server root). This is preferred whenever a goal file exists,
  *   because the file is the authoritative spec — the last assistant turn is
  *   often a short synthesis/confirmation that drops detail.
  * - **Turn-based fallback:** when no `goalFilePath` is provided, extracts the
@@ -18,7 +18,7 @@
  *   completed grilling-phase process).
  */
 import { useState, useEffect, useRef } from 'react';
-import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-client';
+import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { cn } from '../../ui/cn';
 import type { ClientConversationTurn } from '../../types/dashboard';
@@ -39,6 +39,10 @@ import {
 } from '../../shared/WorktreeLaunchControls';
 import { isGitWorktreeExecutionEnabled } from '../../utils/config';
 import { useRalphSessionView } from './useRalphSessionView';
+import { chatRpc } from '../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
+import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphStart, startRalphFromInterview, type RalphLaunchBody } from '../../api/ralphStart';
+import { serverFilesAt } from '../repo-detail/explorer/repoFiles';
 
 /**
  * Pointer persisted onto the **source** chat's process metadata
@@ -220,12 +224,13 @@ export function RalphStartPanel({
                         ?? 'The source workspace is unavailable. Reconnect it before reading the goal file.',
                     );
                 }
-                const resp = await fetch(
-                    `${sourceApiBase}/fs/blob?path=${encodeURIComponent(goalFilePath)}`,
-                );
-                if (!resp.ok) throw new Error(`Failed to read goal file (HTTP ${resp.status})`);
-                const data = await resp.json();
-                if (ownerRef.current === ownerKey) setGoalSpec(typeof data.content === 'string' ? data.content : '');
+                const data = await serverFilesAt({ apiBase: sourceApiBase })
+                    .readFile(goalFilePath)
+                    .catch((err: unknown) => {
+                        const status = (err as { status?: number } | null)?.status;
+                        throw new Error(`Failed to read goal file (${status ? `HTTP ${status}` : err instanceof Error ? err.message : String(err)})`);
+                    });
+                if (ownerRef.current === ownerKey) setGoalSpec(data.content);
             } catch (err) {
                 if (ownerRef.current === ownerKey) {
                     setError(err instanceof Error ? err.message : 'Failed to read goal file');
@@ -256,37 +261,30 @@ export function RalphStartPanel({
             // ralph-start endpoint so the existing process/session is reused.
             const sameSourceTarget = isSameRalphExecutionTarget(repoSelection.sourceTarget, selectedTarget);
             const targetApiBase = getRalphExecutionRepoApiBase(selectedTarget);
-            const url = useLaunchEndpoint || !sameSourceTarget
-                ? `${targetApiBase}/ralph-launch`
-                : `${targetApiBase}/processes/${encodeURIComponent(processId)}/ralph-start`;
+            const launchNew = useLaunchEndpoint || !sameSourceTarget;
             const resolvedAi = aiSelection.resolved;
-            const config: Record<string, unknown> = {};
+            const config: NonNullable<RalphLaunchBody['config']> = {};
             if (resolvedAi.model) config.model = resolvedAi.model;
             if (resolvedAi.reasoningEffort) config.reasoningEffort = resolvedAi.reasoningEffort;
             if (resolvedAi.effortTier) config.effortTier = resolvedAi.effortTier;
-            const body: Record<string, unknown> = { goalSpec: trimmed, workspaceId: selectedTarget.workspaceId };
+            const body: RalphLaunchBody = { goalSpec: trimmed, workspaceId: selectedTarget.workspaceId };
             if (goalRevision) body.goalRevision = goalRevision;
             if (resolvedAi.provider) body.provider = resolvedAi.provider;
             if (resolvedAi.autoProviderRouting) body.autoProviderRouting = true;
             if (Object.keys(config).length > 0) body.config = config;
-            if (worktree.request) body.worktree = worktree.request;
+            if (worktree.request) body.worktree = worktree.request as unknown as Record<string, unknown>;
             const crossOwnerApproval = goalRevision && !useLaunchEndpoint && !sameSourceTarget;
             const sourceApiBase = crossOwnerApproval
                 ? getRalphExecutionRepoSourceApiBase(source, repoSelection.sourceTarget) : undefined;
-            const approvalUrl = sourceApiBase
-                ? `${sourceApiBase}/processes/${encodeURIComponent(processId)}/ralph-start/approval` : undefined;
             if (crossOwnerApproval) {
-                if (!approvalUrl) throw new Error('The grilling owner is unavailable; reconnect before Start');
-                const capability = await fetch(`${targetApiBase}/ralph-launch/capabilities`);
-                const support = capability.ok ? await capability.json() : undefined;
+                if (!sourceApiBase) throw new Error('The grilling owner is unavailable; reconnect before Start');
+                const support = await ralphCapabilities(targetApiBase).catch(() => undefined);
                 if (support?.version !== 1 || support.approvedStart !== true) {
                     throw new Error('The execution server does not support native Ralph Start admission; no launch was attempted');
                 }
                 if (ownerRef.current !== ownerKey) return;
-                const approval = await fetch(approvalUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetKey: selectedTarget.key, goalSpec: trimmed, goalRevision }) });
-                const receipt = await approval.json();
-                if (!approval.ok) throw new Error(receipt.error ?? 'Start approval rejected');
+                const receipt = await reserveRalphStart(sourceApiBase, processId, { targetKey: selectedTarget.key, goalSpec: trimmed, goalRevision })
+                    .catch((err: unknown) => { throw new Error(err instanceof Error && err.message ? err.message : 'Start approval rejected'); });
                 if (receipt.execution) {
                     if (ownerRef.current === ownerKey) {
                         onStarted(receipt.execution.processId, receipt.execution.workspaceId);
@@ -298,28 +296,18 @@ export function RalphStartPanel({
                 if (selectedTarget.serverId === repoSelection.sourceTarget?.serverId) body.spawnedFromProcessId = processId;
             }
             if (ownerRef.current !== ownerKey) return;
-            const resp = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-            if (!resp.ok) {
-                const text = await resp.text();
-                let msg = text;
+            const result = launchNew
+                ? await launchRalph(targetApiBase, body)
+                : await startRalphFromInterview(targetApiBase, processId, body);
+            if (crossOwnerApproval && sourceApiBase) {
                 try {
-                    const parsed = JSON.parse(text);
-                    if (parsed?.error) msg = parsed.error;
-                } catch { /* use raw text */ }
-                throw new Error(msg || `HTTP ${resp.status}`);
-            }
-            const result = await resp.json();
-            if (crossOwnerApproval && approvalUrl) {
-                const accepted = await fetch(approvalUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'admitted', requestId: body.requestId, execution: {
+                    await recordRalphStartAdmitted(sourceApiBase, processId, body.requestId!, {
                         workspaceId: selectedTarget.workspaceId, sessionId: result.sessionId,
                         processId: result.processId, remote: selectedTarget.serverId !== repoSelection.sourceTarget?.serverId,
-                    } }) });
-                if (!accepted.ok) throw new Error('Execution was admitted, but source tracking could not be saved. Reopen this review to recover the same admission; do not launch another job.');
+                    });
+                } catch {
+                    throw new Error('Execution was admitted, but source tracking could not be saved. Reopen this review to recover the same admission; do not launch another job.');
+                }
             }
 
             // Any launch that hits `/ralph-launch` mints a fresh session and
@@ -339,8 +327,9 @@ export function RalphStartPanel({
                 };
                 if (canPersistSourceMetadata) {
                     try {
-                        await sourceClient.processes.patchMetadata(processId, {
-                            set: { ralphLaunchedSession: pointer },
+                        await chatRpc(sourceClient).updateChat({
+                            chat: { id: processId, metadata: { ralphLaunchedSession: pointer } as unknown as JsonObject },
+                            updateMask: { paths: ['metadata'] },
                         });
                     } catch (persistErr) {
                         console.warn('Failed to persist ralphLaunchedSession pointer:', persistErr);

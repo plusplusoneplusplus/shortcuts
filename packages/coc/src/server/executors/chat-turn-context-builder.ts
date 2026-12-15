@@ -13,7 +13,10 @@
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
+import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
+import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
@@ -36,9 +39,10 @@ import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import type { ChatToolBundle } from './chat-tool-builder';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
-import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { processOperationAdmission } from '../processes/process-operation-admission';
+import { isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 
 // ============================================================================
 // Types
@@ -177,6 +181,12 @@ export interface ChatTurnContext {
  * }
  * ```
  */
+/** How project threads and orchestrators publish documents (shown on their Threads rows). */
+export const PROJECT_ARTIFACT_GUIDANCE = 'Artifacts: when you write a plan, design, report, spec, findings or other document the user will read or review, '
+    + 'save it with `write_artifact` (kind markdown, or html for a page) rather than as a repo file or a long reply. '
+    + 'Keep updating that same artifact (pass its artifactId) as it changes, and name it in one line in your reply: '
+    + 'it shows on this thread\'s row in the project\'s Threads list. Code changes still go in the repo.';
+
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
@@ -197,8 +207,12 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         'store_memory', 'vote_memory', 'save_memory', 'skill',
     ])] : orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
 
+    // Project threads and orchestrators publish their documents as artifacts, as Claude app threads do,
+    // whatever the global Artifacts setting says: their rows in the Threads list show them.
+    const projectChat = !input.sentinelPrOutcomeReview && isProjectThreadWorkspace(input.workspaceId);
     const toolBundle = buildChatToolBundle({
         sentinelPrOutcomeReview: input.sentinelPrOutcomeReview,
+        ...(projectChat ? { canvasToolsEnabled: true } : {}),
         unattendedScript: input.unattendedScript,
         dataDir: input.dataDir,
         store: input.store,
@@ -244,7 +258,22 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
             ...(input.dataDir ? { readMarks: () => readRepoGroup(input.dataDir!, input.workspaceId!) } : {}),
+            ...(input.dataDir ? { otherProject: async (projectId: string) => {
+                if (!isRepoGroupWorkspaceId(projectId) || !readRepoGroup(input.dataDir!, projectId)) return undefined;
+                const orchestratorProcessId = await input.sendToConversationRuntime?.projectMessages?.orchestrator(projectId);
+                return { ...(orchestratorProcessId ? { orchestratorProcessId } : {}), readMarks: () => readRepoGroup(input.dataDir!, projectId) };
+            } } : {}),
         }));
+    }
+
+    // Decision cards: the project chat and every chat in a project (its folder or a sandbox).
+    if (input.processId && input.workspaceId && (orchestrator || isRepoGroupWorkspaceId(input.workspaceId) || isSandboxWorkspaceId(input.workspaceId))) {
+        const decisionDeps = { processId: input.processId, store: input.store };
+        toolBundle.tools.push(createRequestDecisionTool(decisionDeps), createCloseDecisionTool(decisionDeps));
+    }
+
+    if (orchestrator && input.workspaceId && input.dataDir) {
+        toolBundle.tools.push(createSetThreadReminderTool({ dataDir: input.dataDir, projectId: input.workspaceId }));
     }
 
     if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectInstructions) {
@@ -318,7 +347,8 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     return {
         browserPrompt,
         tools: toolBundle.tools,
-        toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : ''),
+        toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
+            + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : ''),
         excludedTools,
         orchestrator,
         askUser: toolBundle.askUser,

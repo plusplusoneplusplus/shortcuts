@@ -6,7 +6,7 @@ import { SqliteProcessStore } from '../src/sqlite-process-store';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '../src/task-group-store';
 import type { ProcessFilter, ProcessIndexEntry } from '../src/process-store';
 import type { AIProcess } from '../src/ai/process-types';
-import { computeMessagePreview } from '../src/utils/message-preview';
+import { computeReplyPreview } from '../src/utils/message-preview';
 
 const stores: SqliteProcessStore[] = [];
 const dirs: string[] = [];
@@ -27,15 +27,18 @@ type IndexRow = {
     end_time: string | null; prompt_preview: string | null; error: string | null;
     parent_process_id: string | null; title: string | null; custom_title: string | null;
     last_message_preview: string | null; last_event_at: string | null; pinned_at: string | null;
-    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null;
+    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null; open_decision_count?: number | null;
+    usage_limit_retry_json?: string | null;
 };
 const summarySelect = `id, workspace_id, status, type, start_time, end_time, prompt_preview, error,
     parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived,
     COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count,
+    (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count,
     json_extract(metadata, '$.compaction') AS compaction_json,
     metadata -> '$.botControl' AS bot_control_json,
     json_extract(metadata, '$.threadResolution') AS thread_resolution_json,
     json_extract(metadata, '$.liveStatus.text') AS live_status,
+    json_extract(metadata, '$.usageLimitRetry') AS usage_limit_retry_json,
     (SELECT substr(t.content, 1, 400) FROM conversation_turns t
      WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> ''
      ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview`;
@@ -69,13 +72,21 @@ function originalEntry(row: IndexRow, summary: boolean): ProcessIndexEntry {
     if (summary) {
         const count = typeof row.pending_ask_user_count === 'number' ? row.pending_ask_user_count : 0;
         common.pendingAskUserCount = count > 0 ? count : undefined;
+        if (typeof row.open_decision_count === 'number' && row.open_decision_count > 0) common.openDecisionCount = row.open_decision_count;
     }
     common.compaction = row.compaction_json ? JSON.parse(row.compaction_json) : undefined;
     if (summary) common.botControl = row.bot_control_json ? JSON.parse(row.bot_control_json) : undefined;
     if (summary && row.thread_resolution_json) common.resolution = JSON.parse(row.thread_resolution_json);
-    const lastReplyPreview = summary ? computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200) : undefined;
+    // A finished chat whose last turn is a user message has no final answer to read: its preview is the latest reply's.
+    const lastReplyPreview = summary ? computeReplyPreview(row.last_reply_preview) : undefined;
     if (lastReplyPreview) common.lastReplyPreview = lastReplyPreview;
     if (summary && row.live_status?.trim()) common.liveStatus = row.live_status.trim();
+    if (summary && row.usage_limit_retry_json) {
+        const retry = JSON.parse(row.usage_limit_retry_json);
+        if (typeof retry.firesAt === 'string') {
+            common.usageLimitRetry = { firesAt: retry.firesAt, ...(typeof retry.resetsAt === 'string' ? { resetsAt: retry.resetsAt } : {}) };
+        }
+    }
     return common;
 }
 
@@ -164,6 +175,11 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             .run('{"resolved":true,"at":"2026-03-02T00:00:00.000Z"}', 'three');
         db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.liveStatus', json(?)) WHERE id = ?`)
             .run('{"text":" Running tests ","at":"2026-03-02T00:00:00.000Z"}', 'two');
+        const retry = { firesAt: '2026-12-21T09:07:00.000Z', resetsAt: '2026-12-21T09:06:00.000Z' };
+        db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.usageLimitRetry', json(?)) WHERE id = ?`)
+            .run(JSON.stringify({ ...retry, provider: 'codex', wakeupId: 'usage-retry_test' }), 'two');
+        db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.usageLimitRetry', json(?)) WHERE id = ?`)
+            .run(JSON.stringify({ firesAt: retry.firesAt }), 'three');
         // Status line: the latest assistant reply with text, skipping a later empty one and user turns.
         const turn = (role: 'user' | 'assistant', content: string, turnIndex: number) =>
             store.appendConversationTurn('one', () => ({ role, content, turnIndex, timestamp: new Date('2026-01-02T00:00:00Z') }));
@@ -216,12 +232,35 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         }
         expect(originalSummaries(store, { workspaceId: 'ws-a' }).entries.find(entry => entry.id === 'one')?.folderId).toBe('folder-later');
         const one = (await store.getProcessSummaries({ workspaceId: 'ws-a' })).entries.find(entry => entry.id === 'one');
-        expect(one?.lastReplyPreview).toMatch(/^## Done The \*\*build\*\* passes now\. x+$/);
+        expect(one?.lastReplyPreview).toMatch(/^The build passes now\. x+$/);
         expect(one?.lastReplyPreview).toHaveLength(200);
         expect((await store.getProcessSummaries({ workspaceId: 'ws-b' })).entries[0].lastReplyPreview).toBeUndefined();
         const all = (await store.getProcessSummaries()).entries;
         expect(all.find(entry => entry.id === 'two')?.liveStatus).toBe('Running tests');
         expect(all.find(entry => entry.id === 'one')?.liveStatus).toBeUndefined();
+        expect(all.find(entry => entry.id === 'two')?.usageLimitRetry).toEqual(retry);
+        expect(all.find(entry => entry.id === 'three')?.usageLimitRetry).toEqual({ firesAt: retry.firesAt });
+        expect(all.find(entry => entry.id === 'one')?.usageLimitRetry).toBeUndefined();
+    });
+
+    it("shows a finished chat's final answer after its last tool call, not its opening narration", async () => {
+        const store = fixture();
+        const at = new Date('2026-01-02T00:00:00Z');
+        for (const [id, status] of [['done', 'completed'], ['busy', 'running']] as const) {
+            await store.addProcess({ id, status, type: 'chat', promptPreview: id, startTime: new Date('2026-01-01T00:00:00Z'), metadata: { workspaceId: 'ws-f', type: 'chat' } });
+            await store.appendConversationTurn(id, () => ({ role: 'user', content: 'Audit refactoring plans', turnIndex: 0, timestamp: at }));
+            const narration = "I'll first inventory existing refactoring plans, then check each against main.";
+            const answer = '## Outcome\n\n**Two of five plans are stale.** See https://github.com/o/r/pull/1';
+            const tool = (type: 'tool-start' | 'tool-complete') => ({ type, timestamp: at, toolCall: { id: 't1', name: 'Bash', status: 'completed' as const, startTime: at, args: {} } });
+            await store.appendConversationTurn(id, () => ({
+                role: 'assistant', content: narration + answer, turnIndex: 1, timestamp: at,
+                timeline: [{ type: 'content', timestamp: at, content: narration }, tool('tool-start'), tool('tool-complete'), { type: 'content', timestamp: at, content: answer }],
+            }));
+        }
+        const entries = (await store.getProcessSummaries({ workspaceId: 'ws-f' })).entries;
+        expect(entries.find(e => e.id === 'done')?.lastReplyPreview).toBe('Two of five plans are stale. See');
+        // A running chat keeps the start of its latest reply; its row shows the live status line first.
+        expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toMatch(/^I'll first inventory/);
     });
 
     it('rejects unsupported schema versions for both new reads', async () => {

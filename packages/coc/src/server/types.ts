@@ -5,7 +5,7 @@
 import type * as http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 export type { Route } from './shared/router';
 
 /** Options for the `coc serve` CLI command. */
@@ -36,12 +36,8 @@ export interface ServeCommandOptions {
     logLevel?: string;
     /** Directory for .ndjson log files. Defaults to <dataDir>/logs for serve. */
     logDir?: string;
-    /** Exit code to use when a restart is requested via POST /api/admin/restart (default: 75). */
+    /** Exit code to use when a restart is requested via ServerService.RestartServer (default: 75). */
     restartExitCode?: number;
-    /** Container URL for call-home mode (agent connects outbound to container). */
-    containerUrl?: string;
-    /** Agent name announced to container during registration (defaults to hostname). */
-    containerAgentName?: string;
     /** Serve the local MCP endpoint at `/mcp` for this run, whatever `features.mcpServer` says. */
     mcp?: boolean;
 }
@@ -59,10 +55,6 @@ export interface ExecutionServerOptions {
     openBrowser?: boolean;
     /** SPA colour theme. */
     theme?: 'auto' | 'light' | 'dark';
-    /** Container URL for call-home mode. When set, agent connects outbound to container via WS. */
-    containerUrl?: string;
-    /** Agent name announced to container during registration. */
-    containerAgentName?: string;
     /** Force the local MCP endpoint on for this run (`coc serve --mcp`). Otherwise `features.mcpServer` decides, live. */
     mcp?: boolean;
     /** Optional AI service injection (for testing). If not provided, uses sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT). */
@@ -71,12 +63,6 @@ export interface ExecutionServerOptions {
     configPath?: string;
     /** Pre-loaded config file contents. When provided, createExecutionServer skips loadConfigFile(). */
     fileConfig?: CLIConfig;
-    /** Admin token TTL override in ms (for testing). Defaults to TOKEN_EXPIRY_MS (5 min). */
-    tokenTtlMs?: number;
-    /** Native Copilot CLI session store path override (for tests). Defaults to `~/.copilot/session-store.db`. */
-    nativeCopilotSessionDbPath?: string;
-    /** Native Copilot CLI `session-state` base directory override (for tests). Defaults to `~/.copilot/session-state`. */
-    nativeCopilotSessionStateDir?: string;
     /** Queue-specific options. */
     queue?: {
         /** Policy for tasks that were running when the server last stopped (default: 'fail'). */
@@ -106,6 +92,8 @@ export interface ExecutionServer {
     port: number;
     host: string;
     url: string;
+    /** Every REST route the request handler mounts (built-ins first), for API-surface tests. */
+    routes: readonly { method?: string; pattern: string | RegExp }[];
     /** Gracefully shut the server down. */
     close: (options?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }>;
 }

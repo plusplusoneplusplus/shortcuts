@@ -8,7 +8,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
     AutomationActionKind, AutomationActionSchema, AutomationTriggerSchema, AutomationChatPolicy, AutomationRunStatus, AutomationSchema, AutomationSource, AutomationState,
-    type Automation, type AutomationRun,
+    type Automation, type AutomationRun, type RepoEventSkip, type RepoEventSource,
 } from './gen/coc/v1/automation_pb';
 
 export function toBase64Url(text: string): string {
@@ -200,9 +200,12 @@ export const automationTimestamp = (value: string) => timestampFromDate(new Date
 /** The calls a schedule facade needs from an AutomationService client. */
 export interface AutomationCalls {
     listAutomations(req: { projectId?: string; repoId?: string; projectOnly?: boolean; skipLastRun?: boolean }): Promise<{ automations: Automation[] }>;
-    getAutomation(req: { id: string }): Promise<{ automation?: Automation }>;
-    createAutomation(req: { projectId?: string; repoId?: string; automation: Automation }): Promise<{ automation?: Automation }>;
-    updateAutomation(req: { automation: Automation; updateMask: { paths: string[] } }): Promise<{ automation?: Automation }>;
+    getAutomation(req: { id: string; includeEvents?: boolean }): Promise<{ automation?: Automation; eventSource?: RepoEventSource; skippedEvents?: RepoEventSkip[] }>;
+    createAutomation(
+        req: { projectId?: string; repoId?: string; automation: Automation; validateOnly?: boolean; refinePrompt?: boolean; refineHint?: string },
+        options?: { signal?: AbortSignal },
+    ): Promise<{ automation?: Automation; rawPrompt?: string }>;
+    updateAutomation(req: { automation: Automation; updateMask: { paths: string[] } }): Promise<{ automation?: Automation; apiToken?: string }>;
     deleteAutomation(req: { id: string }): Promise<unknown>;
     runAutomation(req: { id: string; text?: string }): Promise<{ run?: AutomationRun }>;
     listAutomationRuns(req: { id: string }): Promise<{ runs: AutomationRun[] }>;
@@ -253,7 +256,61 @@ export function createScheduleFacade(client: AutomationCalls) {
             });
             return runs.map(r => automationRunToJson(r, scheduleId));
         },
+        /** Moves it between the server's store ('user') and .github/schedules/ ('repo'); the id may change. */
+        async move(workspaceId: string, scheduleId: string, destination: 'user' | 'repo'): Promise<{ schedule: ScheduleJson }> {
+            const current = (await client.getAutomation({ id: encodeAutomationId(workspaceId, scheduleId) })).automation!;
+            const automation = clone(AutomationSchema, current);
+            automation.source = destination === 'repo' ? AutomationSource.REPO : AutomationSource.USER;
+            return one((await client.updateAutomation({ automation, updateMask: { paths: ['source'] } })).automation);
+        },
+        /** Turns on the API trigger, or rotates its token. The token is returned only here. */
+        async createApiToken(workspaceId: string, scheduleId: string): Promise<{ token: string; schedule: ScheduleJson }> {
+            const automation = create(AutomationSchema, {
+                id: encodeAutomationId(workspaceId, scheduleId),
+                triggers: [{ kind: { case: 'api', value: {} } }],
+            });
+            const res = await client.updateAutomation({ automation, updateMask: { paths: ['api_token'] } });
+            return { token: res.apiToken ?? '', ...one(res.automation) };
+        },
+        async deleteApiToken(workspaceId: string, scheduleId: string): Promise<{ schedule: ScheduleJson }> {
+            const automation = create(AutomationSchema, { id: encodeAutomationId(workspaceId, scheduleId) });
+            return one((await client.updateAutomation({ automation, updateMask: { paths: ['api_token'] } })).automation);
+        },
+        /** Repo-event source status and recently skipped events. */
+        async events(workspaceId: string, scheduleId: string): Promise<ScheduleEventsJson> {
+            const res = await client.getAutomation({ id: encodeAutomationId(workspaceId, scheduleId), includeEvents: true });
+            const src = res.eventSource;
+            return {
+                source: {
+                    state: (src?.state || 'idle') as ScheduleEventsJson['source']['state'],
+                    ...(src?.repo ? { repo: src.repo } : {}),
+                    ...(src?.reason ? { reason: src.reason } : {}),
+                    ...(src?.lastPolledAt ? { lastPolledAt: iso(src.lastPolledAt) } : {}),
+                },
+                skips: (res.skippedEvents ?? []).map(s => ({
+                    at: iso(s.at) ?? '', event: s.event, action: s.action, summary: s.summary, url: s.url, reason: s.reason,
+                })),
+            };
+        },
+        /** AI rewrite of a prompt routine's instructions, in the workspace's folder. */
+        async refine(
+            workspaceId: string,
+            request: { instructions: string; hint?: string; model?: string },
+            options: { signal?: AbortSignal } = {},
+        ): Promise<{ refined: string; raw: string }> {
+            const res = await client.createAutomation({
+                ...automationScope(workspaceId), validateOnly: true, refinePrompt: true, refineHint: request.hint ?? '',
+                automation: create(AutomationSchema, { action: { kind: AutomationActionKind.PROMPT, prompt: request.instructions, model: request.model ?? '' } }),
+            }, options);
+            return { refined: res.automation?.action?.prompt ?? '', raw: res.rawPrompt ?? '' };
+        },
     };
+}
+
+/** GET /schedules/:id/events, as it answered. */
+export interface ScheduleEventsJson {
+    source: { state: 'idle' | 'ok' | 'unavailable' | 'error'; repo?: string; reason?: string; lastPolledAt?: string };
+    skips: { at: string; event: string; action: string; summary: string; url: string; reason: string }[];
 }
 
 export type ScheduleFacade = ReturnType<typeof createScheduleFacade>;

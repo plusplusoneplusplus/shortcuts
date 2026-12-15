@@ -331,16 +331,6 @@ describe('pickDownloadUrl', () => {
         expect(pickDownloadUrl(r, 'win32', 'x64')).toBe('https://e/setup.exe');
     });
 
-    it('does not select the CoCContainer installer for CoC updates', () => {
-        const r = release({
-            assets: [
-                { name: 'CoCContainer.Setup.3.4.6.exe', url: 'https://e/container.exe' },
-                { name: 'CoC.Setup.3.4.6.exe', url: 'https://e/coc.exe' },
-            ],
-        });
-        expect(pickDownloadUrl(r, 'win32', 'x64')).toBe('https://e/coc.exe');
-    });
-
     it.each([
         ['darwin', 'arm64', 'CoC-3.4.6-arm64.dmg'],
         ['darwin', 'x64', 'CoC-3.4.6-x64.dmg'],
@@ -349,7 +339,6 @@ describe('pickDownloadUrl', () => {
         ['win32', 'ia32', 'CoC.Setup.3.4.6-ia32.exe'],
     ] as const)('matches the browser installer to %s/%s without a checksum', (platform, arch, name) => {
         const names = [
-            'CoCContainer-3.4.6-arm64.dmg', 'CoCContainer.Setup.3.4.6.exe',
             'CoC-3.4.6-arm64.dmg', 'CoC-3.4.6-x64.dmg', 'CoC.Setup.3.4.6-arm64.exe',
             'CoC.Setup.3.4.6-ia32.exe', 'CoC.Setup.3.4.6.exe',
         ];
@@ -362,7 +351,6 @@ describe('pickDownloadUrl', () => {
         ['darwin', 'arm64', 'CoC-3.4.6-x64.dmg'],
         ['win32', 'x64', 'CoC.Setup.3.4.6-arm64.exe'],
         ['win32', 'arm64', 'CoC.Setup.3.4.6.exe'],
-        ['darwin', 'arm64', 'CoCContainer-3.4.6-arm64.dmg'],
         ['linux', 'x64', 'CoC.Setup.3.4.6.exe'],
     ] as const)('uses the selected release page for incompatible %s/%s assets', (platform, arch, name) => {
         const r = release({ assets: [{ name, url: 'https://example.com/incompatible' }] });

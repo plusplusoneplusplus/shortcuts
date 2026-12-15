@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
-import { seedWorkspace, seedProcess, request } from './fixtures/seed';
+import { seedWorkspace, seedProcess, patchProcess, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
 
@@ -74,10 +74,12 @@ test.describe('Repo real-time: task list', () => {
                 timeout: 15000,
             });
 
-            // Create a new task file via REST API (triggers file write → TaskWatcher → WS broadcast)
-            await request(`${serverUrl}/api/workspaces/ws-rt-tasks/tasks`, {
+            // Create a new task file over FileService (triggers file write → TaskWatcher → WS broadcast)
+            const createBody = JSON.stringify({ root: { kind: 'ROOT_KIND_TASKS', id: 'ws-rt-tasks' }, path: 'realtime-new-task.md' });
+            await request(`${serverUrl}/rpc/coc.v1.FileService/CreateFile`, {
                 method: 'POST',
-                body: JSON.stringify({ name: 'realtime-new-task', type: 'file' }),
+                body: createBody,
+                headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(createBody)) },
             });
 
             // Task tree should re-render with the new task visible (no page refresh)
@@ -115,11 +117,8 @@ test.describe('Repo real-time: process status change', () => {
         // Allow WS connection to settle
         await page.waitForTimeout(1000);
 
-        // PATCH the process status to 'completed' via REST API
-        await request(`${serverUrl}/api/processes/rt-status-running`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'completed' }),
-        });
+        // Complete the process in the store
+        await patchProcess(serverUrl, 'rt-status-running', { status: 'completed' });
 
         // Stats badge should update: running goes to 0 / completed goes up
         // After status change, Running count should no longer show 1

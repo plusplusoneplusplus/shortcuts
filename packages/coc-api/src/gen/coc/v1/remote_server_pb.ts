@@ -2,8 +2,10 @@
 // @generated from file coc/v1/remote_server.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { PatchSource, RunResponse } from "./git_pb";
+import { file_coc_v1_git } from "./git_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/remote_server.proto.
  */
 export const file_coc_v1_remote_server: GenFile = /*@__PURE__*/
-  fileDesc("Chpjb2MvdjEvcmVtb3RlX3NlcnZlci5wcm90bxIGY29jLnYxIo0DCgxSZW1vdGVTZXJ2ZXISCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg8KB2FkZHJlc3MYBCABKAkSEgoKbG9jYWxfcG9ydBgFIAEoBRIqCgZzdGF0dXMYBiABKA4yGi5jb2MudjEuUmVtb3RlU2VydmVyU3RhdHVzEhUKDWVmZmVjdGl2ZV91cmwYByABKAkSEgoKcHVibGljX3VybBgIIAEoCRISCgpsYXN0X2Vycm9yGAkgASgJEjMKD2xhc3RfY2hlY2tlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPc2VydmVyX2lkZW50aXR5GAsgASgJEiwKCGFkZGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLbAgoSUmVtb3RlU2VydmVySGVhbHRoEhEKCXNlcnZlcl9pZBgBIAEoCRIOCgZvbmxpbmUYAiABKAgSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEhUKDWVmZmVjdGl2ZV91cmwYBCABKAkSEgoKcHVibGljX3VybBgFIAEoCRISCgpsb2NhbF9wb3J0GAYgASgFEg8KB3ZlcnNpb24YByABKAkSDgoGY29tbWl0GAggASgJEhMKC3NlcnZlcl9uYW1lGAkgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgKIAEoCRIWCg51cHRpbWVfc2Vjb25kcxgLIAEoAxIVCg1wcm9jZXNzX2NvdW50GAwgASgFEg0KBWVycm9yGA0gASgJEi4KCmNoZWNrZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhoKGExpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdCJCChlMaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlEiUKB3NlcnZlcnMYASADKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInQKFkFkZFJlbW90ZVNlcnZlclJlcXVlc3QSJgoEa2luZBgBIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg0KBWxhYmVsGAIgASgJEg8KB2FkZHJlc3MYAyABKAkSEgoKbG9jYWxfcG9ydBgEIAEoBSI/ChdBZGRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInIKGVVwZGF0ZVJlbW90ZVNlcnZlclJlcXVlc3QSJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlchIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siQgoaVXBkYXRlUmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciInChlSZW1vdmVSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIhwKGlJlbW92ZVJlbW90ZVNlcnZlclJlc3BvbnNlImYKF1Rlc3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EiYKBGtpbmQYASABKA4yGC5jb2MudjEuUmVtb3RlU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhIKCmxvY2FsX3BvcnQYAyABKAUiiwEKGFRlc3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIOCgZvbmxpbmUYASABKAgSDwoHdmVyc2lvbhgCIAEoCRITCgtzZXJ2ZXJfbmFtZRgDIAEoCRINCgVlcnJvchgEIAEoCRIqCgZoZWFsdGgYBSABKAsyGi5jb2MudjEuUmVtb3RlU2VydmVySGVhbHRoIigKGkNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIkMKG0Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIisKHURpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIkYKHkRpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIigKGlJlc3RhcnRSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIi4KG1Jlc3RhcnRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIioKHFJlY29ubmVjdFJlbW90ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiRQodUmVjb25uZWN0UmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciIqChxHZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXF1ZXN0EgoKAmlkGAEgASgJIksKHUdldFJlbW90ZVNlcnZlckhlYWx0aFJlc3BvbnNlEioKBmhlYWx0aBgBIAEoCzIaLmNvYy52MS5SZW1vdGVTZXJ2ZXJIZWFsdGgqkQEKEFJlbW90ZVNlcnZlcktpbmQSIgoeUkVNT1RFX1NFUlZFUl9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWUkVNT1RFX1NFUlZFUl9LSU5EX1VSTBABEiEKHVJFTU9URV9TRVJWRVJfS0lORF9ERVZfVFVOTkVMEAISGgoWUkVNT1RFX1NFUlZFUl9LSU5EX1NTSBADKuIBChJSZW1vdGVTZXJ2ZXJTdGF0dXMSJAogUkVNT1RFX1NFUlZFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIdChlSRU1PVEVfU0VSVkVSX1NUQVRVU19JRExFEAESIwofUkVNT1RFX1NFUlZFUl9TVEFUVVNfQ09OTkVDVElORxACEh8KG1JFTU9URV9TRVJWRVJfU1RBVFVTX09OTElORRADEiAKHFJFTU9URV9TRVJWRVJfU1RBVFVTX09GRkxJTkUQBBIfChtSRU1PVEVfU0VSVkVSX1NUQVRVU19GQUlMRUQQBTLJBwoTUmVtb3RlU2VydmVyU2VydmljZRJYChFMaXN0UmVtb3RlU2VydmVycxIgLmNvYy52MS5MaXN0UmVtb3RlU2VydmVyc1JlcXVlc3QaIS5jb2MudjEuTGlzdFJlbW90ZVNlcnZlcnNSZXNwb25zZRJSCg9BZGRSZW1vdGVTZXJ2ZXISHi5jb2MudjEuQWRkUmVtb3RlU2VydmVyUmVxdWVzdBofLmNvYy52MS5BZGRSZW1vdGVTZXJ2ZXJSZXNwb25zZRJbChJVcGRhdGVSZW1vdGVTZXJ2ZXISIS5jb2MudjEuVXBkYXRlUmVtb3RlU2VydmVyUmVxdWVzdBoiLmNvYy52MS5VcGRhdGVSZW1vdGVTZXJ2ZXJSZXNwb25zZRJbChJSZW1vdmVSZW1vdGVTZXJ2ZXISIS5jb2MudjEuUmVtb3ZlUmVtb3RlU2VydmVyUmVxdWVzdBoiLmNvYy52MS5SZW1vdmVSZW1vdGVTZXJ2ZXJSZXNwb25zZRJVChBUZXN0UmVtb3RlU2VydmVyEh8uY29jLnYxLlRlc3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiAuY29jLnYxLlRlc3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRJeChNDb25uZWN0UmVtb3RlU2VydmVyEiIuY29jLnYxLkNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiMuY29jLnYxLkNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRJnChZEaXNjb25uZWN0UmVtb3RlU2VydmVyEiUuY29jLnYxLkRpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiYuY29jLnYxLkRpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRJeChNSZXN0YXJ0UmVtb3RlU2VydmVyEiIuY29jLnYxLlJlc3RhcnRSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiMuY29jLnYxLlJlc3RhcnRSZW1vdGVTZXJ2ZXJSZXNwb25zZRJkChVSZWNvbm5lY3RSZW1vdGVTZXJ2ZXISJC5jb2MudjEuUmVjb25uZWN0UmVtb3RlU2VydmVyUmVxdWVzdBolLmNvYy52MS5SZWNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRJkChVHZXRSZW1vdGVTZXJ2ZXJIZWFsdGgSJC5jb2MudjEuR2V0UmVtb3RlU2VydmVySGVhbHRoUmVxdWVzdBolLmNvYy52MS5HZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chpjb2MvdjEvcmVtb3RlX3NlcnZlci5wcm90bxIGY29jLnYxIo0DCgxSZW1vdGVTZXJ2ZXISCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg8KB2FkZHJlc3MYBCABKAkSEgoKbG9jYWxfcG9ydBgFIAEoBRIqCgZzdGF0dXMYBiABKA4yGi5jb2MudjEuUmVtb3RlU2VydmVyU3RhdHVzEhUKDWVmZmVjdGl2ZV91cmwYByABKAkSEgoKcHVibGljX3VybBgIIAEoCRISCgpsYXN0X2Vycm9yGAkgASgJEjMKD2xhc3RfY2hlY2tlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPc2VydmVyX2lkZW50aXR5GAsgASgJEiwKCGFkZGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLbAgoSUmVtb3RlU2VydmVySGVhbHRoEhEKCXNlcnZlcl9pZBgBIAEoCRIOCgZvbmxpbmUYAiABKAgSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEhUKDWVmZmVjdGl2ZV91cmwYBCABKAkSEgoKcHVibGljX3VybBgFIAEoCRISCgpsb2NhbF9wb3J0GAYgASgFEg8KB3ZlcnNpb24YByABKAkSDgoGY29tbWl0GAggASgJEhMKC3NlcnZlcl9uYW1lGAkgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgKIAEoCRIWCg51cHRpbWVfc2Vjb25kcxgLIAEoAxIVCg1wcm9jZXNzX2NvdW50GAwgASgFEg0KBWVycm9yGA0gASgJEi4KCmNoZWNrZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhoKGExpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdCJCChlMaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlEiUKB3NlcnZlcnMYASADKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIiQKFkdldFJlbW90ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiawoXR2V0UmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlchIqCgZoZWFsdGgYAiABKAsyGi5jb2MudjEuUmVtb3RlU2VydmVySGVhbHRoIo4BChlDcmVhdGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0EiYKBGtpbmQYASABKA4yGC5jb2MudjEuUmVtb3RlU2VydmVyS2luZBINCgVsYWJlbBgCIAEoCRIPCgdhZGRyZXNzGAMgASgJEhIKCmxvY2FsX3BvcnQYBCABKAUSFQoNdmFsaWRhdGVfb25seRgFIAEoCCJuChpDcmVhdGVSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyEioKBmhlYWx0aBgCIAEoCzIaLmNvYy52MS5SZW1vdGVTZXJ2ZXJIZWFsdGgicgoZVXBkYXRlUmVtb3RlU2VydmVyUmVxdWVzdBIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJCChpVcGRhdGVSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIicKGURlbGV0ZVJlbW90ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiHAoaRGVsZXRlUmVtb3RlU2VydmVyUmVzcG9uc2UiUAoWUnVuUmVtb3RlU2VydmVyUmVxdWVzdBIKCgJpZBgBIAEoCRIqCgZhY3Rpb24YAiABKA4yGi5jb2MudjEuUmVtb3RlU2VydmVyQWN0aW9uIlAKF1J1blJlbW90ZVNlcnZlclJlc3BvbnNlEiQKBnNlcnZlchgBIAEoCzIULmNvYy52MS5SZW1vdGVTZXJ2ZXISDwoHbWVzc2FnZRgCIAEoCSKZAQoWVHJhbnNmZXJDb21taXRzUmVxdWVzdBIYChBzb3VyY2Vfc2VydmVyX2lkGAEgASgJEhYKDnNvdXJjZV9yZXBvX2lkGAIgASgJEgwKBHNoYXMYAyADKAkSGAoQdGFyZ2V0X3NlcnZlcl9pZBgEIAEoCRIWCg50YXJnZXRfcmVwb19pZBgFIAEoCRINCgVzdGFzaBgGIAEoCCKAAQoXVHJhbnNmZXJDb21taXRzUmVzcG9uc2USIwoGcmVzdWx0GAEgASgLMhMuY29jLnYxLlJ1blJlc3BvbnNlEiMKBnNvdXJjZRgCIAEoCzITLmNvYy52MS5QYXRjaFNvdXJjZRIbChN0YXJnZXRfc2VydmVyX2xhYmVsGAMgASgJKpEBChBSZW1vdGVTZXJ2ZXJLaW5kEiIKHlJFTU9URV9TRVJWRVJfS0lORF9VTlNQRUNJRklFRBAAEhoKFlJFTU9URV9TRVJWRVJfS0lORF9VUkwQARIhCh1SRU1PVEVfU0VSVkVSX0tJTkRfREVWX1RVTk5FTBACEhoKFlJFTU9URV9TRVJWRVJfS0lORF9TU0gQAyriAQoSUmVtb3RlU2VydmVyU3RhdHVzEiQKIFJFTU9URV9TRVJWRVJfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHQoZUkVNT1RFX1NFUlZFUl9TVEFUVVNfSURMRRABEiMKH1JFTU9URV9TRVJWRVJfU1RBVFVTX0NPTk5FQ1RJTkcQAhIfChtSRU1PVEVfU0VSVkVSX1NUQVRVU19PTkxJTkUQAxIgChxSRU1PVEVfU0VSVkVSX1NUQVRVU19PRkZMSU5FEAQSHwobUkVNT1RFX1NFUlZFUl9TVEFUVVNfRkFJTEVEEAUqgAEKElJlbW90ZVNlcnZlckFjdGlvbhIkCiBSRU1PVEVfU0VSVkVSX0FDVElPTl9VTlNQRUNJRklFRBAAEiIKHlJFTU9URV9TRVJWRVJfQUNUSU9OX1JFQ09OTkVDVBABEiAKHFJFTU9URV9TRVJWRVJfQUNUSU9OX1JFU1RBUlQQAmIGcHJvdG8z", [file_coc_v1_git, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.RemoteServer
@@ -219,9 +221,50 @@ export const ListRemoteServersResponseSchema: GenMessage<ListRemoteServersRespon
   messageDesc(file_coc_v1_remote_server, 3);
 
 /**
- * @generated from message coc.v1.AddRemoteServerRequest
+ * @generated from message coc.v1.GetRemoteServerRequest
  */
-export type AddRemoteServerRequest = Message<"coc.v1.AddRemoteServerRequest"> & {
+export type GetRemoteServerRequest = Message<"coc.v1.GetRemoteServerRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.GetRemoteServerRequest.
+ * Use `create(GetRemoteServerRequestSchema)` to create a new message.
+ */
+export const GetRemoteServerRequestSchema: GenMessage<GetRemoteServerRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 4);
+
+/**
+ * @generated from message coc.v1.GetRemoteServerResponse
+ */
+export type GetRemoteServerResponse = Message<"coc.v1.GetRemoteServerResponse"> & {
+  /**
+   * @generated from field: coc.v1.RemoteServer server = 1;
+   */
+  server?: RemoteServer | undefined;
+
+  /**
+   * Checked now.
+   *
+   * @generated from field: coc.v1.RemoteServerHealth health = 2;
+   */
+  health?: RemoteServerHealth | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetRemoteServerResponse.
+ * Use `create(GetRemoteServerResponseSchema)` to create a new message.
+ */
+export const GetRemoteServerResponseSchema: GenMessage<GetRemoteServerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 5);
+
+/**
+ * @generated from message coc.v1.CreateRemoteServerRequest
+ */
+export type CreateRemoteServerRequest = Message<"coc.v1.CreateRemoteServerRequest"> & {
   /**
    * @generated from field: coc.v1.RemoteServerKind kind = 1;
    */
@@ -243,31 +286,47 @@ export type AddRemoteServerRequest = Message<"coc.v1.AddRemoteServerRequest"> & 
    * @generated from field: int32 local_port = 4;
    */
   localPort: number;
+
+  /**
+   * Check the remote and answer its health; save nothing.
+   *
+   * @generated from field: bool validate_only = 5;
+   */
+  validateOnly: boolean;
 };
 
 /**
- * Describes the message coc.v1.AddRemoteServerRequest.
- * Use `create(AddRemoteServerRequestSchema)` to create a new message.
+ * Describes the message coc.v1.CreateRemoteServerRequest.
+ * Use `create(CreateRemoteServerRequestSchema)` to create a new message.
  */
-export const AddRemoteServerRequestSchema: GenMessage<AddRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 4);
+export const CreateRemoteServerRequestSchema: GenMessage<CreateRemoteServerRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 6);
 
 /**
- * @generated from message coc.v1.AddRemoteServerResponse
+ * @generated from message coc.v1.CreateRemoteServerResponse
  */
-export type AddRemoteServerResponse = Message<"coc.v1.AddRemoteServerResponse"> & {
+export type CreateRemoteServerResponse = Message<"coc.v1.CreateRemoteServerResponse"> & {
   /**
+   * Unset with validate_only.
+   *
    * @generated from field: coc.v1.RemoteServer server = 1;
    */
   server?: RemoteServer | undefined;
+
+  /**
+   * Set with validate_only: the check of the remote.
+   *
+   * @generated from field: coc.v1.RemoteServerHealth health = 2;
+   */
+  health?: RemoteServerHealth | undefined;
 };
 
 /**
- * Describes the message coc.v1.AddRemoteServerResponse.
- * Use `create(AddRemoteServerResponseSchema)` to create a new message.
+ * Describes the message coc.v1.CreateRemoteServerResponse.
+ * Use `create(CreateRemoteServerResponseSchema)` to create a new message.
  */
-export const AddRemoteServerResponseSchema: GenMessage<AddRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 5);
+export const CreateRemoteServerResponseSchema: GenMessage<CreateRemoteServerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 7);
 
 /**
  * @generated from message coc.v1.UpdateRemoteServerRequest
@@ -291,7 +350,7 @@ export type UpdateRemoteServerRequest = Message<"coc.v1.UpdateRemoteServerReques
  * Use `create(UpdateRemoteServerRequestSchema)` to create a new message.
  */
 export const UpdateRemoteServerRequestSchema: GenMessage<UpdateRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 6);
+  messageDesc(file_coc_v1_remote_server, 8);
 
 /**
  * @generated from message coc.v1.UpdateRemoteServerResponse
@@ -308,275 +367,167 @@ export type UpdateRemoteServerResponse = Message<"coc.v1.UpdateRemoteServerRespo
  * Use `create(UpdateRemoteServerResponseSchema)` to create a new message.
  */
 export const UpdateRemoteServerResponseSchema: GenMessage<UpdateRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 7);
-
-/**
- * @generated from message coc.v1.RemoveRemoteServerRequest
- */
-export type RemoveRemoteServerRequest = Message<"coc.v1.RemoveRemoteServerRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.RemoveRemoteServerRequest.
- * Use `create(RemoveRemoteServerRequestSchema)` to create a new message.
- */
-export const RemoveRemoteServerRequestSchema: GenMessage<RemoveRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 8);
-
-/**
- * @generated from message coc.v1.RemoveRemoteServerResponse
- */
-export type RemoveRemoteServerResponse = Message<"coc.v1.RemoveRemoteServerResponse"> & {
-};
-
-/**
- * Describes the message coc.v1.RemoveRemoteServerResponse.
- * Use `create(RemoveRemoteServerResponseSchema)` to create a new message.
- */
-export const RemoveRemoteServerResponseSchema: GenMessage<RemoveRemoteServerResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_remote_server, 9);
 
 /**
- * @generated from message coc.v1.TestRemoteServerRequest
+ * @generated from message coc.v1.DeleteRemoteServerRequest
  */
-export type TestRemoteServerRequest = Message<"coc.v1.TestRemoteServerRequest"> & {
+export type DeleteRemoteServerRequest = Message<"coc.v1.DeleteRemoteServerRequest"> & {
   /**
-   * @generated from field: coc.v1.RemoteServerKind kind = 1;
+   * @generated from field: string id = 1;
    */
-  kind: RemoteServerKind;
-
-  /**
-   * @generated from field: string address = 2;
-   */
-  address: string;
-
-  /**
-   * @generated from field: int32 local_port = 3;
-   */
-  localPort: number;
+  id: string;
 };
 
 /**
- * Describes the message coc.v1.TestRemoteServerRequest.
- * Use `create(TestRemoteServerRequestSchema)` to create a new message.
+ * Describes the message coc.v1.DeleteRemoteServerRequest.
+ * Use `create(DeleteRemoteServerRequestSchema)` to create a new message.
  */
-export const TestRemoteServerRequestSchema: GenMessage<TestRemoteServerRequest> = /*@__PURE__*/
+export const DeleteRemoteServerRequestSchema: GenMessage<DeleteRemoteServerRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_remote_server, 10);
 
 /**
- * @generated from message coc.v1.TestRemoteServerResponse
+ * @generated from message coc.v1.DeleteRemoteServerResponse
  */
-export type TestRemoteServerResponse = Message<"coc.v1.TestRemoteServerResponse"> & {
-  /**
-   * @generated from field: bool online = 1;
-   */
-  online: boolean;
-
-  /**
-   * The remote's CoC version and name when online.
-   *
-   * @generated from field: string version = 2;
-   */
-  version: string;
-
-  /**
-   * @generated from field: string server_name = 3;
-   */
-  serverName: string;
-
-  /**
-   * @generated from field: string error = 4;
-   */
-  error: string;
-
-  /**
-   * The whole check.
-   *
-   * @generated from field: coc.v1.RemoteServerHealth health = 5;
-   */
-  health?: RemoteServerHealth | undefined;
+export type DeleteRemoteServerResponse = Message<"coc.v1.DeleteRemoteServerResponse"> & {
 };
 
 /**
- * Describes the message coc.v1.TestRemoteServerResponse.
- * Use `create(TestRemoteServerResponseSchema)` to create a new message.
+ * Describes the message coc.v1.DeleteRemoteServerResponse.
+ * Use `create(DeleteRemoteServerResponseSchema)` to create a new message.
  */
-export const TestRemoteServerResponseSchema: GenMessage<TestRemoteServerResponse> = /*@__PURE__*/
+export const DeleteRemoteServerResponseSchema: GenMessage<DeleteRemoteServerResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_remote_server, 11);
 
 /**
- * @generated from message coc.v1.ConnectRemoteServerRequest
+ * @generated from message coc.v1.RunRemoteServerRequest
  */
-export type ConnectRemoteServerRequest = Message<"coc.v1.ConnectRemoteServerRequest"> & {
+export type RunRemoteServerRequest = Message<"coc.v1.RunRemoteServerRequest"> & {
   /**
    * @generated from field: string id = 1;
    */
   id: string;
+
+  /**
+   * @generated from field: coc.v1.RemoteServerAction action = 2;
+   */
+  action: RemoteServerAction;
 };
 
 /**
- * Describes the message coc.v1.ConnectRemoteServerRequest.
- * Use `create(ConnectRemoteServerRequestSchema)` to create a new message.
+ * Describes the message coc.v1.RunRemoteServerRequest.
+ * Use `create(RunRemoteServerRequestSchema)` to create a new message.
  */
-export const ConnectRemoteServerRequestSchema: GenMessage<ConnectRemoteServerRequest> = /*@__PURE__*/
+export const RunRemoteServerRequestSchema: GenMessage<RunRemoteServerRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_remote_server, 12);
 
 /**
- * @generated from message coc.v1.ConnectRemoteServerResponse
+ * @generated from message coc.v1.RunRemoteServerResponse
  */
-export type ConnectRemoteServerResponse = Message<"coc.v1.ConnectRemoteServerResponse"> & {
+export type RunRemoteServerResponse = Message<"coc.v1.RunRemoteServerResponse"> & {
   /**
+   * The record after the action.
+   *
    * @generated from field: coc.v1.RemoteServer server = 1;
    */
   server?: RemoteServer | undefined;
-};
 
-/**
- * Describes the message coc.v1.ConnectRemoteServerResponse.
- * Use `create(ConnectRemoteServerResponseSchema)` to create a new message.
- */
-export const ConnectRemoteServerResponseSchema: GenMessage<ConnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 13);
-
-/**
- * @generated from message coc.v1.DisconnectRemoteServerRequest
- */
-export type DisconnectRemoteServerRequest = Message<"coc.v1.DisconnectRemoteServerRequest"> & {
   /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.DisconnectRemoteServerRequest.
- * Use `create(DisconnectRemoteServerRequestSchema)` to create a new message.
- */
-export const DisconnectRemoteServerRequestSchema: GenMessage<DisconnectRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 14);
-
-/**
- * @generated from message coc.v1.DisconnectRemoteServerResponse
- */
-export type DisconnectRemoteServerResponse = Message<"coc.v1.DisconnectRemoteServerResponse"> & {
-  /**
-   * @generated from field: coc.v1.RemoteServer server = 1;
-   */
-  server?: RemoteServer | undefined;
-};
-
-/**
- * Describes the message coc.v1.DisconnectRemoteServerResponse.
- * Use `create(DisconnectRemoteServerResponseSchema)` to create a new message.
- */
-export const DisconnectRemoteServerResponseSchema: GenMessage<DisconnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 15);
-
-/**
- * @generated from message coc.v1.RestartRemoteServerRequest
- */
-export type RestartRemoteServerRequest = Message<"coc.v1.RestartRemoteServerRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.RestartRemoteServerRequest.
- * Use `create(RestartRemoteServerRequestSchema)` to create a new message.
- */
-export const RestartRemoteServerRequestSchema: GenMessage<RestartRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 16);
-
-/**
- * @generated from message coc.v1.RestartRemoteServerResponse
- */
-export type RestartRemoteServerResponse = Message<"coc.v1.RestartRemoteServerResponse"> & {
-  /**
-   * @generated from field: string message = 1;
+   * What happened, for example "Server is restarting...".
+   *
+   * @generated from field: string message = 2;
    */
   message: string;
 };
 
 /**
- * Describes the message coc.v1.RestartRemoteServerResponse.
- * Use `create(RestartRemoteServerResponseSchema)` to create a new message.
+ * Describes the message coc.v1.RunRemoteServerResponse.
+ * Use `create(RunRemoteServerResponseSchema)` to create a new message.
  */
-export const RestartRemoteServerResponseSchema: GenMessage<RestartRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 17);
+export const RunRemoteServerResponseSchema: GenMessage<RunRemoteServerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 13);
 
 /**
- * @generated from message coc.v1.ReconnectRemoteServerRequest
+ * @generated from message coc.v1.TransferCommitsRequest
  */
-export type ReconnectRemoteServerRequest = Message<"coc.v1.ReconnectRemoteServerRequest"> & {
+export type TransferCommitsRequest = Message<"coc.v1.TransferCommitsRequest"> & {
   /**
-   * @generated from field: string id = 1;
+   * Empty = this server.
+   *
+   * @generated from field: string source_server_id = 1;
    */
-  id: string;
+  sourceServerId: string;
+
+  /**
+   * @generated from field: string source_repo_id = 2;
+   */
+  sourceRepoId: string;
+
+  /**
+   * Oldest first.
+   *
+   * @generated from field: repeated string shas = 3;
+   */
+  shas: string[];
+
+  /**
+   * Empty = this server.
+   *
+   * @generated from field: string target_server_id = 4;
+   */
+  targetServerId: string;
+
+  /**
+   * @generated from field: string target_repo_id = 5;
+   */
+  targetRepoId: string;
+
+  /**
+   * Stash the target's changes first instead of refusing a dirty tree.
+   *
+   * @generated from field: bool stash = 6;
+   */
+  stash: boolean;
 };
 
 /**
- * Describes the message coc.v1.ReconnectRemoteServerRequest.
- * Use `create(ReconnectRemoteServerRequestSchema)` to create a new message.
+ * Describes the message coc.v1.TransferCommitsRequest.
+ * Use `create(TransferCommitsRequestSchema)` to create a new message.
  */
-export const ReconnectRemoteServerRequestSchema: GenMessage<ReconnectRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 18);
+export const TransferCommitsRequestSchema: GenMessage<TransferCommitsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 14);
 
 /**
- * @generated from message coc.v1.ReconnectRemoteServerResponse
+ * @generated from message coc.v1.TransferCommitsResponse
  */
-export type ReconnectRemoteServerResponse = Message<"coc.v1.ReconnectRemoteServerResponse"> & {
+export type TransferCommitsResponse = Message<"coc.v1.TransferCommitsResponse"> & {
   /**
-   * @generated from field: coc.v1.RemoteServer server = 1;
+   * The target's GitService.Run{apply_patch} answer; a refusal (dirty tree,
+   * conflicts, repo-mismatch) comes back here with success false.
+   *
+   * @generated from field: coc.v1.RunResponse result = 1;
    */
-  server?: RemoteServer | undefined;
+  result?: RunResponse | undefined;
+
+  /**
+   * What was exported, with server_id and server_label filled in.
+   *
+   * @generated from field: coc.v1.PatchSource source = 2;
+   */
+  source?: PatchSource | undefined;
+
+  /**
+   * @generated from field: string target_server_label = 3;
+   */
+  targetServerLabel: string;
 };
 
 /**
- * Describes the message coc.v1.ReconnectRemoteServerResponse.
- * Use `create(ReconnectRemoteServerResponseSchema)` to create a new message.
+ * Describes the message coc.v1.TransferCommitsResponse.
+ * Use `create(TransferCommitsResponseSchema)` to create a new message.
  */
-export const ReconnectRemoteServerResponseSchema: GenMessage<ReconnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 19);
-
-/**
- * @generated from message coc.v1.GetRemoteServerHealthRequest
- */
-export type GetRemoteServerHealthRequest = Message<"coc.v1.GetRemoteServerHealthRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.GetRemoteServerHealthRequest.
- * Use `create(GetRemoteServerHealthRequestSchema)` to create a new message.
- */
-export const GetRemoteServerHealthRequestSchema: GenMessage<GetRemoteServerHealthRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 20);
-
-/**
- * @generated from message coc.v1.GetRemoteServerHealthResponse
- */
-export type GetRemoteServerHealthResponse = Message<"coc.v1.GetRemoteServerHealthResponse"> & {
-  /**
-   * @generated from field: coc.v1.RemoteServerHealth health = 1;
-   */
-  health?: RemoteServerHealth | undefined;
-};
-
-/**
- * Describes the message coc.v1.GetRemoteServerHealthResponse.
- * Use `create(GetRemoteServerHealthResponseSchema)` to create a new message.
- */
-export const GetRemoteServerHealthResponseSchema: GenMessage<GetRemoteServerHealthResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 21);
+export const TransferCommitsResponseSchema: GenMessage<TransferCommitsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_remote_server, 15);
 
 /**
  * @generated from enum coc.v1.RemoteServerKind
@@ -651,105 +602,33 @@ export const RemoteServerStatusSchema: GenEnum<RemoteServerStatus> = /*@__PURE__
   enumDesc(file_coc_v1_remote_server, 1);
 
 /**
- * RemoteServerService covers the other CoC servers this one connects to:
- * by URL, through a Dev Tunnel, or over an SSH port forward.
- *
- * @generated from service coc.v1.RemoteServerService
+ * @generated from enum coc.v1.RemoteServerAction
  */
-export const RemoteServerService: GenService<{
+export enum RemoteServerAction {
   /**
-   * @generated from rpc coc.v1.RemoteServerService.ListRemoteServers
+   * @generated from enum value: REMOTE_SERVER_ACTION_UNSPECIFIED = 0;
    */
-  listRemoteServers: {
-    methodKind: "unary";
-    input: typeof ListRemoteServersRequestSchema;
-    output: typeof ListRemoteServersResponseSchema;
-  },
+  UNSPECIFIED = 0,
+
   /**
-   * @generated from rpc coc.v1.RemoteServerService.AddRemoteServer
-   */
-  addRemoteServer: {
-    methodKind: "unary";
-    input: typeof AddRemoteServerRequestSchema;
-    output: typeof AddRemoteServerResponseSchema;
-  },
-  /**
-   * UpdateRemoteServer writes label, address or local_port.
+   * Drop and re-open the connection (tunnel or forward), for one that looks
+   * connected but can't reach the server.
    *
-   * @generated from rpc coc.v1.RemoteServerService.UpdateRemoteServer
+   * @generated from enum value: REMOTE_SERVER_ACTION_RECONNECT = 1;
    */
-  updateRemoteServer: {
-    methodKind: "unary";
-    input: typeof UpdateRemoteServerRequestSchema;
-    output: typeof UpdateRemoteServerResponseSchema;
-  },
+  RECONNECT = 1,
+
   /**
-   * @generated from rpc coc.v1.RemoteServerService.RemoveRemoteServer
-   */
-  removeRemoteServer: {
-    methodKind: "unary";
-    input: typeof RemoveRemoteServerRequestSchema;
-    output: typeof RemoveRemoteServerResponseSchema;
-  },
-  /**
-   * TestRemoteServer checks a server before adding it.
+   * Ask the remote CoC process to restart itself.
    *
-   * @generated from rpc coc.v1.RemoteServerService.TestRemoteServer
+   * @generated from enum value: REMOTE_SERVER_ACTION_RESTART = 2;
    */
-  testRemoteServer: {
-    methodKind: "unary";
-    input: typeof TestRemoteServerRequestSchema;
-    output: typeof TestRemoteServerResponseSchema;
-  },
-  /**
-   * ConnectRemoteServer opens the tunnel or forward, or reopens a stale one.
-   *
-   * @generated from rpc coc.v1.RemoteServerService.ConnectRemoteServer
-   */
-  connectRemoteServer: {
-    methodKind: "unary";
-    input: typeof ConnectRemoteServerRequestSchema;
-    output: typeof ConnectRemoteServerResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.RemoteServerService.DisconnectRemoteServer
-   */
-  disconnectRemoteServer: {
-    methodKind: "unary";
-    input: typeof DisconnectRemoteServerRequestSchema;
-    output: typeof DisconnectRemoteServerResponseSchema;
-  },
-  /**
-   * RestartRemoteServer asks the remote CoC process to restart itself.
-   *
-   * @generated from rpc coc.v1.RemoteServerService.RestartRemoteServer
-   */
-  restartRemoteServer: {
-    methodKind: "unary";
-    input: typeof RestartRemoteServerRequestSchema;
-    output: typeof RestartRemoteServerResponseSchema;
-  },
-  /**
-   * ReconnectRemoteServer drops and re-opens the connection (tunnel or
-   * forward), for one that looks connected but can't reach the server.
-   *
-   * @generated from rpc coc.v1.RemoteServerService.ReconnectRemoteServer
-   */
-  reconnectRemoteServer: {
-    methodKind: "unary";
-    input: typeof ReconnectRemoteServerRequestSchema;
-    output: typeof ReconnectRemoteServerResponseSchema;
-  },
-  /**
-   * GetRemoteServerHealth asks the remote for its health now.
-   *
-   * @generated from rpc coc.v1.RemoteServerService.GetRemoteServerHealth
-   */
-  getRemoteServerHealth: {
-    methodKind: "unary";
-    input: typeof GetRemoteServerHealthRequestSchema;
-    output: typeof GetRemoteServerHealthResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_coc_v1_remote_server, 0);
+  RESTART = 2,
+}
+
+/**
+ * Describes the enum coc.v1.RemoteServerAction.
+ */
+export const RemoteServerActionSchema: GenEnum<RemoteServerAction> = /*@__PURE__*/
+  enumDesc(file_coc_v1_remote_server, 2);
 

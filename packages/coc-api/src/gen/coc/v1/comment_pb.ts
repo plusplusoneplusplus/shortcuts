@@ -2,8 +2,8 @@
 // @generated from file coc/v1/comment.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/comment.proto.
  */
 export const file_coc_v1_comment: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvY29tbWVudC5wcm90bxIGY29jLnYxIrEBCg1Db21tZW50VGFyZ2V0Eg8KB3JlcG9faWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIMCgRraW5kGAMgASgJEgsKA2tleRgEIAEoCRIxCgZwYXJhbXMYBSADKAsyIS5jb2MudjEuQ29tbWVudFRhcmdldC5QYXJhbXNFbnRyeRotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqUCCgdDb21tZW50EgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRIlCgZ0YXJnZXQYAyABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldBIlCgRkYXRhGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIgCgdyZXBsaWVzGAcgAygLMg8uY29jLnYxLkNvbW1lbnQSDgoGYXV0aG9yGAggASgJEgwKBHRleHQYCSABKAkSDQoFaXNfYWkYCiABKAgiPAoTTGlzdENvbW1lbnRzUmVxdWVzdBIlCgZ0YXJnZXQYASABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldCI5ChRMaXN0Q29tbWVudHNSZXNwb25zZRIhCghjb21tZW50cxgBIAMoCzIPLmNvYy52MS5Db21tZW50Ih8KEUdldENvbW1lbnRSZXF1ZXN0EgoKAmlkGAEgASgJIjYKEkdldENvbW1lbnRSZXNwb25zZRIgCgdjb21tZW50GAEgASgLMg8uY29jLnYxLkNvbW1lbnQidwoUQ3JlYXRlQ29tbWVudFJlcXVlc3QSJQoGdGFyZ2V0GAEgASgLMhUuY29jLnYxLkNvbW1lbnRUYXJnZXQSEQoJcGFyZW50X2lkGAIgASgJEiUKBGRhdGEYAyABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IjkKFUNyZWF0ZUNvbW1lbnRSZXNwb25zZRIgCgdjb21tZW50GAEgASgLMg8uY29jLnYxLkNvbW1lbnQiaQoUVXBkYXRlQ29tbWVudFJlcXVlc3QSIAoHY29tbWVudBgBIAEoCzIPLmNvYy52MS5Db21tZW50Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVDb21tZW50UmVzcG9uc2USIAoHY29tbWVudBgBIAEoCzIPLmNvYy52MS5Db21tZW50IiIKFERlbGV0ZUNvbW1lbnRSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZUNvbW1lbnRSZXNwb25zZSJNChRDb3VudENvbW1lbnRzUmVxdWVzdBIlCgZ0YXJnZXQYASABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldBIOCgZ0b3RhbHMYAiABKAgigQEKFUNvdW50Q29tbWVudHNSZXNwb25zZRI5CgZjb3VudHMYASADKAsyKS5jb2MudjEuQ291bnRDb21tZW50c1Jlc3BvbnNlLkNvdW50c0VudHJ5Gi0KC0NvdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEiSAoTQXNrQ29tbWVudEFJUmVxdWVzdBIKCgJpZBgBIAEoCRIlCgRkYXRhGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJoChRBc2tDb21tZW50QUlSZXNwb25zZRIeCgVyZXBseRgBIAEoCzIPLmNvYy52MS5Db21tZW50EiAKB2NvbW1lbnQYAiABKAsyDy5jb2MudjEuQ29tbWVudBIOCgZhbnN3ZXIYAyABKAkiZgoWUmVzb2x2ZUNvbW1lbnRzUmVxdWVzdBIlCgZ0YXJnZXQYASABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldBIlCgRkYXRhGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJCChdSZXNvbHZlQ29tbWVudHNSZXNwb25zZRInCgZyZXN1bHQYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0MvcECg5Db21tZW50U2VydmljZRJJCgxMaXN0Q29tbWVudHMSGy5jb2MudjEuTGlzdENvbW1lbnRzUmVxdWVzdBocLmNvYy52MS5MaXN0Q29tbWVudHNSZXNwb25zZRJDCgpHZXRDb21tZW50EhkuY29jLnYxLkdldENvbW1lbnRSZXF1ZXN0GhouY29jLnYxLkdldENvbW1lbnRSZXNwb25zZRJMCg1DcmVhdGVDb21tZW50EhwuY29jLnYxLkNyZWF0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZUNvbW1lbnRSZXNwb25zZRJMCg1VcGRhdGVDb21tZW50EhwuY29jLnYxLlVwZGF0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZUNvbW1lbnRSZXNwb25zZRJMCg1EZWxldGVDb21tZW50EhwuY29jLnYxLkRlbGV0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZUNvbW1lbnRSZXNwb25zZRJMCg1Db3VudENvbW1lbnRzEhwuY29jLnYxLkNvdW50Q29tbWVudHNSZXF1ZXN0Gh0uY29jLnYxLkNvdW50Q29tbWVudHNSZXNwb25zZRJJCgxBc2tDb21tZW50QUkSGy5jb2MudjEuQXNrQ29tbWVudEFJUmVxdWVzdBocLmNvYy52MS5Bc2tDb21tZW50QUlSZXNwb25zZRJSCg9SZXNvbHZlQ29tbWVudHMSHi5jb2MudjEuUmVzb2x2ZUNvbW1lbnRzUmVxdWVzdBofLmNvYy52MS5SZXNvbHZlQ29tbWVudHNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvY29tbWVudC5wcm90bxIGY29jLnYxIrEBCg1Db21tZW50VGFyZ2V0Eg8KB3JlcG9faWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIMCgRraW5kGAMgASgJEgsKA2tleRgEIAEoCRIxCgZwYXJhbXMYBSADKAsyIS5jb2MudjEuQ29tbWVudFRhcmdldC5QYXJhbXNFbnRyeRotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqUCCgdDb21tZW50EgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRIlCgZ0YXJnZXQYAyABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldBIlCgRkYXRhGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIgCgdyZXBsaWVzGAcgAygLMg8uY29jLnYxLkNvbW1lbnQSDgoGYXV0aG9yGAggASgJEgwKBHRleHQYCSABKAkSDQoFaXNfYWkYCiABKAgiXwoTTGlzdENvbW1lbnRzUmVxdWVzdBIlCgZ0YXJnZXQYASABKAsyFS5jb2MudjEuQ29tbWVudFRhcmdldBIhCgR2aWV3GAIgASgOMhMuY29jLnYxLkNvbW1lbnRWaWV3IqIBChRMaXN0Q29tbWVudHNSZXNwb25zZRIhCghjb21tZW50cxgBIAMoCzIPLmNvYy52MS5Db21tZW50EjgKBmNvdW50cxgCIAMoCzIoLmNvYy52MS5MaXN0Q29tbWVudHNSZXNwb25zZS5Db3VudHNFbnRyeRotCgtDb3VudHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAM6AjgBIh8KEUdldENvbW1lbnRSZXF1ZXN0EgoKAmlkGAEgASgJIjYKEkdldENvbW1lbnRSZXNwb25zZRIgCgdjb21tZW50GAEgASgLMg8uY29jLnYxLkNvbW1lbnQihwEKFENyZWF0ZUNvbW1lbnRSZXF1ZXN0EiUKBnRhcmdldBgBIAEoCzIVLmNvYy52MS5Db21tZW50VGFyZ2V0EhEKCXBhcmVudF9pZBgCIAEoCRIlCgRkYXRhGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIOCgZhc2tfYWkYBCABKAgiagoVQ3JlYXRlQ29tbWVudFJlc3BvbnNlEiAKB2NvbW1lbnQYASABKAsyDy5jb2MudjEuQ29tbWVudBIfCgZwYXJlbnQYAiABKAsyDy5jb2MudjEuQ29tbWVudBIOCgZhbnN3ZXIYAyABKAkiaQoUVXBkYXRlQ29tbWVudFJlcXVlc3QSIAoHY29tbWVudBgBIAEoCzIPLmNvYy52MS5Db21tZW50Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVDb21tZW50UmVzcG9uc2USIAoHY29tbWVudBgBIAEoCzIPLmNvYy52MS5Db21tZW50IiIKFERlbGV0ZUNvbW1lbnRSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZUNvbW1lbnRSZXNwb25zZSJmChZSZXNvbHZlQ29tbWVudHNSZXF1ZXN0EiUKBnRhcmdldBgBIAEoCzIVLmNvYy52MS5Db21tZW50VGFyZ2V0EiUKBGRhdGEYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IkIKF1Jlc29sdmVDb21tZW50c1Jlc3BvbnNlEicKBnJlc3VsdBgBIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QqdAoLQ29tbWVudFZpZXcSHAoYQ09NTUVOVF9WSUVXX1VOU1BFQ0lGSUVEEAASFQoRQ09NTUVOVF9WSUVXX0ZVTEwQARIXChNDT01NRU5UX1ZJRVdfQ09VTlRTEAISFwoTQ09NTUVOVF9WSUVXX1RPVEFMUxADMt4DCg5Db21tZW50U2VydmljZRJJCgxMaXN0Q29tbWVudHMSGy5jb2MudjEuTGlzdENvbW1lbnRzUmVxdWVzdBocLmNvYy52MS5MaXN0Q29tbWVudHNSZXNwb25zZRJDCgpHZXRDb21tZW50EhkuY29jLnYxLkdldENvbW1lbnRSZXF1ZXN0GhouY29jLnYxLkdldENvbW1lbnRSZXNwb25zZRJMCg1DcmVhdGVDb21tZW50EhwuY29jLnYxLkNyZWF0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZUNvbW1lbnRSZXNwb25zZRJMCg1VcGRhdGVDb21tZW50EhwuY29jLnYxLlVwZGF0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZUNvbW1lbnRSZXNwb25zZRJMCg1EZWxldGVDb21tZW50EhwuY29jLnYxLkRlbGV0ZUNvbW1lbnRSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZUNvbW1lbnRSZXNwb25zZRJSCg9SZXNvbHZlQ29tbWVudHMSHi5jb2MudjEuUmVzb2x2ZUNvbW1lbnRzUmVxdWVzdBofLmNvYy52MS5SZXNvbHZlQ29tbWVudHNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * Where comments live: exactly one of repo_id and project_id, the kind, and
@@ -137,6 +137,13 @@ export type ListCommentsRequest = Message<"coc.v1.ListCommentsRequest"> & {
    * @generated from field: coc.v1.CommentTarget target = 1;
    */
   target?: CommentTarget | undefined;
+
+  /**
+   * Unspecified = FULL.
+   *
+   * @generated from field: coc.v1.CommentView view = 2;
+   */
+  view: CommentView;
 };
 
 /**
@@ -154,6 +161,13 @@ export type ListCommentsResponse = Message<"coc.v1.ListCommentsResponse"> & {
    * @generated from field: repeated coc.v1.Comment comments = 1;
    */
   comments: Comment[];
+
+  /**
+   * COUNTS or TOTALS.
+   *
+   * @generated from field: map<string, int64> counts = 2;
+   */
+  counts: { [key: string]: bigint };
 };
 
 /**
@@ -216,11 +230,19 @@ export type CreateCommentRequest = Message<"coc.v1.CreateCommentRequest"> & {
   parentId: string;
 
   /**
-   * A new comment: the kind's create fields. A reply: author, text.
+   * A new comment: the kind's create fields. A reply: author, text. An AI
+   * reply: the kind's Ask AI fields.
    *
    * @generated from field: google.protobuf.Struct data = 3;
    */
   data?: JsonObject | undefined;
+
+  /**
+   * With parent_id: AI writes the reply.
+   *
+   * @generated from field: bool ask_ai = 4;
+   */
+  askAi: boolean;
 };
 
 /**
@@ -235,9 +257,25 @@ export const CreateCommentRequestSchema: GenMessage<CreateCommentRequest> = /*@_
  */
 export type CreateCommentResponse = Message<"coc.v1.CreateCommentResponse"> & {
   /**
+   * The new comment or reply.
+   *
    * @generated from field: coc.v1.Comment comment = 1;
    */
   comment?: Comment | undefined;
+
+  /**
+   * A reply: the comment it answers, with its replies.
+   *
+   * @generated from field: coc.v1.Comment parent = 2;
+   */
+  parent?: Comment | undefined;
+
+  /**
+   * ask_ai: the raw answer text.
+   *
+   * @generated from field: string answer = 3;
+   */
+  answer: string;
 };
 
 /**
@@ -319,102 +357,6 @@ export const DeleteCommentResponseSchema: GenMessage<DeleteCommentResponse> = /*
   messageDesc(file_coc_v1_comment, 11);
 
 /**
- * @generated from message coc.v1.CountCommentsRequest
- */
-export type CountCommentsRequest = Message<"coc.v1.CountCommentsRequest"> & {
-  /**
-   * kind and repo_id/project_id; params filter. key is ignored.
-   *
-   * @generated from field: coc.v1.CommentTarget target = 1;
-   */
-  target?: CommentTarget | undefined;
-
-  /**
-   * @generated from field: bool totals = 2;
-   */
-  totals: boolean;
-};
-
-/**
- * Describes the message coc.v1.CountCommentsRequest.
- * Use `create(CountCommentsRequestSchema)` to create a new message.
- */
-export const CountCommentsRequestSchema: GenMessage<CountCommentsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 12);
-
-/**
- * @generated from message coc.v1.CountCommentsResponse
- */
-export type CountCommentsResponse = Message<"coc.v1.CountCommentsResponse"> & {
-  /**
-   * @generated from field: map<string, int64> counts = 1;
-   */
-  counts: { [key: string]: bigint };
-};
-
-/**
- * Describes the message coc.v1.CountCommentsResponse.
- * Use `create(CountCommentsResponseSchema)` to create a new message.
- */
-export const CountCommentsResponseSchema: GenMessage<CountCommentsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 13);
-
-/**
- * @generated from message coc.v1.AskCommentAIRequest
- */
-export type AskCommentAIRequest = Message<"coc.v1.AskCommentAIRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * The kind's Ask AI fields, e.g. question, mode.
-   *
-   * @generated from field: google.protobuf.Struct data = 2;
-   */
-  data?: JsonObject | undefined;
-};
-
-/**
- * Describes the message coc.v1.AskCommentAIRequest.
- * Use `create(AskCommentAIRequestSchema)` to create a new message.
- */
-export const AskCommentAIRequestSchema: GenMessage<AskCommentAIRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 14);
-
-/**
- * @generated from message coc.v1.AskCommentAIResponse
- */
-export type AskCommentAIResponse = Message<"coc.v1.AskCommentAIResponse"> & {
-  /**
-   * The AI's reply, and the comment with it.
-   *
-   * @generated from field: coc.v1.Comment reply = 1;
-   */
-  reply?: Comment | undefined;
-
-  /**
-   * @generated from field: coc.v1.Comment comment = 2;
-   */
-  comment?: Comment | undefined;
-
-  /**
-   * The raw answer text.
-   *
-   * @generated from field: string answer = 3;
-   */
-  answer: string;
-};
-
-/**
- * Describes the message coc.v1.AskCommentAIResponse.
- * Use `create(AskCommentAIResponseSchema)` to create a new message.
- */
-export const AskCommentAIResponseSchema: GenMessage<AskCommentAIResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 15);
-
-/**
  * @generated from message coc.v1.ResolveCommentsRequest
  */
 export type ResolveCommentsRequest = Message<"coc.v1.ResolveCommentsRequest"> & {
@@ -438,7 +380,7 @@ export type ResolveCommentsRequest = Message<"coc.v1.ResolveCommentsRequest"> & 
  * Use `create(ResolveCommentsRequestSchema)` to create a new message.
  */
 export const ResolveCommentsRequestSchema: GenMessage<ResolveCommentsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 16);
+  messageDesc(file_coc_v1_comment, 12);
 
 /**
  * @generated from message coc.v1.ResolveCommentsResponse
@@ -457,7 +399,44 @@ export type ResolveCommentsResponse = Message<"coc.v1.ResolveCommentsResponse"> 
  * Use `create(ResolveCommentsResponseSchema)` to create a new message.
  */
 export const ResolveCommentsResponseSchema: GenMessage<ResolveCommentsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_comment, 17);
+  messageDesc(file_coc_v1_comment, 13);
+
+/**
+ * @generated from enum coc.v1.CommentView
+ */
+export enum CommentView {
+  /**
+   * @generated from enum value: COMMENT_VIEW_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The comments with their replies.
+   *
+   * @generated from enum value: COMMENT_VIEW_FULL = 1;
+   */
+  FULL = 1,
+
+  /**
+   * Only counts: comments per target of the kind (key is ignored).
+   *
+   * @generated from enum value: COMMENT_VIEW_COUNTS = 2;
+   */
+  COUNTS = 2,
+
+  /**
+   * Only counts: the kind's own totals, e.g. diff comments per commit.
+   *
+   * @generated from enum value: COMMENT_VIEW_TOTALS = 3;
+   */
+  TOTALS = 3,
+}
+
+/**
+ * Describes the enum coc.v1.CommentView.
+ */
+export const CommentViewSchema: GenEnum<CommentView> = /*@__PURE__*/
+  enumDesc(file_coc_v1_comment, 0);
 
 /**
  * CommentService covers review comments on every kind of target: task files
@@ -473,7 +452,7 @@ export const CommentService: GenService<{
   /**
    * ListComments lists one target's comments, each with its replies. Without
    * key, every comment of the kind in the workspace, where the kind supports it
-   * (diff), filtered by params.
+   * (diff), filtered by params. With view COUNTS it answers only `counts`.
    *
    * @generated from rpc coc.v1.CommentService.ListComments
    */
@@ -492,7 +471,9 @@ export const CommentService: GenService<{
   },
   /**
    * CreateComment adds a comment, or with parent_id a reply. A diff comment
-   * takes its target from data, so key may be empty.
+   * takes its target from data, so key may be empty. With parent_id and
+   * ask_ai, AI answers the comment (data holds the kind's Ask AI fields, e.g.
+   * question, mode) and its answer is the new reply.
    *
    * @generated from rpc coc.v1.CommentService.CreateComment
    */
@@ -526,28 +507,8 @@ export const CommentService: GenService<{
     output: typeof DeleteCommentResponseSchema;
   },
   /**
-   * CountComments counts comments per target of a kind (or, with totals, the
-   * kind's own totals, e.g. diff comments per commit).
-   *
-   * @generated from rpc coc.v1.CommentService.CountComments
-   */
-  countComments: {
-    methodKind: "unary";
-    input: typeof CountCommentsRequestSchema;
-    output: typeof CountCommentsResponseSchema;
-  },
-  /**
-   * AskCommentAI asks AI about a comment and adds its answer as a reply.
-   *
-   * @generated from rpc coc.v1.CommentService.AskCommentAI
-   */
-  askCommentAI: {
-    methodKind: "unary";
-    input: typeof AskCommentAIRequestSchema;
-    output: typeof AskCommentAIResponseSchema;
-  },
-  /**
-   * ResolveComments starts a Resolve with AI chat for open comments.
+   * ResolveComments starts a Resolve with AI chat for open comments: the
+   * one action, since it starts a chat rather than changing comments.
    *
    * @generated from rpc coc.v1.CommentService.ResolveComments
    */

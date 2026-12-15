@@ -5,6 +5,7 @@
  *   color (getProviderDotClasses) rather than a badge pill.
  * - Reads provider from task.provider (HistorySummary top-level), metadata.provider, or payload.provider
  */
+import { emitChatChange } from '../../helpers/chat-changes';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, cleanup as testingCleanup } from '@testing-library/react';
@@ -24,18 +25,17 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         crons: { listAll: vi.fn().mockResolvedValue([]) },
     }),
-    getCocClientFor: () => ({
+    // Keyed by its baseUrl, as the server-change fakes file its subscribers.
+    getCocClientFor: (baseUrl?: string) => ({
+        options: { baseUrl },
         crons: { listAll: vi.fn().mockResolvedValue([]) },
     }),
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isChatFoldersEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
@@ -209,8 +209,9 @@ describe('ChatListPane bot management', () => {
     const control = { state: 'active', source: 'teams', controllerLabel: 'Teams bridge' };
     const label = 'Bot-managed \u00b7 Teams';
     const task = makeTask({ id: 'queue_managed', title: 'Test Chat', workspaceId: 'ws-test', botControl: control });
-    const emit = (detail: unknown, name = 'coc-local-ws-message') => {
-        act(() => window.dispatchEvent(new CustomEvent(name, { detail })));
+    /** A changed chat's summary from `server` ('' = this server). */
+    const emit = (change: { process: { id: string } & Record<string, unknown> }, server = '') => {
+        act(() => emitChatChange(change.process, server));
     };
 
     it.each(['history', 'running', 'queued'] as const)('shows current safe control in %s rows', async bucket => {
@@ -250,9 +251,9 @@ describe('ChatListPane bot management', () => {
         await act(async () => render(<ChatListPane {...defaultProps} history={[task]} />));
         const release = { type: 'process-updated', process: { id: task.id, workspaceId: 'ws-test' } };
         emit(release);
-        emit({ baseUrl: 'https://other.example.test', message: release }, 'coc-remote-ws-message');
+        emit(release, 'https://other.example.test');
         expect(screen.getByRole('img', { name: label })).toBeTruthy();
-        emit({ baseUrl: presentation.baseUrl, message: release }, 'coc-remote-ws-message');
+        emit(release, presentation.baseUrl);
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
     });
 

@@ -16,9 +16,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: appState }),
 }));
 vi.mock('../../../src/react/contexts/ReposContext', () => ({ useReposOptional: () => null }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => true,
-}));
 const owner = { workspaceId: 'member', selectionId: 'remote:server-a:member', baseUrl: 'https://owner.test', rootPath: '/owner-root' };
 function wrapper({ children }: { children: ReactNode }) {
     return <WorkspaceOwnerContext.Provider value={owner}>{children}</WorkspaceOwnerContext.Provider>;
@@ -44,22 +41,34 @@ describe('member ancillary reads', () => {
     });
     it('resolves files against the exact member root and reads on its owner without a member registry entry', async () => {
         registerCloneBaseUrls([{ workspaceId: 'member', serverId: 'other', baseUrl: 'https://wrong.test' }]);
-        const read = vi.spyOn(getCocClientFor(owner.baseUrl).tasks, 'previewWorkspaceFile').mockResolvedValue({ content: 'owner content' } as never);
-        const wrong = vi.spyOn(getCocClientFor('https://wrong.test').tasks, 'previewWorkspaceFile');
+        const read = vi.spyOn(getCocClientFor(owner.baseUrl), 'request').mockResolvedValue({ content: 'owner content' } as never);
+        const wrong = vi.spyOn(getCocClientFor('https://wrong.test'), 'request');
         const { result } = renderHook(() => useSourceCanvasContent({ fullPath: 'file.ts', wsId: 'member' }), { wrapper });
         await waitFor(() => expect(result.current.status).toBe('success'));
-        expect(read).toHaveBeenCalledWith('member', '/owner-root/file.ts', { lines: 0 });
+        expect(read).toHaveBeenCalledWith('/workspaces/member/files/preview', { query: { path: '/owner-root/file.ts', lines: 0 } });
         expect(wrong).not.toHaveBeenCalled();
     });
     it('routes source tree and lazy children through the same concrete owner', async () => {
-        const read = vi.spyOn(getCocClientFor(owner.baseUrl).explorer, 'tree').mockResolvedValue({ entries: [] } as never);
+        // The tree is a FileService ListFiles call on the owner's server.
+        const calls: Array<{ url: string; body: string }> = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            calls.push({ url: String(input), body: new TextDecoder().decode(init?.body as Uint8Array) });
+            return new Response(JSON.stringify({ files: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
         const { result } = renderHook(() => useSourceCanvasTree({ fullPath: '/owner-root', wsId: 'member', kind: 'dir' }), { wrapper });
         await waitFor(() => expect(result.current.status).toBe('success'));
-        expect(read.mock.calls[0][0]).toBe('member');
+        expect(calls[0].url).toBe('https://owner.test/rpc/coc.v1.FileService/ListFiles');
+        expect(JSON.parse(calls[0].body).root).toEqual({ kind: 'ROOT_KIND_REPO', id: 'member' });
     });
     it('hydrates quick-ask side notes on the owner with raw wire workspace identity', async () => {
-        const request = vi.spyOn(getCocClientFor(owner.baseUrl), 'request').mockResolvedValue({ sidenotes: [] });
+        const calls: Array<{ url: string; body: string }> = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            calls.push({ url: String(input), body: new TextDecoder().decode(init?.body as Uint8Array) });
+            return new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
         renderHook(() => useQuickAskSidenotes('chat', 'member'), { wrapper });
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/api/processes/chat/sidenotes?workspace=member'));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        expect(calls[0].url).toBe('https://owner.test/rpc/coc.v1.ChatService/ListMessages');
+        expect(JSON.parse(calls[0].body)).toEqual({ chatId: 'chat', workspaceId: 'member', sideNotesOnly: true });
     });
 });

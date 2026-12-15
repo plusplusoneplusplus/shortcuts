@@ -12,7 +12,7 @@ import yaml from 'js-yaml';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { RuntimeConfigSnapshot } from '../../src/config/runtime-config-service';
 import { DEFAULT_CONFIG } from '../../src/config';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildRuntimeDashboardConfig } from '../../src/server/config/runtime-config-handler';
 
 describe('RuntimeConfigService', () => {
@@ -39,7 +39,6 @@ describe('RuntimeConfigService', () => {
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
             expect(svc.config.pullRequests.enabled).toBe(true);
-            expect(svc.config.pullRequests.autoClassifyTeam).toBe(false);
             expect(svc.config.servers.enabled).toBe(true);
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
@@ -63,19 +62,17 @@ describe('RuntimeConfigService', () => {
                 ralph: { enabled: true },
                 dreams: { enabled: true },
                 sentinel: { enabled: true },
-                pullRequests: { autoClassifyTeam: true },
             });
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.parallel).toBe(10);
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.config.dreams.enabled).toBe(true);
             expect(svc.config).not.toHaveProperty('sentinel');
-            expect(svc.config.pullRequests.autoClassifyTeam).toBe(true);
             expect(svc.revision).toBe(0);
         });
 
         it.each([undefined, true, false])('ignores retired ledger value %s from existing config without changing other defaults', value => {
-            fs.writeFileSync(configPath, yaml.dump({ features: { sentinelTodoLedger: value, composerWordHint: false } }), 'utf-8');
+            fs.writeFileSync(configPath, yaml.dump({ features: { sentinelTodoLedger: value, explorerDelete: false } }), 'utf-8');
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.sources).not.toHaveProperty('features.sentinelTodoLedger');
@@ -83,7 +80,7 @@ describe('RuntimeConfigService', () => {
             expect(flags).not.toHaveProperty('sentinelTodoLedgerEnabled');
             expect(flags).not.toHaveProperty('sentinelTodoScrubberEnabled');
             expect(flags).not.toHaveProperty('sentinelEnabled');
-            expect(svc.config.features.composerWordHint).toBe(false);
+            expect(svc.config.features.explorerDelete).toBe(false);
         });
 
         it('should track sources correctly', () => {
@@ -254,22 +251,6 @@ describe('RuntimeConfigService', () => {
             expect(runtimeFlag()).toBe(true);
         });
 
-        it('defaults the diff file picker on and persists a live explicit opt-out', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.diffFilePickerEnabled;
-            expect(runtimeFlag()).toBe(true);
-            expect(svc.sources['features.diffFilePicker']).toBe('default');
-            const disabled = await svc.updateConfig({ 'features.diffFilePicker': false });
-            expect(disabled.effects).toEqual([{ field: 'features.diffFilePicker', runtime: 'live', requiresRestart: false }]);
-            expect(runtimeFlag()).toBe(false);
-            const restored = new RuntimeConfigService({ configPath });
-            expect(restored.config.features.diffFilePicker).toBe(false);
-            expect(restored.sources['features.diffFilePicker']).toBe('file');
-            await expect(svc.updateConfig({ 'features.diffFilePicker': 'yes' })).rejects.toThrow();
-            await svc.updateConfig({ 'features.diffFilePicker': true });
-            expect(runtimeFlag()).toBe(true);
-        });
-
         it('persists the default-off bot identification gate and exposes live owning-server state', async () => {
             const svc = new RuntimeConfigService({ configPath });
             const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.botManagedConversationsEnabled;
@@ -328,26 +309,6 @@ describe('RuntimeConfigService', () => {
             expect(result.revision).toBe(1);
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.revision).toBe(1);
-        });
-
-        it('should update pullRequests.autoClassifyTeam through admin config', async () => {
-            const svc = new RuntimeConfigService({ configPath });
-            expect(svc.config.pullRequests.autoClassifyTeam).toBe(false);
-
-            const result = await svc.updateConfig({ 'pullRequests.autoClassifyTeam': true });
-
-            expect(result.config.pullRequests.autoClassifyTeam).toBe(true);
-            expect(result.sources['pullRequests.autoClassifyTeam']).toBe('file');
-            expect(result.effects).toEqual([
-                {
-                    field: 'pullRequests.autoClassifyTeam',
-                    runtime: 'live',
-                    requiresRestart: false,
-                },
-            ]);
-
-            const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig;
-            expect(raw.pullRequests?.autoClassifyTeam).toBe(true);
         });
 
         it('should persist changes to disk', async () => {

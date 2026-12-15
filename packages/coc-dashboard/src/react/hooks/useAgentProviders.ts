@@ -1,10 +1,11 @@
 /**
- * useAgentProviders — fetches live agent provider status from GET /api/agent-providers.
+ * useAgentProviders — fetches live agent provider status over ExtensionService.
  * Copilot is always available; optional providers depend on admin config + SDK availability.
  */
 import { useState, useEffect, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import { agentProvidersApi } from '../api/agentProviders';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type { AgentProviderStatus };
 
@@ -33,7 +34,7 @@ const COPILOT_FALLBACK: AgentProviderStatus = {
  *   omitted (local clone) the default origin client is used, byte-for-byte
  *   unchanged. AC-07: remote clones never fall through to the local client.
  */
-export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
+export function useAgentProviders(baseUrl?: string, enabled = true): UseAgentProvidersResult {
     const [providers, setProviders] = useState<AgentProviderStatus[]>([COPILOT_FALLBACK]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
     const load = useCallback(() => {
         setLoading(true);
         setError(null);
-        (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).agentProviders.list()
+        agentProvidersApi(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).list()
             .then((data) => {
                 if (data?.providers && data.providers.length > 0) {
                     setProviders(data.providers);
@@ -54,7 +55,7 @@ export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
             .finally(() => setLoading(false));
     }, [baseUrl]);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { if (enabled) load(); }, [load, enabled]);
 
     const copilot = providers.find(p => p.id === 'copilot');
     const codex = providers.find(p => p.id === 'codex');

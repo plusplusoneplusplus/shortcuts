@@ -25,11 +25,14 @@ function escapeHtml(value: string): string {
         .replace(/'/g, '&#39;');
 }
 
+const APP_NAME = 'CoC';
+
 /**
  * Build the full HTML document for the splash window in a given state.
  * `loading` shows an animated spinner; `error` shows the failure message.
  */
-export function renderSplashHtml(state: SplashState, appName = 'CoC'): string {
+export function renderSplashHtml(state: SplashState): string {
+    const appName = APP_NAME;
     const isError = state.phase === 'error';
     const heading = isError ? `${appName} failed to start` : appName;
     const detail =
@@ -64,7 +67,7 @@ export function renderSplashHtml(state: SplashState, appName = 'CoC'): string {
   .spinner {
     width: 28px; height: 28px;
     border: 3px solid #30363d;
-    border-top-color: #58a6ff;
+    border-top-color: #8577f5;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -80,6 +83,6 @@ export function renderSplashHtml(state: SplashState, appName = 'CoC'): string {
 }
 
 /** Build a `data:` URL for the splash document, ready for `BrowserWindow.loadURL`. */
-export function splashDataUrl(state: SplashState, appName = 'CoC'): string {
-    return `data:text/html;charset=utf-8,${encodeURIComponent(renderSplashHtml(state, appName))}`;
+export function splashDataUrl(state: SplashState): string {
+    return `data:text/html;charset=utf-8,${encodeURIComponent(renderSplashHtml(state))}`;
 }

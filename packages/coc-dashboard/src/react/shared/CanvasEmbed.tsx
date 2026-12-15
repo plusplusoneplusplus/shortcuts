@@ -1,17 +1,17 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
 import { KustoView, parseKustoContent } from '../features/canvas/KustoView';
 import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
 import { ImageArtifactView } from '../features/canvas/ImageArtifactView';
 import { useCocClient } from '../repos/cloneRouting';
 import { useChatRenderContext } from '../features/chat/conversation/ChatRenderContext';
-import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
+import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
 
 export interface CanvasEmbedProps {
     workspaceId: string;
@@ -21,7 +21,7 @@ export interface CanvasEmbedProps {
 }
 
 /** Compact one-line summary of a Kusto canvas for its collapsed header. */
-function kustoSummary(canvas: Canvas): string {
+function kustoSummary(canvas: CanvasDoc): string {
     const parsed = parseKustoContent(canvas.content);
     if (parsed.lastRun?.status === 'error') return 'Query failed';
     const rowCount = parsed.lastRun?.rowCount ?? parsed.rows.length;
@@ -31,8 +31,8 @@ function kustoSummary(canvas: Canvas): string {
     return 'Not run yet';
 }
 
-function CanvasDocumentPreview({ canvas }: { canvas: Canvas }) {
-    const label = canvas.type === 'code' ? canvas.language || 'code' : 'markdown';
+function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
+    const label = canvasTypeOf(canvas) === 'code' ? canvasLanguageOf(canvas) || 'code' : 'markdown';
 
     return (
         <section data-testid="canvas-embed-document">
@@ -62,7 +62,7 @@ function CanvasEmbedOpenAction({
     type: string;
 }) {
     const { chatId } = useChatRenderContext();
-    const host = useUnifiedPanelHostForChat(chatId);
+    const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
 
     const input = useMemo(
@@ -88,7 +88,7 @@ function CanvasEmbedOpenAction({
     return (
         <button
             type="button"
-            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
+            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
             onClick={() => openUnifiedPanelTab(host.workspaceId, input)}
             data-testid="canvas-embed-open-in-panel"
             title="Open as a tab in the right panel"
@@ -107,7 +107,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
     const { conversationMode } = useChatRenderContext();
     const client = useCocClient(workspaceId);
     // A copy this page already loaded shows at once while the fetch below refreshes it.
-    const [canvas, setCanvas] = useState<Canvas | null>(() => readCachedCanvas(workspaceId, canvasId));
+    const [canvas, setCanvas] = useState<CanvasDoc | null>(() => readCachedCanvas(workspaceId, canvasId));
     const [error, setError] = useState<string | null>(null);
     const bodyId = useId();
     const group = useKustoEmbedGroup();
@@ -115,8 +115,9 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
     const [connectionSlotEl, setConnectionSlotEl] = useState<HTMLDivElement | null>(null);
     // A manual choice overrides conversation and Kusto group defaults.
     const [userExpanded, setUserExpanded] = useState<boolean | null>(() => disclosureState?.expanded ?? null);
-    const isKusto = canvas?.type === 'kusto';
-    const summary = useMemo(() => isKusto ? kustoSummary(canvas) : null, [canvas, isKusto]);
+    const type = canvasTypeOf(canvas);
+    const isKusto = type === 'kusto';
+    const summary = useMemo(() => isKusto && canvas ? kustoSummary(canvas) : null, [canvas, isKusto]);
     const register = group?.register;
 
     useEffect(() => {
@@ -125,14 +126,14 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
     }, [isKusto, register, wrapperEl]);
 
     const expanded = userExpanded ?? (conversationMode !== 'sentinel' && (!isKusto || !group || group.isLast(wrapperEl)));
-    const title = canvas?.title || (isKusto ? 'Kusto query' : canvas || error ? 'Canvas' : 'Loading canvas…');
+    const title = canvas?.name || (isKusto ? 'Kusto query' : canvas || error ? 'Canvas' : 'Loading canvas…');
 
     useEffect(() => {
         let cancelled = false;
         setCanvas(readCachedCanvas(workspaceId, canvasId));
         setError(null);
 
-        client.canvases.get(workspaceId, canvasId)
+        getCanvas(client, workspaceId, canvasId)
             .then(loaded => {
                 if (cancelled) return;
                 rememberCanvas(workspaceId, loaded);
@@ -140,7 +141,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
             })
             .catch(err => {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : 'Failed to load canvas');
+                    setError(recordErrorMessage(err, 'Failed to load canvas'));
                 }
             });
 
@@ -157,7 +158,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
             <div className={`flex w-full items-center gap-2 bg-[#f7f9fc] px-3 py-1 text-xs text-[#172033] dark:bg-[#252526] dark:text-[#cccccc] ${expanded ? 'border-b border-[#dce3ee] dark:border-[#3c3c3c]' : ''}`}>
                 <button
                     type="button"
-                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc] ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
+                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
                     onClick={() => {
                         setUserExpanded(!expanded);
                         disclosureState?.onChange(!expanded);
@@ -170,7 +171,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
                     <span className="text-[10px] text-[#848484]" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
                     <span className="min-w-0 truncate font-semibold">{title}</span>
                 </button>
-                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]">{canvas.type === 'code' ? canvas.language || 'code' : canvas.type}</span>}
+                {canvas && <span className="shrink-0 text-[10px] text-[#657188] dark:text-[#a0a0a0]">{type === 'code' ? canvasLanguageOf(canvas) || 'code' : type}</span>}
                 {isKusto && (
                     <>
                         <div
@@ -184,7 +185,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
                     </>
                 )}
                 {canvas && (
-                    <CanvasEmbedOpenAction workspaceId={workspaceId} canvasId={canvasId} title={canvas.title} type={canvas.type} />
+                    <CanvasEmbedOpenAction workspaceId={workspaceId} canvasId={canvasId} title={canvas.name} type={type} />
                 )}
             </div>
             {/* Keep iframe/editor state and the Kusto portal target alive across toggles. */}
@@ -199,24 +200,24 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
                     <div className="p-3 text-xs text-red-500" data-testid="canvas-embed-error">Failed to load canvas: {error}</div>
                 ) : !canvas ? (
                     <div className="p-3 text-xs text-[#848484]" data-testid="canvas-embed-loading">Loading canvas…</div>
-                ) : canvas.type === 'copilot-extension' ? (
+                ) : type === 'copilot-extension' ? (
                     <div className="p-3 text-xs text-[#848484]">Open in the CoC desktop app</div>
-                ) : canvas.type === 'excalidraw' ? (
+                ) : type === 'excalidraw' ? (
                     <ExcalidrawPreview workspaceId={workspaceId} canvasId={canvasId} canvas={canvas} />
-                ) : canvas.type === 'image' ? (
+                ) : type === 'image' ? (
                     <div className="h-[320px]" data-testid="canvas-embed-image">
-                        <ImageArtifactView content={canvas.content} mimeType={canvas.mimeType} title={canvas.title} />
+                        <ImageArtifactView content={canvas.content} mimeType={canvas.document?.mimeType || undefined} title={canvas.name} />
                     </div>
-                ) : canvas.type === 'html' ? (
+                ) : type === 'html' ? (
                     <iframe
                         className="block h-[320px] w-full border-0 bg-white"
-                        title={canvas.title}
+                        title={canvas.name}
                         sandbox="allow-scripts"
                         referrerPolicy="no-referrer"
                         srcDoc={withArtifactCsp(canvas.content)}
                         data-testid="canvas-embed-html"
                     />
-                ) : canvas.type === 'kusto' ? (
+                ) : type === 'kusto' ? (
                     <div className="h-[420px] overflow-hidden">
                         <KustoView
                             workspaceId={workspaceId}

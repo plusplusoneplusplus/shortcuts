@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTurnPerformanceStats } from './hooks/useTurnPerformanceStats';
-import type { TurnPerformanceGroup, TurnPerformanceGroupBy } from '@plusplusoneplusplus/coc-client';
+import type { TurnPerformanceGroup, TurnPerformanceGroupBy } from '@plusplusoneplusplus/coc-shared/coc';
 
 const DAY_OPTIONS = [
     { label: 'Last 7 days', value: 7 },

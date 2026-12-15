@@ -1,6 +1,6 @@
 /**
  * Section 1: Multi-Client Fan-Out — 3+ simultaneous connected clients all receive events
- * Section 2: Workspace-Scoped Event Filtering — tasks-changed leakage prevention (unit, mock clients)
+ * Section 2: Published events stay off /ws — only process-updated rides it (unit, mock clients)
  * Section 3: Connection Lifecycle — clientCount, disconnect cleanup, heartbeat pruning, no replay
  */
 
@@ -68,7 +68,7 @@ function makeProcess(overrides: Partial<AIProcess> = {}): AIProcess {
 // Helpers — mock client (no real WS, direct internals access)
 // ============================================================================
 
-function makeMockClient(id: string, options: { workspaceId?: string } = {}): WSClient {
+function makeMockClient(id: string): WSClient {
     const client: WSClient = {
         socket: {} as any,
         id,
@@ -76,9 +76,6 @@ function makeMockClient(id: string, options: { workspaceId?: string } = {}): WSC
         close: vi.fn(),
         lastSeen: Date.now(),
     };
-    if (options.workspaceId) {
-        client.workspaceId = options.workspaceId;
-    }
     return client;
 }
 
@@ -108,36 +105,6 @@ describe('Section 1: Multi-Client Fan-Out', () => {
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
-
-    it('three simultaneous clients all receive process-added', async () => {
-        const srv = await startServer();
-        const conn1 = await connectWS(srv.port);
-        const conn2 = await connectWS(srv.port);
-        const conn3 = await connectWS(srv.port);
-
-        await Promise.all([
-            waitForMessages(conn1.messages, 1),
-            waitForMessages(conn2.messages, 1),
-            waitForMessages(conn3.messages, 1),
-        ]);
-
-        const proc = makeProcess();
-        await srv.store.addProcess(proc);
-
-        await Promise.all([
-            waitForMessages(conn1.messages, 2),
-            waitForMessages(conn2.messages, 2),
-            waitForMessages(conn3.messages, 2),
-        ]);
-
-        for (const conn of [conn1, conn2, conn3]) {
-            const evt = JSON.parse(conn.messages[1]);
-            expect(evt.type).toBe('process-added');
-            expect(evt.process.id).toBe(proc.id);
-        }
-
-        conn1.ws.close(); conn2.ws.close(); conn3.ws.close();
-    });
 
     it('three simultaneous clients all receive process-updated', async () => {
         const srv = await startServer();
@@ -170,39 +137,10 @@ describe('Section 1: Multi-Client Fan-Out', () => {
         conn1.ws.close(); conn2.ws.close(); conn3.ws.close();
     });
 
-    it('three simultaneous clients all receive process-removed', async () => {
+    it('one client disconnects mid-broadcast — remaining clients still receive', async () => {
         const srv = await startServer();
         const proc = makeProcess();
         await srv.store.addProcess(proc);
-
-        const conn1 = await connectWS(srv.port);
-        const conn2 = await connectWS(srv.port);
-        const conn3 = await connectWS(srv.port);
-        await Promise.all([
-            waitForMessages(conn1.messages, 1),
-            waitForMessages(conn2.messages, 1),
-            waitForMessages(conn3.messages, 1),
-        ]);
-
-        await srv.store.removeProcess(proc.id);
-
-        await Promise.all([
-            waitForMessages(conn1.messages, 2),
-            waitForMessages(conn2.messages, 2),
-            waitForMessages(conn3.messages, 2),
-        ]);
-
-        for (const conn of [conn1, conn2, conn3]) {
-            const evt = JSON.parse(conn.messages[1]);
-            expect(evt.type).toBe('process-removed');
-            expect(evt.processId).toBe(proc.id);
-        }
-
-        conn1.ws.close(); conn2.ws.close(); conn3.ws.close();
-    });
-
-    it('one client disconnects mid-broadcast — remaining clients still receive', async () => {
-        const srv = await startServer();
         const conn1 = await connectWS(srv.port);
         const conn2 = await connectWS(srv.port);
         const conn3 = await connectWS(srv.port);
@@ -218,22 +156,27 @@ describe('Section 1: Multi-Client Fan-Out', () => {
         await delay(100); // allow close to propagate
 
         // Broadcast to remaining clients
-        const proc = makeProcess();
-        await srv.store.addProcess(proc);
+        await srv.store.updateProcess(proc.id, { status: 'completed' });
 
         await Promise.all([
             waitForMessages(conn1.messages, 2),
             waitForMessages(conn3.messages, 2),
         ]);
 
-        expect(JSON.parse(conn1.messages[1]).type).toBe('process-added');
-        expect(JSON.parse(conn3.messages[1]).type).toBe('process-added');
+        expect(JSON.parse(conn1.messages[1]).type).toBe('process-updated');
+        expect(JSON.parse(conn3.messages[1]).type).toBe('process-updated');
 
         conn1.ws.close(); conn3.ws.close();
     });
 
     it('10 rapid events arrive at each client in same order', async () => {
         const srv = await startServer();
+        const procs: AIProcess[] = [];
+        for (let i = 0; i < 10; i++) {
+            const p = makeProcess({ promptPreview: `Proc ${i}` });
+            procs.push(p);
+            await srv.store.addProcess(p);
+        }
         const conn1 = await connectWS(srv.port);
         const conn2 = await connectWS(srv.port);
 
@@ -242,14 +185,9 @@ describe('Section 1: Multi-Client Fan-Out', () => {
             waitForMessages(conn2.messages, 1),
         ]);
 
-        // Add 10 processes rapidly
-        const procs: AIProcess[] = [];
-        for (let i = 0; i < 10; i++) {
-            const p = makeProcess({ promptPreview: `Proc ${i}` });
-            procs.push(p);
-        }
+        // Update 10 processes rapidly
         for (const p of procs) {
-            await srv.store.addProcess(p);
+            await srv.store.updateProcess(p.id, { status: 'completed' });
         }
 
         await Promise.all([
@@ -268,6 +206,8 @@ describe('Section 1: Multi-Client Fan-Out', () => {
 
     it('50 simultaneous clients all receive a broadcast', async () => {
         const srv = await startServer();
+        const proc = makeProcess();
+        await srv.store.addProcess(proc);
         const connections = await Promise.all(
             Array.from({ length: 50 }, () => connectWS(srv.port))
         );
@@ -275,9 +215,8 @@ describe('Section 1: Multi-Client Fan-Out', () => {
         // Wait for all welcome messages
         await Promise.all(connections.map(c => waitForMessages(c.messages, 1)));
 
-        const proc = makeProcess();
         const broadcastStart = Date.now();
-        await srv.store.addProcess(proc);
+        await srv.store.updateProcess(proc.id, { status: 'completed' });
 
         await Promise.all(connections.map(c => waitForMessages(c.messages, 2)));
 
@@ -286,7 +225,7 @@ describe('Section 1: Multi-Client Fan-Out', () => {
 
         for (const conn of connections) {
             const evt = JSON.parse(conn.messages[1]);
-            expect(evt.type).toBe('process-added');
+            expect(evt.type).toBe('process-updated');
             expect(evt.process.id).toBe(proc.id);
         }
 
@@ -295,146 +234,51 @@ describe('Section 1: Multi-Client Fan-Out', () => {
 });
 
 // ============================================================================
-// Section 2: Workspace-Scoped Event Filtering (mock clients)
+// Section 2: Published events stay off /ws (mock clients)
 // ============================================================================
 
-describe('Section 2: Workspace-Scoped Event Filtering', () => {
+describe('Section 2: Published events stay off /ws', () => {
     let wsServer: ProcessWebSocketServer;
 
     beforeEach(() => {
         wsServer = new ProcessWebSocketServer();
     });
 
-    it('scopes descriptor-free tool inventory invalidations to the owning workspace and forwards them to relays', () => {
-        const owner = makeMockClient('owner', { workspaceId: 'ws-owner' });
-        const foreign = makeMockClient('foreign', { workspaceId: 'ws-other' });
-        const global = makeMockClient('global');
-        injectClient(wsServer, owner);
-        injectClient(wsServer, foreign);
-        injectClient(wsServer, global);
-        const relay = vi.fn();
-        const unsubscribe = wsServer.onBroadcast(relay);
+    it('publishes descriptor-free tool inventory invalidations with the owning workspace, sending no client', () => {
+        const client = makeMockClient('client');
+        injectClient(wsServer, client);
+        const published = vi.fn();
+        const unsubscribe = wsServer.onProcessEvent(published);
         const message: ServerMessage = { type: 'tool-inventory-changed', workspaceId: 'ws-owner',
             processId: 'proc-1', turnId: 'new-turn', state: 'pending' };
         wsServer.broadcastProcessEvent(message);
-        expect(owner.send).toHaveBeenCalledWith(JSON.stringify(message));
-        expect(global.send).toHaveBeenCalledWith(JSON.stringify(message));
-        expect(foreign.send).not.toHaveBeenCalled();
-        expect(relay).toHaveBeenCalledWith(JSON.stringify(message));
+        expect(published).toHaveBeenCalledWith(message, 'ws-owner');
+        expect(client.send).not.toHaveBeenCalled();
         unsubscribe();
         wsServer.closeAll();
     });
 
-    it('client subscribed to ws-111 receives tasks-changed for ws-111', () => {
-        const clientA = makeMockClient('a', { workspaceId: 'ws-111' });
-        injectClient(wsServer, clientA);
+    it('publishes tasks-changed with its workspace, sending no client', () => {
+        const client = makeMockClient('client');
+        injectClient(wsServer, client);
+        const published = vi.fn();
+        wsServer.onProcessEvent(published);
 
-        wsServer.broadcastProcessEvent({
-            type: 'tasks-changed',
-            workspaceId: 'ws-111',
-            timestamp: Date.now(),
-        });
+        wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws-111', timestamp: 1 });
 
-        expect(clientA.send).toHaveBeenCalledOnce();
-        const msg = JSON.parse((clientA.send as any).mock.calls[0][0]);
-        expect(msg.type).toBe('tasks-changed');
-        expect(msg.workspaceId).toBe('ws-111');
+        expect(published).toHaveBeenCalledWith({ type: 'tasks-changed', workspaceId: 'ws-111', timestamp: 1 }, 'ws-111');
+        expect(client.send).not.toHaveBeenCalled();
     });
 
-    it('client subscribed to ws-222 does NOT receive tasks-changed for ws-111', () => {
-        const clientB = makeMockClient('b', { workspaceId: 'ws-222' });
-        injectClient(wsServer, clientB);
-
-        wsServer.broadcastProcessEvent({
-            type: 'tasks-changed',
-            workspaceId: 'ws-111',
-            timestamp: Date.now(),
-        });
-
-        expect(clientB.send).not.toHaveBeenCalled();
-    });
-
-    it('client subscribed to ws-111 and ws-222 receives events for both (via two subscriptions)', () => {
-        // Client with no workspaceId receives all events
-        const clientBoth = makeMockClient('both');
-        injectClient(wsServer, clientBoth);
-
-        wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws-111', timestamp: Date.now() });
-        wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws-222', timestamp: Date.now() });
-
-        expect(clientBoth.send).toHaveBeenCalledTimes(2);
-    });
-
-    it('client with no workspace subscription receives global (non-scoped) events', () => {
-        const clientAll = makeMockClient('unsubscribed');
-        injectClient(wsServer, clientAll);
-
-        // Global events like process-added (no workspaceId)
-        wsServer.broadcastProcessEvent({
-            type: 'process-added',
-            process: {
-                id: 'p1',
-                promptPreview: 'test',
-                status: 'running',
-                startTime: new Date().toISOString(),
-            },
-        });
-
-        expect(clientAll.send).toHaveBeenCalledOnce();
-    });
-
-    it('client with no workspace subscription does NOT receive workspace-scoped tasks-changed', () => {
-        // Per the broadcastProcessEvent logic: if client has a workspaceId subscription,
-        // it only receives matching. If NO subscription, it receives ALL (including scoped).
-        // This tests the "no subscription → receives everything" behavior.
-        const clientAll = makeMockClient('unsubscribed');
-        injectClient(wsServer, clientAll);
-
-        wsServer.broadcastProcessEvent({
-            type: 'tasks-changed',
-            workspaceId: 'ws-specific',
-            timestamp: Date.now(),
-        });
-
-        // Clients with no workspace subscription receive ALL events (global or scoped)
-        expect(clientAll.send).toHaveBeenCalledOnce();
-    });
-
-    it('subscribed client only receives its workspace events, not other workspace', () => {
-        const clientA = makeMockClient('a', { workspaceId: 'ws-A' });
-        const clientB = makeMockClient('b', { workspaceId: 'ws-B' });
-        const clientAll = makeMockClient('all');
-        injectClient(wsServer, clientA);
-        injectClient(wsServer, clientB);
-        injectClient(wsServer, clientAll);
-
-        wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws-A', timestamp: Date.now() });
-
-        expect(clientA.send).toHaveBeenCalledOnce();
-        expect(clientB.send).not.toHaveBeenCalled();
-        expect(clientAll.send).toHaveBeenCalledOnce(); // unsubscribed gets all
-    });
-
-    it('subscribe-file message adds subscription, broadcastFileEvent delivers after', () => {
+    it('ignores the removed subscribe / subscribe-file client messages', () => {
         const client = makeMockClient('file-sub');
         injectClient(wsServer, client);
 
-        (wsServer as any).handleClientMessage(client, {
-            type: 'subscribe-file',
-            filePath: '/repo/tasks.md',
-        });
+        (wsServer as any).handleClientMessage(client, { type: 'subscribe-file', filePath: '/repo/tasks.md' });
+        (wsServer as any).handleClientMessage(client, { type: 'subscribe', workspaceId: 'ws-1' });
+        wsServer.broadcastFileEvent('/repo/tasks.md', { type: 'document-updated', filePath: '/repo/tasks.md', content: 'updated', comments: [] });
 
-        const fileMsg: ServerMessage = {
-            type: 'document-updated',
-            filePath: '/repo/tasks.md',
-            content: 'updated',
-            comments: [],
-        };
-        wsServer.broadcastFileEvent('/repo/tasks.md', fileMsg);
-
-        expect(client.send).toHaveBeenCalledOnce();
-        const msg = JSON.parse((client.send as any).mock.calls[0][0]);
-        expect(msg.type).toBe('document-updated');
+        expect(client.send).not.toHaveBeenCalled();
     });
 });
 

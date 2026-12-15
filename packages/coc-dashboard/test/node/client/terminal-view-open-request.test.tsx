@@ -11,9 +11,10 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', () => ({
             data-route={routingRef} data-focus={isActive ? focusRequest : 0} />,
 }));
 vi.mock('../../../src/react/utils/config', () => ({
-    getApiBase: () => '/api', isContainerMode: () => false,
+    getApiBase: () => '/api',
 }));
-function response(sessions: any[] = []) { return { ok: true, json: async () => ({ sessions }) }; }
+/** A ServerService.ListTerminals answer (Connect JSON). */
+function response(sessions: any[] = []) { return new Response(JSON.stringify({ terminals: sessions }), { status: 200, headers: { 'content-type': 'application/json' } }); }
 function deferred<T>() {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(done => { resolve = done; });
@@ -21,7 +22,7 @@ function deferred<T>() {
 }
 const fetchMock = vi.fn();
 beforeEach(() => {
-    fetchMock.mockReset().mockResolvedValue(response());
+    fetchMock.mockReset().mockImplementation(async () => response());
     vi.stubGlobal('fetch', fetchMock);
     resetCloneRegistryForTests();
 });
@@ -48,7 +49,7 @@ describe('explicit Terminal add-menu request', () => {
     });
     it('waits for asynchronous hydration and preserves existing sessions', async () => {
         const pending = deferred<ReturnType<typeof response>>();
-        fetchMock.mockReturnValue(pending.promise);
+        fetchMock.mockImplementation(() => pending.promise.then(r => r.clone()));
         render(<TerminalView workspaceId="member-a" openRequest={1} />);
         expect(screen.queryByTestId('session')).toBeNull();
         await act(async () => pending.resolve(response([{ id: 'existing', status: 'running' }])));
@@ -57,12 +58,12 @@ describe('explicit Terminal add-menu request', () => {
     });
     it('coalesces rapid requests and retains an in-flight WebSocket create', async () => {
         const pending = deferred<ReturnType<typeof response>>();
-        fetchMock.mockReturnValue(pending.promise);
+        fetchMock.mockImplementation(() => pending.promise.then(r => r.clone()));
         const view = render(<TerminalView workspaceId="member-a" openRequest={1} />);
         view.rerender(<TerminalView workspaceId="member-a" openRequest={2} />);
         await act(async () => pending.resolve(response()));
         expect(screen.getAllByTestId('session')).toHaveLength(1);
-        fetchMock.mockResolvedValue(response());
+        fetchMock.mockImplementation(async () => response());
         view.rerender(<TerminalView workspaceId="member-a" openRequest={3} />);
         await waitFor(() => expect(screen.getByTestId('session').dataset.focus).toBe('2'));
         expect(screen.getAllByTestId('session')).toHaveLength(1);
@@ -106,7 +107,7 @@ describe('explicit Terminal add-menu request', () => {
         registerCloneBaseUrls([{ workspaceId: 'member-a', cloneKey: 'remote:owner:member-a', baseUrl: 'https://owner.example' }]);
         render(<TerminalView workspaceId="member-a" routingRef="remote:owner:member-a" openRequest={1} />);
         await screen.findByTestId('session');
-        expect(String(fetchMock.mock.calls[0][0])).toBe('https://owner.example/api/workspaces/member-a/terminals');
+        expect(String(fetchMock.mock.calls[0][0])).toBe('https://owner.example/rpc/coc.v1.ServerService/ListTerminals');
         expect(screen.getByTestId('session').dataset.route).toBe('remote:owner:member-a');
     });
 });

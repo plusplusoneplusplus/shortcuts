@@ -5,12 +5,8 @@ const mockDispatch = vi.hoisted(() => vi.fn());
 const mockFetchApi = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isPullRequestsSuggestionsEnabled: () => false,
-    isPullRequestsAutoClassifyTeamEnabled: () => false,
-    isFocusedDiffEnabled: () => true,
     getActiveProvider: () => 'copilot',
     isSessionContextAttachmentsEnabled: () => false,
 }));

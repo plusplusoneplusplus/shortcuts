@@ -17,6 +17,7 @@ import {
     TRUNCATION_MARKER,
     MAX_HANDOFF_TOKENS,
     UNKNOWN_WINDOW_HANDOFF_TOKENS,
+    EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS,
 } from '../../src/server/executors/conversation-handoff';
 
 function turn(turnIndex: number, role: 'user' | 'assistant', content: string, overrides: Partial<ConversationTurn> = {}): ConversationTurn {
@@ -53,6 +54,35 @@ describe('resolveHandoffTokenBudget', () => {
         expect(resolveHandoffTokenBudget(undefined)).toBe(UNKNOWN_WINDOW_HANDOFF_TOKENS);
         expect(resolveHandoffTokenBudget(0)).toBe(UNKNOWN_WINDOW_HANDOFF_TOKENS);
         expect(resolveHandoffTokenBudget(Number.NaN)).toBe(UNKNOWN_WINDOW_HANDOFF_TOKENS);
+    });
+});
+
+describe('extended (orchestrator) handoff budget', () => {
+    it('uses half the window with no 20k ceiling', () => {
+        expect(resolveHandoffTokenBudget(400_000, true)).toBe(200_000);
+        expect(resolveHandoffTokenBudget(400_000, true)).toBeGreaterThan(MAX_HANDOFF_TOKENS);
+    });
+
+    it('falls back to the extended unknown-window budget', () => {
+        expect(resolveHandoffTokenBudget(undefined, true)).toBe(EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS);
+    });
+
+    it('carries the summary plus every later turn that the default budget would drop', () => {
+        const turns: ConversationTurn[] = [
+            turn(0, 'user', 'old'),
+            turn(1, 'assistant', 'summary turn', { compactionSummary: 'SUMMARY-TEXT' }),
+        ];
+        for (let i = 2; i < 82; i++) turns.push(turn(i, i % 2 === 0 ? 'user' : 'assistant', `m${i} ` + 'x'.repeat(1_600)));
+
+        const input = { turns, cutoffTurnIndex: 82, targetProvider: 'claude' as const, contextWindow: 200_000 };
+        const normal = buildConversationHandoff(input)!;
+        const extended = buildConversationHandoff({ ...input, extendedBudget: true })!;
+
+        expect(conversationHandoffOmittedHistory(normal)).toBe(true);
+        expect(extended).toContain('SUMMARY-TEXT');
+        expect(extended).toContain('m2 ');
+        expect(extended).toContain('m81 ');
+        expect(conversationHandoffOmittedHistory(extended)).toBe(false);
     });
 });
 

@@ -1,3 +1,6 @@
+import { getCocClientFor, getSpaCocClient } from '../../api/cocClient';
+import { subscribeChatChanges } from '../../api/chatChanges';
+
 export interface BrowserControlActivity {
     workspaceId: string;
     processId: string;
@@ -13,15 +16,20 @@ const finishedTurns = new Set<string>();
 const listeners = new Set<() => void>();
 const key = (workspaceId: string, processId: string, sourceBaseUrl?: string) => JSON.stringify([sourceBaseUrl ?? '', workspaceId, processId]);
 const notify = () => listeners.forEach(listener => listener());
-let observingProcessUpdates = false;
+const followedServers = new Set<string>();
 
-function observeProcessUpdates(): void {
-    if (observingProcessUpdates || typeof window === 'undefined') return;
-    observingProcessUpdates = true;
-    window.addEventListener('coc-local-ws-message', event => observeBrowserControlProcessUpdate((event as CustomEvent).detail));
-    window.addEventListener('coc-remote-ws-message', event => {
-        const detail = (event as CustomEvent).detail;
-        if (typeof detail?.baseUrl === 'string') observeBrowserControlProcessUpdate(detail.message ?? detail.data, detail.baseUrl);
+/**
+ * Follow the chats of a server (once per server, for the page's lifetime) so a
+ * finished turn ends its activity even with no chat or badge mounted. Activities
+ * follow their own server; the page follows its own from the start (App), so a
+ * turn that finishes before its first delayed command is known too.
+ */
+export function followBrowserControlChats(sourceBaseUrl?: string): void {
+    const server = sourceBaseUrl ?? '';
+    if (followedServers.has(server) || typeof window === 'undefined') return;
+    followedServers.add(server);
+    subscribeChatChanges(sourceBaseUrl ? getCocClientFor(sourceBaseUrl) : getSpaCocClient(), change => {
+        if (change.process) observeBrowserControlProcessUpdate({ type: 'process-updated', process: change.process }, sourceBaseUrl);
     });
 }
 
@@ -52,7 +60,7 @@ export function getBrowserControlActivity(workspaceId: string, tabId: string, so
 /** Command completion retains ownership until the conversation turn settles. */
 export function startBrowserControlActivity(activity: BrowserControlActivity): boolean {
     if (!activity.workspaceId || !activity.processId) return false;
-    observeProcessUpdates();
+    followBrowserControlChats(activity.sourceBaseUrl);
     const id = key(activity.workspaceId, activity.processId, activity.sourceBaseUrl);
     if (activity.turnId ? finishedTurns.has(key(activity.workspaceId, activity.turnId, activity.sourceBaseUrl)) : finishedProcesses.has(id)) return false;
     const previous = activities.get(id);
@@ -78,6 +86,7 @@ export function updateBrowserControlTab(workspaceId: string, processId: string, 
 
 export function finishBrowserControlActivity(workspaceId: string, processId: string, sourceBaseUrl?: string, turnId?: string): void {
     if (!workspaceId || !processId) return;
+    followBrowserControlChats(sourceBaseUrl);
     const id = key(workspaceId, processId, sourceBaseUrl);
     const activity = activities.get(id);
     const finishedTurnId = turnId ?? activity?.turnId;
@@ -110,5 +119,3 @@ export function clearBrowserControlActivities(workspaceId: string, sourceBaseUrl
     }
     if (changed) notify();
 }
-
-observeProcessUpdates();

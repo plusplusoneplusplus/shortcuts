@@ -116,6 +116,11 @@ export interface PrStatusCardItem {
      * DELETE (that would unbind the chat that actually opened the PR).
      */
     sources?: PrAssociationSource[];
+    /**
+     * This chat asked `create_pull_request` for auto-merge and it did not turn
+     * on: the tool's reason. Shown while the PR is open without auto-merge.
+     */
+    autoMergeNotice?: { warning: string; reason?: string };
 }
 
 export interface PrStatusCardProps {
@@ -209,7 +214,7 @@ export function describeAutoMerge(
 
 export const AUTO_MERGE_TONE_CLASS: Record<AutoMergeIndicatorModel['state'], string> = {
     armed: 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]',
-    queued: 'bg-[#ddf4ff] text-[#0969da] dark:bg-[#388bfd]/25 dark:text-[#58a6ff]',
+    queued: 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/25 dark:text-[#8577f5]',
     blocked: 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#f85149]/20 dark:text-[#f85149]',
 };
 
@@ -460,7 +465,7 @@ export function PrStatusCard({
                             type="button"
                             className={
                                 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ' +
-                                'text-[#0969da] dark:text-[#58a6ff] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] ' +
+                                'text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] ' +
                                 'disabled:opacity-60'
                             }
                             data-testid="pr-status-card-refresh"
@@ -538,7 +543,7 @@ function PrStatusCardRow({
         >
             {item.state === 'loading' && (
                 <div className="flex items-center gap-2 text-[#57606a] dark:text-[#8b949e]" data-testid={`pr-status-card-loading-${item.key}`}>
-                    <span className="font-mono shrink-0 text-[#0969da] dark:text-[#58a6ff]">#{number}</span>
+                    <span className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">#{number}</span>
                     <span className="h-3 flex-1 max-w-[12rem] animate-pulse rounded bg-[#d0d7de] dark:bg-[#30363d]" />
                     <span className="shrink-0">Loading…</span>
                 </div>
@@ -546,14 +551,14 @@ function PrStatusCardRow({
 
             {item.state === 'error' && (
                 <div className="flex flex-wrap items-center gap-2" data-testid={`pr-status-card-error-${item.key}`} role="alert">
-                    <span className="font-mono shrink-0 text-[#0969da] dark:text-[#58a6ff]">#{number}</span>
+                    <span className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">#{number}</span>
                     <span className="text-[#cf222e] dark:text-[#f85149] min-w-0 flex-1 truncate">
                         {item.error || 'Failed to load pull request.'}
                     </span>
                     {onRetry && (
                         <button
                             type="button"
-                            className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#0969da] dark:text-[#58a6ff] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                            className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
                             data-testid={`pr-status-card-retry-${item.key}`}
                             onClick={() => onRetry(item.key)}
                         >
@@ -562,7 +567,7 @@ function PrStatusCardRow({
                     )}
                     <a
                         href={detailHash}
-                        className="shrink-0 text-[#0969da] dark:text-[#58a6ff] hover:underline"
+                        className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                         data-testid={`pr-status-card-open-${item.key}`}
                     >
                         Open full PR ↗
@@ -576,7 +581,7 @@ function PrStatusCardRow({
                         <StateBadge status={item.pr.status} />
                         <a
                             href={detailHash}
-                            className="font-mono shrink-0 text-[#0969da] dark:text-[#58a6ff] hover:underline"
+                            className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                             data-testid={`pr-status-card-open-${item.key}`}
                             title="Open full PR"
                         >
@@ -603,6 +608,15 @@ function PrStatusCardRow({
                         )}
                         {autoMerge && <AutoMergeIndicator model={autoMerge} testKey={item.key} />}
                     </div>
+                    {!terminal && !item.pr.autoMerge?.enabled && item.autoMergeNotice && (
+                        <div
+                            className="text-[11px] text-[#9a6700] dark:text-[#d29922] break-words"
+                            data-testid={`pr-status-card-auto-merge-notice-${item.key}`}
+                            data-reason={item.autoMergeNotice.reason}
+                        >
+                            ⚠ {item.autoMergeNotice.warning}
+                        </div>
+                    )}
                     <div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <button
@@ -664,7 +678,7 @@ function ChecksInlineSummary({
                 {onRetry && (
                     <button
                         type="button"
-                        className="rounded px-1 py-0.5 font-medium text-[#0969da] dark:text-[#58a6ff] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                        className="rounded px-1 py-0.5 font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
                         data-testid={`${testId}-retry`}
                         onClick={onRetry}
                     >

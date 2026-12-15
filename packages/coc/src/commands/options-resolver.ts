@@ -4,7 +4,7 @@
  * from command handlers.
  */
 
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { WipeDataCommandOptions } from './wipe-data';
 import type { ServeCommandOptions } from '../server/types';
 
@@ -26,8 +26,6 @@ export function resolveServeOptions(
         queueRestartDelay: (opts.queueRestartDelay as number | undefined) ?? config.queue?.restartPickupDelayMs,
         logLevel: opts.logLevel as string | undefined,
         logDir: opts.logDir as string | undefined,
-        containerUrl: opts.containerUrl as string | undefined,
-        containerAgentName: opts.containerAgentName as string | undefined,
         mcp: opts.mcp === true,
     };
 }

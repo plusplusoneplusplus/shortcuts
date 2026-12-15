@@ -15,6 +15,8 @@ import * as path from 'path';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -24,6 +26,9 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    // The notes roots / file-preview routes are gone: run the old wire over FileService.
+    if (isNotesFileUrl(url)) {return notesRequest(url, options).then(r => ({ ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

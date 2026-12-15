@@ -4,6 +4,7 @@ import { Button } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { isWorkItemsHierarchyEnabled, isWorkItemsWorkflowEnabled } from '../../utils/config';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 type WorkItemTypeAll = 'work-item' | 'bug' | 'goal' | 'epic' | 'feature' | 'pbi';
 
@@ -67,10 +68,10 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
         try {
             let data: any;
             if (fromChatId) {
-                data = await cloneClient.workItems.createFromChat(workspaceId, { processId: fromChatId });
+                data = await workItemsApi(cloneClient).createFromChat(workspaceId, { processId: fromChatId });
             } else {
                 const parsedTags = tags.split(',').map(t => t.trim()).filter(Boolean);
-                data = await cloneClient.workItems.createForOrigin(workItemOriginId, {
+                data = await workItemsApi(cloneClient).createForOrigin(workItemOriginId, {
                     title: title.trim(),
                     description: description.trim() || undefined,
                     priority,
@@ -123,7 +124,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
             }
         >
             {fromChatId && (
-                <p className="text-xs text-[#0078d4] dark:text-[#3794ff] mb-3">
+                <p className="text-xs text-[#5b4bdb] dark:text-[#8577f5] mb-3">
                     💬 Creating from chat session
                 </p>
             )}
@@ -134,7 +135,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                         <div>
                             <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Type</label>
                             <select
-                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                 value={selectedType}
                                 onChange={e => setSelectedType(e.target.value as WorkItemTypeAll)}
                                 disabled={loading}
@@ -150,7 +151,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Title *</label>
                         <input
                             type="text"
-                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             value={title}
                             onChange={e => setTitle(e.target.value)}
                             placeholder={titlePlaceholder}
@@ -167,7 +168,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                     <div>
                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Description</label>
                         <textarea
-                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             rows={4}
                             value={description}
                             onChange={e => setDescription(e.target.value)}
@@ -180,7 +181,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                         <div>
                             <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Success Criteria</label>
                             <textarea
-                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                 rows={3}
                                 value={successCriteria}
                                 onChange={e => setSuccessCriteria(e.target.value)}
@@ -193,7 +194,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                     <div>
                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Priority</label>
                         <select
-                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             value={priority}
                             onChange={e => setPriority(e.target.value as 'normal' | 'high' | 'low')}
                             disabled={loading}
@@ -208,7 +209,7 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Tags</label>
                         <input
                             type="text"
-                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             value={tags}
                             onChange={e => setTags(e.target.value)}
                             placeholder="Comma-separated tags (e.g., frontend, bug)"

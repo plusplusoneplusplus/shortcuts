@@ -1,4 +1,4 @@
-import type { SkillFileResponse } from '@plusplusoneplusplus/coc-client';
+import type { SkillFileResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSkillFileEntries, SkillVersionBadge } from '../../shared/SkillMetadata';
 import { AgentSkillsIcons as I } from './agent-skills-icons';
 import { SkillFilePreview } from './SkillFilePreview';

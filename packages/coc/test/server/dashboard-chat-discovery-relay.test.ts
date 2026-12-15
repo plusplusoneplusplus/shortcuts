@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DashboardChatQuery } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { DashboardDiscoveryRelay } from '../../src/server/streaming/dashboard-discovery-relay';
 
 const query = (): DashboardChatQuery => ({

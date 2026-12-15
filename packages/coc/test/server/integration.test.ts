@@ -1,29 +1,34 @@
 /**
- * End-to-end tests validating the full server lifecycle, WebSocket broadcasts,
+ * End-to-end tests validating the full server lifecycle, live change signals,
  * SSE streaming, multi-workspace isolation, concurrent access, and error handling.
  *
  * Uses port 0 (OS-assigned) for test isolation.
  */
 
-import { parseSSEFrames } from '../helpers/sse-test-utils';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
+import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
+import { Code } from '@connectrpc/connect';
+import { collectChatActivity } from '../helpers/chat-activity-rpc';
+import { waitForChange } from '../helpers/watch-changes';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
 /** Make an HTTP request and return status, headers, and body. */
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -124,14 +129,9 @@ describe('Server Integration', () => {
             expect(res.status).toBe(201);
         });
 
-        it('should create process → 201 with ID', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody(procId, { workspaceId: wsId }),
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.id).toBe(procId);
+        it('should seed a process', async () => {
+            const created = await seedProcess(store, JSON.parse(makeProcessBody(procId, { workspaceId: wsId })));
+            expect(created.id).toBe(procId);
         });
 
         it('should get process → 200 with correct data', async () => {
@@ -141,11 +141,9 @@ describe('Server Integration', () => {
             expect(body.process.id).toBe(procId);
         });
 
-        it('should update process → 200', async () => {
-            const res = await request(`${baseUrl}/api/processes/${procId}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'completed', result: 'done' }),
-            });
+        it('should read a raw field write back', async () => {
+            await patchProcess(store, procId, { status: 'completed', result: 'done' });
+            const res = await request(`${baseUrl}/api/processes/${procId}`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.process.status).toBe('completed');
@@ -170,44 +168,14 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // WebSocket Broadcasts
+    // Live updates (EventService.Watch changes)
     // ------------------------------------------------------------------
-    describe('websocket', () => {
-        it('should receive process-added event via WS', async () => {
-            const parsed = new URL(baseUrl);
-            const wsPort = parsed.port;
-
-            const messages = await new Promise<any[]>((resolve, reject) => {
-                const collected: any[] = [];
-                const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/ws`);
-
-                ws.on('open', () => {
-                    // Now create a process via REST to trigger broadcast
-                    request(`${baseUrl}/api/processes`, {
-                        method: 'POST',
-                        body: makeProcessBody('ws-proc-1'),
-                    }).catch(reject);
-                });
-
-                ws.on('message', (data: Buffer | string) => {
-                    const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    collected.push(JSON.parse(text));
-                    // Wait for process-added event (second message after welcome)
-                    if (collected.some(m => m.type === 'process-added')) {
-                        ws.close();
-                    }
-                });
-
-                ws.on('close', () => resolve(collected));
-                ws.on('error', reject);
-                setTimeout(() => {
-                    ws.close();
-                    resolve(collected);
-                }, 3000);
-            });
-
-            expect(messages.some(m => m.type === 'welcome')).toBe(true);
-            expect(messages.some(m => m.type === 'process-added')).toBe(true);
+    describe('live updates', () => {
+        it('signals a new process on the EventService chats topic', async () => {
+            const changed = await waitForChange(baseUrl, 'chats',
+                () => seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))),
+                c => c.ids.includes('ws-proc-1'));
+            expect(changed.topic).toBe('chats');
 
             // Clean up
             await store.removeProcess('ws-proc-1');
@@ -220,31 +188,25 @@ describe('Server Integration', () => {
     describe('sse streaming', () => {
         it('uses explicit fixture defaults independently of ambient configuration', async () => {
             for (const url of [baseUrl, stubBaseUrl]) {
-                const res = await request(`${url}/api/config/runtime`);
+                const res = await request(`${url}/rpc/coc.v1.ServerService/GetServer`, {
+                    method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' },
+                });
                 expect(res.status).toBe(200);
-                const { features } = JSON.parse(res.body);
+                const { features } = JSON.parse(res.body).server;
                 expect(features.chatHistoryPagingEnabled).toBe(true);
                 expect(features.browserControlEnabled).toBe(false);
             }
         });
 
-        it('should return 404 for non-existent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent/stream`);
-            expect(res.status).toBe(404);
+        it('should answer NotFound for a non-existent process', async () => {
+            await expect(collectChatActivity(baseUrl, 'nonexistent')).rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('should return immediate status + done for completed process', async () => {
             // Create a completed process
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-completed', { status: 'completed', result: 'ok' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-completed', { status: 'completed', result: 'ok' })));
 
-            const res = await request(`${baseUrl}/api/processes/sse-completed/stream`);
-            expect(res.status).toBe(200);
-            expect(res.headers['content-type']).toBe('text/event-stream');
-
-            const events = parseSSEFrames([res.body]);
+            const events = await collectChatActivity(baseUrl, 'sse-completed');
             expect(events.some(e => e.event === 'status')).toBe(true);
             expect(events.some(e => e.event === 'done')).toBe(true);
 
@@ -257,62 +219,21 @@ describe('Server Integration', () => {
 
         it('should stream chunks and complete for running process', async () => {
             // Create a running process
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-running', { status: 'running' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-running', { status: 'running' })));
 
-            // Collect SSE events
-            const events = await new Promise<Array<{ event: string; data: unknown }>>((resolve, reject) => {
-                const parsed = new URL(`${baseUrl}/api/processes/sse-running/stream`);
-                const req = http.request({
-                    hostname: parsed.hostname,
-                    port: parsed.port,
-                    path: parsed.pathname,
-                    method: 'GET',
-                }, (res) => {
-                    let buffer = '';
-                    const collected: Array<{ event: string; data: unknown }> = [];
-                    let emitted = false;
-
-                    res.on('data', (chunk: Buffer) => {
-                        buffer += chunk.toString();
-                        // Parse complete events
-                        const parts = buffer.split('\n\n');
-                        buffer = parts.pop() || '';
-                        for (const part of parts) {
-                            if (!part.trim()) { continue; }
-                            const lines = part.split('\n');
-                            let event = '';
-                            let data = '';
-                            for (const line of lines) {
-                                if (line.startsWith('event: ')) { event = line.slice(7); }
-                                if (line.startsWith('data: ')) { data = line.slice(6); }
-                            }
-                            if (event && data) {
-                                collected.push({ event, data: JSON.parse(data) });
-                            }
-                            // Emit process events only after the server confirms the stream is
-                            // ready via the initial heartbeat, avoiding the race between the
-                            // server's async subscription setup and test event emission.
-                            if (event === 'heartbeat' && !emitted) {
-                                emitted = true;
-                                store.emitProcessOutput('sse-running', 'hello ');
-                                store.emitProcessOutput('sse-running', 'world');
-                                store.emitProcessComplete('sse-running', 'completed', '1s');
-                            }
-                            if (event === 'done') {
-                                resolve(collected);
-                            }
-                        }
-                    });
-
-                    res.on('end', () => resolve(collected));
-                    res.on('error', reject);
-                });
-
-                req.on('error', reject);
-                req.end();
+            // Collect the chat's activity events
+            let emitted = false;
+            const events = await collectChatActivity(baseUrl, 'sse-running', {
+                onEvent: ({ event }) => {
+                    // Emit only after the server signals readiness via heartbeat.
+                    if (event === 'heartbeat' && !emitted) {
+                        emitted = true;
+                        store.emitProcessOutput('sse-running', 'hello ');
+                        store.emitProcessOutput('sse-running', 'world');
+                        store.emitProcessComplete('sse-running', 'completed', '1s');
+                    }
+                },
+                until: ({ event }) => event === 'done',
             });
 
             const chunks = events.filter(e => e.event === 'chunk');
@@ -328,15 +249,9 @@ describe('Server Integration', () => {
         });
 
         it('should return immediate status for failed process', async () => {
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-failed', { status: 'failed', error: 'boom' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-failed', { status: 'failed', error: 'boom' })));
 
-            const res = await request(`${baseUrl}/api/processes/sse-failed/stream`);
-            expect(res.status).toBe(200);
-
-            const events = parseSSEFrames([res.body]);
+            const events = await collectChatActivity(baseUrl, 'sse-failed');
             const statusEvent = events.find(e => e.event === 'status');
             expect((statusEvent!.data as any).status).toBe('failed');
             expect((statusEvent!.data as any).error).toBe('boom');
@@ -345,92 +260,54 @@ describe('Server Integration', () => {
         });
 
         it('should stream tool events for running process', async () => {
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-tools', { status: 'running' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-tools', { status: 'running' })));
 
-            const events = await new Promise<Array<{ event: string; data: unknown }>>((resolve, reject) => {
-                const parsed = new URL(`${baseUrl}/api/processes/sse-tools/stream`);
-                const req = http.request({
-                    hostname: parsed.hostname,
-                    port: parsed.port,
-                    path: parsed.pathname,
-                    method: 'GET',
-                }, (res) => {
-                    let buffer = '';
-                    const collected: Array<{ event: string; data: unknown }> = [];
-                    let emitted = false;
-
-                    res.on('data', (chunk: Buffer) => {
-                        buffer += chunk.toString();
-                        const parts = buffer.split('\n\n');
-                        buffer = parts.pop() || '';
-                        for (const part of parts) {
-                            if (!part.trim()) { continue; }
-                            const lines = part.split('\n');
-                            let event = '';
-                            let data = '';
-                            for (const line of lines) {
-                                if (line.startsWith('event: ')) { event = line.slice(7); }
-                                if (line.startsWith('data: ')) { data = line.slice(6); }
-                            }
-                            if (event && data) {
-                                collected.push({ event, data: JSON.parse(data) });
-                            }
-                            // Emit tool events only after the server signals readiness via heartbeat
-                            if (event === 'heartbeat' && !emitted) {
-                                emitted = true;
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-start',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_abc',
-                                    toolName: 'view',
-                                    parameters: { path: '/src/app.ts' },
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-complete',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_abc',
-                                    result: 'File contents here',
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-start',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_def',
-                                    parentToolCallId: 'call_abc',
-                                    toolName: 'edit',
-                                    parameters: { path: '/src/app.ts' },
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-failed',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_def',
-                                    parentToolCallId: 'call_abc',
-                                    error: 'Permission denied',
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'permission-request',
-                                    turnIndex: 1,
-                                    permissionId: 'perm_xyz',
-                                    kind: 'write',
-                                    description: 'Write to /src/app.ts',
-                                });
-                                store.emitProcessOutput('sse-tools', 'Done.');
-                                store.emitProcessComplete('sse-tools', 'completed', '2s');
-                            }
-                            if (event === 'done') {
-                                resolve(collected);
-                            }
-                        }
+            let emitted = false;
+            const events = await collectChatActivity(baseUrl, 'sse-tools', {
+                onEvent: ({ event }) => {
+                    // Emit only after the server signals readiness via heartbeat.
+                    if (event === 'heartbeat' && !emitted) {
+                        emitted = true;
+                        store.emitProcessEvent('sse-tools', {
+                            type: 'tool-start',
+                            turnIndex: 0,
+                            toolCallId: 'call_abc',
+                            toolName: 'view',
+                            parameters: { path: '/src/app.ts' },
                     });
-
-                    res.on('end', () => resolve(collected));
-                    res.on('error', reject);
-                });
-
-                req.on('error', reject);
-                req.end();
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-complete',
+                        turnIndex: 0,
+                        toolCallId: 'call_abc',
+                        result: 'File contents here',
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-start',
+                        turnIndex: 0,
+                        toolCallId: 'call_def',
+                        parentToolCallId: 'call_abc',
+                        toolName: 'edit',
+                        parameters: { path: '/src/app.ts' },
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-failed',
+                        turnIndex: 0,
+                        toolCallId: 'call_def',
+                        parentToolCallId: 'call_abc',
+                        error: 'Permission denied',
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'permission-request',
+                        turnIndex: 1,
+                        permissionId: 'perm_xyz',
+                        kind: 'write',
+                        description: 'Write to /src/app.ts',
+                    });
+                    store.emitProcessOutput('sse-tools', 'Done.');
+                    store.emitProcessComplete('sse-tools', 'completed', '2s');
+                    }
+                },
+                until: ({ event }) => event === 'done',
             });
 
             // Verify tool events arrived
@@ -494,18 +371,9 @@ describe('Server Integration', () => {
             });
 
             // Create processes in each
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pa1', { workspaceId: 'ws-a' }),
-            });
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pa2', { workspaceId: 'ws-a' }),
-            });
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pb1', { workspaceId: 'ws-b' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('pa1', { workspaceId: 'ws-a' })));
+            await seedProcess(store, JSON.parse(makeProcessBody('pa2', { workspaceId: 'ws-a' })));
+            await seedProcess(store, JSON.parse(makeProcessBody('pb1', { workspaceId: 'ws-b' })));
 
             // Query workspace A
             const resA = await request(`${baseUrl}/api/processes?workspace=ws-a`);
@@ -532,23 +400,15 @@ describe('Server Integration', () => {
             await store.clearProcesses();
         });
 
-        it('should handle 10 simultaneous POST requests', async () => {
+        it('should handle 10 simultaneous seeds', async () => {
             const results = await Promise.all(
                 Array.from({ length: 10 }, (_, i) =>
-                    request(`${baseUrl}/api/processes`, {
-                        method: 'POST',
-                        body: makeProcessBody(`conc-${i}`),
-                    })
+                    seedProcess(store, JSON.parse(makeProcessBody(`conc-${i}`)))
                 )
             );
 
-            // All should return 201
-            for (const res of results) {
-                expect(res.status).toBe(201);
-            }
-
             // All IDs should be unique
-            const ids = results.map(r => JSON.parse(r.body).id);
+            const ids = results.map(r => r.id);
             expect(new Set(ids).size).toBe(10);
 
             // List should contain all 10
@@ -562,24 +422,8 @@ describe('Server Integration', () => {
     // Error Handling
     // ------------------------------------------------------------------
     describe('error handling', () => {
-        it('should return 400 for missing required fields', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({ id: 'incomplete' }),
-            });
-            expect(res.status).toBe(400);
-        });
-
         it('should return 404 for GET nonexistent process', async () => {
             const res = await request(`${baseUrl}/api/processes/nonexistent`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for PATCH nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'completed' }),
-            });
             expect(res.status).toBe(404);
         });
 
@@ -588,15 +432,6 @@ describe('Server Integration', () => {
                 method: 'DELETE',
             });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 400 for invalid JSON body', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: 'not json',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
         });
 
         it('should return 404 for unknown API route', async () => {
@@ -611,18 +446,14 @@ describe('Server Integration', () => {
     describe('stub store process tracking', () => {
         it('should store and retrieve processes via the stub store', async () => {
             // Create a process
-            const createRes = await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-proc-1',
-                    type: 'queue-ai-clarification',
-                    promptPreview: 'Test prompt',
-                    fullPrompt: 'Full test prompt',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-proc-1',
+                type: 'queue-ai-clarification',
+                promptPreview: 'Test prompt',
+                fullPrompt: 'Full test prompt',
+                status: 'running',
+                startTime: new Date().toISOString(),
             });
-            expect(createRes.status).toBe(201);
 
             // Retrieve it
             const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-1`);
@@ -635,27 +466,20 @@ describe('Server Integration', () => {
 
         it('should update process status via the stub store', async () => {
             // Create a process
-            await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-proc-2',
-                    type: 'queue-custom',
-                    promptPreview: 'Update test',
-                    fullPrompt: 'Full prompt',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-proc-2',
+                type: 'queue-custom',
+                promptPreview: 'Update test',
+                fullPrompt: 'Full prompt',
+                status: 'running',
+                startTime: new Date().toISOString(),
             });
 
             // Update it
-            const patchRes = await request(`${stubBaseUrl}/api/processes/stub-proc-2`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                    status: 'completed',
-                    result: 'Task completed successfully',
-                }),
+            await patchProcess(stubServer.store, 'stub-proc-2', {
+                status: 'completed',
+                result: 'Task completed successfully',
             });
-            expect(patchRes.status).toBe(200);
 
             // Verify update
             const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-2`);
@@ -674,31 +498,24 @@ describe('Server Integration', () => {
 
         it('should return SSE stream for a completed process', async () => {
             // Create a completed process
-            await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-sse-1',
-                    type: 'queue-ai-clarification',
-                    promptPreview: 'SSE test',
-                    fullPrompt: 'Full prompt',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    endTime: new Date().toISOString(),
-                    result: 'Completed result',
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-sse-1',
+                type: 'queue-ai-clarification',
+                promptPreview: 'SSE test',
+                fullPrompt: 'Full prompt',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                endTime: new Date().toISOString(),
+                result: 'Completed result',
             });
 
             // Connect to SSE stream — should get status + done immediately
-            const sseRes = await request(`${stubBaseUrl}/api/processes/stub-sse-1/stream`);
-            expect(sseRes.status).toBe(200);
-            expect(sseRes.headers['content-type']).toBe('text/event-stream');
-            expect(sseRes.body).toContain('event: status');
-            expect(sseRes.body).toContain('event: done');
+            const events = await collectChatActivity(stubBaseUrl, 'stub-sse-1');
+            expect(events.map(e => e.event)).toEqual(expect.arrayContaining(['status', 'done']));
         });
 
         it('should return 404 for SSE stream of nonexistent process', async () => {
-            const res = await request(`${stubBaseUrl}/api/processes/nonexistent-sse/stream`);
-            expect(res.status).toBe(404);
+            await expect(collectChatActivity(stubBaseUrl, 'nonexistent-sse')).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 
@@ -715,14 +532,8 @@ describe('Server Integration', () => {
             const { service: s1MockAi } = createMockSDKService();
             const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s1MockAi as any });
 
-            await request(`${server1.url}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('restart-1', { status: 'completed', result: 'done' }),
-            });
-            await request(`${server1.url}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('restart-2', { status: 'running' }),
-            });
+            await seedProcess(store1, JSON.parse(makeProcessBody('restart-1', { status: 'completed', result: 'done' })));
+            await seedProcess(store1, JSON.parse(makeProcessBody('restart-2', { status: 'running' })));
 
             await server1.close();
             store1.close();
@@ -818,4 +629,10 @@ describe('Server Integration', () => {
             safeRmSync(wsRoot);
         });
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

@@ -5,7 +5,7 @@
  */
 
 import * as crypto from 'crypto';
-import type { RepoEvent } from '@plusplusoneplusplus/coc-client';
+import type { RepoEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ScheduleApiTrigger, ScheduleRunTrigger } from './schedule-manager-types';
 
 /** Prefix that makes a leaked CoC automation token easy to recognize. */

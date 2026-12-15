@@ -16,10 +16,13 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-# A new push to a pull request cancels its superseded run. Other events are
-# grouped by commit and never cancelled.
+# A new push to a pull request cancels its superseded run. Pushes to main share
+# one group and queue: one runs while only the newest waits, so a burst of
+# merges builds a new Rust key once (concurrent runs each rebuilt it and raced
+# to save it) and the next run restores it. Never cancelled, so main always
+# finishes and saves. Nightly and manual runs are grouped by commit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -145,7 +148,7 @@ jobs:
 
       # These consumers share the platform addon and Forge build above.
       - name: Build messaging consumers
-        run: npm run build -w packages/coc-connector -w packages/coccontainer
+        run: npm run build -w packages/coc-api -w packages/coc-connector
 
       - name: Run connector contracts and regressions
         run: npm run test:run -w packages/coc-connector
@@ -165,15 +168,11 @@ jobs:
           npm run test:run -w packages/coc-git-providers
 
       # coc reaches coc-sandboxes through a vitest alias to src/, so its own
-      # typecheck and suite run here. It builds on forge and coc-client.
+      # typecheck and suite run here. It builds on forge.
       - name: Build and test coc-sandboxes
         run: |
-          npm run build -w packages/coc-client
           npm run build -w packages/coc-sandboxes
           npm run test:run -w packages/coc-sandboxes
-
-      - name: Run container messaging regressions
-        run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
 
       - name: Run coc-shared tests
         run: npm run test:run -w packages/coc-shared
@@ -203,6 +202,32 @@ jobs:
           name: forge-coverage
           path: packages/forge/coverage/
           retention-days: 14
+
+  # Saves node_modules from main, once per OS, for every pull request to
+  # restore. Pull requests never save it (see .github/actions/node-deps): their
+  # private copies crowded main's native binaries out of the 10 GB cache.
+  node-modules-warm:
+    runs-on: ${{ matrix.os }}
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Look up main's node_modules
+        id: lookup
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          lookup-only: true
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/node-deps
 
   # The Rust gate plus the N-API boundary suite on every platform we ship, and
   # the binaries every server-booting job downloads.
@@ -464,17 +489,15 @@ jobs:
       - uses: ./.github/actions/node-deps
 
       # forge's `prebuild` builds coc-core, coc-native and coc-agent-sdk
-      # first. The dashboard bundle resolves coc-client through
-      # its dist/; the tiptap packages come built from npm.
+      # first. The tiptap packages come built from npm.
       - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
           npm run build -w packages/coc-api
-          npm run build -w packages/coc-client
           npm run build -w packages/coc-dashboard
 
-      # coc's vitest config aliases coc-client and coc-connector to src/, so
-      # their dist/ stays out; the others are imported for real. The list is
+      # coc's vitest config aliases coc-connector to src/, so
+      # its dist/ stays out; the others are imported for real. The list is
       # derived from vitest.config.ts in scripts/shared-build-workflow.test.mjs.
       - name: Pack the shared build output
         run: |
@@ -495,7 +518,7 @@ jobs:
 
   # The server build every full-tier job boots (e2e, coc-serve-smoke,
   # coc-desktop-test), done once: packages/coc's `npm run build` (its prebuild
-  # builds every workspace the server imports), coccontainer, and coc-desktop
+  # builds every workspace the server imports) and coc-desktop
   # (its prebuild builds devtunnel). Plain tsc and esbuild output, so one Linux
   # build serves every OS; those jobs used to rebuild it nine times per run.
   # Not gated on coc-native for the same reason as build-shared.
@@ -509,10 +532,9 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
 
-      - name: Build the server, coccontainer and coc-desktop
+      - name: Build the server and coc-desktop
         run: |
           npm run build -w packages/coc
-          npm run build -w packages/coccontainer
           npm run build -w packages/coc-desktop
 
       # build-info.ts is generated by packages/coc's prebuild and gitignored.
@@ -641,6 +663,12 @@ jobs:
 
       - name: Aggregate sharded coverage into lcov.info
         working-directory: packages/coc
+        env:
+          # npx resolves nyc's dependency tree fresh from the registry. Without
+          # a cutoff it picked @babel/core 7.29.20, whose @babel/helpers
+          # 7.29.20 was not published yet, and every run failed. Resolve as of
+          # a fixed date so a half-published release can't break CI.
+          npm_config_before: '2026-12-14'
         run: |
           set -euo pipefail
           mkdir -p .nyc_output coverage
@@ -654,7 +682,7 @@ jobs:
             echo "ERROR: no coverage-final.json shard inputs found under coverage-shards/" >&2
             exit 1
           fi
-          npx --yes nyc@15 report --temp-dir .nyc_output --report-dir coverage \
+          npx --yes nyc@15.1.0 report --temp-dir .nyc_output --report-dir coverage \
             --reporter=lcov --reporter=cobertura --reporter=html --reporter=text
 
       - name: Generate diff coverage report
@@ -762,7 +790,6 @@ jobs:
       - name: Unpack the server build output
         shell: bash
         run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
-      # coccontainer's agent and messaging stores open SQLite through coc-native.
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
@@ -776,16 +803,6 @@ jobs:
           server=$!
           status=0
           bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 60 native || status=$?
-          kill "$server" 2>/dev/null || true
-          exit "$status"
-
-      - name: Start coccontainer serve and verify health
-        shell: bash
-        run: |
-          sleep 120 | node packages/coccontainer/dist/index.js serve --no-open --port 4222 &
-          server=$!
-          status=0
-          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4222/api/container/agents 60 || status=$?
           kill "$server" 2>/dev/null || true
           exit "$status"
 

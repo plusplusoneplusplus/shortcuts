@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import {
     DEFAULT_THREAD_VIEW,
     ProjectPinsContext,
@@ -66,6 +66,43 @@ describe('dateGroup', () => {
 });
 
 describe('groupThreads', () => {
+    it('keeps genuine failures separate from waiting and offline live runs', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Failure', subtitle: '', state: 'failed', hostState: 'offline' },
+            { id: 'question', title: 'Question', subtitle: '', state: 'needs-you', hostState: 'offline' },
+            { id: 'running', title: 'Running', subtitle: '', state: 'working', hostState: 'offline' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['question']], ['Offline', ['running']],
+        ]);
+    });
+
+    it('separates failed runs from threads waiting for an answer', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Unavailable model', state: 'failed', subtitle: '' },
+            { id: 'waiting', title: 'Question', state: 'needs-you', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['waiting']],
+        ]);
+        render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-thread-stage', 'failed');
+        expect(screen.getByRole('img', { name: 'Waiting on you' })).toHaveAttribute('data-thread-stage', 'waiting');
+    });
+
+    it('lists a usage-limit wait as Waiting, calmly, after Failed', () => {
+        const rows: ThreadItem[] = [
+            { id: 'wait', title: 'Limited', state: 'limited', subtitle: 'Retries at 9:07 AM' },
+            { id: 'failed', title: 'Broken', state: 'failed', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting', ['wait']],
+        ]);
+        render(<ThreadList items={[rows[0]]} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Waiting' })).toHaveAttribute('data-thread-stage', 'limited');
+        expect(screen.getByText('Retries at 9:07 AM')).toBeInTheDocument();
+    });
+
     it('groups by date, newest first', () => {
         expect(groupThreads(items, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Today', ['a']],
@@ -226,18 +263,40 @@ describe('ThreadList', () => {
         expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
     });
 
-    it('lists a thread\'s artifacts from its chip and opens the one picked', () => {
+    it('shows up to three artifact tiles on a row and opens the one clicked', () => {
         const onOpenArtifact = vi.fn();
-        const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan' }, { id: 'x2', title: '' }] }];
+        const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: '' }] }];
         render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact }} />);
-        const chip = screen.getByTestId('projects-thread-artifacts');
-        expect(chip.textContent).toBe('2');
-        expect(chip.getAttribute('aria-label')).toBe('2 artifacts');
-        fireEvent.click(chip);
-        const menu = screen.getByTestId('projects-thread-artifacts-menu');
-        expect(within(menu).getAllByRole('menuitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
-        fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
-        expect(onOpenArtifact).toHaveBeenCalledWith('x2', 'Untitled');
+        const tiles = within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem');
+        expect(tiles.map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        expect(screen.getAllByTestId('artifact-thumbnail')).toHaveLength(2);
+        expect(screen.queryByTestId('projects-thread-artifacts-more')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-thread-artifact-tile-x2'));
+        expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x2', title: '' });
+    });
+
+    it('puts artifacts past three behind a +N tile whose card lists them all', () => {
+        vi.useFakeTimers();
+        try {
+            const onOpen = vi.fn();
+            const onOpenArtifact = vi.fn();
+            const artifacts = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, title: id.toUpperCase() }));
+            render(<ThreadList items={[{ ...items[0], artifacts }]} taskId={null} actions={{ onOpen, onOpenArtifact }} />);
+            expect(within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem')).toHaveLength(3);
+            const more = screen.getByTestId('projects-thread-artifacts-more');
+            expect(more.textContent).toBe('+2');
+            expect(more.getAttribute('aria-label')).toBe('5 artifacts');
+            fireEvent.mouseEnter(screen.getByTestId('projects-thread-artifacts-trigger'));
+            act(() => { vi.advanceTimersByTime(400); });
+            const card = screen.getByTestId('projects-thread-artifacts-card');
+            expect(within(card).getAllByRole('button').map(el => el.textContent)).toEqual(['A', 'B', 'C', 'D', 'E']);
+            fireEvent.click(within(card).getByTestId('projects-thread-artifact-e'));
+            expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'e', title: 'E' });
+            expect(onOpen).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {
@@ -249,7 +308,7 @@ describe('ThreadList', () => {
         }];
         render(<ThreadList items={withPrs} taskId={null} actions={{ onOpen: vi.fn() }} />);
         const prs = screen.getAllByTestId('projects-thread-pr');
-        expect(prs.map(el => el.textContent)).toEqual(['#7', '#9']);
+        expect(prs.map(el => el.textContent)).toEqual(['#7Unknown', '#9Unknown']);
         expect(prs[0].getAttribute('href')).toBe('https://github.com/o/r/pull/7');
         expect(screen.queryByTestId('projects-thread-artifacts')).toBeNull();
     });
@@ -262,5 +321,26 @@ describe('ThreadList', () => {
     it('shows no menu for a remote project', () => {
         render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
+    });
+});
+
+describe('searching threads', () => {
+    it('opens the Resolved group when matches are inside it, and keeps it closed again after the search', () => {
+        render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const resolvedHeader = () => screen.getByText(/^Resolved ·/).closest('button')!;
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByText('Old notes')).toBeNull();
+
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: 'old' } });
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByText('Old notes')).toBeTruthy();
+        // Closing it during the search still works.
+        fireEvent.click(resolvedHeader());
+        expect(screen.queryByText('Old notes')).toBeNull();
+
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: '' } });
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('false');
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: 'notes' } });
+        expect(screen.getByText('Old notes')).toBeTruthy();
     });
 });

@@ -5,6 +5,10 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "browser": {
+    "./src/mock/start.ts": "./src/mock/start.browser.ts",
+    "./dist/mock/start.js": "./dist/mock/start.browser.js"
+  },
   "license": "MIT",
   "scripts": {
     "generate": "buf generate",
@@ -18,7 +22,8 @@
   "dependencies": {
     "@bufbuild/protobuf": "^2.17.0",
     "@connectrpc/connect": "^2.4.1",
-    "@connectrpc/connect-web": "^2.4.1"
+    "@connectrpc/connect-web": "^2.4.1",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",

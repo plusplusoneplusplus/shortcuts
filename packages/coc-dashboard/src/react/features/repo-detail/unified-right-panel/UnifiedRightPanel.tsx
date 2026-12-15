@@ -1,4 +1,5 @@
 import { useFileIdentityOpen } from '../../language-servers/useFileIdentityOpen';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
 /**
  * UnifiedRightPanel — the workspace's one and only right-side surface.
@@ -188,7 +189,7 @@ import {
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
 import { openUnifiedPanelTab, updateUnifiedPanelState } from './unifiedPanelOpen';
-import { getRepoGroup, type RepoGroupMember } from '../../../repos/repoGroupService';
+import { getRepoGroup } from '../../../repos/repoGroupService';
 import { gitTabSwitchSource, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import {
     activateWorkspaceRouteForBaseUrl,
@@ -248,7 +249,7 @@ export interface UnifiedRightPanelProps {
         liveRepoCount: number;
         baseUrl?: string;
         /** Members in group order; undefined while loading. Feeds the Git tab's Switch repository submenu. */
-        members?: readonly RepoGroupMember[];
+        members?: readonly Repo[];
         /** The group's remembered Git member (`repoGroupGitMemberState`), and its setter. */
         preferredGitMemberId?: string | null;
         onPreferGitMember?: (memberId: string) => void;
@@ -270,6 +271,11 @@ export interface UnifiedRightPanelProps {
      * it is active; it portals its detail into that tab as the rail's does.
      */
     gitNavigator?: ReactNode;
+    /**
+     * Selects a host tab from outside the strip (e.g. "View thread" in a chat
+     * selects Threads). Each new `seq` selects `id` once; the user can switch away after.
+     */
+    hostActiveRequest?: { id: string; seq: number } | null;
 }
 
 export interface UnifiedPanelHostTab {
@@ -299,11 +305,12 @@ export function UnifiedRightPanel({
     hostTabs,
     onHide,
     gitNavigator,
+    hostActiveRequest = null,
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
     const {
-        browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
+        chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
     } = usePanelFeatureFlags();
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons and CI auto-fix.
@@ -342,6 +349,11 @@ export function UnifiedRightPanel({
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
+    const requestedHostSeq = hostActiveRequest?.seq;
+    const requestedHostId = hostActiveRequest?.id;
+    useEffect(() => {
+        if (requestedHostId !== undefined) setHostActiveId(requestedHostId);
+    }, [requestedHostSeq, requestedHostId]);
     useEffect(() => {
         if (hostActive !== null && !visitedHostTabs.has(hostActive)) setVisitedHostTabs(prev => new Set(prev).add(hostActive));
     }, [hostActive, visitedHostTabs]);
@@ -701,12 +713,12 @@ export function UnifiedRightPanel({
                         className={cn(
                             'flex flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent p-0',
                             'text-[#616161] hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
-                            'focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:text-[#9d9d9d] dark:hover:text-white',
-                            'dark:focus-visible:ring-[#3794ff]',
+                            'focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white',
+                            'dark:focus-visible:ring-[#8577f5]',
                             placement === 'strip'
                                 ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
                                 : 'h-5 w-5',
-                            active && 'text-[#0078d4] dark:text-[#3794ff]',
+                            active && 'text-[#5b4bdb] dark:text-[#8577f5]',
                         )}
                     >
                         <SearchIcon />
@@ -1479,8 +1491,8 @@ export function UnifiedRightPanel({
         } catch {
             return { error: 'This repository is no longer available.', retry: true };
         }
-        const member = latest.members.find(candidate => candidate.workspaceId === result.workspaceId);
-        if (!member || member.stale) {
+        const member = latest.repos.find(candidate => candidate.id === result.workspaceId);
+        if (!member || member.missing) {
             return { error: 'This repository is no longer available.', retry: true };
         }
         if (
@@ -1824,7 +1836,7 @@ export function UnifiedRightPanel({
     }, [open, browserOwner, chatId]);
 
     const { tabHintsVisible } = useBrowserTabShortcuts({
-        enabled: browserTabShortcutsEnabled, isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId,
+        isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId,
         closedTabScopeKey, targetOptions, open, openBrowserFromShortcut, activateWithNavigation, setMenuOpen, setFocusTabId,
     });
 
@@ -1957,8 +1969,14 @@ export function UnifiedRightPanel({
         return switched;
     }, [dock.setTarget]);
 
-    const toggleMenu = useCallback(() => {
-        menuTriggerRef.current = document.activeElement as HTMLElement | null;
+    // The menu drops down under whichever button opened it. Read the button
+    // off the click itself: Safari does not focus buttons on click, so
+    // document.activeElement is not reliably the trigger.
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    const toggleMenu = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
+        const trigger = event?.currentTarget ?? null;
+        menuTriggerRef.current = trigger ?? document.activeElement as HTMLElement | null;
+        setMenuAnchor(trigger);
         setMenuOpen(prev => !prev);
     }, []);
 
@@ -1982,8 +2000,8 @@ export function UnifiedRightPanel({
             {!expanded && <div
                 className={cn(
                     'group relative flex w-2 flex-shrink-0 cursor-col-resize items-center justify-center border-x border-[#e0e0e0] dark:border-[#333]',
-                    'hover:bg-[#007acc]/15 active:bg-[#007acc]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40 transition-colors',
-                    isDragging && 'bg-[#007acc]/20',
+                    'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
+                    isDragging && 'bg-[#5b4bdb]/20',
                 )}
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
@@ -1996,7 +2014,7 @@ export function UnifiedRightPanel({
                 aria-valuenow={width}
                 tabIndex={0}
             >
-                <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-[#007acc] transition-all" />
+                <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-[#5b4bdb] transition-all" />
             </div>}
 
             <div
@@ -2018,7 +2036,7 @@ export function UnifiedRightPanel({
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
-                    browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
+                    browserShortcuts={{ mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible }}
                     reorderScope={JSON.stringify([workspaceId, routingRef, chatId])}
                     fixedId={automationId}
                     onPromote={promote}
@@ -2054,6 +2072,7 @@ export function UnifiedRightPanel({
                 {menuOpen && (
                     <div ref={menuRef} className="contents">
                         <UnifiedPanelOpenMenu
+                            anchor={menuAnchor}
                             settingsAvailable={settingsAvailable}
                             onOpenCocAddress={openCocPage}
                             gitAvailable={gitMenuTarget !== null || groupRootGitAvailable}
@@ -2145,7 +2164,7 @@ export function UnifiedRightPanel({
                                         key={pane}
                                         className={cn(
                                             'flex min-w-0 items-center gap-1 border-t-2 px-2',
-                                            focused ? 'border-[#0078d4] dark:border-[#3794ff]' : 'border-transparent',
+                                            focused ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-transparent',
                                         )}
                                         style={pane === 'left'
                                             ? { flex: `0 0 ${splitLeftBasis}`, marginRight: SOURCE_SPLIT_DIVIDER_WIDTH }
@@ -2198,7 +2217,7 @@ export function UnifiedRightPanel({
                                 onClick={toggleMenu}
                                 className={cn(
                                     'rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
-                                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40',
+                                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
                                     'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
                                 )}
                             >
@@ -2214,7 +2233,7 @@ export function UnifiedRightPanel({
                                 key={tab.id}
                                 className={cn(
                                     'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-                                    pane !== null && pane === split?.focus && 'ring-1 ring-inset ring-[#0078d4]/50 dark:ring-[#3794ff]/50',
+                                    pane !== null && pane === split?.focus && 'ring-1 ring-inset ring-[#5b4bdb]/50 dark:ring-[#8577f5]/50',
                                 )}
                                 style={{
                                     display: visible ? undefined : 'none',
@@ -2310,7 +2329,7 @@ export function UnifiedRightPanel({
                             aria-valuemax={100}
                             aria-valuenow={Math.round(splitRatio * 100)}
                             tabIndex={0}
-                            className="flex-shrink-0 cursor-col-resize bg-[#e5e5e5] hover:bg-[#007acc]/40 focus-visible:bg-[#007acc]/60 focus-visible:outline-none dark:bg-[#333]"
+                            className="flex-shrink-0 cursor-col-resize bg-[#e5e5e5] hover:bg-[#5b4bdb]/40 focus-visible:bg-[#5b4bdb]/60 focus-visible:outline-none dark:bg-[#333]"
                             style={{ order: 1, width: SOURCE_SPLIT_DIVIDER_WIDTH }}
                             data-testid="unified-panel-split-divider"
                             onMouseDown={startSourceSplitResize}
@@ -2331,7 +2350,7 @@ export function UnifiedRightPanel({
                         <div
                             className={cn(
                                 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-                                split.focus === 'right' && 'ring-1 ring-inset ring-[#0078d4]/50 dark:ring-[#3794ff]/50',
+                                split.focus === 'right' && 'ring-1 ring-inset ring-[#5b4bdb]/50 dark:ring-[#8577f5]/50',
                             )}
                             style={{ order: 2 }}
                             data-split-pane="right"
@@ -2359,8 +2378,8 @@ export function UnifiedRightPanel({
                             className={cn(
                                 'absolute inset-y-0 right-0 z-20 flex w-1/2 items-center justify-center border-2 border-dashed text-xs',
                                 splitDropHover
-                                    ? 'border-[#0078d4] bg-[#0078d4]/15 text-[#0078d4] dark:border-[#3794ff] dark:text-[#3794ff]'
-                                    : 'border-transparent bg-[#0078d4]/5 text-transparent',
+                                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/15 text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]'
+                                    : 'border-transparent bg-[#5b4bdb]/5 text-transparent',
                             )}
                             data-testid="unified-panel-split-drop-target"
                             data-hover={splitDropHover ? 'true' : 'false'}
@@ -2402,8 +2421,8 @@ export function UnifiedRightPanel({
                             <div
                                 className={cn(
                                     'group relative flex w-1.5 flex-shrink-0 cursor-col-resize items-center justify-center border-l border-[#e0e0e0] dark:border-[#333]',
-                                    'hover:bg-[#007acc]/15 active:bg-[#007acc]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40 transition-colors',
-                                    treeResize.isDragging && 'bg-[#007acc]/20',
+                                    'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
+                                    treeResize.isDragging && 'bg-[#5b4bdb]/20',
                                 )}
                                 onMouseDown={treeResize.handleMouseDown}
                                 onTouchStart={treeResize.handleTouchStart}

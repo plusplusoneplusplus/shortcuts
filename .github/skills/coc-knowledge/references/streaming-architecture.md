@@ -13,8 +13,7 @@ communication.
 
 ### Shared frames and writers
 
-`@plusplusoneplusplus/forge/sse` is the browser-safe framing module for CoC, its SPA,
-and coccontainer. `parseSseBlock` joins `data:` lines with newlines, removes leading
+`@plusplusoneplusplus/forge/sse` is the browser-safe framing module for CoC and its SPA. `parseSseBlock` joins `data:` lines with newlines, removes leading
 whitespace using `trimStart`, preserves trailing whitespace and empty data, and ignores
 blocks without data. `parseSseBuffer` accepts LF/CRLF delimiters and returns complete
 frames plus the unconsumed `rest`. Metadata fields are optional; comments and `retry:`
@@ -52,6 +51,43 @@ The browser opens `EventSource("GET /api/processes/{processId}/stream")`; the se
 `Content-Type: text/event-stream` and holds the connection open, streaming tokens, tool calls,
 and status for ONE process. It closes when the process completes or the browser navigates away.
 Under HTTP/1.1 each SSE is its own TCP connection; under HTTP/2 they multiplex.
+
+The dashboard now reads this stream over RPC: `api/chatStream.ts` `openChatStream` opens
+`EventService.Watch` with a chat subscription `{activity: true}` (`warmOnly` for the warm dot)
+and returns an EventSource-like object, so `useChatSSE` / `useWarmClientStatus` keep their
+`addEventListener(kind, …)` handlers. Each `ChatActivity {kind, data}` is one SSE event. Both
+transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink, so the events
+match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
+chat REST reads are deleted.
+
+`api/pageWatch.ts` owns page-local Watch connections: one list lane (changes,
+files, messaging and permitted browser notifications) and one chat lane (activity
+and warm status) per server/fetch scope, at most 32 distinct targets per lane.
+Equivalent list targets share a subscription; every chat reader (including warm
+status) gets its own subscription so late views receive the initial snapshot.
+Overflow logs and leaves the consumer's
+existing refresh path active instead of throwing. Chat switches do not restart lists.
+Membership changes open the replacement before closing the old request; each target
+switches on its first new event or the new heartbeat. Chat handoffs instead wait
+for that reader's conversation snapshot (or initial warm status), since the
+stream heartbeat precedes asynchronous chat setup. Retained readers see no
+disconnect or extra `synced`. A failed replacement leaves the old request alive.
+On the replacement's suppressed `synced`, an internal resync callback invalidates
+change-driven lists, runs the normal connect listeners and rescans the explorer:
+the old server subscription may have
+buffered/coalesced deltas already included in the replacement's initial version.
+Messages refresh on startup reconcile, including replacement subscriptions.
+Notifications from both sources remain accepted until old close; stable
+Notification tags collapse handoff duplicates. Chat snapshots replace history,
+old-source events are ignored after cutover, and abandoned view streams cannot
+append tool events.
+
+After 30 seconds hidden, a page drops chat/list subscriptions except notifications
+when browser permission is granted (never desktop). Permission changes start/stop
+that subscription. Visibility return reconnects and resyncs authoritative snapshots,
+lists, files and messages; it is not replay of transient hidden-period events.
+Disposal cancels requests/retries. Tabs still share HTTP/1.1's per-origin limit;
+the hidden grace and brief handoff overlap can temporarily consume the six slots.
 
 `chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
 `includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
@@ -391,8 +427,8 @@ ProcessStore
 | `git-changed` | `broadcastGitChanged()` |
 | `workspace-topology-changed` | workspace register/update/delete routes |
 | `server-topology-changed` | remote-server registry and connection routes |
-| `work-item-added` / `work-item-removed` | work-item-routes (added also from work-item-execution-routes) |
-| `work-item-updated` | work-item-routes, plan-routes, execution-routes |
+| `work-item-added` / `work-item-removed` | work-item-crud-ops (added also from work-item-execution-ops) |
+| `work-item-updated` | work-item-crud-ops, plan-ops, execution-ops |
 | `turn-pinned` / `turn-archived` | turn-actions-handler |
 | `memory-promoted` / `memory-promotion-failed` | auto-promote, memory-promote-executor |
 | `server-restarting`, `config-changed` | admin-handler |
@@ -409,47 +445,6 @@ LLM API (external)
       → ProcessStore.onProcessChange → wsServer.broadcastProcessEvent() → browser WebSocket
 ```
 
-## Data flow — container mode (call-home)
-
-The agent connects outbound to the container over WebSocket (the agent knows the container's
-public IP); the container never contacts the agent's IP.
-
-```
-Browser ←─ SSE (HTTP) ─── Container ←─ WebSocket ─── Agent ──→ LLM API
-Browser ←─ WebSocket ──── Container ←─ WebSocket ─── Agent
-Browser ──→ REST (HTTP) → Container ──→ WebSocket ──→ Agent
-```
-
-### Container link protocol
-
-The single agent↔container WebSocket carries both token streaming and global events:
-
-| Message Type | Direction | Maps To |
-|---|---|---|
-| `{type:"request", ...}` | Container → Agent | Proxied REST request |
-| `{type:"response", ...}` | Agent → Container | REST response |
-| `{type:"subscribe-sse", processId}` | Container → Agent | Start streaming this process |
-| `{type:"unsubscribe-sse", processId}` | Agent → Container | Stop streaming |
-| `{type:"sse-event", processId, data}` | Agent → Container | Token/tool events, re-served as SSE |
-| `{type:"event", data}` | Agent → Container | Global notifications, re-served via WebSocket |
-| `{type:"heartbeat"}` | Both | Keep-alive (30s interval) |
-| `{type:"register/registered"}` | Agent → Container | Initial handshake |
-
-The container translates: `sse-event` becomes `event: chunk\ndata: ...\n\n` on the browser's SSE
-response; `event` is forwarded through `wsServer.broadcastProcessEvent()` to the browser's
-WebSocket.
-
-### Event forwarding path
-
-When a container link is active, broadcasts fan out via `wsServer.onBroadcast()`:
-`broadcastProcessEvent()` / `broadcastGitChanged()` sends to local
-browser WS clients and passes the same serialized data to registered `onBroadcast` listeners.
-`server/index.ts` subscribes the container link
-(`wsServer.onBroadcast(data => containerLink.forwardEvent(data))`);
-`ContainerLinkClient.forwardEvent()` wraps it as `{type:"event", payload:{data}}` over the
-call-home socket; the container's `AgentManager` emits `agent-event` and relays to its browser
-WS clients via `wsRelay.emit('message', ...)`.
-
 ## Key Files
 
 | File | Role |
@@ -458,8 +453,5 @@ WS clients via `wsRelay.emit('message', ...)`.
 | `packages/coc/src/server/streaming/websocket.ts` | `ProcessWebSocketServer`, `broadcastProcessEvent()` |
 | `packages/coc/src/server/infrastructure/websocket-infrastructure.ts` | Wires `store.onProcessChange` and the queue bridge → wsServer |
 | `packages/coc/src/server/infrastructure/watcher-infrastructure.ts` | File watchers → wsServer |
-| `packages/coc/src/server/container-link/container-client.ts` | Agent-side WS client (call-home) |
-| `packages/coc/src/server/container-link/protocol.ts` | Protocol message types |
-| `packages/coccontainer/src/inbound/agent-manager.ts` | Container-side WS handler (`AgentManager`) |
 | `packages/coc-dashboard/src/react/hooks/useWebSocket.ts` | SPA WebSocket hook |
 | `packages/coc-dashboard/src/react/features/chat/hooks/useChatSSE.ts` | SPA SSE hook |

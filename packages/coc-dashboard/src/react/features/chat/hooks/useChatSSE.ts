@@ -1,12 +1,13 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { cloneApiBase, lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { getCocClientFor } from '../../../api/cocClient';
+import { openChatStream, type ChatStream } from '../../../api/chatStream';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { QueuedMessage } from '../../../utils/chatUtils';
 import { readBotControl } from '../../../utils/botControl';
-import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-client';
+import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatHistoryPage } from './useChatHistoryPaging';
 import { finishBrowserControlActivity } from '../../../shared/file-path/browser-control-activity';
 import { applyAcceptedSteering, reconcileSteering } from '../conversation/reconcileSteering';
@@ -22,6 +23,8 @@ export interface BackgroundTasksState {
     backgroundShells: Array<{ id: string; type?: string; description?: string }>;
     backgroundTotalActive: number;
     backgroundWaitingForDrain: boolean;
+    /** The reply is done; only these tasks keep the turn open (the agent is idle). */
+    agentIdle?: boolean;
 }
 
 /** Data for a pending ask-user question from the AI. */
@@ -121,6 +124,8 @@ export interface UseChatSSEOptions {
     onSendComplete: () => void;
     /** Called when the server emits all `ask-user` SSE events for a batch. */
     onAskUserBatch?: (batch: AskUserBatch) => void;
+    /** Called when the server dropped the pending questions (e.g. the turn was stopped). */
+    onAskUserCleared?: () => void;
     /** Called when an MCP server requires OAuth authentication. */
     onMcpOAuthRequired?: (data: McpOAuthPromptData) => void;
     /** Called when MCP OAuth completes (for auto-dismiss of prompt). */
@@ -154,12 +159,13 @@ export function useChatSSE({
     refreshConversation,
     onSendComplete,
     onAskUserBatch,
+    onAskUserCleared,
     onMcpOAuthRequired,
     onMcpOAuthCompleted,
     onCanvasUpdated,
     onPadUpdated,
 }: UseChatSSEOptions): { stopStreaming: () => void } {
-    const eventSourceRef = useRef<EventSource | null>(null);
+    const eventSourceRef = useRef<ChatStream | null>(null);
     const snapshotCallback = useRef(onConversationSnapshot);
     snapshotCallback.current = onConversationSnapshot;
     const askUserBatchesRef = useRef<Map<string, Map<number, AskUserQuestion>>>(new Map());
@@ -181,13 +187,9 @@ export function useChatSSE({
             eventSourceRef.current = null;
         }
         if (!taskId || task?.status !== 'running' || !processId) return;
-        if (typeof EventSource === 'undefined') return;
-
-        const es = new EventSource(sourceBaseUrl
-            ? getCocClientFor(sourceBaseUrl).processes.streamUrl(processId, { workspace: workspaceId })
-            : owner
-            ? client.processes.streamUrl(processId, { workspace: owner.workspaceId })
-            : `${cloneApiBase(workspaceId)}/processes/${encodeURIComponent(processId)}/stream`);
+        const es = openChatStream(sourceBaseUrl ? getCocClientFor(sourceBaseUrl) : client, processId, {
+            workspace: sourceBaseUrl ? workspaceId : owner?.workspaceId ?? workspaceId,
+        });
         eventSourceRef.current = es;
         setIsStreaming(true);
         const sseStartTime = Date.now();
@@ -306,6 +308,7 @@ export function useChatSSE({
         });
 
         const handleToolSSE = (eventType: 'tool-start' | 'tool-complete' | 'tool-failed') => (event: Event) => {
+            if (eventSourceRef.current !== es) return;
             try {
                 const data = JSON.parse((event as MessageEvent).data);
                 setTurnsAndRef((prev) => {
@@ -376,6 +379,13 @@ export function useChatSSE({
             try {
                 const payload = JSON.parse((event as MessageEvent).data);
                 setTurnsAndRef(prev => reconcileSteering(prev, payload, runningTurn?.turnIndex));
+                // A queued message steered in while only background tasks ran
+                // keeps its queue id as the steering id: leave the queue.
+                if (typeof payload?.optimisticId === 'string') {
+                    setPendingQueue(prev => prev.some(m => m.id === payload.optimisticId)
+                        ? prev.filter(m => m.id !== payload.optimisticId)
+                        : prev);
+                }
             } catch { /* ignore */ }
         });
 
@@ -559,6 +569,7 @@ export function useChatSSE({
                     backgroundShells: data.backgroundShells ?? [],
                     backgroundTotalActive: data.backgroundTotalActive ?? 0,
                     backgroundWaitingForDrain: data.backgroundWaitingForDrain ?? false,
+                    agentIdle: data.agentIdle === true,
                 });
             } catch { /* ignore */ }
         });
@@ -580,6 +591,11 @@ export function useChatSSE({
                     }
                 }
             } catch { /* ignore */ }
+        });
+
+        es.addEventListener('ask-user-cleared', () => {
+            askUserBatchesRef.current.clear();
+            onAskUserCleared?.();
         });
 
         es.addEventListener('mcp-oauth-required', (event: Event) => {

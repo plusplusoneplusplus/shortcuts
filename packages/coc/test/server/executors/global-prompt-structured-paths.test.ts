@@ -15,7 +15,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
-import { ClassificationExecutor } from '../../../src/server/executors/classification-executor';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
@@ -69,34 +68,6 @@ describe('global admin system prompt — contested user-facing structured paths 
     // ------------------------------------------------------------------
     // Classification (PR diff classification, interactive ask mode)
     // ------------------------------------------------------------------
-    describe('ClassificationExecutor', () => {
-        const task = () => makeTask('pr-classification', 'task-classify', {
-            kind: 'pr-classification',
-            prompt: 'Classify PR #42',
-            workspaceId: 'ws-1',
-            repoId: 'repo-1',
-            prId: '42',
-            headSha: 'deadbeef',
-        });
-
-        it('injects the labeled global block while the read-only block rides the user turn', async () => {
-            const executor = new ClassificationExecutor(store, makeOptions({ getGlobalSystemPrompt: () => GLOBAL_PROMPT }));
-            const opts = await buildModeOptions(executor, task(), 'Classify PR #42', '/fake/ws');
-            expect(opts.systemMessage?.mode).toBe('append');
-            expect(opts.systemMessage?.content).toContain(`<${GLOBAL_SYSTEM_PROMPT_TAG}>`);
-            expect(opts.systemMessage?.content).toContain(GLOBAL_PROMPT);
-            // Supplements, does not override, the runtime read-only constraint —
-            // which now travels on the outgoing prompt.
-            expect(opts.systemMessage?.content).not.toContain('<coc-read-only-mode>');
-            expect(opts.effectivePrompt).toContain(READ_ONLY_SYSTEM_MESSAGE.trim());
-        });
-
-        it('is inert when no global prompt is configured', async () => {
-            const executor = new ClassificationExecutor(store, makeOptions());
-            const opts = await buildModeOptions(executor, task(), 'Classify PR #42', '/fake/ws');
-            expect(opts.systemMessage?.content ?? '').not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
-        });
-    });
 
     // ------------------------------------------------------------------
     // Task generation (plan generation; structured but user-facing)

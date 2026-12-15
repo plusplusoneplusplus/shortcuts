@@ -98,7 +98,6 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
         activeSummary,
         groupRows,
         remoteRows,
-        pinnedScopesEnabled,
         isPinned,
         pinsFull,
         togglePin,
@@ -115,7 +114,6 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
     // Keep pinning visible on every row, including multi-clone rows without a
     // per-clone menu and touch layouts where hover cannot reveal an action.
     const renderPinToggle = useCallback((ref: PinnedScopeRef, label: string) => {
-        if (!pinnedScopesEnabled) return null;
         const pinned = isPinned(ref);
         const blocked = !pinned && pinsFull;
         return (
@@ -131,7 +129,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded '
                     + (pinned
-                        ? 'text-[#0969da] dark:text-[#79c0ff]'
+                        ? 'text-[#5b4bdb] dark:text-[#79c0ff]'
                         : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
                     + ' hover:bg-black/[0.06] dark:hover:bg-white/[0.10]'
                 }
@@ -139,7 +137,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 <PinGlyph filled={pinned} />
             </button>
         );
-    }, [pinnedScopesEnabled, isPinned, pinsFull, togglePin]);
+    }, [isPinned, pinsFull, togglePin]);
 
     // The model's menu items close the popover; clearing the menu itself stays
     // with the surface that opened it.
@@ -366,7 +364,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                                 key={action.key}
                                 data-testid={action.testId}
                                 role="menuitem"
-                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10"
+                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10"
                                 onClick={action.onClick}
                             >
                                 <FooterActionIcon icon={action.icon} />

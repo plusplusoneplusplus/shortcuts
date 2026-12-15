@@ -118,22 +118,6 @@ vi.mock('../../../src/react/shared/ModalJobAiControls', () => ({
     }),
 }));
 
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: { status: 'idle', activeFilters: new Set(), error: undefined, result: undefined },
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        isFileDimmed: () => false,
-        getFileBadge: () => undefined,
-        getHunkClassification: () => null,
-    }),
-}));
-
-vi.mock('../../../src/react/features/git/diff/ClassifyDiffAiControls', () => ({
-    ClassifyDiffAiControls: () => <div data-testid="classify-diff-ai-controls" />,
-}));
-
 vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     UnifiedDiffViewer: ({ 'data-testid': testId }: { 'data-testid'?: string }) => (
         <div data-testid={testId ?? 'mock-diff-viewer'}>diff content</div>
@@ -201,8 +185,8 @@ import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/
 function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'Commit abc1234',
-        fileDiffUrl: (filePath: string) => `/diff/${filePath}`,
-        fullDiffUrl: () => '/diff',
+        fetchFileDiff: vi.fn(),
+        fetchFullDiff: vi.fn(),
         commentContext: (filePath: string) => ({
             repositoryId: 'ws1',
             filePath,

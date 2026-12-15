@@ -1,6 +1,5 @@
-import type { WorkspacesResponse } from '@plusplusoneplusplus/coc-client';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useCanvasTabGuestHost, useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../../features/repo-detail/unified-right-panel/resolveChatFileLink';
 import { openUnifiedPanelTab } from '../../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import type { OpenUnifiedTabInput } from '../../features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
@@ -16,6 +15,7 @@ import { isSourceCanvasDirectoryPath } from '../file-path-utils';
 import type { FileReference } from './file-path-preview';
 import { OPEN_CANVAS_REFERENCE_EVENT } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
+import { listWorkspaceRows } from '../../repos/projectRepos';
 
 const PreviewPane = lazy(() => import('../../features/repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
@@ -29,6 +29,9 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
 }) {
     const container = useRef<HTMLDivElement>(null);
     const host = useUnifiedPanelHost();
+    // A thread shown inside the panel has no host of its own, but its canvas links still open as panel tabs.
+    const guestHost = useCanvasTabGuestHost();
+    const canvasHost = host ?? guestHost;
     const owner = useWorkspaceOwner(workspaceId);
     const workspaces = useWorkspacesWithRemoteOptional();
     // Read at click time: only the canvas tab's repo label uses it.
@@ -82,10 +85,10 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                     throw new Error('The owning remote server is unavailable.');
                 }
                 const client = workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null);
-                const result = await client.request<WorkspacesResponse>('/workspaces', { signal: controller.signal });
+                const workspaces = await listWorkspaceRows(client, controller.signal);
                 if (controller.signal.aborted) return;
                 const remote = parseRemoteCloneKey(ownerRoute);
-                const candidates = (result.workspaces ?? []).map(ws => ({
+                const candidates = workspaces.map(ws => ({
                     ...ws,
                     ...(remote ? { remote: { serverId: remote.serverId, cloneKey: buildRemoteCloneKey(remote.serverId, ws.id) } } : {}),
                 }));
@@ -129,7 +132,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                 canvasId,
                 ...(detail?.artifact ? { artifact: true } : {}),
                 ownerWorkspaceId: parseRemoteCloneKey(ownerRoute) ? ownerRoute! : rawWorkspaceId,
-                host,
+                host: canvasHost,
                 workspaces: workspacesRef.current,
             });
             setError(result.ok ? null : result.reason);
@@ -141,7 +144,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             element.removeEventListener('coc-open-file-reference', handle);
             element.removeEventListener(OPEN_CANVAS_REFERENCE_EVENT, handleCanvas);
         };
-    }, [workspaceId, rawWorkspaceId, ownerRoute, sourceFilePath, host, onNavigate]);
+    }, [workspaceId, rawWorkspaceId, ownerRoute, sourceFilePath, host, canvasHost, onNavigate]);
 
     return (
         <div ref={container} className="h-full min-h-0" data-markdown-file-links=""

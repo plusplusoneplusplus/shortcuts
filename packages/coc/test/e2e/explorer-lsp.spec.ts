@@ -31,8 +31,10 @@ import {
     createTypeScriptRepoFixture,
     disableLanguageServers,
     enableLanguageServers,
+    readLanguageServers,
+    replaceLanguageServers,
 } from './fixtures/language-server-seed';
-import { registerRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
+import { registerRemoteServer, removeRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
 import { execFileSync, spawnSync } from 'child_process';
 import { runMonacoMenuItem } from './helpers/monaco-menu';
@@ -672,30 +674,21 @@ test.describe('Explorer deterministic LSP completion', () => {
         const languages: Record<string, string> = {
             ts: 'typescript', js: 'javascript', py: 'python', rs: 'rust', c: 'c', cpp: 'cpp',
         };
-        const configUrl = `${serverUrl}/api/workspaces/${WORKSPACE_ID}/language-servers`;
-        const config = await request(configUrl);
-        expect(config.status, config.body).toBe(200);
-        const { effective } = JSON.parse(config.body) as { effective: Array<Record<string, unknown>> };
-        const response = await request(configUrl, {
-            method: 'PUT',
-            body: JSON.stringify({
-                enabled: true,
-                definitions: [...effective.map(definition => ({ ...definition, enabled: false })), {
-                    id: 'completion-fixture',
-                    displayName: 'Completion fixture',
-                    enabled: true,
-                    languageIds: [languages[extension]],
-                    filePatterns: [`**/*.${extension}`],
-                    extensionLanguageIds: { [`.${extension}`]: languages[extension] },
-                    command: process.execPath,
-                    args: [path.join(__dirname, 'fixtures', 'completion-lsp.cjs')],
-                    rootMarkers: [],
-                    priority: 1000,
-                    initializationOptions: { completionMode },
-                    requestTimeoutMs: 2000,
-                }],
-            }),
-        });
+        const { effective } = await readLanguageServers(serverUrl, WORKSPACE_ID);
+        const response = await replaceLanguageServers(serverUrl, WORKSPACE_ID, [...effective.map(definition => ({ ...definition, enabled: false })), {
+            id: 'completion-fixture',
+            displayName: 'Completion fixture',
+            enabled: true,
+            languageIds: [languages[extension]],
+            filePatterns: [`**/*.${extension}`],
+            extensionLanguageIds: { [`.${extension}`]: languages[extension] },
+            command: process.execPath,
+            args: [path.join(__dirname, 'fixtures', 'completion-lsp.cjs')],
+            rootMarkers: [],
+            priority: 1000,
+            initializationOptions: { completionMode },
+            requestTimeoutMs: 2000,
+        }]);
         expect(response.status, response.body).toBe(200);
         await gotoExplorer(page, serverUrl);
         await openSourceFile(page, `app.${extension}`);
@@ -947,9 +940,9 @@ test.describe('Explorer language support – TypeScript and definition features'
             const previewReadBlocked = new Promise<void>((resolve) => {
                 releasePreviewRead = resolve;
             });
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/format.ts') {
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string; view?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/format.ts' && !read.view) {
                     await previewReadBlocked;
                 }
                 await route.continue();
@@ -1044,10 +1037,13 @@ test.describe('Explorer language support – TypeScript and definition features'
             await expectEditorTabs(page, [CPP_APP_TAB]);
 
             await page.waitForTimeout(1_100);
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/second.cpp') {
-                    await route.fulfill({ status: 403, body: 'outside repository boundary' });
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string; view?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/second.cpp' && !read.view) {
+                    await route.fulfill({
+                        status: 403, contentType: 'application/json',
+                        body: JSON.stringify({ code: 'permission_denied', message: 'outside repository boundary' }),
+                    });
                     return;
                 }
                 await route.continue();
@@ -1623,9 +1619,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 .toHaveAttribute('aria-label', /^Remote Python Repo \/ Remote Host/);
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);
@@ -1696,9 +1690,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 });
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);

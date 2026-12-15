@@ -10,7 +10,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Canvas, CanvasComment, CocClient, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import type { CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import type { CanvasDoc } from '../canvasRecords';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 import { commentsApi } from '../../../api/comments';
 
@@ -18,8 +20,8 @@ export interface UseCanvasCommentsOptions {
     client: CocClient;
     workspaceId: string;
     canvasId: string;
-    canvas: Canvas | null;
-    canvasRef: React.MutableRefObject<Canvas | null>;
+    canvas: CanvasDoc | null;
+    canvasRef: React.MutableRefObject<CanvasDoc | null>;
     /** Bumped by useCanvasRecord after each successful load. */
     loadNonce: number;
     /** Prefills the chat composer with a selection-targeted edit prompt. */

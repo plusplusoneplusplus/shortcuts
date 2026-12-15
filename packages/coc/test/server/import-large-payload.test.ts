@@ -16,6 +16,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -25,6 +26,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -100,11 +102,9 @@ describe('Import Large Payload — Section 4', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    /** Execute an import via HTTP, obtaining a fresh token first. */
+    /** Execute an import via HTTP. */
     async function sendImport(payload: object): Promise<{ status: number; body: any }> {
-        const tokenRes = await request(`${baseUrl}/api/admin/import-token`);
-        const { token } = JSON.parse(tokenRes.body);
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: JSON.stringify(payload),
             headers: { 'Content-Type': 'application/json' },

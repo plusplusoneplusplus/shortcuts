@@ -4,20 +4,673 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import type { DataStats, RestartServerRequestSchema, RestartServerResponseSchema, WatchLogsRequestSchema, WatchLogsResponseSchema, WipeDataRequestSchema, WipeDataResponseSchema } from "./admin_pb";
+import { file_coc_v1_admin } from "./admin_pb";
+import type { CreateDeviceRequestSchema, CreateDeviceResponseSchema, CreatePairingRequestSchema, CreatePairingResponseSchema, DeleteDeviceRequestSchema, DeleteDeviceResponseSchema, DeletePairingRequestSchema, DeletePairingResponseSchema, ListDevicesRequestSchema, ListDevicesResponseSchema, RenewTunnelAccessRequestSchema, RenewTunnelAccessResponseSchema } from "./device_pb";
+import { file_coc_v1_device } from "./device_pb";
+import type { CreateRemoteServerRequestSchema, CreateRemoteServerResponseSchema, DeleteRemoteServerRequestSchema, DeleteRemoteServerResponseSchema, GetRemoteServerRequestSchema, GetRemoteServerResponseSchema, ListRemoteServersRequestSchema, ListRemoteServersResponseSchema, RunRemoteServerRequestSchema, RunRemoteServerResponseSchema, TransferCommitsRequestSchema, TransferCommitsResponseSchema, UpdateRemoteServerRequestSchema, UpdateRemoteServerResponseSchema } from "./remote_server_pb";
+import { file_coc_v1_remote_server } from "./remote_server_pb";
+import type { FieldMask, Timestamp, Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyItsBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJMlEKDVNlcnZlclNlcnZpY2USQAoJR2V0U2VydmVyEhguY29jLnYxLkdldFNlcnZlclJlcXVlc3QaGS5jb2MudjEuR2V0U2VydmVyUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiawoWRGVsZWdhdGlvbkNhcGFiaWxpdGllcxIPCgd2ZXJzaW9uGAEgASgFEg8KB3Jlc3VsdHMYAiABKAgSFgoOc2VuZGVyX3BvbGxpbmcYAyABKAgSFwoPc2VydmVyX2lkZW50aXR5GAQgASgJIkEKFkFkbWl0RGVsZWdhdGlvblJlcXVlc3QSEgoKY2xhaW1fanNvbhgBIAEoCRITCgtpbnRlbnRfanNvbhgCIAEoCSIvChdBZG1pdERlbGVnYXRpb25SZXNwb25zZRIUCgxyZWNlaXB0X2pzb24YASABKAkiMQobR2V0RGVsZWdhdGlvblJlY2VpcHRSZXF1ZXN0EhIKCmNsYWltX2pzb24YASABKAkiNAocR2V0RGVsZWdhdGlvblJlY2VpcHRSZXNwb25zZRIUCgxyZWNlaXB0X2pzb24YASABKAkiPAoNVm9pY2VEb3dubG9hZBIWCg5yZWNlaXZlZF9ieXRlcxgBIAEoAxITCgt0b3RhbF9ieXRlcxgCIAEoAyLCAQoKVm9pY2VNb2RlbBIKCgJpZBgBIAEoCRIPCgdzaXplX21iGAIgASgFEhQKDGVuZ2xpc2hfb25seRgDIAEoCBIMCgRub3RlGAQgASgJEhMKC3JlY29tbWVuZGVkGAUgASgIEhIKCmRvd25sb2FkZWQYBiABKAgSEgoKc2l6ZV9ieXRlcxgHIAEoAxInCghkb3dubG9hZBgIIAEoCzIVLmNvYy52MS5Wb2ljZURvd25sb2FkEg0KBWVycm9yGAkgASgJImgKDFZvaWNlSW5zdGFsbBIOCgZzdGF0dXMYASABKAkSDAoEc3RlcBgCIAEoCRIWCg5yZWNlaXZlZF9ieXRlcxgDIAEoAxITCgt0b3RhbF9ieXRlcxgEIAEoAxINCgVlcnJvchgFIAEoCSK4AgoFVm9pY2USDwoHZW5hYmxlZBgBIAEoCBIOCgZlbmdpbmUYAiABKAkSDQoFcmVhZHkYAyABKAgSDAoEbGl2ZRgEIAEoCBINCgVtb2RlbBgFIAEoCRIYChBtb2RlbF9kb3dubG9hZGVkGAYgASgIEicKCGRvd25sb2FkGAcgASgLMhUuY29jLnYxLlZvaWNlRG93bmxvYWQSDwoHcHJvYmxlbRgIIAEoCRIOCgZiaW5hcnkYCSABKAkSEQoJaW5zdGFsbGVyGAogASgJEiAKGGhvbWVicmV3X2luc3RhbGxfY29tbWFuZBgLIAEoCRIlCgdpbnN0YWxsGAwgASgLMhQuY29jLnYxLlZvaWNlSW5zdGFsbBIiCgZtb2RlbHMYDSADKAsyEi5jb2MudjEuVm9pY2VNb2RlbCIkChNJbnN0YWxsVm9pY2VSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjQKFEluc3RhbGxWb2ljZVJlc3BvbnNlEhwKBXZvaWNlGAEgASgLMg0uY29jLnYxLlZvaWNlIigKF0RlbGV0ZVZvaWNlTW9kZWxSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjgKGERlbGV0ZVZvaWNlTW9kZWxSZXNwb25zZRIcCgV2b2ljZRgBIAEoCzINLmNvYy52MS5Wb2ljZSInChZUcmFuc2NyaWJlVm9pY2VSZXF1ZXN0Eg0KBWF1ZGlvGAEgASgMIicKF1RyYW5zY3JpYmVWb2ljZVJlc3BvbnNlEgwKBHRleHQYASABKAkitwIKCFRlcm1pbmFsEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDgoGc3RhdHVzGAMgASgJEgwKBGNvbHMYBCABKAUSDAoEcm93cxgFIAEoBRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI0ChBsYXN0X2FjdGl2aXR5X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgNwaWQYCCABKAUSLQoJZXhpdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCglleGl0X2NvZGUYCiABKAVIAIgBARILCgNjd2QYCyABKAkSDQoFdGl0bGUYDCABKAlCDAoKX2V4aXRfY29kZSInChRMaXN0VGVybWluYWxzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIjwKFUxpc3RUZXJtaW5hbHNSZXNwb25zZRIjCgl0ZXJtaW5hbHMYASADKAsyEC5jb2MudjEuVGVybWluYWwiNAoVRGVsZXRlVGVybWluYWxSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCgoCaWQYAiABKAkiGAoWRGVsZXRlVGVybWluYWxSZXNwb25zZSI1ChZSZXN0YXJ0VGVybWluYWxSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCgoCaWQYAiABKAkiTQoXUmVzdGFydFRlcm1pbmFsUmVzcG9uc2USIgoIdGVybWluYWwYASABKAsyEC5jb2MudjEuVGVybWluYWwSDgoGbm90aWNlGAIgASgJIkEKEEdldFNlcnZlclJlcXVlc3QSLQoJcmVhZF9tYXNrGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIvEDCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJEhcKD2Rhc2hib2FyZF9idWlsZBgKIAEoCRISCgpjaGF0X2NvdW50GAsgASgDEg4KBmNvbW1pdBgMIAEoCRIpCghmZWF0dXJlcxgNIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFwoPY29uZmlnX3JldmlzaW9uGA4gASgDEhQKDGJpbmRfYWRkcmVzcxgPIAEoCRIrCgpkYXRhX3N0YXRzGBAgASgLMhcuY29jLnYxLlNlcnZlckRhdGFTdGF0cxIyCgpkZWxlZ2F0aW9uGBEgASgLMh4uY29jLnYxLkRlbGVnYXRpb25DYXBhYmlsaXRpZXMSHAoFdm9pY2UYEiABKAsyDS5jb2MudjEuVm9pY2UiVQoPU2VydmVyRGF0YVN0YXRzEiAKBXN0YXRzGAEgASgLMhEuY29jLnYxLkRhdGFTdGF0cxIPCgdiYWNrZW5kGAIgASgJEg8KB2RiX3BhdGgYAyABKAkibgoSVG9rZW5Db3N0QnJlYWtkb3duEhEKCWlucHV0X3VzZBgBIAEoARIYChBjYWNoZWRfaW5wdXRfdXNkGAIgASgBEhcKD2NhY2hlX3dyaXRlX3VzZBgDIAEoARISCgpvdXRwdXRfdXNkGAQgASgBIo4ECgpUb2tlblVzYWdlEhQKDGlucHV0X3Rva2VucxgBIAEoAxIVCg1vdXRwdXRfdG9rZW5zGAIgASgDEhkKEWNhY2hlX3JlYWRfdG9rZW5zGAMgASgDEhoKEmNhY2hlX3dyaXRlX3Rva2VucxgEIAEoAxIUCgx0b3RhbF90b2tlbnMYBSABKAMSEgoKdHVybl9jb3VudBgGIAEoBRIRCgRjb3N0GAcgASgBSACIAQESHAoPYWN0dWFsX3VzZF9jb3N0GAggASgBSAGIAQESHwoSZXN0aW1hdGVkX3VzZF9jb3N0GAkgASgBSAKIAQESHwoSZGlzcGxheWVkX3VzZF9jb3N0GAogASgBSAOIAQESIQoZZGlzcGxheWVkX3VzZF9jb3N0X3NvdXJjZRgLIAEoCRIyCg5jb3N0X2JyZWFrZG93bhgMIAEoCzIaLmNvYy52MS5Ub2tlbkNvc3RCcmVha2Rvd24SFgoOcHJpY2luZ19zb3VyY2UYDSABKAkSGwoTcHJpY2luZ191bmF2YWlsYWJsZRgOIAEoCBIYCgtkdXJhdGlvbl9tcxgPIAEoA0gEiAEBQgcKBV9jb3N0QhIKEF9hY3R1YWxfdXNkX2Nvc3RCFQoTX2VzdGltYXRlZF91c2RfY29zdEIVChNfZGlzcGxheWVkX3VzZF9jb3N0Qg4KDF9kdXJhdGlvbl9tcyK+AQoPRGFpbHlUb2tlblVzYWdlEgwKBGRhdGUYASABKAkSNgoIYnlfbW9kZWwYAiADKAsyJC5jb2MudjEuRGFpbHlUb2tlblVzYWdlLkJ5TW9kZWxFbnRyeRIhCgV0b3RhbBgDIAEoCzISLmNvYy52MS5Ub2tlblVzYWdlGkIKDEJ5TW9kZWxFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZToCOAEiOAoVTGlzdFRva2VuVXNhZ2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEQoJdGltZV96b25lGAIgASgJIpQBChZMaXN0VG9rZW5Vc2FnZVJlc3BvbnNlEiUKBGRheXMYASADKAsyFy5jb2MudjEuRGFpbHlUb2tlblVzYWdlEg4KBm1vZGVscxgCIAMoCRIwCgxnZW5lcmF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCSK3AQoMRGlzdHJpYnV0aW9uEhAKA3A1MBgBIAEoAUgAiAEBEhAKA3A5MBgCIAEoAUgBiAEBEhAKA3A5ORgDIAEoAUgCiAEBEhEKBG1lYW4YBCABKAFIA4gBARIQCgNtaW4YBSABKAFIBIgBARIQCgNtYXgYBiABKAFIBYgBARIJCgFuGAcgASgFQgYKBF9wNTBCBgoEX3A5MEIGCgRfcDk5QgcKBV9tZWFuQgYKBF9taW5CBgoEX21heCK2AgoUVHVyblBlcmZvcm1hbmNlR3JvdXASMgoDa2V5GAEgAygLMiUuY29jLnYxLlR1cm5QZXJmb3JtYW5jZUdyb3VwLktleUVudHJ5EhIKCnR1cm5fY291bnQYAiABKAUSJQoHdHRmdF9tcxgDIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SLAoOdHBzX2dlbmVyYXRpb24YBCABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEiYKCHRwc193YWxsGAUgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhIVCg1vdXRwdXRfdG9rZW5zGAYgASgDGkIKCEtleUVudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEiZgoaTGlzdFR1cm5QZXJmb3JtYW5jZVJlcXVlc3QSDAoEZGF5cxgBIAEoBRIQCghncm91cF9ieRgCIAMoCRIXCg9maXJzdF90dXJuX29ubHkYAyABKAgSDwoHY2hhdF9pZBgEIAEoCSKjAgobTGlzdFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlEiwKBmdyb3VwcxgBIAMoCzIcLmNvYy52MS5UdXJuUGVyZm9ybWFuY2VHcm91cBIQCghncm91cF9ieRgCIAMoCRIRCgRkYXlzGAMgASgFSACIAQESFAoMdG90YWxfZXZlbnRzGAQgASgFEh4KFmV4Y2x1ZGVkX25vbl9jb21wbGV0ZWQYBSABKAUSHwoXZXhjbHVkZWRfbm9fZmlyc3RfdG9rZW4YBiABKAUSHwoXZXhjbHVkZWRfbm9fdG9rZW5fdXNhZ2UYByABKAUSMAoMZ2VuZXJhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIHCgVfZGF5czK0EQoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZRJMCg1SZXN0YXJ0U2VydmVyEhwuY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXF1ZXN0Gh0uY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXNwb25zZRI9CghXaXBlRGF0YRIXLmNvYy52MS5XaXBlRGF0YVJlcXVlc3QaGC5jb2MudjEuV2lwZURhdGFSZXNwb25zZRJCCglXYXRjaExvZ3MSGC5jb2MudjEuV2F0Y2hMb2dzUmVxdWVzdBoZLmNvYy52MS5XYXRjaExvZ3NSZXNwb25zZTABElgKEUxpc3RSZW1vdGVTZXJ2ZXJzEiAuY29jLnYxLkxpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdBohLmNvYy52MS5MaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlElIKD0dldFJlbW90ZVNlcnZlchIeLmNvYy52MS5HZXRSZW1vdGVTZXJ2ZXJSZXF1ZXN0Gh8uY29jLnYxLkdldFJlbW90ZVNlcnZlclJlc3BvbnNlElsKEkNyZWF0ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5DcmVhdGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLkNyZWF0ZVJlbW90ZVNlcnZlclJlc3BvbnNlElsKElVwZGF0ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5VcGRhdGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLlVwZGF0ZVJlbW90ZVNlcnZlclJlc3BvbnNlElsKEkRlbGV0ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5EZWxldGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLkRlbGV0ZVJlbW90ZVNlcnZlclJlc3BvbnNlElIKD1J1blJlbW90ZVNlcnZlchIeLmNvYy52MS5SdW5SZW1vdGVTZXJ2ZXJSZXF1ZXN0Gh8uY29jLnYxLlJ1blJlbW90ZVNlcnZlclJlc3BvbnNlElIKD1RyYW5zZmVyQ29tbWl0cxIeLmNvYy52MS5UcmFuc2ZlckNvbW1pdHNSZXF1ZXN0Gh8uY29jLnYxLlRyYW5zZmVyQ29tbWl0c1Jlc3BvbnNlEkwKDUNyZWF0ZVBhaXJpbmcSHC5jb2MudjEuQ3JlYXRlUGFpcmluZ1JlcXVlc3QaHS5jb2MudjEuQ3JlYXRlUGFpcmluZ1Jlc3BvbnNlEkwKDURlbGV0ZVBhaXJpbmcSHC5jb2MudjEuRGVsZXRlUGFpcmluZ1JlcXVlc3QaHS5jb2MudjEuRGVsZXRlUGFpcmluZ1Jlc3BvbnNlEkkKDENyZWF0ZURldmljZRIbLmNvYy52MS5DcmVhdGVEZXZpY2VSZXF1ZXN0GhwuY29jLnYxLkNyZWF0ZURldmljZVJlc3BvbnNlElgKEVJlbmV3VHVubmVsQWNjZXNzEiAuY29jLnYxLlJlbmV3VHVubmVsQWNjZXNzUmVxdWVzdBohLmNvYy52MS5SZW5ld1R1bm5lbEFjY2Vzc1Jlc3BvbnNlEkYKC0xpc3REZXZpY2VzEhouY29jLnYxLkxpc3REZXZpY2VzUmVxdWVzdBobLmNvYy52MS5MaXN0RGV2aWNlc1Jlc3BvbnNlEkkKDERlbGV0ZURldmljZRIbLmNvYy52MS5EZWxldGVEZXZpY2VSZXF1ZXN0GhwuY29jLnYxLkRlbGV0ZURldmljZVJlc3BvbnNlEk8KDkxpc3RUb2tlblVzYWdlEh0uY29jLnYxLkxpc3RUb2tlblVzYWdlUmVxdWVzdBoeLmNvYy52MS5MaXN0VG9rZW5Vc2FnZVJlc3BvbnNlEl4KE0xpc3RUdXJuUGVyZm9ybWFuY2USIi5jb2MudjEuTGlzdFR1cm5QZXJmb3JtYW5jZVJlcXVlc3QaIy5jb2MudjEuTGlzdFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlElIKD0FkbWl0RGVsZWdhdGlvbhIeLmNvYy52MS5BZG1pdERlbGVnYXRpb25SZXF1ZXN0Gh8uY29jLnYxLkFkbWl0RGVsZWdhdGlvblJlc3BvbnNlEmEKFEdldERlbGVnYXRpb25SZWNlaXB0EiMuY29jLnYxLkdldERlbGVnYXRpb25SZWNlaXB0UmVxdWVzdBokLmNvYy52MS5HZXREZWxlZ2F0aW9uUmVjZWlwdFJlc3BvbnNlEkkKDEluc3RhbGxWb2ljZRIbLmNvYy52MS5JbnN0YWxsVm9pY2VSZXF1ZXN0GhwuY29jLnYxLkluc3RhbGxWb2ljZVJlc3BvbnNlElUKEERlbGV0ZVZvaWNlTW9kZWwSHy5jb2MudjEuRGVsZXRlVm9pY2VNb2RlbFJlcXVlc3QaIC5jb2MudjEuRGVsZXRlVm9pY2VNb2RlbFJlc3BvbnNlElIKD1RyYW5zY3JpYmVWb2ljZRIeLmNvYy52MS5UcmFuc2NyaWJlVm9pY2VSZXF1ZXN0Gh8uY29jLnYxLlRyYW5zY3JpYmVWb2ljZVJlc3BvbnNlEkwKDUxpc3RUZXJtaW5hbHMSHC5jb2MudjEuTGlzdFRlcm1pbmFsc1JlcXVlc3QaHS5jb2MudjEuTGlzdFRlcm1pbmFsc1Jlc3BvbnNlEk8KDkRlbGV0ZVRlcm1pbmFsEh0uY29jLnYxLkRlbGV0ZVRlcm1pbmFsUmVxdWVzdBoeLmNvYy52MS5EZWxldGVUZXJtaW5hbFJlc3BvbnNlElIKD1Jlc3RhcnRUZXJtaW5hbBIeLmNvYy52MS5SZXN0YXJ0VGVybWluYWxSZXF1ZXN0Gh8uY29jLnYxLlJlc3RhcnRUZXJtaW5hbFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_admin, file_coc_v1_device, file_coc_v1_remote_server, file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+
+/**
+ * Remote delegation this server takes (Server.delegation).
+ *
+ * @generated from message coc.v1.DelegationCapabilities
+ */
+export type DelegationCapabilities = Message<"coc.v1.DelegationCapabilities"> & {
+  /**
+   * @generated from field: int32 version = 1;
+   */
+  version: number;
+
+  /**
+   * Results of admitted work can be read back.
+   *
+   * @generated from field: bool results = 2;
+   */
+  results: boolean;
+
+  /**
+   * The caller polls for receipts; this server never calls it.
+   *
+   * @generated from field: bool sender_polling = 3;
+   */
+  senderPolling: boolean;
+
+  /**
+   * @generated from field: string server_identity = 4;
+   */
+  serverIdentity: string;
+};
+
+/**
+ * Describes the message coc.v1.DelegationCapabilities.
+ * Use `create(DelegationCapabilitiesSchema)` to create a new message.
+ */
+export const DelegationCapabilitiesSchema: GenMessage<DelegationCapabilities> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 0);
+
+/**
+ * Delegation payloads are carried as the JSON the delegation protocol signs and
+ * digests, so both sides hash the same bytes.
+ *
+ * @generated from message coc.v1.AdmitDelegationRequest
+ */
+export type AdmitDelegationRequest = Message<"coc.v1.AdmitDelegationRequest"> & {
+  /**
+   * The caller's claim, with its private per-request proof token.
+   *
+   * @generated from field: string claim_json = 1;
+   */
+  claimJson: string;
+
+  /**
+   * What to run: kind (launch, ralph or follow-up), workspace and body.
+   *
+   * @generated from field: string intent_json = 2;
+   */
+  intentJson: string;
+};
+
+/**
+ * Describes the message coc.v1.AdmitDelegationRequest.
+ * Use `create(AdmitDelegationRequestSchema)` to create a new message.
+ */
+export const AdmitDelegationRequestSchema: GenMessage<AdmitDelegationRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 1);
+
+/**
+ * @generated from message coc.v1.AdmitDelegationResponse
+ */
+export type AdmitDelegationResponse = Message<"coc.v1.AdmitDelegationResponse"> & {
+  /**
+   * @generated from field: string receipt_json = 1;
+   */
+  receiptJson: string;
+};
+
+/**
+ * Describes the message coc.v1.AdmitDelegationResponse.
+ * Use `create(AdmitDelegationResponseSchema)` to create a new message.
+ */
+export const AdmitDelegationResponseSchema: GenMessage<AdmitDelegationResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 2);
+
+/**
+ * @generated from message coc.v1.GetDelegationReceiptRequest
+ */
+export type GetDelegationReceiptRequest = Message<"coc.v1.GetDelegationReceiptRequest"> & {
+  /**
+   * @generated from field: string claim_json = 1;
+   */
+  claimJson: string;
+};
+
+/**
+ * Describes the message coc.v1.GetDelegationReceiptRequest.
+ * Use `create(GetDelegationReceiptRequestSchema)` to create a new message.
+ */
+export const GetDelegationReceiptRequestSchema: GenMessage<GetDelegationReceiptRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 3);
+
+/**
+ * @generated from message coc.v1.GetDelegationReceiptResponse
+ */
+export type GetDelegationReceiptResponse = Message<"coc.v1.GetDelegationReceiptResponse"> & {
+  /**
+   * @generated from field: string receipt_json = 1;
+   */
+  receiptJson: string;
+};
+
+/**
+ * Describes the message coc.v1.GetDelegationReceiptResponse.
+ * Use `create(GetDelegationReceiptResponseSchema)` to create a new message.
+ */
+export const GetDelegationReceiptResponseSchema: GenMessage<GetDelegationReceiptResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 4);
+
+/**
+ * @generated from message coc.v1.VoiceDownload
+ */
+export type VoiceDownload = Message<"coc.v1.VoiceDownload"> & {
+  /**
+   * @generated from field: int64 received_bytes = 1;
+   */
+  receivedBytes: bigint;
+
+  /**
+   * From Content-Length; 0 when unknown.
+   *
+   * @generated from field: int64 total_bytes = 2;
+   */
+  totalBytes: bigint;
+};
+
+/**
+ * Describes the message coc.v1.VoiceDownload.
+ * Use `create(VoiceDownloadSchema)` to create a new message.
+ */
+export const VoiceDownloadSchema: GenMessage<VoiceDownload> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 5);
+
+/**
+ * @generated from message coc.v1.VoiceModel
+ */
+export type VoiceModel = Message<"coc.v1.VoiceModel"> & {
+  /**
+   * whisper.cpp model id, for example "base.en".
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: int32 size_mb = 2;
+   */
+  sizeMb: number;
+
+  /**
+   * @generated from field: bool english_only = 3;
+   */
+  englishOnly: boolean;
+
+  /**
+   * @generated from field: string note = 4;
+   */
+  note: string;
+
+  /**
+   * @generated from field: bool recommended = 5;
+   */
+  recommended: boolean;
+
+  /**
+   * @generated from field: bool downloaded = 6;
+   */
+  downloaded: boolean;
+
+  /**
+   * Bytes on disk when downloaded.
+   *
+   * @generated from field: int64 size_bytes = 7;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * Set while it downloads.
+   *
+   * @generated from field: coc.v1.VoiceDownload download = 8;
+   */
+  download?: VoiceDownload | undefined;
+
+  /**
+   * Why the last download failed.
+   *
+   * @generated from field: string error = 9;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.VoiceModel.
+ * Use `create(VoiceModelSchema)` to create a new message.
+ */
+export const VoiceModelSchema: GenMessage<VoiceModel> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 6);
+
+/**
+ * The running or last one-click whisper.cpp install.
+ *
+ * @generated from message coc.v1.VoiceInstall
+ */
+export type VoiceInstall = Message<"coc.v1.VoiceInstall"> & {
+  /**
+   * "running", "failed" or "done".
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string step = 2;
+   */
+  step: string;
+
+  /**
+   * @generated from field: int64 received_bytes = 3;
+   */
+  receivedBytes: bigint;
+
+  /**
+   * @generated from field: int64 total_bytes = 4;
+   */
+  totalBytes: bigint;
+
+  /**
+   * @generated from field: string error = 5;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.VoiceInstall.
+ * Use `create(VoiceInstallSchema)` to create a new message.
+ */
+export const VoiceInstallSchema: GenMessage<VoiceInstall> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 7);
+
+/**
+ * @generated from message coc.v1.Voice
+ */
+export type Voice = Message<"coc.v1.Voice"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * "whisper-cpp" or "foundry-local".
+   *
+   * @generated from field: string engine = 2;
+   */
+  engine: string;
+
+  /**
+   * @generated from field: bool ready = 3;
+   */
+  ready: boolean;
+
+  /**
+   * Live previews: the client may re-send the phrase being spoken about once
+   * a second (whisper.cpp with whisper-server).
+   *
+   * @generated from field: bool live = 4;
+   */
+  live: boolean;
+
+  /**
+   * The selected model (voice.model, or the Foundry model).
+   *
+   * @generated from field: string model = 5;
+   */
+  model: string;
+
+  /**
+   * whisper.cpp: the selected model is on disk.
+   *
+   * @generated from field: bool model_downloaded = 6;
+   */
+  modelDownloaded: boolean;
+
+  /**
+   * whisper.cpp: the selected model is downloading.
+   *
+   * @generated from field: coc.v1.VoiceDownload download = 7;
+   */
+  download?: VoiceDownload | undefined;
+
+  /**
+   * Why the engine is not ready, with how to fix it.
+   *
+   * @generated from field: string problem = 8;
+   */
+  problem: string;
+
+  /**
+   * Path of the whisper.cpp CLI when found.
+   *
+   * @generated from field: string binary = 9;
+   */
+  binary: string;
+
+  /**
+   * How InstallVoice installs whisper.cpp here: "zip", "brew" or "none".
+   *
+   * @generated from field: string installer = 10;
+   */
+  installer: string;
+
+  /**
+   * @generated from field: string homebrew_install_command = 11;
+   */
+  homebrewInstallCommand: string;
+
+  /**
+   * @generated from field: coc.v1.VoiceInstall install = 12;
+   */
+  install?: VoiceInstall | undefined;
+
+  /**
+   * whisper.cpp model catalog with download state.
+   *
+   * @generated from field: repeated coc.v1.VoiceModel models = 13;
+   */
+  models: VoiceModel[];
+};
+
+/**
+ * Describes the message coc.v1.Voice.
+ * Use `create(VoiceSchema)` to create a new message.
+ */
+export const VoiceSchema: GenMessage<Voice> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 8);
+
+/**
+ * @generated from message coc.v1.InstallVoiceRequest
+ */
+export type InstallVoiceRequest = Message<"coc.v1.InstallVoiceRequest"> & {
+  /**
+   * A model id to download; empty installs whisper.cpp itself.
+   *
+   * @generated from field: string model = 1;
+   */
+  model: string;
+};
+
+/**
+ * Describes the message coc.v1.InstallVoiceRequest.
+ * Use `create(InstallVoiceRequestSchema)` to create a new message.
+ */
+export const InstallVoiceRequestSchema: GenMessage<InstallVoiceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 9);
+
+/**
+ * @generated from message coc.v1.InstallVoiceResponse
+ */
+export type InstallVoiceResponse = Message<"coc.v1.InstallVoiceResponse"> & {
+  /**
+   * @generated from field: coc.v1.Voice voice = 1;
+   */
+  voice?: Voice | undefined;
+};
+
+/**
+ * Describes the message coc.v1.InstallVoiceResponse.
+ * Use `create(InstallVoiceResponseSchema)` to create a new message.
+ */
+export const InstallVoiceResponseSchema: GenMessage<InstallVoiceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 10);
+
+/**
+ * @generated from message coc.v1.DeleteVoiceModelRequest
+ */
+export type DeleteVoiceModelRequest = Message<"coc.v1.DeleteVoiceModelRequest"> & {
+  /**
+   * @generated from field: string model = 1;
+   */
+  model: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteVoiceModelRequest.
+ * Use `create(DeleteVoiceModelRequestSchema)` to create a new message.
+ */
+export const DeleteVoiceModelRequestSchema: GenMessage<DeleteVoiceModelRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 11);
+
+/**
+ * @generated from message coc.v1.DeleteVoiceModelResponse
+ */
+export type DeleteVoiceModelResponse = Message<"coc.v1.DeleteVoiceModelResponse"> & {
+  /**
+   * @generated from field: coc.v1.Voice voice = 1;
+   */
+  voice?: Voice | undefined;
+};
+
+/**
+ * Describes the message coc.v1.DeleteVoiceModelResponse.
+ * Use `create(DeleteVoiceModelResponseSchema)` to create a new message.
+ */
+export const DeleteVoiceModelResponseSchema: GenMessage<DeleteVoiceModelResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 12);
+
+/**
+ * @generated from message coc.v1.TranscribeVoiceRequest
+ */
+export type TranscribeVoiceRequest = Message<"coc.v1.TranscribeVoiceRequest"> & {
+  /**
+   * @generated from field: bytes audio = 1;
+   */
+  audio: Uint8Array;
+};
+
+/**
+ * Describes the message coc.v1.TranscribeVoiceRequest.
+ * Use `create(TranscribeVoiceRequestSchema)` to create a new message.
+ */
+export const TranscribeVoiceRequestSchema: GenMessage<TranscribeVoiceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 13);
+
+/**
+ * @generated from message coc.v1.TranscribeVoiceResponse
+ */
+export type TranscribeVoiceResponse = Message<"coc.v1.TranscribeVoiceResponse"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.TranscribeVoiceResponse.
+ * Use `create(TranscribeVoiceResponseSchema)` to create a new message.
+ */
+export const TranscribeVoiceResponseSchema: GenMessage<TranscribeVoiceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 14);
+
+/**
+ * @generated from message coc.v1.Terminal
+ */
+export type Terminal = Message<"coc.v1.Terminal"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+
+  /**
+   * "running" or "exited"; exited sessions are read-only and restartable.
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * @generated from field: int32 cols = 4;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: int32 rows = 5;
+   */
+  rows: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_activity_at = 7;
+   */
+  lastActivityAt?: Timestamp | undefined;
+
+  /**
+   * PID of the live PTY; 0 once it exited.
+   *
+   * @generated from field: int32 pid = 8;
+   */
+  pid: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp exited_at = 9;
+   */
+  exitedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: optional int32 exit_code = 10;
+   */
+  exitCode?: number | undefined;
+
+  /**
+   * Working directory the shell started in (reused by restart).
+   *
+   * @generated from field: string cwd = 11;
+   */
+  cwd: string;
+
+  /**
+   * @generated from field: string title = 12;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message coc.v1.Terminal.
+ * Use `create(TerminalSchema)` to create a new message.
+ */
+export const TerminalSchema: GenMessage<Terminal> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 15);
+
+/**
+ * @generated from message coc.v1.ListTerminalsRequest
+ */
+export type ListTerminalsRequest = Message<"coc.v1.ListTerminalsRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListTerminalsRequest.
+ * Use `create(ListTerminalsRequestSchema)` to create a new message.
+ */
+export const ListTerminalsRequestSchema: GenMessage<ListTerminalsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 16);
+
+/**
+ * @generated from message coc.v1.ListTerminalsResponse
+ */
+export type ListTerminalsResponse = Message<"coc.v1.ListTerminalsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.Terminal terminals = 1;
+   */
+  terminals: Terminal[];
+};
+
+/**
+ * Describes the message coc.v1.ListTerminalsResponse.
+ * Use `create(ListTerminalsResponseSchema)` to create a new message.
+ */
+export const ListTerminalsResponseSchema: GenMessage<ListTerminalsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 17);
+
+/**
+ * @generated from message coc.v1.DeleteTerminalRequest
+ */
+export type DeleteTerminalRequest = Message<"coc.v1.DeleteTerminalRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteTerminalRequest.
+ * Use `create(DeleteTerminalRequestSchema)` to create a new message.
+ */
+export const DeleteTerminalRequestSchema: GenMessage<DeleteTerminalRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 18);
+
+/**
+ * @generated from message coc.v1.DeleteTerminalResponse
+ */
+export type DeleteTerminalResponse = Message<"coc.v1.DeleteTerminalResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteTerminalResponse.
+ * Use `create(DeleteTerminalResponseSchema)` to create a new message.
+ */
+export const DeleteTerminalResponseSchema: GenMessage<DeleteTerminalResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 19);
+
+/**
+ * @generated from message coc.v1.RestartTerminalRequest
+ */
+export type RestartTerminalRequest = Message<"coc.v1.RestartTerminalRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.RestartTerminalRequest.
+ * Use `create(RestartTerminalRequestSchema)` to create a new message.
+ */
+export const RestartTerminalRequestSchema: GenMessage<RestartTerminalRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 20);
+
+/**
+ * @generated from message coc.v1.RestartTerminalResponse
+ */
+export type RestartTerminalResponse = Message<"coc.v1.RestartTerminalResponse"> & {
+  /**
+   * @generated from field: coc.v1.Terminal terminal = 1;
+   */
+  terminal?: Terminal | undefined;
+
+  /**
+   * Set when the recorded directory was gone and the repo root was used.
+   *
+   * @generated from field: string notice = 2;
+   */
+  notice: string;
+};
+
+/**
+ * Describes the message coc.v1.RestartTerminalResponse.
+ * Use `create(RestartTerminalResponseSchema)` to create a new message.
+ */
+export const RestartTerminalResponseSchema: GenMessage<RestartTerminalResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 21);
 
 /**
  * @generated from message coc.v1.GetServerRequest
  */
 export type GetServerRequest = Message<"coc.v1.GetServerRequest"> & {
+  /**
+   * Extra parts to fill: "data_stats", "voice". Empty: only the cheap fields.
+   *
+   * @generated from field: google.protobuf.FieldMask read_mask = 1;
+   */
+  readMask?: FieldMask | undefined;
 };
 
 /**
@@ -25,7 +678,7 @@ export type GetServerRequest = Message<"coc.v1.GetServerRequest"> & {
  * Use `create(GetServerRequestSchema)` to create a new message.
  */
 export const GetServerRequestSchema: GenMessage<GetServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 0);
+  messageDesc(file_coc_v1_server, 22);
 
 /**
  * @generated from message coc.v1.GetServerResponse
@@ -42,7 +695,7 @@ export type GetServerResponse = Message<"coc.v1.GetServerResponse"> & {
  * Use `create(GetServerResponseSchema)` to create a new message.
  */
 export const GetServerResponseSchema: GenMessage<GetServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 1);
+  messageDesc(file_coc_v1_server, 23);
 
 /**
  * @generated from message coc.v1.Server
@@ -114,6 +767,72 @@ export type Server = Message<"coc.v1.Server"> & {
    * @generated from field: repeated string methods = 9;
    */
   methods: string[];
+
+  /**
+   * Content hash of the dashboard bundle this server serves now, so an open
+   * dashboard tab can tell the server was updated under it.
+   *
+   * @generated from field: string dashboard_build = 10;
+   */
+  dashboardBuild: string;
+
+  /**
+   * Number of chats (processes) in the store.
+   *
+   * @generated from field: int64 chat_count = 11;
+   */
+  chatCount: bigint;
+
+  /**
+   * Git commit this build was made from ("dev" for a source checkout).
+   *
+   * @generated from field: string commit = 12;
+   */
+  commit: string;
+
+  /**
+   * The dashboard's feature flags and capability signals from the live
+   * config, for example {"serversEnabled": true}; servers older than this
+   * field leave it unset.
+   *
+   * @generated from field: google.protobuf.Struct features = 13;
+   */
+  features?: JsonObject | undefined;
+
+  /**
+   * Bumps with every config write.
+   *
+   * @generated from field: int64 config_revision = 14;
+   */
+  configRevision: bigint;
+
+  /**
+   * Address the HTTP server is bound to, for example "127.0.0.1".
+   *
+   * @generated from field: string bind_address = 15;
+   */
+  bindAddress: string;
+
+  /**
+   * What WipeData would delete now; only when read_mask names "data_stats".
+   *
+   * @generated from field: coc.v1.ServerDataStats data_stats = 16;
+   */
+  dataStats?: ServerDataStats | undefined;
+
+  /**
+   * Remote delegation with result return; unset when this server takes none.
+   *
+   * @generated from field: coc.v1.DelegationCapabilities delegation = 17;
+   */
+  delegation?: DelegationCapabilities | undefined;
+
+  /**
+   * Voice dictation state and model catalog; only when read_mask names "voice".
+   *
+   * @generated from field: coc.v1.Voice voice = 18;
+   */
+  voice?: Voice | undefined;
 };
 
 /**
@@ -121,16 +840,472 @@ export type Server = Message<"coc.v1.Server"> & {
  * Use `create(ServerSchema)` to create a new message.
  */
 export const ServerSchema: GenMessage<Server> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 2);
+  messageDesc(file_coc_v1_server, 24);
 
 /**
- * ServerService describes the CoC server a client is talking to.
+ * The server's runtime data and the storage it lives in.
+ *
+ * @generated from message coc.v1.ServerDataStats
+ */
+export type ServerDataStats = Message<"coc.v1.ServerDataStats"> & {
+  /**
+   * What WipeData would delete now.
+   *
+   * @generated from field: coc.v1.DataStats stats = 1;
+   */
+  stats?: DataStats | undefined;
+
+  /**
+   * Storage backend, for example "sqlite".
+   *
+   * @generated from field: string backend = 2;
+   */
+  backend: string;
+
+  /**
+   * Path of the database file, when it exists.
+   *
+   * @generated from field: string db_path = 3;
+   */
+  dbPath: string;
+};
+
+/**
+ * Describes the message coc.v1.ServerDataStats.
+ * Use `create(ServerDataStatsSchema)` to create a new message.
+ */
+export const ServerDataStatsSchema: GenMessage<ServerDataStats> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 25);
+
+/**
+ * @generated from message coc.v1.TokenCostBreakdown
+ */
+export type TokenCostBreakdown = Message<"coc.v1.TokenCostBreakdown"> & {
+  /**
+   * @generated from field: double input_usd = 1;
+   */
+  inputUsd: number;
+
+  /**
+   * @generated from field: double cached_input_usd = 2;
+   */
+  cachedInputUsd: number;
+
+  /**
+   * @generated from field: double cache_write_usd = 3;
+   */
+  cacheWriteUsd: number;
+
+  /**
+   * @generated from field: double output_usd = 4;
+   */
+  outputUsd: number;
+};
+
+/**
+ * Describes the message coc.v1.TokenCostBreakdown.
+ * Use `create(TokenCostBreakdownSchema)` to create a new message.
+ */
+export const TokenCostBreakdownSchema: GenMessage<TokenCostBreakdown> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 26);
+
+/**
+ * @generated from message coc.v1.TokenUsage
+ */
+export type TokenUsage = Message<"coc.v1.TokenUsage"> & {
+  /**
+   * @generated from field: int64 input_tokens = 1;
+   */
+  inputTokens: bigint;
+
+  /**
+   * @generated from field: int64 output_tokens = 2;
+   */
+  outputTokens: bigint;
+
+  /**
+   * @generated from field: int64 cache_read_tokens = 3;
+   */
+  cacheReadTokens: bigint;
+
+  /**
+   * @generated from field: int64 cache_write_tokens = 4;
+   */
+  cacheWriteTokens: bigint;
+
+  /**
+   * @generated from field: int64 total_tokens = 5;
+   */
+  totalTokens: bigint;
+
+  /**
+   * @generated from field: int32 turn_count = 6;
+   */
+  turnCount: number;
+
+  /**
+   * Non-USD billing units, such as Copilot premium requests.
+   *
+   * @generated from field: optional double cost = 7;
+   */
+  cost?: number | undefined;
+
+  /**
+   * Provider-reported USD cost.
+   *
+   * @generated from field: optional double actual_usd_cost = 8;
+   */
+  actualUsdCost?: number | undefined;
+
+  /**
+   * USD cost estimated from published per-token prices.
+   *
+   * @generated from field: optional double estimated_usd_cost = 9;
+   */
+  estimatedUsdCost?: number | undefined;
+
+  /**
+   * actual_usd_cost when known, else estimated_usd_cost.
+   *
+   * @generated from field: optional double displayed_usd_cost = 10;
+   */
+  displayedUsdCost?: number | undefined;
+
+  /**
+   * native, estimated or mixed.
+   *
+   * @generated from field: string displayed_usd_cost_source = 11;
+   */
+  displayedUsdCostSource: string;
+
+  /**
+   * @generated from field: coc.v1.TokenCostBreakdown cost_breakdown = 12;
+   */
+  costBreakdown?: TokenCostBreakdown | undefined;
+
+  /**
+   * @generated from field: string pricing_source = 13;
+   */
+  pricingSource: string;
+
+  /**
+   * Some models had no price entry.
+   *
+   * @generated from field: bool pricing_unavailable = 14;
+   */
+  pricingUnavailable: boolean;
+
+  /**
+   * @generated from field: optional int64 duration_ms = 15;
+   */
+  durationMs?: bigint | undefined;
+};
+
+/**
+ * Describes the message coc.v1.TokenUsage.
+ * Use `create(TokenUsageSchema)` to create a new message.
+ */
+export const TokenUsageSchema: GenMessage<TokenUsage> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 27);
+
+/**
+ * @generated from message coc.v1.DailyTokenUsage
+ */
+export type DailyTokenUsage = Message<"coc.v1.DailyTokenUsage"> & {
+  /**
+   * YYYY-MM-DD in the response's time zone.
+   *
+   * @generated from field: string date = 1;
+   */
+  date: string;
+
+  /**
+   * @generated from field: map<string, coc.v1.TokenUsage> by_model = 2;
+   */
+  byModel: { [key: string]: TokenUsage };
+
+  /**
+   * @generated from field: coc.v1.TokenUsage total = 3;
+   */
+  total?: TokenUsage | undefined;
+};
+
+/**
+ * Describes the message coc.v1.DailyTokenUsage.
+ * Use `create(DailyTokenUsageSchema)` to create a new message.
+ */
+export const DailyTokenUsageSchema: GenMessage<DailyTokenUsage> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 28);
+
+/**
+ * @generated from message coc.v1.ListTokenUsageRequest
+ */
+export type ListTokenUsageRequest = Message<"coc.v1.ListTokenUsageRequest"> & {
+  /**
+   * Only the last n days; 0 = all time.
+   *
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * IANA zone the days follow; empty = UTC.
+   *
+   * @generated from field: string time_zone = 2;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message coc.v1.ListTokenUsageRequest.
+ * Use `create(ListTokenUsageRequestSchema)` to create a new message.
+ */
+export const ListTokenUsageRequestSchema: GenMessage<ListTokenUsageRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 29);
+
+/**
+ * @generated from message coc.v1.ListTokenUsageResponse
+ */
+export type ListTokenUsageResponse = Message<"coc.v1.ListTokenUsageResponse"> & {
+  /**
+   * Newest day first.
+   *
+   * @generated from field: repeated coc.v1.DailyTokenUsage days = 1;
+   */
+  days: DailyTokenUsage[];
+
+  /**
+   * Every model seen, sorted.
+   *
+   * @generated from field: repeated string models = 2;
+   */
+  models: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp generated_at = 3;
+   */
+  generatedAt?: Timestamp | undefined;
+
+  /**
+   * The zone the days are in; empty = UTC.
+   *
+   * @generated from field: string time_zone = 4;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message coc.v1.ListTokenUsageResponse.
+ * Use `create(ListTokenUsageResponseSchema)` to create a new message.
+ */
+export const ListTokenUsageResponseSchema: GenMessage<ListTokenUsageResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 30);
+
+/**
+ * Distribution of one metric; the optional fields are unset when n is 0.
+ *
+ * @generated from message coc.v1.Distribution
+ */
+export type Distribution = Message<"coc.v1.Distribution"> & {
+  /**
+   * @generated from field: optional double p50 = 1;
+   */
+  p50?: number | undefined;
+
+  /**
+   * @generated from field: optional double p90 = 2;
+   */
+  p90?: number | undefined;
+
+  /**
+   * @generated from field: optional double p99 = 3;
+   */
+  p99?: number | undefined;
+
+  /**
+   * @generated from field: optional double mean = 4;
+   */
+  mean?: number | undefined;
+
+  /**
+   * @generated from field: optional double min = 5;
+   */
+  min?: number | undefined;
+
+  /**
+   * @generated from field: optional double max = 6;
+   */
+  max?: number | undefined;
+
+  /**
+   * @generated from field: int32 n = 7;
+   */
+  n: number;
+};
+
+/**
+ * Describes the message coc.v1.Distribution.
+ * Use `create(DistributionSchema)` to create a new message.
+ */
+export const DistributionSchema: GenMessage<Distribution> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 31);
+
+/**
+ * @generated from message coc.v1.TurnPerformanceGroup
+ */
+export type TurnPerformanceGroup = Message<"coc.v1.TurnPerformanceGroup"> & {
+  /**
+   * One entry per group_by dimension (a string or a number).
+   *
+   * @generated from field: map<string, google.protobuf.Value> key = 1;
+   */
+  key: { [key: string]: Value };
+
+  /**
+   * @generated from field: int32 turn_count = 2;
+   */
+  turnCount: number;
+
+  /**
+   * @generated from field: coc.v1.Distribution ttft_ms = 3;
+   */
+  ttftMs?: Distribution | undefined;
+
+  /**
+   * @generated from field: coc.v1.Distribution tps_generation = 4;
+   */
+  tpsGeneration?: Distribution | undefined;
+
+  /**
+   * @generated from field: coc.v1.Distribution tps_wall = 5;
+   */
+  tpsWall?: Distribution | undefined;
+
+  /**
+   * @generated from field: int64 output_tokens = 6;
+   */
+  outputTokens: bigint;
+};
+
+/**
+ * Describes the message coc.v1.TurnPerformanceGroup.
+ * Use `create(TurnPerformanceGroupSchema)` to create a new message.
+ */
+export const TurnPerformanceGroupSchema: GenMessage<TurnPerformanceGroup> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 32);
+
+/**
+ * @generated from message coc.v1.ListTurnPerformanceRequest
+ */
+export type ListTurnPerformanceRequest = Message<"coc.v1.ListTurnPerformanceRequest"> & {
+  /**
+   * Only turns started in the last n days; 0 = all time.
+   *
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * provider, model, workspace, turnIndex... Empty = provider. Unknown names
+   * are InvalidArgument.
+   *
+   * @generated from field: repeated string group_by = 2;
+   */
+  groupBy: string[];
+
+  /**
+   * Only each chat's first turn.
+   *
+   * @generated from field: bool first_turn_only = 3;
+   */
+  firstTurnOnly: boolean;
+
+  /**
+   * Only this chat's turns.
+   *
+   * @generated from field: string chat_id = 4;
+   */
+  chatId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListTurnPerformanceRequest.
+ * Use `create(ListTurnPerformanceRequestSchema)` to create a new message.
+ */
+export const ListTurnPerformanceRequestSchema: GenMessage<ListTurnPerformanceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 33);
+
+/**
+ * @generated from message coc.v1.ListTurnPerformanceResponse
+ */
+export type ListTurnPerformanceResponse = Message<"coc.v1.ListTurnPerformanceResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.TurnPerformanceGroup groups = 1;
+   */
+  groups: TurnPerformanceGroup[];
+
+  /**
+   * @generated from field: repeated string group_by = 2;
+   */
+  groupBy: string[];
+
+  /**
+   * The day window; unset = all time.
+   *
+   * @generated from field: optional int32 days = 3;
+   */
+  days?: number | undefined;
+
+  /**
+   * @generated from field: int32 total_events = 4;
+   */
+  totalEvents: number;
+
+  /**
+   * Errored or cancelled turns, left out of every group.
+   *
+   * @generated from field: int32 excluded_non_completed = 5;
+   */
+  excludedNonCompleted: number;
+
+  /**
+   * Finished turns with no first output (time to first token unknown).
+   *
+   * @generated from field: int32 excluded_no_first_token = 6;
+   */
+  excludedNoFirstToken: number;
+
+  /**
+   * Finished turns with no token counts (tokens per second unknown).
+   *
+   * @generated from field: int32 excluded_no_token_usage = 7;
+   */
+  excludedNoTokenUsage: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp generated_at = 8;
+   */
+  generatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ListTurnPerformanceResponse.
+ * Use `create(ListTurnPerformanceResponseSchema)` to create a new message.
+ */
+export const ListTurnPerformanceResponseSchema: GenMessage<ListTurnPerformanceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 34);
+
+/**
+ * ServerService is the CoC server a client is talking to: the server itself,
+ * its log, its data, the remote servers it connects to and the phones paired
+ * with it.
  *
  * @generated from service coc.v1.ServerService
  */
 export const ServerService: GenService<{
   /**
-   * GetServer returns the server's name, version and identity.
+   * GetServer returns the server's name, version and identity. Costly parts
+   * (data_stats, voice) are filled only when read_mask names them.
    *
    * @generated from rpc coc.v1.ServerService.GetServer
    */
@@ -138,6 +1313,295 @@ export const ServerService: GenService<{
     methodKind: "unary";
     input: typeof GetServerRequestSchema;
     output: typeof GetServerResponseSchema;
+  },
+  /**
+   * RestartServer restarts this CoC process; the call answers before it goes.
+   *
+   * @generated from rpc coc.v1.ServerService.RestartServer
+   */
+  restartServer: {
+    methodKind: "unary";
+    input: typeof RestartServerRequestSchema;
+    output: typeof RestartServerResponseSchema;
+  },
+  /**
+   * WipeData deletes all runtime data (chats, workspaces, queues, schedules,
+   * git ops, preferences). Config files are kept. Server.data_stats sizes it.
+   *
+   * @generated from rpc coc.v1.ServerService.WipeData
+   */
+  wipeData: {
+    methodKind: "unary";
+    input: typeof WipeDataRequestSchema;
+    output: typeof WipeDataResponseSchema;
+  },
+  /**
+   * WatchLogs streams the log live: first the recent entries (oldest first,
+   * up to 200), then each new entry as it is written, and an empty message
+   * every 15 seconds so a client can tell the stream is alive.
+   *
+   * @generated from rpc coc.v1.ServerService.WatchLogs
+   */
+  watchLogs: {
+    methodKind: "server_streaming";
+    input: typeof WatchLogsRequestSchema;
+    output: typeof WatchLogsResponseSchema;
+  },
+  /**
+   * Remote servers: the other CoC servers this one connects to, by URL,
+   * through a Dev Tunnel, or over an SSH port forward.
+   *
+   * @generated from rpc coc.v1.ServerService.ListRemoteServers
+   */
+  listRemoteServers: {
+    methodKind: "unary";
+    input: typeof ListRemoteServersRequestSchema;
+    output: typeof ListRemoteServersResponseSchema;
+  },
+  /**
+   * GetRemoteServer answers the record and asks the remote for its health now.
+   *
+   * @generated from rpc coc.v1.ServerService.GetRemoteServer
+   */
+  getRemoteServer: {
+    methodKind: "unary";
+    input: typeof GetRemoteServerRequestSchema;
+    output: typeof GetRemoteServerResponseSchema;
+  },
+  /**
+   * CreateRemoteServer adds a remote. With validate_only it only checks the
+   * remote (answering its health) and saves nothing.
+   *
+   * @generated from rpc coc.v1.ServerService.CreateRemoteServer
+   */
+  createRemoteServer: {
+    methodKind: "unary";
+    input: typeof CreateRemoteServerRequestSchema;
+    output: typeof CreateRemoteServerResponseSchema;
+  },
+  /**
+   * UpdateRemoteServer writes label, address or local_port.
+   *
+   * @generated from rpc coc.v1.ServerService.UpdateRemoteServer
+   */
+  updateRemoteServer: {
+    methodKind: "unary";
+    input: typeof UpdateRemoteServerRequestSchema;
+    output: typeof UpdateRemoteServerResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ServerService.DeleteRemoteServer
+   */
+  deleteRemoteServer: {
+    methodKind: "unary";
+    input: typeof DeleteRemoteServerRequestSchema;
+    output: typeof DeleteRemoteServerResponseSchema;
+  },
+  /**
+   * RunRemoteServer reconnects a remote (drops and re-opens its tunnel or
+   * forward) or asks the remote CoC process to restart itself.
+   *
+   * @generated from rpc coc.v1.ServerService.RunRemoteServer
+   */
+  runRemoteServer: {
+    methodKind: "unary";
+    input: typeof RunRemoteServerRequestSchema;
+    output: typeof RunRemoteServerResponseSchema;
+  },
+  /**
+   * TransferCommits exports commits from a repo on one server (this one or a
+   * remote) and applies them to a repo on another, server to server.
+   *
+   * @generated from rpc coc.v1.ServerService.TransferCommits
+   */
+  transferCommits: {
+    methodKind: "unary";
+    input: typeof TransferCommitsRequestSchema;
+    output: typeof TransferCommitsResponseSchema;
+  },
+  /**
+   * Devices: phones paired with this server by QR code. The server opens a
+   * short pairing window and shows a QR code that carries a PairingPayload;
+   * the phone scans it, reaches the server over SSH or a Dev Tunnel, and
+   * calls CreateDevice. The phone never signs in anywhere: for Dev Tunnels
+   * the server mints and renews its connect tokens.
+   * CreatePairing opens a pairing window (10 minutes) and returns the QR
+   * code's contents.
+   *
+   * @generated from rpc coc.v1.ServerService.CreatePairing
+   */
+  createPairing: {
+    methodKind: "unary";
+    input: typeof CreatePairingRequestSchema;
+    output: typeof CreatePairingResponseSchema;
+  },
+  /**
+   * DeletePairing closes a pairing window early and removes its one-time SSH key.
+   *
+   * @generated from rpc coc.v1.ServerService.DeletePairing
+   */
+  deletePairing: {
+    methodKind: "unary";
+    input: typeof DeletePairingRequestSchema;
+    output: typeof DeletePairingResponseSchema;
+  },
+  /**
+   * CreateDevice is called by the phone with the secret from the QR code. Ends the window.
+   *
+   * @generated from rpc coc.v1.ServerService.CreateDevice
+   */
+  createDevice: {
+    methodKind: "unary";
+    input: typeof CreateDeviceRequestSchema;
+    output: typeof CreateDeviceResponseSchema;
+  },
+  /**
+   * RenewTunnelAccess is called by a Dev Tunnel phone before its token expires.
+   *
+   * @generated from rpc coc.v1.ServerService.RenewTunnelAccess
+   */
+  renewTunnelAccess: {
+    methodKind: "unary";
+    input: typeof RenewTunnelAccessRequestSchema;
+    output: typeof RenewTunnelAccessResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ServerService.ListDevices
+   */
+  listDevices: {
+    methodKind: "unary";
+    input: typeof ListDevicesRequestSchema;
+    output: typeof ListDevicesResponseSchema;
+  },
+  /**
+   * DeleteDevice removes a phone: its SSH key leaves authorized_keys and its
+   * tunnel token is no longer renewed (a token already issued lasts until it
+   * expires).
+   *
+   * @generated from rpc coc.v1.ServerService.DeleteDevice
+   */
+  deleteDevice: {
+    methodKind: "unary";
+    input: typeof DeleteDeviceRequestSchema;
+    output: typeof DeleteDeviceResponseSchema;
+  },
+  /**
+   * Tokens and cost per day and model, across every chat on the server.
+   *
+   * @generated from rpc coc.v1.ServerService.ListTokenUsage
+   */
+  listTokenUsage: {
+    methodKind: "unary";
+    input: typeof ListTokenUsageRequestSchema;
+    output: typeof ListTokenUsageResponseSchema;
+  },
+  /**
+   * Time to first token and tokens per second of finished turns, grouped.
+   *
+   * @generated from rpc coc.v1.ServerService.ListTurnPerformance
+   */
+  listTurnPerformance: {
+    methodKind: "unary";
+    input: typeof ListTurnPerformanceRequestSchema;
+    output: typeof ListTurnPerformanceResponseSchema;
+  },
+  /**
+   * Remote delegation, called by another CoC server that sends a chat, a Ralph
+   * run or a follow-up here. The caller polls; this server never calls back.
+   * Server.delegation says whether this server takes delegations with result
+   * return (unset when it does not).
+   * AdmitDelegation admits a launch, Ralph run or follow-up once per request
+   * and answers its receipt. InvalidArgument proves nothing was admitted;
+   * PermissionDenied: the request belongs to another caller.
+   *
+   * @generated from rpc coc.v1.ServerService.AdmitDelegation
+   */
+  admitDelegation: {
+    methodKind: "unary";
+    input: typeof AdmitDelegationRequestSchema;
+    output: typeof AdmitDelegationResponseSchema;
+  },
+  /**
+   * GetDelegationReceipt reads an admitted request's receipt again.
+   *
+   * @generated from rpc coc.v1.ServerService.GetDelegationReceipt
+   */
+  getDelegationReceipt: {
+    methodKind: "unary";
+    input: typeof GetDelegationReceiptRequestSchema;
+    output: typeof GetDelegationReceiptResponseSchema;
+  },
+  /**
+   * Voice dictation on this machine: Server.voice (read_mask "voice") has the
+   * engine state and the whisper.cpp model catalog. Transcription always runs
+   * on the server that serves the client.
+   * InstallVoice downloads a whisper.cpp model in the background (`model`),
+   * or, with no model, starts the one-click whisper.cpp install. ALREADY_EXISTS
+   * while whisper.cpp is installing; INVALID_ARGUMENT for an unknown model.
+   *
+   * @generated from rpc coc.v1.ServerService.InstallVoice
+   */
+  installVoice: {
+    methodKind: "unary";
+    input: typeof InstallVoiceRequestSchema;
+    output: typeof InstallVoiceResponseSchema;
+  },
+  /**
+   * DeleteVoiceModel removes a downloaded model (FAILED_PRECONDITION while it
+   * downloads).
+   *
+   * @generated from rpc coc.v1.ServerService.DeleteVoiceModel
+   */
+  deleteVoiceModel: {
+    methodKind: "unary";
+    input: typeof DeleteVoiceModelRequestSchema;
+    output: typeof DeleteVoiceModelResponseSchema;
+  },
+  /**
+   * TranscribeVoice turns a WAV recording (16 kHz mono works best; at most
+   * 25 MB) into text. FAILED_PRECONDITION while dictation is off,
+   * UNAVAILABLE with how to fix it when the engine is missing.
+   *
+   * @generated from rpc coc.v1.ServerService.TranscribeVoice
+   */
+  transcribeVoice: {
+    methodKind: "unary";
+    input: typeof TranscribeVoiceRequestSchema;
+    output: typeof TranscribeVoiceResponseSchema;
+  },
+  /**
+   * Terminal sessions of a repo on this machine, live and exited. Terminal
+   * input and output stay on the /ws WebSocket; these manage the sessions.
+   * Empty when terminals are off.
+   *
+   * @generated from rpc coc.v1.ServerService.ListTerminals
+   */
+  listTerminals: {
+    methodKind: "unary";
+    input: typeof ListTerminalsRequestSchema;
+    output: typeof ListTerminalsResponseSchema;
+  },
+  /**
+   * DeleteTerminal kills a session. NOT_FOUND when it is already gone.
+   *
+   * @generated from rpc coc.v1.ServerService.DeleteTerminal
+   */
+  deleteTerminal: {
+    methodKind: "unary";
+    input: typeof DeleteTerminalRequestSchema;
+    output: typeof DeleteTerminalResponseSchema;
+  },
+  /**
+   * RestartTerminal respawns an exited session in its recorded directory,
+   * keeping its scrollback, as a new session. FAILED_PRECONDITION while it
+   * still runs.
+   *
+   * @generated from rpc coc.v1.ServerService.RestartTerminal
+   */
+  restartTerminal: {
+    methodKind: "unary";
+    input: typeof RestartTerminalRequestSchema;
+    output: typeof RestartTerminalResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_server, 0);

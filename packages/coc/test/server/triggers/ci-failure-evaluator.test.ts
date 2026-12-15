@@ -15,6 +15,7 @@ import {
     CiFailureEvaluator,
     type CiPrChecksSnapshot,
 } from '../../../src/server/triggers/ci-failure-evaluator';
+import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../../src/server/triggers/ci-failure-prompt';
 import type {
     ConditionMonitorEvent,
     Trigger,
@@ -109,6 +110,15 @@ describe('CiFailureEvaluator', () => {
                 expect(outcome.event).toMatchObject({ conflictAttempts: { [key]: 1 }, conflictAwaitingHead: 'head' });
             });
 
+        it('marks a conflict repair for the owner chat and keeps the prompt unchanged', async () => {
+            const outcome = await new CiFailureEvaluator(queuedFetcher([conflict({
+                prUrl: 'https://github.com/example/repo/pull/42',
+            })])).evaluate(trigger());
+            expect(outcome.prAutoFix).toEqual({ kind: 'conflict', prNumber: '42', prUrl: 'https://github.com/example/repo/pull/42' });
+            expect(outcome.actionPrompt).toBe(buildConflictRepairPrompt({
+                prNumber: 42, prKey, headRef: 'feature', headSha: 'head', baseSha: 'base', baseRef: 'main',
+            }));
+        });
         it.each([undefined, 'ci'] as const)('preserves %s CI-only authority with green conflicting PRs', async repairScope => {
             const outcome = await new CiFailureEvaluator(queuedFetcher([conflict()])).evaluate(trigger({ repairScope }));
             expect(outcome.fire).toBe(false);
@@ -148,6 +158,28 @@ describe('CiFailureEvaluator', () => {
             const outcome = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: 2 } }));
             expect(outcome.fire).toBe(true);
             expect(outcome.event).toMatchObject({ conflictAttempts: { [key]: 3 } });
+        });
+
+        it('asks once for an owner-thread note when conflict repair gives up', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([conflict()]));
+            const capped = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: MAX_CONFLICT_FIX_ATTEMPTS } }));
+            expect(capped.notice).toEqual({ key, text: expect.stringContaining("couldn't resolve the merge conflict on PR #42") });
+            expect(capped.notice?.text).toContain('retry budget exhausted');
+            expect(capped.notice?.text).toContain('Merge `main` into `feature`');
+            expect(capped.notice?.text).not.toContain('human action required');
+            const noted = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: MAX_CONFLICT_FIX_ATTEMPTS }, conflictNoticeKey: key }));
+            expect(noted.fire).toBe(false);
+            expect(noted.notice).toBeUndefined();
+        });
+
+        it('asks for a note when a repair produced no new head, and none while repairing', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([conflict(), conflict()]));
+            const first = await evaluator.evaluate(trigger());
+            expect(first.fire).toBe(true);
+            expect(first.notice).toBeUndefined();
+            const stuck = await evaluator.evaluate(trigger(first.event as ConditionMonitorEvent));
+            expect(stuck.fire).toBe(false);
+            expect(stuck.notice?.text).toContain('produced no new head');
         });
 
         it('enforces the per-PR/head/base attempt cap', async () => {
@@ -237,6 +269,18 @@ describe('CiFailureEvaluator', () => {
         expect(outcome.event.type === 'condition-monitor' && outcome.event.lastSeenChecks).toEqual({ build: 'failure' });
         expect(outcome.actionPrompt).toContain('#42');
         expect(outcome.actionPrompt).toContain('https://ci/build');
+    });
+
+    it('marks a CI repair with the failing count; the prompt is unchanged and a non-web URL is dropped', async () => {
+        const checks = [
+            { id: 'build', name: 'build', status: 'failure' as const },
+            { id: 'lint', name: 'lint', status: 'failure' as const },
+            { id: 'test', name: 'test', status: 'success' as const },
+        ];
+        const outcome = await new CiFailureEvaluator(queuedFetcher([{ ...openWith(checks), prUrl: 'file:///x' }]))
+            .evaluate(makeTrigger({ build: 'success' }));
+        expect(outcome.prAutoFix).toEqual({ kind: 'ci', prNumber: '42', failingChecks: 2 });
+        expect(outcome.actionPrompt).toBe(buildCiFailurePrompt('42', checks.slice(0, 2)));
     });
 
     it('names the PR head branch in the fired prompt when the snapshot carries it (AC-02)', async () => {
@@ -488,6 +532,36 @@ describe('CiFailureEvaluator', () => {
             expect(capped.fire).toBe(false);
             expect(capped.retryLimitReached).toBe(true);
             expect((capped.event as ConditionMonitorEvent).attemptCount).toBe(10);
+        });
+    });
+
+    describe('waking the thread again after a repair turn ends', () => {
+        it('ignores a failing run of an old commit, then fires again for a failure on a newer commit', async () => {
+            const onHead = (head: string, checksHead: string): CiPrChecksSnapshot =>
+                ({ ...failingAtSha(head), checksHeadSha: checksHead });
+            const evaluator = new CiFailureEvaluator(queuedFetcher([
+                onHead('sha1', 'sha1'),
+                onHead('sha2', 'sha1'),
+                onHead('sha2', 'sha2'),
+            ]));
+
+            const first = await evaluator.evaluate(makeTrigger({ build: 'success' }));
+            expect(first.fire).toBe(true);
+            expect(first.actionPrompt).toContain('Never run `gh run rerun`');
+            const afterFirst = first.event as ConditionMonitorEvent;
+            expect(afterFirst).toMatchObject({ attemptSha: 'sha1', attemptCount: 1 });
+
+            // The turn pushed sha2; the provider still shows the old commit's failed run.
+            const stale = await evaluator.evaluate(makeTrigger(afterFirst.lastSeenChecks, {}, afterFirst));
+            expect(stale.fire).toBe(false);
+            expect((stale.event as ConditionMonitorEvent).repairStatus).toBe('Waiting for fresh current-head CI');
+
+            // The run of sha2 fails: a new failure on a newer commit wakes the thread, with a fresh count.
+            const second = await evaluator.evaluate(makeTrigger(
+                (stale.event as ConditionMonitorEvent).lastSeenChecks, {}, stale.event as ConditionMonitorEvent));
+            expect(second.fire).toBe(true);
+            expect(second.repairKind).toBe('ci');
+            expect(second.event).toMatchObject({ attemptSha: 'sha2', attemptCount: 1 });
         });
     });
 

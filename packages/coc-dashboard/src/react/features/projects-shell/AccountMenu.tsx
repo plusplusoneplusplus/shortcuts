@@ -5,16 +5,16 @@
  * name (version in its tooltip), a connection dot and a ring for the tightest provider
  * quota. Clicking the row opens a menu
  * upward with one compact row per provider (details in tooltips), Settings
- * beside an icon theme switch, and "Back to classic look". It brings back the
+ * beside an icon theme switch. It brings back the
  * status cluster (quota, theme, connection) the classic look's dock shows. Admin
- * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar.
+ * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar, and
+ * switching back to the classic look is the "New look: Projects" setting there.
  *
  * `AccountMenuView` is pure (props only) so it can be tested without the app's
  * providers; `AccountMenu` wires it to them.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
 import { cn } from '../../ui';
 import { useApp } from '../../contexts/AppContext';
 import { useTheme, type Theme } from '../../layout/ThemeProvider';
@@ -28,8 +28,12 @@ import {
     getQuotaPercent,
     getTightestFiniteQuotaType,
     getUnlimitedQuotaTypes,
+    providerQuotas,
+    type ProviderQuotaList,
 } from '../../shared/quotaUtils';
 import { getSpaCocClient } from '../../api/cocClient';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getHostname } from '../../utils/config';
 
 /** One provider's line in the menu's Usage section. */
@@ -62,22 +66,22 @@ export function usageErrorReason(message: string): string {
  * Turn the quota response into one row per provider (pure, for tests). A
  * provider that reports no usage at all is left out; Usage details lists it.
  */
-export function buildUsageRows(quota: AgentProvidersQuotaResponse | null, now: number = Date.now()): UsageRow[] {
+export function buildUsageRows(quota: ProviderQuotaList | null, now: number = Date.now()): UsageRow[] {
     if (!quota) return [];
-    return quota.providers.flatMap((provider): UsageRow[] => {
-        const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: usageErrorDetail(provider.error), error: usageErrorReason(provider.error) }];
-        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
+    return providerQuotas(quota).flatMap(({ id, quota: { snapshots, error } }): UsageRow[] => {
+        const label = PROVIDER_LABELS[id] ?? id;
+        if (error) return [{ id, label, remainingPercent: null, detail: usageErrorDetail(error), error: usageErrorReason(error) }];
+        const tightest = getTightestFiniteQuotaType(snapshots);
         if (tightest) {
             return [{
-                id: provider.id,
+                id,
                 label,
                 remainingPercent: getQuotaPercent(tightest.remainingPercentage),
                 detail: `${formatQuotaTypeLabel(tightest.type)} · ${formatResetDate(tightest.resetDate, now)}`,
             }];
         }
-        if (getUnlimitedQuotaTypes(provider.quotaTypes).length === 0) return [];
-        return [{ id: provider.id, label, remainingPercent: null, detail: 'Unlimited' }];
+        if (getUnlimitedQuotaTypes(snapshots).length === 0) return [];
+        return [{ id, label, remainingPercent: null, detail: 'Unlimited' }];
     });
 }
 
@@ -109,18 +113,17 @@ export interface AccountMenuViewProps {
     version: string | null;
     commit?: string | null;
     wsStatus: WsStatus;
-    quota: AgentProvidersQuotaResponse | null;
+    quota: ProviderQuotaList | null;
     quotaLoading?: boolean;
     theme: Theme;
     onSelectTheme: (theme: Theme) => void;
     onOpenSettings: () => void;
     /** Go to a hash route (usage details). */
     onNavigate: (hash: string) => void;
-    onClassicLook: () => void;
 }
 
 export function AccountMenuView(props: AccountMenuViewProps) {
-    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onClassicLook } = props;
+    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate } = props;
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
@@ -135,7 +138,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
 
     const ws = wsStatusConfig[wsStatus];
     const rows = useMemo(() => buildUsageRows(quota), [quota]);
-    const constrained = useMemo(() => getMostConstrainedProviderQuota(quota, quota?.providers.map(p => p.id)), [quota]);
+    const constrained = useMemo(() => getMostConstrainedProviderQuota(quota, providerQuotas(quota).map(p => p.id)), [quota]);
     const ringTitle = constrained
         ? `${PROVIDER_LABELS[constrained.provider.id] ?? constrained.provider.id} ${formatQuotaTypeLabel(constrained.quotaType.type)}: ${constrained.remainingPercent}% left`
         : 'Provider quota';
@@ -221,17 +224,13 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                             ))}
                         </span>
                     </div>
-                    <div className={SEP} />
-                    <button type="button" role="menuitem" className={cn(ITEM_BASE, 'text-[#0078d4] dark:text-[#3794ff]')} data-testid="projects-classic-look" onClick={act(onClassicLook)}>
-                        <span aria-hidden="true" className="w-4 text-center">{'↺\uFE0E'}</span>Back to classic look
-                    </button>
                 </div>
             )}
             <button type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
                 title={`${machineName} · ${versionLabel} · ${ws.label}`}
                 onClick={() => setOpen(o => !o)}
                 className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>
-                <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#0e639c] text-[11px] font-semibold text-white" aria-hidden="true">
+                <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#4a3bcc] text-[11px] font-semibold text-white" aria-hidden="true">
                     {initial}
                     <span className={cn('absolute -bottom-px -right-px h-[8px] w-[8px] rounded-full border-2 border-[#f3f3f3] dark:border-[#181818]', ws.color)} data-testid="projects-account-dot" />
                 </span>
@@ -246,7 +245,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
 }
 
 /** The footer wired to the app: machine, version, connection, quota, theme. */
-export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings: () => void; onClassicLook: () => void }) {
+export function AccountMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
     const { state } = useApp();
     const { theme, selectTheme } = useTheme();
     const { quotaData, loading } = useAgentProvidersQuota();
@@ -254,8 +253,8 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
 
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().admin.getVersion()
-            .then(data => { if (!cancelled && data) setVersionInfo(data); })
+        createRpcClient(ServerService, rpcTargetOf(getSpaCocClient())).getServer({})
+            .then(({ server }) => { if (!cancelled && server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
             .catch(() => { });
         return () => { cancelled = true; };
     }, []);
@@ -272,7 +271,6 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
             onSelectTheme={selectTheme}
             onOpenSettings={onOpenSettings}
             onNavigate={hash => { window.location.hash = hash; }}
-            onClassicLook={onClassicLook}
         />
     );
 }

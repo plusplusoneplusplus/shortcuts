@@ -108,6 +108,14 @@ describe('ProviderFactory.parseAdoRemote', () => {
         });
     });
 
+    it.each([
+        ['https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore', 'https://msazure.visualstudio.com', 'One', 'Storage-XStore'],
+        ['https://dev.azure.com/myorg/myproject/_git/_full/myrepo', 'https://dev.azure.com/myorg', 'myproject', 'myrepo'],
+        ['https://myorg.visualstudio.com/myproject/_git/_Optimized/myrepo', 'https://myorg.visualstudio.com', 'myproject', 'myrepo'],
+    ])('reads the repo, not the ref view, from %s', (url, orgUrl, project, repo) => {
+        expect(ProviderFactory.parseAdoRemote(url)).toEqual({ orgUrl, project, repo });
+    });
+
     it('parses visualstudio.com URL with DefaultCollection', () => {
         expect(
             ProviderFactory.parseAdoRemote(

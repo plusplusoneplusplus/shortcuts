@@ -43,12 +43,10 @@ vi.mock('../../../../src/react/utils/config', async importOriginal => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isFeatureEnabled: () => false,
     isChatFoldersEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
 }));
 
 vi.mock('../../../../src/react/utils/format', () => ({

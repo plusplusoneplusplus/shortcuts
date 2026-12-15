@@ -3,12 +3,13 @@
  *
  * useRepoGroupChatFeed — owning-server reads, stale-response rejection, cursor
  * pagination with stale-cursor restart, and live refresh from the owning
- * server's socket only.
+ * server's change signals only.
  */
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const { getRepoGroupChats } = vi.hoisted(() => ({ getRepoGroupChats: vi.fn() }));
 
@@ -180,11 +181,9 @@ describe('useRepoGroupChatFeed', () => {
         getRepoGroupChats.mockResolvedValue(page());
         renderHook(() => useRepoGroupChatFeed({ groupId: 'grp', serverKey: 'local', enabled: true }));
         await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(1));
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} })));
+        act(() => emitServerConnected(''));
         await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(2));
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'workspace-topology-changed', workspaceId: 'grp', action: 'updated' },
-        })));
+        act(() => emitServerChange('repos', ['grp'], [], ''));
         await waitFor(() => expect(getRepoGroupChats).toHaveBeenCalledTimes(3));
     });
 
@@ -318,9 +317,9 @@ describe('useRepoGroupChatFeed', () => {
         await waitFor(() => expect(result.current.status).toBe('ready'));
         vi.useFakeTimers();
         act(() => {
-            window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: { type: 'process-updated', process: { id: 'x', workspaceId: 'other' } } }));
-            window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: { type: 'process-updated', process: { id: 'p1', workspaceId: 'ws-a' } } }));
-            window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: { type: 'process-added', process: { id: 'p2', workspaceId: 'grp' } } }));
+            emitServerChange('chats', ['other'], ['x'], '');
+            emitServerChange('chats', ['ws-a'], ['p1'], '');
+            emitServerChange('chats', ['grp'], ['p2'], '');
         });
         await act(async () => { vi.advanceTimersByTime(REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS); });
         vi.useRealTimers();
@@ -331,7 +330,7 @@ describe('useRepoGroupChatFeed', () => {
         expect(result.current.model!.history).toHaveLength(0);
     });
 
-    it('listens only to the owning remote server socket, including reconnects', async () => {
+    it('listens only to the owning remote server, including reconnects', async () => {
         getRepoGroupChats.mockResolvedValue(page());
         const { result } = renderHook(() => useRepoGroupChatFeed({
             groupId: 'grp', baseUrl: 'http://remote:4000', serverKey: 'srv-2', enabled: true,
@@ -340,22 +339,18 @@ describe('useRepoGroupChatFeed', () => {
         vi.useFakeTimers();
         act(() => {
             // Local and other-server events with matching ids are ignored.
-            window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: { type: 'process-updated', process: { workspaceId: 'ws-a' } } }));
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-                detail: { baseUrl: 'http://other:4000', message: { type: 'queue-updated', queue: { repoId: 'ws-a' } } },
-            }));
+            emitServerChange('chats', ['ws-a'], [], '');
+            emitServerChange('queue', ['ws-a'], [], 'http://other:4000');
         });
         await act(async () => { vi.advanceTimersByTime(REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS * 2); });
         expect(getRepoGroupChats).toHaveBeenCalledTimes(1);
         act(() => {
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-                detail: { baseUrl: 'http://remote:4000', message: { type: 'queue-updated', queue: { repoId: 'ws-a' } } },
-            }));
+            emitServerChange('queue', ['ws-a'], [], 'http://remote:4000');
         });
         await act(async () => { vi.advanceTimersByTime(REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS); });
         expect(getRepoGroupChats).toHaveBeenCalledTimes(2);
         act(() => {
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'http://remote:4000' } }));
+            emitServerConnected('http://remote:4000');
         });
         await act(async () => { vi.advanceTimersByTime(REPO_GROUP_CHAT_FEED_REFRESH_DEBOUNCE_MS); });
         expect(getRepoGroupChats).toHaveBeenCalledTimes(3);
@@ -391,9 +386,7 @@ describe('useRepoGroupChatFeed', () => {
         let refresh!: Promise<void>;
         act(() => { refresh = result.current.refresh(); });
         vi.useFakeTimers();
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-added', process: { id: 'newer', workspaceId: 'ws-a' } },
-        })));
+        act(() => emitServerChange('chats', ['ws-a'], ['newer'], ''));
         await act(async () => { finish(page({ history: [{ id: 'stale', ownerWorkspaceId: 'ws-a' }] })); await refresh; });
         expect(result.current.model!.history[0].canonicalId).toBe('current');
         getRepoGroupChats.mockResolvedValue(page({ history: [{ id: 'newer', ownerWorkspaceId: 'ws-a' }] }));

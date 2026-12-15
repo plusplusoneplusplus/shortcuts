@@ -12,7 +12,7 @@
 import { fireEvent, render, screen, act } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const {
     richTextProps,
@@ -173,9 +173,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockConfig.ralphEnabled,
@@ -302,7 +300,7 @@ import { InitialChatComposer } from '../../../../src/react/features/chat/NewChat
 import { splitFilePathPills } from '../../../../src/react/shared/richTextPills';
 
 function member(name: string, extra: Record<string, any> = {}) {
-    return { workspaceId: `ws-${name}`, stale: false, name, ...extra };
+    return { id: `ws-${name}`, missing: false, name, ...extra };
 }
 
 const GROUP = [member('alpha'), member('beta')];

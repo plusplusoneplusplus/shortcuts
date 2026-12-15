@@ -6,7 +6,7 @@ import {
     isEffortCycleShortcut,
     isProviderCycleShortcut,
 } from '../../../../src/react/utils/composerKeyboardShortcuts';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { LocalEffortTiersMap } from '../../../../src/react/hooks/useProviderEffortTiers';
 
 describe('composerKeyboardShortcuts', () => {

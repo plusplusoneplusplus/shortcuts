@@ -12,10 +12,7 @@
  * read model can never depend on the secrets-exposing detail response.
  */
 
-import type {
-    McpServerAuthStatus,
-    McpServerToolsResult,
-} from '@plusplusoneplusplus/coc-client';
+import type { McpServerAuthStatus, McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMcpToolEnabled, type EnabledMcpToolsMap } from './mcpToolsAllowList';
 
 export type DiscoveryState = 'idle' | 'loading' | 'loaded' | 'error';
@@ -81,7 +78,7 @@ export type ServerStatus = 'ok' | 'auth' | 'off' | 'err' | 'unknown';
 /**
  * Local state for a server's OAuth flow. `starting` → `authorizing` → `completed`
  * (or `failed`). Stored only in the panel — server-side state lives in the
- * McpOauthManager and is fetched via `/api/mcp-oauth/pending/:id`.
+ * McpOauthManager and is read with ExtensionService.GetMcpAuthRequest.
  */
 export type McpAuthFlowState =
     | { phase: 'starting' }

@@ -1,4 +1,5 @@
-import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../repos/repoGitRead';
 import {
     isSameRepoClone,
     resolveRepoIdentity,
@@ -28,14 +29,14 @@ export interface CrossCloneCherryPickServerRef {
 export interface CrossCloneCherryPickWorkspaceSource {
     server: CrossCloneCherryPickServerRef;
     workspaces: WorkspaceInfo[];
-    gitInfoResults: Record<string, GitInfoResponse | null | undefined>;
+    gitInfoResults: Record<string, RepoGit | null | undefined>;
 }
 
 export interface CrossCloneCherryPickTarget {
     key: string;
     server: CrossCloneCherryPickServerRef;
     workspace: WorkspaceInfo;
-    gitInfo: GitInfoResponse | null;
+    gitInfo: RepoGit | null;
     normalizedRemoteUrl: string | null;
     remoteStatus: CrossCloneRemoteStatus;
     remoteLabel: string;
@@ -51,11 +52,11 @@ export interface CrossCloneCherryPickTargetGroup {
     targets: CrossCloneCherryPickTarget[];
 }
 
-export function getWorkspaceRemoteUrl(workspace: WorkspaceInfo | undefined, gitInfo?: GitInfoResponse | null): string | null {
+export function getWorkspaceRemoteUrl(workspace: WorkspaceInfo | undefined, gitInfo?: RepoGit | null): string | null {
     return workspace?.remoteUrl || gitInfo?.remoteUrl || null;
 }
 
-export function normalizeWorkspaceRemoteUrl(workspace: WorkspaceInfo | undefined, gitInfo?: GitInfoResponse | null): string | null {
+export function normalizeWorkspaceRemoteUrl(workspace: WorkspaceInfo | undefined, gitInfo?: RepoGit | null): string | null {
     const raw = getWorkspaceRemoteUrl(workspace, gitInfo);
     if (!raw) return null;
     return normalizeRemoteUrl(raw) || null;
@@ -65,7 +66,7 @@ export function buildCrossCloneCherryPickTargetGroups(
     sourceWorkspaceId: string,
     sourceRemoteUrl: string | null | undefined,
     workspaces: WorkspaceInfo[],
-    gitInfoResults: Record<string, GitInfoResponse | null | undefined>,
+    gitInfoResults: Record<string, RepoGit | null | undefined>,
 ): CrossCloneCherryPickTargetGroup[] {
     const sourceWorkspace = workspaces.find(candidate => candidate.id === sourceWorkspaceId);
     return buildCrossCloneCherryPickTargetGroupsFromSources(

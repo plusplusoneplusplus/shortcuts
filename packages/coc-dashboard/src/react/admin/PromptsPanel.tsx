@@ -1,8 +1,8 @@
 /**
  * PromptsPanel — admin global system prompt editor + viewer for built-in
  * AI prompt templates. The editable "Global System Prompt" control sits at
- * the top; the built-in templates (Ralph prompts support admin overrides via
- * Edit/Save/Reset) render below. Fetches templates from GET /api/admin/prompts.
+ * the top; the built-in templates render below, read-only, from
+ * ExtensionService (ListExtensions, kind PROMPT) on the Admin server.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -11,19 +11,8 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { PromptCard } from './PromptCard';
 import { GlobalSystemPromptEditor } from './GlobalSystemPromptEditor';
 import { useAdminServer } from './adminTarget';
-
-interface BuiltInPrompt {
-    id: string;
-    title: string;
-    group: string;
-    source: string;
-    description: string;
-    text: string;
-    editable?: boolean;
-    templateVars?: string[];
-    hasOverride?: boolean;
-    overrideText?: string;
-}
+import { ExtensionKind, ExtensionService, type Extension } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 
 interface PromptsPanelProps {
     onError: (msg: string) => void;
@@ -37,14 +26,14 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
     // parent render refetches (and a render that the fetch causes loops forever).
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
-    const [prompts, setPrompts] = useState<BuiltInPrompt[]>([]);
+    const [prompts, setPrompts] = useState<Extension[]>([]);
     const [loading, setLoading] = useState(true);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const data = await adminServer.client.admin.getPrompts();
-            setPrompts(Object.values(data));
+            const rpc = createRpcClient(ExtensionService, rpcTargetOf(adminServer.client));
+            setPrompts((await rpc.listExtensions({ kinds: [ExtensionKind.PROMPT] })).extensions);
         } catch (err: unknown) {
             onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load prompts'));
         } finally {
@@ -56,25 +45,13 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
         load();
     }, [load]);
 
-    const handleSave = useCallback(async (id: string, text: string) => {
-        await adminServer.client.admin.updatePrompt(id, { text });
-        setPrompts(prev => prev.map(p =>
-            p.id === id ? { ...p, overrideText: text, hasOverride: true } : p
-        ));
-    }, [adminServer]);
 
-    const handleReset = useCallback(async (id: string) => {
-        await adminServer.client.admin.resetPromptOverride(id);
-        setPrompts(prev => prev.map(p =>
-            p.id === id ? { ...p, overrideText: undefined, hasOverride: false } : p
-        ));
-    }, [adminServer]);
-
-    const grouped = new Map<string, BuiltInPrompt[]>();
+    const grouped = new Map<string, Extension[]>();
     for (const p of prompts) {
-        const list = grouped.get(p.group) ?? [];
+        const group = p.prompt?.group ?? '';
+        const list = grouped.get(group) ?? [];
         list.push(p);
-        grouped.set(p.group, list);
+        grouped.set(group, list);
     }
 
     const sortedGroups = [...grouped.entries()].sort(
@@ -88,7 +65,7 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
             <div>
                 <h2 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-1">Prompt Templates</h2>
                 <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">
-                    Built-in AI instructions used by CoC. Editable prompts can be customised via overrides; others are read-only.
+                    Built-in AI instructions used by CoC (read-only).
                 </p>
             </div>
 
@@ -105,17 +82,10 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
                         {items.map(p => (
                             <PromptCard
                                 key={p.id}
-                                id={p.id}
-                                title={p.title}
-                                source={p.source}
+                                title={p.name}
+                                source={p.prompt?.source ?? ''}
                                 description={p.description}
-                                text={p.text}
-                                editable={p.editable}
-                                templateVars={p.templateVars}
-                                hasOverride={p.hasOverride}
-                                overrideText={p.overrideText}
-                                onSave={p.editable ? handleSave : undefined}
-                                onReset={p.editable ? handleReset : undefined}
+                                text={p.prompt?.text ?? ''}
                             />
                         ))}
                     </div>

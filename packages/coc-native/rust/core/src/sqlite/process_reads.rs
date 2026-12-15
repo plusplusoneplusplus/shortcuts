@@ -16,6 +16,8 @@ pub struct ProcessFilter {
     /// `Some([])` must retain SQL's empty-IN behavior.
     pub statuses: Option<Vec<String>>,
     pub process_type: Option<String>,
+    /// Only these processes. `Some([])` matches none, like `statuses`.
+    pub ids: Option<Vec<String>>,
     pub since: Option<String>,
     pub until: Option<String>,
     pub limit: Option<i64>,
@@ -70,6 +72,10 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
     }
     if let Some(archived) = filter.archived {
         conditions.push(if archived { "archived = 1" } else { "archived = 0" }.to_owned());
+    }
+    if let Some(ids) = &filter.ids {
+        conditions.push(format!("id IN ({})", vec!["?"; ids.len()].join(", ")));
+        values.extend(ids.iter().cloned().map(Value::Text));
     }
     let time_column = if activity_time { "last_event_at" } else { "start_time" };
     if let Some(since) = &filter.since {
@@ -404,10 +410,13 @@ fn with_summary_page<T>(
             "SELECT id, workspace_id, status, type, start_time, end_time, prompt_preview, error, \
              parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived, \
              COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count, \
+             (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d \
+              WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count, \
              json_extract(metadata, '$.compaction') AS compaction_json, \
              metadata -> '$.botControl' AS bot_control_json, \
              json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \
              json_extract(metadata, '$.liveStatus.text') AS live_status, \
+             json_extract(metadata, '$.usageLimitRetry') AS usage_limit_retry_json, \
              (SELECT substr(t.content, 1, 400) FROM conversation_turns t \
               WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> '' \
               ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview, \

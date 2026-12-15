@@ -16,8 +16,9 @@
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { chatListApi } from '../../../api/chatList';
 import { buildGroupFolderMap, getGroupFolderKey } from '../group-folder-key';
-import type { ProcessGroupFolderType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupFolderType } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface UseGroupFoldersOptions {
     /** Surfaces failures; the list itself never blanks on an error. */
@@ -73,13 +74,14 @@ export function useGroupFolders(
             return;
         }
         const client = getCocClientForWorkspace(workspaceId) as any;
-        if (typeof client?.processes?.listGroupFolders !== 'function') {
+        const api = client ? chatListApi(client) as any : undefined;
+        if (typeof api?.listGroupFolders !== 'function') {
             setBaseMap(EMPTY_MAP);
             setOverrides(EMPTY_OVERRIDES);
             return;
         }
         const epochAtFetch = overrideEpochRef.current;
-        client.processes.listGroupFolders(workspaceId)
+        api.listGroupFolders(workspaceId)
             .then((res: { groups?: Record<string, string> }) => {
                 if (!mountedRef.current) {return;}
                 setBaseMap(buildGroupFolderMap(res?.groups));
@@ -132,7 +134,7 @@ export function useGroupFolders(
         const previous = mapRef.current.get(getGroupFolderKey(type, groupId)) ?? null;
         if (previous === folderId) {return;}
         const client = getCocClientForWorkspace(workspaceId) as any;
-        const api = client?.processes;
+        const api = client ? chatListApi(client) as any : undefined;
         if (typeof api?.setGroupFolder !== 'function' || !workspaceId) {return;}
 
         applyOverride(type, groupId, folderId);

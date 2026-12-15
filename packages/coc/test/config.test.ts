@@ -30,7 +30,7 @@ import {
 } from '../src/config';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ConfigSourceKey } from '../src/config';
-import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('Config', () => {
     // ========================================================================
@@ -65,12 +65,12 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.chat).toEqual({
                 followUpSuggestions: { enabled: true, count: 3 },
                 askUser: { enabled: true },
+                threadResultBatching: { enabled: true, windowSeconds: 30, maxWaitSeconds: 180 },
                 usageLimitAutoRetry: true,
                 restartAutoResume: true,
-                resolvedThreadArchive: { enabled: true, days: 30 },
+                resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
@@ -86,7 +86,6 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
             expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
-            expect(DEFAULT_CONFIG.features.pinnedScopes).toBe(true);
             expect(DEFAULT_CONFIG.defaultProvider).toBe('copilot');
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
@@ -1041,6 +1040,10 @@ timeout: 300
                 '    count: 2',
                 '  askUser:',
                 '    enabled: false',
+                '  threadResultBatching:',
+                '    enabled: false',
+                '    windowSeconds: 10',
+                '    maxWaitSeconds: 60',
                 '  usageLimitAutoRetry: false',
                 '  restartAutoResume: false',
                 '  resolvedThreadArchive:',
@@ -1060,8 +1063,7 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
-                '  suggestions: true',
-                '  autoClassifyTeam: true',
+                '  autoRepairProjectThreads: false',
                 'servers:',
                 '  enabled: true',
                 'sandboxes:',
@@ -1083,6 +1085,7 @@ timeout: 300
                 '  enabled: true',
                 'voice:',
                 '  enabled: true',
+                '  sounds: false',
                 '  engine: foundry-local',
                 '  model: small.en',
                 '  whisperPath: /opt/whisper/whisper-cli',
@@ -1144,8 +1147,6 @@ timeout: 300
                 '    subscription: 22222222-2222-2222-2222-222222222222',
                 'LLMToolSystemOne:',
                 '  enabled: true',
-                'containerDefaultAgent:',
-                '  enabled: true',
                 'agentProviderRouting:',
                 '  auto:',
                 '    rules:',
@@ -1170,6 +1171,7 @@ timeout: 300
                 '    fallbackProvider: copilot',
                 'codex:',
                 '  enabled: true',
+                '  backgroundCompaction: true',
                 'claude:',
                 '  enabled: true',
                 'opencode:',
@@ -1178,17 +1180,15 @@ timeout: 300
                 '  enabled: true',
                 'defaultProvider: codex',
                 'features:',
-                '  arxivPaperIngest: true',
                 '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
-                '  focusedDiff: true',
                 '  chatPad: true',
                 '  diffContentSearch: true',
-                '  diffFilePicker: false',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
                 '  teamsMessageReaction: true',
+                '  teamsMessages: false',
                 '  teamsIc3OwnCommands: true',
                 '  teamsReactionDelegation: true',
                 '  teamsOutboundCompliance: true',
@@ -1211,19 +1211,10 @@ timeout: 300
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
-                '  nativeCliSessions: true',
-                '  quickAskSidenotes: true',
                 '  scopeSwitcher: true',
-                '  pinnedScopes: true',
                 '  schedulesInScheduledSlide: true',
                 '  chatFolders: true',
-                '  adminMachineSwitch: true',
-                '  railManualRefresh: true',
-                '  railStatusActions: true',
-                '  schedulerDelayHint: false',
-                '  quickSwitcher: true',
                 '  projectsShell: true',
-                '  composerWordHint: false',
                 '  chatProviderSwitching: true',
                 '  sensitiveInput: true',
                 '  explorerEditorTabs: false',
@@ -1231,11 +1222,9 @@ timeout: 300
                 '  mcpServer: true',
                 '  fileHistory: true',
                 '  fileBlame: true',
-                '  browserTabShortcuts: false',
                 '  chatScopedBrowserTabs: true',
                 '  browserFavorites: true',
                 '  browserSearchEngine: bing',
-                '  htmlPageTab: false',
                 '  chatStyleSelector: true',
                 '  defaultChatStyle: direct',
                 '  chatStylePrompts:',
@@ -1279,7 +1268,6 @@ timeout: 300
             expect(result.resolved.browserControl.framesEnabled).toBe(false);
             expect(result.resolved.browserControl.richPasteEnabled).toBe(false);
             expect(result.resolved.browserControl.backgroundEnabled).toBe(false);
-            expect(result.resolved.features.browserTabShortcuts).toBe(false);
             expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
             expect(result.resolved.features.browserFavorites).toBe(true);
             expect(result.resolved.features.browserSearchEngine).toBe('bing');
@@ -1295,8 +1283,7 @@ timeout: 300
         });
 
         describe.each([
-            'railManualRefresh', 'railStatusActions',
-            'explorerDelete', 'browserTabShortcuts', 'chatScopedBrowserTabs',
+            'explorerDelete', 'chatScopedBrowserTabs',
             'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
         ] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
@@ -1387,6 +1374,10 @@ timeout: 300
                 '    count: 4',
                 '  askUser:',
                 '    enabled: true',
+                '  threadResultBatching:',
+                '    enabled: false',
+                '    windowSeconds: 10',
+                '    maxWaitSeconds: 60',
                 '  usageLimitAutoRetry: false',
                 '  restartAutoResume: false',
                 'serve:',
@@ -1418,8 +1409,7 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
-                '  suggestions: true',
-                '  autoClassifyTeam: true',
+                '  autoRepairProjectThreads: false',
                 'servers:',
                 '  enabled: true',
                 'ralph:',
@@ -1434,11 +1424,11 @@ timeout: 300
                 '  enabled: true',
                 'features:',
                 '  autoMemoryPromotion: true',
-                '  focusedDiff: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: false',
                 '  teamsMessageReaction: true',
+                '  teamsMessages: false',
                 'memoryPromotion:',
                 '  batchSize: 10',
                 '  timeoutMs: 70000',
@@ -1536,18 +1526,21 @@ timeout: 300
                     },
                     "resolvedThreadArchive": {
                       "days": 30,
-                      "enabled": true,
+                      "enabled": false,
                     },
                     "restartAutoResume": false,
+                    "threadResultBatching": {
+                      "enabled": false,
+                      "maxWaitSeconds": 60,
+                      "windowSeconds": 10,
+                    },
                     "usageLimitAutoRetry": false,
                   },
                   "claude": {
                     "enabled": false,
                   },
                   "codex": {
-                    "enabled": false,
-                  },
-                  "containerDefaultAgent": {
+                    "backgroundCompaction": false,
                     "enabled": false,
                   },
                   "copilot": {
@@ -1576,14 +1569,11 @@ timeout: 300
                     "enabled": false,
                   },
                   "features": {
-                    "adminMachineSwitch": true,
-                    "arxivPaperIngest": false,
                     "autoAgentProviderRouting": false,
                     "autoMemoryPromotion": true,
                     "botManagedConversations": false,
                     "browserFavorites": false,
                     "browserSearchEngine": "off",
-                    "browserTabShortcuts": true,
                     "chatFolders": false,
                     "chatPad": false,
                     "chatProviderSwitching": false,
@@ -1592,30 +1582,19 @@ timeout: 300
                     "chatStyleSelector": true,
                     "commitChatLens": true,
                     "commitChatLensDormantMode": "ghost",
-                    "composerWordHint": true,
                     "defaultChatStyle": "default",
                     "diffContentSearch": false,
-                    "diffFilePicker": true,
                     "explorerDelete": true,
                     "explorerEditorTabs": true,
                     "fileBlame": false,
                     "fileHistory": false,
-                    "focusedDiff": true,
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
-                    "htmlPageTab": true,
                     "mcpServer": true,
-                    "nativeCliSessions": false,
-                    "pinnedScopes": true,
                     "projectsShell": false,
                     "queryPullRequestTool": true,
-                    "quickAskSidenotes": true,
-                    "quickSwitcher": true,
-                    "railManualRefresh": true,
-                    "railStatusActions": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
-                    "schedulerDelayHint": true,
                     "schedulesInScheduledSlide": true,
                     "scopeSwitcher": true,
                     "sensitiveInput": false,
@@ -1623,6 +1602,7 @@ timeout: 300
                     "teamsBridgeObservability": false,
                     "teamsIc3OwnCommands": false,
                     "teamsMessageReaction": true,
+                    "teamsMessages": false,
                     "teamsOutboundCompliance": false,
                     "teamsReactionDelegation": false,
                     "toolScripting": true,
@@ -1702,9 +1682,8 @@ timeout: 300
                     "enabled": true,
                   },
                   "pullRequests": {
-                    "autoClassifyTeam": true,
+                    "autoRepairProjectThreads": false,
                     "enabled": true,
-                    "suggestions": true,
                   },
                   "queue": {
                     "historyLimit": 25,
@@ -1778,6 +1757,7 @@ timeout: 300
                     "foundryModel": "whisper-tiny",
                     "language": "auto",
                     "model": "base.en",
+                    "sounds": true,
                     "whisperPath": undefined,
                   },
                   "workItems": {
@@ -1818,10 +1798,13 @@ timeout: 300
                   "chat.resolvedThreadArchive.days": "default",
                   "chat.resolvedThreadArchive.enabled": "default",
                   "chat.restartAutoResume": "file",
+                  "chat.threadResultBatching.enabled": "file",
+                  "chat.threadResultBatching.maxWaitSeconds": "file",
+                  "chat.threadResultBatching.windowSeconds": "file",
                   "chat.usageLimitAutoRetry": "file",
                   "claude.enabled": "default",
+                  "codex.backgroundCompaction": "default",
                   "codex.enabled": "default",
-                  "containerDefaultAgent.enabled": "default",
                   "copilot.transformTransport": "default",
                   "cron.enabled": "file",
                   "dangerousCommandGuard.enabled": "file",
@@ -1837,14 +1820,11 @@ timeout: 300
                   "dreams.timeoutMs": "default",
                   "effortLevels.enabled": "default",
                   "excalidraw.enabled": "default",
-                  "features.adminMachineSwitch": "default",
-                  "features.arxivPaperIngest": "default",
                   "features.autoAgentProviderRouting": "default",
                   "features.autoMemoryPromotion": "file",
                   "features.botManagedConversations": "default",
                   "features.browserFavorites": "default",
                   "features.browserSearchEngine": "default",
-                  "features.browserTabShortcuts": "default",
                   "features.chatFolders": "default",
                   "features.chatPad": "default",
                   "features.chatProviderSwitching": "default",
@@ -1853,29 +1833,18 @@ timeout: 300
                   "features.chatStyleSelector": "default",
                   "features.commitChatLens": "default",
                   "features.commitChatLensDormantMode": "default",
-                  "features.composerWordHint": "default",
                   "features.defaultChatStyle": "default",
                   "features.diffContentSearch": "default",
-                  "features.diffFilePicker": "default",
                   "features.explorerDelete": "default",
                   "features.explorerEditorTabs": "default",
                   "features.fileBlame": "default",
                   "features.fileHistory": "default",
-                  "features.focusedDiff": "file",
                   "features.gitWorktreeExecution": "file",
-                  "features.htmlPageTab": "default",
                   "features.mcpServer": "default",
-                  "features.nativeCliSessions": "default",
-                  "features.pinnedScopes": "default",
                   "features.projectsShell": "default",
                   "features.queryPullRequestTool": "default",
-                  "features.quickAskSidenotes": "default",
-                  "features.quickSwitcher": "default",
-                  "features.railManualRefresh": "default",
-                  "features.railStatusActions": "default",
                   "features.repoGroupAggregatedChats": "default",
                   "features.repoGroupExclusiveWriter": "default",
-                  "features.schedulerDelayHint": "default",
                   "features.schedulesInScheduledSlide": "default",
                   "features.scopeSwitcher": "default",
                   "features.sensitiveInput": "default",
@@ -1883,6 +1852,7 @@ timeout: 300
                   "features.teamsBridgeObservability": "file",
                   "features.teamsIc3OwnCommands": "default",
                   "features.teamsMessageReaction": "file",
+                  "features.teamsMessages": "file",
                   "features.teamsOutboundCompliance": "default",
                   "features.teamsReactionDelegation": "default",
                   "features.toolScripting": "default",
@@ -1913,9 +1883,8 @@ timeout: 300
                   "parallel": "file",
                   "persist": "file",
                   "plugins.enabled": "default",
-                  "pullRequests.autoClassifyTeam": "file",
+                  "pullRequests.autoRepairProjectThreads": "file",
                   "pullRequests.enabled": "file",
-                  "pullRequests.suggestions": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
                   "sandboxes.hostEnabled": "default",
@@ -1948,6 +1917,7 @@ timeout: 300
                   "voice.foundryModel": "default",
                   "voice.language": "default",
                   "voice.model": "default",
+                  "voice.sounds": "default",
                   "voice.whisperPath": "default",
                   "workItems.aiAuthoring.enabled": "default",
                   "workItems.hierarchy.enabled": "default",
@@ -2010,8 +1980,6 @@ timeout: 300
             expect(defaults['dreams.minIdleMs']).toBe(DEFAULT_CONFIG.dreams.minIdleMs);
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
-            expect(defaults['features.focusedDiff']).toBe(DEFAULT_CONFIG.features.focusedDiff);
-            expect(defaults['pullRequests.autoClassifyTeam']).toBe(DEFAULT_CONFIG.pullRequests.autoClassifyTeam);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
         });
 

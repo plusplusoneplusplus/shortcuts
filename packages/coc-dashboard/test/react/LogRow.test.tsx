@@ -3,7 +3,7 @@
  */
 /* @vitest-environment jsdom */
 
-import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
 
 import { LogsView } from '../../src/react/features/logs/LogsView';
@@ -24,38 +24,23 @@ interface LogEntry {
 
 const BASE_TS = '2024-01-01T00:00:00.000Z';
 
-// ── Minimal EventSource stub ───────────────────────────────────────────────
+// ── The latest log stream's handlers (ServerService.WatchLogs, faked) ────
 
-class FakeEventSource extends EventTarget {
-    static CONNECTING = 0;
-    static OPEN = 1;
-    static CLOSED = 2;
-    readyState = FakeEventSource.OPEN;
-    url: string;
-    withCredentials = false;
-    onerror: ((e: Event) => void) | null = null;
-    onopen: ((e: Event) => void) | null = null;
+let latestHandlers: { onHistory(lines: LogEntry[]): void; onAlive(): void } | undefined;
 
-    constructor(url: string) {
-        super();
-        this.url = url;
-        (globalThis as any).__lastFakeEventSource = this;
-    }
-    close() { this.readyState = FakeEventSource.CLOSED; }
-}
-
-beforeAll(() => {
-    (globalThis as any).EventSource = FakeEventSource;
-});
-
-// ── Helper: inject history entries via the captured EventSource ───────────
+vi.mock('../../src/react/api/logs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../src/react/api/logs')>()),
+    openLogStream: (_target: unknown, _filter: unknown, handlers: NonNullable<typeof latestHandlers>) => {
+        latestHandlers = handlers;
+        return () => {};
+    },
+}));
 
 function fireHistory(entries: LogEntry[]) {
     act(() => {
-        const es = (globalThis as any).__lastFakeEventSource as FakeEventSource | undefined;
-        if (!es) throw new Error('No FakeEventSource captured');
-        const evt = Object.assign(new Event('history'), { data: JSON.stringify(entries) });
-        es.dispatchEvent(evt);
+        if (!latestHandlers) throw new Error('No log stream opened');
+        latestHandlers.onHistory(entries);
+        latestHandlers.onAlive();
     });
 }
 
@@ -251,7 +236,7 @@ describe('LogRow — method badge color coding', () => {
         fireHistory([{ ts: BASE_TS, level: 'info', msg: 'request', method: 'GET', path: '/a', status: 200, durationMs: 1 }]);
 
         const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#0078d4]');
+        expect(el.className).toContain('text-[#5b4bdb]');
     });
 
     it('POST uses green badge', () => {

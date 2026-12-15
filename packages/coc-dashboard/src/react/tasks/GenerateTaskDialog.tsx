@@ -21,6 +21,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAi
 import { type TaskFolder, filterGitMetadataFolders } from './hooks/useTaskTree';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
+import { tasksFiles } from './tasksRpc';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -165,7 +166,7 @@ export function GenerateTaskDialog({
     // --- fetch task folders on mount ---
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().tasks.getTree(wsId)
+        tasksFiles(getSpaCocClient()).getTree(wsId)
             .then(data => {
                 if (!cancelled && data) {
                     const filtered = filterGitMetadataFolders(data as TaskFolder);
@@ -298,7 +299,7 @@ export function GenerateTaskDialog({
                     <div
                         className={`relative rounded border-2 border-dashed transition-colors ${
                             isDragOver
-                                ? 'border-[#0078d4] bg-[#0078d4]/5 dark:bg-[#0078d4]/10'
+                                ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10'
                                 : 'border-transparent'
                         }`}
                         onDragOver={handleDragOver}
@@ -307,8 +308,8 @@ export function GenerateTaskDialog({
                         data-testid="gen-task-drop-zone"
                     >
                         {isDragOver && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-[#0078d4]/5 dark:bg-[#0078d4]/10 rounded pointer-events-none z-10" data-testid="gen-task-drop-zone-overlay">
-                                <span className="text-sm font-medium text-[#0078d4]">📎 Drop files here</span>
+                            <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="gen-task-drop-zone-overlay">
+                                <span className="text-sm font-medium text-[#5b4bdb]">📎 Drop files here</span>
                             </div>
                         )}
                         <RichTextInput
@@ -333,7 +334,7 @@ export function GenerateTaskDialog({
                             type="button"
                             disabled={isSubmitting || isQueued}
                             onClick={() => fileInputRef.current?.click()}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             data-testid="gen-task-attach-btn"
                             aria-label="Attach image"
                             title="Attach images or drag & drop"
@@ -426,7 +427,7 @@ export function GenerateTaskDialog({
                             aria-selected={configTab === 'effort'}
                             className={`px-3 py-1 text-xs rounded-md font-medium transition-colors ${
                                 configTab === 'effort'
-                                    ? 'bg-[#0078d4] text-white'
+                                    ? 'bg-[#5b4bdb] text-white'
                                     : 'bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#616161] dark:text-[#999] hover:bg-[#e0e0e0] dark:hover:bg-[#4c4c4c]'
                             }`}
                             onClick={() => setConfigTab('effort')}
@@ -440,7 +441,7 @@ export function GenerateTaskDialog({
                             aria-selected={configTab === 'advanced'}
                             className={`px-3 py-1 text-xs rounded-md font-medium transition-colors ${
                                 configTab === 'advanced'
-                                    ? 'bg-[#0078d4] text-white'
+                                    ? 'bg-[#5b4bdb] text-white'
                                     : 'bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#616161] dark:text-[#999] hover:bg-[#e0e0e0] dark:hover:bg-[#4c4c4c]'
                             }`}
                             onClick={() => setConfigTab('advanced')}
@@ -459,8 +460,8 @@ export function GenerateTaskDialog({
                                     data-testid={`effort-${level}`}
                                     className={`flex-1 px-3 py-2 text-xs rounded-md font-medium border transition-colors ${
                                         effortLevel === level
-                                            ? 'border-[#0078d4] bg-[#0078d4]/10 text-[#0078d4] dark:text-[#3794ff]'
-                                            : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#616161] dark:text-[#999] hover:border-[#0078d4]/50'
+                                            ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]'
+                                            : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#616161] dark:text-[#999] hover:border-[#5b4bdb]/50'
                                     }`}
                                     onClick={() => { setEffortLevel(level); persistEffort(level); }}
                                     disabled={isSubmitting || isQueued}

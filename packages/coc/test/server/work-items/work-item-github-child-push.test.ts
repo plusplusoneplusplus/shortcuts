@@ -3,9 +3,9 @@ import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import { parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
@@ -105,68 +105,32 @@ function makeWorkItem(overrides: Partial<WorkItem>): WorkItem {
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
-function makeServer(mock: MockTransport, workspaces = [{
+function makeOps(mock: MockTransport, workspaces = [{
     id: REPO_ID,
     name: 'GitHub Child Test',
     rootPath: tmpDir,
     remoteUrl: `https://github.com/${OWNER}/${REPO}.git`,
-}]): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({
-        routes,
+}]): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({
         workItemStore: store,
         processStore: { getWorkspaces: async () => workspaces } as any,
         getHierarchyEnabled: () => true,
         dataDir: tmpDir,
         githubTransport: mock.transport,
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(mock: MockTransport, workspaces?: Array<{ id: string; name: string; rootPath: string; remoteUrl?: string }>): Promise<void> {
-    server = makeServer(mock, workspaces);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+async function useOps(mock: MockTransport, workspaces?: Array<{ id: string; name: string; rootPath: string; remoteUrl?: string }>): Promise<void> {
+    ops = makeOps(mock, workspaces);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-}
 
 async function postWorkItem(body: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const payload = JSON.stringify(body);
-        const req = http.request({
-            hostname: '127.0.0.1',
-            port: new URL(baseUrl).port,
-            path: `/api/workspaces/${encodeURIComponent(REPO_ID)}/work-items`,
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        req.write(payload);
-        req.end();
-    });
+    return callWorkItemOp(ops!, 'POST', `/api/workspaces/${encodeURIComponent(REPO_ID)}/work-items`, body);
 }
 
 beforeEach(async () => {
@@ -175,7 +139,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -205,7 +168,7 @@ describe('GitHub-backed work item child creation', () => {
             },
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await postWorkItem({
             title: 'New GitHub Feature',
@@ -278,7 +241,7 @@ describe('GitHub-backed work item child creation', () => {
             tracker: { kind: 'local-only' },
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await postWorkItem({
             title: 'Local Feature',
@@ -309,7 +272,7 @@ describe('GitHub-backed work item child creation', () => {
             },
         }));
         const mock = makeMockTransport();
-        await startServer(mock, []);
+        await useOps(mock, []);
 
         const res = await postWorkItem({
             title: 'Unpushable Feature',

@@ -4,15 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/sandbox.proto.
  */
 export const file_coc_v1_sandbox: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvc2FuZGJveC5wcm90bxIGY29jLnYxIrYBCgtTYW5kYm94Q2hhdBIPCgdjaGF0X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIWCg53YWl0aW5nX29uX3lvdRgEIAEoCBIWCg5wYXJlbnRfY2hhdF9pZBgFIAEoCRIvCgthY3Rpdml0eV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcHJvbXB0X3ByZXZpZXcYByABKAkiLwoSU2FuZGJveFB1bGxSZXF1ZXN0EgwKBHJlcG8YASABKAkSCwoDdXJsGAIgASgJIu0DCgdTYW5kYm94EgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEiMKBXN0YXRlGAMgASgOMhQuY29jLnYxLlNhbmRib3hTdGF0ZRIOCgZicmFuY2gYBCABKAkSDQoFcmVwb3MYBSADKAkSFwoPYXZhaWxhYmxlX3JlcG9zGAYgAygJEg0KBWxvY2FsGAcgASgIEhEKCXNlcnZlcl9pZBgIIAEoCRIUCgxzZXJ2ZXJfbGFiZWwYCSABKAkSEgoKcHJvamVjdF9pZBgKIAEoCRIUCgxwcm9qZWN0X25hbWUYCyABKAkSIgoFY2hhdHMYDCADKAsyEy5jb2MudjEuU2FuZGJveENoYXQSMQoNcHVsbF9yZXF1ZXN0cxgNIAMoCzIaLmNvYy52MS5TYW5kYm94UHVsbFJlcXVlc3QSEgoKc2l6ZV9ieXRlcxgOIAEoAxIuCgpjcmVhdGVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgthY3Rpdml0eV9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJcGFya2VkX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVlcnJvchgSIAEoCSIWChRMaXN0U2FuZGJveGVzUmVxdWVzdCI7ChVMaXN0U2FuZGJveGVzUmVzcG9uc2USIgoJc2FuZGJveGVzGAEgAygLMg8uY29jLnYxLlNhbmRib3giGwoZR2V0U2FuZGJveENhcGFjaXR5UmVxdWVzdCLdAQoaR2V0U2FuZGJveENhcGFjaXR5UmVzcG9uc2USKwoFc3RhdGUYASABKA4yHC5jb2MudjEuU2FuZGJveENhcGFjaXR5U3RhdGUSCwoDbWF4GAIgASgFEg4KBmFjdGl2ZRgDIAEoBRIRCglwcmVwYXJpbmcYBCABKAUSDgoGcGFya2VkGAUgASgFEhQKDG1heF9wZXJfcmVwbxgGIAEoBRIQCghsb2NhdGlvbhgHIAEoCRISCgpmcmVlX2J5dGVzGAggASgDEhYKDm1pbl9mcmVlX2J5dGVzGAkgASgDIiMKFVJlc3RvcmVTYW5kYm94UmVxdWVzdBIKCgJpZBgBIAEoCSI6ChZSZXN0b3JlU2FuZGJveFJlc3BvbnNlEiAKB3NhbmRib3gYASABKAsyDy5jb2MudjEuU2FuZGJveCIxChVBZGRTYW5kYm94UmVwb1JlcXVlc3QSCgoCaWQYASABKAkSDAoEcmVwbxgCIAEoCSI6ChZBZGRTYW5kYm94UmVwb1Jlc3BvbnNlEiAKB3NhbmRib3gYASABKAsyDy5jb2MudjEuU2FuZGJveCJ4ChhTYW5kYm94UHVsbFJlcXVlc3RSZXN1bHQSDAoEcmVwbxgBIAEoCRIyCgdvdXRjb21lGAIgASgOMiEuY29jLnYxLlNhbmRib3hQdWxsUmVxdWVzdE91dGNvbWUSCwoDdXJsGAMgASgJEg0KBWVycm9yGAQgASgJIi4KIENyZWF0ZVNhbmRib3hQdWxsUmVxdWVzdHNSZXF1ZXN0EgoKAmlkGAEgASgJIlYKIUNyZWF0ZVNhbmRib3hQdWxsUmVxdWVzdHNSZXNwb25zZRIxCgdyZXN1bHRzGAEgAygLMiAuY29jLnYxLlNhbmRib3hQdWxsUmVxdWVzdFJlc3VsdCIxChREZWxldGVTYW5kYm94UmVxdWVzdBIKCgJpZBgBIAEoCRINCgVmb3JjZRgCIAEoCCIXChVEZWxldGVTYW5kYm94UmVzcG9uc2UqlwEKDFNhbmRib3hTdGF0ZRIdChlTQU5EQk9YX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXU0FOREJPWF9TVEFURV9QUkVQQVJJTkcQARIXChNTQU5EQk9YX1NUQVRFX1JFQURZEAISGAoUU0FOREJPWF9TVEFURV9GQUlMRUQQAxIYChRTQU5EQk9YX1NUQVRFX1BBUktFRBAEKsMBChRTYW5kYm94Q2FwYWNpdHlTdGF0ZRImCiJTQU5EQk9YX0NBUEFDSVRZX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZU0FOREJPWF9DQVBBQ0lUWV9TVEFURV9PSxABEh8KG1NBTkRCT1hfQ0FQQUNJVFlfU1RBVEVfRlVMTBACEiMKH1NBTkRCT1hfQ0FQQUNJVFlfU1RBVEVfTE9XX0RJU0sQAxIeChpTQU5EQk9YX0NBUEFDSVRZX1NUQVRFX09GRhAEKqICChlTYW5kYm94UHVsbFJlcXVlc3RPdXRjb21lEiwKKFNBTkRCT1hfUFVMTF9SRVFVRVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIoCiRTQU5EQk9YX1BVTExfUkVRVUVTVF9PVVRDT01FX0NSRUFURUQQARIpCiVTQU5EQk9YX1BVTExfUkVRVUVTVF9PVVRDT01FX0VYSVNUSU5HEAISKwonU0FOREJPWF9QVUxMX1JFUVVFU1RfT1VUQ09NRV9OT19DSEFOR0VTEAMSLAooU0FOREJPWF9QVUxMX1JFUVVFU1RfT1VUQ09NRV9VTkNPTU1JVFRFRBAEEicKI1NBTkRCT1hfUFVMTF9SRVFVRVNUX09VVENPTUVfRkFJTEVEEAUynQQKDlNhbmRib3hTZXJ2aWNlEkwKDUxpc3RTYW5kYm94ZXMSHC5jb2MudjEuTGlzdFNhbmRib3hlc1JlcXVlc3QaHS5jb2MudjEuTGlzdFNhbmRib3hlc1Jlc3BvbnNlElsKEkdldFNhbmRib3hDYXBhY2l0eRIhLmNvYy52MS5HZXRTYW5kYm94Q2FwYWNpdHlSZXF1ZXN0GiIuY29jLnYxLkdldFNhbmRib3hDYXBhY2l0eVJlc3BvbnNlEk8KDlJlc3RvcmVTYW5kYm94Eh0uY29jLnYxLlJlc3RvcmVTYW5kYm94UmVxdWVzdBoeLmNvYy52MS5SZXN0b3JlU2FuZGJveFJlc3BvbnNlEk8KDkFkZFNhbmRib3hSZXBvEh0uY29jLnYxLkFkZFNhbmRib3hSZXBvUmVxdWVzdBoeLmNvYy52MS5BZGRTYW5kYm94UmVwb1Jlc3BvbnNlEnAKGUNyZWF0ZVNhbmRib3hQdWxsUmVxdWVzdHMSKC5jb2MudjEuQ3JlYXRlU2FuZGJveFB1bGxSZXF1ZXN0c1JlcXVlc3QaKS5jb2MudjEuQ3JlYXRlU2FuZGJveFB1bGxSZXF1ZXN0c1Jlc3BvbnNlEkwKDURlbGV0ZVNhbmRib3gSHC5jb2MudjEuRGVsZXRlU2FuZGJveFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlU2FuZGJveFJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvc2FuZGJveC5wcm90bxIGY29jLnYxIrQECgtTYW5kYm94Q2hhdBIPCgdjaGF0X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIWCg53YWl0aW5nX29uX3lvdRgEIAEoCBIWCg5wYXJlbnRfY2hhdF9pZBgFIAEoCRIvCgthY3Rpdml0eV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcHJvbXB0X3ByZXZpZXcYByABKAkSLAoIZW5kX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhkKEXBlbmRpbmdfcXVlc3Rpb25zGAkgASgFEhoKEmxhc3RfcmVwbHlfcHJldmlldxgKIAEoCRITCgtsaXZlX3N0YXR1cxgLIAEoCRIvCgtyZXNvbHZlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRcmVzdGFydF9yZXN1bWVfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKCWFydGlmYWN0cxgOIAMoCzIXLmNvYy52MS5TYW5kYm94QXJ0aWZhY3QSFgoOb3Blbl9kZWNpc2lvbnMYDyABKAUSOAoUdXNhZ2VfbGltaXRfcmV0cnlfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhwKFHVzYWdlX2xpbWl0X3Byb3ZpZGVyGBEgASgJImoKD1NhbmRib3hBcnRpZmFjdBIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRraW5kGAMgASgJEi4KCnVwZGF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIp0BChJTYW5kYm94UHVsbFJlcXVlc3QSDAoEcmVwbxgBIAEoCRILCgN1cmwYAiABKAkSLgoFc3RhdGUYAyABKA4yHy5jb2MudjEuU2FuZGJveFB1bGxSZXF1ZXN0U3RhdGUSDgoGbnVtYmVyGAQgASgDEiwKCHN0YXRlX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJoCg9TYW5kYm94UmVwb1NwZWMSCwoDdXJsGAEgASgJEhAKCGJhc2VfcmVmGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCBIVCg1zZXR1cF9jb21tYW5kGAQgASgJEgwKBG5hbWUYBSABKAki1AEKC1NhbmRib3hSZXBvEgsKA3VybBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHBhdGgYAyABKAkSEQoJcmVhZF9vbmx5GAQgASgIEhAKCGJhc2VfcmVmGAUgASgJEhAKCGJhc2Vfc2hhGAYgASgJEg4KBmNvcGllZBgHIAMoCRIjCgVzZXR1cBgIIAEoCzIULmNvYy52MS5TYW5kYm94U2V0dXASMAoMcHVsbF9yZXF1ZXN0GAkgASgLMhouY29jLnYxLlNhbmRib3hQdWxsUmVxdWVzdCI7CgxTYW5kYm94U2V0dXASDwoHY29tbWFuZBgBIAEoCRIKCgJvaxgCIAEoCBIOCgZvdXRwdXQYAyABKAkiRgoNU2FuZGJveE9yaWdpbhIOCgZzZXJ2ZXIYASABKAkSDwoHcHJvamVjdBgCIAEoCRIUCgxpbnN0cnVjdGlvbnMYAyABKAkimwEKEFNhbmRib3hGaXJzdENoYXQSDwoHY29udGVudBgBIAEoCRIMCgRtb2RlGAIgASgJEhAKCHByb3ZpZGVyGAMgASgJEg0KBW1vZGVsGAQgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYBSABKAkSEwoLZWZmb3J0X3RpZXIYBiABKAkSGAoQYXR0YWNobWVudHNfanNvbhgHIAEoCSJmChZTYW5kYm94Rmlyc3RDaGF0U3RhdHVzEiwKBXN0YXRlGAEgASgOMh0uY29jLnYxLlNhbmRib3hGaXJzdENoYXRTdGF0ZRIPCgdjaGF0X2lkGAIgASgJEg0KBWVycm9yGAMgASgJIrEGCgdTYW5kYm94EgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEiMKBXN0YXRlGAMgASgOMhQuY29jLnYxLlNhbmRib3hTdGF0ZRIOCgZicmFuY2gYBCABKAkSDQoFcmVwb3MYBSADKAkSFwoPYXZhaWxhYmxlX3JlcG9zGAYgAygJEg0KBWxvY2FsGAcgASgIEhEKCXNlcnZlcl9pZBgIIAEoCRIUCgxzZXJ2ZXJfbGFiZWwYCSABKAkSEgoKcHJvamVjdF9pZBgKIAEoCRIUCgxwcm9qZWN0X25hbWUYCyABKAkSIgoFY2hhdHMYDCADKAsyEy5jb2MudjEuU2FuZGJveENoYXQSMQoNcHVsbF9yZXF1ZXN0cxgNIAMoCzIaLmNvYy52MS5TYW5kYm94UHVsbFJlcXVlc3QSEgoKc2l6ZV9ieXRlcxgOIAEoAxIuCgpjcmVhdGVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgthY3Rpdml0eV9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJcGFya2VkX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVlcnJvchgSIAEoCRIUCgx3b3Jrc3BhY2VfaWQYEyABKAkSEQoJcm9vdF9wYXRoGBQgASgJEikKDHJlcG9fZGV0YWlscxgVIAMoCzITLmNvYy52MS5TYW5kYm94UmVwbxI3ChZhdmFpbGFibGVfcmVwb19kZXRhaWxzGBYgAygLMhcuY29jLnYxLlNhbmRib3hSZXBvU3BlYxIlCgZvcmlnaW4YFyABKAsyFS5jb2MudjEuU2FuZGJveE9yaWdpbhIuCgp1cGRhdGVkX2F0GBggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpyZXF1ZXN0X2lkGBkgASgJEjIKCmZpcnN0X2NoYXQYGiABKAsyHi5jb2MudjEuU2FuZGJveEZpcnN0Q2hhdFN0YXR1cxIWCg5lbnZpcm9ubWVudF9pZBgbIAEoCSImChRMaXN0U2FuZGJveGVzUmVxdWVzdBIOCgZvcmlnaW4YASABKAkiOwoVTGlzdFNhbmRib3hlc1Jlc3BvbnNlEiIKCXNhbmRib3hlcxgBIAMoCzIPLmNvYy52MS5TYW5kYm94IhsKGUdldFNhbmRib3hDYXBhY2l0eVJlcXVlc3QijwMKGkdldFNhbmRib3hDYXBhY2l0eVJlc3BvbnNlEisKBXN0YXRlGAEgASgOMhwuY29jLnYxLlNhbmRib3hDYXBhY2l0eVN0YXRlEgsKA21heBgCIAEoBRIOCgZhY3RpdmUYAyABKAUSEQoJcHJlcGFyaW5nGAQgASgFEg4KBnBhcmtlZBgFIAEoBRIUCgxtYXhfcGVyX3JlcG8YBiABKAUSEAoIbG9jYXRpb24YByABKAkSEgoKZnJlZV9ieXRlcxgIIAEoAxIWCg5taW5fZnJlZV9ieXRlcxgJIAEoAxIPCgdlbmFibGVkGAogASgIEiwKCnJlcG9fdXNhZ2UYCyADKAsyGC5jb2MudjEuU2FuZGJveFJlcG9Vc2FnZRITCgtjYWNoZV9ieXRlcxgMIAEoAxIvCgxjYWNoZWRfcmVwb3MYDSADKAsyGS5jb2MudjEuU2FuZGJveENhY2hlZFJlcG8SKwoIc2lnbl9pbnMYDiADKAsyGS5jb2MudjEuU2FuZGJveEhvc3RTaWduSW4iPwoQU2FuZGJveFJlcG9Vc2FnZRIMCgRyZXBvGAEgASgJEg4KBmFjdGl2ZRgCIAEoBRINCgVsaW1pdBgDIAEoBSJUChFTYW5kYm94Q2FjaGVkUmVwbxIMCgRyZXBvGAEgASgJEjEKDWxhc3RfZmV0Y2hfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjoKEVNhbmRib3hIb3N0U2lnbkluEgwKBGhvc3QYASABKAkSCgoCb2sYAiABKAgSCwoDaG93GAMgASgJIngKGFNhbmRib3hQdWxsUmVxdWVzdFJlc3VsdBIMCgRyZXBvGAEgASgJEjIKB291dGNvbWUYAiABKA4yIS5jb2MudjEuU2FuZGJveFB1bGxSZXF1ZXN0T3V0Y29tZRILCgN1cmwYAyABKAkSDQoFZXJyb3IYBCABKAkiWgogQ3JlYXRlU2FuZGJveFB1bGxSZXF1ZXN0c1JlcXVlc3QSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSDAoEYm9keRgDIAEoCRINCgVkcmFmdBgEIAEoCCJ4CiFDcmVhdGVTYW5kYm94UHVsbFJlcXVlc3RzUmVzcG9uc2USMQoHcmVzdWx0cxgBIAMoCzIgLmNvYy52MS5TYW5kYm94UHVsbFJlcXVlc3RSZXN1bHQSIAoHc2FuZGJveBgCIAEoCzIPLmNvYy52MS5TYW5kYm94IkAKFERlbGV0ZVNhbmRib3hSZXF1ZXN0EgoKAmlkGAEgASgJEg0KBWZvcmNlGAIgASgIEg0KBXB1cmdlGAMgASgIIjkKFURlbGV0ZVNhbmRib3hSZXNwb25zZRIgCgdzYW5kYm94GAEgASgLMg8uY29jLnYxLlNhbmRib3gi+gEKFENyZWF0ZVNhbmRib3hSZXF1ZXN0EiYKBXJlcG9zGAEgAygLMhcuY29jLnYxLlNhbmRib3hSZXBvU3BlYxIqCglhdmFpbGFibGUYAiADKAsyFy5jb2MudjEuU2FuZGJveFJlcG9TcGVjEg0KBXRpdGxlGAMgASgJEiUKBm9yaWdpbhgEIAEoCzIVLmNvYy52MS5TYW5kYm94T3JpZ2luEhIKCnJlcXVlc3RfaWQYBSABKAkSLAoKZmlyc3RfY2hhdBgGIAEoCzIYLmNvYy52MS5TYW5kYm94Rmlyc3RDaGF0EhYKDmVudmlyb25tZW50X2lkGAcgASgJIjkKFUNyZWF0ZVNhbmRib3hSZXNwb25zZRIgCgdzYW5kYm94GAEgASgLMg8uY29jLnYxLlNhbmRib3giNAoRR2V0U2FuZGJveFJlcXVlc3QSCgoCaWQYASABKAkSEwoLY2xvc2VfY2hlY2sYAiABKAgiZgoSR2V0U2FuZGJveFJlc3BvbnNlEiAKB3NhbmRib3gYASABKAsyDy5jb2MudjEuU2FuZGJveBIuCgtjbG9zZV9jaGVjaxgCIAEoCzIZLmNvYy52MS5TYW5kYm94Q2xvc2VDaGVjayKNAQoRU2FuZGJveENsb3NlQ2hlY2sSJAoHcnVubmluZxgBIAMoCzITLmNvYy52MS5TYW5kYm94Q2hhdBIkCgd3YWl0aW5nGAIgAygLMhMuY29jLnYxLlNhbmRib3hDaGF0EiwKBXJlcG9zGAMgAygLMh0uY29jLnYxLlNhbmRib3hSZXBvQ2xvc2VTdGF0ZSJUChVTYW5kYm94UmVwb0Nsb3NlU3RhdGUSDAoEbmFtZRgBIAEoCRITCgt1bmNvbW1pdHRlZBgCIAEoCBIYChB1bnB1c2hlZF9jb21taXRzGAMgASgFIn0KFFVwZGF0ZVNhbmRib3hSZXF1ZXN0EiAKB3NhbmRib3gYASABKAsyDy5jb2MudjEuU2FuZGJveBIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSEgoKc3RvcF9jaGF0cxgDIAEoCCI5ChVVcGRhdGVTYW5kYm94UmVzcG9uc2USIAoHc2FuZGJveBgBIAEoCzIPLmNvYy52MS5TYW5kYm94IpAICg1TYW5kYm94VGhyZWFkEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSEQoJc2VydmVyX2lkGAMgASgJEhQKDHNlcnZlcl9sYWJlbBgEIAEoCRISCgpzYW5kYm94X2lkGAUgASgJEhQKDHdvcmtzcGFjZV9pZBgGIAEoCRINCgV0aXRsZRgHIAEoCRIpCgVzdGF0ZRgIIAEoDjIaLmNvYy52MS5TYW5kYm94VGhyZWFkU3RhdGUSDwoHY2hhdF9pZBgJIAEoCRINCgVlcnJvchgKIAEoCRIuCgpjcmVhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZvbmxpbmUYDSABKAgSEAoIYmFzZV91cmwYDiABKAkSDgoGYnJhbmNoGA8gASgJEjEKDXB1bGxfcmVxdWVzdHMYECADKAsyGi5jb2MudjEuU2FuZGJveFB1bGxSZXF1ZXN0EjMKDnNldHVwX2ZhaWx1cmVzGBEgAygLMhsuY29jLnYxLlNhbmRib3hTZXR1cEZhaWx1cmUSFwoPYXZhaWxhYmxlX3JlcG9zGBIgAygJEisKDXNhbmRib3hfc3RhdGUYEyABKA4yFC5jb2MudjEuU2FuZGJveFN0YXRlEhMKC2NoYXRfc3RhdHVzGBQgASgJEi8KC2FjdGl2aXR5X2F0GBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZChFwZW5kaW5nX3F1ZXN0aW9ucxgWIAEoBRIaChJsYXN0X3JlcGx5X3ByZXZpZXcYFyABKAkSEwoLbGl2ZV9zdGF0dXMYGCABKAkSLwoLcmVzb2x2ZWRfYXQYGSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKDXNhbmRib3hfY2hhdHMYGiADKAsyEy5jb2MudjEuU2FuZGJveENoYXQSFgoOcGFyZW50X2NoYXRfaWQYGyABKAkSKwoGcmVwb3J0GBwgASgLMhsuY29jLnYxLlNhbmRib3hUaHJlYWRSZXBvcnQSKQoMcnVuX2xvY2F0aW9uGB0gASgLMhMuY29jLnYxLlJ1bkxvY2F0aW9uEioKCWFydGlmYWN0cxgeIAMoCzIXLmNvYy52MS5TYW5kYm94QXJ0aWZhY3QSFgoOb3Blbl9kZWNpc2lvbnMYHyABKAUSOAoUdXNhZ2VfbGltaXRfcmV0cnlfYXQYICABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWtlcHRfYnJhbmNoZXMYISADKAkivgEKC1J1bkxvY2F0aW9uEiUKBGtpbmQYASABKA4yFy5jb2MudjEuUnVuTG9jYXRpb25LaW5kEg8KB21hY2hpbmUYAiABKAkSEQoJc2VydmVyX2lkGAMgASgJEhIKCnNhbmRib3hfaWQYBCABKAkSDgoGYnJhbmNoGAUgASgJEisKDXNhbmRib3hfc3RhdGUYBiABKA4yFC5jb2MudjEuU2FuZGJveFN0YXRlEhMKC3VucmVhY2hhYmxlGAcgASgIIjMKE1NhbmRib3hTZXR1cEZhaWx1cmUSDAoEcmVwbxgBIAEoCRIOCgZvdXRwdXQYAiABKAkihwEKE1NhbmRib3hUaHJlYWRSZXBvcnQSLwoFc3RhdGUYASABKA4yIC5jb2MudjEuU2FuZGJveFRocmVhZFJlcG9ydFN0YXRlEi8KC3JlcG9ydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkiLwoZTGlzdFNhbmRib3hUaHJlYWRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIkQKGkxpc3RTYW5kYm94VGhyZWFkc1Jlc3BvbnNlEiYKB3RocmVhZHMYASADKAsyFS5jb2MudjEuU2FuZGJveFRocmVhZCKuAQoaQ3JlYXRlU2FuZGJveFRocmVhZFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEgwKBG1vZGUYAyABKAkSEAoIcHJvdmlkZXIYBCABKAkSDQoFbW9kZWwYBSABKAkSGAoQcmVhc29uaW5nX2VmZm9ydBgGIAEoCRITCgtlZmZvcnRfdGllchgHIAEoCRINCgV0aXRsZRgIIAEoCSJEChtDcmVhdGVTYW5kYm94VGhyZWFkUmVzcG9uc2USJQoGdGhyZWFkGAEgASgLMhUuY29jLnYxLlNhbmRib3hUaHJlYWQiYwoZQXBwbHlTYW5kYm94VGhyZWFkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgoKAmlkGAIgASgJEiYKBG1vZGUYAyABKA4yGC5jb2MudjEuU2FuZGJveEFwcGx5TW9kZSJ/ChJTYW5kYm94QXBwbHlSZXN1bHQSDAoEcmVwbxgBIAEoCRIsCgdvdXRjb21lGAIgASgOMhsuY29jLnYxLlNhbmRib3hBcHBseU91dGNvbWUSDgoGZm9sZGVyGAMgASgJEg4KBmNvbW1pdBgEIAEoCRINCgVlcnJvchgFIAEoCSJJChpBcHBseVNhbmRib3hUaHJlYWRSZXNwb25zZRIrCgdyZXN1bHRzGAEgAygLMhouY29jLnYxLlNhbmRib3hBcHBseVJlc3VsdCI8ChpEZWxldGVTYW5kYm94VGhyZWFkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgoKAmlkGAIgASgJIh0KG0RlbGV0ZVNhbmRib3hUaHJlYWRSZXNwb25zZSqyAQoMU2FuZGJveFN0YXRlEh0KGVNBTkRCT1hfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdTQU5EQk9YX1NUQVRFX1BSRVBBUklORxABEhcKE1NBTkRCT1hfU1RBVEVfUkVBRFkQAhIYChRTQU5EQk9YX1NUQVRFX0ZBSUxFRBADEhgKFFNBTkRCT1hfU1RBVEVfUEFSS0VEEAQSGQoVU0FOREJPWF9TVEFURV9SRU1PVkVEEAUq3gEKF1NhbmRib3hQdWxsUmVxdWVzdFN0YXRlEioKJlNBTkRCT1hfUFVMTF9SRVFVRVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASIwofU0FOREJPWF9QVUxMX1JFUVVFU1RfU1RBVEVfT1BFThABEiQKIFNBTkRCT1hfUFVMTF9SRVFVRVNUX1NUQVRFX0RSQUZUEAISJQohU0FOREJPWF9QVUxMX1JFUVVFU1RfU1RBVEVfTUVSR0VEEAMSJQohU0FOREJPWF9QVUxMX1JFUVVFU1RfU1RBVEVfQ0xPU0VEEAQqsgEKFVNhbmRib3hGaXJzdENoYXRTdGF0ZRIoCiRTQU5EQk9YX0ZJUlNUX0NIQVRfU1RBVEVfVU5TUEVDSUZJRUQQABIkCiBTQU5EQk9YX0ZJUlNUX0NIQVRfU1RBVEVfUEVORElORxABEiQKIFNBTkRCT1hfRklSU1RfQ0hBVF9TVEFURV9TVEFSVEVEEAISIwofU0FOREJPWF9GSVJTVF9DSEFUX1NUQVRFX0ZBSUxFRBADKsMBChRTYW5kYm94Q2FwYWNpdHlTdGF0ZRImCiJTQU5EQk9YX0NBUEFDSVRZX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZU0FOREJPWF9DQVBBQ0lUWV9TVEFURV9PSxABEh8KG1NBTkRCT1hfQ0FQQUNJVFlfU1RBVEVfRlVMTBACEiMKH1NBTkRCT1hfQ0FQQUNJVFlfU1RBVEVfTE9XX0RJU0sQAxIeChpTQU5EQk9YX0NBUEFDSVRZX1NUQVRFX09GRhAEKqICChlTYW5kYm94UHVsbFJlcXVlc3RPdXRjb21lEiwKKFNBTkRCT1hfUFVMTF9SRVFVRVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIoCiRTQU5EQk9YX1BVTExfUkVRVUVTVF9PVVRDT01FX0NSRUFURUQQARIpCiVTQU5EQk9YX1BVTExfUkVRVUVTVF9PVVRDT01FX0VYSVNUSU5HEAISKwonU0FOREJPWF9QVUxMX1JFUVVFU1RfT1VUQ09NRV9OT19DSEFOR0VTEAMSLAooU0FOREJPWF9QVUxMX1JFUVVFU1RfT1VUQ09NRV9VTkNPTU1JVFRFRBAEEicKI1NBTkRCT1hfUFVMTF9SRVFVRVNUX09VVENPTUVfRkFJTEVEEAUqxQEKElNhbmRib3hUaHJlYWRTdGF0ZRIkCiBTQU5EQk9YX1RIUkVBRF9TVEFURV9VTlNQRUNJRklFRBAAEiIKHlNBTkRCT1hfVEhSRUFEX1NUQVRFX1BSRVBBUklORxABEiAKHFNBTkRCT1hfVEhSRUFEX1NUQVRFX1NUQVJURUQQAhIfChtTQU5EQk9YX1RIUkVBRF9TVEFURV9GQUlMRUQQAxIiCh5TQU5EQk9YX1RIUkVBRF9TVEFURV9VTkNFUlRBSU4QBCrsAQoYU2FuZGJveFRocmVhZFJlcG9ydFN0YXRlEisKJ1NBTkRCT1hfVEhSRUFEX1JFUE9SVF9TVEFURV9VTlNQRUNJRklFRBAAEigKJFNBTkRCT1hfVEhSRUFEX1JFUE9SVF9TVEFURV9XQVRDSElORxABEigKJFNBTkRCT1hfVEhSRUFEX1JFUE9SVF9TVEFURV9SRVBPUlRFRBACEiYKIlNBTkRCT1hfVEhSRUFEX1JFUE9SVF9TVEFURV9GQUlMRUQQAxInCiNTQU5EQk9YX1RIUkVBRF9SRVBPUlRfU1RBVEVfU1RPUFBFRBAEKp4BCg9SdW5Mb2NhdGlvbktpbmQSIQodUlVOX0xPQ0FUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIcChhSVU5fTE9DQVRJT05fS0lORF9TRVJWRVIQARIkCiBSVU5fTE9DQVRJT05fS0lORF9TRVJWRVJfU0FOREJPWBACEiQKIFJVTl9MT0NBVElPTl9LSU5EX1JFTU9URV9TQU5EQk9YEAMqcwoQU2FuZGJveEFwcGx5TW9kZRIiCh5TQU5EQk9YX0FQUExZX01PREVfVU5TUEVDSUZJRUQQABIdChlTQU5EQk9YX0FQUExZX01PREVfU1FVQVNIEAESHAoYU0FOREJPWF9BUFBMWV9NT0RFX01FUkdFEAIqvwIKE1NhbmRib3hBcHBseU91dGNvbWUSJQohU0FOREJPWF9BUFBMWV9PVVRDT01FX1VOU1BFQ0lGSUVEEAASIQodU0FOREJPWF9BUFBMWV9PVVRDT01FX0FQUExJRUQQARIkCiBTQU5EQk9YX0FQUExZX09VVENPTUVfTk9fQ0hBTkdFUxACEiUKIVNBTkRCT1hfQVBQTFlfT1VUQ09NRV9VTkNPTU1JVFRFRBADEiMKH1NBTkRCT1hfQVBQTFlfT1VUQ09NRV9OT19GT0xERVIQBBImCiJTQU5EQk9YX0FQUExZX09VVENPTUVfRk9MREVSX0RJUlRZEAUSIgoeU0FOREJPWF9BUFBMWV9PVVRDT01FX0NPTkZMSUNUEAYSIAocU0FOREJPWF9BUFBMWV9PVVRDT01FX0ZBSUxFRBAHMtYHCg5TYW5kYm94U2VydmljZRJMCg1MaXN0U2FuZGJveGVzEhwuY29jLnYxLkxpc3RTYW5kYm94ZXNSZXF1ZXN0Gh0uY29jLnYxLkxpc3RTYW5kYm94ZXNSZXNwb25zZRJDCgpHZXRTYW5kYm94EhkuY29jLnYxLkdldFNhbmRib3hSZXF1ZXN0GhouY29jLnYxLkdldFNhbmRib3hSZXNwb25zZRJMCg1DcmVhdGVTYW5kYm94EhwuY29jLnYxLkNyZWF0ZVNhbmRib3hSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZVNhbmRib3hSZXNwb25zZRJMCg1VcGRhdGVTYW5kYm94EhwuY29jLnYxLlVwZGF0ZVNhbmRib3hSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZVNhbmRib3hSZXNwb25zZRJMCg1EZWxldGVTYW5kYm94EhwuY29jLnYxLkRlbGV0ZVNhbmRib3hSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZVNhbmRib3hSZXNwb25zZRJbChJHZXRTYW5kYm94Q2FwYWNpdHkSIS5jb2MudjEuR2V0U2FuZGJveENhcGFjaXR5UmVxdWVzdBoiLmNvYy52MS5HZXRTYW5kYm94Q2FwYWNpdHlSZXNwb25zZRJwChlDcmVhdGVTYW5kYm94UHVsbFJlcXVlc3RzEiguY29jLnYxLkNyZWF0ZVNhbmRib3hQdWxsUmVxdWVzdHNSZXF1ZXN0GikuY29jLnYxLkNyZWF0ZVNhbmRib3hQdWxsUmVxdWVzdHNSZXNwb25zZRJbChJMaXN0U2FuZGJveFRocmVhZHMSIS5jb2MudjEuTGlzdFNhbmRib3hUaHJlYWRzUmVxdWVzdBoiLmNvYy52MS5MaXN0U2FuZGJveFRocmVhZHNSZXNwb25zZRJeChNDcmVhdGVTYW5kYm94VGhyZWFkEiIuY29jLnYxLkNyZWF0ZVNhbmRib3hUaHJlYWRSZXF1ZXN0GiMuY29jLnYxLkNyZWF0ZVNhbmRib3hUaHJlYWRSZXNwb25zZRJbChJBcHBseVNhbmRib3hUaHJlYWQSIS5jb2MudjEuQXBwbHlTYW5kYm94VGhyZWFkUmVxdWVzdBoiLmNvYy52MS5BcHBseVNhbmRib3hUaHJlYWRSZXNwb25zZRJeChNEZWxldGVTYW5kYm94VGhyZWFkEiIuY29jLnYxLkRlbGV0ZVNhbmRib3hUaHJlYWRSZXF1ZXN0GiMuY29jLnYxLkRlbGV0ZVNhbmRib3hUaHJlYWRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.SandboxChat
@@ -58,6 +58,76 @@ export type SandboxChat = Message<"coc.v1.SandboxChat"> & {
    * @generated from field: string prompt_preview = 7;
    */
   promptPreview: string;
+
+  /**
+   * When its latest run finished.
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 8;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Unanswered ask-user questions.
+   *
+   * @generated from field: int32 pending_questions = 9;
+   */
+  pendingQuestions: number;
+
+  /**
+   * Start of its latest reply.
+   *
+   * @generated from field: string last_reply_preview = 10;
+   */
+  lastReplyPreview: string;
+
+  /**
+   * What the running chat is doing now.
+   *
+   * @generated from field: string live_status = 11;
+   */
+  liveStatus: string;
+
+  /**
+   * When it was resolved, if it has not run since.
+   *
+   * @generated from field: google.protobuf.Timestamp resolved_at = 12;
+   */
+  resolvedAt?: Timestamp | undefined;
+
+  /**
+   * A restart cut off its latest run and a "continue" is scheduled then.
+   *
+   * @generated from field: google.protobuf.Timestamp restart_resume_at = 13;
+   */
+  restartResumeAt?: Timestamp | undefined;
+
+  /**
+   * Artifacts it saved, newest first.
+   *
+   * @generated from field: repeated coc.v1.SandboxArtifact artifacts = 14;
+   */
+  artifacts: SandboxArtifact[];
+
+  /**
+   * Open decision cards (request_decision) waiting on the user.
+   *
+   * @generated from field: int32 open_decisions = 15;
+   */
+  openDecisions: number;
+
+  /**
+   * Its latest run stopped on a usage limit and CoC retries it then.
+   *
+   * @generated from field: google.protobuf.Timestamp usage_limit_retry_at = 16;
+   */
+  usageLimitRetryAt?: Timestamp | undefined;
+
+  /**
+   * Provider whose limit stopped this run.
+   *
+   * @generated from field: string usage_limit_provider = 17;
+   */
+  usageLimitProvider: string;
 };
 
 /**
@@ -66,6 +136,44 @@ export type SandboxChat = Message<"coc.v1.SandboxChat"> & {
  */
 export const SandboxChatSchema: GenMessage<SandboxChat> = /*@__PURE__*/
   messageDesc(file_coc_v1_sandbox, 0);
+
+/**
+ * An artifact a sandbox chat saved.
+ *
+ * @generated from message coc.v1.SandboxArtifact
+ */
+export type SandboxArtifact = Message<"coc.v1.SandboxArtifact"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * markdown, code, svg, excalidraw, html or image.
+   *
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+
+  /**
+   * When the artifact last changed.
+   *
+   * @generated from field: google.protobuf.Timestamp updated_at = 4;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.SandboxArtifact.
+ * Use `create(SandboxArtifactSchema)` to create a new message.
+ */
+export const SandboxArtifactSchema: GenMessage<SandboxArtifact> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 1);
 
 /**
  * @generated from message coc.v1.SandboxPullRequest
@@ -82,6 +190,23 @@ export type SandboxPullRequest = Message<"coc.v1.SandboxPullRequest"> & {
    * @generated from field: string url = 2;
    */
   url: string;
+
+  /**
+   * UNSPECIFIED for pull requests recorded before states were tracked (read as open).
+   *
+   * @generated from field: coc.v1.SandboxPullRequestState state = 3;
+   */
+  state: SandboxPullRequestState;
+
+  /**
+   * @generated from field: int64 number = 4;
+   */
+  number: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp state_at = 5;
+   */
+  stateAt?: Timestamp | undefined;
 };
 
 /**
@@ -89,7 +214,267 @@ export type SandboxPullRequest = Message<"coc.v1.SandboxPullRequest"> & {
  * Use `create(SandboxPullRequestSchema)` to create a new message.
  */
 export const SandboxPullRequestSchema: GenMessage<SandboxPullRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 1);
+  messageDesc(file_coc_v1_sandbox, 2);
+
+/**
+ * A repo to check out in a sandbox, by clone URL.
+ *
+ * @generated from message coc.v1.SandboxRepoSpec
+ */
+export type SandboxRepoSpec = Message<"coc.v1.SandboxRepoSpec"> & {
+  /**
+   * https://, ssh:// or git@host:owner/repo.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * Branch, tag or commit to start from; empty = the default branch.
+   *
+   * @generated from field: string base_ref = 2;
+   */
+  baseRef: string;
+
+  /**
+   * Checked out detached for reading only.
+   *
+   * @generated from field: bool read_only = 3;
+   */
+  readOnly: boolean;
+
+  /**
+   * Run in the checkout once it is ready, for example "npm ci".
+   *
+   * @generated from field: string setup_command = 4;
+   */
+  setupCommand: string;
+
+  /**
+   * Folder name inside the sandbox; set in answers.
+   *
+   * @generated from field: string name = 5;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxRepoSpec.
+ * Use `create(SandboxRepoSpecSchema)` to create a new message.
+ */
+export const SandboxRepoSpecSchema: GenMessage<SandboxRepoSpec> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 3);
+
+/**
+ * One repo checked out in a sandbox.
+ *
+ * @generated from message coc.v1.SandboxRepo
+ */
+export type SandboxRepo = Message<"coc.v1.SandboxRepo"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Absolute checkout path on the host.
+   *
+   * @generated from field: string path = 3;
+   */
+  path: string;
+
+  /**
+   * @generated from field: bool read_only = 4;
+   */
+  readOnly: boolean;
+
+  /**
+   * @generated from field: string base_ref = 5;
+   */
+  baseRef: string;
+
+  /**
+   * @generated from field: string base_sha = 6;
+   */
+  baseSha: string;
+
+  /**
+   * Ignored files copied in from the project's own folder.
+   *
+   * @generated from field: repeated string copied = 7;
+   */
+  copied: string[];
+
+  /**
+   * How its setup command went; absent when it has none.
+   *
+   * @generated from field: coc.v1.SandboxSetup setup = 8;
+   */
+  setup?: SandboxSetup | undefined;
+
+  /**
+   * The pull request opened from its branch, when there is one.
+   *
+   * @generated from field: coc.v1.SandboxPullRequest pull_request = 9;
+   */
+  pullRequest?: SandboxPullRequest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.SandboxRepo.
+ * Use `create(SandboxRepoSchema)` to create a new message.
+ */
+export const SandboxRepoSchema: GenMessage<SandboxRepo> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 4);
+
+/**
+ * @generated from message coc.v1.SandboxSetup
+ */
+export type SandboxSetup = Message<"coc.v1.SandboxSetup"> & {
+  /**
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * @generated from field: bool ok = 2;
+   */
+  ok: boolean;
+
+  /**
+   * The end of its output, or why it could not run.
+   *
+   * @generated from field: string output = 3;
+   */
+  output: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxSetup.
+ * Use `create(SandboxSetupSchema)` to create a new message.
+ */
+export const SandboxSetupSchema: GenMessage<SandboxSetup> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 5);
+
+/**
+ * Who asked for a sandbox. Informational: it grants nothing.
+ *
+ * @generated from message coc.v1.SandboxOrigin
+ */
+export type SandboxOrigin = Message<"coc.v1.SandboxOrigin"> & {
+  /**
+   * The requesting server's durable identity.
+   *
+   * @generated from field: string server = 1;
+   */
+  server: string;
+
+  /**
+   * The requesting project's id on that server.
+   *
+   * @generated from field: string project = 2;
+   */
+  project: string;
+
+  /**
+   * The project's instructions, added to every chat in the sandbox.
+   *
+   * @generated from field: string instructions = 3;
+   */
+  instructions: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxOrigin.
+ * Use `create(SandboxOriginSchema)` to create a new message.
+ */
+export const SandboxOriginSchema: GenMessage<SandboxOrigin> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 6);
+
+/**
+ * The first chat a new sandbox queues once it is ready.
+ *
+ * @generated from message coc.v1.SandboxFirstChat
+ */
+export type SandboxFirstChat = Message<"coc.v1.SandboxFirstChat"> & {
+  /**
+   * @generated from field: string content = 1;
+   */
+  content: string;
+
+  /**
+   * "ask" or "autopilot" (default).
+   *
+   * @generated from field: string mode = 2;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: string provider = 3;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model = 4;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string reasoning_effort = 5;
+   */
+  reasoningEffort: string;
+
+  /**
+   * @generated from field: string effort_tier = 6;
+   */
+  effortTier: string;
+
+  /**
+   * Task attachments the content names, as JSON.
+   *
+   * @generated from field: string attachments_json = 7;
+   */
+  attachmentsJson: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxFirstChat.
+ * Use `create(SandboxFirstChatSchema)` to create a new message.
+ */
+export const SandboxFirstChatSchema: GenMessage<SandboxFirstChat> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 7);
+
+/**
+ * @generated from message coc.v1.SandboxFirstChatStatus
+ */
+export type SandboxFirstChatStatus = Message<"coc.v1.SandboxFirstChatStatus"> & {
+  /**
+   * @generated from field: coc.v1.SandboxFirstChatState state = 1;
+   */
+  state: SandboxFirstChatState;
+
+  /**
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string error = 3;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxFirstChatStatus.
+ * Use `create(SandboxFirstChatStatusSchema)` to create a new message.
+ */
+export const SandboxFirstChatStatusSchema: GenMessage<SandboxFirstChatStatus> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 8);
 
 /**
  * @generated from message coc.v1.Sandbox
@@ -106,6 +491,8 @@ export type Sandbox = Message<"coc.v1.Sandbox"> & {
   title: string;
 
   /**
+   * UpdateSandbox "state" parks (PARKED) or restores (READY) it.
+   *
    * @generated from field: coc.v1.SandboxState state = 3;
    */
   state: SandboxState;
@@ -116,7 +503,7 @@ export type Sandbox = Message<"coc.v1.Sandbox"> & {
   branch: string;
 
   /**
-   * Repo names checked out in it.
+   * Repo names checked out in it. UpdateSandbox "repos" adds to it.
    *
    * @generated from field: repeated string repos = 5;
    */
@@ -192,6 +579,59 @@ export type Sandbox = Message<"coc.v1.Sandbox"> & {
    * @generated from field: string error = 18;
    */
   error: string;
+
+  /**
+   * The hidden workspace its chats are queued in.
+   *
+   * @generated from field: string workspace_id = 19;
+   */
+  workspaceId: string;
+
+  /**
+   * Absolute sandbox folder on the host.
+   *
+   * @generated from field: string root_path = 20;
+   */
+  rootPath: string;
+
+  /**
+   * Each checked-out repo in full (repos has their names).
+   *
+   * @generated from field: repeated coc.v1.SandboxRepo repo_details = 21;
+   */
+  repoDetails: SandboxRepo[];
+
+  /**
+   * Each repo it can add, in full (available_repos has their names).
+   *
+   * @generated from field: repeated coc.v1.SandboxRepoSpec available_repo_details = 22;
+   */
+  availableRepoDetails: SandboxRepoSpec[];
+
+  /**
+   * @generated from field: coc.v1.SandboxOrigin origin = 23;
+   */
+  origin?: SandboxOrigin | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 24;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string request_id = 25;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxFirstChatStatus first_chat = 26;
+   */
+  firstChat?: SandboxFirstChatStatus | undefined;
+
+  /**
+   * @generated from field: string environment_id = 27;
+   */
+  environmentId: string;
 };
 
 /**
@@ -199,12 +639,19 @@ export type Sandbox = Message<"coc.v1.Sandbox"> & {
  * Use `create(SandboxSchema)` to create a new message.
  */
 export const SandboxSchema: GenMessage<Sandbox> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 2);
+  messageDesc(file_coc_v1_sandbox, 9);
 
 /**
  * @generated from message coc.v1.ListSandboxesRequest
  */
 export type ListSandboxesRequest = Message<"coc.v1.ListSandboxesRequest"> & {
+  /**
+   * When set: only the sandboxes made for this origin key, in full, from a
+   * server that hosts sandboxes. Empty: every sandbox here with who uses it.
+   *
+   * @generated from field: string origin = 1;
+   */
+  origin: string;
 };
 
 /**
@@ -212,7 +659,7 @@ export type ListSandboxesRequest = Message<"coc.v1.ListSandboxesRequest"> & {
  * Use `create(ListSandboxesRequestSchema)` to create a new message.
  */
 export const ListSandboxesRequestSchema: GenMessage<ListSandboxesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 3);
+  messageDesc(file_coc_v1_sandbox, 10);
 
 /**
  * @generated from message coc.v1.ListSandboxesResponse
@@ -229,7 +676,7 @@ export type ListSandboxesResponse = Message<"coc.v1.ListSandboxesResponse"> & {
  * Use `create(ListSandboxesResponseSchema)` to create a new message.
  */
 export const ListSandboxesResponseSchema: GenMessage<ListSandboxesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 4);
+  messageDesc(file_coc_v1_sandbox, 11);
 
 /**
  * @generated from message coc.v1.GetSandboxCapacityRequest
@@ -242,7 +689,7 @@ export type GetSandboxCapacityRequest = Message<"coc.v1.GetSandboxCapacityReques
  * Use `create(GetSandboxCapacityRequestSchema)` to create a new message.
  */
 export const GetSandboxCapacityRequestSchema: GenMessage<GetSandboxCapacityRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 5);
+  messageDesc(file_coc_v1_sandbox, 12);
 
 /**
  * @generated from message coc.v1.GetSandboxCapacityResponse
@@ -298,6 +745,35 @@ export type GetSandboxCapacityResponse = Message<"coc.v1.GetSandboxCapacityRespo
    * @generated from field: int64 min_free_bytes = 9;
    */
   minFreeBytes: bigint;
+
+  /**
+   * Whether this server hosts sandboxes for other servers.
+   *
+   * @generated from field: bool enabled = 10;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: repeated coc.v1.SandboxRepoUsage repo_usage = 11;
+   */
+  repoUsage: SandboxRepoUsage[];
+
+  /**
+   * Bytes the shared clones take.
+   *
+   * @generated from field: int64 cache_bytes = 12;
+   */
+  cacheBytes: bigint;
+
+  /**
+   * @generated from field: repeated coc.v1.SandboxCachedRepo cached_repos = 13;
+   */
+  cachedRepos: SandboxCachedRepo[];
+
+  /**
+   * @generated from field: repeated coc.v1.SandboxHostSignIn sign_ins = 14;
+   */
+  signIns: SandboxHostSignIn[];
 };
 
 /**
@@ -305,82 +781,91 @@ export type GetSandboxCapacityResponse = Message<"coc.v1.GetSandboxCapacityRespo
  * Use `create(GetSandboxCapacityResponseSchema)` to create a new message.
  */
 export const GetSandboxCapacityResponseSchema: GenMessage<GetSandboxCapacityResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 6);
+  messageDesc(file_coc_v1_sandbox, 13);
 
 /**
- * @generated from message coc.v1.RestoreSandboxRequest
+ * @generated from message coc.v1.SandboxRepoUsage
  */
-export type RestoreSandboxRequest = Message<"coc.v1.RestoreSandboxRequest"> & {
+export type SandboxRepoUsage = Message<"coc.v1.SandboxRepoUsage"> & {
   /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.RestoreSandboxRequest.
- * Use `create(RestoreSandboxRequestSchema)` to create a new message.
- */
-export const RestoreSandboxRequestSchema: GenMessage<RestoreSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 7);
-
-/**
- * @generated from message coc.v1.RestoreSandboxResponse
- */
-export type RestoreSandboxResponse = Message<"coc.v1.RestoreSandboxResponse"> & {
-  /**
-   * @generated from field: coc.v1.Sandbox sandbox = 1;
-   */
-  sandbox?: Sandbox | undefined;
-};
-
-/**
- * Describes the message coc.v1.RestoreSandboxResponse.
- * Use `create(RestoreSandboxResponseSchema)` to create a new message.
- */
-export const RestoreSandboxResponseSchema: GenMessage<RestoreSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 8);
-
-/**
- * @generated from message coc.v1.AddSandboxRepoRequest
- */
-export type AddSandboxRepoRequest = Message<"coc.v1.AddSandboxRepoRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * A repo name from available_repos.
+   * host/owner/repo
    *
-   * @generated from field: string repo = 2;
+   * @generated from field: string repo = 1;
    */
   repo: string;
-};
 
-/**
- * Describes the message coc.v1.AddSandboxRepoRequest.
- * Use `create(AddSandboxRepoRequestSchema)` to create a new message.
- */
-export const AddSandboxRepoRequestSchema: GenMessage<AddSandboxRepoRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 9);
-
-/**
- * @generated from message coc.v1.AddSandboxRepoResponse
- */
-export type AddSandboxRepoResponse = Message<"coc.v1.AddSandboxRepoResponse"> & {
   /**
-   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   * @generated from field: int32 active = 2;
    */
-  sandbox?: Sandbox | undefined;
+  active: number;
+
+  /**
+   * @generated from field: int32 limit = 3;
+   */
+  limit: number;
 };
 
 /**
- * Describes the message coc.v1.AddSandboxRepoResponse.
- * Use `create(AddSandboxRepoResponseSchema)` to create a new message.
+ * Describes the message coc.v1.SandboxRepoUsage.
+ * Use `create(SandboxRepoUsageSchema)` to create a new message.
  */
-export const AddSandboxRepoResponseSchema: GenMessage<AddSandboxRepoResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 10);
+export const SandboxRepoUsageSchema: GenMessage<SandboxRepoUsage> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 14);
+
+/**
+ * @generated from message coc.v1.SandboxCachedRepo
+ */
+export type SandboxCachedRepo = Message<"coc.v1.SandboxCachedRepo"> & {
+  /**
+   * host/owner/repo
+   *
+   * @generated from field: string repo = 1;
+   */
+  repo: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_fetch_at = 2;
+   */
+  lastFetchAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.SandboxCachedRepo.
+ * Use `create(SandboxCachedRepoSchema)` to create a new message.
+ */
+export const SandboxCachedRepoSchema: GenMessage<SandboxCachedRepo> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 15);
+
+/**
+ * Whether this server can clone from a Git host with its own sign-in.
+ *
+ * @generated from message coc.v1.SandboxHostSignIn
+ */
+export type SandboxHostSignIn = Message<"coc.v1.SandboxHostSignIn"> & {
+  /**
+   * @generated from field: string host = 1;
+   */
+  host: string;
+
+  /**
+   * @generated from field: bool ok = 2;
+   */
+  ok: boolean;
+
+  /**
+   * "account", "gh", "az" or "git"; empty when unknown.
+   *
+   * @generated from field: string how = 3;
+   */
+  how: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxHostSignIn.
+ * Use `create(SandboxHostSignInSchema)` to create a new message.
+ */
+export const SandboxHostSignInSchema: GenMessage<SandboxHostSignIn> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 16);
 
 /**
  * @generated from message coc.v1.SandboxPullRequestResult
@@ -412,7 +897,7 @@ export type SandboxPullRequestResult = Message<"coc.v1.SandboxPullRequestResult"
  * Use `create(SandboxPullRequestResultSchema)` to create a new message.
  */
 export const SandboxPullRequestResultSchema: GenMessage<SandboxPullRequestResult> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 11);
+  messageDesc(file_coc_v1_sandbox, 17);
 
 /**
  * @generated from message coc.v1.CreateSandboxPullRequestsRequest
@@ -422,6 +907,23 @@ export type CreateSandboxPullRequestsRequest = Message<"coc.v1.CreateSandboxPull
    * @generated from field: string id = 1;
    */
   id: string;
+
+  /**
+   * Defaults to the sandbox title.
+   *
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string body = 3;
+   */
+  body: string;
+
+  /**
+   * @generated from field: bool draft = 4;
+   */
+  draft: boolean;
 };
 
 /**
@@ -429,7 +931,7 @@ export type CreateSandboxPullRequestsRequest = Message<"coc.v1.CreateSandboxPull
  * Use `create(CreateSandboxPullRequestsRequestSchema)` to create a new message.
  */
 export const CreateSandboxPullRequestsRequestSchema: GenMessage<CreateSandboxPullRequestsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 12);
+  messageDesc(file_coc_v1_sandbox, 18);
 
 /**
  * @generated from message coc.v1.CreateSandboxPullRequestsResponse
@@ -439,6 +941,11 @@ export type CreateSandboxPullRequestsResponse = Message<"coc.v1.CreateSandboxPul
    * @generated from field: repeated coc.v1.SandboxPullRequestResult results = 1;
    */
   results: SandboxPullRequestResult[];
+
+  /**
+   * @generated from field: coc.v1.Sandbox sandbox = 2;
+   */
+  sandbox?: Sandbox | undefined;
 };
 
 /**
@@ -446,7 +953,7 @@ export type CreateSandboxPullRequestsResponse = Message<"coc.v1.CreateSandboxPul
  * Use `create(CreateSandboxPullRequestsResponseSchema)` to create a new message.
  */
 export const CreateSandboxPullRequestsResponseSchema: GenMessage<CreateSandboxPullRequestsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 13);
+  messageDesc(file_coc_v1_sandbox, 19);
 
 /**
  * @generated from message coc.v1.DeleteSandboxRequest
@@ -461,6 +968,13 @@ export type DeleteSandboxRequest = Message<"coc.v1.DeleteSandboxRequest"> & {
    * @generated from field: bool force = 2;
    */
   force: boolean;
+
+  /**
+   * Also delete its chats and their data.
+   *
+   * @generated from field: bool purge = 3;
+   */
+  purge: boolean;
 };
 
 /**
@@ -468,12 +982,16 @@ export type DeleteSandboxRequest = Message<"coc.v1.DeleteSandboxRequest"> & {
  * Use `create(DeleteSandboxRequestSchema)` to create a new message.
  */
 export const DeleteSandboxRequestSchema: GenMessage<DeleteSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 14);
+  messageDesc(file_coc_v1_sandbox, 20);
 
 /**
  * @generated from message coc.v1.DeleteSandboxResponse
  */
 export type DeleteSandboxResponse = Message<"coc.v1.DeleteSandboxResponse"> & {
+  /**
+   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   */
+  sandbox?: Sandbox | undefined;
 };
 
 /**
@@ -481,7 +999,782 @@ export type DeleteSandboxResponse = Message<"coc.v1.DeleteSandboxResponse"> & {
  * Use `create(DeleteSandboxResponseSchema)` to create a new message.
  */
 export const DeleteSandboxResponseSchema: GenMessage<DeleteSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_sandbox, 15);
+  messageDesc(file_coc_v1_sandbox, 21);
+
+/**
+ * @generated from message coc.v1.CreateSandboxRequest
+ */
+export type CreateSandboxRequest = Message<"coc.v1.CreateSandboxRequest"> & {
+  /**
+   * @generated from field: repeated coc.v1.SandboxRepoSpec repos = 1;
+   */
+  repos: SandboxRepoSpec[];
+
+  /**
+   * Repos it can add later, on demand.
+   *
+   * @generated from field: repeated coc.v1.SandboxRepoSpec available = 2;
+   */
+  available: SandboxRepoSpec[];
+
+  /**
+   * Used for the branch name and the workspace name.
+   *
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxOrigin origin = 4;
+   */
+  origin?: SandboxOrigin | undefined;
+
+  /**
+   * Retry key: the same key within 24 hours answers the sandbox the first request made.
+   *
+   * @generated from field: string request_id = 5;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxFirstChat first_chat = 6;
+   */
+  firstChat?: SandboxFirstChat | undefined;
+
+  /**
+   * One of this server's environments: per-repo setup, variables and secrets.
+   *
+   * @generated from field: string environment_id = 7;
+   */
+  environmentId: string;
+};
+
+/**
+ * Describes the message coc.v1.CreateSandboxRequest.
+ * Use `create(CreateSandboxRequestSchema)` to create a new message.
+ */
+export const CreateSandboxRequestSchema: GenMessage<CreateSandboxRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 22);
+
+/**
+ * @generated from message coc.v1.CreateSandboxResponse
+ */
+export type CreateSandboxResponse = Message<"coc.v1.CreateSandboxResponse"> & {
+  /**
+   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   */
+  sandbox?: Sandbox | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateSandboxResponse.
+ * Use `create(CreateSandboxResponseSchema)` to create a new message.
+ */
+export const CreateSandboxResponseSchema: GenMessage<CreateSandboxResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 23);
+
+/**
+ * @generated from message coc.v1.GetSandboxRequest
+ */
+export type GetSandboxRequest = Message<"coc.v1.GetSandboxRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Also answer what closing it would cut short.
+   *
+   * @generated from field: bool close_check = 2;
+   */
+  closeCheck: boolean;
+};
+
+/**
+ * Describes the message coc.v1.GetSandboxRequest.
+ * Use `create(GetSandboxRequestSchema)` to create a new message.
+ */
+export const GetSandboxRequestSchema: GenMessage<GetSandboxRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 24);
+
+/**
+ * @generated from message coc.v1.GetSandboxResponse
+ */
+export type GetSandboxResponse = Message<"coc.v1.GetSandboxResponse"> & {
+  /**
+   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   */
+  sandbox?: Sandbox | undefined;
+
+  /**
+   * @generated from field: coc.v1.SandboxCloseCheck close_check = 2;
+   */
+  closeCheck?: SandboxCloseCheck | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetSandboxResponse.
+ * Use `create(GetSandboxResponseSchema)` to create a new message.
+ */
+export const GetSandboxResponseSchema: GenMessage<GetSandboxResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 25);
+
+/**
+ * What closing a sandbox would cut short.
+ *
+ * @generated from message coc.v1.SandboxCloseCheck
+ */
+export type SandboxCloseCheck = Message<"coc.v1.SandboxCloseCheck"> & {
+  /**
+   * Chats still running or queued; closing stops them.
+   *
+   * @generated from field: repeated coc.v1.SandboxChat running = 1;
+   */
+  running: SandboxChat[];
+
+  /**
+   * Chats waiting on an answer (pending_questions set); their questions are dropped.
+   *
+   * @generated from field: repeated coc.v1.SandboxChat waiting = 2;
+   */
+  waiting: SandboxChat[];
+
+  /**
+   * @generated from field: repeated coc.v1.SandboxRepoCloseState repos = 3;
+   */
+  repos: SandboxRepoCloseState[];
+};
+
+/**
+ * Describes the message coc.v1.SandboxCloseCheck.
+ * Use `create(SandboxCloseCheckSchema)` to create a new message.
+ */
+export const SandboxCloseCheckSchema: GenMessage<SandboxCloseCheck> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 26);
+
+/**
+ * @generated from message coc.v1.SandboxRepoCloseState
+ */
+export type SandboxRepoCloseState = Message<"coc.v1.SandboxRepoCloseState"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: bool uncommitted = 2;
+   */
+  uncommitted: boolean;
+
+  /**
+   * @generated from field: int32 unpushed_commits = 3;
+   */
+  unpushedCommits: number;
+};
+
+/**
+ * Describes the message coc.v1.SandboxRepoCloseState.
+ * Use `create(SandboxRepoCloseStateSchema)` to create a new message.
+ */
+export const SandboxRepoCloseStateSchema: GenMessage<SandboxRepoCloseState> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 27);
+
+/**
+ * @generated from message coc.v1.UpdateSandboxRequest
+ */
+export type UpdateSandboxRequest = Message<"coc.v1.UpdateSandboxRequest"> & {
+  /**
+   * id plus the fields to change.
+   *
+   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   */
+  sandbox?: Sandbox | undefined;
+
+  /**
+   * One of:
+   * "state": SANDBOX_STATE_PARKED closes it (the checkout goes, the branch is
+   * kept, and a new message in one of its chats restores it);
+   * SANDBOX_STATE_READY brings a parked sandbox back.
+   * "repos": the repo names it should have; names from available_repos are
+   * checked out. Repos can't be taken out.
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
+   */
+  updateMask?: FieldMask | undefined;
+
+  /**
+   * With "state" PARKED: stop chats still running first; without it a busy
+   * sandbox is refused.
+   *
+   * @generated from field: bool stop_chats = 3;
+   */
+  stopChats: boolean;
+};
+
+/**
+ * Describes the message coc.v1.UpdateSandboxRequest.
+ * Use `create(UpdateSandboxRequestSchema)` to create a new message.
+ */
+export const UpdateSandboxRequestSchema: GenMessage<UpdateSandboxRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 28);
+
+/**
+ * @generated from message coc.v1.UpdateSandboxResponse
+ */
+export type UpdateSandboxResponse = Message<"coc.v1.UpdateSandboxResponse"> & {
+  /**
+   * @generated from field: coc.v1.Sandbox sandbox = 1;
+   */
+  sandbox?: Sandbox | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateSandboxResponse.
+ * Use `create(UpdateSandboxResponseSchema)` to create a new message.
+ */
+export const UpdateSandboxResponseSchema: GenMessage<UpdateSandboxResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 29);
+
+/**
+ * A project thread running in a sandbox, here or on a remote server.
+ *
+ * @generated from message coc.v1.SandboxThread
+ */
+export type SandboxThread = Message<"coc.v1.SandboxThread"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string project_id = 2;
+   */
+  projectId: string;
+
+  /**
+   * "local" or a remote server id.
+   *
+   * @generated from field: string server_id = 3;
+   */
+  serverId: string;
+
+  /**
+   * @generated from field: string server_label = 4;
+   */
+  serverLabel: string;
+
+  /**
+   * @generated from field: string sandbox_id = 5;
+   */
+  sandboxId: string;
+
+  /**
+   * The host workspace its chat runs in.
+   *
+   * @generated from field: string workspace_id = 6;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string title = 7;
+   */
+  title: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxThreadState state = 8;
+   */
+  state: SandboxThreadState;
+
+  /**
+   * The chat on the host once started.
+   *
+   * @generated from field: string chat_id = 9;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string error = 10;
+   */
+  error: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 11;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 12;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * Live fields from the host when it answered.
+   *
+   * @generated from field: bool online = 13;
+   */
+  online: boolean;
+
+  /**
+   * The host's URL as this server reaches it, while online.
+   *
+   * @generated from field: string base_url = 14;
+   */
+  baseUrl: string;
+
+  /**
+   * @generated from field: string branch = 15;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: repeated coc.v1.SandboxPullRequest pull_requests = 16;
+   */
+  pullRequests: SandboxPullRequest[];
+
+  /**
+   * Repos whose setup command failed.
+   *
+   * @generated from field: repeated coc.v1.SandboxSetupFailure setup_failures = 17;
+   */
+  setupFailures: SandboxSetupFailure[];
+
+  /**
+   * @generated from field: repeated string available_repos = 18;
+   */
+  availableRepos: string[];
+
+  /**
+   * @generated from field: coc.v1.SandboxState sandbox_state = 19;
+   */
+  sandboxState: SandboxState;
+
+  /**
+   * @generated from field: string chat_status = 20;
+   */
+  chatStatus: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp activity_at = 21;
+   */
+  activityAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int32 pending_questions = 22;
+   */
+  pendingQuestions: number;
+
+  /**
+   * @generated from field: string last_reply_preview = 23;
+   */
+  lastReplyPreview: string;
+
+  /**
+   * @generated from field: string live_status = 24;
+   */
+  liveStatus: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp resolved_at = 25;
+   */
+  resolvedAt?: Timestamp | undefined;
+
+  /**
+   * Other chats in the same sandbox.
+   *
+   * @generated from field: repeated coc.v1.SandboxChat sandbox_chats = 26;
+   */
+  sandboxChats: SandboxChat[];
+
+  /**
+   * The project chat that started it, when one did.
+   *
+   * @generated from field: string parent_chat_id = 27;
+   */
+  parentChatId: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxThreadReport report = 28;
+   */
+  report?: SandboxThreadReport | undefined;
+
+  /**
+   * Where the thread runs, the same shape as Chat.run_location.
+   *
+   * @generated from field: coc.v1.RunLocation run_location = 29;
+   */
+  runLocation?: RunLocation | undefined;
+
+  /**
+   * Artifacts its chat saved, newest first.
+   *
+   * @generated from field: repeated coc.v1.SandboxArtifact artifacts = 30;
+   */
+  artifacts: SandboxArtifact[];
+
+  /**
+   * Open decision cards its chat posted, waiting on the user.
+   *
+   * @generated from field: int32 open_decisions = 31;
+   */
+  openDecisions: number;
+
+  /**
+   * The linked chat's latest run stopped on a usage limit and CoC retries it then.
+   *
+   * @generated from field: google.protobuf.Timestamp usage_limit_retry_at = 32;
+   */
+  usageLimitRetryAt?: Timestamp | undefined;
+
+  /**
+   * Branches that hold the work of a closed (PARKED) sandbox. Empty when the
+   * sandbox branch alone does.
+   *
+   * @generated from field: repeated string kept_branches = 33;
+   */
+  keptBranches: string[];
+};
+
+/**
+ * Describes the message coc.v1.SandboxThread.
+ * Use `create(SandboxThreadSchema)` to create a new message.
+ */
+export const SandboxThreadSchema: GenMessage<SandboxThread> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 30);
+
+/**
+ * Where a chat runs, as the desktop's run-location icon shows it.
+ *
+ * @generated from message coc.v1.RunLocation
+ */
+export type RunLocation = Message<"coc.v1.RunLocation"> & {
+  /**
+   * @generated from field: coc.v1.RunLocationKind kind = 1;
+   */
+  kind: RunLocationKind;
+
+  /**
+   * The machine's name: this server's short host name, or the remote
+   * server's label.
+   *
+   * @generated from field: string machine = 2;
+   */
+  machine: string;
+
+  /**
+   * Empty for this server; else the remote server's id.
+   *
+   * @generated from field: string server_id = 3;
+   */
+  serverId: string;
+
+  /**
+   * Sandbox kinds only.
+   *
+   * @generated from field: string sandbox_id = 4;
+   */
+  sandboxId: string;
+
+  /**
+   * @generated from field: string branch = 5;
+   */
+  branch: string;
+
+  /**
+   * Sandbox kinds only: PARKED (closed, work kept on its branch) or REMOVED
+   * (deleted) when the sandbox is gone; READY, PREPARING or FAILED otherwise.
+   *
+   * @generated from field: coc.v1.SandboxState sandbox_state = 6;
+   */
+  sandboxState: SandboxState;
+
+  /**
+   * The remote host did not answer the last time this server asked.
+   *
+   * @generated from field: bool unreachable = 7;
+   */
+  unreachable: boolean;
+};
+
+/**
+ * Describes the message coc.v1.RunLocation.
+ * Use `create(RunLocationSchema)` to create a new message.
+ */
+export const RunLocationSchema: GenMessage<RunLocation> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 31);
+
+/**
+ * @generated from message coc.v1.SandboxSetupFailure
+ */
+export type SandboxSetupFailure = Message<"coc.v1.SandboxSetupFailure"> & {
+  /**
+   * @generated from field: string repo = 1;
+   */
+  repo: string;
+
+  /**
+   * @generated from field: string output = 2;
+   */
+  output: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxSetupFailure.
+ * Use `create(SandboxSetupFailureSchema)` to create a new message.
+ */
+export const SandboxSetupFailureSchema: GenMessage<SandboxSetupFailure> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 32);
+
+/**
+ * Reporting a thread's finished runs back to the chat that started it.
+ *
+ * @generated from message coc.v1.SandboxThreadReport
+ */
+export type SandboxThreadReport = Message<"coc.v1.SandboxThreadReport"> & {
+  /**
+   * @generated from field: coc.v1.SandboxThreadReportState state = 1;
+   */
+  state: SandboxThreadReportState;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp reported_at = 2;
+   */
+  reportedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxThreadReport.
+ * Use `create(SandboxThreadReportSchema)` to create a new message.
+ */
+export const SandboxThreadReportSchema: GenMessage<SandboxThreadReport> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 33);
+
+/**
+ * @generated from message coc.v1.ListSandboxThreadsRequest
+ */
+export type ListSandboxThreadsRequest = Message<"coc.v1.ListSandboxThreadsRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListSandboxThreadsRequest.
+ * Use `create(ListSandboxThreadsRequestSchema)` to create a new message.
+ */
+export const ListSandboxThreadsRequestSchema: GenMessage<ListSandboxThreadsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 34);
+
+/**
+ * @generated from message coc.v1.ListSandboxThreadsResponse
+ */
+export type ListSandboxThreadsResponse = Message<"coc.v1.ListSandboxThreadsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.SandboxThread threads = 1;
+   */
+  threads: SandboxThread[];
+};
+
+/**
+ * Describes the message coc.v1.ListSandboxThreadsResponse.
+ * Use `create(ListSandboxThreadsResponseSchema)` to create a new message.
+ */
+export const ListSandboxThreadsResponseSchema: GenMessage<ListSandboxThreadsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 35);
+
+/**
+ * @generated from message coc.v1.CreateSandboxThreadRequest
+ */
+export type CreateSandboxThreadRequest = Message<"coc.v1.CreateSandboxThreadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string content = 2;
+   */
+  content: string;
+
+  /**
+   * "ask" or "autopilot".
+   *
+   * @generated from field: string mode = 3;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: string provider = 4;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model = 5;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string reasoning_effort = 6;
+   */
+  reasoningEffort: string;
+
+  /**
+   * @generated from field: string effort_tier = 7;
+   */
+  effortTier: string;
+
+  /**
+   * @generated from field: string title = 8;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message coc.v1.CreateSandboxThreadRequest.
+ * Use `create(CreateSandboxThreadRequestSchema)` to create a new message.
+ */
+export const CreateSandboxThreadRequestSchema: GenMessage<CreateSandboxThreadRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 36);
+
+/**
+ * @generated from message coc.v1.CreateSandboxThreadResponse
+ */
+export type CreateSandboxThreadResponse = Message<"coc.v1.CreateSandboxThreadResponse"> & {
+  /**
+   * @generated from field: coc.v1.SandboxThread thread = 1;
+   */
+  thread?: SandboxThread | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateSandboxThreadResponse.
+ * Use `create(CreateSandboxThreadResponseSchema)` to create a new message.
+ */
+export const CreateSandboxThreadResponseSchema: GenMessage<CreateSandboxThreadResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 37);
+
+/**
+ * @generated from message coc.v1.ApplySandboxThreadRequest
+ */
+export type ApplySandboxThreadRequest = Message<"coc.v1.ApplySandboxThreadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxApplyMode mode = 3;
+   */
+  mode: SandboxApplyMode;
+};
+
+/**
+ * Describes the message coc.v1.ApplySandboxThreadRequest.
+ * Use `create(ApplySandboxThreadRequestSchema)` to create a new message.
+ */
+export const ApplySandboxThreadRequestSchema: GenMessage<ApplySandboxThreadRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 38);
+
+/**
+ * @generated from message coc.v1.SandboxApplyResult
+ */
+export type SandboxApplyResult = Message<"coc.v1.SandboxApplyResult"> & {
+  /**
+   * @generated from field: string repo = 1;
+   */
+  repo: string;
+
+  /**
+   * @generated from field: coc.v1.SandboxApplyOutcome outcome = 2;
+   */
+  outcome: SandboxApplyOutcome;
+
+  /**
+   * The folder it was applied to.
+   *
+   * @generated from field: string folder = 3;
+   */
+  folder: string;
+
+  /**
+   * @generated from field: string commit = 4;
+   */
+  commit: string;
+
+  /**
+   * @generated from field: string error = 5;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.SandboxApplyResult.
+ * Use `create(SandboxApplyResultSchema)` to create a new message.
+ */
+export const SandboxApplyResultSchema: GenMessage<SandboxApplyResult> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 39);
+
+/**
+ * @generated from message coc.v1.ApplySandboxThreadResponse
+ */
+export type ApplySandboxThreadResponse = Message<"coc.v1.ApplySandboxThreadResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.SandboxApplyResult results = 1;
+   */
+  results: SandboxApplyResult[];
+};
+
+/**
+ * Describes the message coc.v1.ApplySandboxThreadResponse.
+ * Use `create(ApplySandboxThreadResponseSchema)` to create a new message.
+ */
+export const ApplySandboxThreadResponseSchema: GenMessage<ApplySandboxThreadResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 40);
+
+/**
+ * @generated from message coc.v1.DeleteSandboxThreadRequest
+ */
+export type DeleteSandboxThreadRequest = Message<"coc.v1.DeleteSandboxThreadRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteSandboxThreadRequest.
+ * Use `create(DeleteSandboxThreadRequestSchema)` to create a new message.
+ */
+export const DeleteSandboxThreadRequestSchema: GenMessage<DeleteSandboxThreadRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 41);
+
+/**
+ * @generated from message coc.v1.DeleteSandboxThreadResponse
+ */
+export type DeleteSandboxThreadResponse = Message<"coc.v1.DeleteSandboxThreadResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteSandboxThreadResponse.
+ * Use `create(DeleteSandboxThreadResponseSchema)` to create a new message.
+ */
+export const DeleteSandboxThreadResponseSchema: GenMessage<DeleteSandboxThreadResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_sandbox, 42);
 
 /**
  * @generated from enum coc.v1.SandboxState
@@ -513,6 +1806,14 @@ export enum SandboxState {
    * @generated from enum value: SANDBOX_STATE_PARKED = 4;
    */
   PARKED = 4,
+
+  /**
+   * Deleted for good (a new message may bring it back from its branch). Sent
+   * for a project thread's sandbox only; sandbox listings leave removed ones out.
+   *
+   * @generated from enum value: SANDBOX_STATE_REMOVED = 5;
+   */
+  REMOVED = 5,
 }
 
 /**
@@ -520,6 +1821,73 @@ export enum SandboxState {
  */
 export const SandboxStateSchema: GenEnum<SandboxState> = /*@__PURE__*/
   enumDesc(file_coc_v1_sandbox, 0);
+
+/**
+ * @generated from enum coc.v1.SandboxPullRequestState
+ */
+export enum SandboxPullRequestState {
+  /**
+   * @generated from enum value: SANDBOX_PULL_REQUEST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SANDBOX_PULL_REQUEST_STATE_OPEN = 1;
+   */
+  OPEN = 1,
+
+  /**
+   * @generated from enum value: SANDBOX_PULL_REQUEST_STATE_DRAFT = 2;
+   */
+  DRAFT = 2,
+
+  /**
+   * @generated from enum value: SANDBOX_PULL_REQUEST_STATE_MERGED = 3;
+   */
+  MERGED = 3,
+
+  /**
+   * @generated from enum value: SANDBOX_PULL_REQUEST_STATE_CLOSED = 4;
+   */
+  CLOSED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxPullRequestState.
+ */
+export const SandboxPullRequestStateSchema: GenEnum<SandboxPullRequestState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 1);
+
+/**
+ * @generated from enum coc.v1.SandboxFirstChatState
+ */
+export enum SandboxFirstChatState {
+  /**
+   * @generated from enum value: SANDBOX_FIRST_CHAT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SANDBOX_FIRST_CHAT_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: SANDBOX_FIRST_CHAT_STATE_STARTED = 2;
+   */
+  STARTED = 2,
+
+  /**
+   * @generated from enum value: SANDBOX_FIRST_CHAT_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxFirstChatState.
+ */
+export const SandboxFirstChatStateSchema: GenEnum<SandboxFirstChatState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 2);
 
 /**
  * @generated from enum coc.v1.SandboxCapacityState
@@ -557,7 +1925,7 @@ export enum SandboxCapacityState {
  * Describes the enum coc.v1.SandboxCapacityState.
  */
 export const SandboxCapacityStateSchema: GenEnum<SandboxCapacityState> = /*@__PURE__*/
-  enumDesc(file_coc_v1_sandbox, 1);
+  enumDesc(file_coc_v1_sandbox, 3);
 
 /**
  * @generated from enum coc.v1.SandboxPullRequestOutcome
@@ -600,7 +1968,201 @@ export enum SandboxPullRequestOutcome {
  * Describes the enum coc.v1.SandboxPullRequestOutcome.
  */
 export const SandboxPullRequestOutcomeSchema: GenEnum<SandboxPullRequestOutcome> = /*@__PURE__*/
-  enumDesc(file_coc_v1_sandbox, 2);
+  enumDesc(file_coc_v1_sandbox, 4);
+
+/**
+ * @generated from enum coc.v1.SandboxThreadState
+ */
+export enum SandboxThreadState {
+  /**
+   * @generated from enum value: SANDBOX_THREAD_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The sandbox is being made; the first message waits.
+   *
+   * @generated from enum value: SANDBOX_THREAD_STATE_PREPARING = 1;
+   */
+  PREPARING = 1,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_STATE_STARTED = 2;
+   */
+  STARTED = 2,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * The host did not confirm the chat; check before retrying.
+   *
+   * @generated from enum value: SANDBOX_THREAD_STATE_UNCERTAIN = 4;
+   */
+  UNCERTAIN = 4,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxThreadState.
+ */
+export const SandboxThreadStateSchema: GenEnum<SandboxThreadState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 5);
+
+/**
+ * @generated from enum coc.v1.SandboxThreadReportState
+ */
+export enum SandboxThreadReportState {
+  /**
+   * @generated from enum value: SANDBOX_THREAD_REPORT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_REPORT_STATE_WATCHING = 1;
+   */
+  WATCHING = 1,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_REPORT_STATE_REPORTED = 2;
+   */
+  REPORTED = 2,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_REPORT_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * @generated from enum value: SANDBOX_THREAD_REPORT_STATE_STOPPED = 4;
+   */
+  STOPPED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxThreadReportState.
+ */
+export const SandboxThreadReportStateSchema: GenEnum<SandboxThreadReportState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 6);
+
+/**
+ * @generated from enum coc.v1.RunLocationKind
+ */
+export enum RunLocationKind {
+  /**
+   * @generated from enum value: RUN_LOCATION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * In the project's (or repo's) folder on this server.
+   *
+   * @generated from enum value: RUN_LOCATION_KIND_SERVER = 1;
+   */
+  SERVER = 1,
+
+  /**
+   * In its own sandbox on this server.
+   *
+   * @generated from enum value: RUN_LOCATION_KIND_SERVER_SANDBOX = 2;
+   */
+  SERVER_SANDBOX = 2,
+
+  /**
+   * In its own sandbox on a remote server.
+   *
+   * @generated from enum value: RUN_LOCATION_KIND_REMOTE_SANDBOX = 3;
+   */
+  REMOTE_SANDBOX = 3,
+}
+
+/**
+ * Describes the enum coc.v1.RunLocationKind.
+ */
+export const RunLocationKindSchema: GenEnum<RunLocationKind> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 7);
+
+/**
+ * @generated from enum coc.v1.SandboxApplyMode
+ */
+export enum SandboxApplyMode {
+  /**
+   * @generated from enum value: SANDBOX_APPLY_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * One commit with the chat title (default).
+   *
+   * @generated from enum value: SANDBOX_APPLY_MODE_SQUASH = 1;
+   */
+  SQUASH = 1,
+
+  /**
+   * A merge commit keeping the sandbox commits.
+   *
+   * @generated from enum value: SANDBOX_APPLY_MODE_MERGE = 2;
+   */
+  MERGE = 2,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxApplyMode.
+ */
+export const SandboxApplyModeSchema: GenEnum<SandboxApplyMode> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 8);
+
+/**
+ * @generated from enum coc.v1.SandboxApplyOutcome
+ */
+export enum SandboxApplyOutcome {
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_APPLIED = 1;
+   */
+  APPLIED = 1,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_NO_CHANGES = 2;
+   */
+  NO_CHANGES = 2,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_UNCOMMITTED = 3;
+   */
+  UNCOMMITTED = 3,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_NO_FOLDER = 4;
+   */
+  NO_FOLDER = 4,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_FOLDER_DIRTY = 5;
+   */
+  FOLDER_DIRTY = 5,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_CONFLICT = 6;
+   */
+  CONFLICT = 6,
+
+  /**
+   * @generated from enum value: SANDBOX_APPLY_OUTCOME_FAILED = 7;
+   */
+  FAILED = 7,
+}
+
+/**
+ * Describes the enum coc.v1.SandboxApplyOutcome.
+ */
+export const SandboxApplyOutcomeSchema: GenEnum<SandboxApplyOutcome> = /*@__PURE__*/
+  enumDesc(file_coc_v1_sandbox, 9);
 
 /**
  * SandboxService covers the sandboxes this server hosts: fresh checkouts
@@ -621,7 +2183,51 @@ export const SandboxService: GenService<{
     output: typeof ListSandboxesResponseSchema;
   },
   /**
-   * GetSandboxCapacity is how many more sandboxes fit, and why not when none do.
+   * GetSandbox is one sandbox with its chats; with close_check also what
+   * closing it would cut short.
+   *
+   * @generated from rpc coc.v1.SandboxService.GetSandbox
+   */
+  getSandbox: {
+    methodKind: "unary";
+    input: typeof GetSandboxRequestSchema;
+    output: typeof GetSandboxResponseSchema;
+  },
+  /**
+   * CreateSandbox makes a sandbox for another server's project (or one of
+   * this server's) and answers at once with it preparing.
+   *
+   * @generated from rpc coc.v1.SandboxService.CreateSandbox
+   */
+  createSandbox: {
+    methodKind: "unary";
+    input: typeof CreateSandboxRequestSchema;
+    output: typeof CreateSandboxResponseSchema;
+  },
+  /**
+   * UpdateSandbox parks or restores it (state) or checks out more of the
+   * project's repos (repos).
+   *
+   * @generated from rpc coc.v1.SandboxService.UpdateSandbox
+   */
+  updateSandbox: {
+    methodKind: "unary";
+    input: typeof UpdateSandboxRequestSchema;
+    output: typeof UpdateSandboxResponseSchema;
+  },
+  /**
+   * DeleteSandbox discards it; force also when chats still run in it.
+   *
+   * @generated from rpc coc.v1.SandboxService.DeleteSandbox
+   */
+  deleteSandbox: {
+    methodKind: "unary";
+    input: typeof DeleteSandboxRequestSchema;
+    output: typeof DeleteSandboxResponseSchema;
+  },
+  /**
+   * GetSandboxCapacity is how many more sandboxes fit, and why not when none
+   * do: this server's sandbox hosting as one read-only resource.
    *
    * @generated from rpc coc.v1.SandboxService.GetSandboxCapacity
    */
@@ -629,26 +2235,6 @@ export const SandboxService: GenService<{
     methodKind: "unary";
     input: typeof GetSandboxCapacityRequestSchema;
     output: typeof GetSandboxCapacityResponseSchema;
-  },
-  /**
-   * RestoreSandbox brings a parked sandbox back.
-   *
-   * @generated from rpc coc.v1.SandboxService.RestoreSandbox
-   */
-  restoreSandbox: {
-    methodKind: "unary";
-    input: typeof RestoreSandboxRequestSchema;
-    output: typeof RestoreSandboxResponseSchema;
-  },
-  /**
-   * AddSandboxRepo checks out one more of the project's repos in it.
-   *
-   * @generated from rpc coc.v1.SandboxService.AddSandboxRepo
-   */
-  addSandboxRepo: {
-    methodKind: "unary";
-    input: typeof AddSandboxRepoRequestSchema;
-    output: typeof AddSandboxRepoResponseSchema;
   },
   /**
    * CreateSandboxPullRequests pushes each repo's branch and opens its pull request.
@@ -661,14 +2247,46 @@ export const SandboxService: GenService<{
     output: typeof CreateSandboxPullRequestsResponseSchema;
   },
   /**
-   * DeleteSandbox discards it; force also when chats still run in it.
+   * ListSandboxThreads is a project's threads running in sandboxes, here or
+   * on a remote server, with their live state.
    *
-   * @generated from rpc coc.v1.SandboxService.DeleteSandbox
+   * @generated from rpc coc.v1.SandboxService.ListSandboxThreads
    */
-  deleteSandbox: {
+  listSandboxThreads: {
     methodKind: "unary";
-    input: typeof DeleteSandboxRequestSchema;
-    output: typeof DeleteSandboxResponseSchema;
+    input: typeof ListSandboxThreadsRequestSchema;
+    output: typeof ListSandboxThreadsResponseSchema;
+  },
+  /**
+   * CreateSandboxThread starts a project thread in a fresh sandbox where the
+   * project runs its chats.
+   *
+   * @generated from rpc coc.v1.SandboxService.CreateSandboxThread
+   */
+  createSandboxThread: {
+    methodKind: "unary";
+    input: typeof CreateSandboxThreadRequestSchema;
+    output: typeof CreateSandboxThreadResponseSchema;
+  },
+  /**
+   * ApplySandboxThread merges a local sandbox's branch into the project's folders.
+   *
+   * @generated from rpc coc.v1.SandboxService.ApplySandboxThread
+   */
+  applySandboxThread: {
+    methodKind: "unary";
+    input: typeof ApplySandboxThreadRequestSchema;
+    output: typeof ApplySandboxThreadResponseSchema;
+  },
+  /**
+   * DeleteSandboxThread forgets the link; a deleted sandbox's chats are purged on its host.
+   *
+   * @generated from rpc coc.v1.SandboxService.DeleteSandboxThread
+   */
+  deleteSandboxThread: {
+    methodKind: "unary";
+    input: typeof DeleteSandboxThreadRequestSchema;
+    output: typeof DeleteSandboxThreadResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_sandbox, 0);

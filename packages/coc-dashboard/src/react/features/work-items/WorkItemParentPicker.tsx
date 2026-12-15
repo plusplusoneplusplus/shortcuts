@@ -7,10 +7,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
-import { ALLOWED_PARENT_TYPES } from '@plusplusoneplusplus/coc-client';
+import { ALLOWED_PARENT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const TYPE_PREFIX: Record<WorkItemTypeLabel, string> = {
     epic: 'E',
@@ -76,7 +77,7 @@ export function WorkItemParentPicker({
         try {
             const results: ParentCandidate[] = [];
             for (const parentType of validParentTypes) {
-                const resp = await cloneClient.workItems.listForOrigin(workItemOriginId, {
+                const resp = await workItemsApi(cloneClient).listForOrigin(workItemOriginId, {
                     type: parentType,
                     q: searchQuery || undefined,
                     limit: 50,
@@ -125,7 +126,7 @@ export function WorkItemParentPicker({
         setSaving(true);
         setError(null);
         try {
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, itemId, { parentId: selectedId ?? undefined }, { workspaceId });
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, itemId, { parentId: selectedId ?? undefined }, { workspaceId });
             onParentChanged(selectedId);
             onClose();
         } catch (err: any) {
@@ -139,7 +140,7 @@ export function WorkItemParentPicker({
         setSaving(true);
         setError(null);
         try {
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, itemId, { parentId: null }, { workspaceId });
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, itemId, { parentId: null }, { workspaceId });
             onParentChanged(null);
             onClose();
         } catch (err: any) {
@@ -197,7 +198,7 @@ export function WorkItemParentPicker({
                 </p>
                 <input
                     type="text"
-                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                     placeholder="Search…"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
@@ -222,7 +223,7 @@ export function WorkItemParentPicker({
                                     className={cn(
                                         'w-full text-left px-3 py-2 text-sm flex items-center gap-2 border-b border-[#f0f0f0] dark:border-[#333] last:border-0 transition-colors',
                                         isSelected
-                                            ? 'bg-[#007acc]/10 dark:bg-[#007acc]/15'
+                                            ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15'
                                             : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]',
                                     )}
                                     onClick={() => setSelectedId(c.id)}
@@ -239,7 +240,7 @@ export function WorkItemParentPicker({
                                     <span className="flex-1 truncate text-[#3c3c3c] dark:text-[#cccccc]" title={c.title}>
                                         {c.title}
                                     </span>
-                                    {isSelected && <span className="text-[#007acc] text-xs shrink-0">✓</span>}
+                                    {isSelected && <span className="text-[#5b4bdb] text-xs shrink-0">✓</span>}
                                 </button>
                             );
                         })}

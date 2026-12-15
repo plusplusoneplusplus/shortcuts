@@ -20,16 +20,7 @@ import type { DiffComment } from '../../../comments/diff-comment-types';
 import { computeStorageKey, listDiffCommentsForRange, patchDiffComment } from '../../utils/diffCommentApi';
 import { isWorkItemsAiAuthoringEnabled, isWorkItemsHierarchyEnabled, isWorkItemsWorkflowEnabled } from '../../utils/config';
 import { WorkItemParentPicker } from './WorkItemParentPicker';
-import {
-    WORK_ITEM_SYNC_CONFLICT_CODE,
-    type UpdateWorkItemRequest,
-    type WorkItemAzureBoardsMirrorMetadata,
-    type WorkItemGitHubMirrorMetadata,
-    type WorkItemSyncConflictDetails,
-    type WorkItemSyncConflictField,
-    type WorkItemSyncConflictResolution,
-    type WorktreeMetadata,
-} from '@plusplusoneplusplus/coc-client';
+import { WORK_ITEM_SYNC_CONFLICT_CODE, type UpdateWorkItemRequest, type WorkItemAzureBoardsMirrorMetadata, type WorkItemGitHubMirrorMetadata, type WorkItemSyncConflictDetails, type WorkItemSyncConflictField, type WorkItemSyncConflictResolution, type WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { WorktreeChip } from '../../shared/WorktreeChip';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
@@ -44,6 +35,8 @@ import { WorkItemChatPlacementFrame } from './WorkItemChatPlacementFrame';
 import { WorkItemAiDraftApplyDialog } from './WorkItemAiDraftApplyDialog';
 import { ensureQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
+import { enqueueTask } from '../../queue/queueRpc';
 
 const UNSAVED_CHANGES_MESSAGE = 'You have unsaved changes. Leave without saving?';
 const WORK_ITEM_CHAT_PANEL_WIDTH_STORAGE_PREFIX = 'coc.workItemChatPanel.width';
@@ -394,7 +387,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setLoading(true);
         setError(null);
         try {
-            const data = await cloneClient.workItems.getForOrigin(workItemOriginId, requestedWorkItemId, { workspaceId: requestedWorkspaceId });
+            const data = await workItemsApi(cloneClient).getForOrigin(workItemOriginId, requestedWorkItemId, { workspaceId: requestedWorkspaceId });
             const current = currentSelectionRef.current;
             if (
                 requestSeq !== fetchRequestSeqRef.current ||
@@ -535,7 +528,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
     const handleAcceptDone = async () => {
         setAcceptingDone(true);
         try {
-            await cloneClient.workItems.updateStatusForOrigin(
+            await workItemsApi(cloneClient).updateStatusForOrigin(
                 workItemOriginId,
                 workItemId,
                 'done',
@@ -558,7 +551,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         }
         setRequestingChanges(true);
         try {
-            await cloneClient.workItems.requestChangesForOrigin(workItemOriginId, workItemId, { comments }, originOptions);
+            await workItemsApi(cloneClient).requestChangesForOrigin(workItemOriginId, workItemId, { comments }, originOptions);
             setReviewComment('');
             await fetchItem();
         } catch (err: any) {
@@ -573,7 +566,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setSubmittingPr(true);
         setError(null);
         try {
-            await cloneClient.workItems.submitPullRequestForOrigin(workItemOriginId, workItemId, {
+            await workItemsApi(cloneClient).submitPullRequestForOrigin(workItemOriginId, workItemId, {
                 changeId: latestReviewChange.id,
             }, originOptions);
             await fetchItem();
@@ -589,7 +582,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setStartingAiReview(true);
         setError(null);
         try {
-            const result = await cloneClient.workItems.startAiReviewForOrigin(workItemOriginId, workItemId, {}, originOptions);
+            const result = await workItemsApi(cloneClient).startAiReviewForOrigin(workItemOriginId, workItemId, {}, originOptions);
             if (result.workItem) {
                 dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: result.workItem as any });
             }
@@ -636,7 +629,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                 )
             );
 
-            await cloneClient.workItems.requestChangesForOrigin(workItemOriginId, workItemId, { comments: formatted, source: 'diff-comments' }, originOptions);
+            await workItemsApi(cloneClient).requestChangesForOrigin(workItemOriginId, workItemId, { comments: formatted, source: 'diff-comments' }, originOptions);
 
             // Batch-resolve the open diff comments
             await Promise.all(
@@ -659,7 +652,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         if (!item) return;
         setResolvingCommitSha(sha);
         try {
-            const result = await cloneClient.workItems.resolveCommentsForOrigin(workItemOriginId, workItemId, {
+            const result = await workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId, {
                 type: 'commit',
                 commitSha: sha,
                 ...(sourceRunIndex != null ? { sourceRunIndex } : {}),
@@ -684,7 +677,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
             for (const commit of commits) {
                 const ct = commentTotals.get(commit.sha);
                 if (!ct || ct.open === 0) continue;
-                await cloneClient.workItems.resolveCommentsForOrigin(workItemOriginId, workItemId, {
+                await workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId, {
                     type: 'commit',
                     commitSha: commit.sha,
                     sourceRunIndex,
@@ -736,7 +729,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
 
             let updated: WorkItemFull = item;
             if (Object.keys(updates).length > 0) {
-                updated = await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, updates, originOptions) as any;
+                updated = await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, updates, originOptions) as any;
             }
             setDraft(draftToSave);
             setSyncConflict(null);
@@ -865,7 +858,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setError(null);
         try {
             const sessionId = createRalphSessionId();
-            const result = await cloneClient.queue.enqueue({
+            const result = await enqueueTask(cloneClient, {
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -899,8 +892,8 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
             const taskId = result.task?.id ?? (result as { id?: string }).id;
             if (!taskId) throw new Error('Failed to create Goal grilling chat task');
 
-            await cloneClient.workItems.createChatBindingForOrigin(workItemOriginId, workItemId, taskId);
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, {
+            await workItemsApi(cloneClient).createChatBindingForOrigin(workItemOriginId, workItemId, taskId);
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, {
                 grillSessionId: ensureQueueProcessId(taskId),
                 ...(item.status === 'created' ? { status: 'drafting' } : {}),
             }, originOptions);
@@ -983,13 +976,13 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         : 'WI';
 
     const typePillClass = effectiveType === 'epic' ? 'text-[#8250df] bg-[color-mix(in_srgb,#8250df_10%,white)] border-[color-mix(in_srgb,#8250df_20%,white)] dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-700/30'
-        : effectiveType === 'feature' ? 'text-[#0969da] bg-[#ddf4ff] border-[color-mix(in_srgb,#0969da_20%,white)] dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/30'
+        : effectiveType === 'feature' ? 'text-[#5b4bdb] bg-[#eeecfc] border-[color-mix(in_srgb,#5b4bdb_20%,white)] dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/30'
         : effectiveType === 'pbi' ? 'text-[#9a6700] bg-[#fff8c5] border-[color-mix(in_srgb,#9a6700_20%,white)] dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-700/30'
         : effectiveType === 'bug' ? 'text-[#cf222e] bg-[#ffebe9] border-transparent dark:bg-red-900/30 dark:text-red-400'
         : 'text-[#656d76] bg-[#f6f8fa] border-[#d0d7de] dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700';
 
     const statusPillClass = item.status === 'readyToExecute' ? 'bg-[#dafbe1] text-[#1a7f37] border-[color-mix(in_srgb,#1a7f37_30%,#d0d7de)]'
-        : item.status === 'executing' ? 'bg-[#ddf4ff] text-[#0969da] border-[color-mix(in_srgb,#0969da_30%,#d0d7de)]'
+        : item.status === 'executing' ? 'bg-[#eeecfc] text-[#5b4bdb] border-[color-mix(in_srgb,#5b4bdb_30%,#d0d7de)]'
         : item.status === 'aiDone' ? 'bg-[color-mix(in_srgb,#8250df_10%,white)] text-[#8250df] border-[color-mix(in_srgb,#8250df_25%,white)]'
         : item.status === 'done' ? 'bg-[#1f883d] text-white border-transparent'
         : 'bg-[#fff8c5] text-[#9a6700] border-[color-mix(in_srgb,#9a6700_30%,#d0d7de)]';
@@ -1050,7 +1043,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                         )}
                         <input
                             type="text"
-                            className="min-w-0 flex-1 border border-[#d0d7de] dark:border-[#555] rounded-md bg-white dark:bg-[#1e1e1e] text-[#1f2328] dark:text-[#cccccc] px-2 py-[5px] text-[18px] leading-[1.25] font-semibold outline-none focus:border-[#0969da] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.16)]"
+                            className="min-w-0 flex-1 border border-[#d0d7de] dark:border-[#555] rounded-md bg-white dark:bg-[#1e1e1e] text-[#1f2328] dark:text-[#cccccc] px-2 py-[5px] text-[18px] leading-[1.25] font-semibold outline-none focus:border-[#5b4bdb] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.16)]"
                             value={d.title}
                             onChange={e => updateDraft('title', e.target.value)}
                             disabled={saving}
@@ -1132,7 +1125,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                     ? <span className="font-mono">{d.parentId.slice(0, 8)}...</span>
                                     : <span className="italic">-</span>
                                 }
-                                <button className="text-[#0969da] hover:underline bg-transparent border-0 cursor-pointer p-0 text-[11px]" onClick={() => setShowParentPicker(true)} disabled={saving} data-testid="wi-edit-parent-btn" type="button">
+                                <button className="text-[#5b4bdb] hover:underline bg-transparent border-0 cursor-pointer p-0 text-[11px]" onClick={() => setShowParentPicker(true)} disabled={saving} data-testid="wi-edit-parent-btn" type="button">
                                     {d.parentId ? 'Change' : 'Set'}
                                 </button>
                             </span>
@@ -1170,7 +1163,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                 checked={item.autoExecute ?? false}
                                 onChange={async (e) => {
                                     try {
-                                        await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, { autoExecute: e.target.checked }, originOptions);
+                                        await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, { autoExecute: e.target.checked }, originOptions);
                                         await fetchItem();
                                     } catch (err: any) {
                                         setError(err.message || 'Failed to update');
@@ -1196,7 +1189,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                         {!isContainer && (
                             <button
                                 className={cn(
-                                    'inline-flex items-center justify-center border border-[#0969da] rounded-[4px] bg-[#0969da] text-white font-semibold whitespace-nowrap hover:bg-[#0550ae] disabled:opacity-40',
+                                    'inline-flex items-center justify-center border border-[#5b4bdb] rounded-[4px] bg-[#5b4bdb] text-white font-semibold whitespace-nowrap hover:bg-[#4a3bcc] disabled:opacity-40',
                                     compactWorkflowActionClass,
                                 )}
                                 onClick={() => setShowExecuteDialog(true)}
@@ -1265,7 +1258,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                             type="button"
                             onClick={async () => {
                                 if (confirm('Delete this work item?')) {
-                                    await cloneClient.workItems.deleteForOrigin(workItemOriginId, workItemId, originOptions);
+                                    await workItemsApi(cloneClient).deleteForOrigin(workItemOriginId, workItemId, originOptions);
                                     closeWorkItemChat();
                                     onBack?.();
                                 }
@@ -1439,7 +1432,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                         </div>
                         <div className="p-[10px]">
                             <textarea
-                                className="w-full min-h-[96px] resize-y border border-[#d0d7de] dark:border-[#555] rounded-md p-2 text-[13px] leading-[1.45] text-[#1f2328] dark:text-[#cccccc] bg-white dark:bg-[#1e1e1e] outline-none focus:border-[#0969da] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.16)]"
+                                className="w-full min-h-[96px] resize-y border border-[#d0d7de] dark:border-[#555] rounded-md p-2 text-[13px] leading-[1.45] text-[#1f2328] dark:text-[#cccccc] bg-white dark:bg-[#1e1e1e] outline-none focus:border-[#5b4bdb] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.16)]"
                                 value={d.successCriteria}
                                 onChange={e => updateDraft('successCriteria', e.target.value)}
                                 disabled={saving}
@@ -1461,7 +1454,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                             <div className="text-xs text-[#606060] dark:text-[#aaa] mb-2">
                                 Run #{item.executionHistory.length}
                                 {item.processId && (
-                                    <a href={`#process/${item.processId}`} className="ml-2 text-[#0078d4] hover:underline">
+                                    <a href={`#process/${item.processId}`} className="ml-2 text-[#5b4bdb] hover:underline">
                                         View session →
                                     </a>
                                 )}
@@ -1500,7 +1493,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                         href={latestReviewChange.prUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="mt-1 inline-flex text-[10px] text-[#0969da] hover:underline"
+                                        className="mt-1 inline-flex text-[10px] text-[#5b4bdb] hover:underline"
                                         data-testid="work-item-review-pr-link"
                                     >
                                         PR {latestReviewChange.prNumber ? `#${latestReviewChange.prNumber}` : 'submitted'} →
@@ -1569,7 +1562,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                         Task: {item.taskId}
                                     </div>
                                 </div>
-                                <span className="text-xs text-[#0078d4] shrink-0">Open in Tasks →</span>
+                                <span className="text-xs text-[#5b4bdb] shrink-0">Open in Tasks →</span>
                             </button>
                         ) : onViewTask ? (
                             <button
@@ -1593,7 +1586,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                         Task: {item.taskId}
                                     </div>
                                 </div>
-                                <span className="text-xs text-[#0078d4] shrink-0">View Session →</span>
+                                <span className="text-xs text-[#5b4bdb] shrink-0">View Session →</span>
                             </button>
                         ) : null}
                     </section>
@@ -1675,9 +1668,9 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                         )}
                                         <div className="px-3 pb-1.5 flex items-center gap-2 flex-wrap">
                                             {onViewTask ? (
-                                                <button onClick={() => onViewTask(exec.taskId)} className="text-[#0078d4] hover:underline bg-transparent border-none cursor-pointer p-0 text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</button>
+                                                <button onClick={() => onViewTask(exec.taskId)} className="text-[#5b4bdb] hover:underline bg-transparent border-none cursor-pointer p-0 text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</button>
                                             ) : exec.processId ? (
-                                                <a href={`#process/${exec.processId}`} className="text-[#0078d4] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
+                                                <a href={`#process/${exec.processId}`} className="text-[#5b4bdb] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
                                             ) : null}
                                             {exec.status === 'completed' && execOpenCommentCount > 0 && (
                                                 <button
@@ -1702,7 +1695,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                                     href={matchingChange.prUrl}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="text-[#0078d4] hover:underline text-[10px]"
+                                                    className="text-[#5b4bdb] hover:underline text-[10px]"
                                                     data-testid={`exec-pr-link-${i}`}
                                                 >
                                                     PR {matchingChange.prNumber ? `#${matchingChange.prNumber}` : 'submitted'} →
@@ -1721,11 +1714,11 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                                     return (
                                                         <div key={c.sha} className={cn('flex items-start gap-1.5 text-[10px]', compactLayout && 'flex-wrap')}>
                                                             {onViewCommit ? (
-                                                                <button onClick={() => onViewCommit(c.sha)} className="text-[#0078d4] hover:underline shrink-0 font-mono bg-transparent border-none cursor-pointer p-0" title={c.message} data-testid={`exec-commit-${c.sha.slice(0, 7)}`}>
+                                                                <button onClick={() => onViewCommit(c.sha)} className="text-[#5b4bdb] hover:underline shrink-0 font-mono bg-transparent border-none cursor-pointer p-0" title={c.message} data-testid={`exec-commit-${c.sha.slice(0, 7)}`}>
                                                                     {c.sha.slice(0, 7)}
                                                                 </button>
                                                             ) : (
-                                                                <a href={`#commit/${c.sha}`} className="text-[#0078d4] hover:underline font-mono shrink-0" title={c.message}>
+                                                                <a href={`#commit/${c.sha}`} className="text-[#5b4bdb] hover:underline font-mono shrink-0" title={c.message}>
                                                                     {c.sha.slice(0, 7)}
                                                                 </a>
                                                             )}
@@ -1806,7 +1799,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                                 return (
                                                     <div key={commit.sha} className="flex items-start gap-1.5 text-[10px]">
                                                         {onViewCommit ? (
-                                                            <button onClick={() => onViewCommit(commit.sha)} className="text-[#0078d4] hover:underline shrink-0 font-mono bg-transparent border-none cursor-pointer p-0" title={commit.message} data-testid={`change-commit-${commit.sha.slice(0, 7)}`}>
+                                                            <button onClick={() => onViewCommit(commit.sha)} className="text-[#5b4bdb] hover:underline shrink-0 font-mono bg-transparent border-none cursor-pointer p-0" title={commit.message} data-testid={`change-commit-${commit.sha.slice(0, 7)}`}>
                                                                 {commit.sha.slice(0, 7)}
                                                             </button>
                                                         ) : (
@@ -1860,7 +1853,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
             {renderWorkItemChatSideColumn && (
                 <>
                     <div
-                        className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 bg-[#e0e0e0] dark:bg-[#3c3c3c] shrink-0"
+                        className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 bg-[#e0e0e0] dark:bg-[#3c3c3c] shrink-0"
                         onMouseDown={workItemChatResize.handleMouseDown}
                         onTouchStart={workItemChatResize.handleTouchStart}
                         role="separator"

@@ -1,23 +1,45 @@
 /**
- * ScheduledView — every schedule on this machine in one list, like the Claude
- * app's Scheduled page: global chats', each local project's and each local
- * repo's, active ones first by next run. Each row can run now and pause or
- * resume. Remote projects are left out; editing stays in the classic look.
+ * ScheduledView — every schedule in one list, like the Claude app's Scheduled
+ * page: this machine's global chats', each local project's and repo's, and
+ * each project's and repo's on a connected server (with the server's name),
+ * active ones first by next run. Each row can run now and pause or
+ * resume. Below them, "From chats" lists what chats scheduled for themselves:
+ * pending one-time wake-ups (e.g. an orchestrator asked to keep you updated)
+ * and repeating loops, each with a link to its chat. Wake-ups can be
+ * cancelled; loops paused, resumed or stopped, each on its own server. A
+ * server that is offline or does not answer never blanks the page: the rest
+ * shows, with one quiet line naming that server. "New schedule" adds one to a
+ * local project or repo with the same forms a repo's Schedules tab uses;
+ * editing stays in the classic look.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Schedule } from '@plusplusoneplusplus/coc-client';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
+import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
-import type { ArtifactSource } from './ArtifactsView';
+import { ServerName, UnreadableServers, readEverySource, type ArtifactSource, type SourceReads } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
+import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
+import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
+import { chatHash, type ProjectKind } from './projectsModel';
+import { ScheduleForm } from '../schedules/ScheduleForm';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
-/** Every source's schedules: active first, soonest next run first, then by name. A source the server refuses is skipped. */
-export async function loadAllSchedules(sources: readonly ArtifactSource[], list = (ws: string) => schedulesApi(getSpaCocClient()).list(ws)): Promise<ListedSchedule[]> {
-    const lists = await Promise.all(sources.map(source => list(source.workspaceId).then(items => items.map(schedule => ({ schedule, source })), () => [] as ListedSchedule[])));
-    return sortSchedules(lists.flat());
+/**
+ * Every source's schedules: active first, soonest next run first, then by
+ * name. A source that fails is skipped; a failed connected server is named.
+ */
+export async function loadAllSchedules(
+    sources: readonly ArtifactSource[],
+    list = (source: ArtifactSource) => schedulesApi(getCocClientFor(source.baseUrl)).list(source.workspaceId),
+    onProgress?: (reads: SourceReads<ListedSchedule>) => void,
+    timeoutMs?: number,
+): Promise<SourceReads<ListedSchedule>> {
+    const read = (source: ArtifactSource) => list(source).then(items => items.map(schedule => ({ schedule, source })));
+    const sorted = (reads: SourceReads<ListedSchedule>) => ({ ...reads, items: sortSchedules(reads.items) });
+    return sorted(await readEverySource(sources, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs));
 }
 
 export function sortSchedules(items: readonly ListedSchedule[]): ListedSchedule[] {
@@ -30,6 +52,59 @@ export function sortSchedules(items: readonly ListedSchedule[]): ListedSchedule[
         if (na !== nb) return na < nb ? -1 : 1;
         return a.schedule.name.localeCompare(b.schedule.name);
     });
+}
+
+/** Something a chat scheduled for itself: a one-time wake-up or a repeating loop. */
+export type ChatFollowUp =
+    | { kind: 'wakeup'; wakeup: ChatWakeup; source: ArtifactSource }
+    | { kind: 'loop'; cron: CronEntry; source: ArtifactSource };
+
+export interface ChatFollowUpReaders {
+    wakeups(source: ArtifactSource): Promise<ChatWakeup[]>;
+    loops(source: ArtifactSource): Promise<CronEntry[]>;
+}
+
+const defaultReaders: ChatFollowUpReaders = {
+    wakeups: source => wakeupsApi(getCocClientFor(source.baseUrl)).list(source.workspaceId),
+    loops: source => cronsApi(getCocClientFor(source.baseUrl)).list(source.workspaceId),
+};
+
+/** When a follow-up next runs, or null for a paused loop. */
+function followUpNext(item: ChatFollowUp): string | null {
+    return item.kind === 'wakeup' ? item.wakeup.firesAt : item.cron.status === 'active' ? item.cron.nextTickAt : null;
+}
+
+/**
+ * Every source's pending wake-ups and live (active or paused) loops: live
+ * ones first, soonest next run first. A list the server refuses is skipped;
+ * a connected server that answers neither list is named.
+ */
+export async function loadChatFollowUps(
+    sources: readonly ArtifactSource[],
+    readers: ChatFollowUpReaders = defaultReaders,
+    onProgress?: (reads: SourceReads<ChatFollowUp>) => void,
+    timeoutMs?: number,
+): Promise<SourceReads<ChatFollowUp>> {
+    const read = async (source: ArtifactSource): Promise<ChatFollowUp[]> => {
+        const [wakeups, loops] = await Promise.allSettled([Promise.resolve().then(() => readers.wakeups(source)), Promise.resolve().then(() => readers.loops(source))]);
+        if (wakeups.status === 'rejected' && loops.status === 'rejected') throw wakeups.reason;
+        return [
+            ...(wakeups.status === 'fulfilled' ? wakeups.value : []).map((wakeup): ChatFollowUp => ({ kind: 'wakeup', wakeup, source })),
+            ...(loops.status === 'fulfilled' ? loops.value : []).filter(c => c.status === 'active' || c.status === 'paused').map((cron): ChatFollowUp => ({ kind: 'loop', cron, source })),
+        ];
+    };
+    const next = (item: ChatFollowUp) => { const t = Date.parse(followUpNext(item) ?? ''); return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY; };
+    const sorted = (reads: SourceReads<ChatFollowUp>) => ({ ...reads, items: [...reads.items].sort((a, b) => next(a) - next(b)) });
+    return sorted(await readEverySource(sources, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs));
+}
+
+/** "Once at 4:30 AM" (with the day when it isn't today) for a wake-up. */
+export function wakeupWhen(firesAt: string | null, now = new Date()): string {
+    const at = new Date(firesAt ?? '');
+    if (!Number.isFinite(at.getTime())) return 'Once';
+    const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const sameDay = at.toDateString() === now.toDateString();
+    return sameDay ? `Once at ${time}` : `Once, ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
 }
 
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
@@ -49,27 +124,128 @@ export function timeUntil(iso: string | null | undefined, now = Date.now()): str
     return hours < 48 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
 }
 
+const REFRESH_MS = 30_000;
+
+/** A local project or repo a new schedule can be added to. */
+export interface ScheduleTarget { workspaceId: string; name: string; kind: ProjectKind }
+
+const fieldClass = 'rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
+
+/**
+ * Pick a project or repo, then fill in the same forms a repo's Schedules tab
+ * uses (prompt first, "Advanced" for scripts). The forms validate, save
+ * through the workspace's own server and show their own errors.
+ */
+export function NewSchedulePanel({ targets, onCreated, onCancel }: {
+    targets: readonly ScheduleTarget[];
+    onCreated: (target: ScheduleTarget) => void;
+    onCancel: () => void;
+}) {
+    const [workspaceId, setWorkspaceId] = useState(targets.length === 1 ? targets[0].workspaceId : '');
+    const target = targets.find(t => t.workspaceId === workspaceId) ?? null;
+    const projects = targets.filter(t => t.kind === 'group');
+    const repos = targets.filter(t => t.kind === 'repo');
+    const option = (t: ScheduleTarget) => <option key={t.workspaceId} value={t.workspaceId}>{t.name}</option>;
+    const created = () => { if (target) {onCreated(target);} };
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl border border-[#e0e0e0] px-4 py-4 dark:border-[#3c3c3c]" data-testid="projects-scheduled-new">
+            <h2 className="m-0 text-[15px] font-semibold">New schedule</h2>
+            <label className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span>Add to</span>
+                <select className={fieldClass} value={workspaceId} data-testid="projects-scheduled-new-target"
+                    onChange={e => setWorkspaceId(e.target.value)}>
+                    <option value="" disabled>Choose a project or repo…</option>
+                    {projects.length > 0 && <optgroup label="Projects">{projects.map(option)}</optgroup>}
+                    {repos.length > 0 && <optgroup label="Repos">{repos.map(option)}</optgroup>}
+                </select>
+            </label>
+            {!target && (
+                <div className="flex justify-end">
+                    <button type="button" className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]" onClick={onCancel} data-testid="projects-scheduled-new-cancel">Cancel</button>
+                </div>
+            )}
+            {/* Keyed by workspace: the form's defaults (like the output folder) come from it. */}
+            {target && (
+                <ScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} />
+            )}
+        </section>
+    );
+}
+
 const STATUS_STYLE: Record<string, string> = {
     active: 'bg-[#e6f4ea] text-[#137333] dark:bg-[#1e3a26] dark:text-[#81c995]',
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
 };
 
-export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
-    const [items, setItems] = useState<ListedSchedule[] | null>(null);
+export function ScheduledView({ sources, unreachable = [], targets = [] }: {
+    sources: ArtifactSource[];
+    /** Connected servers known to be unreadable before any read (offline, or their project list failed). */
+    unreachable?: readonly string[];
+    targets?: readonly ScheduleTarget[];
+}) {
+    const [creating, setCreating] = useState(false);
+    const [scheduleReads, setScheduleReads] = useState<SourceReads<ListedSchedule> | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
-    const sourceKey = sources.map(s => s.workspaceId).join('|');
+    const sourceKey = sources.map(s => `${s.selectionId}@${s.baseUrl ?? ''}`).join('|');
 
-    const reload = useCallback(() => loadAllSchedules(sources).then(setItems), [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => { void reload(); }, [reload]);
+    const [followUpReads, setFollowUpReads] = useState<SourceReads<ChatFollowUp> | null>(null);
+    const loaded = useRef(false);
+    useEffect(() => { loaded.current = false; }, [sourceKey]);
+
+    // The first load shows each source as it answers; refreshes keep the
+    // current lists until every source has answered, so rows never blink out.
+    const reload = useCallback(() => {
+        const first = !loaded.current;
+        return Promise.all([
+            loadAllSchedules(sources, undefined, first ? setScheduleReads : undefined).then(setScheduleReads),
+            loadChatFollowUps(sources, undefined, first ? setFollowUpReads : undefined).then(setFollowUpReads),
+        ]).then(() => { loaded.current = true; });
+    }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const items = scheduleReads && !(scheduleReads.pending > 0 && scheduleReads.items.length === 0) ? scheduleReads.items : null;
+    const followUps = followUpReads && !(followUpReads.pending > 0 && followUpReads.items.length === 0) ? followUpReads.items : null;
+    const failed = useMemo(() => [...new Set([...unreachable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])])]
+        .sort((a, b) => a.localeCompare(b)), [unreachable, scheduleReads?.failedServers, followUpReads?.failedServers]);
+    useEffect(() => {
+        void reload();
+        // Wake-ups fire and loops tick on their own: refresh while the page is visible.
+        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void reload(); }, REFRESH_MS);
+        return () => clearInterval(timer);
+    }, [reload]);
+
+    const actOnFollowUp = useCallback(async (item: ChatFollowUp, action: 'cancel' | 'pause' | 'resume') => {
+        const ws = item.source.workspaceId;
+        const key = item.kind === 'wakeup' ? `wakeup:${item.source.selectionId}/${item.wakeup.id}` : `loop:${item.source.selectionId}/${item.cron.id}`;
+        const label = item.kind === 'wakeup' ? item.wakeup.name : item.cron.description;
+        const client = getCocClientFor(item.source.baseUrl);
+        setBusy(key); setError(null); setNotice(null);
+        try {
+            if (item.kind === 'wakeup') {
+                await wakeupsApi(client).cancel(ws, item.wakeup.id);
+                setNotice(`Cancelled "${label}".`);
+            } else {
+                const crons = cronsApi(client);
+                if (action === 'pause') {await crons.pause(ws, item.cron.id);}
+                else if (action === 'resume') {await crons.resume(ws, item.cron.id);}
+                else {await crons.delete(ws, item.cron.id); setNotice(`Stopped "${label}".`);}
+            }
+            await reload();
+        } catch (err) {
+            const verb = action === 'cancel' ? (item.kind === 'wakeup' ? 'cancel' : 'stop') : action;
+            setError(getSpaCocClientErrorMessage(err, `Could not ${verb} "${label}".`));
+        } finally {
+            setBusy(null);
+        }
+    }, [reload]);
 
     const act = useCallback(async (entry: ListedSchedule, action: 'run' | 'pause' | 'resume') => {
         const { schedule, source } = entry;
-        const key = `${source.workspaceId}/${schedule.id}`;
+        const key = `${source.selectionId}/${schedule.id}`;
         setBusy(key); setError(null); setNotice(null);
         try {
-            const client = schedulesApi(getSpaCocClient());
+            const client = schedulesApi(getCocClientFor(source.baseUrl));
             if (action === 'run') {
                 await client.run(source.workspaceId, schedule.id);
                 setNotice(`Started "${schedule.name}".`);
@@ -85,37 +261,58 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
         }
     }, [reload]);
 
+    const onCreated = useCallback((target: ScheduleTarget) => {
+        setCreating(false); setError(null);
+        setNotice(`Added a schedule to ${target.name}.`);
+        void reload();
+    }, [reload]);
+
     const counts = useMemo(() => ({ active: (items ?? []).filter(i => i.schedule.status === 'active').length, total: items?.length ?? 0 }), [items]);
     const button = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-50 dark:border-[#3c3c3c]';
 
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-scheduled-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
-                <h1 className="m-0 text-[24px] font-semibold">Scheduled</h1>
+                <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
+                    {!creating && (
+                        <button type="button" disabled={targets.length === 0} title={targets.length === 0 ? 'Add a project or repo first' : undefined}
+                            onClick={() => { setCreating(true); setNotice(null); }}
+                            className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
+                            New schedule
+                        </button>
+                    )}
+                </div>
                 <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-                    Prompts and scripts that run on a schedule or by API, from every project and repo on this machine.
+                    Prompts and scripts that run on a schedule or by API, and what chats scheduled for themselves, from every project and repo on this machine and your connected servers.
                     {items && counts.total > 0 && ` ${counts.active} of ${counts.total} active.`}
                 </p>
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
+                <UnreadableServers servers={failed} />
+                {creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
-                {items !== null && items.length === 0 && (
+                {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
+                    <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">No schedules yet.</div>
+                )}
+                {items !== null && items.length === 0 && followUps !== null && followUps.length === 0 && (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
-                        Nothing scheduled yet. Ask a chat to run something on a schedule, or add one from a repo's Schedules tab in the classic look.
+                        Nothing scheduled yet. Click New schedule to run a prompt or script on a timer, or ask a chat to run something on a schedule.
                     </div>
                 )}
                 {items !== null && items.length > 0 && (
                     <div className="flex flex-col divide-y divide-[#e0e0e0] rounded-xl border border-[#e0e0e0] dark:divide-[#2b2b2b] dark:border-[#3c3c3c]">
                         {items.map(entry => {
                             const { schedule, source } = entry;
-                            const key = `${source.workspaceId}/${schedule.id}`;
+                            const key = `${source.selectionId}/${schedule.id}`;
                             const active = schedule.status === 'active';
                             return (
                                 <div key={key} data-testid="projects-scheduled-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                                    <div className="flex min-w-0 flex-1 flex-col">
+                                    <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                         <span className="truncate text-[14px] font-semibold">{schedule.name}</span>
-                                        <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                            {scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}
+                                        <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                            <span className="truncate">{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
+                                            <ServerName source={source} testId="projects-scheduled-server" />
                                         </span>
                                     </div>
                                     <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
@@ -128,6 +325,46 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
                             );
                         })}
                     </div>
+                )}
+                {followUps !== null && followUps.length > 0 && (
+                    <section className="flex flex-col gap-2" data-testid="projects-scheduled-chats">
+                        <h2 className="m-0 text-[15px] font-semibold">From chats</h2>
+                        <p className="m-0 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">Wake-ups and loops that chats scheduled for themselves.</p>
+                        <div className="flex flex-col divide-y divide-[#e0e0e0] rounded-xl border border-[#e0e0e0] dark:divide-[#2b2b2b] dark:border-[#3c3c3c]">
+                            {followUps.map(item => {
+                                const ws = item.source.selectionId;
+                                const isWakeup = item.kind === 'wakeup';
+                                const key = isWakeup ? `wakeup:${ws}/${item.wakeup.id}` : `loop:${ws}/${item.cron.id}`;
+                                const name = isWakeup ? item.wakeup.name : item.cron.description;
+                                const processId = isWakeup ? item.wakeup.processId : item.cron.processId;
+                                const when = isWakeup ? wakeupWhen(item.wakeup.firesAt) : formatCronInterval(item.cron.intervalMs).replace(/^every/, 'Every');
+                                const paused = !isWakeup && item.cron.status === 'paused';
+                                return (
+                                    <div key={key} data-testid="projects-scheduled-chat-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                                        <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
+                                            <span className="truncate text-[14px] font-semibold" title={isWakeup ? item.wakeup.prompt : item.cron.prompt}>{name}</span>
+                                            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                                <span className="truncate">{when} · {item.source.name} · <a href={chatHash(item.source.selectionId, processId)} className="underline-offset-2 hover:underline" data-testid="projects-scheduled-open-chat">Open chat</a></span>
+                                                <ServerName source={item.source} testId="projects-scheduled-server" />
+                                            </span>
+                                        </div>
+                                        <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{paused ? '' : timeUntil(followUpNext(item))}</span>
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', paused ? STATUS_STYLE.paused : STATUS_STYLE.active)}>
+                                            {isWakeup ? 'wake-up' : paused ? 'paused' : 'loop'}
+                                        </span>
+                                        {!isWakeup && (
+                                            <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, paused ? 'resume' : 'pause')} data-testid="projects-scheduled-chat-toggle">
+                                                {paused ? 'Resume' : 'Pause'}
+                                            </button>
+                                        )}
+                                        <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, 'cancel')} data-testid="projects-scheduled-chat-cancel">
+                                            {isWakeup ? 'Cancel' : 'Stop'}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
                 )}
             </div>
         </div>

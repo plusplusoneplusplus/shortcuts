@@ -26,6 +26,7 @@ import {
     trimTrailingPathSeparators,
 } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { parseFilePathRef } from '../../../shared/file-path-utils';
+import { isSandboxWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import type { SourceCanvasFileRef } from './types';
 
 export interface SourceCanvasWorkspace {
@@ -218,11 +219,17 @@ export function resolveSourceCanvasTarget(
     // 3. Anchor ordinary workspace-relative refs at the chosen workspace root.
     // Repo-group refs deliberately stay relative: only the server can probe the
     // live members in stored order and report which workspace owns the result.
+    // So do sandbox refs whose root this dashboard doesn't know: a sandbox's
+    // hidden workspace is never listed, and only its server can probe the
+    // sandbox's repo checkouts.
     if (!isAbsolutePath(path)) {
         if (fileRef.wsId?.startsWith('group-')) {
             return { wsId, path };
         }
         const root = workspace?.rootPath ? trimTrailingSlashes(workspace.rootPath) : '';
+        if (!root && wsId === fileRef.wsId && isSandboxWorkspaceId(wsId)) {
+            return { wsId, path };
+        }
         if (!root) {
             return { error: 'No workspace root available', attemptedPath: path };
         }

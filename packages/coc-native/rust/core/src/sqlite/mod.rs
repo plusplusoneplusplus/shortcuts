@@ -11,14 +11,16 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use parking_lot::ReentrantMutex;
 use rusqlite::{Connection, OpenFlags, Row as SqliteRow, Statement as SqliteStatement, ToSql};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
-const DEFAULT_READ_POOL_SIZE: usize = 4;
+/// libuv runs at most four async reads at once; the extra connections keep
+/// one free for the main thread's synchronous reads (see [`Statement::get`]).
+const DEFAULT_READ_POOL_SIZE: usize = 6;
 const READ_MMAP_SIZE: i64 = 64 * 1024 * 1024;
 
 /// A SQLite value at the language-neutral core boundary.
@@ -119,7 +121,8 @@ pub(super) fn check_process_schema(connection: &Connection) -> Result<()> {
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     // Additive queue provenance, relay indexes and turn-source JSON preserve
     // the typed process layout; generic turn reads include added columns.
-    if !matches!(version, 38..=43) {
+    // v44 to v47 changed only what the search index holds for user turns.
+    if !matches!(version, 38..=47) {
         return Err(Error::UnsupportedVersion(version));
     }
     Ok(())
@@ -222,6 +225,25 @@ struct DatabaseInner {
     writer: ReentrantMutex<RefCell<Option<Connection>>>,
     readers: Option<ReadPool>,
     next_savepoint: AtomicU64,
+    checkpointer: Mutex<Option<Checkpointer>>,
+}
+
+impl Drop for DatabaseInner {
+    fn drop(&mut self) {
+        // Join so the checkpoint connection is closed with the database (a
+        // file still open on Windows cannot be deleted).
+        let checkpointer = self.checkpointer.get_mut().ok().and_then(Option::take);
+        if let Some(Checkpointer { stop, thread }) = checkpointer {
+            drop(stop);
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The background WAL checkpoint thread: dropping `stop` wakes it to exit.
+struct Checkpointer {
+    stop: mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
 }
 
 /// Rolls back a transaction begun by [`Database::transaction_with`] unless it
@@ -270,6 +292,7 @@ impl Database {
                 writer: ReentrantMutex::new(RefCell::new(Some(writer))),
                 readers,
                 next_savepoint: AtomicU64::new(0),
+                checkpointer: Mutex::new(None),
             }),
         })
     }
@@ -298,6 +321,24 @@ impl Database {
     /// until commit or rollback.
     pub fn transaction<T>(&self, callback: impl FnOnce() -> Result<T>) -> Result<T> {
         self.transaction_with(callback)?
+    }
+
+    /// Run reads that want one snapshot without waiting behind another
+    /// thread's writer. With the writer free (or held by this thread) the
+    /// callback runs in a transaction on it. While another thread holds it
+    /// (a streaming upsert, say) the callback runs without a transaction and
+    /// each read goes to the read pool on its own snapshot: a few rows may be
+    /// a moment apart, rather than the Node main thread blocking until that
+    /// writer commits.
+    pub fn read_transaction<T>(&self, callback: impl FnOnce() -> Result<T>) -> Result<T> {
+        if self.inner.readers.is_none() {
+            return self.transaction(callback);
+        }
+        match self.inner.writer.try_lock() {
+            // Re-entrant: the transaction takes the guard this thread holds.
+            Some(_guard) => self.transaction(callback),
+            None => callback(),
+        }
     }
 
     /// Run a callback whose own error type must cross a language boundary.
@@ -365,6 +406,12 @@ impl Database {
     }
 
     pub fn close(&self) -> Result<()> {
+        let checkpointer =
+            self.inner.checkpointer.lock().expect("checkpointer mutex poisoned").take();
+        if let Some(Checkpointer { stop, thread }) = checkpointer {
+            drop(stop);
+            let _ = thread.join();
+        }
         let guard = self.inner.writer.lock();
         let mut slot = guard.borrow_mut();
         if slot.take().is_none() {
@@ -374,6 +421,51 @@ impl Database {
             readers.close();
         }
         Ok(())
+    }
+
+    /// Checkpoint the WAL from a thread of its own instead of on commit.
+    ///
+    /// SQLite's auto-checkpoint runs inside whichever commit crosses 1000 WAL
+    /// pages, while that commit still holds the writer: on a large database
+    /// on a slow disk it took seconds, and every synchronous statement on the
+    /// Node main thread (so the whole server) waited for it. A PASSIVE
+    /// checkpoint on a separate connection runs alongside the writer and
+    /// readers. Idempotent; a no-op for `:memory:` and read-only databases.
+    pub fn checkpoint_in_background(&self, interval: Duration) -> Result<()> {
+        let Some(readers) = &self.inner.readers else { return Ok(()) };
+        if readers.flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
+            return Ok(());
+        }
+        let mut checkpointer = self.inner.checkpointer.lock().expect("checkpointer mutex poisoned");
+        if checkpointer.is_some() {
+            return Ok(());
+        }
+        let connection = open_connection(&readers.path, readers.flags)?;
+        self.with_writer(|writer| {
+            writer.pragma_update(None, "wal_autocheckpoint", 0)?;
+            Ok(())
+        })?;
+        let (stop, stopped) = mpsc::channel::<()>();
+        let spawned =
+            std::thread::Builder::new().name("coc-sqlite-checkpoint".into()).spawn(move || {
+                while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(interval) {
+                    // PASSIVE never waits: it copies what no reader still needs.
+                    let _ = connection.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+                }
+            });
+        match spawned {
+            Ok(thread) => {
+                *checkpointer = Some(Checkpointer { stop, thread });
+                Ok(())
+            }
+            Err(_) => {
+                // No thread: keep checkpointing on commit.
+                self.with_writer(|writer| {
+                    writer.pragma_update(None, "wal_autocheckpoint", 1000)?;
+                    Ok(())
+                })
+            }
+        }
     }
 
     fn with_writer<T>(&self, operation: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -417,7 +509,7 @@ impl Statement {
     }
 
     pub fn get(&self, parameters: &Parameters) -> Result<Option<Row>> {
-        self.database.with_writer(|connection| {
+        self.with_reader(|connection| {
             let mut statement = connection.prepare_cached(&self.sql)?;
             let column_names: Vec<String> =
                 statement.column_names().map(ToString::to_string).collect();
@@ -428,16 +520,59 @@ impl Statement {
     }
 
     pub fn all(&self, parameters: &Parameters) -> Result<Vec<Row>> {
-        self.database.with_writer(|connection| {
+        self.with_reader(|connection| {
             let mut statement = connection.prepare_cached(&self.sql)?;
             query_statement(&mut statement, parameters)
         })
+    }
+
+    /// Run a read on the writer when this thread can take it at once (it is
+    /// free, or this thread already holds it inside a transaction), else on
+    /// a pooled read connection. Another thread holding the writer (a
+    /// streaming-turn upsert, a WAL checkpoint) used to stall every
+    /// synchronous read on the Node main thread, and with it the whole
+    /// server, for as long as that write took. In WAL mode a read connection
+    /// sees every committed write and never waits for the writer. Statements
+    /// that might write, or that only the writer can prepare (temp tables),
+    /// still wait for the writer.
+    fn with_reader<T>(&self, operation: impl Fn(&Connection) -> Result<T>) -> Result<T> {
+        let inner = &self.database.inner;
+        if let Some(readers) = inner.readers.as_ref().filter(|_| is_plain_read(&self.sql)) {
+            match inner.writer.try_lock() {
+                Some(guard) => {
+                    let slot = guard.borrow();
+                    let connection = slot.as_ref().ok_or(Error::Closed)?;
+                    return operation(connection);
+                }
+                None => {
+                    let pooled = readers.with_connection(|connection| {
+                        match connection.prepare_cached(&self.sql) {
+                            Ok(statement) if statement.readonly() => {}
+                            _ => return Ok(None),
+                        }
+                        operation(connection).map(Some)
+                    });
+                    if let Some(value) = pooled? {
+                        return Ok(value);
+                    }
+                }
+            }
+        }
+        self.database.with_writer(operation)
     }
 
     /// Materialize rows with stable indices for the N-API iterator wrapper.
     pub fn iterate(&self, parameters: &Parameters) -> Result<Vec<Row>> {
         self.all(parameters)
     }
+}
+
+/// `SELECT`/`WITH` statements only: `PRAGMA`s and transaction control can
+/// report themselves read-only yet must run on the writer.
+fn is_plain_read(sql: &str) -> bool {
+    let head = sql.trim_start().get(..6).unwrap_or("");
+    head.eq_ignore_ascii_case("select")
+        || head.get(..4).is_some_and(|h| h.eq_ignore_ascii_case("with"))
 }
 
 fn open_connection(path: &Path, flags: OpenFlags) -> Result<Connection> {

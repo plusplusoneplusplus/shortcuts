@@ -5,6 +5,7 @@ import {
     buildAskUserResumeMessage,
     buildPendingAskUserAnswerRecord,
 } from '../../../src/server/llm-tools/ask-user-resume';
+import { buildPromptPreview, visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { AskUserAnswerInput } from '../../../src/server/llm-tools/ask-user-tool';
 
 function question(overrides: Partial<PendingAskUserQuestion> & { questionId: string }): PendingAskUserQuestion {
@@ -98,37 +99,120 @@ describe('buildPendingAskUserAnswerRecord', () => {
 });
 
 describe('buildAskUserResumeMessage', () => {
-    it('quotes every question and its answer, and preserves skipped/deferred wording', () => {
+    const record = {
+        batchId: 'batch-1',
+        submittedAt: 'ts',
+        answers: [
+            { questionId: 'q1', question: 'Which DB?', answer: 'postgres', skipped: false, deferred: false },
+            { questionId: 'q2', question: 'Skip me', answer: null, skipped: true, deferred: false },
+            { questionId: 'q3', question: 'Defer me', answer: null, skipped: false, deferred: true, reason: 'needs-context' as const, note: 'context please' },
+            { questionId: 'q4', question: 'Tags?', answer: ['a', 'b'], skipped: false, deferred: false },
+        ],
+    };
+
+    it('puts the instructions in a leading <coc-ask-user-resume> block and the answers after it', () => {
+        const message = buildAskUserResumeMessage(record);
+        expect(message).toBe([
+            '<coc-ask-user-resume>',
+            'Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
+            'Their answers follow this block. Continue your turn as if these answers had been returned to ask_user normally — ' +
+            'do not call ask_user again for these same questions.',
+            'For a question marked "not answered yet, needs more context": the user needs more context before they can answer; ' +
+            'provide the missing context and ask a revised version of that question again if the answer is still needed.',
+            '</coc-ask-user-resume>',
+            '',
+            '1. Question: "Which DB?"',
+            '   Answer: postgres',
+            '2. Question: "Skip me"',
+            '   Answer: (skipped, no answer given)',
+            '3. Question: "Defer me"',
+            '   Answer: (not answered yet, needs more context)',
+            '   Note: "context please"',
+            '4. Question: "Tags?"',
+            '   Answer: a; b',
+        ].join('\n'));
+    });
+
+    it('shows the user only the questions and answers', () => {
+        const visible = visiblePromptText(buildAskUserResumeMessage(record));
+        expect(visible.startsWith('1. Question: "Which DB?"')).toBe(true);
+        expect(visible).not.toContain('Your earlier turn ended');
+        expect(visible).not.toContain('ask_user');
+        expect(visible).not.toContain('provide the missing context');
+        expect(buildPromptPreview(buildAskUserResumeMessage(record))).toMatch(/^1\. Question: "Which DB\?"/);
+    });
+
+    it('matches the fixture the dashboard transcript test parses', () => {
+        // Keep equal to RESUME_MESSAGE in coc-dashboard test/react/injectedBlocks.test.ts.
         const message = buildAskUserResumeMessage({
             batchId: 'batch-1',
             submittedAt: 'ts',
             answers: [
-                { questionId: 'q1', question: 'Which DB?', answer: 'postgres', skipped: false, deferred: false },
-                { questionId: 'q2', question: 'Skip me', answer: null, skipped: true, deferred: false },
-                { questionId: 'q3', question: 'Defer me', answer: null, skipped: false, deferred: true, reason: 'needs-context', note: 'context please' },
-                { questionId: 'q4', question: 'Tags?', answer: ['a', 'b'], skipped: false, deferred: false },
+                record.answers[0],
+                { questionId: 'q2', question: 'Deploy now?', answer: null, skipped: false, deferred: true, reason: 'needs-context', note: 'which env?' },
             ],
         });
+        expect(message.split('\n').slice(-5)).toEqual([
+            '1. Question: "Which DB?"',
+            '   Answer: postgres',
+            '2. Question: "Deploy now?"',
+            '   Answer: (not answered yet, needs more context)',
+            '   Note: "which env?"',
+        ]);
+        expect(message.startsWith(buildAskUserResumeMessage(record).split('\n\n')[0])).toBe(true);
+    });
 
-        expect(message).toContain('Which DB?');
-        expect(message).toContain('The user answered: postgres');
-        expect(message).toContain('Skip me');
-        expect(message).toContain('skipped this question');
-        expect(message).toContain('Defer me');
-        expect(message).toContain('did not answer yet');
-        expect(message).toContain('context please');
-        expect(message).toContain('Tags?');
-        expect(message).toContain('The user answered: a; b');
-        // Instructs the agent not to re-ask and to continue.
-        expect(message).toContain('do not call ask_user again');
-        expect(message.trimEnd().endsWith('Continue.')).toBe(true);
+    it('leaves out the needs-context guidance when no question was deferred', () => {
+        const message = buildAskUserResumeMessage({ ...record, answers: [record.answers[0]] });
+        expect(message).not.toContain('needs more context');
+        expect(visiblePromptText(message)).toBe('1. Question: "Which DB?"\n   Answer: postgres');
+    });
+});
+
+describe('late answers to select questions', () => {
+    const questions = [
+        question({
+            questionId: 'q1', question: 'Which PR?', type: 'select', index: 0, batchSize: 2,
+            options: [{ value: 'close1659', label: 'Close #1659' }, { value: 'keep', label: 'keep' }],
+        }),
+        question({
+            questionId: 'q2', question: 'Which repos?', type: 'multi-select', index: 1, batchSize: 2,
+            options: [{ value: 'r1', label: 'Repo one' }, { value: 'r2', label: 'Repo two' }],
+        }),
+    ];
+
+    it('shows the chosen option labels and gives the agent the values out of sight', () => {
+        const record = buildPendingAskUserAnswerRecord(questions, 'batch-1', [
+            { questionId: 'q1', answer: 'close1659' },
+            { questionId: 'q2', answer: ['r1', 'r2'] },
+        ], 'ts');
+        expect(record?.answers.map(a => [a.answer, a.answerLabel])).toEqual([
+            ['close1659', 'Close #1659'],
+            [['r1', 'r2'], ['Repo one', 'Repo two']],
+        ]);
+        const message = buildAskUserResumeMessage(record!);
+        const visible = visiblePromptText(message);
+        expect(visible).toContain('   Answer: Close #1659');
+        expect(visible).toContain('   Answer: Repo one; Repo two');
+        expect(visible).not.toContain('close1659');
+        expect(message).toContain('Answer 1 shows the chosen option label; its option value is: close1659');
+        expect(message).toContain('Answer 2 shows the chosen option label; its option value is: r1; r2');
+    });
+
+    it('adds no label when the chosen value is its own label', () => {
+        const record = buildPendingAskUserAnswerRecord(questions, 'batch-1', [
+            { questionId: 'q1', answer: 'keep' },
+            { questionId: 'q2', skipped: true },
+        ], 'ts');
+        expect(record?.answers[0].answerLabel).toBeUndefined();
+        expect(buildAskUserResumeMessage(record!)).not.toContain('option value');
     });
 });
 
 describe('ASK_USER_RESUME_FAILED_MESSAGE', () => {
     it('is a clear, user-visible resume-failure message', () => {
         expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('resume');
-        expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('restart');
+        expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('answer');
     });
 });
 
@@ -184,7 +268,7 @@ describe('textarea answers after restart', () => {
         const pending = [question({ questionId: 'q', type: 'textarea', defaultValue: 'Hi\r\nAlex' })];
         const record = buildPendingAskUserAnswerRecord(pending, 'batch-1', [{ questionId: 'q', answer: 'Hi\nAlex' }], 'ts');
         expect(record?.answers[0]).toMatchObject({ answer: 'Hi\nAlex', edited: false });
-        expect(buildAskUserResumeMessage(record!)).toContain('Hi\nAlex');
+        expect(buildAskUserResumeMessage(record!)).toContain('Answer: Hi\nAlex');
         expect(buildPendingAskUserAnswerRecord(pending, 'batch-1', [{ questionId: 'q', answer: ' Hi\nAlex ' }], 'ts')?.answers[0]).toMatchObject({ edited: true });
         for (const answer of ['', true, [], 'é'.repeat(16385)]) {
             expect(buildPendingAskUserAnswerRecord(pending, 'batch-1', [{ questionId: 'q', answer }], 'ts')).toBeNull();

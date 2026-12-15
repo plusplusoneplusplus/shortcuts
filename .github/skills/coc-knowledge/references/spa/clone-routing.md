@@ -170,6 +170,21 @@ callers retain `getCocClientForWorkspace(workspaceId)`. Image URLs use the same
 owning server. Source-link resolution filters workspaces to the originating
 chat's server before path matching and group probing.
 
+### Project file links on another server
+
+A project's files live in `<dataDir>/repos/<groupId>/files/` on the server that
+owns the project, so chats name them by that server's absolute path.
+`shared/project-files/projectFileLinks.ts` maps such a path to the project row
+(server + project id) whose files folder holds it, using the aggregated remote
+project rows (`getRemoteGroupWorkspacesSnapshot`). Content attributed to a server
+(a thread result row carries `data-file-link-server` from
+`ThreadResultReport.thread.serverIdentity`) resolves only against that server and
+errors instead of opening a local file. A remote-clone chat stays on its server.
+A local chat keeps local paths local and routes elsewhere only on one unique
+match; more than one is reported as ambiguous. `ChatDetail` opens a match as a
+read-only preview tab on the owner's clone key, or a source canvas with
+`routingRef`; hover previews use the same rule. Offline owners fail closed.
+
 ## Per-feature wiring
 
 Wiring sits at the per-feature hook or service seam where a `workspaceId` is already the
@@ -177,9 +192,9 @@ input.
 
 | Seam | Call sites |
 |---|---|
-| `useCocClient(workspaceId)` (React) | `useGitInfo`; `TerminalView`; `ChatDetail` (all `processes`/`queue`/`notes`/`canvases`/`skills` calls); `RepoSchedulesTab` (schedule CRUD, notes-git status); `WorkItemSection`; `WorkItemHierarchyTree`; `WorkItemExecuteDialog`; `PullRequestsTab` (list/suggestions/roster/classification); `NativeCliSessionsPanel` (native CLI sessions read off `workspace.rootPath` on the host machine) |
+| `useCocClient(workspaceId)` (React) | `useGitInfo`; `TerminalView`; `ChatDetail` (all `processes`/`queue`/`notes`/`canvases`/`skills` calls); `RepoSchedulesTab` (schedule CRUD, notes-git status); `WorkItemSection`; `WorkItemHierarchyTree`; `WorkItemExecuteDialog`; `PullRequestsTab` (list); `NativeCliSessionsPanel` (native CLI sessions read off `workspace.rootPath` on the host machine) |
 | `getCocClientForWorkspace(workspaceId)` (non-React services) | `explorerApi.*`; `notesApi.*`; `useRecentSkills`; the chat-folder hooks `useChatFolders`, `useChatFolderMutations`, `useChatFolderAssignment`; `queue/hooks/pinArchiveApi` |
-| Inline registry use — `requestForWorkspace` for raw fetches, `getCocClientForWorkspace` for typed calls | `EnqueueDialog` (`/summary`, `/skills/all`, `queue.enqueue`, `recordSkillUsage`); `RepoSettingsTab` (instructions, processes, description PATCH, Agent Skills via its injected `useWorkspaceSkillsController` resolver, and MCP policy via its injected `useWorkspaceMcpConfigController` resolver); `useWorkspaceMcpConfigController` (the mcp-config read plus every `enabledMcpServers` / `enabledMcpTools` write, serialized per workspace); `useMcpServerInspectorController` (tool discovery, server detail, add/update/migrate/delete, and — via `cloneApiBase` — the raw `mcp-oauth/start` fetch and its status poller, so an OAuth token lands on the host owning the repo); `RepoDetail` (work-items badge preview); `WorkItemsTab` (commit file list); `BranchPickerModal` |
+| Inline registry use — `requestForWorkspace` for raw fetches, `getCocClientForWorkspace` for typed calls | `EnqueueDialog` (`/summary`, `/skills/all`, `queue.enqueue`, `recordSkillUsage`); `RepoSettingsTab` (instructions via `repoInstructionsApi(client)` over SettingService, processes, description PATCH, Agent Skills via its injected `useWorkspaceSkillsController` resolver, and MCP policy via its injected `useWorkspaceMcpConfigController` resolver); `useWorkspaceMcpConfigController` (the MCP config read plus every `enabledMcpServers` / `enabledMcpTools` write over ExtensionService via `mcpApi(client)`, serialized per workspace); `useMcpServerInspectorController` (tool discovery, server detail, add/update/migrate/delete, and — via `cloneApiBase` — the `mcpAuthApi` sign-in start and its status poller, so an OAuth token lands on the host owning the repo); `RepoDetail` (work-items badge preview); `WorkItemsTab` (commit file list); `BranchPickerModal` |
 
 `EnqueueDialog`'s Workspace dropdown merges local `appState.workspaces` with remote
 workspaces from `ReposContext.repos` (`useReposOptional`, filtered by
@@ -360,10 +375,7 @@ REST git calls go through `useCocClient(workspaceId)` in `WorkingTree`,
 `useAllCommitComments`, `useFileCommentCounts`, `useCommitCommentTotals`), and the
 review-chat/preference surfaces (`useCommitChatBinding`, `usePrChatBinding`,
 `useFilesViewMode`, `CommitDetail`'s `git.commitDiffPath` builder); the matching `/ws`
-subscriptions stay on `cloneWsUrl`. `useClassification` /
-`useCommitClassificationStatus` route PR classify-diff through
-`/api/origins/:originId/classify-diff*` with workspace/repo metadata and commit
-classify-diff through `/api/repos/:id/classify-diff*` on the same client.
+subscriptions stay on `cloneWsUrl`.
 
 The `DiffSource` factories (`createCommitDiffSource`, `createBranchRangeDiffSource`,
 `createPrDiffSource` in `git/diff/diffSource.ts`) resolve their path-builder client via
@@ -385,23 +397,21 @@ workspace-based lookup and attachment fallback.
 
 ### Notes, PDFs, and quick ask
 
-`usePaperAnnotations` (sidecar GET, resolve and turns PATCHes), `PdfAnnotationsLayer`
-(follow-up answer, annotation DELETE, `paperAnnotationsExportUrl`), `PdfQuickAskLayer`,
-`PdfRegionAskLayer`, and `NoteQuickAskLayer` call
-`requestForWorkspace(workspaceId, path, opts)`.
+`PdfQuickAskLayer`, `PdfRegionAskLayer`, and `NoteQuickAskLayer` call
+`quickAskAnswer(workspaceId, …)` (features/chat/quick-ask/sideNoteRpc.ts), which
+sends ChatService `SendMessage` with `side_note` on the workspace's own client.
 
-Paper-annotations routes start with `resolveWorkspaceOrFail`, so a local-origin call
-hard-404s. The dangerous case is the routes that only validate the id **shape**:
-`POST /api/quick-ask/answer?workspace=` never looks the workspace up, so a local-origin
-call runs the model on the **wrong host** with the wrong workspace's model config and
-returns 200. `/api/processes/:id/sidenotes` behaves the same (`isValidWorkspaceId`
-only) — hence `useQuickAskSidenotes` routes its hydrate GET, lookup POST, and DELETE
-through `requestForWorkspace` rather than writing a
+The dangerous case is the routes that only validate the id **shape**:
+Quick Ask (`SendMessage` with `side_note`, no chat) never looks the workspace up, so a
+local-origin call runs the model on the **wrong host** with the wrong workspace's model
+config. Side notes behave the same (`isValidWorkspaceId` only) — hence
+`useQuickAskSidenotes` sends its ListMessages (`side_notes_only`), SendMessage and
+DeleteMessage through `sideNoteRpc(workspaceId, owner)` rather than writing a
 `{dataDir}/repos/<remote-id>/chat-sidenotes/<sha256(processId)>.json` tree to local
 disk.
 
-`NoteEditorIO`'s `imageApiUrl` / `localImageApiUrl` / `ingestPaper` build their URLs from
+`NoteEditorIO`'s `imageApiUrl` / `localImageApiUrl` build their URLs from
 a `notesApiBase(workspaceId)` helper (`cloneApiBase` when remote, the literal `/api` when
-local) because those URLs are consumed by `<img src>`, `data-pdf-url`, or a raw `fetch`.
+local) because those URLs are consumed by `<img src>` or `data-pdf-url`.
 `noteMarkdown`'s `rewriteImageSrcToRelative` accepts an optional `scheme://host` prefix
 on every pattern, so a remote clone's origin is never baked into the persisted `.md`.

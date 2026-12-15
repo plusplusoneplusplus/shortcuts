@@ -5,7 +5,7 @@
  * `useChatAutomation`, so the tab label and the page agree.
  */
 import React, { useState } from 'react';
-import { zonedTriggerTime } from '@plusplusoneplusplus/coc-client';
+import { zonedTriggerTime } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { formatRelativeTime } from '../../../utils/format';
@@ -129,7 +129,7 @@ export function AutomationRow({ item, automation, chatHref }: {
                         {statusLabel(item)}
                     </span>
                     {href
-                        ? <a className="truncate text-[12px] text-[#0b5d9b] dark:text-[#6cb6ff] hover:underline" href={href} target="_blank" rel="noopener noreferrer" title={fullTitle ?? title}>{title}</a>
+                        ? <a className="truncate text-[12px] text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={href} target="_blank" rel="noopener noreferrer" title={fullTitle ?? title}>{title}</a>
                         : <span className="truncate text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" title={fullTitle ?? title}>{title}</span>}
                 </div>
                 <div className="mt-0.5 text-[10px] text-[#6b6b6b] dark:text-[#9ca3af]">{meta}</div>
@@ -137,7 +137,7 @@ export function AutomationRow({ item, automation, chatHref }: {
             </div>
             <div className="flex flex-shrink-0 items-center gap-1">
                 {chatHref && (
-                    <a className="text-[11px] px-1.5 text-[#0b5d9b] dark:text-[#6cb6ff] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>Chat</a>
+                    <a className="text-[11px] px-1.5 text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>Chat</a>
                 )}
                 {item.source === 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.resume(item))}

@@ -80,3 +80,48 @@ export function useUnifiedPanelHostForChat(chatId: string | null | undefined): U
     if (!chatId || host.chatId !== chatId) return null;
     return host;
 }
+
+/**
+ * A chat shown *inside* the panel (a project thread opened in the Threads
+ * tab), whose canvases and artifacts may still open as panel tabs.
+ *
+ * That chat sits under `host={null}`: its file links, diffs and commits keep
+ * their own in-thread surfaces, because rerouting them would cover the thread
+ * the user is reading. Canvases and artifacts are the exception — they have no
+ * in-thread surface besides the inline preview, and the panel can show them as
+ * tabs of the chat it is displaying (`host.chatId`) next to the Threads tab.
+ */
+export interface CanvasTabGuest {
+    /** The chat rendered inside the panel. */
+    chatId: string;
+    /** The panel hosting it; its tabs are filed under `host.chatId`. */
+    host: UnifiedPanelHost;
+}
+
+const CanvasTabGuestContext = createContext<CanvasTabGuest | null>(null);
+
+export function CanvasTabGuestProvider({ guest, children }: { guest: CanvasTabGuest | null; children: ReactNode }) {
+    const value = useMemo(
+        () => (guest === null || !guest.host.chatId ? null : guest),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [guest?.chatId, guest?.host.workspaceId, guest?.host.chatId, guest?.host.routingRef],
+    );
+    return <CanvasTabGuestContext.Provider value={value}>{children}</CanvasTabGuestContext.Provider>;
+}
+
+/** The guest panel for canvas/artifact links in this subtree, whatever chat they belong to. */
+export function useCanvasTabGuestHost(): UnifiedPanelHost | null {
+    return useContext(CanvasTabGuestContext)?.host ?? null;
+}
+
+/**
+ * Where `chatId`'s canvases and artifacts open as tabs: the panel showing that
+ * chat, else the panel the chat is embedded in (see {@link CanvasTabGuest}).
+ */
+export function useCanvasTabHostForChat(chatId: string | null | undefined): UnifiedPanelHost | null {
+    const own = useUnifiedPanelHostForChat(chatId);
+    const guest = useContext(CanvasTabGuestContext);
+    if (own !== null) return own;
+    if (!chatId || guest === null || guest.chatId !== chatId) return null;
+    return guest.host;
+}

@@ -30,7 +30,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../../ui/cn';
 import {
     splitMatchText,
@@ -622,7 +622,7 @@ function FileGroupRows(props: RowProps & {
                                 'bg-transparent border-none cursor-pointer',
                                 'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
                                 'focus:outline-none focus:bg-[#eaf3ff] dark:focus:bg-[#25364d]',
-                                'focus:shadow-[inset_2px_0_0_#0078d4]',
+                                'focus:shadow-[inset_2px_0_0_#5b4bdb]',
                             )}
                             style={{ paddingLeft: MATCH_BASE_PX + depth * INDENT_STEP_PX }}
                             data-testid="content-search-match"

@@ -20,7 +20,6 @@ vi.mock('@plusplusoneplusplus/forge', () => ({}));
 
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isServersEnabled: () => false,
@@ -90,10 +89,7 @@ beforeEach(() => {
 });
 
 import { AdminPanel } from '../../../../src/react/admin/AdminPanel';
-import {
-    CHAT_STYLE_FOCUS_LINES,
-    EDITABLE_CHAT_STYLES,
-} from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_FOCUS_LINES, EDITABLE_CHAT_STYLES } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -482,14 +478,13 @@ describe('AdminPanel — single Chat tab', () => {
         expect(putBodies().some(b => b['features.chatStylePrompts']?.direct === 'MY DIRECT')).toBe(true);
     });
 
-    it('keeps the Chat Style card off other tabs, including Editors', async () => {
+    it('keeps the Chat Style card off other tabs', async () => {
         await openChatTab();
-        for (const sub of ['ai', 'appearance', 'editors', 'features', 'integrations']) {
+        for (const sub of ['ai', 'appearance', 'features', 'integrations']) {
             fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
             await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
             expect(screen.queryByTestId('settings-chat-style')).toBeNull();
             expect(screen.queryByTestId('settings-chat')).toBeNull();
-            if (sub === 'editors') expect(screen.getByTestId('settings-tab-features-editors')).toBeTruthy();
         }
     });
 });

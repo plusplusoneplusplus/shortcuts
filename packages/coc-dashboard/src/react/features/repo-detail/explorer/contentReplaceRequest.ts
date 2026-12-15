@@ -15,11 +15,7 @@
  * than overwritten.
  */
 
-import type {
-    ExplorerContentMatch,
-    ExplorerContentReplaceFile,
-    ExplorerContentReplaceResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch, ExplorerContentReplaceFile, ExplorerContentReplaceResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Group matches into per-file target lists, preserving the order the search

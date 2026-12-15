@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import { RalphWorkflowNode } from '../../../src/react/features/chat/RalphWorkflowNode';
-import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-client';
+import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 const section: ParsedProgressSection = {
     iteration: 1,
@@ -76,7 +76,7 @@ describe('RalphWorkflowNode — selected', () => {
         render(<RalphWorkflowNode iteration={1} record={record} section={section} isSelected />);
         const node = screen.getByTestId('ralph-workflow-node-1');
         expect(node.getAttribute('aria-current')).toBe('true');
-        expect(node.className).toContain('border-[#0078d4]');
+        expect(node.className).toContain('border-[#5b4bdb]');
     });
 
     it('is not marked when not selected', () => {

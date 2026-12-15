@@ -5,6 +5,7 @@
  * recency rule and one row-title rule without a module cycle.
  */
 
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
 
 /** Chats-tab recency: newest `completedAt || startedAt || createdAt` first. */
@@ -16,7 +17,7 @@ export function compareChatRecency(a: any, b: any): number {
 
 /** Sidebar row title: custom title → AI title → latest message → prompt. */
 export function getChatRowTitle(task: any): string {
-    const promptText = (task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '') as string;
+    const promptText = visiblePromptText(task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '');
     const promptFallback = promptText && !/^Use the \S+ skill\.$/.test(promptText)
         ? (promptText.length > 50 ? promptText.substring(0, 47) + '…' : promptText)
         : (task.type === 'chat' ? 'Chat' : (task.type || 'Task'));

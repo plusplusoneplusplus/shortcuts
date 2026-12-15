@@ -6,8 +6,8 @@
  *   - Label shows tokens used / limit
  *
  * The component only opens an EventSource when task.status === 'running'.
- * Tests mock both the queue task API (to return 'running') and the SSE
- * stream (to inject token-usage events).
+ * Tests seed a running process without executing a queue task and mock the
+ * SSE stream to inject token-usage events.
  *
  * The OpenDesign chat-header redesign moved context-window state from the
  * inline header into the composer toolbar (`ComposerMetaStrip`); the
@@ -22,15 +22,16 @@
  *   data-testid="composer-ctx-pct"  — percentage label
  */
 
+import { routeChatActivity, routeChatTurns } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace } from './fixtures/seed';
-import type { Page, Route } from '@playwright/test';
+import { patchProcess, seedProcess, seedWorkspace } from './fixtures/seed';
+import type { Page } from '@playwright/test';
 
 /**
- * Provision a temporary workspace and a queue task scoped to it. Returns
+ * Provision a temporary workspace and a process scoped to it. Returns
  * the workspace id, task id, and a cleanup callback.
  */
 async function setupTaskInWorkspace(
@@ -42,13 +43,17 @@ async function setupTaskInWorkspace(
     const wsId = `${idPrefix}-${Date.now().toString(36)}`;
     await seedWorkspace(serverUrl, wsId, idPrefix, rootPath);
     const basePayload = (taskOverrides.payload ?? {}) as Record<string, unknown>;
-    const task = await seedQueueTask(serverUrl, {
+    const taskId = `${wsId}-task`;
+    // A real queued task completes under the mock executor and races the
+    // running detail with a completed status from the chat list.
+    await seedProcess(serverUrl, `queue_${taskId}`, {
         type: 'chat',
-        repoId: wsId,
-        ...taskOverrides,
-        payload: { workspaceId: wsId, prompt: 'Token test', ...basePayload },
+        status: 'completed',
+        workspaceId: wsId,
+        title: 'Token test',
+        promptPreview: typeof basePayload.prompt === 'string' ? basePayload.prompt : 'Token test',
     });
-    return { wsId, taskId: task.id as string, cleanup: () => safeRmSync(rootPath) };
+    return { wsId, taskId, cleanup: () => safeRmSync(rootPath) };
 }
 
 // ---------------------------------------------------------------------------
@@ -56,27 +61,7 @@ async function setupTaskInWorkspace(
 // ---------------------------------------------------------------------------
 
 /**
- * Build a synthetic SSE response body with a token-usage event.
- * The EventSource in ChatDetail listens for 'token-usage' events.
- */
-function buildSseWithTokens(sessionTokenLimit: number, sessionCurrentTokens: number): string {
-    const tokenData = JSON.stringify({
-        sessionTokenLimit,
-        sessionCurrentTokens,
-    });
-    return [
-        `event: token-usage`,
-        `data: ${tokenData}`,
-        ``,
-        // Do NOT send stream-end — keep the SSE stream alive so the component stays in running state
-        ``,
-    ].join('\n');
-}
-
-/**
- * Set up route mocks for a task to appear as 'running' and inject SSE token data.
- * - Mocks /api/queue/{taskId} to return status: 'running'
- * - Mocks /api/processes/queue_{taskId}/stream to inject token-usage events
+ * Keep both detail and list reads running, then inject live token-usage events.
  */
 async function mockRunningTaskWithTokens(
     page: Page,
@@ -85,71 +70,12 @@ async function mockRunningTaskWithTokens(
     sessionTokenLimit: number,
     sessionCurrentTokens: number,
 ): Promise<void> {
-    void serverUrl;
     const processId = `queue_${taskId}`;
+    await patchProcess(serverUrl, processId, { status: 'running' });
+    await routeChatTurns(page, processId, []);
 
-    // Mock the queue task API to return 'running' status (used for pending tasks
-    // and as a fallback). The detail page checks processes first when the URL
-    // segment is a queue process ID.
-    await page.route(`**/api/queue/${taskId}`, async (route: Route) => {
-        await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                task: {
-                    id: taskId,
-                    processId,
-                    status: 'running',
-                    type: 'chat',
-                    priority: 'normal',
-                    payload: { prompt: 'Token test' },
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                },
-            }),
-        });
-    });
-
-    // Mock the process detail API to make the detail page treat the task as
-    // running (the indicator only mounts the EventSource for running tasks).
-    await page.route(`**/api/processes/${processId}**`, async (route: Route) => {
-        const url = route.request().url();
-        // Defer SSE handling to its own mock below
-        if (url.includes('/stream')) {
-            return route.fallback();
-        }
-        await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                process: {
-                    id: processId,
-                    status: 'running',
-                    type: 'chat',
-                    title: 'Token test',
-                    payload: { prompt: 'Token test' },
-                    metadata: {},
-                    conversationTurns: [],
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                },
-            }),
-        });
-    });
-
-    // Mock the SSE stream with token-usage events
-    await page.route(`**/api/processes/${processId}/stream`, async (route: Route) => {
-        await route.fulfill({
-            status: 200,
-            contentType: 'text/event-stream; charset=utf-8',
-            headers: {
-                'Cache-Control': 'no-cache',
-                'Connection': 'keep-alive',
-                'X-Accel-Buffering': 'no',
-            },
-            body: buildSseWithTokens(sessionTokenLimit, sessionCurrentTokens),
-        });
-    });
+    // Live activity with token-usage events
+    await routeChatActivity(page, processId, [{ kind: 'token-usage', data: { sessionTokenLimit, sessionCurrentTokens } }]);
 }
 
 /** Navigate to a per-repo queue task chat view (Activity sub-tab deep link). */

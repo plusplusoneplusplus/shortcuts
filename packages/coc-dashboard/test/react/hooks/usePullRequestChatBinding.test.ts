@@ -53,13 +53,13 @@ describe('usePullRequestChatBinding', () => {
         await act(async () => {
             await Promise.resolve();
         });
-        expect(mockClient.pullRequests.getChatBindingForOrigin).toHaveBeenCalledWith('gh_octo_repo', '142');
+        expect(mockClient.pullRequests.getChatBindingForOrigin).toHaveBeenCalledWith('gh_octo_repo', '142', expect.objectContaining({ workspaceId: expect.any(String) }));
 
         await act(async () => {
             await result.current.createChat('review prompt');
         });
 
-        expect(mockClient.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('gh_octo_repo', '142', 'task-pr');
+        expect(mockClient.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('gh_octo_repo', '142', 'task-pr', expect.objectContaining({ workspaceId: expect.any(String) }));
         expect(mockClient.pullRequests.createChatBinding).not.toHaveBeenCalled();
     });
 
@@ -106,7 +106,7 @@ describe('usePullRequestChatBinding', () => {
             },
             config: { effortTier: 'medium' },
         });
-        expect(mockClient.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('local_ws-1', '142', 'task-pr');
+        expect(mockClient.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('local_ws-1', '142', 'task-pr', expect.objectContaining({ workspaceId: expect.any(String) }));
     });
 
     describe('startFreshChat', () => {

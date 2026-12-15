@@ -10,7 +10,7 @@
  *
  * Kept: open threads, running/queued/cancelling chats and chats in the queue,
  * the orchestrator, pinned and bot-controlled chats, chats waiting on the
- * user, and chats with a bound pull request (PR state is not stored locally,
+ * user (open questions or decisions), and chats with a bound pull request (PR state is not stored locally,
  * so any bound PR counts as possibly open).
  *
  * Candidates are read in pages from the unarchived terminal chats whose last
@@ -97,7 +97,7 @@ export async function archiveResolvedThreads(
             if (entries.length === 0) break;
             const due = entries.filter(entry => {
                 if (entry.archived || entry.id === group.orchestratorProcessId || active.has(entry.id)) return false;
-                if (entry.pinnedAt || entry.botControl || (entry.pendingAskUserCount ?? 0) > 0) return false;
+                if (entry.pinnedAt || entry.botControl || (entry.pendingAskUserCount ?? 0) > 0 || (entry.openDecisionCount ?? 0) > 0) return false;
                 const mark = entry.resolution ?? group.threadMarks?.[entry.id];
                 const activityAt = entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime;
                 if (!isResolvedThread({ status: entry.status, activityAt, mark }, group.adoptedAt)) return false;

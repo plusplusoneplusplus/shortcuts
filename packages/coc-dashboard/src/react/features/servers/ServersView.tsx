@@ -12,10 +12,14 @@ import {
 } from '../../utils/serverRegistry';
 import { useRemoteServerHealth } from '../../hooks/useRemoteServerHealth';
 import { getHostname } from '../../utils/config';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
+import { SandboxCapacityState, ServerService } from '@plusplusoneplusplus/coc-api';
+import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './ServerCard';
 import { AddServerDialog, EditServerDialog } from './AddServerDialog';
+import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsage, type SandboxUsageSource, type SandboxUsageTotals } from './useServerSandboxUsage';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +34,10 @@ interface UnifiedHealth extends ServerCardHealth {
 
 const LOCAL_POLL_INTERVAL_MS = 30_000;
 const FETCH_TIMEOUT_MS = 5_000;
+/** Wait before the second local check that decides "offline". */
+const LOCAL_RETRY_DELAY_MS = 2_000;
+/** While this server looks offline, check again this often. */
+const LOCAL_OFFLINE_POLL_MS = 5_000;
 // Upper bound on the optimistic "Restarting…" indicator. Normally it clears once
 // polling observes the server go offline and come back online; this backstop
 // guarantees it never sticks if the restart blip is missed between poll cycles.
@@ -97,7 +105,7 @@ function SrvStatusDot({ status }: { status: UnifiedHealth['status'] }) {
 
 function KindBadge({ kind }: { kind: ServerKind }) {
     const cfg: Record<ServerKind, { label: string; cls: string }> = {
-        local:     { label: 'Local',  cls: 'bg-[#0078d4]/10 text-[#0078d4] dark:bg-[#3794ff]/10 dark:text-[#3794ff]' },
+        local:     { label: 'Local',  cls: 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/10 dark:text-[#8577f5]' },
         url:       { label: 'URL',    cls: 'bg-[#16c060]/10 text-[#16a060] dark:text-[#16c060]' },
         devtunnel: { label: 'Tunnel', cls: 'bg-[#c586c0]/10 text-[#9a4e9a] dark:text-[#c586c0]' },
         ssh:       { label: 'SSH',    cls: 'bg-[#16a3b8]/10 text-[#0e7c8c] dark:text-[#3bc9db]' },
@@ -200,7 +208,7 @@ function HeaderBar({
 
             <div className="flex items-center gap-2 flex-shrink-0">
                 {/* Search */}
-                <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#0078d4] dark:focus-within:border-[#3794ff] transition-colors w-44">
+                <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
                         placeholder="Search…"
@@ -237,7 +245,7 @@ function HeaderBar({
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
-                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#0078d4] dark:bg-[#3794ff] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
                 >
                     <Svg d={ICON.plus} size={13} />
                     Add server
@@ -249,19 +257,27 @@ function HeaderBar({
 
 // ─── Summary Strip ────────────────────────────────────────────────────────────
 
-function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels }: {
+function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sandboxes }: {
     online: number; offline: number; total: number; procs: number; tunnels: number; sshTunnels: number;
+    sandboxes: SandboxUsageTotals;
 }) {
+    const hasSandboxes = sandboxes.servers > 0;
     return (
-        <div data-testid="summary-strip" className="grid grid-cols-5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
+        <div data-testid="summary-strip" className="grid grid-cols-6 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
             {[
                 { label: 'Online',       value: online,     sub: `/${total}`, color: '#16c060' },
                 { label: 'Offline',      value: offline,    sub: `/${total}`, color: offline > 0 ? '#f14c4c' : undefined },
                 { label: 'Active tasks', value: procs,      sub: null,        color: undefined },
                 { label: 'DevTunnels',   value: tunnels,    sub: `/${total}`, color: '#c586c0' },
                 { label: 'SSH tunnels',  value: sshTunnels, sub: `/${total}`, color: '#16a3b8' },
+                {
+                    label: 'Sandboxes',
+                    value: hasSandboxes ? sandboxes.active : '—',
+                    sub: hasSandboxes ? `/${sandboxes.max}` : null,
+                    color: hasSandboxes && sandboxes.max > 0 && sandboxes.active >= sandboxes.max ? SANDBOX_FULL_COLOR : undefined,
+                },
             ].map(t => (
-                <div key={t.label} className="bg-white dark:bg-[#1e1e1e] px-4 py-3">
+                <div key={t.label} data-testid={`summary-${t.label.toLowerCase().replace(/\s+/g, '-')}`} className="bg-white dark:bg-[#1e1e1e] px-4 py-3">
                     <div className="text-[10px] font-semibold uppercase tracking-widest text-[#999] dark:text-[#6e6e6e] mb-1.5">
                         {t.label}
                     </div>
@@ -309,10 +325,11 @@ function QuickAction({ title, onClick, danger, disabled, testId, children }: {
 }
 
 function ServerRow({
-    health, selected, onClick,
+    health, sandboxes, selected, onClick,
     onOpen, onReconnect, onCopy, onEdit, onRemove, onRestart, reconnecting, restarting,
 }: {
     health: UnifiedHealth;
+    sandboxes?: SandboxUsage;
     selected?: boolean;
     onClick: () => void;
     onOpen: () => void;
@@ -335,7 +352,7 @@ function ServerRow({
             }`}
         >
             {selected && (
-                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#0078d4] dark:bg-[#3794ff]" />
+                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#5b4bdb] dark:bg-[#8577f5]" />
             )}
 
             <SrvStatusDot status={status} />
@@ -345,7 +362,7 @@ function ServerRow({
                     <span className="font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8] truncate">{server.label}</span>
                     <KindBadge kind={kind} />
                     {isLocal && (
-                        <span className="text-[10px] font-medium text-[#0078d4] dark:text-[#3794ff] bg-[#0078d4]/10 dark:bg-[#3794ff]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
+                        <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
                             you're here
                         </span>
                     )}
@@ -361,6 +378,19 @@ function ServerRow({
                         <>
                             {health.serverName && <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>}
                             <span className="flex-shrink-0">{processCount ?? 0} {processCount === 1 ? 'task' : 'tasks'}</span>
+                            {sandboxes?.state === 'loaded' && (
+                                <>
+                                    <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>
+                                    <span
+                                        className="flex-shrink-0"
+                                        data-testid="server-row-sandboxes"
+                                        title={`${sandboxes.status.active} of ${sandboxes.status.max} sandboxes in use`}
+                                        style={isSandboxFull(sandboxes.status) ? { color: SANDBOX_FULL_COLOR } : undefined}
+                                    >
+                                        {sandboxes.status.active}/{sandboxes.status.max} sandboxes
+                                    </span>
+                                </>
+                            )}
                             {uptime !== undefined && (
                                 <>
                                     <span className="text-[#999] dark:text-[#6e6e6e] flex-shrink-0">·</span>
@@ -428,6 +458,111 @@ function ServerRow({
     );
 }
 
+// ─── Sandboxes ────────────────────────────────────────────────────────────────
+
+const SANDBOX_FULL_COLOR = '#e5a92b';
+const SANDBOX_REFUSED_COLOR = '#f14c4c';
+const GB = 1024 ** 3;
+
+const SANDBOX_STATE_LABEL: Record<SandboxCapacityState, string> = {
+    [SandboxCapacityState.UNSPECIFIED]: 'ok',
+    [SandboxCapacityState.OK]: 'ok',
+    [SandboxCapacityState.FULL]: 'full',
+    [SandboxCapacityState.LOW_DISK]: 'low disk',
+    [SandboxCapacityState.OFF]: 'hosting off',
+};
+
+/** `github.com/owner/repo` → `owner/repo`; other hosts keep their full path. */
+function shortRepoName(repo: string): string {
+    return repo.startsWith('github.com/') ? repo.slice('github.com/'.length) : repo;
+}
+
+function UsageBar({ used, limit }: { used: number; limit: number }) {
+    const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+    const full = limit > 0 && used >= limit;
+    return (
+        <div className="h-1.5 rounded-full bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
+            <div
+                className="h-full rounded-full"
+                style={{ width: `${pct}%`, background: full ? SANDBOX_FULL_COLOR : '#5b4bdb' }}
+            />
+        </div>
+    );
+}
+
+function SandboxSection({ usage }: { usage?: SandboxUsage }) {
+    const status = usage?.state === 'loaded' ? usage.status : undefined;
+    const stateColor = !status ? undefined
+        : status.state === SandboxCapacityState.OK ? (isSandboxFull(status) ? SANDBOX_FULL_COLOR : '#16c060')
+        : status.state === SandboxCapacityState.FULL ? SANDBOX_FULL_COLOR
+        : SANDBOX_REFUSED_COLOR;
+    const repos = status ? [...status.repoUsage].sort((a, b) => b.active - a.active || a.repo.localeCompare(b.repo)) : [];
+    return (
+        <section
+            data-testid="server-detail-sandboxes"
+            className="lg:col-span-2 bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
+        >
+            <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Sandboxes</h3>
+                {status && (
+                    <span className="text-[11px] font-mono font-semibold" style={{ color: stateColor }} data-testid="server-detail-sandboxes-state">
+                        {status.state === SandboxCapacityState.OK && isSandboxFull(status) ? 'full' : SANDBOX_STATE_LABEL[status.state]}
+                    </span>
+                )}
+            </header>
+            {!usage && <div className="p-3.5 text-xs text-[#999] dark:text-[#6e6e6e]">Loading…</div>}
+            {usage?.state === 'error' && (
+                <div className="p-3.5 text-xs text-[#999] dark:text-[#6e6e6e]" data-testid="server-detail-sandboxes-error">
+                    Sandbox usage is unavailable on this server.
+                </div>
+            )}
+            {status && (
+                <>
+                    <div className="p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <StatTile
+                            label="In use"
+                            value={`${status.active}/${status.max}`}
+                            tone={isSandboxFull(status) ? SANDBOX_FULL_COLOR : undefined}
+                        />
+                        <StatTile label="Preparing" value={status.preparing} />
+                        <StatTile label="Parked" value={status.parked} />
+                        <StatTile
+                            label="Disk free"
+                            value={!status.freeBytes ? '—' : `${(Number(status.freeBytes) / GB).toFixed(1)} GB`}
+                            tone={status.freeBytes > 0n && status.freeBytes < status.minFreeBytes ? SANDBOX_REFUSED_COLOR : undefined}
+                        />
+                    </div>
+                    <div className="px-3.5 pb-3.5">
+                        <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1.5">
+                            Per repo (limit {status.maxPerRepo} each by default)
+                        </div>
+                        {repos.length === 0 ? (
+                            <div className="text-xs text-[#999] dark:text-[#6e6e6e]">No sandboxes yet.</div>
+                        ) : (
+                            <div className="flex flex-col gap-2" data-testid="server-detail-sandbox-repos">
+                                {repos.map(r => (
+                                    <div key={r.repo} data-testid="server-detail-sandbox-repo">
+                                        <div className="flex items-center justify-between gap-2 text-xs font-mono mb-1">
+                                            <span className="truncate text-[#424242] dark:text-[#cccccc]" title={r.repo}>{shortRepoName(r.repo)}</span>
+                                            <span
+                                                className="flex-shrink-0 text-[#848484] dark:text-[#9d9d9d]"
+                                                style={r.limit > 0 && r.active >= r.limit ? { color: SANDBOX_FULL_COLOR } : undefined}
+                                            >
+                                                {r.active}/{r.limit}
+                                            </span>
+                                        </div>
+                                        <UsageBar used={r.active} limit={r.limit} />
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
+
 // ─── Detail Panel ─────────────────────────────────────────────────────────────
 
 function StatTile({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
@@ -492,10 +627,11 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
 }
 
 function DetailPanel({
-    health,
+    health, sandboxes,
     onOpen, onReconnect, onCopy, onEdit, onRemove, onRestart, reconnecting, restarting,
 }: {
     health: UnifiedHealth;
+    sandboxes?: SandboxUsage;
     onOpen: () => void;
     onReconnect?: () => void;
     onCopy: () => void;
@@ -543,7 +679,7 @@ function DetailPanel({
                                 href={endpoint}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#0078d4] dark:bg-[#3794ff] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
+                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
                             >
                                 <Svg d={ICON.external} size={12} />
                                 Open dashboard
@@ -645,6 +781,8 @@ function DetailPanel({
                             <ConnectionRows health={health} />
                         </div>
                     </section>
+
+                    {status === 'online' && <SandboxSection usage={sandboxes} />}
                 </div>
             </div>
         </div>
@@ -700,39 +838,54 @@ export function ServersView() {
     useEffect(() => {
         let cancelled = false;
 
-        const poll = async () => {
+        const check = async () => {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
             try {
-                const client = adminServer.client;
-                const [health, ver] = await Promise.all([
-                    client.health.get({ signal: controller.signal }),
-                    client.admin.getVersion({ signal: controller.signal }),
-                ]);
+                return (await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({}, { signal: controller.signal })).server;
+            } finally {
                 clearTimeout(timer);
-                if (cancelled) { return; }
+            }
+        };
+        const poll = async () => {
+            try {
+                // The page answering this request is this server, so one slow or
+                // dropped check (a busy moment, a restart) is not "offline":
+                // check again before saying so.
+                const health = await check().catch(async () => {
+                    await new Promise(resolve => setTimeout(resolve, LOCAL_RETRY_DELAY_MS));
+                    if (cancelled) { throw new Error('cancelled'); }
+                    return check();
+                });
+                if (cancelled) { return true; }
                 setLocalHealth(prev => ({
                     ...prev,
                     status: 'online',
-                    uptime: typeof health?.uptime === 'number' ? health.uptime : undefined,
-                    processCount: typeof health?.processCount === 'number' ? health.processCount : undefined,
-                    version: typeof ver?.version === 'string' ? ver.version : undefined,
+                    uptime: health?.startedAt ? Math.max(0, (Date.now() - timestampMs(health.startedAt)) / 1000) : undefined,
+                    processCount: health ? Number(health.chatCount) : undefined,
+                    version: health?.version || undefined,
                     lastChecked: Date.now(),
                     error: undefined,
                 }));
+                return true;
             } catch (e) {
-                clearTimeout(timer);
-                if (cancelled) { return; }
+                if (cancelled) { return false; }
                 setLocalHealth(prev => ({
                     ...prev, status: 'offline', lastChecked: Date.now(),
                     error: e instanceof Error ? e.message : 'Unknown error',
                 }));
+                return false;
             }
         };
 
-        void poll();
-        const id = setInterval(() => { void poll(); }, LOCAL_POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(id); };
+        // Check again soon while offline (a restart takes seconds), else every 30 s.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const loop = async () => {
+            const online = await poll();
+            if (!cancelled) { timer = setTimeout(() => { void loop(); }, online ? LOCAL_POLL_INTERVAL_MS : LOCAL_OFFLINE_POLL_MS); }
+        };
+        void loop();
+        return () => { cancelled = true; clearTimeout(timer); };
     }, [adminServer]);
 
     const localUnified: UnifiedHealth = useMemo(() => ({
@@ -750,6 +903,16 @@ export function ServersView() {
     [remoteHealthStates]);
 
     const allHealthStates = useMemo(() => [localUnified, ...remoteUnified], [localUnified, remoteUnified]);
+
+    // Each online server's sandbox status, asked of that server directly.
+    const sandboxSources: SandboxUsageSource[] = allHealthStates.flatMap(h => {
+        if (h.status !== 'online') { return []; }
+        if (h.isLocal) { return [{ id: h.server.id, apiBase: adminServer.apiBase, fetch: (url: string, init?: RequestInit) => adminServer.fetch(url, init) }]; }
+        const endpoint = getEndpoint(h);
+        return endpoint ? [{ id: h.server.id, apiBase: `${endpoint.replace(/\/+$/, '')}/api` }] : [];
+    });
+    const sandboxUsage = useServerSandboxUsage(sandboxSources);
+    const sandboxTotals = useMemo(() => sumSandboxUsage(sandboxUsage), [sandboxUsage]);
 
     const counts = useMemo(() => ({
         total:      allHealthStates.length,
@@ -904,6 +1067,7 @@ export function ServersView() {
 
     const rowProps = (h: UnifiedHealth) => ({
         health: h,
+        sandboxes: h.status === 'online' ? sandboxUsage[h.server.id] : undefined,
         selected: selectedHealth?.server.id === h.server.id,
         onClick: () => setSelectedId(h.server.id),
         onOpen: () => handleOpen(h),
@@ -940,6 +1104,7 @@ export function ServersView() {
                 procs={counts.procs}
                 tunnels={counts.tunnels}
                 sshTunnels={counts.sshTunnels}
+                sandboxes={sandboxTotals}
             />
 
             {loadError && (
@@ -989,6 +1154,7 @@ export function ServersView() {
                             {selectedHealth ? (
                                 <DetailPanel
                                     health={selectedHealth}
+                                    sandboxes={sandboxUsage[selectedHealth.server.id]}
                                     onOpen={() => handleOpen(selectedHealth)}
                                     onReconnect={!selectedHealth.isLocal && supportsReconnect(selectedHealth.kind)
                                         ? () => { void handleReconnect(selectedHealth.server.id); }

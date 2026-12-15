@@ -7,11 +7,11 @@
  * optional save/refresh affordances) followed by the section content.
  */
 
+import { chatReads } from '../../api/chatReads';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useWorkspaceSettingsClient, useWorkspaceSettingsClientResolver, useWorkspaceSettingsRequest, useWorkspaceSettingsRepos } from './workspaceSettingsClient';
 import { useSettingsRefreshNonce } from './WorkspaceSettingsHost';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { useApp } from '../../contexts/AppContext';
 import { formatRelativeTime, copyToClipboard } from '../../utils/format';
@@ -38,6 +38,9 @@ import {
     type SettingsNavGroup,
     SettingsShell,
 } from './SettingsShell';
+import { tasksFiles } from '../../tasks/tasksRpc';
+import { getRepoGit } from '../../repos/repoGitRead';
+import { repoInstructionsApi } from '../../api/integrations';
 
 interface RepoSettingsTabProps {
     workspaceId: string;
@@ -84,7 +87,7 @@ function isVirtualWorkspaceId(workspaceId: string): boolean {
 }
 
 const STATUS_DOT: Record<string, string> = {
-    running:   'bg-[#3794ff]',
+    running:   'bg-[#8577f5]',
     completed: 'bg-[#1f883d] dark:bg-[#3fb950]',
     failed:    'bg-[#cf222e] dark:bg-[#f85149]',
     cancelled: 'bg-[#848484]',
@@ -198,7 +201,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const fetchInstructions = useCallback(async () => {
         setInstrLoading(true);
         try {
-            const data = await client.workspaces.getInstructions(workspaceId) as Record<InstructionMode, string | null>;
+            const data = await repoInstructionsApi(client).get(workspaceId);
             setInstrContents(data);
             setInstrDraft({
                 base: data.base ?? '',
@@ -218,7 +221,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         setInstrSaving(true);
         try {
             const content = instrDraft[mode];
-            await client.workspaces.updateInstruction(workspaceId, mode, { content });
+            await repoInstructionsApi(client).save(workspaceId, mode, content);
             setInstrContents(prev => ({ ...prev, [mode]: content || null }));
             addToast('Instructions saved', 'success');
         } catch (e: any) {
@@ -231,11 +234,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const handleInstrDelete = async (mode: InstructionMode) => {
         setInstrSaving(true);
         try {
-            try {
-                await client.workspaces.deleteInstruction(workspaceId, mode);
-            } catch (e) {
-                if (!(e instanceof CocApiError && e.status === 404)) throw e;
-            }
+            await repoInstructionsApi(client).remove(workspaceId, mode);
             setInstrContents(prev => ({ ...prev, [mode]: null }));
             setInstrDraft(prev => ({ ...prev, [mode]: '' }));
             addToast('Instructions deleted', 'success');
@@ -253,7 +252,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     useEffect(() => {
         if (refreshNonce === 0) return;
         let cancelled = false;
-        client.workspaces.gitInfo(workspaceId, { refresh: true })
+        getRepoGit(client, workspaceId, { refresh: true })
             .then(info => { if (!cancelled) setGitOverride({ nonce: refreshNonce, info }); })
             .catch(() => {});
         return () => { cancelled = true; };
@@ -276,16 +275,16 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
 
     const fetchProcesses = useCallback(() => {
         setLoadingProcesses(true);
-        return request<{ processes?: any[] }>(`/processes?workspace=${encodeURIComponent(ws.id)}&limit=10`)
+        return chatReads(client).list({ workspace: ws.id, limit: 10 })
             .then(res => setProcesses(res?.processes || []))
             .catch(() => setProcesses([]))
             .finally(() => setLoadingProcesses(false));
-    }, [ws.id, request]);
+    }, [ws.id, client]);
 
     useEffect(() => { void fetchProcesses(); }, [fetchProcesses]);
 
     useEffect(() => {
-        client.preferences.getTaskSettings(ws.id)
+        tasksFiles(client).getSettings(ws.id)
             .then(res => setTasksFolder(res?.taskRootPath || res?.folderPath || null))
             .catch(() => setTasksFolder(null));
     }, [ws.id, client]);
@@ -438,7 +437,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                             <SectionCard label="Description" testId="info-description-card">
                                 <textarea
                                     id="repo-description-textarea"
-                                    className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#0969da] dark:focus:border-[#3794ff]"
+                                    className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                                     rows={3}
                                     placeholder="Add a description for this repo…"
                                     value={desc}
@@ -467,7 +466,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                     `md:flex` restores the single desktop row. */}
                                 <div className="grid grid-cols-2 gap-2.5 md:flex">
                                     <StatCard value={repo.taskCount || 0} label="Plans" testId="info-stat-plans" />
-                                    <StatCard value={stats.running} label="Running" dotClass="bg-[#0969da] dark:bg-[#3794ff]" testId="info-stat-running" />
+                                    <StatCard value={stats.running} label="Running" dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />
                                     <StatCard value={stats.success} label="Completed" dotClass="bg-[#1f883d] dark:bg-[#3fb950]" testId="info-stat-completed" />
                                     <StatCard value={stats.failed} label="Failed" dotClass="bg-[#cf222e] dark:bg-[#f85149]" testId="info-stat-failed" />
                                 </div>

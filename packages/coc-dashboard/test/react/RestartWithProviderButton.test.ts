@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../helpers/provider-quota';
 import {
     buildRestartOptions,
     pickDefaultRestartProvider,
@@ -14,27 +16,15 @@ const providers: AgentProviderStatus[] = [
     { id: 'opencode', label: 'OpenCode', enabled: false, available: false },
 ];
 
-function quotaType(remainingPercentage: number, extra: Record<string, unknown> = {}) {
-    return {
-        type: 'chat',
-        isUnlimitedEntitlement: false,
-        usedRequests: 0,
-        entitlementRequests: 100,
-        remainingPercentage,
-        usageAllowedWithExhaustedQuota: false,
-        overage: 0,
-        ...extra,
-    };
+function quotaType(remainingPercentage: number, extra: { resetDate?: string } = {}) {
+    return snapshot({ type: 'chat', remainingPercentage, ...extra });
 }
 
-const quota: AgentProvidersQuotaResponse = {
-    lastUpdated: null,
-    providers: [
-        { id: 'codex', quotaTypes: [quotaType(0, { resetDate: '2026-10-01T00:00:00Z' })] },
-        { id: 'claude', quotaTypes: [quotaType(0.4)] },
-        { id: 'copilot', quotaTypes: [quotaType(0.9)] },
-    ],
-};
+const quota = quotaList([
+    { id: 'codex', snapshots: [quotaType(0, { resetDate: '2026-10-01T00:00:00Z' })] },
+    { id: 'claude', snapshots: [quotaType(0.4)] },
+    { id: 'copilot', snapshots: [quotaType(0.9)] },
+]);
 
 describe('buildRestartOptions', () => {
     it('lists enabled providers plus the current one with quota, disabling exhausted ones', () => {
@@ -55,7 +45,7 @@ describe('buildRestartOptions', () => {
     });
 
     it('tolerates a malformed quota response', () => {
-        const options = buildRestartOptions(providers, {} as AgentProvidersQuotaResponse, 'copilot');
+        const options = buildRestartOptions(providers, {} as ListExtensionsResponse, 'copilot');
         expect(options.every(o => o.remainingPercent === null)).toBe(true);
     });
 });
@@ -67,10 +57,7 @@ describe('pickDefaultRestartProvider', () => {
     });
 
     it('ranks providers with unknown quota after known ones', () => {
-        const options = buildRestartOptions(providers, {
-            lastUpdated: null,
-            providers: [{ id: 'claude', quotaTypes: [quotaType(0.1)] }],
-        }, 'codex');
+        const options = buildRestartOptions(providers, quotaList([{ id: 'claude', snapshots: [quotaType(0.1)] }]), 'codex');
         expect(pickDefaultRestartProvider(options, 'codex', QUOTA_ERROR)).toBe('claude');
     });
 
@@ -80,13 +67,19 @@ describe('pickDefaultRestartProvider', () => {
     });
 
     it('falls back to the same provider when every other provider is exhausted', () => {
-        const options = buildRestartOptions(providers, {
-            lastUpdated: null,
-            providers: [
-                { id: 'copilot', quotaTypes: [quotaType(0)] },
-                { id: 'claude', quotaTypes: [quotaType(0)] },
-            ],
-        }, 'codex');
+        const options = buildRestartOptions(providers, quotaList([
+            { id: 'copilot', snapshots: [quotaType(0)] },
+            { id: 'claude', snapshots: [quotaType(0)] },
+        ]), 'codex');
         expect(pickDefaultRestartProvider(options, 'codex', QUOTA_ERROR)).toBe('codex');
+    });
+});
+
+describe('providerSwitchResendPrompt', () => {
+    it('names the exhausted provider and asks to answer the handed-over message', async () => {
+        const { providerSwitchResendPrompt } = await import('../../src/react/features/chat/providerSwitchResend');
+        const prompt = providerSwitchResendPrompt('claude');
+        expect(prompt).toContain("Claude's usage limit");
+        expect(prompt).toContain('latest user message');
     });
 });

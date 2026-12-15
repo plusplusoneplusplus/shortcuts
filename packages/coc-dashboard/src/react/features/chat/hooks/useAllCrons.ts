@@ -5,10 +5,11 @@
  * filter. Only fetches when `isCronEnabled()` is true. Listens for WebSocket
  * cron events to keep state fresh.
  */
+import { useServerChanges } from '../../../hooks/useServerChanges';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { isCronEnabled } from '../../../utils/config';
-import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { cronsApi } from '../../../api/chatAutomations';
 
 export type ProcessCronState = 'active' | 'paused' | null;
@@ -75,21 +76,8 @@ export function useAllCrons(): UseAllCronsResult {
         return () => { mountedRef.current = false; };
     }, [fetchCrons]);
 
-    // Listen for WebSocket cron events to refresh
-    useEffect(() => {
-        if (!enabled) return;
-
-        const handler = ((e: CustomEvent) => {
-            const msg = e.detail;
-            if (!msg?.type?.startsWith('cron-')) return;
-            fetchCrons();
-        }) as EventListener;
-
-        window.addEventListener('coc-ws-message' as any, handler);
-        return () => {
-            window.removeEventListener('coc-ws-message' as any, handler);
-        };
-    }, [enabled, fetchCrons]);
+    // Re-read when the server signals a cron change.
+    useServerChanges(enabled ? getSpaCocClient() : null, 'crons', () => fetchCrons());
 
     const cronStateByProcess = useMemo(() => groupByProcess(crons), [crons]);
     const processIdsWithCrons = useMemo(

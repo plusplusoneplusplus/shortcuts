@@ -191,6 +191,12 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             await expectCode(c.run({ repoId: '', op: { case: 'fetch', value: {} } }), Code.InvalidArgument);
         });
 
+        it('answers invalid_argument for a clone without a url or parent_dir', async () => {
+            const c = client();
+            await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: '', parentDir: '/tmp', dirName: '' } } }), Code.InvalidArgument);
+            await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: 'https://example.com/a.git', parentDir: ' ', dirName: '' } } }), Code.InvalidArgument);
+        });
+
         it('answers not_found for a commit that is not a sha', async () => {
             await expectCode(client().getCommit({ repoId, sha: '../x' }), Code.NotFound);
             await expectCode(client().getCommit({ repoId, sha: '' }), Code.NotFound);
@@ -427,5 +433,24 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             expect((await client().run({ repoId, op: { case: 'branchSwitch', value: 'main' } })).success).toBe(true);
             expect((await client().getStatus({ repoId })).branch).toBe('main');
         });
+    });
+});
+
+describe.each(conformanceTargets())('GitService notes mirror ($name)', (factory) => {
+    let t: ConformanceTarget;
+    beforeAll(async () => { t = await factory.start(); });
+    afterAll(async () => { await t?.close(); });
+
+    it('answers My Work\'s notes mirror state', async () => {
+        const { notesMirror: mirror } = await t.client(GitService).getStatus({ repoId: 'my_work', notesMirror: true });
+        expect(mirror).toBeDefined();
+        expect(typeof mirror?.enabled).toBe('boolean');
+    });
+
+    it('has no notes mirror for other repos and needs a repo id', async () => {
+        const git = t.client(GitService);
+        await expectCode(git.getStatus({ repoId: uniqueLabel('no-such-repo'), notesMirror: true }), Code.NotFound);
+        await expectCode(git.run({ repoId: uniqueLabel('no-such-repo'), op: { case: 'syncNotesMirror', value: {} } }), Code.NotFound);
+        await expectCode(git.getStatus({ repoId: '', notesMirror: true }), Code.InvalidArgument);
     });
 });

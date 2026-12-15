@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
+import { normalizeApiBasePath } from '../../api/coc-client';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isChatProviderSwitchingEnabled } from '../../utils/config';
+import { fetchRuntimeConfig } from '../../api/runtimeConfig';
 
 const remoteFlagCache = new Map<string, boolean>();
 
-function remoteRuntimeConfigUrl(baseUrl: string): string {
+function remoteApiBase(baseUrl: string): string {
     const apiBasePath = (globalThis as { window?: { __DASHBOARD_CONFIG__?: { apiBasePath?: string } } })
         .window?.__DASHBOARD_CONFIG__?.apiBasePath;
-    return `${baseUrl.replace(/\/+$/, '')}${normalizeApiBasePath(apiBasePath)}/config/runtime`;
+    return `${baseUrl.replace(/\/+$/, '')}${normalizeApiBasePath(apiBasePath)}`;
 }
 
 /** Test seam: drop cached target-server capabilities between cases. */
@@ -46,9 +47,7 @@ export function useChatProviderSwitchingEnabled(baseUrl?: string): boolean {
         void (async () => {
             let flag = false;
             try {
-                const response = await fetch(remoteRuntimeConfigUrl(baseUrl));
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
+                const data = await fetchRuntimeConfig({ apiBase: remoteApiBase(baseUrl) });
                 flag = data?.features?.chatProviderSwitchingEnabled === true;
             } catch {
                 flag = false;

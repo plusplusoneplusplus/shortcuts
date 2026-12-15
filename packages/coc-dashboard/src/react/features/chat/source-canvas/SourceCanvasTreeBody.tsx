@@ -20,7 +20,7 @@
  */
 import { Spinner } from '../../../ui/Spinner';
 import { cn } from '../../../ui/cn';
-import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SourceCanvasTreeState } from './useSourceCanvasTree';
 import type { SourceCanvasFileRef } from './types';
 import { getTreeNodePaddingLeft } from '../../repo-detail/explorer/treeIndent';

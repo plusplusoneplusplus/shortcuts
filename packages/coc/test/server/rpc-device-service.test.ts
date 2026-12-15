@@ -6,9 +6,9 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { DeviceService, PairingMode, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
+import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { generateBootstrapKey, parsePhoneKey, registerDeviceService } from '../../src/server/rpc/device-service';
+import { createDeviceMethods, generateBootstrapKey, parsePhoneKey } from '../../src/server/rpc/device-service';
 
 function phoneKey(): string {
     const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -18,7 +18,7 @@ function phoneKey(): string {
     return `ecdsa-sha2-nistp256 ${Buffer.concat([str(Buffer.from('ecdsa-sha2-nistp256')), str(Buffer.from('nistp256')), str(q)]).toString('base64')} phone`;
 }
 
-describe('Connect RPC: DeviceService', () => {
+describe('Connect RPC: ServerService devices', () => {
     let tmp: string;
     let server: http.Server;
     let baseUrl: string;
@@ -34,11 +34,11 @@ describe('Connect RPC: DeviceService', () => {
         fs.writeFileSync(path.join(hostKeys, 'ssh_host_ed25519_key.pub'), `${generateBootstrapKey().publicKey} root@host\n`);
         clock = new Date('2026-12-13T03:00:00Z');
         minted = 0;
-        const handleRpc = createRpcHandler(router => registerDeviceService(router, {
+        const handleRpc = createRpcHandler(router => router.service(ServerService, createDeviceMethods({
             dataDir: path.join(tmp, 'data'), getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id-1' }),
             authorizedKeysPath: authorizedKeys, hostKeyDir: hostKeys, now: () => clock,
             mintTunnelAccess: async () => ({ url: 'https://abc-4000.usw2.devtunnels.ms', token: `tok-${++minted}`, expiresAt: new Date('2026-12-14T03:00:00Z') }),
-        }));
+        }).methods));
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -50,11 +50,11 @@ describe('Connect RPC: DeviceService', () => {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    const devices = () => createCocClient(DeviceService, createCocTransport({ baseUrl }));
+    const devices = () => createCocClient(ServerService, createCocTransport({ baseUrl }));
     const keyLines = () => fs.readFileSync(authorizedKeys, 'utf8').trim().split('\n').filter(Boolean);
 
     it('pairs over SSH: a restricted one-time key, swapped for the phone key on register', async () => {
-        const start = await devices().startPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com', sshUser: 'dev' });
+        const start = await devices().createPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com', sshUser: 'dev' });
         const payload = decodePairingQr(start.qrText);
         expect(payload).toMatchObject({ version: 1, serverName: 'box', serverIdentity: 'id-1' });
         expect(payload.connection.case).toBe('ssh');
@@ -66,31 +66,31 @@ describe('Connect RPC: DeviceService', () => {
         expect(keyLines()).toEqual([expect.stringMatching(/^restrict,port-forwarding,permitopen="127\.0\.0\.1:4000" ssh-ed25519 \S+ coc-pairing-pair-/)]);
 
         const key = phoneKey();
-        const { device, deviceSecret } = await devices().registerDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone', publicKey: key });
+        const { device, deviceSecret } = await devices().createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone', publicKey: key });
         expect(device).toMatchObject({ name: 'iPhone', mode: PairingMode.SSH });
         expect(deviceSecret).not.toBe('');
         expect(keyLines()).toEqual([`restrict,port-forwarding,permitopen="127.0.0.1:4000" ${key.split(' ').slice(0, 2).join(' ')} coc-device-${device!.id}`]);
-        await expect(devices().registerDevice({ pairingSecret: payload.pairingSecret, name: 'again', publicKey: key }))
+        await expect(devices().createDevice({ pairingSecret: payload.pairingSecret, name: 'again', publicKey: key }))
             .rejects.toMatchObject({ code: Code.PermissionDenied });
 
-        await devices().removeDevice({ id: device!.id });
+        await devices().deleteDevice({ id: device!.id });
         expect(keyLines()).toEqual([]);
         expect((await devices().listDevices({})).devices).toEqual([]);
     });
 
     it('rejects a bad phone key and an expired window, removing the one-time key', async () => {
-        const payload = decodePairingQr((await devices().startPairing({ mode: PairingMode.SSH, sshHost: 'box' })).qrText);
-        await expect(devices().registerDevice({ pairingSecret: payload.pairingSecret, publicKey: 'ssh-rsa AAAA' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const payload = decodePairingQr((await devices().createPairing({ mode: PairingMode.SSH, sshHost: 'box' })).qrText);
+        await expect(devices().createDevice({ pairingSecret: payload.pairingSecret, publicKey: 'ssh-rsa AAAA' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         clock = new Date(clock.getTime() + 11 * 60_000);
-        await expect(devices().registerDevice({ pairingSecret: payload.pairingSecret, publicKey: phoneKey() })).rejects.toMatchObject({ code: Code.PermissionDenied });
+        await expect(devices().createDevice({ pairingSecret: payload.pairingSecret, publicKey: phoneKey() })).rejects.toMatchObject({ code: Code.PermissionDenied });
         expect(keyLines()).toEqual([]);
-        await expect(devices().startPairing({ mode: PairingMode.SSH })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(devices().createPairing({ mode: PairingMode.SSH })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('pairs over a Dev Tunnel and renews tokens only for the device secret', async () => {
-        const payload = decodePairingQr((await devices().startPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const payload = decodePairingQr((await devices().createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
         expect(payload.connection).toMatchObject({ case: 'tunnel', value: { url: 'https://abc-4000.usw2.devtunnels.ms', token: 'tok-1' } });
-        const registered = await devices().registerDevice({ pairingSecret: payload.pairingSecret, name: 'iPad' });
+        const registered = await devices().createDevice({ pairingSecret: payload.pairingSecret, name: 'iPad' });
         expect(registered.tunnelToken).toBe('tok-2');
         clock = new Date(clock.getTime() + 60_000);
         const renewed = await devices().renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: registered.deviceSecret });
@@ -102,8 +102,8 @@ describe('Connect RPC: DeviceService', () => {
     });
 
     it('cancels a window early', async () => {
-        const start = await devices().startPairing({ mode: PairingMode.SSH, sshHost: 'box' });
-        await devices().cancelPairing({ pairingId: start.pairingId });
+        const start = await devices().createPairing({ mode: PairingMode.SSH, sshHost: 'box' });
+        await devices().deletePairing({ pairingId: start.pairingId });
         expect(keyLines()).toEqual([]);
     });
 });

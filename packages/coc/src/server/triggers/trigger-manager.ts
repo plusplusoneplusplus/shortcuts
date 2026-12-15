@@ -17,7 +17,8 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { randomUUID } from 'crypto';
+import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
+import { createHash, randomUUID } from 'crypto';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import type { TriggerStore } from './trigger-store';
@@ -64,6 +65,8 @@ export interface EvaluationOutcome {
      */
     actionPrompt?: string;
     repairKind?: 'ci' | 'conflict';
+    /** Marks the repair turn so the owner chat shows a short row, not the prompt. */
+    prAutoFix?: PrAutoFixSource;
     /**
      * Set by an evaluator when a fire was withheld because the per-head-SHA
      * retry cap was reached (AC-05, {@link MAX_CI_FIX_ATTEMPTS}). The manager
@@ -71,6 +74,12 @@ export interface EvaluationOutcome {
      * change event). Cleared automatically once a new commit resets the count.
      */
     retryLimitReached?: boolean;
+    /**
+     * A one-time note for the owner thread (e.g. conflict repair gave up). The
+     * manager delivers it through {@link TriggerManagerDeps.notify} and records
+     * `conflictNoticeKey` once it lands; until then each tick asks again.
+     */
+    notice?: { key: string; text: string };
     /**
      * The persisted event changed in a way watchers should see (e.g. a merge
      * watch entered or left its read-error state); emits `trigger-updated`.
@@ -94,7 +103,7 @@ export interface EventEvaluator {
  * through {@link TriggerManager.onActionComplete}.
  */
 export interface ActionExecutor {
-    execute(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void>;
+    execute(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void>;
 }
 
 export type TriggerEventEmit = (event: TriggerChangeEvent) => void;
@@ -107,6 +116,11 @@ export interface TriggerManagerDeps {
     resolveEvaluator: (event: TriggerEvent) => EventEvaluator | undefined;
     actionExecutor: ActionExecutor;
     emit?: TriggerEventEmit;
+    /**
+     * Post a display-only note in the trigger's owner chat, once per receipt.
+     * Resolves true when delivered, false when deferred (chat busy).
+     */
+    notify?: (trigger: Trigger, receiptId: string, text: string) => Promise<boolean>;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
 }
@@ -301,7 +315,8 @@ export class TriggerManager {
         if (outcome.fire && !current.inFlight) {
             const prompt = outcome.actionPrompt ?? current.action.prompt;
             if (outcome.event.monitor === 'ci-failure') {
-                outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0 };
+                outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0,
+                    ...(outcome.prAutoFix ? { prAutoFix: outcome.prAutoFix } : {}) };
             }
             let claimBlocker = 'Waiting for the existing PR repair writer';
             const claimed = this.deps.store.transaction(() => {
@@ -393,6 +408,25 @@ export class TriggerManager {
         if (outcome.retryLimitReached || outcome.changed) {
             this.emit({ type: 'trigger-updated', trigger: current });
         }
+        if (outcome.notice) await this.deliverNotice(triggerId, outcome.notice);
+    }
+
+    /** Deliver an evaluator's one-time owner-thread note; never throws. */
+    private async deliverNotice(triggerId: string, notice: { key: string; text: string }): Promise<void> {
+        const trigger = this.deps.store.getById(triggerId);
+        if (!trigger || !this.deps.notify || trigger.event.monitor !== 'ci-failure') return;
+        const receiptId = `pr-repair-notice:${trigger.id}:${createHash('sha256').update(notice.key).digest('hex').slice(0, 16)}`;
+        try {
+            if (!await this.deps.notify(trigger, receiptId, notice.text)) return;
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[TriggerManager] Notice for ${triggerId} failed: ${err instanceof Error ? err.message : String(err)}`);
+            return;
+        }
+        const latest = this.deps.store.getById(triggerId);
+        if (latest?.event.monitor !== 'ci-failure') return;
+        latest.event.conflictNoticeKey = notice.key;
+        this.deps.store.update(latest);
+        this.emit({ type: 'trigger-updated', trigger: latest });
     }
 
     // ========================================================================
@@ -413,7 +447,7 @@ export class TriggerManager {
         receipt.attempts += 1;
         this.deps.store.update(trigger);
         try {
-            await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt);
+            await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt, receipt.prAutoFix);
             const current = this.deps.store.getById(trigger.id);
             if (current?.event.monitor === 'ci-failure' && current.event.repairDelivery?.id === receipt.id) {
                 current.event.repairDelivery.state = 'admitted';

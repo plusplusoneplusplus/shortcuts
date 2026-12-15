@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { resolveWorkspaceRemoteUrl } from './originScope';
 import type { RepoData } from './repoGrouping';
+import { getRepoGit } from './repoGitRead';
 
 /**
  * Reads a workspace's remote URL out of the repos list (which includes the
@@ -39,7 +40,7 @@ export function resolveRepoListRemoteUrl(
     if (!workspaceId || !repos || repos.length === 0) return undefined;
     const repo = repos.find(candidate => candidate?.workspace?.id === workspaceId);
     if (!repo) return undefined;
-    const remoteUrl = repo.gitInfo?.remoteUrl ?? (repo.workspace as { remoteUrl?: unknown } | undefined)?.remoteUrl;
+    const remoteUrl = repo.gitInfo?.remoteUrl || (repo.workspace as { remoteUrl?: unknown } | undefined)?.remoteUrl;
     if (typeof remoteUrl === 'string') return remoteUrl;
     // git-info still in flight → the missing remote is not evidence of no remote.
     return repo.gitInfoLoading ? undefined : null;
@@ -61,9 +62,8 @@ export function clearWorkspaceRemoteUrlProbeCache(): void {
 function probeRemoteUrl(workspaceId: string): Promise<string | null> {
     const cached = remoteUrlProbeCache.get(workspaceId);
     if (cached) return cached;
-    const pending = getCocClientForWorkspace(workspaceId)
-        .workspaces.gitInfo(workspaceId)
-        .then(info => (typeof info?.remoteUrl === 'string' ? info.remoteUrl : null))
+    const pending = getRepoGit(getCocClientForWorkspace(workspaceId), workspaceId)
+        .then(info => info.remoteUrl || null)
         .catch((err: unknown) => {
             remoteUrlProbeCache.delete(workspaceId);
             throw err;

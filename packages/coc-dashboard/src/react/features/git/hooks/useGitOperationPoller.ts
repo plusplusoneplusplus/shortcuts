@@ -19,17 +19,18 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import type { GitOpJob } from '@plusplusoneplusplus/coc-client';
+import type { Operation } from '@plusplusoneplusplus/coc-api';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { gitService } from '../gitService';
 
 /** A polled job, or `null` when the server reports no such operation. */
-export type PolledGitOperation = GitOpJob | null;
+export type PolledGitOperation = Operation | null;
 
 export interface GitOperationPollerCallbacks {
     /** Job reached a terminal, non-failed state (or a missing job, when no `onMissing`). */
     onSuccess?: () => void;
     /** Job reached the `failed` state. Receives the job's raw error string (may be undefined). */
-    onFailure?: (error: string | undefined, job: GitOpJob) => void;
+    onFailure?: (error: string | undefined, job: Operation) => void;
     /** `getOperation` resolved to null/undefined. Falls back to `onSuccess` when omitted. */
     onMissing?: () => void;
     /** A poll request threw. Polling always stops first; this only reports. */
@@ -113,7 +114,7 @@ export function useGitOperationPoller(
         intervalRef.current = setInterval(async () => {
             let job: PolledGitOperation;
             try {
-                job = await cloneClient.git.getOperation(startedWorkspace, jobId);
+                job = (await gitService(cloneClient).getOperation({ repoId: startedWorkspace, id: jobId })).operation ?? null;
             } catch (err) {
                 if (isStale()) return;
                 stop();
@@ -126,7 +127,7 @@ export function useGitOperationPoller(
             if (!job) {
                 (callbacks.onMissing ?? callbacks.onSuccess)?.();
             } else if (job.status === 'failed') {
-                callbacks.onFailure?.(job.error, job);
+                callbacks.onFailure?.(job.error || undefined, job);
             } else {
                 callbacks.onSuccess?.();
             }

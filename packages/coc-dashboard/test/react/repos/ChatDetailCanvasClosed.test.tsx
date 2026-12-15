@@ -44,6 +44,7 @@ import { updateUnifiedPanelState } from '../../../src/react/features/repo-detail
 
 const { mockState } = vi.hoisted(() => ({
     mockState: {
+        remoteGroups: [] as any[],
         sendFollowUp: vi.fn().mockResolvedValue(undefined),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
@@ -96,7 +97,6 @@ vi.mock('@excalidraw/excalidraw', () => ({
 // selection hooks, which read further config getters left at their defaults.
 vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',
@@ -112,7 +112,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => true,
-    isQuickAskSidenotesEnabled: () => false,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
@@ -344,6 +343,8 @@ vi.mock('../../../src/react/features/chat/source-canvas', async () => {
             'data-ws-id': props.wsId ?? '',
             'data-line': props.fileRef?.line ?? '',
             'data-end-line': props.fileRef?.endLine ?? '',
+            'data-ref-ws-id': props.fileRef?.wsId ?? '',
+            'data-routing-ref': props.fileRef?.routingRef ?? '',
         },
         R.createElement('span', {
             'data-testid': 'source-canvas-candidate-count',
@@ -412,6 +413,12 @@ vi.mock('../../../src/react/repos/workspacesWithRemote', () => ({
     withRemoteWorkspaces: (w: any[]) => w,
 }));
 
+// Remote projects (repo groups) the dashboard aggregated, for project file links.
+vi.mock('../../../src/react/repos/remoteWorkspaceAggregation', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../src/react/repos/remoteWorkspaceAggregation')>()),
+    getRemoteGroupWorkspacesSnapshot: () => mockState.remoteGroups,
+}));
+
 // Now import the component under test (after mocks)
 import { ChatDetail } from '../../../src/react/features/chat/ChatDetail';
 import { HISTORY_STEP_KEY } from '../../../src/react/hooks/ui/useHistoryStep';
@@ -446,6 +453,7 @@ beforeEach(() => {
     localStorage.clear();
     mockState.canvasesByPid = {};
     mockState.sourceFiles = [];
+    mockState.remoteGroups = [];
     mockState.sseOpts = null;
     mockState.holdFetch = null;
     fetchMock = vi.fn(async (url: string) => {
@@ -1667,5 +1675,84 @@ describe('ChatDetail — publishing the chat’s own Changes to the panel (AC-03
         await waitFor(() => expect(getUnifiedChatChanges('group-1', 'task-A')).not.toBeNull());
         expect(getUnifiedChatChanges('group-1', 'task-A')!.ctx.workspaceId).toBe('ws-member');
         expect(getUnifiedChatChanges(WS_ID, 'task-A')).toBeNull();
+    });
+});
+
+describe('ChatDetail — project file links on another server', () => {
+    const REPORT = '/home/u/.coc/repos/group-coc/files/reports/clean up.md';
+    const CLONE_KEY = 'remote:srv-arm:group-coc';
+    function remoteProject(overrides: Record<string, unknown> = {}) {
+        return {
+            id: 'group-coc', name: 'CoC', rootPath: '/home/u/.coc/repos/group-coc',
+            baseUrl: 'http://127.0.0.1:4100',
+            remote: { baseUrl: 'http://127.0.0.1:4100', serverId: 'srv-arm', serverIdentity: 'id-arm',
+                serverLabel: 'ubuntu-arm', cloneKey: CLONE_KEY, offline: false, connection: 'online', queue: 'idle' },
+            ...overrides,
+        };
+    }
+    function clickReport(detail: Record<string, unknown> = {}) {
+        act(() => {
+            window.dispatchEvent(new CustomEvent('coc-open-source-canvas', {
+                detail: { filePath: REPORT, wsId: WS_ID, line: 12, chatId: 'task-A', ...detail },
+            }));
+        });
+    }
+
+    beforeEach(() => {
+        clearUnifiedPanelState();
+    });
+
+    it('opens a remote thread report from a local project view on the owning server', async () => {
+        mockState.remoteGroups = [remoteProject()];
+        renderHostedChat('task-A');
+        clickReport({ serverIdentity: 'id-arm' });
+
+        await waitFor(() => expect(visibleTabs(readUnifiedPanelState(WS_ID), 'task-A')).toHaveLength(1));
+        const tab = visibleTabs(readUnifiedPanelState(WS_ID), 'task-A')[0]! as any;
+        expect(tab).toMatchObject({
+            kind: 'file', ownerWorkspaceId: 'group-coc', ownerRoutingRef: CLONE_KEY,
+            resourceId: `__workspace_preview__:${REPORT}`, label: 'clean up.md', line: 12, endLine: 12,
+        });
+        expect(screen.queryByText(/cannot be opened here|offline/)).toBeNull();
+    });
+
+    it('routes the source canvas to the owning server when no panel hosts the chat', async () => {
+        mockState.remoteGroups = [remoteProject()];
+        renderChat('task-A');
+        clickReport();
+
+        const dock = await screen.findByTestId('source-canvas-dock');
+        expect(dock.getAttribute('data-path')).toBe(REPORT);
+        expect(dock.getAttribute('data-ref-ws-id')).toBe('group-coc');
+        expect(dock.getAttribute('data-routing-ref')).toBe(CLONE_KEY);
+        expect(dock.getAttribute('data-line')).toBe('12');
+    });
+
+    it('reports an offline owner instead of opening anything', async () => {
+        mockState.remoteGroups = [remoteProject({ remote: { ...remoteProject().remote, offline: true, connection: 'offline' } })];
+        renderHostedChat('task-A');
+        clickReport({ serverIdentity: 'id-arm' });
+
+        expect(await screen.findByText(/ubuntu-arm, which is offline/)).toBeTruthy();
+        expect(visibleTabs(readUnifiedPanelState(WS_ID), 'task-A')).toHaveLength(0);
+    });
+
+    it('never opens a remote-attributed path locally when its server has no such project', async () => {
+        mockState.remoteGroups = [];
+        renderChat('task-A');
+        clickReport({ serverIdentity: 'id-arm' });
+
+        expect(await screen.findByText(/on another server/)).toBeTruthy();
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+    });
+
+    it('keeps a local workspace path on the local flow', async () => {
+        mockState.remoteGroups = [remoteProject()];
+        renderChat('task-A');
+        clickReport({ filePath: '/repos/main/src/a.ts' });
+
+        const dock = await screen.findByTestId('source-canvas-dock');
+        expect(dock.getAttribute('data-path')).toBe('/repos/main/src/a.ts');
+        expect(dock.getAttribute('data-routing-ref')).toBe('');
     });
 });

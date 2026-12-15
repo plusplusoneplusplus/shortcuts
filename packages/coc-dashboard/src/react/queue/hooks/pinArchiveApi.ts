@@ -1,5 +1,7 @@
-import type { CocClient, PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
+import type { PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { chatListApi } from '../../api/chatList';
 import { chatTargetForClient, chatTargetForWorkspace, setChatArchived, setChatPinned, setChatsArchived, type ChatRpcTarget } from '../../api/chatUpdates';
 
 /** The chat's own server: the given client's, else the workspace's clone (or this page's server). */
@@ -33,5 +35,5 @@ export async function unarchiveProcesses(ids: string[], workspaceId?: string, cl
 
 /** Reorder the Pinned section. Clone-routed so a remote clone's order lands on its own server. */
 export async function setPinOrder(workspaceId: string, entries: PinOrderEntry[]): Promise<PinOrderResponse> {
-  return getCocClientForWorkspace(workspaceId).processes.setPinOrder(workspaceId, entries);
+  return chatListApi(getCocClientForWorkspace(workspaceId)).setPinOrder(workspaceId, entries) as Promise<PinOrderResponse>;
 }

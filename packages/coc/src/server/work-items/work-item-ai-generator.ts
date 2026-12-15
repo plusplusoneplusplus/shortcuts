@@ -25,8 +25,8 @@ import type {
     ImproveItemDraftContext,
     GenerateNewItemDraftFn,
     GenerateImproveItemDraftFn,
-} from '../routes/work-item-ai-routes';
-import { MAX_CLARIFICATION_ROUNDS } from '../routes/work-item-ai-routes';
+} from './work-item-ai-ops';
+import { MAX_CLARIFICATION_ROUNDS } from './work-item-ai-ops';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { invokeOneShotAI } from '../core/one-shot-ai';
 

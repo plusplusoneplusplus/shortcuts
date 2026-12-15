@@ -5,6 +5,9 @@ import { ToastContext, type ToastContextValue } from '../../../src/react/context
 import { VoiceDictationButton } from '../../../src/react/features/chat/voice/VoiceDictationButton';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
+/** Connect answers JSON; the dictation RPCs reject anything else. */
+const JSON_HEADERS = { 'content-type': 'application/json' };
+
 let processor: { onaudioprocess: ((e: any) => void) | null; connect: () => void; disconnect: () => void };
 const stopTrack = vi.fn();
 
@@ -42,7 +45,7 @@ describe('VoiceDictationButton', () => {
 
     it('records, sends a WAV to the local server and hands back the transcript', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/status') ? {} : { text: ' hello world ' }), { status: 200 }));
+        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/GetServer') ? {} : { text: ' hello world ' }), { status: 200, headers: JSON_HEADERS }));
         vi.stubGlobal('fetch', fetchMock);
         const onTranscript = vi.fn();
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} />);
@@ -57,18 +60,18 @@ describe('VoiceDictationButton', () => {
 
         await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('hello world'));
         expect(stopTrack).toHaveBeenCalled();
-        const [url, init] = fetchMock.mock.calls.find(([u]) => u.endsWith('/transcribe'))!;
-        expect(url).toBe('/api/voice/transcribe');
-        expect((init as RequestInit).headers).toEqual({ 'Content-Type': 'audio/wav' });
-        expect(((init as RequestInit).body as ArrayBuffer).byteLength).toBe(44 + 4000 * 2);
+        const [url, init] = fetchMock.mock.calls.find(([u]) => u.endsWith('/TranscribeVoice'))!;
+        expect(url).toBe('/rpc/coc.v1.ServerService/TranscribeVoice');
+        const sent = JSON.parse(new TextDecoder().decode((init as RequestInit).body as Uint8Array)) as { audio: string };
+        expect(atob(sent.audio).length).toBe(44 + 4000 * 2);
         expect(btn.getAttribute('data-state')).toBe('idle');
     });
 
     it('shows the server error and does not insert text', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/status')
-            ? new Response('{}', { status: 200 })
-            : new Response(JSON.stringify({ error: 'whisper.cpp was not found.' }), { status: 503 }))));
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetServer')
+            ? new Response('{}', { status: 200, headers: JSON_HEADERS })
+            : new Response(JSON.stringify({ code: 'unavailable', message: 'whisper.cpp was not found.' }), { status: 503, headers: JSON_HEADERS }))));
         const onTranscript = vi.fn();
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} />);
         const btn = screen.getByTestId('t-voice-btn');
@@ -82,8 +85,8 @@ describe('VoiceDictationButton', () => {
     it('shows model download progress while the first clip waits for the model', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let finish!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/status')
-            ? Promise.resolve(new Response(JSON.stringify({ download: { receivedBytes: 42, totalBytes: 100 } }), { status: 200 }))
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetServer')
+            ? Promise.resolve(new Response(JSON.stringify({ server: { voice: { download: { receivedBytes: 42, totalBytes: 100 } } } }), { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { finish = r; }))));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
         const btn = screen.getByTestId('t-voice-btn');
@@ -92,16 +95,16 @@ describe('VoiceDictationButton', () => {
         await act(async () => { fireEvent.click(btn); });
         await waitFor(() => expect(screen.getByTestId('t-voice-download').textContent).toBe('42%'));
         expect(btn.getAttribute('aria-label')).toBe('Downloading speech model 42%…');
-        await act(async () => { finish(new Response(JSON.stringify({ text: 'ok' }), { status: 200 })); });
+        await act(async () => { finish(new Response(JSON.stringify({ text: 'ok' }), { status: 200, headers: JSON_HEADERS })); });
         await waitFor(() => expect(btn.getAttribute('data-state')).toBe('idle'));
         expect(screen.queryByTestId('t-voice-download')).toBeNull();
     });
 
     it('toasts a failure once even though the toast context changes after each toast', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/status')
-            ? new Response('{}', { status: 200 })
-            : new Response(JSON.stringify({ error: 'whisper.cpp was not found.' }), { status: 503 }))));
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetServer')
+            ? new Response('{}', { status: 200, headers: JSON_HEADERS })
+            : new Response(JSON.stringify({ code: 'unavailable', message: 'whisper.cpp was not found.' }), { status: 503, headers: JSON_HEADERS }))));
         const added: string[] = [];
         function Host() {
             const [toasts, setToasts] = React.useState<ToastContextValue['toasts']>([]);
@@ -130,9 +133,9 @@ describe('VoiceDictationButton live preview', () => {
             applyRuntimeConfigPatch({ voiceDictationEnabled: true });
             let n = 0;
             vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-                if (url.endsWith('/status')) return new Response(JSON.stringify({ live: true }), { status: 200 });
+                if (url.endsWith('/GetServer')) return new Response(JSON.stringify({ server: { voice: { live: true } } }), { status: 200, headers: JSON_HEADERS });
                 n++;
-                return new Response(JSON.stringify({ text: n === 1 ? 'hello' : 'hello world' }), { status: 200 });
+                return new Response(JSON.stringify({ text: n === 1 ? 'hello' : 'hello world' }), { status: 200, headers: JSON_HEADERS });
             }));
             const onPartial = vi.fn();
             const onTranscript = vi.fn();
@@ -165,7 +168,7 @@ describe('VoiceDictationButton live preview', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
             applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-            const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/status') ? { live: false } : { text: 'done' }), { status: 200 }));
+            const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetServer') ? { server: { voice: { live: false } } } : { text: 'done' }), { status: 200, headers: JSON_HEADERS }));
             vi.stubGlobal('fetch', fetchMock);
             const onPartial = vi.fn();
             const onTranscript = vi.fn();
@@ -176,7 +179,7 @@ describe('VoiceDictationButton live preview', () => {
                 for (let i = 0; i < 8; i++) processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.2) } });
             });
             await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
-            expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/transcribe'))).toHaveLength(0);
+            expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/TranscribeVoice'))).toHaveLength(0);
             await act(async () => { fireEvent.click(btn); });
             await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('done'));
             expect(onPartial).not.toHaveBeenCalledWith('done');
@@ -188,8 +191,8 @@ describe('VoiceDictationButton live preview', () => {
     it('cancel via controlRef ends the recording and drops phrases still transcribing', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let resolveTranscribe!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/status')
-            ? Promise.resolve(new Response('{}', { status: 200 }))
+        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/GetServer')
+            ? Promise.resolve(new Response('{}', { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { resolveTranscribe = r; })));
         const onTranscript = vi.fn();
         const onActiveChange = vi.fn();
@@ -212,7 +215,7 @@ describe('VoiceDictationButton live preview', () => {
         act(() => controlRef.current!.cancel());
         expect(btn.getAttribute('data-state')).toBe('idle');
         expect(onActiveChange).toHaveBeenLastCalledWith(false);
-        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'late' }), { status: 200 })); });
+        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'late' }), { status: 200, headers: JSON_HEADERS })); });
         await new Promise(r => setTimeout(r, 0));
         expect(onTranscript).not.toHaveBeenCalled();
     });
@@ -220,8 +223,8 @@ describe('VoiceDictationButton live preview', () => {
     it('shows a live waveform while recording, then freezes it until transcription ends', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let resolveTranscribe!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/status')
-            ? Promise.resolve(new Response('{}', { status: 200 }))
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetServer')
+            ? Promise.resolve(new Response('{}', { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { resolveTranscribe = r; }))));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
         const btn = screen.getByTestId('t-voice-btn');
@@ -248,7 +251,7 @@ describe('VoiceDictationButton live preview', () => {
         act(() => { processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } }); });
         expect(wave.querySelectorAll('[data-bar="bar"]')).toHaveLength(2);
 
-        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'hi' }), { status: 200 })); });
+        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'hi' }), { status: 200, headers: JSON_HEADERS })); });
         await waitFor(() => expect(screen.queryByTestId('t-voice-waveform')).toBeNull());
     });
 });

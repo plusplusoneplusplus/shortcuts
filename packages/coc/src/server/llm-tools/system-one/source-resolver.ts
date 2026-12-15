@@ -9,7 +9,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { DecisionErrorCode } from '@plusplusoneplusplus/coc-client';
+import type { DecisionErrorCode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { LedgerEntry, LedgerScope, ToolCallLedger } from '../../executors/tool-call-ledger';
 
 export const SYSTEM_ONE_LIMITS = {

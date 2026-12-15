@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 /// <reference types="vitest/globals" />
 import { renderHook, waitFor, act } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../../helpers/provider-quota';
+import { rpcFetch } from '../../helpers/rpc-fetch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAgentProvidersQuota, AGENT_PROVIDER_QUOTA_POLL_MS } from '../../../src/react/shared/useAgentProvidersQuota';
+import { fetchProviderQuota, useAgentProvidersQuota, AGENT_PROVIDER_QUOTA_POLL_MS } from '../../../src/react/shared/useAgentProvidersQuota';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import {
     registerCloneBaseUrls,
@@ -15,48 +17,28 @@ const mocks = vi.hoisted(() => ({
     remoteQuota: vi.fn(),
 }));
 
-vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        admin: {
-            getAgentProvidersQuota: mocks.localQuota,
-        },
-    }),
-    getCocClientFor: (baseUrl: string) => ({
-        admin: {
-            getAgentProvidersQuota: (options?: { force?: boolean }) => mocks.remoteQuota(baseUrl, options),
-        },
-    }),
-    getSpaCocClientErrorMessage: (error: unknown, fallback: string) =>
-        error instanceof Error ? error.message : fallback,
-}));
+vi.mock('../../../src/react/api/cocClient', async () => {
+    const { quotaOptions } = await import('../../helpers/provider-quota');
+    return {
+        getSpaCocClient: () => ({ options: quotaOptions(refresh => mocks.localQuota(refresh)) }),
+        getCocClientFor: (baseUrl: string) => ({ options: quotaOptions(refresh => mocks.remoteQuota(baseUrl, refresh)) }),
+        getSpaCocClientErrorMessage: (error: unknown, fallback: string) =>
+            error instanceof Error ? (error as { rawMessage?: string }).rawMessage ?? error.message : fallback,
+    };
+});
 
-const QUOTA_RESPONSE: AgentProvidersQuotaResponse = {
-    lastUpdated: '2026-06-06T10:00:00.000Z',
-    providers: [
-        {
-            id: 'copilot',
-            quotaTypes: [{
-                type: 'chat',
-                isUnlimitedEntitlement: false,
-                usedRequests: 20,
-                entitlementRequests: 100,
-                remainingPercentage: 0.8,
-                usageAllowedWithExhaustedQuota: false,
-                overage: 0,
-            }],
-        },
-    ],
-};
+const QUOTA_RESPONSE = quotaList([
+    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 20, entitlementRequests: 100, remainingPercentage: 0.8 })] },
+], '2026-06-06T10:00:00.000Z');
 
-const REMOTE_QUOTA_RESPONSE: AgentProvidersQuotaResponse = {
-    ...QUOTA_RESPONSE,
-    lastUpdated: '2026-06-06T11:00:00.000Z',
-};
+const REMOTE_QUOTA_RESPONSE = quotaList([
+    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 20, entitlementRequests: 100, remainingPercentage: 0.8 })] },
+], '2026-06-06T11:00:00.000Z');
 
 function deferredQuota() {
-    let resolve!: (data: AgentProvidersQuotaResponse) => void;
+    let resolve!: (data: ListExtensionsResponse) => void;
     let reject!: (error: Error) => void;
-    const promise = new Promise<AgentProvidersQuotaResponse>((resolvePromise, rejectPromise) => {
+    const promise = new Promise<ListExtensionsResponse>((resolvePromise, rejectPromise) => {
         resolve = resolvePromise;
         reject = rejectPromise;
     });
@@ -87,7 +69,7 @@ describe('useAgentProvidersQuota', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.quotaData).toEqual(QUOTA_RESPONSE);
         expect(result.current.error).toBeNull();
-        expect(mocks.localQuota).toHaveBeenCalledWith(undefined);
+        expect(mocks.localQuota).toHaveBeenCalledWith(false);
         expect(mocks.remoteQuota).not.toHaveBeenCalled();
     });
 
@@ -104,13 +86,13 @@ describe('useAgentProvidersQuota', () => {
             initialProps: { target: repoKey },
         });
         await waitFor(() => expect(repo.result.current.quotaData).toEqual(REMOTE_QUOTA_RESPONSE));
-        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', undefined);
+        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', false);
         repo.unmount();
 
         mocks.remoteQuota.mockClear();
         const group = renderHook(() => useAgentProvidersQuota(groupKey));
         await waitFor(() => expect(group.result.current.quotaData).toEqual(REMOTE_QUOTA_RESPONSE));
-        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', undefined);
+        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', false);
         expect(mocks.localQuota).not.toHaveBeenCalled();
         group.unmount();
     });
@@ -146,7 +128,7 @@ describe('useAgentProvidersQuota', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         await act(() => result.current.refresh({ force: true }));
-        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote.test', { force: true });
+        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote.test', true);
         expect(mocks.localQuota).not.toHaveBeenCalled();
     });
 
@@ -165,7 +147,7 @@ describe('useAgentProvidersQuota', () => {
         const callsBefore = mocks.remoteQuota.mock.calls.length;
         act(() => { vi.advanceTimersByTime(AGENT_PROVIDER_QUOTA_POLL_MS); });
         await waitFor(() => expect(mocks.remoteQuota.mock.calls.length).toBeGreaterThan(callsBefore));
-        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote.test', undefined);
+        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote.test', false);
         expect(mocks.localQuota).not.toHaveBeenCalled();
     });
 
@@ -193,7 +175,7 @@ describe('useAgentProvidersQuota', () => {
     });
 
     it('does not update state after unmount', async () => {
-        let resolve!: (data: AgentProvidersQuotaResponse) => void;
+        let resolve!: (data: ListExtensionsResponse) => void;
         mocks.localQuota.mockReturnValue(new Promise(r => { resolve = r; }));
 
         const { result, unmount } = renderHook(() => useAgentProvidersQuota());
@@ -223,7 +205,7 @@ describe('useAgentProvidersQuota', () => {
             baseUrl: 'http://remote.test',
         }]));
         await waitFor(() => expect(result.current.quotaData).toEqual(REMOTE_QUOTA_RESPONSE));
-        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', undefined);
+        expect(mocks.remoteQuota).toHaveBeenCalledWith('http://remote.test', false);
         expect(mocks.localQuota).not.toHaveBeenCalled();
     });
 
@@ -299,6 +281,16 @@ describe('useAgentProvidersQuota', () => {
         }]));
         expect(result.current.quotaData).toBeNull();
         await waitFor(() => expect(result.current.quotaData).toEqual(REMOTE_QUOTA_RESPONSE));
-        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote-new.test', undefined);
+        expect(mocks.remoteQuota).toHaveBeenLastCalledWith('http://remote-new.test', false);
+    });
+});
+
+describe('fetchProviderQuota', () => {
+    it('lists provider extensions with their quota, re-reading the cache on refresh', async () => {
+        const fetch = rpcFetch({ 'ExtensionService/ListExtensions': () => ({ quotaUpdatedAt: '2026-06-06T10:00:00.000Z' }) });
+        const data = await fetchProviderQuota({ options: { baseUrl: 'http://s.test', apiBasePath: '/api', fetch } }, true);
+        expect(data.quotaUpdatedAt).toBe('2026-06-06T10:00:00.000Z');
+        expect(fetch.calls[0].url).toBe('http://s.test/rpc/coc.v1.ExtensionService/ListExtensions');
+        expect(fetch.calls[0].body).toEqual({ kinds: ['EXTENSION_KIND_PROVIDER'], refresh: true, providerQuota: true });
     });
 });

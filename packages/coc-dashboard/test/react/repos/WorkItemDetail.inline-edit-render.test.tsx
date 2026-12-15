@@ -12,7 +12,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
-import { CocApiError, WORK_ITEM_SYNC_CONFLICT_CODE, type WorkItemSyncConflictDetails } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
+import { WORK_ITEM_SYNC_CONFLICT_CODE, type WorkItemSyncConflictDetails } from '@plusplusoneplusplus/coc-shared/coc';
 
 
 // --- Mock the CoC client ---

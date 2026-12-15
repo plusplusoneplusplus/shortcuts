@@ -2,7 +2,7 @@
  * Integration tests for NoteEditor diff-on-reload — the notes-changed → diff → decoration path.
  *
  * Renders <NoteEditor> with a mocked RichEditorCore to test that external
- * file changes (via notes-changed WS event) trigger word-diff decorations:
+ * file changes (via the server's notes change signal) trigger word-diff decorations:
  * disk reload, content comparison, AI edit region creation, and navigator
  * pill visibility.
  */
@@ -141,13 +141,12 @@ vi.mock('../../../src/react/features/notes/editor/RichEditorCore', () => ({
 }));
 
 import { NoteEditor } from '../../../src/react/features/notes/editor/NoteEditor';
+import { emitServerChange } from '../../helpers/server-changes';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function fireNotesChanged(wsId: string, changedPaths: string[]) {
-    window.dispatchEvent(new CustomEvent('notes-changed', {
-        detail: { wsId, changedPaths },
-    }));
+    emitServerChange('notes', [wsId], changedPaths);
 }
 
 async function renderEditor(

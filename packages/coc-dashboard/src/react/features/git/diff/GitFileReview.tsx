@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GitFileChange } from '@plusplusoneplusplus/coc-client';
+import type { GitFileChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { FileDiffPanel, type FileDiffPanelProps, type ReviewContentSearchTarget } from './FileDiffPanel';
 import { ReviewFiles, type ReviewFileRenderContext } from './ReviewFiles';
 export { NAV_DEFAULT_WIDTH, NAV_MIN_WIDTH, NAV_MAX_WIDTH, NAV_CONTENT_MIN, NAV_KEY_STEP, NAV_WIDTH_STORAGE_KEY } from './ReviewFiles';
@@ -16,7 +16,7 @@ import { openChangedFileSource, openFileMenuItem } from './changedFileSource';
 import { useFileCommentComposer } from './fileCommentComposer';
 import { useCopyChangedFilePath } from './copyChangedFilePath';
 
-type Props = Pick<FileDiffPanelProps, 'workspaceId' | 'attachmentDestinationId' | 'source' | 'reviewChat' | 'getHunkClassification' | 'hunkActiveFilters' | 'onDiffEngineChange' | 'focusComment' | 'createDiffEditor'> & {
+type Props = Pick<FileDiffPanelProps, 'workspaceId' | 'attachmentDestinationId' | 'source' | 'reviewChat' | 'focusComment' | 'createDiffEditor'> & {
     comparisonKey: string;
     files: GitFileChange[];
     selectedPath?: string | null;
@@ -27,7 +27,7 @@ type Props = Pick<FileDiffPanelProps, 'workspaceId' | 'attachmentDestinationId' 
     onRetry?: () => void;
     reviewedFiles?: ReadonlySet<string>;
     onToggleReviewed?: (path: string) => void | Promise<void>;
-    /** Context identity, classification and actions merged into the single toolbar row. */
+    /** Context identity and actions merged into the single toolbar row. */
     header?: GitReviewHeader;
 };
 
@@ -100,7 +100,7 @@ function GitReviewDiff({ context, contentSearchTarget, ...props }: Props & { con
     const { file, paths, allPaths, select, target } = context;
     const source = useMemo(() => ({ ...props.source, files: paths, fetchFileList: undefined }), [props.source, paths]);
     return <FileDiffPanel workspaceId={props.workspaceId} attachmentDestinationId={props.attachmentDestinationId}
-        reviewChat={props.reviewChat} getHunkClassification={props.getHunkClassification} hunkActiveFilters={props.hunkActiveFilters}
-        onDiffEngineChange={props.onDiffEngineChange} focusComment={props.focusComment} createDiffEditor={props.createDiffEditor} source={source} definitionFiles={allPaths} filePath={file.path} onNavigateToFile={select}
+        reviewChat={props.reviewChat}
+        focusComment={props.focusComment} createDiffEditor={props.createDiffEditor} source={source} definitionFiles={allPaths} filePath={file.path} onNavigateToFile={select}
         initialHunkTarget={target} contentSearchTarget={contentSearchTarget} showSourceLabel={false} showChatToggle={!props.reviewChat} />;
 }

@@ -138,27 +138,23 @@ test.describe('Preferences (007)', () => {
     // and model menu (the legacy <select> + /api/models flow was replaced by the
     // New-Chat-style ModalJobAiControls picker).
     test.beforeEach(async ({ page }) => {
-        await page.route('**/api/agent-providers', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ providers: [
-                { id: 'copilot', label: 'Copilot', enabled: true, available: true },
-                { id: 'codex', label: 'Codex', enabled: true, available: true },
-            ] }) }),
+        // Agent providers are ExtensionService extensions ("provider:<id>"); other kinds go to the server.
+        await page.route('**/rpc/coc.v1.ExtensionService/ListExtensions', route =>
+            !route.request().postData()?.includes('EXTENSION_KIND_PROVIDER') ? route.continue()
+                : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ extensions: [
+                    { id: 'provider:copilot', kind: 'EXTENSION_KIND_PROVIDER', name: 'Copilot', enabled: true, agentProvider: { available: true } },
+                    { id: 'provider:codex', kind: 'EXTENSION_KIND_PROVIDER', name: 'Codex', enabled: true, agentProvider: { available: true } },
+                ] }) }),
         );
-        await page.route('**/api/agent-providers/*/models', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', models: MOCK_MODELS }) }),
-        );
-        // The model pickers read the catalog over ProviderService RPC (proto JSON).
-        await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-                models: MOCK_MODELS.map(m => ({ id: m.id, name: m.name, enabled: true, contextWindowTokens: '128000' })),
-            }) }),
-        );
-        await page.route('**/rpc/coc.v1.ProviderService/ListModelEfforts', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
-        );
+        // The model pickers read the catalog, saved efforts and effort tiers from GetExtension (proto JSON).
         // Empty effort-tiers keeps the model-picker chip (not the tier selector) visible.
-        await page.route('**/api/agent-providers/*/effort-tiers', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', effortTiers: {}, defaults: {} }) }),
+        await page.route('**/rpc/coc.v1.ExtensionService/GetExtension', route =>
+            !route.request().postData()?.includes('"provider:') ? route.continue()
+                : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ extension: { kind: 'EXTENSION_KIND_PROVIDER', agentProvider: {
+                    available: true,
+                    models: MOCK_MODELS.map(m => ({ id: m.id, name: m.name, enabled: true, contextWindowTokens: '128000' })),
+                    modelEfforts: {}, effortTiers: {}, effortTierDefaults: {},
+                } } }) }),
         );
         // Legacy endpoint retained for any code path still calling it.
         await page.route('**/api/models', route =>

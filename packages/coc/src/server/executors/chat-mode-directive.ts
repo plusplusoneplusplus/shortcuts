@@ -32,19 +32,17 @@ import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-ut
 import type { AutoFolderContext, ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatMode, ChatPayload, LegacyChatMode } from '../tasks/task-types';
 import {
-    hasClassifyDiffContext,
     hasCommitChatContext,
     hasNoteChatContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
     hasTaskGenerationContext,
     isChatPayload,
-    isPrClassificationPayload,
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveInstructionMode,
 } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { tagBlock } from './prompt-tags';
 import { hasCompactionSince } from './conversation-context-invalidation';
 
@@ -511,9 +509,7 @@ export function resolveFirstTurnDirectiveMode(
 ): ChatMode | undefined {
     const payload = task?.payload;
     if (!payload) return undefined;
-    if (task?.type !== TaskDefs.chat.kind && task?.type !== TaskDefs.prClassification.kind) return undefined;
-    // pr-classification payloads are not chat payloads, and always run ask.
-    if (isPrClassificationPayload(payload)) return 'ask';
+    if (task?.type !== TaskDefs.chat.kind) return undefined;
     if (!isChatPayload(payload)) return undefined;
 
     if (hasTaskGenerationContext(payload)) return undefined;
@@ -526,8 +522,8 @@ export function resolveFirstTurnDirectiveMode(
         // is pinned to ask by ResolveCommentsExecutor whatever the payload says.
         return hasResolveDiffCommentsMultiContext(payload) ? undefined : 'ask';
     }
-    // Commit chats and PR-diff classification are pinned to ask by their executors.
-    if (hasCommitChatContext(payload) || hasClassifyDiffContext(payload)) return 'ask';
+    // Commit chats are pinned to ask by their executor.
+    if (hasCommitChatContext(payload)) return 'ask';
     if (hasNoteChatContext(payload)) return undefined;
 
     const mode = normalizeChatModeOrDefault((payload as ChatPayload).mode);

@@ -84,9 +84,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
 
     const isOnReposTab = state.activeTab === 'repos';
     const selectedRepo = useMemo(() => {
-        const scopedRepos = repos.filter(r => !state.currentAgentId || !r.workspace.agentId || r.workspace.agentId === state.currentAgentId);
-        return findRepoBySelectionId(scopedRepos, state.selectedRepoId) || findRepoBySelectionId(repos, state.selectedRepoId);
-    }, [repos, state.currentAgentId, state.selectedRepoId]);
+        return findRepoBySelectionId(repos, state.selectedRepoId);
+    }, [repos, state.selectedRepoId]);
     // Repo whose identity the scope switcher's workspace segment shows. When a
     // virtual scope (My Work / My Life) is active, `selectedRepo` is undefined
     // (the id is virtual), so fall back to the last-active workspace so the
@@ -96,9 +95,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
         if (selectedRepo) return selectedRepo;
         const rememberedId = state.lastWorkspaceRepoId;
         if (!rememberedId) return undefined;
-        const scopedRepos = repos.filter(r => !state.currentAgentId || !r.workspace.agentId || r.workspace.agentId === state.currentAgentId);
-        return findRepoBySelectionId(scopedRepos, rememberedId) || findRepoBySelectionId(repos, rememberedId) || undefined;
-    }, [selectedRepo, state.lastWorkspaceRepoId, state.currentAgentId, repos]);
+        return findRepoBySelectionId(repos, rememberedId) || undefined;
+    }, [selectedRepo, state.lastWorkspaceRepoId, repos]);
     // The remote-first header is used on every desktop page, regardless of
     // whether a concrete repository is selected. The
     // header design stays stable across cold loads and the Admin page; repository
@@ -170,14 +168,14 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                 <a
                     href="#"
                     data-tab-mobile="repos"
-                    className={`text-sm font-semibold truncate min-w-0 shrink md:hidden px-1 md:px-2 h-7 transition-colors inline-flex items-center ${isOnReposTab ? 'active border-b-2 border-[#0078d4] text-[#0078d4] dark:border-[#60b4ff] dark:text-[#60b4ff]' : 'hover:underline'}`}
+                    className={`text-sm font-semibold truncate min-w-0 shrink md:hidden px-1 md:px-2 h-7 transition-colors inline-flex items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:underline'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
                 >{ brandLabel }</a>
                 <a
                     href="#"
                     data-tab="repos"
-                    className={`text-sm font-semibold whitespace-nowrap hidden md:inline-flex flex-shrink-0 px-2 h-7 transition-colors items-center ${isOnReposTab ? 'active border-b-2 border-[#0078d4] text-[#0078d4] dark:border-[#60b4ff] dark:text-[#60b4ff]' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'}`}
+                    className={`text-sm font-semibold whitespace-nowrap hidden md:inline-flex flex-shrink-0 px-2 h-7 transition-colors items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
                 >{ brandLabel }</a>
@@ -187,7 +185,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                         className={
                             `h-7 w-7 flex-shrink-0 inline-flex items-center justify-center rounded touch-target ` +
                             (isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
-                                ? 'bg-[#0078d4] text-white'
+                                ? 'bg-[#5b4bdb] text-white'
                                 : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
                         aria-label="My Work"

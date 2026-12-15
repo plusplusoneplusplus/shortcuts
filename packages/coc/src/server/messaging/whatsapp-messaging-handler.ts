@@ -1,105 +1,91 @@
-import { sendError, sendJSON } from '../core/api-handler';
-import { parseBodyOrReject } from '../shared/handler-utils';
-import type { Route } from '../types';
+/**
+ * The WhatsApp messaging manager and the typed connection operations
+ * MessagingService calls (rpc/messaging-connections.ts). Failures are
+ * {@link APIError}s carrying the HTTP-style status the RPC layer maps.
+ */
+import { APIError } from '../errors';
 import { WhatsAppMessagingManager, type WhatsAppMessagingConfig } from './whatsapp-messaging-manager';
 
-export function registerWhatsAppMessagingRoutes(
-    routes: Route[],
+export interface WhatsAppMessagingOps {
+    getStatus(): ReturnType<WhatsAppMessagingManager['getStatus']>;
+    updateConfig(body: Record<string, unknown>): Promise<{ ok: true }>;
+    reconnect(body?: Record<string, unknown>): Promise<{ ok: true; status: ReturnType<WhatsAppMessagingManager['getStatus']> }>;
+    listGroups(): Promise<{ groups: Awaited<ReturnType<WhatsAppMessagingManager['listGroups']>> }>;
+    createGroup(body: Record<string, unknown>): ReturnType<WhatsAppMessagingManager['createGroup']>;
+}
+
+export interface WhatsAppMessaging {
+    manager: WhatsAppMessagingManager;
+    ops: WhatsAppMessagingOps;
+}
+
+export function createWhatsAppMessaging(
     options: { dataDir: string; manager?: WhatsAppMessagingManager },
-): WhatsAppMessagingManager {
+): WhatsAppMessaging {
     const manager = options.manager ?? new WhatsAppMessagingManager(options.dataDir);
-    const base = /^\/api\/messaging\/whatsapp\/status$/;
-    routes.push({
-        method: 'GET',
-        pattern: base,
-        handler: (_req, res) => sendJSON(res, 200, manager.getStatus()),
-    });
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/whatsapp\/config$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
+    const requireEnabled = () => {
+        if (!manager.getStatus().enabled) throw new APIError(409, 'WhatsApp not enabled');
+    };
+    const ops: WhatsAppMessagingOps = {
+        getStatus: () => manager.getStatus(),
+
+        async updateConfig(body) {
             const fields = Object.keys(body);
             if (!fields.length || fields.some(field => !['enabled', 'deviceName', 'groupJid', 'groupName'].includes(field))
                 || (body.enabled !== undefined && typeof body.enabled !== 'boolean')
                 || (body.deviceName !== undefined && (typeof body.deviceName !== 'string' || !body.deviceName.trim() || body.deviceName.length > 100))
                 || (body.groupJid !== undefined && body.groupJid !== null && (typeof body.groupJid !== 'string' || !/^[^@\s]+@g\.us$/.test(body.groupJid)))
                 || (body.groupName !== undefined && body.groupName !== null && (typeof body.groupName !== 'string' || !body.groupName.trim() || body.groupName.length > 100))) {
-                sendError(res, 400, 'Invalid WhatsApp configuration');
-                return;
+                throw new APIError(400, 'Invalid WhatsApp configuration');
             }
             try {
                 await manager.updateConfig(body as Partial<WhatsAppMessagingConfig>);
-                sendJSON(res, 200, { ok: true });
+                return { ok: true };
             } catch (error) {
                 console.error('[whatsapp-messaging] Failed to save settings:', error);
-                sendError(res, manager.getStatus().error ? 503 : 500,
-                    manager.getStatus().error ? 'WhatsApp connection failed' : 'Could not save WhatsApp configuration');
+                throw manager.getStatus().error
+                    ? new APIError(503, 'WhatsApp connection failed')
+                    : new APIError(500, 'Could not save WhatsApp configuration');
             }
         },
-    });
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/whatsapp\/reconnect$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
+
+        async reconnect(body = {}) {
             if (Object.keys(body).some(field => field !== 'repair') || (body.repair !== undefined && typeof body.repair !== 'boolean')) {
-                sendError(res, 400, 'Invalid WhatsApp reconnect request');
-                return;
+                throw new APIError(400, 'Invalid WhatsApp reconnect request');
             }
-            if (!manager.getStatus().enabled) {
-                sendError(res, 409, 'WhatsApp not enabled');
-                return;
-            }
+            requireEnabled();
             try {
                 await manager.connect(body.repair === true);
-                sendJSON(res, 200, { ok: true, status: manager.getStatus() });
+                return { ok: true, status: manager.getStatus() };
             } catch (error) {
                 console.error('[whatsapp-messaging] Failed to reconnect:', error);
-                sendError(res, 503, 'WhatsApp connection failed');
+                throw new APIError(503, 'WhatsApp connection failed');
             }
         },
-    });
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/whatsapp\/groups$/,
-        handler: async (_req, res) => {
-            if (!manager.getStatus().enabled) {
-                sendError(res, 409, 'WhatsApp not enabled');
-                return;
-            }
+
+        async listGroups() {
+            requireEnabled();
             try {
-                sendJSON(res, 200, { groups: await manager.listGroups() });
+                return { groups: await manager.listGroups() };
             } catch (error) {
                 console.error('[whatsapp-messaging] Failed to list groups:', error);
-                sendError(res, 503, 'WhatsApp channel is unavailable');
+                throw new APIError(503, 'WhatsApp channel is unavailable');
             }
         },
-    });
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/whatsapp\/groups$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
+
+        async createGroup(body) {
             if (Object.keys(body).length !== 1 || typeof body.name !== 'string'
                 || !body.name.trim() || body.name.length > 100) {
-                sendError(res, 400, 'Provide a WhatsApp group name');
-                return;
+                throw new APIError(400, 'Provide a WhatsApp group name');
             }
-            if (!manager.getStatus().enabled) {
-                sendError(res, 409, 'WhatsApp not enabled');
-                return;
-            }
+            requireEnabled();
             try {
-                sendJSON(res, 201, await manager.createGroup(body.name.trim()));
+                return await manager.createGroup(body.name.trim());
             } catch (error) {
                 console.error('[whatsapp-messaging] Failed to create group:', error);
-                sendError(res, 503, 'WhatsApp group creation failed');
+                throw new APIError(503, 'WhatsApp group creation failed');
             }
         },
-    });
-    return manager;
+    };
+    return { manager, ops };
 }

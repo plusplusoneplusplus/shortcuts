@@ -1,0 +1,158 @@
+/**
+ * Chat reads (one chat with its history, older turns, process lists, the
+ * summaries index, full-text search) on ChatService, aimed at the same server
+ * (and through the same fetch) as the clone-aware `CocClient` the caller holds.
+ *
+ * Answers keep the process / turn JSON the dashboard state holds
+ * (`ProcessDetailResponse`, `ConversationTurnsPage`, ...), rebuilt from the
+ * protos with coc-api's `processFromChat` / `summaryFromChat` /
+ * `turnFromProto`. Connect errors throw as plain `Error`s with the server's
+ * message; a missing chat has `status: 404`.
+ */
+
+import type { Client } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { ChatService, ChatView, MessageView, processFromChat, summaryFromChat, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import type { CocClient, CocRequestOptions } from './coc-client';
+import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
+
+type CallOptions = Pick<CocRequestOptions, 'signal' | 'priority'>;
+type Chats = Client<typeof ChatService>;
+type Rec = Record<string, unknown>;
+
+async function call<T>(work: () => Promise<unknown>): Promise<T> {
+    try {
+        return await work() as T;
+    } catch (error) {
+        if (error instanceof ConnectError) {
+            throw Object.assign(new Error(error.rawMessage || error.message), error.code === Code.NotFound ? { status: 404 } : {});
+        }
+        throw error;
+    }
+}
+
+const list = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+const statuses = (v: unknown): string[] => list(v as string | string[] | undefined).flatMap(s => String(s).split(',')).map(s => s.trim()).filter(Boolean);
+
+function ts(value: unknown): Timestamp | undefined {
+    if (value === undefined || value === null || value === '') {return undefined;}
+    const date = value instanceof Date ? value : new Date(value as string | number);
+    return Number.isNaN(date.getTime()) ? undefined : timestampFromDate(date);
+}
+
+const iso = (value: Timestamp | undefined): string | undefined => (value ? timestampDate(value).toISOString() : undefined);
+
+/** A page's turns as process turn JSON. */
+function turnsOf(messages: Message[], exclude: string[]): TurnJson[] {
+    const turns = messages.filter(m => m.turn).map(m => turnFromProto(m.turn!));
+    return exclude.includes('toolCalls') ? turns.map(({ toolCalls: _drop, ...rest }) => rest as TurnJson) : turns;
+}
+
+async function allTurns(chats: Chats, chatId: string, exclude: string[], signal?: AbortSignal): Promise<TurnJson[]> {
+    const turns: TurnJson[] = [];
+    let pageToken = '';
+    for (;;) {
+        const page = await chats.listMessages({ chatId, pageSize: 200, pageToken, view: MessageView.FULL }, { signal });
+        turns.unshift(...turnsOf(page.messages, exclude));
+        if (!page.nextPageToken) {return turns;}
+        pageToken = page.nextPageToken;
+    }
+}
+
+async function getChat(chats: Chats, id: string, query: ProcessGetOptions & { preview?: boolean }, signal?: AbortSignal) {
+    const exclude = list(query.exclude as string | string[] | undefined);
+    const light = exclude.includes('conversation');
+    const { chat, children } = await chats.getChat({
+        id, view: light ? ChatView.RECORD : ChatView.FULL, turnsLimit: query.turnsLimit ?? 0, workspaceId: query.workspace ?? '',
+        includeChildren: list(query.include as string | string[] | undefined).includes('children'), jobPreview: query.preview === true,
+    }, { signal });
+    const process = processFromChat(chat!);
+    if (query.preview) {return { process, children: [], total: 0 };}
+    let history: { oldestTurnIndex: number | null; hasMore: boolean; totalTurns: number; historyRevision: number } | undefined;
+    if (light) {
+        // The record view has no prompt, result or structured result already.
+    } else if (query.turnsLimit !== undefined) {
+        const page = await chats.listMessages({ chatId: chat!.id, pageSize: query.turnsLimit, view: MessageView.FULL }, { signal });
+        process.conversationTurns = turnsOf(page.messages, exclude);
+        history = { oldestTurnIndex: page.oldestTurnIndex ?? null, hasMore: page.hasMore, totalTurns: page.totalTurns, historyRevision: Number(page.historyRevision) };
+    } else {
+        process.conversationTurns = await allTurns(chats, chat!.id, exclude, signal);
+    }
+    return { process, children: children.map(processFromChat), total: children.length, ...(history ? { history } : {}) };
+}
+
+async function summaries(chats: Chats, query: ProcessListQuery = {}, signal?: AbortSignal) {
+    const limit = query.limit ?? 100;
+    const offset = query.offset ?? 0;
+    const q = query as ProcessListQuery & { since?: unknown; until?: unknown; archived?: boolean };
+    const res = await chats.listChats({
+        allWorkspaces: true, includeDetail: true, workspaceId: query.workspace ?? '',
+        statusIn: statuses(query.status), type: query.type ?? '', archived: q.archived,
+        since: ts(q.since), until: ts(q.until), pageSize: limit, offset,
+    }, { signal });
+    return { summaries: res.chats.map(summaryFromChat), total: res.total, limit, offset };
+}
+
+export function chatReads(client: CocClient) {
+    const chats = createRpcClient(ChatService, targetOf(client));
+    return {
+        get: (id: string, query?: ProcessGetOptions & { preview?: boolean }, options?: CallOptions): Promise<ProcessDetailResponse> =>
+            call(() => getChat(chats, id, query ?? {}, options?.signal)),
+
+        listTurns: (id: string, query: ProcessTurnsQuery = {}, options?: CallOptions): Promise<ConversationTurnsPage> =>
+            call(async () => {
+                const page = await chats.listMessages({
+                    chatId: id, pageSize: query.limit ?? 0, view: MessageView.FULL,
+                    pageToken: query.beforeTurnIndex !== undefined ? String(query.beforeTurnIndex) : '',
+                }, { signal: options?.signal });
+                return {
+                    turns: turnsOf(page.messages, []), oldestTurnIndex: page.oldestTurnIndex ?? null,
+                    hasMore: page.hasMore, totalTurns: page.totalTurns, historyRevision: Number(page.historyRevision),
+                };
+            }),
+
+        pinnedTurns: (id: string, query?: { workspace?: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> =>
+            call(async () => {
+                const page = await chats.listMessages({ chatId: id, pinnedOnly: true, view: MessageView.FULL, workspaceId: query?.workspace ?? '' }, { signal: options?.signal });
+                return { turns: turnsOf(page.messages, []) };
+            }),
+
+        /** Full process records (no conversation) for a summaries page. */
+        list: (query: ProcessListQuery = {}): Promise<ProcessListResponse> =>
+            call(async () => {
+                const page = await summaries(chats, query);
+                const exclude = list(query.exclude as string | string[] | undefined);
+                const processes = await Promise.all(page.summaries.map(s => getChat(chats, String(s.id), { workspace: query.workspace, exclude: (exclude.length ? exclude : 'conversation') as ProcessGetOptions['exclude'] })
+                    .then(r => r.process).catch(() => undefined)));
+                return { processes: processes.filter((p): p is Rec => !!p), total: page.total, limit: page.limit, offset: page.offset };
+            }),
+
+        summaries: (query?: ProcessListQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSummariesResponse> =>
+            call(() => summaries(chats, query, options?.signal)),
+
+        search: (query: ProcessSearchQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSearchResponse> =>
+            call(async () => {
+                const limit = query.limit ?? 50;
+                const offset = query.offset ?? 0;
+                const q = query.q.trim();
+                if (!q) {return { results: [], total: 0, query: '', limit, offset };}
+                const res = await chats.searchChats({
+                    query: q, messagesOnly: true, workspaceId: query.workspace ?? '', statusIn: statuses(query.status), type: query.type ?? '',
+                    since: ts(query.since), until: ts(query.until), limit, offset,
+                }, { signal: options?.signal });
+                return {
+                    results: res.results.map(r => ({
+                        processId: r.chat?.id ?? '', turnIndex: r.turnIndex, role: r.role, snippet: r.rawSnippet, rank: r.rank,
+                        ...(r.chat?.detail?.generatedTitle ? { processTitle: r.chat.detail.generatedTitle } : {}),
+                        promptPreview: r.chat?.detail?.promptPreview ?? '', processStatus: r.chat?.detail?.status ?? '', processType: r.chat?.detail?.type ?? '',
+                        workspaceId: r.chat?.detail?.workspaceId ?? '', startTime: iso(r.chat?.createdAt) ?? '',
+                    })),
+                    total: res.total, query: q, limit, offset,
+                };
+            }),
+    };
+}
+
+export type ChatReads = ReturnType<typeof chatReads>;

@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { DashboardChatReferenceRoute } from '../../../src/react/layout/DashboardChatReferenceRoute';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
-import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({
@@ -20,7 +20,7 @@ const json = (value: unknown) => new Response(JSON.stringify(value), { headers: 
 function serve(preview = async () => ({ type: 'file', path: artifactPath, resolvedWorkspaceId: 'same' })) {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(String(input), 'http://localhost:4000');
-        return json(url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+        return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
             : url.pathname.endsWith('/files/preview') ? await preview()
                 : { process: { id: 'chat', type: 'chat', metadata: { workspaceId: 'same' } } });
     });
@@ -82,5 +82,29 @@ describe('qualified artifact reference navigation', () => {
         });
         expect(openUnifiedPanelTab).not.toHaveBeenCalled();
         expect(location.hash).not.toContain('/chats/chat');
+    });
+});
+
+describe('chat reference to a workspace its server no longer lists', () => {
+    it('says the workspace is gone right away instead of waiting for it, while its server is connected', async () => {
+        const fetcher = serve();
+        const gone = '#chat-references/destination/sandbox-closed/queue_1';
+        window.history.replaceState(null, '', gone);
+        render(<DashboardChatReferenceRoute hash={gone} />);
+        expect((await screen.findByTestId('chat-reference-gone')).textContent).toContain('no longer on Owner');
+        // Laid out like other error states: padded, with a real Retry button.
+        expect(screen.getByTestId('chat-reference-route').className).toContain('p-6');
+        expect(screen.getByTestId('chat-reference-retry').className).toContain('rounded-md');
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(location.hash).toBe(gone);
+    });
+
+    it('keeps waiting while the server itself is not known yet', async () => {
+        serve();
+        const unknown = '#chat-references/not-seen-yet/ws/queue_1';
+        window.history.replaceState(null, '', unknown);
+        render(<DashboardChatReferenceRoute hash={unknown} />);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(screen.getByRole('status').textContent).toContain('Checking referenced chat');
     });
 });

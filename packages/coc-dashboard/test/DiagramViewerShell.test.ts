@@ -215,16 +215,16 @@ describe('DiagramViewerShell canvas-store repoint', () => {
         );
     }
 
-    it('fetches the canvas-store endpoint, not the removed /api/diagrams route', () => {
+    it('reads the record over FileService (getCanvas), not the removed /api/diagrams route', () => {
         const source = readSource();
-        expect(source).toContain('/canvases/');
+        expect(source).toContain('getCanvas(');
         expect(source).not.toContain('/diagrams/');
     });
 
     it('parses the scene from canvas.content via parseSceneContent', () => {
         const source = readSource();
         expect(source).toContain('parseSceneContent');
-        expect(source).toContain('canvas?.content');
+        expect(source).toContain('canvas.content');
         // The legacy /api/diagrams response unwrapper is gone post-repoint.
         expect(source).not.toContain('unwrapDiagramResponse');
     });

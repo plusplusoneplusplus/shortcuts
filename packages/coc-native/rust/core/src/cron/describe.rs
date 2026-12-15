@@ -35,15 +35,39 @@ fn js_number_string(value: f64) -> String {
     out
 }
 
-/// `dow.split(',').map(d => days[parseInt(d, 10)] || d).join(', ')`.
+/// One day-of-week number (`0`–`7`, both ends Sunday) as its short name.
+fn day_name(digits: &str) -> Option<&'static str> {
+    if !is_digits(digits) {
+        return None;
+    }
+    match digits.parse::<u32>() {
+        Ok(n) if n <= 7 => Some(DAYS[(n % 7) as usize]),
+        _ => None,
+    }
+}
+
+/// The day-of-week field in words: `1-5` is "Weekdays", `0,6` "Weekends", a
+/// range `a-b` reads "Mon-Wed", and any other item keeps the old
+/// `days[parseInt(d, 10)] || d` mapping.
 fn day_names(dow: &str) -> String {
+    match dow {
+        "1-5" => return "Weekdays".to_owned(),
+        "0,6" | "6,0" | "6,7" | "7,6" | "6-7" => return "Weekends".to_owned(),
+        _ => {}
+    }
     dow.split(',')
         .map(|d| {
+            if let Some((from, to)) = d.split_once('-') {
+                if let (Some(from), Some(to)) = (day_name(from), day_name(to)) {
+                    return format!("{from}-{to}");
+                }
+            }
+            // parseInt semantics (golden-tested); 0 and 7 are both Sunday.
             let index = js_parse_int(d);
-            if (0.0..7.0).contains(&index) && index.fract() == 0.0 {
-                DAYS[index as usize]
+            if (0.0..=7.0).contains(&index) && index.fract() == 0.0 {
+                DAYS[index as usize % 7].to_owned()
             } else {
-                d
+                d.to_owned()
             }
         })
         .collect::<Vec<_>>()
@@ -71,6 +95,12 @@ pub fn describe_cron(expr: &str) -> String {
         if min == "0" && rest_star {
             return format!("Every {step} hours");
         }
+    }
+    if hour == "*" && is_digits(min) && rest_star {
+        if min.bytes().all(|b| b == b'0') {
+            return "Every hour".to_owned();
+        }
+        return format!("Every hour at :{}", pad(min));
     }
     if is_digits(hour) && is_digits(min) && dom == "*" && month == "*" {
         let time = format!("{}:{}", pad(hour), pad(min));

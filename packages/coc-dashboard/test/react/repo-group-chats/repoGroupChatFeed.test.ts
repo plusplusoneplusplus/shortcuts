@@ -3,13 +3,13 @@
  * dedupe, page appends and live-event relevance.
  */
 import { describe, it, expect } from 'vitest';
-import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     allRepoGroupChatRows,
     appendRepoGroupChatFeedPage,
     buildRepoGroupChatFeedModel,
     canonicalChatId,
-    isRepoGroupChatFeedMessage,
+    isRepoGroupChatFeedChange,
     repoGroupChatKey,
 } from '../../../src/react/repos/repoGroupChatFeed';
 
@@ -147,18 +147,20 @@ describe('appendRepoGroupChatFeedPage', () => {
     });
 });
 
-describe('isRepoGroupChatFeedMessage', () => {
+describe('isRepoGroupChatFeedChange', () => {
     const ids = new Set(['grp', 'ws-a']);
     const shown = new Set(['p-shown']);
-    it('accepts lifecycle and queue events of source workspaces only', () => {
-        expect(isRepoGroupChatFeedMessage({ type: 'process-added', process: { workspaceId: 'ws-a' } }, ids, shown)).toBe(true);
-        expect(isRepoGroupChatFeedMessage({ type: 'process-updated', process: { workspaceId: 'grp' } }, ids, shown)).toBe(true);
-        expect(isRepoGroupChatFeedMessage({ type: 'process-updated', process: { workspaceId: 'other' } }, ids, shown)).toBe(false);
-        expect(isRepoGroupChatFeedMessage({ type: 'queue-updated', queue: { repoId: 'ws-a' } }, ids, shown)).toBe(true);
-        expect(isRepoGroupChatFeedMessage({ type: 'queue-updated', queue: { repoId: 'other' } }, ids, shown)).toBe(false);
-        expect(isRepoGroupChatFeedMessage({ type: 'process-removed', processId: 'p-shown' }, ids, shown)).toBe(true);
-        expect(isRepoGroupChatFeedMessage({ type: 'process-removed', processId: 'p-other' }, ids, shown)).toBe(false);
-        expect(isRepoGroupChatFeedMessage({ type: 'cron-updated' }, ids, shown)).toBe(false);
-        expect(isRepoGroupChatFeedMessage(null, ids, shown)).toBe(false);
+    it('accepts chat and queue changes of source workspaces or shown chats only', () => {
+        expect(isRepoGroupChatFeedChange('chats', ['ws-a'], ['p'], ids, shown)).toBe(true);
+        expect(isRepoGroupChatFeedChange('chats', ['grp'], [], ids, shown)).toBe(true);
+        expect(isRepoGroupChatFeedChange('chats', ['other'], ['p'], ids, shown)).toBe(false);
+        expect(isRepoGroupChatFeedChange('queue', ['ws-a'], [], ids, shown)).toBe(true);
+        expect(isRepoGroupChatFeedChange('queue', ['other'], [], ids, shown)).toBe(false);
+        // A removal names the chat only.
+        expect(isRepoGroupChatFeedChange('chats', ['other'], ['p-shown'], ids, shown)).toBe(true);
+        expect(isRepoGroupChatFeedChange('queue', ['other'], ['p-shown'], ids, shown)).toBe(false);
+        // A signal naming no workspace may concern any.
+        expect(isRepoGroupChatFeedChange('chats', [], [], ids, shown)).toBe(true);
+        expect(isRepoGroupChatFeedChange('crons', ['ws-a'], [], ids, shown)).toBe(false);
     });
 });

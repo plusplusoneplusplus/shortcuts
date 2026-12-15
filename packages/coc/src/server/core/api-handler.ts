@@ -15,30 +15,18 @@ import * as path from 'path';
 import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
 import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
-import { loadNativeGit, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
-import { registerSkillRoutes } from '../skills/skill-handler';
-import { registerGlobalSkillRoutes } from '../skills/global-skill-handler';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import { getServerLogger } from '../logging/server-logger';
-import { registerApiWorkspaceRoutes } from '../routes/api-workspace-routes';
+import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
-import { registerDashboardActiveWorkspaceRoutes } from '../routes/dashboard-active-workspace-routes';
-import { registerApiGitRoutes } from '../routes/api-git-routes';
-import { registerApiProcessRoutes } from '../routes/api-process-routes';
-import { registerApiFsRoutes } from '../routes/api-fs-routes';
-import { registerCommitChatRoutes } from '../routes/api-commit-chat-routes';
-import { registerPrChatRoutes } from '../routes/api-pr-chat-routes';
-import { registerWorkItemChatRoutes } from '../routes/api-work-item-chat-routes';
-import { registerNoteChatBindingRoutes } from '../notes/note-chat-bindings-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Bridge interface for executing follow-up messages on existing AI sessions.
@@ -64,6 +52,8 @@ export interface QueueExecutorBridge {
     cancelProcess?(processId: string): Promise<void>;
     /** Steer a running process by injecting an immediate message into its SDK session. */
     steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
+    /** End the background tasks of a running turn whose reply is finished; the turn then completes. */
+    stopBackgroundTasks?(processId: string): Promise<boolean>;
     /** Update the displayName of a queue task associated with a process. */
     updateTaskDisplayName?(processId: string, displayName: string, extras?: { customTitle?: string; lastMessagePreview?: string }): boolean;
     /** Subscribe to queue change events (e.g. task completed/failed) for task monitoring. */
@@ -178,10 +168,6 @@ export function parseQueryParams(reqUrl: string): ProcessFilter {
         }
     }
 
-    if (query.archived === 'true' || query.archived === 'false') {
-        filter.archived = query.archived === 'true';
-    }
-
     if (typeof query.exclude === 'string' && query.exclude) {
         const excludeFields = query.exclude
             .split(',')
@@ -239,7 +225,7 @@ export function stripExcludedFields(process: any, exclude?: string[]): any {
 // ============================================================================
 
 /**
- * Mutates the `routes` array in-place.
+ * Starts the background jobs behind the chat and git RPCs. Registers no routes.
  */
 export function registerApiRoutes(
     routes: Route[], store: ProcessStore, bridge?: QueueExecutorBridge,
@@ -252,77 +238,12 @@ export function registerApiRoutes(
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
 ): void {
-    // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
-    const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
-    const _origPush = routes.push.bind(routes);
-    (routes as any).push = (...items: Route[]) => {
-        for (const route of items) {
-            const method = (route.method || 'GET').toUpperCase();
-            if (MUTATION_METHODS.has(method)) {
-                const orig = route.handler;
-                _origPush({
-                    ...route,
-                    handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-                        const pathname = url.parse(req.url || '/').pathname || '/';
-                        const parts = pathname.split('/').filter(Boolean);
-                        const resource = parts[1] || 'unknown';
-                        const id = parts[2] ? decodeURIComponent(parts[2]) : undefined;
-                        getServerLogger().info(
-                            { method, resource, ...(id !== undefined ? { id } : {}) },
-                            'API mutation'
-                        );
-                        return orig(req, res, match);
-                    },
-                });
-            } else {
-                _origPush(route);
-            }
-        }
-        return routes.length;
-    };
-
-    try {
-        const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
-        gitOpsStore.markStaleRunningJobs().catch(() => {});
-
-        const resolvedDb = db ?? store.getDatabase();
-
-        const ctx: ApiRouteContext = {
-            routes,
-            store,
-            bridge,
-            dataDir,
-            getWsServer,
-            activeWorkspaceTracker: activeWorkspaceTracker ?? new ActiveWorkspaceTracker(),
-            toolInventoryStore,
-            createCopilotMcpClient,
-            mcpTokenStore,
-            gitOpsStore,
-            db: resolvedDb,
-            cronEnabled,
-            getLiveFeatureFlags,
-            prepareChatWorkspace,
-        };
-
-        registerApiWorkspaceRoutes(ctx);
-        registerDashboardActiveWorkspaceRoutes(ctx);
-        registerApiGitRoutes(ctx);
-        registerApiFsRoutes(routes, { dataDir: dataDir ?? undefined, workspaceProvider: store });
-        registerApiProcessRoutes(ctx);
-        registerCommitChatRoutes(ctx);
-        registerPrChatRoutes(ctx);
-        registerWorkItemChatRoutes(ctx);
-        registerNoteChatBindingRoutes(ctx);
-
-        // Register global skill routes first so /skills/all is matched
-        // before the catch-all /skills/:name pattern in repo skill routes
-        if (dataDir) {
-            registerGlobalSkillRoutes(routes, store, dataDir);
-        }
-        registerSkillRoutes(routes, store, dataDir);
-    } finally {
-        (routes as any).push = _origPush;
-    }
+    // No REST routes are left here: chats are ChatService (/rpc). This only
+    // starts the background jobs the chat and git RPCs rely on.
+    const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
+    gitOpsStore.markStaleRunningJobs().catch(() => {});
+    const tracker = activeWorkspaceTracker ?? new ActiveWorkspaceTracker();
+    startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
 }
 
 // ============================================================================
@@ -332,55 +253,6 @@ export function registerApiRoutes(
 /** Run a git command asynchronously using an args array (WSL-aware via forge execGitAsync, non-blocking). */
 export async function execGitArgsAsync(args: string[], cwd: string): Promise<string> {
     return (await execGitAsync(args, cwd, { timeout: 5000, maxBuffer: GIT_MAX_BUFFER })).trim();
-}
-
-/**
- * Read a file's content from a specific commit, falling back to the first
- * parent for deleted files.
- *
- * On the native path the blob comes out of the object database rather than off
- * `git show`'s stdout, so the content keeps the trailing newline every command
- * that crosses the boundary drops. The one consumer splits on `\n` and pops
- * the empty last element, so a restored newline changes nothing it renders —
- * and a file that genuinely ends without one is no longer spelled the same as
- * one that does. A revision or path that names nothing resolves with `null`
- * instead of exiting non-zero, which is what drives the `<hash>^` fallback.
- *
- * A repository reached through WSL keeps its `git show` pair: the addon runs
- * git on the host and never learns the distro exists, and the UNC spelling
- * that reaches here is not a path it can open.
- */
-export async function readGitFileAtCommit(hash: string, filePath: string, cwd: string): Promise<{ content: string; resolvedRef: string }> {
-    const revsToTry = [hash, `${hash}^`];
-    let lastError: unknown;
-
-    if (resolveWorkspaceExecutionContext(cwd).kind === 'wsl') {
-        for (const rev of revsToTry) {
-            const resolvedRef = `${rev}:${filePath}`;
-            try {
-                const content = await execGitAsync(['show', resolvedRef], cwd, { timeout: 5000, maxBuffer: GIT_MAX_BUFFER });
-                return { content, resolvedRef };
-            } catch (error) {
-                lastError = error;
-            }
-        }
-        throw lastError instanceof Error ? lastError : new Error('Failed to read git file content');
-    }
-
-    const git = loadNativeGit();
-    for (const rev of revsToTry) {
-        try {
-            const content = await git.gitFileContentAtCommit(cwd, rev, filePath);
-            if (content !== null) {
-                return { content, resolvedRef: `${rev}:${filePath}` };
-            }
-        } catch (error) {
-            lastError = error;
-        }
-    }
-
-    if (lastError instanceof Error) { throw lastError; }
-    throw new Error(`git show ${hash}:${filePath} failed: path does not exist at ${hash} or ${hash}^`);
 }
 
 /**

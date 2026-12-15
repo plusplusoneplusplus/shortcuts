@@ -188,7 +188,7 @@ test("every workspace package the coc suite imports is aliased to src or packed"
     );
 
     for (const specifier of cocWorkspaceImports()) {
-        // Vite matches a string alias as a prefix, so `coc-client` covers its
+        // Vite matches a string alias as a prefix, so `coc-api` covers its
         // subpaths and the longest matching alias is what actually resolves.
         const aliased = aliases.some(
             (find) => specifier === find || specifier.startsWith(`${find}/`),
@@ -358,10 +358,10 @@ test("macOS coc shards run every assigned file with one worker", () => {
 const buildServer = jobBlock("build-server");
 const SERVER_BUILD_CONSUMERS = ["e2e", "coc-serve-smoke", "coc-desktop-test"];
 
-test("build-server builds the server, coccontainer and coc-desktop once and packs every dist", () => {
+test("build-server builds the server and coc-desktop once and packs every dist", () => {
     assert.match(buildServer, /^ {4}runs-on: ubuntu-latest$/m);
     assert.doesNotMatch(buildServer, /^ {4}strategy:/m);
-    for (const pkg of ["coc", "coccontainer", "coc-desktop"]) {
+    for (const pkg of ["coc", "coc-desktop"]) {
         assert.match(buildServer, new RegExp(`npm run build -w packages/${pkg}\n`));
     }
     assert.match(buildServer, /tar -czf server-build\.tar\.gz packages\/\*\/dist packages\/coc\/src\/server\/core\/build-info\.ts/);
@@ -386,7 +386,7 @@ test("prebuild still covers every workspace build-server relies on it for", () =
     );
     const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(prebuild);
     assert.ok(list, "could not read REQUIRED_BUILD_WORKSPACES from prebuild.mjs");
-    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge", "coc-client", "coc-connector"]) {
+    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge", "coc-connector"]) {
         assert.match(
             list.groups.body,
             new RegExp(`@plusplusoneplusplus/${pkg}'`),

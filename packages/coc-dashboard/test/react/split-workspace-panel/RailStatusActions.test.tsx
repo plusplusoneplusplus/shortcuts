@@ -9,7 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList } from '../../helpers/provider-quota';
 
 let mockSelectedRepoId: string | null = null;
 let mockActiveTab = 'repos';
@@ -38,14 +39,17 @@ vi.mock('../../../src/react/features/dev-tools/DevToolsDialog', () => ({
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' }),
 }));
-vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ admin: { getAgentProvidersQuota: mocks.localQuota } }),
-    getCocClientFor: (baseUrl: string) => {
-        mocks.getCocClientFor(baseUrl);
-        return { admin: { getAgentProvidersQuota: mocks.remoteQuota } };
-    },
-    getSpaCocClientErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
-}));
+vi.mock('../../../src/react/api/cocClient', async () => {
+    const { quotaOptions } = await import('../../helpers/provider-quota');
+    return {
+        getSpaCocClient: () => ({ options: quotaOptions(refresh => mocks.localQuota(refresh)) }),
+        getCocClientFor: (baseUrl: string) => {
+            mocks.getCocClientFor(baseUrl);
+            return { options: quotaOptions(refresh => mocks.remoteQuota(refresh)) };
+        },
+        getSpaCocClientErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
+    };
+});
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     resolveCloneRoute: (target: unknown) => {
         if (target === 'remote:srv-1:ws-remote') return { kind: 'remote', baseUrl: 'http://srv-1' };
@@ -60,17 +64,14 @@ import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/featur
 import { StatusActions } from '../../../src/react/layout/StatusActions';
 import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
-function quota(remainingPercentage: number): AgentProvidersQuotaResponse {
-    return {
-        lastUpdated: new Date().toISOString(),
-        providers: [{
+function quota(remainingPercentage: number): ListExtensionsResponse {
+    return quotaList([{
             id: 'copilot',
-            quotaTypes: [{
-                type: 'chat', isUnlimitedEntitlement: false, usedRequests: 0, entitlementRequests: 100,
+            snapshots: [{
+                type: 'chat', unlimited: false, usedRequests: 0, entitlementRequests: 100,
                 remainingPercentage, usageAllowedWithExhaustedQuota: false, overage: 0,
             }],
-        }],
-    };
+        }], new Date().toISOString());
 }
 
 function renderPanel({ collapsed = true, footer = true }: { collapsed?: boolean; footer?: boolean } = {}) {
@@ -153,7 +154,7 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
     it('highlights the rail gear while the admin shell is open', () => {
         mockActiveTab = 'admin';
         renderPanel();
-        expect(within(rail()).getByTestId('rail-admin-toggle').className).toContain('bg-[#0078d4]');
+        expect(within(rail()).getByTestId('rail-admin-toggle').className).toContain('bg-[#5b4bdb]');
     });
 
     it('reuses the footer quota state: one fetch, identical gauge, shared dropdown', async () => {
@@ -178,7 +179,7 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
         // Refresh goes through the same hook (force), still a single owner.
         fireEvent.click(screen.getByTestId('agent-provider-quota-refresh'));
         await waitFor(() => expect(mocks.localQuota).toHaveBeenCalledTimes(2));
-        expect(mocks.localQuota).toHaveBeenLastCalledWith({ force: true });
+        expect(mocks.localQuota).toHaveBeenLastCalledWith(true);
 
         // Escape closes; toggling the rail trigger again closes too.
         fireEvent.keyDown(document, { key: 'Escape' });
@@ -229,29 +230,6 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
         expect(railQuota.getAttribute('title')).toContain('Remote server route is unavailable');
         expect(mocks.localQuota).not.toHaveBeenCalled();
         expect(mocks.remoteQuota).not.toHaveBeenCalled();
-    });
-
-    it('leaves the rail and footer unchanged while the flag is off, and follows live flag updates', async () => {
-        applyRuntimeConfigPatch({ railStatusActionsEnabled: false });
-        renderPanel();
-        expect(within(rail()).queryByTestId('split-workspace-left-status')).toBeNull();
-        expect(screen.queryByTestId('rail-admin-toggle')).toBeNull();
-        expect(screen.queryByTestId('rail-agent-provider-quota-indicator')).toBeNull();
-        expect(within(rail()).getByText('Workspace')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-admin-toggle')).toBeTruthy();
-        await waitFor(() => expect(mocks.localQuota).toHaveBeenCalledTimes(1));
-
-        act(() => applyRuntimeConfigPatch({ railStatusActionsEnabled: true }));
-        const group = within(rail()).getByTestId('split-workspace-left-status');
-        expect(within(group).getAllByRole('button').map(b => b.getAttribute('aria-label')))
-            .toEqual(['Agent provider quota', 'Admin']);
-        // Enabling the rail copy does not start another quota read.
-        expect(mocks.localQuota).toHaveBeenCalledTimes(1);
-
-        act(() => applyRuntimeConfigPatch({ railStatusActionsEnabled: false }));
-        expect(within(rail()).queryByTestId('split-workspace-left-status')).toBeNull();
-        expect(screen.getByTestId('sidebar-admin-toggle')).toBeTruthy();
-        expect(mocks.localQuota).toHaveBeenCalledTimes(1);
     });
 
     it('renders no rail slot without a docked footer', () => {

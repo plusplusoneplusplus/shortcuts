@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { getRepoPreferences, invalidateRepoPreferences } from '../../../api/repoPreferences';
+import { getRepoPreferences } from '../../../api/repoPreferences';
 import { useQueue } from '../../../contexts/QueueContext';
 import type { ResolvedModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../../../utils/providerSelection';
@@ -25,6 +25,9 @@ import {
     buildMultiCommitSkillPrompt, buildSquashPrompt,
 } from './gitPrompts';
 import type { GitRepoStateInfo, SkillMenuContext } from './types';
+import { recordSkillUsage } from '../../../api/skillUsage';
+import { enqueueTask } from '../../../queue/queueRpc';
+import { skillsApi } from '../../../api/skills';
 
 /** A skill run awaiting the user's extra context + model choice. */
 export interface PendingSkillRun extends SkillMenuContext {
@@ -84,11 +87,10 @@ export function useGitSkillActions({
     // Fetch skills once per workspace
     useEffect(() => {
         setSkills([]);
-        cloneClient.request<{ skills?: Array<{ name: string; description?: string }> }>(
-            `/workspaces/${encodeURIComponent(workspaceId)}/skills`)
-            .then(data => {
-                if (data?.skills && Array.isArray(data.skills)) {
-                    setSkills(data.skills);
+        skillsApi(cloneClient).listWorkspace(workspaceId)
+            .then(list => {
+                if (Array.isArray(list)) {
+                    setSkills(list.map(skill => ({ name: skill.name, ...(skill.description ? { description: skill.description } : {}) })));
                 }
             })
             .catch(() => {});
@@ -123,7 +125,7 @@ export function useGitSkillActions({
         };
         const context = mergeAutoProviderRoutingContext(
             aiSelection, job.skillName ? { skills: [job.skillName] } : undefined);
-        await cloneClient.queue.enqueue({
+        await enqueueTask(cloneClient, {
             type: 'chat',
             priority: 'normal',
             displayName: job.displayName,
@@ -197,8 +199,7 @@ export function useGitSkillActions({
         // Record commit-scoped skill usage (best-effort) and optimistic local update
         const skillName = pendingSkillRun.skillName;
         setCommitSkillUsageMap(prev => ({ ...prev, [skillName]: new Date().toISOString() }));
-        cloneClient.preferences.recordCommitSkillUsage(workspaceId, skillName)
-            .then(() => invalidateRepoPreferences(cloneClient, workspaceId)).catch(() => {});
+        recordSkillUsage(cloneClient, workspaceId, skillName, 'commit').catch(() => {});
     }, [pendingSkillRun, workspaceId, branchRangeData, branchName, resolvedBaseRef, enqueueChat, showToast]);
 
     // ── Direct AI launches ────────────────────────────────────────────────────

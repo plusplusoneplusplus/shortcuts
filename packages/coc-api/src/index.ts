@@ -1,31 +1,57 @@
-export * from './api-version';
-export * from './client';
-export * from './commands';
-export * from './methods';
+// One export per line, each group in alphabetical order, so parallel PRs
+// adding modules insert at different places and don't conflict.
+// Generated protobuf modules (buf generate).
+export * from './gen/coc/v1/account_pb';
 export * from './gen/coc/v1/admin_pb';
+export * from './gen/coc/v1/automation_pb';
 export * from './gen/coc/v1/chat_pb';
-export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/comment_pb';
+export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/device_pb';
-export * from './gen/coc/v1/document_pb';
-export * from './pairing';
-export * from './search';
+export * from './gen/coc/v1/event_pb';
+export * from './gen/coc/v1/extension_pb';
+export * from './gen/coc/v1/file_pb';
+export * from './gen/coc/v1/git_pb';
+export * from './gen/coc/v1/messaging_pb';
 export * from './gen/coc/v1/project_pb';
-export * from './gen/coc/v1/plugin_pb';
-export * from './gen/coc/v1/environment_pb';
 export * from './gen/coc/v1/provider_pb';
 export * from './gen/coc/v1/pull_request_pb';
+export * from './gen/coc/v1/queue_pb';
+export * from './gen/coc/v1/ralph_pb';
 export * from './gen/coc/v1/remote_server_pb';
-export * from './gen/coc/v1/repo_pb';
-export * from './gen/coc/v1/git_pb';
 export * from './gen/coc/v1/sandbox_pb';
-export * from './gen/coc/v1/automation_pb';
 export * from './gen/coc/v1/server_pb';
 export * from './gen/coc/v1/setting_pb';
-export * from './gen/coc/v1/messaging_pb';
-export * from './gen/coc/v1/skill_pb';
+export * from './gen/coc/v1/side_note_pb';
+export * from './gen/coc/v1/turn_pb';
 export * from './gen/coc/v1/work_item_pb';
-export * from './tool-output';
+
+// Hand-written helpers and REST-shape compat facades.
+export * from './api-version';
+export * from './attachments';
 export * from './automation-compat';
+export * from './chat-reads-compat';
+export * from './client';
+export * from './commands';
 export * from './comment-ids';
 export * from './comments-compat';
+export * from './compaction';
+export * from './document-ids';
+export * from './events';
+export * from './errors';
+export * from './change-feed';
+export * from './mcp-compat';
+export * from './methods';
+export * from './pairing';
+export * from './project-order';
+export * from './pull-request-reviews';
+export * from './queue-compat';
+export * from './run-location';
+export * from './search';
+export * from './skills-compat';
+export * from './task-generation';
+export * from './tool-output';
+export * from './turns';
+export * from './work-items-compat';
+
+export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

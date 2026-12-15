@@ -686,6 +686,22 @@ describe('source-canvas routing for chat AI-response file-path links (AC-03)', (
         expect(eventCalls(dispatchSpy, 'coc-open-markdown-review')).toHaveLength(0);
     });
 
+    it('carries the content server of a thread result to the source canvas event', async () => {
+        document.body.innerHTML = `
+            <div class="chat-message assistant" data-ws-id="group-coc" data-chat-id="chat-o">
+                <div data-file-link-server="id-arm">
+                    <a href="/home/u/.coc/repos/group-coc/files/reports/clean%20up.md:7">report</a>
+                </div>
+            </div>
+        `;
+        await import(PREVIEW_MODULE);
+        const dispatchSpy = clickLink('a');
+        expect(eventCalls(dispatchSpy, 'coc-open-source-canvas')[0][0].detail).toMatchObject({
+            filePath: '/home/u/.coc/repos/group-coc/files/reports/clean up.md', line: 7,
+            wsId: 'group-coc', chatId: 'chat-o', serverIdentity: 'id-arm',
+        });
+    });
+
     it('opens a group-chat Markdown href in the read-only source viewer', async () => {
         document.body.innerHTML = `
             <div class="chat-message assistant" data-ws-id="group-ml">
@@ -747,7 +763,6 @@ describe('source-canvas routing for chat AI-response file-path links (AC-03)', (
     it('flag OFF + chat AI markdown anchor falls back to markdown review with original href', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -775,7 +790,6 @@ describe('source-canvas routing for chat AI-response file-path links (AC-03)', (
     it('flag OFF + chat AI response → falls back to floating dialog (coc-open-markdown-review)', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -966,7 +980,6 @@ describe('editable-note canvas routing for markdown chat links (AC-01)', () => {
     function mockFlagOff(): void {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -1355,7 +1368,6 @@ describe('CoC note hrefs open the editable note canvas for user + assistant (scr
     it('flag OFF: USER-message note anchor falls back to floating markdown review (not native/external)', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -2453,6 +2465,20 @@ describe('conversation-bubble anchor source hint (chat-link-source-hint)', () =>
         if (tip && tip.style.display === 'block') {
             expect(tip.classList.contains('file-preview-tooltip--hint')).toBe(false);
         }
+    });
+
+    it('skips links that show their own hover card (PR chips)', async () => {
+        document.body.innerHTML = `
+            <div class="chat-message assistant">
+                <a href="https://github.com/acme/app/pull/1548" data-hover-card="">PR #1548</a>
+            </div>
+        `;
+
+        await import(PREVIEW_MODULE);
+        await hover(document.querySelector('a') as HTMLElement);
+
+        const tip = tooltip();
+        expect(!tip || tip.style.display !== 'block').toBe(true);
     });
 
     it('ignores in-page `#` anchors (no useful target)', async () => {

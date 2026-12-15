@@ -3,22 +3,23 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import {
-    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
-    type WatchChatsResponse,
+import { CompareBase,
+    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ServerService, createCocClient, createCocTransport,
+    EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
-import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
-import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { ChecksState, DocumentKind, FileService, RootKind, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
+import { ChangeStage, FileStatus, GitService } from '../src';
+import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
-import { CommandKind, PluginScope, PluginService, PluginSetting } from '../src';
-import { SkillService, SkillSource } from '../src';
-import { ChatMode, DeliveryMode, Role } from '../src';
+import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
+import { InstallAction, SkillOrigin } from '../src';
+import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
-import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
-import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { RemoteServerAction, RemoteServerKind, RemoteServerStatus } from '../src';
+import { SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
-import { CommentService, decodeCommentId } from '../src';
+import { CommentService, CommentView, decodeCommentId } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -34,6 +35,15 @@ async function generatedServices(): Promise<DescService[]> {
         }
     }
     return services;
+}
+
+
+/** One EventService.Watch subscription as a stream; stream heartbeats come through as `heartbeat` events. */
+async function* watchOne(baseUrl: string, target: MessageInitShape<typeof SubscriptionSchema>['target'], signal: AbortSignal): AsyncGenerator<{ event: WatchResponse['event'] }> {
+    const events = createCocClient(EventService, createCocTransport({ baseUrl }));
+    for await (const res of events.watch({ subscriptions: [{ id: 's', target }] }, { signal })) {
+        yield { event: res.event };
+    }
 }
 
 describe('mock services cover the protos', () => {
@@ -88,6 +98,23 @@ describe('mock CoC server', () => {
         expect(info?.name).toBe('Mock CoC');
     });
 
+    it('serves run locations and compaction markers', async () => {
+        const chats = client(ChatService);
+        const { chat: api } = await chats.getChat({ id: 'chat-coc-api' });
+        expect(api?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'mock-server', branch: 'coc/move-api-to-protobuf', sandboxState: SandboxState.READY });
+        expect(api?.compaction?.state).toBe('completed');
+        const { chat: ci } = await chats.getChat({ id: 'chat-coc-ci' });
+        expect(ci?.runLocation).toMatchObject({ kind: RunLocationKind.REMOTE_SANDBOX, machine: 'Mac', unreachable: true });
+        const { chat: project } = await chats.getChat({ id: 'chat-coc-project' });
+        expect(project?.runLocation?.kind).toBe(RunLocationKind.SERVER);
+        const { messages } = await chats.listMessages({ chatId: 'chat-coc-api' });
+        const compactions = messages.flatMap(m => m.parts).flatMap(p => p.kind.case === 'compaction' ? [p.kind.value] : []);
+        expect(compactions.map(c => c.source)).toEqual([CompactionSource.COMMAND, CompactionSource.PROVIDER]);
+        expect(compactions.every(c => c.phase === CompactionPhase.DONE)).toBe(true);
+        // The TodoWrite message stays the thread's latest assistant message.
+        expect(messages.filter(m => m.role === Role.ASSISTANT).at(-1)?.id).toBe('msg-api-1');
+    });
+
     it('lists every RPC it serves, so clients detect features by name', async () => {
         const { server: info } = await client(ServerService).getServer({});
         expect(info?.methods).toContain('coc.v1.ChatService/ListChats');
@@ -96,15 +123,6 @@ describe('mock CoC server', () => {
         // Every method of every generated service (the mock serves them all).
         const expected = (await generatedServices()).flatMap(s => s.methods.map(m => `${s.typeName}/${m.name}`));
         expect(new Set(info?.methods)).toEqual(new Set(expected));
-    });
-
-    it('lists projects pinned first and pages them', async () => {
-        const projects = client(ProjectService);
-        const first = await projects.listProjects({ pageSize: 1 });
-        expect(first.projects.map(p => p.name)).toEqual(['CoC']);
-        const second = await projects.listProjects({ pageSize: 1, pageToken: first.nextPageToken });
-        expect(second.projects.map(p => p.name)).toEqual(['Blog']);
-        expect(second.nextPageToken).toBe('');
     });
 
     it('updates only masked project fields and rejects unknown ones', async () => {
@@ -116,75 +134,85 @@ describe('mock CoC server', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('serves the project settings: repos to add, environments, auto-continue', async () => {
+    it('serves the project settings: repos to add, saved environments, auto-continue, where chats run', async () => {
         const projects = client(ProjectService);
         const { repos } = await projects.listRepos({});
         expect(repos.map(r => r.name)).toEqual(['blog', 'coc-ios', 'notes', 'shortcuts']);
-        const { environments } = await projects.listEnvironments({});
-        expect(environments.map(e => e.id)).toEqual(['', 'local', 'server-devbox']);
+        const { environments } = await projects.listSavedEnvironments({});
+        expect(environments.map(e => e.name)).toEqual(['Node app']);
         const { project } = await projects.updateProject({
-            project: { id: 'proj-blog', usageLimitAutoRetry: true, environmentId: 'server-devbox' },
-            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+            project: { id: 'proj-blog', usageLimitAutoRetry: true, runServerId: 'server-devbox' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] },
         });
         expect(project?.usageLimitAutoRetry).toBe(true);
-        expect(project?.environmentId).toBe('server-devbox');
-        await expect(projects.updateProject({ project: { id: 'proj-blog', environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+        expect(project?.runServerId).toBe('server-devbox');
+        await expect(projects.updateProject({ project: { id: 'proj-blog', runServerId: 'nope' }, updateMask: { paths: ['run_server_id'] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('pairs a phone over SSH and over a Dev Tunnel by QR code, then lists and removes it', async () => {
-        const devices = client(DeviceService);
-        const ssh = await devices.startPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com' });
+        const devices = client(ServerService);
+        const ssh = await devices.createPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com' });
         const payload = decodePairingQr(ssh.qrText);
         expect(payload.connection.case).toBe('ssh');
         expect(payload.connection.value).toMatchObject({ host: 'box.example.com', port: 22, remotePort: 4100 });
-        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'nope' }))
+        await expect(devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'nope' }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
-        const { device } = await devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'ecdsa-sha2-nistp256 AAAA phone' });
-        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Again', publicKey: 'ecdsa-sha2-nistp256 AAAA' }))
+        const { device } = await devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'ecdsa-sha2-nistp256 AAAA phone' });
+        await expect(devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Again', publicKey: 'ecdsa-sha2-nistp256 AAAA' }))
             .rejects.toMatchObject({ code: Code.PermissionDenied });
 
-        const tunnel = decodePairingQr((await devices.startPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const tunnel = decodePairingQr((await devices.createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
         expect(tunnel.connection.case).toBe('tunnel');
-        const registered = await devices.registerDevice({ pairingSecret: tunnel.pairingSecret, name: 'Tablet' });
+        const registered = await devices.createDevice({ pairingSecret: tunnel.pairingSecret, name: 'Tablet' });
         expect(registered.tunnelToken).not.toBe('');
         const renewed = await devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: registered.deviceSecret });
         expect(renewed.token).not.toBe(registered.tunnelToken);
         await expect(devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: 'wrong' })).rejects.toMatchObject({ code: Code.PermissionDenied });
 
         expect((await devices.listDevices({})).devices.map(d => [d.name, d.mode])).toEqual([['Phone', PairingMode.SSH], ['Tablet', PairingMode.DEV_TUNNEL]]);
-        await devices.removeDevice({ id: device!.id });
+        await devices.deleteDevice({ id: device!.id });
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
     });
 
-    it('lists, reads, edits with a revision check, and creates documents', async () => {
-        const docs = client(DocumentService);
-        const listed = await docs.listDocuments({ projectId: 'proj-coc' });
-        expect(listed.documents.map(d => d.id)).toEqual(['doc-plan', 'doc-snippet', 'doc-page', 'doc-logo', 'doc-photo', 'doc-diagram']);
-        expect((await docs.listDocuments({ chatId: 'chat-coc-api', kind: DocumentKind.ARTIFACT })).documents).toHaveLength(2);
-        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual(['doc-kyoto']);
-        const { document, content } = await docs.getDocument({ id: 'doc-plan' });
-        expect(content).toContain('# iOS app plan');
-        const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
-        expect(updated.document?.revision).toBe('2');
-        await expect(docs.updateDocument({ id: 'doc-plan', content: '# Stale', baseRevision: '1' })).rejects.toMatchObject({ code: Code.Aborted });
-        await expect(docs.updateDocument({ id: 'doc-diagram', content: '{}' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
-        expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
-        await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('reads the HTML artifact a chat links as artifact://art-kyoto by its bare record id', async () => {
+        const files = client(FileService);
+        const root = (chat = '') => ({ kind: RootKind.ARTIFACTS, name: chat });
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-global-1' });
+        const text = messages.flatMap(m => m.parts).map(p => p.kind.case === 'text' ? p.kind.value : '').join('\n');
+        expect(text).toContain('(artifact://art-kyoto)');
+        const byChat = await files.getFile({ root: root('chat-global-1'), path: 'art-kyoto' });
+        expect(byChat.file).toMatchObject({ path: recordDocumentId('global-workspace-00', 'art-kyoto'), name: 'Kyoto plan', document: { format: 'html', chatId: 'chat-global-1' } });
+        expect(byChat.content).toContain('<h1>Kyoto in 4 days</h1>');
+        expect((await files.getFile({ root: root(), path: 'art-kyoto' })).file?.path).toBe(byChat.file?.path);
+        expect((await files.listFiles({ root: root(), path: 'art-kyoto', versions: true })).files.map(f => f.revision)).toEqual(['1']);
+        await expect(files.getFile({ root: root('chat-global-1'), path: 'art-nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
-    it('searches notes by name and text, and deletes notes but not artifacts', async () => {
-        const docs = client(DocumentService);
-        await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Rocket.md', content: '# Ideas\nA rocket to the moon' });
-        const found = await docs.searchDocuments({ repoId: 'repo-shortcuts', query: 'rocket' });
-        expect(found.results.map(r => [r.document?.path, r.line])).toEqual([['Ideas/Rocket.md', 0], ['Ideas/Rocket.md', 2]]);
-        expect(found.results[1]?.highlights).toEqual([expect.objectContaining({ start: 2, length: 6 })]);
-        const id = found.results[0]!.document!.id;
-        await docs.deleteDocument({ id });
-        await expect(docs.getDocument({ id })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(docs.deleteDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(docs.searchDocuments({ query: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('lists, reads, edits with a revision check, and creates artifacts', async () => {
+        const files = client(FileService);
+        const root = (id = '', chat = '') => ({ kind: RootKind.ARTIFACTS, id, name: chat });
+        const listed = await files.listFiles({ root: root('proj-coc') });
+        expect(listed.files.map(f => f.path)).toEqual(['doc-plan', 'doc-snippet', 'doc-page', 'doc-logo', 'doc-photo', 'doc-diagram']);
+        expect((await files.listFiles({ root: root('', 'chat-coc-api') })).files).toHaveLength(2);
+        expect((await files.listFiles({ root: root() })).files.map(f => f.path)).toEqual([recordDocumentId('global-workspace-00', 'art-kyoto'), 'doc-kyoto']);
+        const { file, content } = await files.getFile({ root: root(), path: 'doc-plan' });
+        expect(content).toContain('# iOS app plan');
+        const content_ = { updateMask: { paths: ['content'] } };
+        const updated = await files.updateFile({ root: root(), path: 'doc-plan', content: '# New', baseRevision: file!.revision, ...content_ });
+        expect(updated.file?.revision).toBe('2');
+        await expect(files.updateFile({ root: root(), path: 'doc-plan', content: '# Stale', baseRevision: '1', ...content_ })).rejects.toMatchObject({ code: Code.Aborted });
+        await expect(files.updateFile({ root: root(), path: 'doc-photo', content: 'x', ...content_ })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const renamed = await files.updateFile({ root: root(), path: 'doc-diagram', file: { name: 'Layers' }, updateMask: { paths: ['name'] } });
+        expect(renamed.file).toMatchObject({ name: 'Layers', revision: '2' });
+        expect((await files.getFile({ root: root(), path: 'doc-diagram' })).content).toBe('{"elements":[]}');
+        expect((await files.listFiles({ root: root(), path: 'doc-plan', versions: true })).files.map(f => f.revision)).toEqual(['2']);
+        await expect(files.runCanvas({ root: root(), path: 'doc-plan', op: { case: 'kusto', value: {} } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(files.runCanvas({ root: root(), path: 'doc-plan', op: { case: 'openExtension', value: {} } })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(files.runCanvas({ root: root('', 'chat-global-1'), op: { case: 'openExtension', value: {} } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const created = await files.createFile({ root: root('repo-shortcuts'), name: 'Todo', content: '# Todo' });
+        expect(created.file).toMatchObject({ name: 'Todo', document: { kind: DocumentKind.ARTIFACT, repoId: 'repo-shortcuts' } });
+        await expect(files.createFile({ root: root(), format: 'kusto' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('filters chats by project and kind and hides done ones by default', async () => {
@@ -221,7 +249,7 @@ describe('mock CoC server', () => {
             const wholeMessages = new Set<string>();
             const watching = (async () => {
                 try {
-                    for await (const res of chats.watchChat({ chatId: 'chat-global-1' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(slow.url, { case: 'chat', value: { chatId: 'chat-global-1' } }, controller.signal)) {
                         if (res.event.case === 'message') {
                             wholeMessages.add(res.event.value.id);
                         }
@@ -246,15 +274,23 @@ describe('mock CoC server', () => {
         }
     });
 
-    it('lists models with their settings and saves enabled models and efforts', async () => {
-        const providers = client(ProviderService);
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
-        await providers.setEnabledModels({ provider: 'claude', modelIds: ['sonnet'] });
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: 'high' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.listModelEfforts({ provider: 'claude' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: '' })).efforts).toEqual({});
-        await expect(providers.listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('lists providers, models with their settings and saves enabled models, efforts and tiers', async () => {
+        const ext = client(ExtensionService);
+        const listed = await ext.listExtensions({ kinds: [ExtensionKind.PROVIDER], providerModels: true, providerQuota: true });
+        expect(listed.extensions.map(e => [e.id, e.agentProvider?.available])).toEqual([['provider:claude', true], ['provider:copilot', true], ['provider:codex', false]]);
+        expect(listed.defaultProvider).toBe('claude');
+        expect(listed.extensions[1].agentProvider?.quota?.snapshots).toHaveLength(1);
+        const models = async () => (await ext.getExtension({ id: 'provider:claude' })).extension!.agentProvider!;
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
+        const update = (agentProvider: object, paths: string[]) => ext.updateExtension({ extension: { id: 'provider:claude', agentProvider }, updateMask: { paths } });
+        await update({ enabledModels: ['sonnet'] }, ['agent_provider.enabled_models']);
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
+        expect((await update({ modelEfforts: { opus: 'high' } }, ['agent_provider.model_efforts'])).extension?.agentProvider?.modelEfforts).toEqual({ opus: 'high' });
+        expect((await update({ effortTiers: { low: { model: 'sonnet', effort: 'low' } } }, ['agent_provider.effort_tiers'])).extension?.agentProvider?.effortTiers.low)
+            .toMatchObject({ model: 'sonnet', effort: 'low', source: 'config' });
+        await expect(update({ effortTiers: { low: { model: 'nope' } } }, ['agent_provider.effort_tiers'])).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await ext.queryModel({ provider: 'claude', prompt: 'hi' })).response).toContain('hi');
+        await expect(ext.getExtension({ id: 'provider:nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('sends at most once per idempotency key', async () => {
@@ -262,6 +298,26 @@ describe('mock CoC server', () => {
         const a = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });
         const b = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });
         expect(b.message?.id).toBe(a.message?.id);
+    });
+
+    it('asks, follows up, lists and deletes side notes as ROLE_SIDE_NOTE messages', async () => {
+        const chats = client(ChatService);
+        const base = { chatId: 'chat-global-2', workspaceId: 'global-workspace-00' };
+        const created = await chats.sendMessage({ ...base, text: '', sideNote: { turnIndex: 1, anchor: { selectedText: 'Daly formula' } } });
+        const note = created.message!;
+        expect(note.role).toBe(Role.SIDE_NOTE);
+        expect(note.sideNote?.label).toBe('Daly formula');
+        expect(created.chat).toBeUndefined();
+        const reply = await chats.sendMessage({ ...base, text: 'why?', sideNote: { sideNoteId: note.id } });
+        expect(reply.message?.sideNote?.turns.map(t => t.question)).toEqual([undefined, 'why?']);
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages.map(m => m.id)).toEqual([note.id]);
+        await chats.deleteMessage({ ...base, messageId: note.id });
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages).toEqual([]);
+        const quick = await chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'tensor' } } });
+        expect(quick.message?.id).toBe('');
+        expect(quick.message?.parts[0]?.kind.value).toContain('tensor');
+        await expect(chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'a' } } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('answers a pending question and clears it', async () => {
@@ -275,11 +331,12 @@ describe('mock CoC server', () => {
     it('WatchChats sends the full set, synced, then whole chats and deletions', async () => {
         const chats = client(ChatService);
         const controller = new AbortController();
-        const events: WatchChatsResponse['event'][] = [];
-        const stream = chats.watchChats({}, { signal: controller.signal });
+        const events: WatchResponse['event'][] = [];
+        const stream = watchOne(server.url, { case: 'chats', value: {} }, controller.signal);
         const reading = (async () => {
             try {
                 for await (const res of stream) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     events.push(res.event);
                     if (res.event.case === 'removedChatId') {controller.abort();}
                 }
@@ -310,7 +367,8 @@ describe('mock CoC server', () => {
         const seen: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'projects', value: {} }, controller.signal)) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     seen.push(res.event.case === 'project' ? `project:${res.event.value.name}` : `${res.event.case}`);
                     if (res.event.case === 'removedProjectId') {
                         controller.abort();
@@ -327,7 +385,9 @@ describe('mock CoC server', () => {
         expect(project).toMatchObject({ name: 'Garden', icon: 'leaf', color: 'green' });
         await projects.deleteProject({ id: project!.id });
         await reading;
-        expect(seen.slice(seen.indexOf('synced') + 1)).toEqual(['project:Garden', 'removedProjectId']);
+        // Projects whose place in the order moved are sent again too.
+        const after = seen.slice(seen.indexOf('synced') + 1);
+        expect(after.filter(e => e === 'project:Garden' || e === 'removedProjectId')).toEqual(['project:Garden', 'removedProjectId']);
     });
 
     it('sends removals only for chats the stream sent, and heartbeats when idle', async () => {
@@ -338,7 +398,9 @@ describe('mock CoC server', () => {
             const events: string[] = [];
             const reading = (async () => {
                 try {
-                    for await (const res of chats.watchChats({ projectId: 'proj-blog' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(quiet.url, { case: 'chats', value: { projectId: 'proj-blog' } }, controller.signal)) {
+                        // The stream opens with a heartbeat; count the ones after synced.
+                        if (res.event.case === 'heartbeat' && !events.includes('synced')) {continue;}
                         events.push(res.event.case ?? '');
                         if (res.event.case === 'heartbeat') {
                             controller.abort();
@@ -408,6 +470,12 @@ describe('mock CoC server', () => {
             name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
         expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
         await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const before = (await automations.listAutomations({})).automations.length;
+        const refined = await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, refinePrompt: true, refineHint: 'Be short.', automation: { action: { prompt: '  draft   a post ' } } });
+        expect(refined.automation?.action?.prompt).toBe('draft a post\n\nBe short.');
+        await expect(automations.createAutomation({ repoId: 'repo-blog', refinePrompt: true, automation: { action: { prompt: 'x' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, automation: { name: 'Dry', action: { prompt: 'y' } } })).automation?.name).toBe('Dry');
+        expect((await automations.listAutomations({})).automations).toHaveLength(before);
         await automations.deleteAutomation({ id: made.id });
         await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
@@ -419,25 +487,6 @@ describe('mock CoC server', () => {
         expect(inbox.length).toBeGreaterThan(0);
         expect(inbox.every(c => wanted.includes(c.state))).toBe(true);
         expect(inbox).toHaveLength(all.filter(c => wanted.includes(c.state)).length);
-    });
-
-    it('browses, searches and reads repository files', async () => {
-        const repo = client(RepoService);
-        const root = await repo.listFiles({ repoId: 'repo-shortcuts', path: '' });
-        expect(root.entries.map(e => e.name)).toEqual(['media', 'packages', 'package.json', 'README.md']);
-        expect(root.entries[0]).toMatchObject({ isDir: true });
-        const nested = await repo.listFiles({ repoId: 'repo-shortcuts', path: 'packages/coc-api/' });
-        expect(nested.entries.map(e => e.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
-        await expect(repo.listFiles({ repoId: 'repo-shortcuts', path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'media/logo.png' })).binary).toBe(true);
-        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'README.md' })).content).toContain('#');
-        const found = await repo.findFiles({ repoId: 'repo-shortcuts', query: 'srvidx' });
-        expect(found.files[0]?.path).toBe('packages/coc/src/server/index.ts');
-        expect(found.files[0]?.highlights.length).toBeGreaterThan(0);
-        const text = await repo.searchText({ repoId: 'repo-shortcuts', query: 'listen' });
-        expect(text.matches[0]).toMatchObject({ path: 'packages/coc/src/server/index.ts', line: 3 });
-        expect(text.matches[0]?.highlights[0]).toMatchObject({ length: 6 });
-        await expect(repo.searchText({ repoId: 'repo-shortcuts', query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('reports git status, diffs, history and branches, and commits staged changes', async () => {
@@ -459,6 +508,9 @@ describe('mock CoC server', () => {
         expect(detail.files.length).toBeGreaterThan(0);
         const commitDiff = await git.diff({ repoId: 'repo-shortcuts', path: detail.files[0]!.path, source: { case: 'commitSha', value: sha } });
         expect(commitDiff.diff).toContain('API_VERSION');
+        const compared = await git.compare({ repoId: 'repo-shortcuts' });
+        const branchDiff = await git.diff({ repoId: 'repo-shortcuts', path: compared.files[0]!.path, source: { case: 'compare', value: CompareBase.DEFAULT_BRANCH } });
+        expect(branchDiff.diff).toContain('+export const API_VERSION');
         expect((await git.listBranches({ repoId: 'repo-shortcuts' })).branches.every(b => !b.remote)).toBe(true);
         const made = await git.run({ repoId: 'repo-shortcuts', op: { case: 'commit', value: { message: 'Update README' } } });
         expect(made).toMatchObject({ success: true, fileCount: 1, commitMode: 'staged' });
@@ -482,7 +534,7 @@ describe('mock CoC server', () => {
             const fileLog = await git.listCommits({ ...at, path: 'Journal/today.md' });
             expect(fileLog.commits.map(c => [c.subject, c.checkpoint])).toEqual([['Add the journal', false], ['[v] First draft', true]]);
             const draft = fileLog.commits[1]!.sha;
-            expect((await git.readRevision({ ...at, sha: draft, path: 'Journal/today.md' })).content).toBe('# Draft\n');
+            expect((await git.diff({ ...at, sides: true, path: 'Journal/today.md', source: { case: 'commitSha', value: draft } })).head?.content).toBe('# Draft\n');
             const checkpoint = await git.run({ ...at, op: { case: 'commit', value: { message: '[v] Today', paths: ['Journal/today.md'] } } });
             expect(checkpoint).toMatchObject({ success: true, committed: true, message: '[v] Today' });
             await expect(git.run({ ...at, op: { case: 'commit', value: { message: '[v] Again', paths: ['Journal/today.md'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -568,6 +620,132 @@ describe('mock CoC server', () => {
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
+    it('reviews, comments, resolves, reads a failed check log and merges a pull request', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        const review = await prs.submitReview({
+            repoId, number: 1316, event: ReviewEvent.REQUEST_CHANGES, body: 'Two things',
+            comments: [{ position: { path: 'packages/coc-api/src/index.ts', endLine: 2 }, body: 'Why 6?' }],
+        });
+        expect(review.reviewId).not.toBe('');
+        const reviewers = (await prs.listReviewers({ repoId, number: 1316 })).reviewers;
+        expect(reviewers.find(r => r.person?.login === 'mock-user')?.vote).toBe(ReviewVote.REJECTED);
+        await prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE_WITH_SUGGESTIONS });
+        const me = (await prs.listReviewers({ repoId, number: 1316 })).reviewers.find(r => r.person?.login === 'mock-user');
+        expect(me?.vote).toBe(ReviewVote.APPROVED_WITH_SUGGESTIONS);
+        const { reviewer } = await prs.updateReviewer({ repoId, number: 1316, reviewerId: me!.person!.id, required: true });
+        expect(reviewer?.required).toBe(true);
+        await expect(prs.updateReviewer({ repoId, number: 1316, reviewerId: 'nobody', required: true })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.REQUEST_CHANGES })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.COMMENT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE, comments: [{ position: { path: 'a.ts', startLine: 5, endLine: 2 }, body: 'x' }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+
+        // A general comment is a conversation comment: no replies, no resolving (GitHub's rules).
+        const { thread: general } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
+        expect([general?.path, general?.kind, general?.canReply, general?.canResolve]).toEqual(['', ReviewThreadKind.COMMENT, false, false]);
+        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: general!.id, resolved: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
+        expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
+        const { comment } = await prs.replyToReviewThread({ repoId, number: 1316, threadId: thread!.id, body: 'Agreed' });
+        expect(comment?.author?.login).toBe('mock-user');
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
+        expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note', 'Agreed']);
+        expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
+        // Azure DevOps states: won't fix counts as resolved, pending does not.
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'wont-fix' });
+        let after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
+        expect([after?.status, after?.resolved]).toEqual(['wont-fix', true]);
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'pending' });
+        after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
+        expect([after?.status, after?.resolved]).toEqual(['pending', false]);
+        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2 && t.canReply)).toBe(true);
+        // The review's body shows up as a review summary that takes no replies.
+        expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);
+        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
+        expect(log.lines).toHaveLength(3);
+        expect(log.lines.at(-1)).toContain('exit code 1');
+        expect(log.totalLines).toBeGreaterThan(3);
+        expect(log.step).toBe('Windows tests');
+        await expect(prs.getCheckLog({ repoId, number: 1310, checkId: 'missing' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        await expect(prs.mergePullRequest({ repoId, number: 1300 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.mergePullRequest({ repoId, number: 1306, expectedHeadSha: 'stale' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const merged = await prs.mergePullRequest({ repoId, number: 1306, mergeMethod: 'squash' });
+        expect(merged.state).toBe(PullRequestState.MERGED);
+        expect((await prs.getPullRequest({ repoId, number: 1306 })).pullRequest?.state).toBe(PullRequestState.MERGED);
+
+        // PR 1312 carries the whole iOS review flow: description, mixed checks with a failed log, open and resolved threads.
+        const rich = await prs.listPullRequestChecks({ repoId, number: 1312 });
+        expect(rich.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SKIPPED, CheckState.FAILURE]);
+        expect(rich.state).toBe(ChecksState.FAILING);
+        expect((await prs.getCheckLog({ repoId, number: 1312, checkId: 'ck12-windows' })).lines.at(-1)).toContain('exit code 1');
+        const richThreads = (await prs.listReviewThreads({ repoId, number: 1312 })).threads;
+        expect((await prs.listPullRequestChats({ repoId, number: 1312 })).chats.map(c => c.chatId)).toEqual(['chat-coc-api']);
+        expect(richThreads.map(t => [t.kind, t.path.split('/').pop(), t.startLine, t.resolved, t.canReply])).toEqual([
+            [ReviewThreadKind.DISCUSSION, 'schedules.ts', 3, true, true],
+            [ReviewThreadKind.DISCUSSION, 'search.ts', 2, false, true],
+            [ReviewThreadKind.DISCUSSION, 'search.ts', 13, false, true],
+            [ReviewThreadKind.REVIEW_SUMMARY, '', 0, false, false],
+            [ReviewThreadKind.COMMENT, '', 0, false, false],
+        ]);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.viewerIsAuthor).toBe(true);
+        expect((await prs.getPullRequest({ repoId, number: 1310 })).pullRequest?.viewerIsAuthor).toBe(false);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
+    });
+    it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        await prs.updatePullRequestChat({ repoId, number: 1316, chatId: 'chat-pr' });
+        expect((await prs.listPullRequestChats({ repoId, chatId: 'chat-pr' })).chats.map(c => [c.number, c.chatId])).toEqual([[1316, 'chat-pr']]);
+        expect((await prs.updatePullRequestChat({ repoId, number: 1316, archiveBoundChat: true })).archivedChatId).toBe('chat-pr');
+        expect((await prs.listPullRequestChats({ repoId, number: 1316 })).chats).toEqual([]);
+
+        const { progress: saved } = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).progress?.reviewedFiles).toEqual(['a.ts']);
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).progress?.reviewedFiles).toEqual([]);
+
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1310, title: 'Older' } } });
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1316, title: 'Newest' } } });
+        expect((await prs.listRecentPullRequests({ repoId })).pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect((await prs.updateRecentPullRequests({ repoId, change: { case: 'remove', value: 1316 } })).pullRequests.map(p => p.number)).toEqual([1310]);
+
+        const path = 'packages/coc-api/src/index.ts';
+        const { sides } = await prs.getPullRequestDiff({ repoId, number: 1316, path, sides: true });
+        expect(sides?.path).toBe(path);
+        expect(sides?.head?.content).toContain('API_VERSION = 6');
+        expect(sides?.base?.content).toContain('API_VERSION = 5');
+
+        // PR 1312 carries one file of each kind for Changes views.
+        const whole = (await prs.getPullRequestDiff({ repoId, number: 1312 })).diff;
+        // Every hunk header counts the lines that follow it (up to the next file).
+        for (const hunk of whole.split(/^(?=@@ )/m).slice(1)) {
+            const [header, ...rest] = hunk.split('\n');
+            const [, oldCount, newCount] = /^@@ -\d+,(\d+) \+\d+,(\d+) @@/.exec(header)!;
+            const end = rest.findIndex(l => l.startsWith('diff --git '));
+            const body = (end < 0 ? rest : rest.slice(0, end)).filter(l => /^[-+ ]/.test(l));
+            expect([body.filter(l => !l.startsWith('+')).length, body.filter(l => !l.startsWith('-')).length]).toEqual([Number(oldCount), Number(newCount)]);
+        }
+        for (const marker of ['new file mode', 'deleted file mode', 'rename from packages/coc-api/src/badges.ts', 'Binary files /dev/null and b/docs/images/schedules.png differ', '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };']) {
+            expect(whole).toContain(marker);
+        }
+        expect((await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/pr-badges.ts' })).diff).toContain('rename to packages/coc-api/src/pr-badges.ts');
+        const added = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/schedules.ts', sides: true })).sides;
+        expect([added?.base?.exists, added?.head?.exists]).toEqual([false, true]);
+        expect(added?.head?.content).toContain('export function nextRun');
+        const deleted = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/legacy-badges.ts', sides: true })).sides;
+        expect([deleted?.base?.exists, deleted?.head?.exists]).toEqual([true, false]);
+        const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
+        expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
+    });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);
         const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
@@ -591,57 +769,99 @@ describe('mock CoC server', () => {
         await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
         await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
-    it('lists global and repo skills, reads one, toggles and deletes', async () => {
-        const skills = client(SkillService);
-        expect((await skills.listSkills({ repoId: '' })).skills.map(s => s.name)).toEqual(['draft', 'terse-replies']);
-        const repo = await skills.listSkills({ repoId: 'repo-shortcuts' });
-        expect(repo.skills.map(s => [s.name, s.source, s.body])).toEqual([['impl', SkillSource.REPO, ''], ['draft', SkillSource.GLOBAL, ''], ['terse-replies', SkillSource.BUNDLED, '']]);
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).skill?.body).toContain('Add tests');
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: false });
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'draft' })).skill?.enabled).toBe(false);
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
-        await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
-        await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists global and repo skills as extensions, reads one, toggles, installs and deletes', async () => {
+        const ext = client(ExtensionService);
+        const list = async (repoId: string, available = false) =>
+            (await ext.listExtensions({ kinds: [ExtensionKind.SKILL], repoId, available })).extensions;
+        expect((await list('')).map(s => s.name)).toEqual(['draft', 'terse-replies']);
+        const repo = await list('repo-shortcuts');
+        expect(repo.map(s => [s.id, s.origin, s.body])).toEqual([['skill:impl', SkillOrigin.REPO, ''], ['skill:draft', SkillOrigin.GLOBAL, ''], ['skill:terse-replies', SkillOrigin.GLOBAL, '']]);
+        const impl = await ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts', filePath: 'references/api.md' });
+        expect(impl.extension?.body).toContain('Add tests');
+        expect(impl.fileContent).toContain('# API');
+        const off = { id: 'skill:draft', globalSetting: ExtensionSetting.OFF };
+        await ext.updateExtension({ extension: off, updateMask: { paths: ['global_setting'] } });
+        expect((await ext.getExtension({ id: 'skill:draft', repoId: 'repo-shortcuts' })).extension?.enabled).toBe(false);
+        await ext.updateExtension({ extension: { ...off, globalSetting: ExtensionSetting.ON }, updateMask: { paths: ['global_setting'] } });
+        // Bundled skills not installed show as available; a dry run lists them, an install adds them.
+        expect((await list('', true)).filter(s => !s.installed).map(s => s.name)).toEqual(['code-review']);
+        const found = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', dryRun: true });
+        expect(found.extensions.map(s => [s.name, s.installed])).toEqual([['code-review', false], ['terse-replies', false]]);
+        const installed = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', names: ['code-review'] });
+        expect(installed.results.map(r => [r.name, r.action])).toEqual([['code-review', InstallAction.INSTALLED]]);
+        await ext.deleteExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' });
+        await expect(ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' })).rejects.toMatchObject({ code: Code.NotFound });
+        // Skill folders: add a repo extra folder, then remove it.
+        await ext.installExtension({ kind: ExtensionKind.SKILL_FOLDER, source: 'docs/skills', repoId: 'repo-shortcuts' });
+        const folders = (await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER], repoId: 'repo-shortcuts' })).extensions;
+        expect(folders.map(f => [f.path, f.origin])).toEqual([['.github/skills', SkillOrigin.REPO], ['docs/skills', SkillOrigin.EXTRA_FOLDER], ['~/.coc/skills', SkillOrigin.GLOBAL]]);
+        await ext.deleteExtension({ id: 'skill-folder:docs/skills', repoId: 'repo-shortcuts' });
+        await ext.updateExtension({ extension: { autoDetect: ExtensionSetting.OFF }, updateMask: { paths: ['auto_detect'] } });
+        expect((await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER] })).autoDetect).toBe(false);
+    });
+    it('lists a repo\'s MCP servers, sets its policy, adds, edits, moves and deletes one', async () => {
+        const ext = client(ExtensionService);
+        const repoId = 'repo-shortcuts';
+        const list = (discoverTools = false) => ext.listExtensions({ kinds: [ExtensionKind.MCP_SERVER], repoId, discoverTools });
+        await expect(ext.listExtensions({ kinds: [ExtensionKind.MCP_SERVER] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const first = await list(true);
+        expect(first.extensions.map(s => [s.name, s.mcp?.source, s.enabled])).toEqual([['github', 'global', true], ['playwright', 'workspace', true]]);
+        expect(first.extensions[0].mcp?.tools.map(t => t.name)).toEqual(['github_search']);
+        expect(first.mcpSources.map(s => s.scope)).toEqual(['global', 'workspace']);
+        await ext.updateExtension({
+            extension: { kind: ExtensionKind.MCP_SERVER, mcpPolicy: { serversRestricted: true, enabledServers: ['github'] } },
+            updateMask: { paths: ['mcp_policy.enabled_servers'] }, repoId,
+        });
+        expect((await list()).extensions.map(s => [s.name, s.enabled])).toEqual([['github', true], ['playwright', false]]);
+        await ext.installExtension({ kind: ExtensionKind.MCP_SERVER, repoId, extension: { name: 'docs', mcp: { transport: 'stdio', command: 'docs-mcp', env: { TOKEN: 'x' } } } });
+        await expect(ext.installExtension({ kind: ExtensionKind.MCP_SERVER, repoId, extension: { name: 'docs', mcp: { transport: 'stdio', command: 'x' } } }))
+            .rejects.toMatchObject({ code: Code.AlreadyExists });
+        const edited = await ext.updateExtension({
+            extension: { id: 'mcp:docs', description: 'Docs', mcp: { args: ['--fast'], source: 'global' } },
+            updateMask: { paths: ['description', 'mcp.args', 'mcp.source'] }, repoId,
+        });
+        expect(edited.extension).toMatchObject({ description: 'Docs', mcp: { args: ['--fast'], source: 'global', envKeys: ['TOKEN'] } });
+        await ext.deleteExtension({ id: 'mcp:docs', repoId });
+        await expect(ext.getExtension({ id: 'mcp:docs', repoId })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
         const sbx = client(SandboxService);
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
         expect(await sbx.getSandboxCapacity({})).toMatchObject({ state: SandboxCapacityState.OK, max: 4, active: 1, parked: 1 });
-        expect((await sbx.restoreSandbox({ id: 'sbx-2' })).sandbox?.state).toBe(SandboxState.READY);
-        await expect(sbx.restoreSandbox({ id: 'sbx-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        expect((await sbx.addSandboxRepo({ id: 'sbx-2', repo: 'shortcuts' })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
+        const restore = () => sbx.updateSandbox({ sandbox: { id: 'sbx-2', state: SandboxState.READY }, updateMask: { paths: ['state'] } });
+        expect((await restore()).sandbox?.state).toBe(SandboxState.READY);
+        await expect(restore()).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect((await sbx.updateSandbox({ sandbox: { id: 'sbx-2', repos: ['coc-ios', 'shortcuts'] }, updateMask: { paths: ['repos'] } })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
         const prs = await sbx.createSandboxPullRequests({ id: 'sbx-2' });
         expect(prs.results.map(r => [r.repo, r.outcome])).toEqual([['coc-ios', SandboxPullRequestOutcome.EXISTING], ['shortcuts', SandboxPullRequestOutcome.CREATED]]);
         await expect(sbx.deleteSandbox({ id: 'sbx-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await sbx.deleteSandbox({ id: 'sbx-1', force: true });
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-2']);
     });
-    it('adds, tests, connects, updates and removes remote servers', async () => {
-        const rs = client(RemoteServerService);
+    it('adds, tests, reconnects, updates and removes remote servers', async () => {
+        const rs = client(ServerService);
         expect((await rs.listRemoteServers({})).servers.map(s => s.label)).toEqual(['Mac', 'Cloud VM']);
-        expect(await rs.testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000' })).toMatchObject({ online: false });
-        await expect(rs.addRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
-        const on = (await rs.connectRemoteServer({ id: added.id })).server!;
+        expect((await rs.createRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000', validateOnly: true })).health).toMatchObject({ online: false });
+        expect((await rs.listRemoteServers({})).servers).toHaveLength(2);
+        await expect(rs.createRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const added = (await rs.createRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
+        const on = (await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).server!;
         expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
-        expect((await rs.restartRemoteServer({ id: added.id })).message).not.toBe('');
-        expect((await rs.reconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.ONLINE);
-        const health = (await rs.getRemoteServerHealth({ id: added.id })).health!;
+        expect((await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RESTART })).message).not.toBe('');
+        expect((await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).server?.status).toBe(RemoteServerStatus.ONLINE);
+        const health = (await rs.getRemoteServer({ id: added.id })).health!;
         expect(health).toMatchObject({ serverId: added.id, online: true, version: '1.2.0' });
         expect(health.uptimeSeconds).toBeGreaterThan(0n);
         expect(added.addedAt).toBeDefined();
         const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
         expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
-        expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);
-        await rs.removeRemoteServer({ id: added.id });
-        await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await rs.deleteRemoteServer({ id: added.id });
+        await expect(rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('reads and writes settings at every scope', async () => {
         const settings = client(SettingService);
         const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
         const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
-        const sbx = await settings.listSettingDefinitions({ tab: 'sandboxes' });
-        expect(sbx.definitions.map(d => d.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
         const server = { kind: SettingScopeKind.SERVER };
         const before = await settings.getSettings({ scope: server, keys: ['theme', 'serve.port'] });
         expect(json(before.values)).toEqual({ theme: 'dark', 'serve.port': 4000 });
@@ -668,13 +888,37 @@ describe('mock CoC server', () => {
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
     });
-    it('reads logs and restarts', async () => {
-        const admin = client(AdminService);
-        const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
-        expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
-        expect(logs.entries[0].fields).toEqual({ line: 5 });
-        expect((await admin.listLogs({ query: 'line 2', limit: 5 })).entries.map(e => e.message)).toEqual(['mock log line 2']);
+    it('serves typed setting keys: credentials, approved sites, account rules and bindings', async () => {
+        const settings = client(SettingService);
+        const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const server = { kind: SettingScopeKind.SERVER };
+        const saved = await settings.updateSettings({ scope: server, values: { 'integrations.tavilyApiKey': v('tvly-x'), 'browser.approvedSites': v(['github.com', 'https://Example.com/page']) } });
+        expect(json(saved.values)).toMatchObject({ 'browser.approvedSites': ['example.com', 'github.com'] });
+        expect(saved.values['integrations.tavilyApiKey']).toBeUndefined();
+        expect(json((await settings.getSettings({ scope: server, keys: ['integrations.hasTavilyApiKey', 'integrations.tavilyApiKey'] })).values))
+            .toEqual({ 'integrations.hasTavilyApiKey': true });
+        await expect(settings.updateSettings({ scope: server, values: { 'browser.approvedSites': v(['ftp://x']) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { 'integrations.hasTavilyApiKey': v(false) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+
+        await settings.updateSettings({ scope: server, values: { 'accounts.rules': v([{ pattern: 'github.com/acme/*', login: 'octocat' }]) } });
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, values: { 'accounts.bindings.github.com': v('octocat') } });
+        const listed = await settings.listAccounts({});
+        expect(listed.rules).toMatchObject([{ pattern: 'github.com/acme/*', login: 'octocat' }]);
+        expect(listed.bindings).toMatchObject([{ key: 'p1', host: 'github.com', login: 'octocat' }]);
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, removeKeys: ['accounts.bindings.github.com'] });
+        expect((await settings.listAccounts({})).bindings).toEqual([]);
+
+        const { account } = await settings.createAccount({ source: { case: 'githubToken', value: { token: 't', host: '' } } });
+        expect((await settings.updateAccount({ account: { id: account!.id, isDefault: true }, updateMask: { paths: ['is_default'] } })).account?.isDefault).toBe(true);
+        await expect(settings.updateAccount({ account: { id: 'nope', isDefault: true }, updateMask: { paths: ['is_default'] } })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('restarts', async () => {
+        const admin = client(ServerService);
         await admin.restartServer({});
+        const { server: info } = await admin.getServer({ readMask: { paths: ['data_stats'] } });
+        expect(info?.dataStats).toMatchObject({ backend: 'sqlite' });
+        expect((await admin.getServer({})).server?.dataStats).toBeUndefined();
     });
 });
 
@@ -699,6 +943,23 @@ describe('mock CoC server: chat parity features', () => {
         await idle(made.chat!.id);
         const { messages } = await chats().listMessages({ chatId: made.chat!.id });
         expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
+    });
+
+    it('lists attachments without bytes on request and serves them by id', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id, omitAttachmentData: true });
+        const mine = messages.find(m => m.attachments.length > 0)!;
+        expect(mine.attachments.map(a => [a.id, a.name, a.sizeBytes, a.data.length])).toEqual([['a1', 'shot.png', 4n, 0]]);
+        // Without the flag the bytes still come along, now with ids.
+        const full = (await chats().listMessages({ chatId: id })).messages.find(m => m.id === mine.id)!;
+        expect(full.attachments.map(a => [a.id, a.data.length])).toEqual([['a1', 4]]);
+        const { attachment } = await chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a1' });
+        expect([...attachment?.data ?? []]).toEqual([...png]);
+        await expect(chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a2' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().getAttachment({ chatId: id, messageId: 'nope', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('accepts a message that is only attachments, but not an empty one', async () => {
@@ -741,7 +1002,8 @@ describe('mock CoC server: chat parity features', () => {
         await chats().sendMessage({ chatId: id, text: 'queued second', mode: ChatMode.RALPH });
         const working = (await chats().getChat({ id })).chat!;
         expect(working.queued.map(q => q.text)).toEqual(['queued first', 'queued second']);
-        const after = await chats().deleteQueuedMessage({ chatId: id, id: q1.message!.id });
+        const after = await chats().deleteMessage({ chatId: id, messageId: q1.message!.id });
+        expect(after.text).toBe('queued first');
         expect(after.chat?.queued.map(q => q.text)).toEqual(['queued second']);
         await chats().sendMessage({ chatId: id, text: 'steer now', delivery: DeliveryMode.STEER });
         await idle(id);
@@ -752,33 +1014,68 @@ describe('mock CoC server: chat parity features', () => {
         expect((await chats().getChat({ id })).chat?.mode).toBe(ChatMode.RALPH);
     });
 
+    it('keeps a queued message\'s attachments and sends them when the queue drains', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'one two three four five six seven eight' });
+        const id = made.chat!.id;
+        await chats().sendMessage({ chatId: id, text: 'with a photo', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const queued = (await chats().getChat({ id })).chat!.queued;
+        expect(queued[0].attachments.map(a => [a.name, a.sizeBytes, a.data.length])).toEqual([['shot.png', 4n, 0]]);
+        await expect.poll(async () => (await chats().getChat({ id })).chat?.queued.length, { timeout: 5000 }).toBe(0);
+        await idle(id);
+        const sent = (await chats().listMessages({ chatId: id })).messages.find(m => m.role === Role.USER && text(m) === 'with a photo')!;
+        expect(sent.attachments.map(a => [a.name, a.data.length])).toEqual([['shot.png', 4]]);
+    });
+
+    it('has a start_thread call with its input and the thread it started', async () => {
+        const { messages } = await chats().listMessages({ chatId: 'chat-coc-project', toolOutputMaxBytes: 0, keepToolNames: ['start_thread'] });
+        const call = messages.flatMap(m => m.parts).find(p => p.kind.case === 'toolCall' && p.kind.value.name === 'start_thread');
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.output)).toEqual({ thread: 'chat-coc-api' });
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
+    });
+
+    it('retries a photo-only message with empty text', async () => {
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'p.png', mimeType: 'image/png', data: new Uint8Array([1]) }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        await expect(chats().updateMessage({ message: { id: messages[1].id, chatId: id }, updateMask: { paths: ['text'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id }, updateMask: { paths: ['text'] } });
+        expect(retried.message?.attachments.map(a => a.name)).toEqual(['p.png']);
+    });
+
     it('retries, edits with a removal event, and forks at a message', async () => {
         const made = await chats().createChat({ text: 'first' });
         const id = made.chat!.id;
         await idle(id);
-        const retried = await chats().retryLastTurn({ chatId: id });
+        let { messages } = await chats().listMessages({ chatId: id });
+        // Retry = UpdateMessage "text" with the same text.
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id, parts: [{ kind: { case: 'text', value: 'first' } }] }, updateMask: { paths: ['text'] } });
         expect(text(retried.message!)).toBe('first');
         await idle(id);
-        let { messages } = await chats().listMessages({ chatId: id });
+        ({ messages } = await chats().listMessages({ chatId: id }));
         expect(messages.map(m => m.role)).toEqual([Role.USER, Role.ASSISTANT]);
 
         const controller = new AbortController();
         const removed: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChat({ chatId: id }, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'chat', value: { chatId: id } }, controller.signal)) {
                     if (res.event.case === 'removedMessageId') {removed.push(res.event.value);}
                 }
             } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }
         })();
         await new Promise(r => setTimeout(r, 50));
-        const edited = await chats().editMessage({ chatId: id, messageId: messages[0].id, text: 'second try' });
+        const edited = await chats().updateMessage({ message: { id: messages[0].id, chatId: id, parts: [{ kind: { case: 'text', value: 'second try' } }] }, updateMask: { paths: ['text'] } });
         expect(text(edited.message!)).toBe('second try');
         await expect.poll(() => removed.sort()).toEqual(messages.map(m => m.id).sort());
         controller.abort();
         await reading;
         await idle(id);
-        await expect(chats().editMessage({ chatId: id, messageId: 'nope', text: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().updateMessage({ message: { id: 'nope', chatId: id, parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.NotFound });
+        const assistant = (await chats().listMessages({ chatId: id })).messages.find(m => m.role === Role.ASSISTANT)!;
+        await expect(chats().updateMessage({ message: { id: assistant.id, chatId: id, parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
         ({ messages } = await chats().listMessages({ chatId: id }));
         const fork = await chats().forkChat({ chatId: id, messageId: messages[0].id });
@@ -832,30 +1129,61 @@ describe('mock CoC server: chat parity features', () => {
     });
 });
 
-describe('mock CoC server: plugins and slash commands', () => {
+describe('mock CoC server: extensions and slash commands', () => {
     let server: MockCocServer;
     const transport = () => createCocTransport({ baseUrl: server.url });
     const chats = () => createCocClient(ChatService, transport());
-    const plugins = () => createCocClient(PluginService, transport());
+    const extensions = () => createCocClient(ExtensionService, transport());
+    const plugins = async (req: { projectId?: string; chatId?: string } = {}) =>
+        (await extensions().listExtensions({ kinds: [ExtensionKind.PLUGIN], ...req })).extensions;
 
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
     afterAll(() => server.close());
 
-    it('lists two plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
-        const global = await plugins().listPlugins({});
-        expect(global.plugins.map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
-            ['code-review@claude-plugins', true, PluginSetting.UNSPECIFIED],
-            ['github-tools@acme-plugins', false, PluginSetting.OFF],
+    it('lists plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
+        expect((await plugins()).map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
+            ['plugin:code-review@claude-plugins', true, ExtensionSetting.UNSPECIFIED],
+            ['plugin:github-tools@acme-plugins', false, ExtensionSetting.OFF],
         ]);
-        const inProject = await plugins().listPlugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' });
-        expect(inProject.plugins.map(p => [p.enabled, p.projectSetting])).toEqual([[true, PluginSetting.UNSPECIFIED], [true, PluginSetting.ON]]);
+        expect((await plugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' })).map(p => [p.enabled, p.projectSetting]))
+            .toEqual([[true, ExtensionSetting.UNSPECIFIED], [true, ExtensionSetting.ON]]);
 
-        const off = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', setting: PluginSetting.OFF, projectId: 'proj-coc' });
-        expect([off.plugin?.enabled, off.plugin?.chatSetting, off.plugin?.projectSetting]).toEqual([false, PluginSetting.OFF, PluginSetting.ON]);
-        const cleared = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', projectId: 'proj-coc' });
-        expect([cleared.plugin?.enabled, cleared.plugin?.chatSetting]).toEqual([true, PluginSetting.UNSPECIFIED]);
-        await expect(plugins().setPluginEnabled({ pluginId: 'nope', scope: PluginScope.GLOBAL })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(plugins().setPluginEnabled({ pluginId: 'code-review@claude-plugins', scope: PluginScope.PROJECT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const id = 'plugin:github-tools@acme-plugins';
+        const chatMask = { paths: ['chat_setting'] };
+        const off = await extensions().updateExtension({ extension: { id, chatSetting: ExtensionSetting.OFF }, updateMask: chatMask, chatId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([off.extension?.enabled, off.extension?.chatSetting, off.extension?.projectSetting]).toEqual([false, ExtensionSetting.OFF, ExtensionSetting.ON]);
+        const cleared = await extensions().updateExtension({ extension: { id }, updateMask: chatMask, chatId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([cleared.extension?.enabled, cleared.extension?.chatSetting]).toEqual([true, ExtensionSetting.UNSPECIFIED]);
+        await expect(extensions().updateExtension({ extension: { id: 'plugin:nope' }, updateMask: chatMask, chatId: 'c' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(extensions().updateExtension({ extension: { id }, updateMask: { paths: ['project_setting'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(extensions().updateExtension({ extension: { id }, updateMask: { paths: ['auto_update'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('installs and updates plugins, browses the catalog, and manages marketplaces', async () => {
+        const available = (await extensions().listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions;
+        expect(available.filter(x => !x.installed).map(x => [x.id, x.supported])).toEqual([
+            ['plugin:docs-writer@claude-plugins', true], ['plugin:lsp-pack@claude-plugins', false],
+        ]);
+        const installed = await extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'docs-writer@claude-plugins' });
+        expect([installed.extension?.installed, installed.extension?.enabled]).toEqual([true, true]);
+        await expect(extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'lsp-pack@claude-plugins' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+        const updated = await extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'github-tools@acme-plugins' });
+        expect([updated.extension?.version, updated.extension?.updateVersion]).toEqual(['0.5.0', '']);
+
+        const markets = (await extensions().listExtensions({ kinds: [ExtensionKind.MARKETPLACE] }));
+        expect(markets.extensions.map(m => [m.name, m.autoUpdate])).toEqual([['claude-plugins', ExtensionSetting.UNSPECIFIED], ['acme-plugins', ExtensionSetting.OFF]]);
+        expect(markets.autoUpdate).toBe(true);
+        await extensions().updateExtension({ extension: { autoUpdate: ExtensionSetting.OFF }, updateMask: { paths: ['auto_update'] } });
+        expect((await extensions().listExtensions({})).autoUpdate).toBe(false);
+        const on = await extensions().updateExtension({ extension: { id: 'marketplace:acme-plugins', autoUpdate: ExtensionSetting.ON }, updateMask: { paths: ['auto_update'] } });
+        expect(on.extension?.autoUpdate).toBe(ExtensionSetting.ON);
+
+        await expect(extensions().deleteExtension({ id: 'marketplace:acme-plugins' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await extensions().deleteExtension({ id: 'marketplace:acme-plugins', force: true });
+        expect((await plugins()).map(p => p.id)).not.toContain('plugin:github-tools@acme-plugins');
+        const added = await extensions().installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'https://github.com/acme/more-plugins' });
+        expect(added.extension?.id).toBe('marketplace:more-plugins');
     });
 
     it('lists built-in commands then enabled skills, sends a skill, and compacts', async () => {
@@ -865,6 +1193,10 @@ describe('mock CoC server: plugins and slash commands', () => {
             ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
         ]);
         expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+        expect(await chats().runCommand({ chatId: 'chat-global-1', name: 'kusto' })).toMatchObject({ handled: false });
+        await expect(chats().runCommand({ chatId: 'nope', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
+        const canvasExtensions = await createCocClient(ExtensionService, transport()).listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: 'repo-shortcuts' });
+        expect(canvasExtensions.extensions).toEqual([]);
 
         const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
         await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -902,7 +1234,7 @@ describe('mock CoC server: project context', () => {
         })).items.find(i => i.id === site.id)!;
         expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
 
-        const cloned = (await api.cloneContextItem({ projectId: 'proj-coc', itemId: site.id })).items.find(i => i.id === site.id)!;
+        const cloned = (await api.updateContextItem({ projectId: 'proj-coc', item: { id: site.id, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } })).items.find(i => i.id === site.id)!;
         expect(cloned.checkout).toBe(CheckoutState.MANAGED);
 
         expect((await api.deleteContextItem({ projectId: 'proj-coc', itemId: site.id })).items).toHaveLength(3);
@@ -929,17 +1261,17 @@ describe('mock CoC server: project context', () => {
     });
 });
 
-describe('mock EnvironmentService', () => {
+describe('mock ProjectService saved environments', () => {
     it('lists, creates, updates and deletes saved environments', async () => {
-        const { createMockEnvironmentService, defaultMockEnvironments } = await import('../src/mock/mock-environments');
-        const svc = createMockEnvironmentService(defaultMockEnvironments()) as any;
+        const { createMockEnvironments, defaultMockEnvironments } = await import('../src/mock/mock-environments');
+        const svc = createMockEnvironments(defaultMockEnvironments()) as any;
         expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.name)).toEqual(['Node app']);
         const { environment } = await svc.createSavedEnvironment({ environment: { name: 'Py', repos: [], variables: {} }, secrets: { KEY: 'v' } });
         expect(environment.secretNames).toEqual(['KEY']);
         const { environment: updated } = await svc.updateSavedEnvironment({ environment: { id: environment.id, name: 'Python' }, updateMask: { paths: ['name'] }, setSecrets: {}, removeSecrets: ['KEY'] });
         expect(updated).toMatchObject({ name: 'Python', secretNames: [] });
         await svc.deleteSavedEnvironment({ id: environment.id });
-        expect(() => svc.getSavedEnvironment({ id: environment.id })).toThrow(/not found/);
+        expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.id)).not.toContain(environment.id);
     });
 });
 
@@ -974,10 +1306,12 @@ describe('mock CoC server: usage limit and comments', () => {
         expect(resolved.data).toMatchObject({ status: 'resolved', comment: 'Tighten this' });
         await expect(comments.updateComment({ comment: { id: made.id }, updateMask: { paths: ['data.id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
-        expect((await comments.countComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).counts).toEqual({ 'tasks/plan.md': 1n });
-        const asked = await comments.askCommentAI({ id: made.id, data: { question: 'Why?' } });
-        expect(asked.reply?.isAi).toBe(true);
-        expect(asked.comment?.replies).toHaveLength(2);
+        expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' }, view: CommentView.COUNTS })).counts).toEqual({ 'tasks/plan.md': 1n });
+        const asked = await comments.createComment({ parentId: made.id, askAi: true, data: { question: 'Why?' } });
+        expect(asked.comment?.isAi).toBe(true);
+        expect(asked.answer).toContain('Why?');
+        expect(asked.parent?.replies).toHaveLength(2);
+        await expect(comments.createComment({ target: { repoId: 'repo-shortcuts', kind: 'file', key: 'x' }, askAi: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
         expect((await comments.getComment({ id: reply.id })).comment?.text).toBe('Done now');
         expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).comments).toHaveLength(1);
 

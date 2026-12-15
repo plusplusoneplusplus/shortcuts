@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../../src/react/api/coc-client';
 import {
     getRepoPreferences, patchRepoPreferences, updateRepoPreferences, peekRepoPreferences,
     REPO_PREFERENCES_TTL_MS,

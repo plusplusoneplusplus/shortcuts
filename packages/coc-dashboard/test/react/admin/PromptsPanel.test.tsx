@@ -1,10 +1,12 @@
 /**
- * PromptsPanel — unit tests for the read-only prompts viewer panel.
+ * PromptsPanel — unit tests for the read-only prompts viewer panel. The
+ * prompt list is ExtensionService.ListExtensions through the client's fetch,
+ * answered from `mocks.admin.getPrompts`.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 import { AppProvider } from '../../../src/react/contexts/AppContext';
 import { PromptsPanel } from '../../../src/react/admin/PromptsPanel';
 
@@ -13,16 +15,30 @@ const mocks = vi.hoisted(() => ({
         getPrompts: vi.fn(),
         getConfig: vi.fn(),
         updateConfig: vi.fn(),
-        updatePrompt: vi.fn(),
-        resetPromptOverride: vi.fn(),
     },
 }));
+
+type PromptRecord = { id: string; title: string; group: string; source: string; description: string; text: string };
+
+/** Answers ExtensionService.ListExtensions with the records `getPrompts` resolves to, as PROMPT extensions. */
+const requests: { url: string; body: unknown }[] = [];
+async function promptsFetch(url: string, init?: RequestInit): Promise<Response> {
+    const raw = init?.body;
+    requests.push({ url, body: raw ? JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array)) : undefined });
+    if (!url.endsWith('/rpc/coc.v1.ExtensionService/ListExtensions')) {return new Response('{}', { status: 404 });}
+    const records = Object.values(await mocks.admin.getPrompts() as Record<string, PromptRecord>);
+    const extensions = records.map(r => ({
+        id: `prompt:${r.id}`, kind: 'EXTENSION_KIND_PROMPT', name: r.title, description: r.description,
+        prompt: { group: r.group, source: r.source, text: r.text },
+    }));
+    return new Response(JSON.stringify({ extensions }), { status: 200, headers: { 'content-type': 'application/json' } });
+}
 
 vi.mock('../../../src/react/api/cocClient', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/react/api/cocClient')>();
     return {
         ...actual,
-        getSpaCocClient: () => ({ admin: mocks.admin }),
+        getSpaCocClient: () => ({ admin: mocks.admin, options: { baseUrl: '', apiBasePath: '/api', fetch: promptsFetch } }),
     };
 });
 
@@ -102,6 +118,14 @@ describe('PromptsPanel', () => {
         expect(screen.getByText('Follow-up Suggestions')).toBeDefined();
     });
 
+    it('reads the PROMPT extensions from ExtensionService on the Admin server', async () => {
+        requests.length = 0;
+        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
+        await act(async () => { renderPanel(); });
+        await waitFor(() => expect(screen.getByText('Read-only Mode')).toBeDefined());
+        expect(requests).toEqual([{ url: '/rpc/coc.v1.ExtensionService/ListExtensions', body: { kinds: ['EXTENSION_KIND_PROMPT'] } }]);
+    });
+
     it('renders the page header description', async () => {
         mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
 
@@ -109,7 +133,7 @@ describe('PromptsPanel', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Prompt Templates')).toBeDefined();
-            expect(screen.getByText(/Editable prompts can be customised/)).toBeDefined();
+            expect(screen.getByText(/Built-in AI instructions used by CoC \(read-only\)/)).toBeDefined();
         });
     });
 
@@ -192,24 +216,15 @@ describe('PromptsPanel — Global System Prompt editor', () => {
         return event;
     }
 
-    it.each(['ctrlKey', 'metaKey'] as const)('%s saves the global draft but never template edits or Clear', async (modifier) => {
-        mocks.admin.getPrompts.mockResolvedValue({
-            editable: { ...MOCK_PROMPTS['read-only-mode'], id: 'editable', editable: true, hasOverride: true },
-        });
+    it.each(['ctrlKey', 'metaKey'] as const)('%s saves the global draft but never Clear', async (modifier) => {
+        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
         await act(async () => { renderPanel(); });
         const input = await screen.findByTestId('global-system-prompt-input');
         act(() => { expect(shortcut(modifier).defaultPrevented).toBe(true); });
         expect(mocks.admin.updateConfig).not.toHaveBeenCalled();
-        act(() => { fireEvent.click(screen.getByTestId('prompt-edit-btn')); });
-        act(() => {
-            fireEvent.change(screen.getByTestId('prompt-editor'), { target: { value: 'Template draft' } });
-            fireEvent.change(input, { target: { value: ' Global draft ' } });
-        });
+        act(() => { fireEvent.change(input, { target: { value: ' Global draft ' } }); });
         await act(async () => { expect(shortcut(modifier).defaultPrevented).toBe(true); });
         expect(mocks.admin.updateConfig).toHaveBeenCalledExactlyOnceWith({ 'chat.globalSystemPrompt': ' Global draft ' });
-        expect(mocks.admin.updatePrompt).not.toHaveBeenCalled();
-        expect(mocks.admin.resetPromptOverride).not.toHaveBeenCalled();
-        expect(screen.getByDisplayValue('Template draft')).toBeDefined();
         act(() => { shortcut(modifier); });
         expect(mocks.admin.updateConfig).toHaveBeenCalledTimes(1);
     });

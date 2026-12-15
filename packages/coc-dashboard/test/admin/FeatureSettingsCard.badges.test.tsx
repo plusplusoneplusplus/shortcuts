@@ -12,12 +12,7 @@ import {
     describeFeatureDefault,
     resolveFeatureBadge,
 } from '../../src/react/admin/FeatureSettingsCard';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    FEATURE_CARD_GROUPS,
-    getFeatureCardSettings,
-    type AdminSettingDefinition,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, FEATURE_CARD_GROUPS, getFeatureCardSettings, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -97,7 +92,7 @@ describe('resolveFeatureBadge', () => {
     });
 
     it('returns undefined when the setting has no badge or no ui spec', () => {
-        const noBadge = def('features.focusedDiff');
+        const noBadge = def('features.commitChatLensDormantMode');
         expect(noBadge.ui?.badge).toBeUndefined();
         expect(resolveFeatureBadge(noBadge)).toBeUndefined();
         expect(resolveFeatureBadge({ ...noBadge, ui: undefined })).toBeUndefined();

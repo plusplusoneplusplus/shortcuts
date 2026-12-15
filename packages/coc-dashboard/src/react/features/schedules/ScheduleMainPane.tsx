@@ -4,7 +4,7 @@
  * `schedulesInScheduledSlide` flag is ON.
  *
  * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It
- * reuses the existing schedule components — `PromptScheduleForm` for the create
+ * reuses the existing schedule components — `ScheduleForm` for the create
  * / edit form and `ScheduleDetail` for the read view + action bar — and drives
  * them through the schedules API (`api/automations`), so no schedule backend or
  * UI is rebuilt. The chat-list "Scheduled" slide is the list surface (the
@@ -18,11 +18,12 @@
  * Scheduled slide active.
  */
 
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useApp } from '../../contexts/AppContext';
 import { ScheduleDetail } from './ScheduleDetail';
-import { PromptScheduleForm } from './PromptScheduleForm';
+import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 
@@ -121,14 +122,11 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     // Live-refresh the sidebar list AND the open detail's run history on
     // schedule mutations (create / run start-finish / pause) broadcast over the
-    // WS. An open edit form keeps its own field state (PromptScheduleForm seeds
+    // WS. An open edit form keeps its own field state (ScheduleForm seeds
     // from props once via useState initializers), so refreshing the list /
     // history never clobbers unsaved edits.
-    useEffect(() => {
-        const handler = () => { fetchSchedules(); fetchHistory(); };
-        window.addEventListener('schedule-changed', handler);
-        return () => window.removeEventListener('schedule-changed', handler);
-    }, [fetchSchedules, fetchHistory]);
+    useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => { fetchSchedules(); fetchHistory(); }),
+        [workspaceId, fetchSchedules, fetchHistory]);
 
     // Reset any inline-edit state when the route target changes.
     useEffect(() => { setEditingId(null); }, [route.kind, selectedId]);
@@ -246,7 +244,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
             >
                 <ScheduleMainPaneHeader title="New schedule" onClose={closeToSlide} />
                 <div className="px-4 py-3 max-w-3xl w-full">
-                    <PromptScheduleForm
+                    <ScheduleForm
                         workspaceId={workspaceId}
                         mode="create"
                         storePicker
@@ -307,7 +305,6 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         history={history}
                         editingId={editingId}
                         showDuplicate={false}
-                        disableNonPromptEdit={true}
                         onEditDirtyChange={setFormDirty}
                         onRunNow={handleRunNow}
                         onPauseResume={handlePauseResume}
@@ -326,7 +323,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         Schedule not found.{' '}
                         <button
                             type="button"
-                            className="text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                            className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                             onClick={closeToSlide}
                             data-testid="schedule-main-pane-back"
                         >
@@ -344,7 +341,7 @@ function ScheduleMainPaneHeader({ title, onClose }: { title: string; onClose: ()
         <div className="flex items-center gap-2 px-4 py-2 border-b border-[#eaeef2] dark:border-[#3c3c3c] flex-shrink-0 bg-white dark:bg-[#1e1e1e]">
             <button
                 type="button"
-                className="inline-flex items-center gap-1 text-xs text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                 onClick={onClose}
                 data-testid="schedule-main-pane-close"
             >

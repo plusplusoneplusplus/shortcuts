@@ -3,9 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, request, updateServerSettings } from './fixtures/seed';
-import { setupPrRoutes } from './fixtures/pr-mock';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { setupPrRoutes, toRpcPullRequest } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { expandPrPanel, openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 import {
@@ -15,6 +14,7 @@ import {
     createMockPrList,
     createMockPullRequest,
 } from './fixtures/pr-fixtures';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
 
 /** Enable the Pull Requests feature flag on the running server. */
 async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
@@ -25,33 +25,16 @@ async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
 }
 
 /**
- * Mock the `git-info` endpoints so the SPA treats the seeded workspace as a
+ * Fake the repo's git summary (ProjectService.ListRepos) so the SPA treats the seeded workspace as a
  * real git repo for the owner-specific Pull Requests resource.
  */
 async function mockGitInfo(page: any, wsId: string): Promise<void> {
-    await page.route(
-        (url: string) => new URL(url).pathname === '/api/git-info/batch',
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                results: { [wsId]: { isGitRepo: true, branch: 'main', dirty: false } },
-            }),
-        }),
-    );
-    await page.route(
-        (url: string) => new URL(url).pathname.endsWith(`/workspaces/${wsId}/git-info`),
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({ isGitRepo: true, branch: 'main', dirty: false }),
-        }),
-    );
+    await routeRepoGit(page, wsId, { branch: 'main' });
 }
 
 /**
  * Seed a workspace for PR tests. Runs `git init` on the temp dir so the
- * server's GET /api/workspaces reports isGitRepo=true before the mocked
+ * server's repo list (ListRepos) reports isGitRepo=true before the mocked
  * git-info response arrives. Mocked routes handle the rest of the git surface.
  */
 async function seedPrWorkspace(
@@ -84,102 +67,6 @@ function inDisplayOrder<T extends { id: number; number?: number }>(prs: readonly
     return [...prs].sort((a, b) => (b.number ?? b.id) - (a.number ?? a.id));
 }
 
-async function expectRosterEntryPersisted(
-    serverUrl: string,
-    repoId: string,
-    expected: { id: string; displayName: string },
-): Promise<void> {
-    const originId = resolveCanonicalOriginId({ workspaceId: repoId });
-    const params = new URLSearchParams({ workspaceId: repoId, repoId });
-    const res = await request(`${serverUrl}/api/origins/${encodeURIComponent(originId)}/pull-requests/coworker-roster?${params.toString()}`);
-    expect(res.status).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.entries).toEqual(expect.arrayContaining([
-        expect.objectContaining(expected),
-    ]));
-}
-
-async function searchAndSelectCoworker(page: any, query: string, displayName: string): Promise<void> {
-    const picker = page.locator('[data-testid="team-coworker-picker"]');
-    await expect(picker).toHaveAttribute('role', 'combobox', { timeout: 10000 });
-    await picker.fill(query);
-    const option = page.locator('[data-testid="team-coworker-option"]').filter({ hasText: displayName });
-    await expect(option).toBeVisible({ timeout: 10000 });
-    await option.click();
-    await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText(`Selected ${displayName}`, { timeout: 10000 });
-}
-
-async function runTeamFilterProviderDemo(
-    page: any,
-    serverUrl: string,
-    scenario: {
-        repoId: string;
-        teammateId: string | number;
-        teammateDisplayName: string;
-        teammateTitle: string;
-        otherId: string | number;
-        otherDisplayName: string;
-        otherTitle: string;
-    },
-): Promise<void> {
-    const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, scenario.repoId, 'My Repo');
-    const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
-        pullRequests: [
-            createMockPullRequest({
-                id: 1,
-                number: 1,
-                title: scenario.teammateTitle,
-                author: {
-                    id: scenario.teammateId,
-                    displayName: scenario.teammateDisplayName,
-                    email: `${String(scenario.repoId).replace(/[^a-z0-9-]/gi, '-')}@example.invalid`,
-                },
-            }),
-            createMockPullRequest({
-                id: 2,
-                number: 2,
-                title: scenario.otherTitle,
-                author: {
-                    id: scenario.otherId,
-                    displayName: scenario.otherDisplayName,
-                },
-            }),
-        ],
-    });
-
-    try {
-        await openPrTab(page, serverUrl, repoId);
-        await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(2, { timeout: 10000 });
-
-        const teamFilter = page.locator('[data-testid="pr-queue-filter-team"]');
-        await expect(teamFilter).toContainText('0', { timeout: 10000 });
-        await teamFilter.click();
-
-        await expect(page.locator('[data-testid="team-roster-toolbar"]')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('[data-testid="team-roster-empty"]')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(0, { timeout: 10000 });
-
-        await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText('Search repo PR authors', { timeout: 10000 });
-        await searchAndSelectCoworker(page, 'Team', scenario.teammateDisplayName);
-        await page.locator('[data-testid="team-coworker-add"]').click();
-
-        await expect(page.locator('[data-testid="team-coworker-chip"]')).toContainText(scenario.teammateDisplayName, { timeout: 10000 });
-        await expect(teamFilter).toContainText('1', { timeout: 10000 });
-        await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(1, { timeout: 10000 });
-        await expect(page.locator('[data-testid="pr-row"]').first().locator('.pr-title')).toHaveText(scenario.teammateTitle, { timeout: 10000 });
-        await expect(page.getByText(scenario.otherTitle)).toHaveCount(0);
-
-        await expectRosterEntryPersisted(serverUrl, repoId, {
-            id: String(scenario.teammateId),
-            displayName: scenario.teammateDisplayName,
-        });
-    } finally {
-        await routeCleanup();
-        cleanup();
-    }
-}
-
-/** PR panel entry, queue interactions, split layout, and keep-alive regression coverage. */
 test.describe('Pull Requests panel — list', () => {
     test('resource menu opens the owner-specific Pull Requests tab', async ({ page, serverUrl }) => {
         const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-1', 'My Repo');
@@ -425,7 +312,7 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
@@ -435,7 +322,7 @@ test.describe('Pull Requests panel — list', () => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST], fetchedAt: Date.now() },
+                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST].map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {
@@ -474,14 +361,14 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         await page.route(prListPattern, (route) => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: MOCK_PR_LIST, fetchedAt: Date.now() },
+                json: { pullRequests: MOCK_PR_LIST.map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {
@@ -496,127 +383,6 @@ test.describe('Pull Requests panel — list', () => {
             await expect.poll(() => fetchCount).toBe(2);
         } finally {
             await page.unroute(prListPattern);
-            cleanup();
-        }
-    });
-
-    test('Team filter add flow works with GitHub numeric author ids', async ({ page, serverUrl }) => {
-        await runTeamFilterProviderDemo(page, serverUrl, {
-            repoId: 'ws-team-github',
-            teammateId: 123456789,
-            teammateDisplayName: 'GitHub Teammate',
-            teammateTitle: 'GitHub teammate PR',
-            otherId: 987654321,
-            otherDisplayName: 'GitHub Other',
-            otherTitle: 'GitHub other PR',
-        });
-    });
-
-    test('Team filter add flow works with Azure DevOps GUID author ids', async ({ page, serverUrl }) => {
-        await runTeamFilterProviderDemo(page, serverUrl, {
-            repoId: 'ws-team-ado',
-            teammateId: '3f4d2f1a-7b7a-4b58-9a3d-8a8f4a5e2b6c',
-            teammateDisplayName: 'ADO Teammate',
-            teammateTitle: 'ADO teammate PR',
-            otherId: '8d7d43ed-343e-4f23-bf2f-7ec9cf391ccb',
-            otherDisplayName: 'ADO Other',
-            otherTitle: 'ADO other PR',
-        });
-    });
-
-    test('Team coworker picker adds API candidates that are not in loaded PR rows', async ({ page, serverUrl }) => {
-        const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-team-api-candidate', 'My Repo');
-        const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
-            pullRequests: [
-                createMockPullRequest({
-                    id: 1,
-                    number: 1,
-                    title: 'Loaded author PR',
-                    author: { id: 'loaded-author', displayName: 'Loaded Author' },
-                }),
-            ],
-            coworkerCandidates: [
-                {
-                    id: 'remote-author',
-                    displayName: 'Remote Candidate',
-                    email: 'remote@example.invalid',
-                    prCount: 7,
-                },
-            ],
-        });
-        try {
-            await openPrTab(page, serverUrl, repoId);
-            await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(1, { timeout: 10000 });
-
-            const teamFilter = page.locator('[data-testid="pr-queue-filter-team"]');
-            await teamFilter.click();
-            await expect(page.locator('[data-testid="team-roster-empty"]')).toContainText('Search repo PR authors', { timeout: 10000 });
-
-            await searchAndSelectCoworker(page, 'Remote', 'Remote Candidate');
-            await page.locator('[data-testid="team-coworker-add"]').click();
-
-            await expect(page.locator('[data-testid="team-coworker-chip"]')).toContainText('Remote Candidate', { timeout: 10000 });
-            await expect(page.locator('[data-testid="pr-row"]')).toHaveCount(0, { timeout: 10000 });
-            await expectRosterEntryPersisted(serverUrl, repoId, {
-                id: 'remote-author',
-                displayName: 'Remote Candidate',
-            });
-        } finally {
-            await routeCleanup();
-            cleanup();
-        }
-    });
-
-    test('Team coworker picker shows minimum-length and no-results states', async ({ page, serverUrl }) => {
-        const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-team-no-results', 'My Repo');
-        let releaseCandidateSearch!: () => void;
-        const candidateSearchResponseGate = new Promise<void>(resolve => {
-            releaseCandidateSearch = resolve;
-        });
-        const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
-            pullRequests: MOCK_PR_LIST,
-            coworkerCandidates: [],
-            coworkerCandidateResponseGate: candidateSearchResponseGate,
-        });
-        try {
-            await openPrTab(page, serverUrl, repoId);
-            await page.locator('[data-testid="pr-queue-filter-team"]').click();
-
-            const picker = page.locator('[data-testid="team-coworker-picker"]');
-            await picker.fill('z');
-            await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText('Type at least 2 characters', { timeout: 10000 });
-            await expect(page.locator('[data-testid="team-coworker-add"]')).toBeDisabled({ timeout: 10000 });
-
-            await picker.fill('zz');
-            await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText('Searching repo PR authors', { timeout: 10000 });
-            releaseCandidateSearch();
-            await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText('No matching repo PR authors found', { timeout: 10000 });
-            await expect(page.locator('[data-testid="team-coworker-option"]')).toHaveCount(0);
-        } finally {
-            releaseCandidateSearch();
-            await routeCleanup();
-            cleanup();
-        }
-    });
-
-    test('Team coworker picker surfaces candidate search API errors', async ({ page, serverUrl }) => {
-        const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-team-search-error', 'My Repo');
-        const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
-            pullRequests: MOCK_PR_LIST,
-            coworkerCandidateError: {
-                status: 503,
-                body: { error: 'candidate search temporarily unavailable' },
-            },
-        });
-        try {
-            await openPrTab(page, serverUrl, repoId);
-            await page.locator('[data-testid="pr-queue-filter-team"]').click();
-
-            await page.locator('[data-testid="team-coworker-picker"]').fill('al');
-            await expect(page.locator('[data-testid="team-coworker-search-status"]')).toContainText('candidate search temporarily unavailable', { timeout: 10000 });
-            await expect(page.locator('[data-testid="team-coworker-add"]')).toBeDisabled({ timeout: 10000 });
-        } finally {
-            await routeCleanup();
             cleanup();
         }
     });

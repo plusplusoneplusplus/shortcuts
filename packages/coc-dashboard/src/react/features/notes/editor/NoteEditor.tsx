@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { subscribeNotesChanged } from '../notesChanges';
 import type React from 'react';
 import type { Editor } from '@tiptap/core';
 import type { CommentThread } from '../noteCommentsApi';
@@ -28,8 +29,6 @@ import { openLink } from '../../../utils/link-handler';
 import { useLinkHandlers } from '../../../hooks/useLinkHandlers';
 import { copyToClipboard } from '../../../utils/format';
 import { wordDiff, type DiffChunk, type EditDiffRegion } from '@plusplusoneplusplus/tiptap-kit/edit-diff';
-import { isLikelyArxivUrl } from '@plusplusoneplusplus/tiptap-embeds/paper';
-import { isArxivPaperIngestEnabled } from '../../../utils/config';
 import type { PaperLinkInfo } from './extensions/paperLink';
 import type { PdfPopupTarget } from './extensions/PdfPopupDialog';
 import { AIEditNavigator } from './AIEditNavigator';
@@ -109,9 +108,6 @@ export interface NoteEditorProps {
     /** Called when the user selects "Add to chat as reference" from the context menu.
      *  Only provided when the chat panel is open and below the reference cap. */
     onAddNoteReference?: (text: string, notePath: string, noteTitle: string) => void;
-    /** Goal 3 (AC-03): open the Notes chat grounded on an embedded paper's full
-     *  extracted text. Wired to a PDF embed's "💬 Chat about this paper" button. */
-    onChatAboutPaper?: (paperTextRelPath: string) => void;
     /** Whether the current root is the default managed root. Defaults to true.
      *  When false, version history and git features are hidden. */
     isDefaultRoot?: boolean;
@@ -224,7 +220,6 @@ export function NoteEditor({
     hasExistingChat,
     onNavigateToNote,
     onAddNoteReference,
-    onChatAboutPaper,
     isDefaultRoot = true,
     root,
     scrollToLine,
@@ -502,83 +497,15 @@ export function NoteEditor({
         scheduleSave(ed);
     }, []);
 
-    // paper-link-embed (AC-03/AC-04): resolve a decorated paper link to a
-    // pdf.js-loadable target. arXiv links are ingested + cached server-side
-    // (`.papers/<id>.pdf`, served same-origin so pdf.js can load them and the
-    // text layer stays selectable); a direct `.pdf` URL is rendered as-is (pdf.js
-    // falls back to an iframe when it cannot load a cross-origin document). Reads
-    // workspace/note context through refs so the latest note is always the ingest
-    // target. Stable (`[]` deps) so the viewers' resolve effects do not refire.
+    // paper-link-embed (AC-03/AC-04): a decorated `.pdf` link renders its own
+    // URL (pdf.js loads same-origin PDFs and falls back to an iframe otherwise).
+    // Stable (`[]` deps) so the viewers' resolve effects do not refire.
     const resolvePaperSource = useCallback(
-        async (info: PaperLinkInfo): Promise<PdfPopupTarget> => {
-            if (info.kind === 'arxiv' && ioRef.current.ingestPaper && notePathRef.current) {
-                const result = await ioRef.current.ingestPaper(
-                    workspaceIdRef.current,
-                    info.href,
-                    rootRef.current,
-                );
-                const url = ioRef.current.imageApiUrl(
-                    workspaceIdRef.current,
-                    result.pdfPath,
-                    rootRef.current,
-                );
-                return { url, label: result.arxivId || info.arxiv?.arxivId || 'Paper' };
-            }
-            // Direct `.pdf` (or arXiv without an ingest-capable host): render the
-            // source URL directly — pdf.js loads same-origin PDFs and falls back to
-            // an iframe otherwise.
-            return { url: info.href, label: info.arxiv?.arxivId || info.href };
-        },
+        async (info: PaperLinkInfo): Promise<PdfPopupTarget> => ({ url: info.href, label: info.href }),
         [],
     );
 
     const handlePaste = useCallback((view: any, event: ClipboardEvent) => {
-        // Paste of a lone arXiv URL → fetch + cache the PDF locally and embed the
-        // cached copy (link-rot proof, host-selectable text layer). The server is
-        // the authoritative recognizer; on any failure we fall back to a plain
-        // text paste so nothing is lost. (Goal 3, AC-01 client.)
-        const pastedText = event.clipboardData?.getData('text/plain');
-        if (
-            isArxivPaperIngestEnabled()
-            && pastedText
-            && isLikelyArxivUrl(pastedText)
-            && ioRef.current.ingestPaper
-            && notePathRef.current
-        ) {
-            event.preventDefault();
-            const url = pastedText.trim();
-            void (async () => {
-                setUploadingImage(true);
-                try {
-                    const result = await ioRef.current.ingestPaper!(
-                        workspaceIdRef.current,
-                        url,
-                        rootRef.current,
-                    );
-                    const apiUrl = ioRef.current.imageApiUrl(
-                        workspaceIdRef.current,
-                        result.pdfPath,
-                        rootRef.current,
-                    );
-                    editorRef.current
-                        ?.chain()
-                        .focus()
-                        .insertContent({
-                            type: 'pdfBlock',
-                            attrs: { url: apiUrl, label: result.arxivId || 'PDF' },
-                        })
-                        .run();
-                } catch (err) {
-                    console.error('Failed to ingest arXiv paper:', err);
-                    // Fall back to inserting the raw URL as text.
-                    editorRef.current?.chain().focus().insertContent(url).run();
-                } finally {
-                    setUploadingImage(false);
-                }
-            })();
-            return true;
-        }
-
         const items = event.clipboardData?.items;
         if (!items) return false;
 
@@ -1152,17 +1079,15 @@ export function NoteEditor({
         };
     }, []);
 
-    // ── Auto-reload on notes-changed WS event (with diff decorations) ───
+    // ── Auto-reload when the server signals a notes change (with diff decorations) ───
 
     useEffect(() => {
-        if (!notePath) return;
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail as { wsId: string; changedPaths: string[] } | undefined;
-            if (!detail || detail.wsId !== workspaceIdRef.current) return;
+        if (!notePath || !workspaceId) return;
+        const handler = (changedPaths: string[]) => {
             const normalizedNotePath = notePath.replace(/\\/g, '/');
             // An empty path list invalidates every note after a native rescan.
-            const match = detail.changedPaths.length === 0
-                || detail.changedPaths.some(p => p.replace(/\\/g, '/') === normalizedNotePath);
+            const match = changedPaths.length === 0
+                || changedPaths.some(p => p.replace(/\\/g, '/') === normalizedNotePath);
             if (!match) return;
             // Skip reload when it's an echo of our own save
             if (Date.now() - lastSaveAtRef.current < 1000) return;
@@ -1230,9 +1155,8 @@ export function NoteEditor({
                 setAiEditCount(prev => prev + regions.length);
             }).catch(() => { /* non-fatal */ });
         };
-        window.addEventListener('notes-changed', handler);
-        return () => window.removeEventListener('notes-changed', handler);
-    }, [notePath]);
+        return subscribeNotesChanged(workspaceId, handler);
+    }, [notePath, workspaceId]);
 
     // ── note-edit-show / note-edit-hide events from chat panel ──────────
     useEffect(() => {
@@ -1430,7 +1354,7 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'rich'}
-                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] ${
+                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
                                         viewMode === 'rich'
                                             ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
@@ -1448,7 +1372,7 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'source'}
-                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] ${
+                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
                                         viewMode === 'source'
                                             ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
@@ -1465,7 +1389,7 @@ export function NoteEditor({
                                     {sourceDirty && viewMode === 'source' && (
                                         <span
                                             aria-hidden="true"
-                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[#0078d4]"
+                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[#5b4bdb]"
                                             data-testid="note-mode-source-dirty"
                                         />
                                     )}
@@ -1570,9 +1494,6 @@ export function NoteEditor({
                                 handlePaste={handlePaste}
                                 handleDrop={handleDrop}
                                 workspaceId={workspaceId}
-                                notePath={notePath}
-                                noteRoot={root}
-                                onChatAboutPaper={onChatAboutPaper}
                                 resolvePaperSource={resolvePaperSource}
                                 scrollContainerRef={editorScrollContainerRef}
                             />

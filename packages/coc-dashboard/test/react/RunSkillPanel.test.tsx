@@ -117,9 +117,9 @@ describe('RunSkillPanel', () => {
     it('shows active state for selected chips', () => {
         render(<RunSkillPanel {...baseProps({ skills: SKILLS, selectionMode: 'multi', selectedSkills: ['impl'] })} />);
         const implBtn = screen.getByText('impl').closest('button')!;
-        expect(implBtn.className).toContain('bg-[#0078d4]');
+        expect(implBtn.className).toContain('bg-[#5b4bdb]');
         const reviewBtn = screen.getByText('review').closest('button')!;
-        expect(reviewBtn.className).not.toContain('bg-[#0078d4]');
+        expect(reviewBtn.className).not.toContain('bg-[#5b4bdb]');
     });
 
     it('calls onSkillToggle when chip is clicked', () => {

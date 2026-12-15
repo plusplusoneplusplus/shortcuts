@@ -8,13 +8,18 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ReconcileReport, SyncResolutionReport, SyncStatus } from '@plusplusoneplusplus/coc-client';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { NotesMirrorSchema, type NotesMirror, type NotesMirrorReconcile, type NotesMirrorResolution, NotesMirrorReconcileSchema, NotesMirrorResolutionSchema } from '@plusplusoneplusplus/coc-api';
+
+const gitRpc = vi.hoisted(() => ({ getStatus: vi.fn(), run: vi.fn() }));
+vi.mock('../../../src/react/api/rpc', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    createRpcClient: () => gitRpc,
+}));
 
 const mockClient = vi.hoisted(() => ({
-    sync: {
-        getStatus: vi.fn(),
-        trigger: vi.fn(),
-    },
+    options: {},
     preferences: {
         getRepo: vi.fn(),
         patchRepo: vi.fn(),
@@ -37,33 +42,23 @@ import {
 } from '../../../src/react/features/repo-settings/SyncSettingsSection';
 
 /** The north-star demo's merge: A, B (AI-combined), C from here; D, E from the remote. */
-const demoReport: ReconcileReport = {
+const at = timestampFromDate(new Date('2026-07-16T15:40:00.000Z'));
+const demoReport: NotesMirrorReconcile = create(NotesMirrorReconcileSchema, {
     counts: { identical: 0, addedFromLocal: 2, keptFromRemote: 2, combined: 1, keptBothBinary: 0 },
     total: 5,
     combined: ['b.md'],
     flagged: [],
     backupTag: 'sync-backup/20260716T154000Z',
     mergedCommit: 'abc1234',
-    reconciledAt: '2026-07-16T15:40:00.000Z',
-};
+    reconciledAt: at,
+});
 
-function makeStatus(overrides: Partial<SyncStatus> = {}): SyncStatus {
-    return {
-        enabled: true,
-        inProgress: false,
-        lastSyncTime: '2026-07-16T15:40:00.000Z',
-        lastError: null,
-        reconcileInProgress: false,
-        reconcileReport: null,
-        pushPending: false,
-        lastPushError: null,
-        lastResolution: null,
-        ...overrides,
-    };
+function makeStatus(overrides: Omit<MessageInitShape<typeof NotesMirrorSchema>, '$typeName'> = {}): NotesMirror {
+    return create(NotesMirrorSchema, { enabled: true, lastSyncTime: at, ...overrides });
 }
 
-async function renderPanel(status: SyncStatus) {
-    mockClient.sync.getStatus.mockResolvedValue(status);
+async function renderPanel(status: NotesMirror) {
+    gitRpc.getStatus.mockResolvedValue({ notesMirror: status });
     mockClient.preferences.getRepo.mockResolvedValue({ sync: { gitRemote: 'git@example.com:me/notes.git', intervalMinutes: 5 } });
     render(<SyncSettingsSection workspaceId="ws-1" />);
     await waitFor(() => expect(screen.getByTestId('sync-status-pill')).toBeTruthy());
@@ -117,7 +112,7 @@ describe('SyncSettingsSection — initial reconcile report', () => {
     });
 
     it('shows nothing about a first merge when none established this mirror', async () => {
-        await renderPanel(makeStatus({ reconcileReport: null }));
+        await renderPanel(makeStatus({ reconcileReport: undefined }));
 
         expect(screen.queryByTestId('sync-reconcile-report')).toBeNull();
         expect(screen.queryByTestId('sync-reconcile-progress')).toBeNull();
@@ -175,14 +170,14 @@ describe('SyncSettingsSection — push-pending state', () => {
 });
 
 describe('SyncSettingsSection — steady-state resolution report', () => {
-    const resolution: SyncResolutionReport = {
-        resolvedAt: '2026-07-16T15:40:00.000Z',
+    const resolution: NotesMirrorResolution = create(NotesMirrorResolutionSchema, {
+        resolvedAt: at,
         commit: 'def5678',
         files: [
             { path: 'work/a.md', strategy: 'ai' },
             { path: 'b.md', strategy: 'simple' },
         ],
-    };
+    });
 
     it('lists each resolved note with how it was merged', async () => {
         await renderPanel(makeStatus({ lastResolution: resolution }));
@@ -209,7 +204,7 @@ describe('SyncSettingsSection — steady-state resolution report', () => {
     });
 
     it('renders nothing about a last merge when none has run', async () => {
-        await renderPanel(makeStatus({ lastResolution: null }));
+        await renderPanel(makeStatus({ lastResolution: undefined }));
 
         expect(screen.queryByTestId('sync-resolution-report')).toBeNull();
     });

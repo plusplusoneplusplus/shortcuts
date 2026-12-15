@@ -7,24 +7,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { recordDoc, recordFileMessage, recordRequest, recordsClient, rpcError } from '../../../helpers/canvas-rpc';
 
 import { useCanvasVersions } from '../../../../src/react/features/canvas/hooks/useCanvasVersions';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
-    return {
+    return recordDoc({
         id: 'doc-abc123', workspaceId: 'ws-1', title: 'My Plan', type: 'markdown', revision: 3,
         createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z',
         lastEditor: 'ai', content: '# rev3', ...overrides,
-    } as any;
+    } as any);
 }
 
 // Newest-first, matching the server's list order.
-const META = [
-    { revision: 3, editor: 'ai', createdAt: '2026-06-12T03:00:00.000Z' },
-    { revision: 2, editor: 'user', createdAt: '2026-06-12T02:00:00.000Z' },
-    { revision: 1, editor: 'ai', createdAt: '2026-06-12T01:00:00.000Z' },
-] as any[];
+const META_FIELDS = [
+    { id: 'doc-abc123', revision: 3, lastEditor: 'ai', updatedAt: '2026-06-12T03:00:00.000Z' },
+    { id: 'doc-abc123', revision: 2, lastEditor: 'user', updatedAt: '2026-06-12T02:00:00.000Z' },
+    { id: 'doc-abc123', revision: 1, lastEditor: 'ai', updatedAt: '2026-06-12T01:00:00.000Z' },
+];
+const META = META_FIELDS.map(recordFileMessage);
 
 describe('useCanvasVersions', () => {
     let listVersions: ReturnType<typeof vi.fn>;
@@ -35,12 +36,12 @@ describe('useCanvasVersions', () => {
     let client: any;
 
     beforeEach(() => {
-        listVersions = vi.fn().mockResolvedValue(META);
-        getVersion = vi.fn().mockResolvedValue({ revision: 2, editor: 'user', content: '# rev2' });
-        save = vi.fn().mockResolvedValue(makeCanvas({ revision: 4, content: '# rev2' }));
+        listVersions = vi.fn().mockResolvedValue(META_FIELDS);
+        getVersion = vi.fn().mockResolvedValue({ id: 'doc-abc123', revision: 2, lastEditor: 'user', content: '# rev2' });
+        save = vi.fn().mockResolvedValue({ id: 'doc-abc123', revision: 4, content: '# rev2' });
         adoptSaved = vi.fn();
         setSaveState = vi.fn();
-        client = { canvases: { listVersions, getVersion, save } };
+        client = recordsClient({ listVersions, getVersion, updateFile: save });
     });
 
     function mount(canvas: any = makeCanvas(), loadNonce = 1) {
@@ -67,7 +68,7 @@ describe('useCanvasVersions', () => {
 
         await waitFor(() => expect(result.current.versions).toHaveLength(3));
         expect(result.current.viewingRevision).toBe(3);
-        expect(result.current.olderMeta?.revision).toBe(2);
+        expect(result.current.olderMeta?.revision).toBe('2');
         // Nothing newer than the live revision.
         expect(result.current.newerMeta).toBeUndefined();
     });
@@ -87,10 +88,10 @@ describe('useCanvasVersions', () => {
         await waitFor(() => expect(result.current.versions).toHaveLength(3));
 
         act(() => result.current.openVersion(META[1]));
-        await waitFor(() => expect(result.current.viewingVersion?.revision).toBe(2));
-        expect(getVersion).toHaveBeenCalledWith('ws-1', 'doc-abc123', 2);
+        await waitFor(() => expect(result.current.viewingVersion?.revision).toBe('2'));
+        expect(getVersion).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', { revision: '2' }));
         expect(result.current.viewingRevision).toBe(2);
-        expect(result.current.newerMeta?.revision).toBe(3);
+        expect(result.current.newerMeta?.revision).toBe('3');
 
         act(() => result.current.backToLatest());
         expect(result.current.viewingVersion).toBeNull();
@@ -132,20 +133,20 @@ describe('useCanvasVersions', () => {
         const { result } = mount();
         await waitFor(() => expect(result.current.versions).toHaveLength(3));
         act(() => result.current.openVersion(META[1]));
-        await waitFor(() => expect(result.current.viewingVersion?.revision).toBe(2));
+        await waitFor(() => expect(result.current.viewingVersion?.revision).toBe('2'));
         listVersions.mockClear();
 
         await act(async () => { await result.current.restore(); });
 
-        expect(save).toHaveBeenCalledWith('ws-1', 'doc-abc123', { content: '# rev2', expectedRevision: 3 });
-        expect(adoptSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }));
+        expect(save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', { content: '# rev2', baseRevision: '3' }));
+        expect(adoptSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: '4' }));
         expect(result.current.viewingVersion).toBeNull();
         // History is re-listed so the stepper sees the newly written revision.
         await waitFor(() => expect(listVersions).toHaveBeenCalled());
     });
 
     it('surfaces a 409 restore as a conflict and any other failure as an error', async () => {
-        save.mockRejectedValueOnce(new CocApiError({ status: 409, statusText: 'Conflict', url: '/x', message: 'c' }));
+        save.mockRejectedValueOnce(rpcError('aborted', 'c'));
         const { result } = mount();
         await waitFor(() => expect(result.current.versions).toHaveLength(3));
         act(() => result.current.openVersion(META[1]));
@@ -188,13 +189,11 @@ describe('useCanvasVersions', () => {
 describe('useCanvasVersions restoring flag', () => {
     it('is set while the save is in flight and cleared afterwards', async () => {
         let release: (v: unknown) => void = () => {};
-        const client: any = {
-            canvases: {
-                listVersions: vi.fn().mockResolvedValue([{ revision: 1, editor: 'ai', createdAt: 'x' }]),
-                getVersion: vi.fn().mockResolvedValue({ revision: 1, editor: 'ai', content: 'old' }),
-                save: vi.fn().mockImplementation(() => new Promise(resolve => { release = resolve; })),
-            },
-        };
+        const client: any = recordsClient({
+            listVersions: vi.fn().mockResolvedValue([{ id: 'doc-abc123', revision: 1, lastEditor: 'ai' }]),
+            getVersion: vi.fn().mockResolvedValue({ id: 'doc-abc123', revision: 1, lastEditor: 'ai', content: 'old' }),
+            updateFile: vi.fn().mockImplementation(() => new Promise(resolve => { release = resolve; })),
+        });
         const { result } = renderHook(() => {
             const [canvas] = useState(makeCanvas({ revision: 2 }));
             const canvasRef = useRef(canvas);
@@ -206,13 +205,13 @@ describe('useCanvasVersions restoring flag', () => {
         });
 
         await waitFor(() => expect(result.current.versions).toHaveLength(1));
-        act(() => result.current.openVersion({ revision: 1 } as any));
+        act(() => result.current.openVersion(recordFileMessage({ id: 'doc-abc123', revision: 1 })));
         await waitFor(() => expect(result.current.viewingVersion).not.toBeNull());
 
         act(() => { void result.current.restore(); });
         await waitFor(() => expect(result.current.restoring).toBe(true));
 
-        await act(async () => { release(makeCanvas({ revision: 3 })); });
+        await act(async () => { release({ id: 'doc-abc123', revision: 3 }); });
         expect(result.current.restoring).toBe(false);
     });
 });

@@ -9,6 +9,7 @@
  * deterministic analogue of the manual demo script.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -40,7 +41,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 });
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
@@ -53,13 +53,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
-        preferences: {
-            getLlmToolsConfig: vi.fn().mockResolvedValue({
-                tools: [],
-                disabledLlmTools: [],
-                conversationRetrievalAvailable: true,
-            }),
-        },
+        options: llmToolsOptions(async () => ({ conversationRetrievalAvailable: true })),
     }),
 }));
 

@@ -14,7 +14,7 @@ import {
     WORKTREES_DIR,
     WORKTREES_INDEX_FILE,
 } from '../../../src/server/worktree/worktree-metadata-store';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 function record(overrides: Partial<WorktreeMetadata> & Pick<WorktreeMetadata, 'id' | 'workspaceId'>): WorktreeMetadata {

@@ -23,7 +23,9 @@ import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useFileContent } from '../../../shared/file-viewer/useFileContent';
 import type { FileBlob } from '../../../shared/file-viewer/types';
 import { resolveSourceCanvasTarget, isSourceCanvasResolveError } from './resolve';
-import { toFileBlob, type PreviewResponse } from './previewResponse';
+import { toFileBlob } from './previewResponse';
+import { workspacePreviewClient } from '../../../shared/file-viewer/workspacePreview';
+import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
 import { SOURCE_CANVAS_LOADING as LOADING } from './types';
 import type { SourceCanvasContentState, SourceCanvasFileRef } from './types';
 
@@ -48,15 +50,19 @@ export function useSourceCanvasContent(
     const fullPath = fileRef?.fullPath;
     const sourceFilePath = fileRef?.sourceFilePath;
     const wsHint = fileRef?.wsId;
+    const routingRef = fileRef?.routingRef;
     const resolved = useMemo(() => (fullPath === undefined
         ? null
-        : resolveSourceCanvasTarget({ fullPath, sourceFilePath, wsId: wsHint }, workspaces)
-    ), [fullPath, sourceFilePath, wsHint, workspaces]);
+        // An exact owner route means the path is already resolved on that owner.
+        : routingRef && wsHint
+            ? { wsId: wsHint, path: fullPath }
+            : resolveSourceCanvasTarget({ fullPath, sourceFilePath, wsId: wsHint }, workspaces)
+    ), [fullPath, sourceFilePath, wsHint, routingRef, workspaces]);
 
     const target = resolved && !isSourceCanvasResolveError(resolved) ? resolved : null;
     // A null key is "nothing to fetch": no ref at all, or a ref that didn't
     // resolve (whose error is reported below without ever hitting the network).
-    const key = target ? `${target.wsId}:${target.path}` : null;
+    const key = target ? `${routingRef ?? ''}|${target.wsId}:${target.path}` : null;
 
     // What the SERVER reported about ownership, which the request alone can't
     // know: a repo-group ref is sent relative and comes back owned by a member
@@ -68,23 +74,25 @@ export function useSourceCanvasContent(
     const read = useCallback(async (signal: AbortSignal): Promise<FileBlob> => {
         if (!target || key === null) throw new Error('Failed to load file');
         // Clone-routed, so a remote workspace's preview comes from its own server.
-        const r = await (owner ? ownerClient : getCocClientForWorkspace(target.wsId))
-            .tasks.previewWorkspaceFile(target.wsId, target.path, { lines: 0 })
+        const client = routingRef
+            ? workspacePreviewClient(target.wsId, routingRef)
+            : owner ? ownerClient : getCocClientForWorkspace(target.wsId);
+        const r = await fetchFilePreview(client, target.wsId, target.path, { lines: 0 })
             // Transport-specific message mapping stays next to the transport.
             .catch((err: unknown) => {
                 throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load file'));
-            }) as PreviewResponse;
+            });
         // A superseded read must not rewrite attribution — the repo chip is keyed
         // off `resolvedWorkspaceId`, so a stale write mislabels the open file.
         if (!signal.aborted) {
             setAttribution({
                 key,
-                resolvedPath: typeof r.path === 'string' ? r.path : target.path,
-                resolvedWorkspaceId: typeof r.resolvedWorkspaceId === 'string' ? r.resolvedWorkspaceId : target.wsId,
+                resolvedPath: r.path || target.path,
+                resolvedWorkspaceId: r.resolvedRepoId || target.wsId,
             });
         }
         return toFileBlob(r);
-    }, [target?.wsId, target?.path, key, owner, ownerClient]);
+    }, [target?.wsId, target?.path, key, owner, ownerClient, routingRef]);
 
     const { blob, status, error } = useFileContent({ key, read });
 

@@ -6,6 +6,8 @@
  * to position 0 (before the slash).
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
+import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -41,6 +43,7 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
             tracker.onChange = props.onChange;
             return R.createElement('div', {
                 'data-testid': props['data-testid'],
+                'data-placeholder': props.placeholder,
                 onKeyDown: props.onKeyDown,
             });
         }),
@@ -50,7 +53,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
     isBrowserControlEnabled: () => mockBrowserEnabled.value,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
@@ -62,15 +64,13 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: mockPatchMetadata },
-        preferences: { getLlmToolsConfig: mockGetLlmToolsConfig },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
     getSpaCocClient: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: mockPatchMetadata },
-        preferences: {
-            getLlmToolsConfig: mockGetLlmToolsConfig,
-        },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
 }));
 
@@ -114,8 +114,8 @@ beforeEach(() => {
     mockSessionContextAttachmentsEnabled.value = false;
     resetActiveChatAttach();
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // JSDOM does not implement scrollIntoView
@@ -234,24 +234,24 @@ describe('FollowUpInputArea browser mode', () => {
     it('uses the concrete conversation owner rather than the selected repo group', async () => {
         mockBrowserEnabled.value = true;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
         render(<FollowUpInputArea {...makeProps({ browserModeActive: true, workspaceId: 'group-scope',
             browserOwner: { workspaceId: 'ws-child', routingRef: 'ws-child' } })} />);
         await screen.findByTestId('browser-mode-pill');
         expect(mockGetLlmToolsConfig).toHaveBeenCalledWith('ws-child');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn off browser mode' })); });
-        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } }, { workspace: 'ws-child' });
+        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } });
     });
     it('persists removal on the owning process without submitting a message', async () => {
         mockBrowserEnabled.value = true;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
         const onChange = vi.fn();
         const props = makeProps({ browserModeActive: true, onBrowserModeChange: onChange });
         render(<FollowUpInputArea {...props} />);
         await screen.findByTestId('browser-mode-pill');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn off browser mode' })); });
-        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } }, { workspace: 'ws-1' });
+        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } });
         expect(onChange).toHaveBeenCalledWith(false);
         expect(props.onSend).not.toHaveBeenCalled();
         expect(screen.queryByTestId('browser-mode-pill')).toBeNull();
@@ -259,7 +259,7 @@ describe('FollowUpInputArea browser mode', () => {
     it.each([false, true])('suppresses persisted browser mode when flag/repo gating is off: flag=%s', async flag => {
         mockBrowserEnabled.value = flag;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
         await act(async () => { render(<FollowUpInputArea {...makeProps({ browserModeActive: true })} />); });
         expect(screen.queryByTestId('browser-mode-pill')).toBeNull();
     });
@@ -546,7 +546,7 @@ describe('FollowUpInputArea — session context drops', () => {
 
         expect(dataTransfer.dropEffect).toBe('copy');
         expect(screen.getByTestId('session-context-drop-hint').textContent).toBe('Drop to copy context');
-        expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#0078d4]/60');
+        expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#5b4bdb]/60');
 
         fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer });
         expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();
@@ -616,6 +616,21 @@ describe('FollowUpInputArea — session context drops', () => {
         expect(screen.getByTestId('follow-up-session-context-error').textContent).toBe(
             'A follow-up cannot attach a Ralph session that includes the current chat.',
         );
+    });
+});
+
+describe('FollowUpInputArea — disabled placeholder', () => {
+    it('shows the loading text while the chat loads', () => {
+        render(<FollowUpInputArea {...makeProps({ inputDisabled: true, disabledPlaceholder: 'Loading conversation...' })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Loading conversation...');
+    });
+
+    it('shows "Session expired." only when told the session expired', () => {
+        const { unmount } = render(<FollowUpInputArea {...makeProps({ inputDisabled: true, disabledPlaceholder: 'Session expired.' })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Session expired.');
+        unmount();
+        render(<FollowUpInputArea {...makeProps({ inputDisabled: true })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).not.toBe('Session expired.');
     });
 });
 

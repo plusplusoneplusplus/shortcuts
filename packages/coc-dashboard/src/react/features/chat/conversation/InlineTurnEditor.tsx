@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { repoMentionEntry } from '../hooks/useRepoMentionEntries';
 import { cn } from '../../../ui/cn';
 import { AttachmentPreviews } from '../../../ui/AttachmentPreviews';
 import { RichTextInput } from '../../../shared/RichTextInput';
@@ -93,7 +94,8 @@ export function InlineTurnEditor({
     const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(workspaceId);
     const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    const repoMentions = useRepoMentions(repoGroupMembers, repoMentionsEnabled);
+    const repoMentionEntries = useMemo(() => repoGroupMembers?.map(repoMentionEntry), [repoGroupMembers]);
+    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
     const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
     const fileMentions = useFileMentions(fileMentionRepos, !pending);
     const slashCommands = useSlashCommands(skillList);
@@ -151,7 +153,7 @@ export function InlineTurnEditor({
 
     return (
         <div
-            className="relative rounded-lg border border-[#0078d4] dark:border-[#4fc1ff] bg-white dark:bg-[#1f1f1f] p-2"
+            className="relative rounded-lg border border-[#5b4bdb] dark:border-[#4fc1ff] bg-white dark:bg-[#1f1f1f] p-2"
             data-testid="inline-turn-editor"
         >
             <RichTextInput
@@ -175,7 +177,7 @@ export function InlineTurnEditor({
             <div className="mt-2 flex items-center gap-2">
                 <button
                     type="button"
-                    className="rounded bg-[#0078d4] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#106ebe] disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="rounded bg-[#5b4bdb] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
                     onClick={submit}
                     disabled={pending}
                     data-testid="inline-turn-editor-save"

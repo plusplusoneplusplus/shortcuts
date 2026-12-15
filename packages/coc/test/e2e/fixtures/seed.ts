@@ -1,17 +1,50 @@
 /**
- * Helpers to populate processes and workspaces via the REST API.
+ * Helpers to populate processes and workspaces. Workspaces and chats go over
+ * the server's API; raw process records (no API writes them) go straight into
+ * the store of the server at that URL.
  */
 
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
+import { isQueueWireRequest, queueRequest } from '../../helpers/queue-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
+import { isRepoGroupWireRequest, repoGroupRequest } from '../../helpers/repo-group-rpc-request';
+import { chatReadsRequest, isChatReadUrl } from '../../helpers/chat-reads-rpc-request';
+import { chatMessageRequest, isChatMessageWireRequest } from '../../helpers/chat-message-rpc-request';
+import { patchProcess as patchProcessRecord, seedProcess as seedProcessRecord } from '../../helpers/seed-process';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+
+/** The store of each running fixture server, by its URL. */
+const storesByUrl = new Map<string, ProcessStore>();
+
+/** Let the seed helpers write records for the server at `baseURL` (the server fixture calls this). */
+export function registerSeedStore(baseURL: string, store: ProcessStore): () => void {
+    storesByUrl.set(baseURL, store);
+    return () => { storesByUrl.delete(baseURL); };
+}
+
+function storeFor(baseURL: string): ProcessStore {
+    const store = storesByUrl.get(new URL(baseURL).origin);
+    if (!store) {throw new Error(`No fixture server store for ${baseURL}`);}
+    return store;
+}
 
 /** Make an HTTP request and return { status, body }. */
 export function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options);}
+    // So are the workspace registry routes: run that wire over ProjectService.
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options);}
+    if (isRepoGroupWireRequest(url, options.method)) {return repoGroupRequest(url, options);}
+    // So are the chat read routes (GET /api/processes[/:id[/turns]], summaries, search).
+    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as Promise<{ status: number; body: string }>;}
+    // So is sending a message (ChatService.SendMessage).
+    if (isChatMessageWireRequest(url, options.method)) {return chatMessageRequest(url, options) as Promise<{ status: number; body: string }>;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -95,13 +128,13 @@ export interface ProcessOverrides {
     [key: string]: unknown;
 }
 
-/** Seed a single process via POST /api/processes. Returns the created process. */
+/** Seed a single process record into the fixture server's store. Returns it in its JSON shape. */
 export async function seedProcess(
     baseURL: string,
     id: string,
     overrides: ProcessOverrides = {},
 ): Promise<Record<string, unknown>> {
-    const body = JSON.stringify({
+    const proc = await seedProcessRecord(storeFor(baseURL), {
         id,
         promptPreview: overrides.promptPreview ?? `Process ${id}`,
         fullPrompt: `Full prompt for ${id}`,
@@ -110,8 +143,12 @@ export async function seedProcess(
         type: overrides.type ?? 'clarification',
         ...overrides,
     });
-    const res = await request(`${baseURL}/api/processes`, { method: 'POST', body });
-    return JSON.parse(res.body);
+    return JSON.parse(JSON.stringify(proc));
+}
+
+/** Write raw fields (status, result, ...) of a process record in the fixture server's store. */
+export async function patchProcess(baseURL: string, id: string, fields: Record<string, unknown>): Promise<void> {
+    await patchProcessRecord(storeFor(baseURL), id, fields);
 }
 
 /** Seed multiple processes. Returns array of created processes. */
@@ -177,33 +214,33 @@ export async function seedQueueTask(
     return json.task ?? json;
 }
 
-/** Seed multiple queue tasks via POST /api/queue/bulk.  Returns created tasks. */
+/** Seed multiple queue tasks, one CreateChat each, in order.  Returns created tasks. */
 export async function seedQueueTasks(
     baseURL: string,
     tasks: QueueTaskOverrides[],
 ): Promise<Record<string, unknown>[]> {
-    const taskSpecs = tasks.map((t) => ({
-        type: t.type ?? 'chat',
-        priority: t.priority ?? 'normal',
-        displayName: t.displayName,
-        payload: t.payload ?? { prompt: 'Bulk task prompt' },
-        config: t.config,
-        repoId: t.repoId,
-        ...t,
-    }));
-
-    const body = JSON.stringify({ tasks: taskSpecs });
-    const res = await request(`${baseURL}/api/queue/bulk`, { method: 'POST', body });
-
-    if (res.status !== 201 && res.status !== 207) {
-        throw new Error(`Failed to seed bulk queue tasks: ${res.status} ${res.body}`);
+    const created: Record<string, unknown>[] = [];
+    for (const t of tasks) {
+        const body = JSON.stringify({
+            type: t.type ?? 'chat',
+            priority: t.priority ?? 'normal',
+            displayName: t.displayName,
+            payload: t.payload ?? { prompt: 'Bulk task prompt' },
+            config: t.config,
+            repoId: t.repoId,
+            ...t,
+        });
+        const res = await request(`${baseURL}/api/queue`, { method: 'POST', body });
+        if (res.status !== 201) {
+            throw new Error(`Failed to seed queue task: ${res.status} ${res.body}`);
+        }
+        const json = JSON.parse(res.body);
+        created.push(json.task ?? json);
     }
-
-    const json = JSON.parse(res.body);
-    return (json.success ?? json.tasks ?? []).map((s: Record<string, unknown>) => s.task ?? s);
+    return created;
 }
 
-/** Seed conversation turns for an existing process via PATCH /api/processes/:id. */
+/** Append conversation turns to an existing process record in the fixture server's store. */
 export async function seedConversationTurns(
     baseURL: string,
     processId: string,
@@ -216,28 +253,24 @@ export async function seedConversationTurns(
         toolOutput?: string;
     }>,
 ): Promise<void> {
-    const getRes = await request(`${baseURL}/api/processes/${processId}`);
-    if (getRes.status !== 200) {
-        throw new Error(`Process ${processId} not found: ${getRes.status}`);
+    const store = storeFor(baseURL);
+    const process = await store.getProcess(processId);
+    if (!process) {
+        throw new Error(`Process ${processId} not found`);
     }
-
-    const process = JSON.parse(getRes.body);
-    const updatedConversation = [
-        ...(process.conversation ?? []),
-        ...turns.map((turn) => ({
-            ...turn,
-            timestamp: turn.timestamp ?? new Date().toISOString(),
-        })),
-    ];
-
-    const updateRes = await request(`${baseURL}/api/processes/${processId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ conversation: updatedConversation }),
+    const existing = process.conversationTurns ?? [];
+    await store.updateProcess(processId, {
+        conversationTurns: [
+            ...existing,
+            ...turns.map((turn, i) => ({
+                role: turn.type === 'user' ? 'user' as const : 'assistant' as const,
+                content: turn.content,
+                timestamp: new Date(turn.timestamp ?? Date.now()),
+                turnIndex: existing.length + i,
+                timeline: [],
+            })),
+        ],
     });
-
-    if (updateRes.status !== 200) {
-        throw new Error(`Failed to update conversation: ${updateRes.status} ${updateRes.body}`);
-    }
 }
 
 // ---------------------------------------------------------------------------

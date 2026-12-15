@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { useApp } from '../../contexts/AppContext';
 import { useOptionalChatPrefs } from '../../contexts/chatPrefsConsumer';
 import { workspaceReadSource } from '../../api/workspaceReads';
@@ -17,6 +17,7 @@ import { RailJobMetadata } from './RailJobMetadata';
 import { getChatRowTitle } from './chatRowHelpers';
 import { loadedPinKeys, pinnedJobKey, selectRailPinnedJobs, type PinnedSnapshot, type RailPinnedTab } from './rail-pinned-jobs';
 import { ToastContext } from '../../contexts/ToastContext';
+import { listRepoPinnedChats } from './repoChatRows';
 
 const REFETCH_DEBOUNCE_MS = 300;
 
@@ -70,10 +71,9 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
     const refresh = useCallback(async () => {
         const request = ++revision.current;
         if (unresolvedRemote) { throw new Error('The owning server is unavailable.'); }
-        if (typeof client.workspaces?.pinned !== 'function') { throw new Error('Pinned jobs are unavailable.'); }
         let response;
         try {
-            response = await client.workspaces.pinned(workspaceId);
+            response = await listRepoPinnedChats(client, workspaceId);
         } catch (error) {
             if (request !== revision.current || owner.current !== scope) { return; }
             throw error;
@@ -88,7 +88,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
         return () => { onRefreshReady?.(null); revision.current++; };
     }, [onRefreshReady, refresh]);
     useEffect(() => {
-        if (unresolvedRemote || typeof client.workspaces?.pinned !== 'function') return;
+        if (unresolvedRemote) return;
         const delay = fetched.current === scope ? REFETCH_DEBOUNCE_MS : 0;
         const timer = setTimeout(() => {
             const currentScope = scope;
@@ -179,7 +179,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                                 title="Unpin job"
                                 aria-disabled={busy}
                                 aria-busy={busy}
-                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#007acc] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
+                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
                                 onClick={event => {
                                     event.preventDefault();
                                     event.stopPropagation();

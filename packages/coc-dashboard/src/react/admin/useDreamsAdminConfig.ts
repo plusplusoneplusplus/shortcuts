@@ -9,7 +9,7 @@
  * config loader.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { AdminConfigUpdate } from '@plusplusoneplusplus/coc-client';
+import type { AdminConfigUpdate } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { applyRuntimeConfigPatch } from '../utils/config';

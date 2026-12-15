@@ -17,10 +17,13 @@ import { ConversationArea } from '../chat/ConversationArea';
 import { ConversationMiniMap } from '../chat/conversation/ConversationMiniMap';
 import { useQueuedTaskPoll } from '../../queue/hooks/useQueuedTaskPoll';
 import { useChatSSE } from '../chat/hooks/useChatSSE';
+import { useStickToBottom } from '../chat/hooks/useStickToBottom';
 import { getConversationTurns } from '../chat/conversation/chatConversationUtils';
 import { MetaRow, FilePathValue } from '../../queue/PendingTaskPayload';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import type { ChatProvider } from '../chat/ProviderBadge';
+import { chatReads } from '../../api/chatReads';
+import { readQueue, readQueueTask, readResolvedPrompt } from '../../queue/queueRpc';
 
 export interface WorkItemExecutionSessionProps {
     taskId: string;
@@ -58,7 +61,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
 
     const refreshConversation = useCallback(async (pid: string) => {
         try {
-            const data = await cloneClient.processes.get(pid);
+            const data = await chatReads(cloneClient).get(pid);
             setProcessDetails(data?.process ?? null);
             const refreshedTurns = getConversationTurns(data);
             // Preserve client-only costTimeMs across server refresh
@@ -91,7 +94,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
 
         (async () => {
             try {
-                const queueData = await cloneClient.queue.getTask(taskId);
+                const queueData = await readQueueTask(cloneClient, taskId);
                 if (cancelled) return;
                 const loadedTask = queueData?.task ?? null;
                 setTask(loadedTask);
@@ -107,7 +110,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
                 }
 
                 const pid = loadedTask.processId ?? `queue_${taskId}`;
-                const procData = await cloneClient.processes.get(pid);
+                const procData = await chatReads(cloneClient).get(pid);
                 if (cancelled) return;
 
                 setProcessDetails(procData?.process ?? null);
@@ -137,7 +140,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Fetch resolved prompt while task is queued
     useEffect(() => {
         if (!isPending || !taskId) return;
-        cloneClient.queue.resolvedPrompt(taskId)
+        readResolvedPrompt(cloneClient, taskId)
             .then((data: any) => { if (data) setResolvedPrompt(data); })
             .catch(() => { /* non-fatal */ });
     }, [taskId, isPending, cloneClient]);
@@ -145,7 +148,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Derive queue position while task is queued
     useEffect(() => {
         if (!isPending) { setQueuePosition(null); return; }
-        cloneClient.queue.list()
+        readQueue(cloneClient)
             .then((data: any) => {
                 const queued: any[] = data?.queued ?? [];
                 const idx = queued.findIndex((t: any) => t.id === taskId);
@@ -163,18 +166,19 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
         return () => el.removeEventListener('scroll', onScroll);
     }, [taskId]);
 
-    // Auto-scroll to bottom on new turns (initial load snaps; subsequent appends only scroll when already near bottom)
+    // Stay on the newest message, through late content growth, until the user scrolls up.
+    const bottomPin = useStickToBottom(scrollRef, taskId, !loading);
     useEffect(() => {
         if (!loading && turns.length > 0 && scrollRef.current) {
             const el = scrollRef.current;
             if (isInitialRef.current) {
                 isInitialRef.current = false;
-                requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
-            } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 100) {
+                requestAnimationFrame(() => { if (bottomPin.isPinned()) el.scrollTop = el.scrollHeight; });
+            } else if (bottomPin.isPinned()) {
                 el.scrollTop = el.scrollHeight;
             }
         }
-    }, [turns, loading]);
+    }, [turns, loading, bottomPin]);
 
     // Poll every 2s while queued → transitions to running
     useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, setTurnsAndRef });

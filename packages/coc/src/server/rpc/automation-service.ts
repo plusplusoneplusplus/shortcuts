@@ -1,27 +1,39 @@
+import type { RalphSessionOps } from '../ralph/ralph-session-ops';
+import { createRalphAutomations, ralphKeyOf } from './ralph-automations';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AutomationActionKind, AutomationChatPolicy, AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService,
+    AutomationActionKind, AutomationActionSchema, AutomationChatPolicy, AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService,
     AutomationSource, AutomationState,
     decodeAutomationId, encodeAutomationId,
     type Automation, type AutomationRun, type AutomationTrigger,
 } from '@plusplusoneplusplus/coc-api';
-import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
 import { repoOnBlockError } from '../schedule/repo-schedule-on';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
+import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
+import type { DreamOps } from '../dreams/dream-ops';
+import { RefineError, type ScheduleExtras } from '../schedule/schedule-extras';
 
 export interface AutomationServiceDeps {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
     manager: Pick<ScheduleManager, 'getSchedules' | 'getSchedule' | 'addSchedule' | 'updateSchedule' | 'removeSchedule'
-        | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>;
+        | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>
+        & Partial<Pick<ScheduleManager, 'moveSchedule' | 'createApiToken' | 'deleteApiToken'>>;
     /** A chat's own loops and pull request watches. */
     chats?: ChatAutomations;
+    /** Dream cards and runs (ListDreamCards, UpdateDreamCard, RunAutomation on a dreams id). */
+    dreams?: DreamOps;
+    /** Prompt refinement and repo-event status (schedule/schedule-extras.ts). */
+    extras?: ScheduleExtras;
+    /** Ralph sessions (ListAutomations ralph, CreateAutomation ralph, RunAutomation ralph actions); Unimplemented without it. */
+    ralphSessions?: RalphSessionOps;
 }
 
 /** The workspace and schedule an automation id names; NotFound when it isn't one. */
@@ -112,11 +124,15 @@ function scheduleBody(a: Automation, paths: readonly string[] | undefined): Reco
     return body;
 }
 
-const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_stop']);
+const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_stop', 'source', 'api_token']);
+/** Paths UpdateAutomation applies itself, not through the schedule update body. */
+const EXTRA_PATHS = new Set(['source', 'api_token']);
 
 /** AutomationService over the schedule manager: one automation = one schedule. */
 export function registerAutomationService(router: ConnectRouter, deps: AutomationServiceDeps): void {
     const { manager } = deps;
+    const dreams = createDreamAutomations(deps.dreams);
+    const ralph = createRalphAutomations({ ops: deps.ralphSessions, dataDir: deps.dataDir });
 
     async function ensureLoaded(workspaceId: string): Promise<void> {
         const ws = (await deps.store.getWorkspaces()).find(w => w.id === workspaceId);
@@ -180,6 +196,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
     const impl: ServiceImpl<typeof AutomationService> = {
         async listAutomations(req) {
+            if (req.ralph) {return { automations: await ralph.list(req.repoId, req.awaitingInputOnly) };}
             let workspaceIds: string[];
             if (req.projectId) {
                 const members = req.projectOnly ? [] : await resolveRepoGroupMembers(deps.dataDir, deps.store as ProcessStore, req.projectId);
@@ -202,23 +219,41 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async getAutomation(req) {
+            const ralphKey = ralphKeyOf(req.id);
+            if (ralphKey) {return { automation: await ralph.get(ralphKey.repoId, ralphKey.sessionId) };}
             const chat = chatKey(req.id);
             if (chat) {return { automation: await deps.chats!.get(chat.workspaceId, chat.key, req.id) };}
             const { workspaceId, entry } = await find(req.id);
-            return { automation: toAutomation(workspaceId, entry, true) };
+            if (!req.includeEvents) {return { automation: toAutomation(workspaceId, entry, true) };}
+            const events = deps.extras?.events;
+            const source = events?.status(workspaceId) ?? { state: 'idle' as const };
+            return {
+                automation: toAutomation(workspaceId, entry, true),
+                eventSource: { state: source.state, repo: source.repo ?? '', reason: source.reason ?? '', lastPolledAt: ts(source.lastPolledAt) },
+                skippedEvents: (events?.skips(workspaceId, entry.id) ?? []).map(skip => ({
+                    at: ts(skip.at), event: skip.event, action: skip.action, summary: skip.summary, url: skip.url, reason: skip.reason,
+                })),
+            };
         },
 
         async createAutomation(req) {
+            if (req.ralph) {return { ralph: await ralph.start(req.ralph) };}
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
             if (req.chatId) {
+                if (req.validateOnly) {throw new ConnectError('validate_only is not for chat automations', Code.InvalidArgument);}
                 if (!deps.chats) {throw new ConnectError('chat automations are off on this server', Code.Unimplemented);}
                 return { automation: await deps.chats.create(req) };
             }
             if (req.runOnce) {throw new ConnectError('run_once needs chat_id', Code.InvalidArgument);}
             const workspaceId = req.projectId || req.repoId;
+            if (req.refinePrompt) {
+                if (!req.validateOnly) {throw new ConnectError('refine_prompt needs validate_only', Code.InvalidArgument);}
+                return refinePrompt(workspaceId, req.automation, req.refineHint);
+            }
             const parsed = parseScheduleCreateBody(scheduleBody(req.automation, undefined));
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+            if (req.validateOnly) {return { automation: req.automation };}
             await ensureLoaded(workspaceId);
             let entry: ScheduleEntry;
             try {
@@ -231,6 +266,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
         async updateAutomation(req) {
             if (!req.automation?.id) {throw new ConnectError('automation.id is required', Code.InvalidArgument);}
+            if (ralphKeyOf(req.automation.id)) {throw new ConnectError('a Ralph session changes through RunAutomation ralph actions', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
@@ -240,18 +276,47 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
                 return { automation: await deps.chats!.setState(chat.workspaceId, chat.key, req.automation.id, req.automation.state) };
             }
             const { workspaceId, entry } = await find(req.automation.id);
-            const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, paths));
-            if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
-            if (parsed.value.events !== undefined && entry.source === 'repo') {
-                const onError = repoOnBlockError(parsed.value.events ?? []);
-                if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+            const plain = paths.filter(p => !EXTRA_PATHS.has(p));
+            let updated: ScheduleEntry = entry;
+            if (plain.length > 0) {
+                const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, plain));
+                if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+                if (parsed.value.events !== undefined && entry.source === 'repo') {
+                    const onError = repoOnBlockError(parsed.value.events ?? []);
+                    if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+                }
+                const next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                if (!next) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
+                updated = next;
             }
-            const updated = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
-            if (!updated) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
-            return { automation: toAutomation(workspaceId, updated, true) };
+            let apiToken = '';
+            if (paths.includes('api_token')) {
+                const on = req.automation.triggers.some(t => t.kind.case === 'api');
+                if (!manager.createApiToken || !manager.deleteApiToken) {throw new ConnectError('API triggers are not served here', Code.Unimplemented);}
+                if (on) {apiToken = await manager.createApiToken(workspaceId, updated.id);}
+                else {await manager.deleteApiToken(workspaceId, updated.id);}
+                updated = manager.getSchedule(workspaceId, updated.id) ?? updated;
+            }
+            if (paths.includes('source')) {
+                const source = req.automation.source;
+                if (source !== AutomationSource.USER && source !== AutomationSource.REPO) {throw new ConnectError('source must be USER or REPO', Code.InvalidArgument);}
+                const destination = source === AutomationSource.REPO ? 'repo' : 'user';
+                if (destination === 'repo') {
+                    const onError = repoOnBlockError(updated.events);
+                    if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+                }
+                if (!manager.moveSchedule) {throw new ConnectError('moving automations is not served here', Code.Unimplemented);}
+                try {
+                    updated = await manager.moveSchedule(workspaceId, updated.id, destination);
+                } catch (error) {
+                    throw new ConnectError(error instanceof Error ? error.message : 'Failed to move the automation', Code.InvalidArgument);
+                }
+            }
+            return { automation: toAutomation(workspaceId, updated, true), apiToken };
         },
 
         async deleteAutomation(req) {
+            if (ralphKeyOf(req.id)) {throw new ConnectError('a Ralph session can\'t be deleted; stop it with RunAutomation ralph_stop', Code.InvalidArgument);}
             const chat = chatKey(req.id);
             if (chat) {
                 await deps.chats!.remove(chat.workspaceId, chat.key, req.id);
@@ -272,6 +337,11 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async runAutomation(req) {
+            const ralphKey = ralphKeyOf(req.id);
+            if (req.ralphAction.case && !ralphKey) {throw new ConnectError('ralph actions need a Ralph session id', Code.InvalidArgument);}
+            if (ralphKey) {return ralph.run(ralphKey.repoId, ralphKey.sessionId, req.ralphAction);}
+            const dreamsId = decodeAutomationId(req.id);
+            if (dreamsId?.scheduleId === DREAMS_AUTOMATION_KEY) {return dreams.run(dreamsId.workspaceId);}
             notForChats(req.id, 'run by hand');
             const { workspaceId, entry } = await find(req.id);
             let run: ScheduleRunRecord;
@@ -285,10 +355,28 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async listAutomationRuns(req) {
-            if (chatKey(req.id)) {return { runs: [] };}
+            if (chatKey(req.id) || ralphKeyOf(req.id)) {return { runs: [] };}
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
         },
+
+        listDreamCards: req => dreams.listDreamCards(req),
+        updateDreamCard: req => dreams.updateDreamCard(req),
     };
+    /** CreateAutomation{validate_only, refine_prompt}: the draft with a model's rewrite of its prompt. */
+    async function refinePrompt(workspaceId: string, automation: Automation, hint: string) {
+        if (!deps.extras) {throw new ConnectError('prompt refinement is not served here', Code.Unimplemented);}
+        await ensureLoaded(workspaceId).catch(() => { /* refinement needs only the folder */ });
+        try {
+            const action = automation.action;
+            const { refined, raw } = await deps.extras.refine(workspaceId, { instructions: action?.prompt ?? '', hint, model: action?.model ?? '' });
+            return { automation: { ...automation, action: { ...(action ?? create(AutomationActionSchema)), prompt: refined } }, rawPrompt: raw };
+        } catch (error) {
+            if (!(error instanceof RefineError)) {throw error;}
+            const code = { invalid: Code.InvalidArgument, unavailable: Code.Unavailable, timeout: Code.DeadlineExceeded, failed: Code.Internal }[error.kind];
+            throw new ConnectError(error.message, code);
+        }
+    }
+
     router.service(AutomationService, impl);
 }

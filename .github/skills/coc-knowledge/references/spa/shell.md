@@ -17,6 +17,21 @@ budget, feature flags, and coc-client integration.
   `test/server/monaco-worker-urls.test.ts` checks them against the build and the router, because an unresolved asset URL
   silently returns the SPA page.
 
+### Build identity and the update notice
+
+`getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
+it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
+per-process nonce and the config revision). The page embeds it as
+`__DASHBOARD_CONFIG__.buildId` and `/api/health` reports the current one as
+`dashboardBuild`. `layout/server-update/serverUpdateMonitor.ts` compares them: only a
+successful read that names a different build counts as an update; failed reads, a
+missing field or a page without a build id change nothing, and a read of the page's
+own build clears the notice. `App` runs the check on every `/ws` (re)connect and
+`useServerUpdateNotice` again when the tab becomes visible (at most once a minute).
+`ServerUpdateBanner` offers Reload and Later (hides that build only); it never reloads by
+itself. Chat composers (`ChatDetail`, `NewChatArea`) save drafts on `pagehide`, since a
+reload skips effect cleanups.
+
 ## Module layout
 
 ```
@@ -30,9 +45,8 @@ coc-dashboard/src/react/
 ├── layout/        # Router, TopBar, BottomNav, MobileScopeBar, navDestinations, ThemeProvider
 ├── features/
 │   ├── canvas/    # CanvasPanel, CopilotExtensionCanvasView, KustoView/KustoChart
-│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea, ImportCopilotChatDialog (flag `nativeCliSessions`: toolbar icon next to New chat)
+│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea
 │   ├── dreams/    # Workspace Dreams review panel
-│   ├── native-copilot-sessions/   # Read-only CLI session view and chat importer support
 │   ├── notes/     # NoteEditor, Mermaid zoom/pan, sidebar
 │   ├── projects-shell/            # "New look: Projects" shell (flag `projectsShell`)
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
@@ -67,8 +81,7 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
 
-`layout/quick-switcher/QuickSwitcher` (mounted in `App`, behind the live
-`features.quickSwitcher` flag) opens the shared Search CoC palette on Ctrl+K /
+`layout/quick-switcher/QuickSwitcher` (mounted in `App`) opens the shared Search CoC palette on Ctrl+K /
 Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
 open it without changing routes; `#search` deep links render the same dialog.
 Category filters cover chats, projects/repos and actions. Empty queries group
@@ -78,6 +91,9 @@ to 200 local chat summaries. Queries of two or more characters also call
 `processes.search` after 250ms, deduplicate chat hits, and render safe marked
 snippets. Superseded reads are aborted and ignored. Chat search is local to the
 page server; remote workspaces keep their qualified selection IDs for navigation.
+A local project's own chat (its `projectChatId`, read once per listed
+project with `getRepoGroup`) shows as the project name with `Project chat`; in the
+Projects look it opens the project page instead of `/chats/<id>`.
 The dialog traps/restores focus, supports arrows/Enter/Escape, and reports loading,
 empty and read errors while retaining available navigation. The global shortcut
 leaves inputs, contenteditable, Monaco, ProseMirror and terminals to their own bindings.
@@ -128,7 +144,7 @@ name one owner; reorder uses that owner's repo view.
 
 Workspace switchers use `useWorkspaceNavigation()`, so TopBar, the repo grid,
 process-sidebar links, and clone completion all write full hashes. `RepoDetail` treats
-`chats`/`activity` and `cli-sessions`/`copilot-sessions` as aliases and falls back to
+`chats`/`activity` as aliases and falls back to
 the chat surface synchronously when the active sub-tab is absent from `visibleSubTabs`,
 independently of selection-correction effects and Git info loading. The remembered
 route stays intact. Git and Explorer shortcuts and routes select the chat workspace;
@@ -208,7 +224,9 @@ hidden. It is laid out like the Claude app and is UI only:
   member repos" (`memberChatsInRepos`) keeps them in their repos instead.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
-  group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
+  group's `projectChatId` (a `/chats/<that id>` link replaces itself with
+  the project page, keeping its `?…` params; `?turnIndex=` jumps to that turn), or
+  `NewChatArea orchestrator` to start it
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
   and records it on the group). It uses the project chat look: a header with the
   project icon, name, ⋯ project menu (`ProjectMenuButton placement="header"`,
@@ -235,8 +253,8 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with an open or draft PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  groups Ready for review (done with an open or draft PR), Failed, Waiting (a usage-limit
+  wait, below), Waiting on you (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
@@ -248,7 +266,10 @@ hidden. It is laid out like the Claude app and is UI only:
   it read. A row's leading slot is only its state dot (no multi-select
   checkbox). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads. A row's second line is its status line
+  sandbox threads. `ChatDetail.onOpenProcess` lets the owning view route restart
+  results and restart history links. Embedded threads retain their project panel
+  and sandbox link; full-width sandbox chats retain `remote-chats/<link>/<process>`.
+  The host keeps the new process visible while listings refresh. A row's second line is its status line
   (`ProjectView.threadStatusLine`): while the chat runs, what it is doing now
   (`summary.liveStatus`: its `report_intent` or the current step of its todo
   list, which the executor keeps in `metadata.liveStatus`), else the start of
@@ -266,7 +287,11 @@ hidden. It is laid out like the Claude app and is UI only:
   own chips, `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
-  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
+  the chat's artifacts (`processId`) in a menu with kind icons that opens one in
+  the panel; a sandbox thread's artifacts come with its listing
+  (`SandboxChat.artifacts` / `RemoteProjectChat.artifacts`, from the sandbox
+  workspace's `CanvasStore`) and open through the sandbox's server
+  (`ThreadArtifact.source`, a `WorkspaceOwnerContext` around `CanvasPanel`); a thread
   opened in the panel shows its artifacts (not its PRs) as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
@@ -281,14 +306,14 @@ hidden. It is laid out like the Claude app and is UI only:
   Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files
-  browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
+  browser over FileService's `PROJECT_FILES` root (`projects-shell/projectFilesService.ts`) with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
-  on-focus refresh, and a storage line; then `ProjectContextPanel` over
-  `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
+  on-focus refresh, and a storage line; then `ProjectContextPanel` over the
+  ProjectService context RPCs (`projectContextService.ts`): folder and repo rows (kind, branch,
   read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
   menu (read-only, branch, note, Pin a file…, Open on web, Clone now, Remove; pinned files list under the row with Unpin) and
   "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
-  over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
+  over `ListRemoteRepos`, or any repo URL); repo projects keep Attach;
   then run-on, sandbox setup, and "Move this chat" for local chats via
   `processes.move`). Moving an open chat
   is in its header's ⋯ menu.
@@ -296,14 +321,26 @@ hidden. It is laid out like the Claude app and is UI only:
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
+- Usage-limit wait: one rule, `usageLimitWaitAt` (coc-shared), says a failed chat waits when
+  `metadata.usageLimitRetry` has a valid `firesAt` and a known `resetsAt`; a cancelled retry
+  or a backoff retry (no known end) stays Failed. The server sends it as
+  `usageLimitRetryAt` on chat summaries/details and on sandbox chats/threads; clients never
+  re-derive it, and an old server without the field shows Failed. The state is `limited`
+  ("Waiting", amber, "Retries at 9:07 AM" in the viewer's time zone, with day/date if not
+  today via `formatUsageLimitRetryTime`, shared with the retry banner) in the Inbox, Threads
+  list, project card, Cmd+K and badge, and is not counted as needing attention. In the chat
+  only `UsageLimitRetryBanner` shows (with Restart on <provider> in its `actions` slot): the
+  usage-limit error reply, the partial-response notice and the red Task failed box are hidden
+  (`waitingOnUsageLimit`); real partial text stays. The project's own chat is titled
+  `<project name> project chat` by the chat service.
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR that is not
+  on you (question), Waiting (usage limit), Failed (failed run), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via
   `PATCH /api/processes/:id/resolve`; sandbox threads use the group's
-  `threadMarks` via `POST /api/repo-groups/:id/threads`), none after Reopen,
+  `threadMarks` via ProjectService `UpdateProject` with the `thread_marks` mask), none after Reopen,
   else the group's `adoptedAt`. Opening a project with no `adoptedAt` stamps it,
   so chats that finished before the Projects look land in Resolved. New
   activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
@@ -327,12 +364,12 @@ hidden. It is laid out like the Claude app and is UI only:
   also shows "Sandbox setup" (`SandboxSetupEditor`): per member a setup command
   and, for `local`, files to copy in (`sandboxSetup` PATCH). With any `runOn`, the
   local project's landing page swaps `NewChatArea` for `RemoteComposer` (POST
-  `/api/repo-groups/:id/remote-chats`) and lists the sandbox chats with an
+  `SandboxService.ListSandboxThreads`) and lists the sandbox chats with an
   "on <server>" badge ("This computer" for local). `#repos/<sel>/remote-chats/<linkId>` opens
   `RemoteChatPane`: progress notes until the sandbox is ready, then `ChatDetail`
   (local: this server's client; remote: read straight from the remote with
   `sourceBaseUrl` = the link's `baseUrl`). A
-  ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on its server,
+  ready sandbox shows Create PRs (`SandboxService.CreateSandboxPullRequests` on its server,
   per-repo results, PR links), a warning per repo in `setupFailures`, for local sandboxes Apply to my folders (`POST .../remote-chats/:id/apply`, squash into the member folders, per-repo results), and Discard sandbox (`DELETE` on its server, then
   "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
@@ -1024,10 +1061,10 @@ the notes image API.
 `.pdf` embeds (`![label](x.pdf)`) round-trip through the `pdfBlock` Tiptap node
 (tiptap-embeds `createPdfBlock`, configured in
 `react/features/notes/editor/extensions/pdfBlock.tsx`). Its `pdfBlockUrl` policy renders
-only exact same-origin Notes `image`/`local-image` PDF routes in an unsandboxed
+only exact same-origin `/api/raw` PDF URLs (`root=notes` or `root=repo`) in an unsandboxed
 browser-native iframe, keeps other HTTP(S) PDFs link-only, and exposes no active URL for
 unsafe values. External-open wording reads the preload-backed `isDesktopShell()`
-capability; Insert PDF uploads through the notes image endpoint.
+capability; Insert PDF uploads as a notes attachment (FileService `CreateFile`, binary).
 
 ## Chat load performance (per-conversation request budget)
 
@@ -1127,7 +1164,7 @@ remain accessible in the picker and existing Git links remain available.
 
 ### Collapsed-rail Admin and quota
 
-`features.railStatusActions` (default on, live Appearance setting) adds a bottom
+The collapsed rail adds a bottom
 rail group below a separator, only when the panel has a docked `footer`. `SplitWorkspacePanel`
 provides that node through `RailStatusSlotContext` to the footer while collapsed;
 the footer's `StatusActions` portals a rail Admin gear (same `handleAdmin`, no
@@ -1166,32 +1203,27 @@ fetch. Both `cancelIdle()` in cleanup.
 
 ### Short-lived HTTP cache headers
 
-Four static-config GETs carry `Cache-Control: private, max-age=60` via
-`setStaticConfigCacheHeaders(res)` (`src/server/shared/router.ts`), on the 200 path only:
-`agent-providers/agent-providers-routes.ts` (`reasoning-efforts`, `effort-tiers`),
-`routes/queue-enqueue.ts` (`models`), `routes/api-workspace-routes.ts`
-(`llm-tools-config`). Invalidate-on-mutate covers same-session edits, so the header only
+Static-config GETs carry `Cache-Control: private, max-age=60` via
+`setStaticConfigCacheHeaders(res)` (`src/server/shared/router.ts`), on the 200 path only. Invalidate-on-mutate covers same-session edits, so the header only
 bounds cross-reload staleness.
 
 ## Feature flags
 
 `featureFlags.ts` holds compile-time flags (`SHOW_WELCOME_TUTORIAL`). Runtime flags come
-from `GET /api/config/runtime` with typed accessors in `utils/config.ts`. Most flag-gated
+from `ServerService.GetServer` (`Server.features`, via `api/runtimeConfig.ts`
+`fetchRuntimeConfig`, which falls back to `GET /api/config/runtime` on servers that
+predate the field) with typed accessors in `utils/config.ts`. Most flag-gated
 features default off.
 
 | Flag | Accessor | Default |
 |---|---|---|
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
-| `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
-| `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |
-| `features.htmlPageTab` | `htmlPageTabEnabled` | on |
 | `features.fileHistory` | `isFileHistoryEnabled()` | off |
 | `features.fileBlame` | `isFileBlameEnabled()` | off |
 | `features.browserFavorites` | `isBrowserFavoritesEnabled()` | off |
 | `features.browserSearchEngine` | `getBrowserSearchEngine()` (`off`/`google`/`bing`/`duckduckgo`) | off |
-| `features.quickAskSidenotes` | live server flag | — |
 ### Unified right panel
 
 The desktop workspace header's single resource-panel control cycles hidden →
@@ -1217,7 +1249,7 @@ Restores reopen the last URL and title through `browserOpenInput` with a fresh
 view id and drop entries whose owner is no longer a target; native hosts forward
 source-qualified `onReopenClosedRequested` like the add-tab request. Each
 keypress restores at most one tab; repeats restore nothing.
-Default-on `features.browserTabShortcuts` adds Ctrl/Cmd+1–9 web-tab
+The panel adds Ctrl/Cmd+1–9 web-tab
 switching (1–8 by visible strip position, 9 the last; other tab kinds are not
 numbered) with the Ctrl/Cmd+T focus ownership. Holding the platform modifier
 reveals trailing, aria-hidden `Ctrl+N`/`⌘N` pills overlaid on the label tail;
@@ -1456,7 +1488,7 @@ rendered order, exclude tabs hidden under other chats, and run each target throu
 the protected close flow. File reveal retargets the dock to the owning clone and
 uses the existing Explorer active-file tracking path.
 
-Remote-target dialogs additionally fetch the selected server's `/config/runtime`
+Remote-target dialogs additionally fetch the selected server's runtime config
 `gitWorktreeExecutionEnabled` as a **per-target capability signal**, since the local flag
 says nothing about a remote host.
 
@@ -1472,7 +1504,7 @@ session ID, phase, and ordered child process IDs).
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
 admin, processes, queue, schedules, tasks, notes, memory,
-skills, preferences, seen-state, work-items, agentProviders, git. The git domain covers
+skills, preferences, seen-state, agentProviders, git (work items are on `WorkItemService` through `api/workItems.ts`). The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /
 `cleanupWorktree` helpers — see [git-and-prs.md](git-and-prs.md).

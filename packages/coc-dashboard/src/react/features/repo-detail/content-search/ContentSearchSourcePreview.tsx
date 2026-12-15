@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ExplorerBlobResponse } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerBlobResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { splitMatchText } from '../explorer/contentSearchMatchText';
 import type { ContentSearchOverlayMatch } from './ContentSearchOverlay';
 
@@ -86,7 +86,7 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
                 <button
                     type="button"
                     data-content-search-action="open"
-                    className="shrink-0 px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555555] text-[#005a9e] dark:text-[#75beff]"
+                    className="shrink-0 px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555555] text-[#4a3bcc] dark:text-[#a69cf8]"
                     onClick={() => onOpen(match)}
                 >
                     Open file

@@ -5,7 +5,8 @@
  */
 
 import { useState, useEffect } from 'react';
-import type { AdminStorageStatusResponse } from '@plusplusoneplusplus/coc-client';
+import { ServerService, type ServerDataStats } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { Spinner } from '../ui';
 import { useAdminServer } from './adminTarget';
 
@@ -14,14 +15,14 @@ const statusTextClass = 'text-xs text-[#848484]';
 
 export default function StorageSection() {
     const adminServer = useAdminServer();
-    const [status, setStatus] = useState<AdminStorageStatusResponse | null>(null);
+    const [status, setStatus] = useState<ServerDataStats | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         let cancelled = false;
         setLoading(true);
-        adminServer.client.admin.getStorageStatus()
-            .then(data => { if (!cancelled) setStatus(data); })
+        createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({ readMask: { paths: ['data_stats'] } })
+            .then(({ server }) => { if (!cancelled) setStatus(server?.dataStats ?? null); })
             .catch(() => { /* render the "unable to load" state */ })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -35,7 +36,7 @@ export default function StorageSection() {
             ) : status ? (
                 <div className="flex flex-col gap-1">
                     <span className={statusTextClass}>
-                        Current: SQLite ({status.stats?.processes ?? 0} processes, {status.stats?.workspaces ?? 0} workspaces)
+                        Current: SQLite ({Number(status.stats?.processes ?? 0)} processes, {Number(status.stats?.workspaces ?? 0)} workspaces)
                     </span>
                     {status.dbPath && <span className={statusTextClass}>Database: {status.dbPath}</span>}
                 </div>

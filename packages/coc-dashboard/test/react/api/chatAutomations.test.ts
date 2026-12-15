@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/chatAutomations');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
-import { cronsApi, triggersApi } from '../../../src/react/api/chatAutomations';
+import { cronsApi, triggersApi, wakeupsApi } from '../../../src/react/api/chatAutomations';
 
 function connectResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -105,5 +105,39 @@ describe('triggersApi over AutomationService', () => {
         const fetchMock = vi.fn().mockResolvedValue(connectResponse({ automation: watchJson({ state: 'AUTOMATION_STATE_STOPPED', stateReason: 'fired' }) }));
         const { trigger } = await triggersApi(clientAt('', fetchMock)).pause('group-app', 't1');
         expect(trigger).toMatchObject({ status: 'disarmed', outcome: 'fired' });
+    });
+});
+
+const wakeupJson = (id: string, firesAt: string, state = 'AUTOMATION_STATE_ACTIVE') => ({
+    id: encodeAutomationId('group-app', `chat-wakeup:${id}`),
+    name: 'Check on the PR',
+    projectId: 'group-app',
+    chatId: 'orch-1',
+    triggers: [{ once: { firesAt } }],
+    action: { kind: 'AUTOMATION_ACTION_KIND_PROMPT', prompt: 'Check on the PR\nand report' },
+    state,
+    createdAt: '2026-12-01T00:00:00Z',
+    nextRunAt: firesAt,
+});
+
+describe('wakeupsApi over AutomationService', () => {
+    it("lists a project's pending wake-ups, soonest first", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(connectResponse({ automations: [
+            wakeupJson('w2', '2026-12-01T02:00:00Z'), loopJson(), wakeupJson('w1', '2026-12-01T01:00:00Z'),
+            wakeupJson('w3', '2026-12-01T00:30:00Z', 'AUTOMATION_STATE_STOPPED'),
+        ] }));
+        const list = await wakeupsApi(clientAt('', fetchMock)).list('group-app');
+        expect(sent(fetchMock)).toEqual({ projectId: 'group-app', projectOnly: true, includeChats: true, skipLastRun: true });
+        expect(list).toEqual([
+            { id: 'w1', workspaceId: 'group-app', processId: 'orch-1', name: 'Check on the PR', prompt: 'Check on the PR\nand report', firesAt: '2026-12-01T01:00:00.000Z', createdAt: '2026-12-01T00:00:00.000Z' },
+            expect.objectContaining({ id: 'w2', firesAt: '2026-12-01T02:00:00.000Z' }),
+        ]);
+    });
+
+    it('cancels by deleting the chat-wakeup automation', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(connectResponse({}));
+        expect(await wakeupsApi(clientAt('', fetchMock)).cancel('group-app', 'w1')).toEqual({ cancelled: true });
+        expect(url(fetchMock)).toBe('/rpc/coc.v1.AutomationService/DeleteAutomation');
+        expect(sent(fetchMock)).toEqual({ id: encodeAutomationId('group-app', 'chat-wakeup:w1') });
     });
 });

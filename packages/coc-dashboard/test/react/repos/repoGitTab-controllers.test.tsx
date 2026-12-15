@@ -8,6 +8,7 @@
  */
 
 // @vitest-environment jsdom
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useMemo } from 'react';
@@ -91,12 +92,15 @@ import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/use
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';
 import type { RightPanelView } from '../../../src/react/features/git/repoGitTab/types';
 import { rememberKnownCommit, resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { CompareBase, FileStatus } from '@plusplusoneplusplus/coc-api';
+import { _resetRepoGitPrefetch, branchRangeCacheEntry, commitsCacheEntry, prefetchRepoGitData } from '../../../src/react/features/git/repoGitTab/gitDataCacheEntries';
 
 function commit(hash: string): GitCommitItem {
     return {
         hash, shortHash: hash.slice(0, 7), subject: `subject ${hash.slice(0, 4)}`,
         author: 'Ada', authorEmail: 'ada@example.com',
-        date: '2026-01-01T00:00:00Z', parentHashes: [],
+        date: '2026-01-01T00:00:00.000Z', parentHashes: [],
     };
 }
 
@@ -119,6 +123,7 @@ beforeEach(() => {
     appState = { workspaces: [] };
     lookupEnabled = true;
     resetKnownCommitForTests();
+    _resetRepoGitPrefetch();
     localStorage.clear();
     clearCommitsCache(WS); clearCommitsCache(OTHER_WS);
     clearBranchRangeCache(WS); clearBranchRangeCache(OTHER_WS);
@@ -324,10 +329,10 @@ describe('useRepoGitData', () => {
         const getBranchRange = clientFor(WS).git.getBranchRange;
         getBranchRange.mockClear();
 
-        act(() => result.current.setBaseModeAndRefetch('unpushed'));
+        act(() => result.current.setBaseModeAndRefetch('upstream'));
         await waitFor(() =>
-            expect(getBranchRange).toHaveBeenCalledWith(WS, { refresh: false, base: 'unpushed' }));
-        expect(result.current.baseMode).toBe('unpushed');
+            expect(getBranchRange).toHaveBeenCalledWith(WS, { refresh: false, base: 'upstream' }));
+        expect(result.current.baseMode).toBe('upstream');
     });
 
     it('ignores a base-mode change that is already active', async () => {
@@ -1030,7 +1035,7 @@ describe('useGitAutoPullController', () => {
         const { result } = setup();
         await waitFor(() => expect(result.current.autoPullStatus?.outcome).toBe('skipped-dirty'));
         expect(clientFor(WS).git.getAutoPullStatus).toHaveBeenCalledWith(WS);
-        expect(result.current.autoPullStatus?.nextRunAt).toBe('2026-01-01T00:30:00.000Z');
+        expect(timestampDate(result.current.autoPullStatus!.nextRunAt!).toISOString()).toBe('2026-01-01T00:30:00.000Z');
     });
 
     it('swallows a status read failure and leaves the status undefined', async () => {
@@ -1148,5 +1153,57 @@ describe('useGitSkillActions', () => {
             skills: ['code-review'],
             autoProviderRouting: { requested: true },
         });
+    });
+});
+
+describe('useRepoGitData — cached first screen and prefetch', () => {
+    it('draws a prefetched repo on the first render with no loading state, then revalidates', async () => {
+        const client = clientFor(WS);
+        client.git.listCommits.mockResolvedValue({ commits: [commit('aaaa1111')], unpushedCount: 0, upstream: 'origin/main' });
+        await prefetchRepoGitData(client as any, WS);
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(1);
+        // A second prefetch reads nothing: both caches are filled.
+        await prefetchRepoGitData(client as any, WS);
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+
+        client.git.listCommits.mockResolvedValue({ commits: [commit('bbbb2222'), commit('aaaa1111')], unpushedCount: 1, upstream: 'origin/main' });
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        expect(result.current.loading).toBe(false);
+        expect(result.current.commits.map(c => c.hash)).toEqual(['aaaa1111']);
+        expect(result.current.branchName).toBe('main');
+
+        // The cached screen is re-read once in the background.
+        await waitFor(() => expect(result.current.commits.map(c => c.hash)).toEqual(['bbbb2222', 'aaaa1111']));
+        expect(client.git.listCommits).toHaveBeenCalledTimes(2);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(2);
+        expect(getCommitsCache(WS)?.unpushedCount).toBe(1);
+    });
+
+    it('shows the loading state for a repo with nothing cached and reads once', async () => {
+        const client = clientFor(WS);
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        expect(result.current.loading).toBe(true);
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(1);
+    });
+
+    it('builds the same cache entries the hook writes', () => {
+        const protoCommit = (c: GitCommitItem) => ({
+            sha: c.hash, shortSha: c.shortHash, subject: c.subject, author: c.author, authorEmail: c.authorEmail ?? '',
+            committedAt: timestampFromDate(new Date(c.date)), parentShas: c.parentHashes, body: '',
+        });
+        expect(commitsCacheEntry({ commits: [protoCommit(commit('aaaa1111'))], unpushedCount: 2, upstream: 'origin/x' } as any))
+            .toEqual({ commits: [commit('aaaa1111')], unpushedCount: 2, upstream: 'origin/x', hasMore: false });
+        expect(branchRangeCacheEntry({ onBase: true, branch: 'main', baseRef: 'origin/main', base: CompareBase.DEFAULT_BRANCH } as any))
+            .toMatchObject({ data: null, onDefaultBranch: true, branchName: 'main', baseRef: 'origin/main' });
+        expect(branchRangeCacheEntry({
+            onBase: false, branch: 'feat', headRef: 'feat', baseRef: 'origin/main',
+            commitCount: 3, additions: 4, deletions: 2, files: [{ path: 'a', status: FileStatus.MODIFIED }], commits: [],
+            base: CompareBase.DEFAULT_BRANCH,
+        } as any)).toMatchObject({ ahead: 3, behind: 0, branchName: 'feat', onDefaultBranch: false, data: { fileCount: 1, commitCount: 3 }, files: [{ path: 'a', status: 'M' }] });
     });
 });

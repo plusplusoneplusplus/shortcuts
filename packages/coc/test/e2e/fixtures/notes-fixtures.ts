@@ -2,16 +2,15 @@
  * Provides an in-memory notes store and a Playwright `page.route` layer that
  * serves the notes read/write endpoints from mocked data — no real note files
  * on disk. This is the mock-data tier: it mirrors the request/response shapes of
- * the notes handlers
- * (packages/coc/src/server/notes/notes-read-handler.ts and notes-write-handler.ts)
- * and the coc-client contracts (packages/coc-client/src/contracts/notes.ts).
+ * FileService (packages/coc/src/server/rpc/file-service.ts, notes root) and
+ * the notes image routes.
  *
  * Create a FRESH store per test (see `createNotesStore`) so specs stay
  * parallel-safe — never share a module-global mutable store.
  *
- * Routing strategy: the mock intercepts the documented notes routes
- * (tree, content GET/PUT, page POST, path PATCH/DELETE, order PUT, search GET,
- * image POST/GET) from mocked data, and serves hermetic defaults for the
+ * Routing strategy: the mock serves FileService calls on a NOTES root (tree,
+ * read, save, create, rename, delete, order, search; recorded under the old
+ * REST route keys) and the image POST/GET routes from mocked data, and serves hermetic defaults for the
  * auxiliary GETs the Notes page fires on load (roots, git status, comments).
  * Every other `/notes/**` request is passed through to the real server via
  * `route.continue()`.
@@ -19,7 +18,7 @@
 
 import type { Page } from '@playwright/test';
 
-// ── Contract shapes (mirror coc-client contracts/notes.ts) ───────────────────
+// ── Contract shapes (mirror coc-shared contracts/notes.ts) ───────────────────
 
 export type NoteNodeType = 'notebook' | 'section' | 'page';
 
@@ -265,20 +264,20 @@ export function createNotesStore(seed: NotesStoreSeed): NotesStore {
 // ── The Playwright route layer ───────────────────────────────────────────────
 
 /**
- * Install the mocked notes API on `page`. Intercepts the documented notes
- * routes from `store`, serves hermetic defaults for the auxiliary GETs the
+ * Install the mocked notes API on `page`. Serves notes FileService calls and
+ * attachment bytes from `store`, serves hermetic defaults for the auxiliary GETs the
  * Notes page fires (roots, git status, comments), and passes everything else on
  * `/notes/**` through to the real server.
  */
 export async function mockNotesApi(page: Page, store: NotesStore): Promise<void> {
+    await mockNotesFileService(page, store);
+    await mockNotesRaw(page, store);
     await page.route('**/api/workspaces/*/notes/**', async (route) => {
         const request = route.request();
         const method = request.method();
         const parsed = new URL(request.url());
         const notesIdx = parsed.pathname.indexOf('/notes');
         const suffix = parsed.pathname.slice(notesIdx + '/notes'.length); // '/tree', '/content', ...
-        const query = Object.fromEntries(parsed.searchParams.entries());
-
         const respondJson = (status: number, body: unknown) =>
             route.fulfill({
                 status,
@@ -286,139 +285,203 @@ export async function mockNotesApi(page: Page, store: NotesStore): Promise<void>
                 body: JSON.stringify(body),
             });
 
-        let jsonBody: unknown = null;
-        try {
-            jsonBody = request.postData() ? request.postDataJSON() : null;
-        } catch {
-            jsonBody = null;
-        }
-
-        const key = resolveRouteKey(method, suffix);
-        if (key === null) {
-            return handleAuxiliary(route, method, suffix, respondJson);
-        }
-
-        const delay = store.getDelay(key);
-        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-
-        store.requests.push({ key, method, url: request.url(), query, body: jsonBody });
-
-        const fault = store.takeFault(key);
-        if (fault) return respondJson(fault.status, fault.body ?? {});
-
-        switch (key) {
-            case 'tree':
-                return respondJson(200, {
-                    tree: store.tree,
-                    notesRoot: store.notesRoot,
-                    rootId: 'default',
-                    systemFolders: store.systemFolders,
-                });
-
-            case 'content-get': {
-                const notePath = query.path ?? '';
-                if (!notePath) return respondJson(400, { error: 'Missing required query parameter: path' });
-                if (!store.content.has(notePath)) return respondJson(404, { error: 'File not found' });
-                return respondJson(200, {
-                    content: store.content.get(notePath),
-                    path: notePath,
-                    mtime: store.mtime,
-                });
-            }
-
-            case 'content-put': {
-                const body = (jsonBody ?? {}) as { path?: string; content?: string };
-                if (!body.path || typeof body.content !== 'string') {
-                    return respondJson(400, { error: 'Missing required field: path/content' });
-                }
-                store.content.set(body.path, body.content);
-                store.mtime += 1;
-                return respondJson(200, { path: body.path, updated: true, mtime: store.mtime });
-            }
-
-            case 'page-post': {
-                const body = (jsonBody ?? {}) as { path?: string; type?: NoteNodeType };
-                if (!body.path || !body.type) {
-                    return respondJson(400, { error: 'Missing required field: path/type' });
-                }
-                const effectivePath =
-                    body.type === 'page' && !body.path.endsWith('.md') ? `${body.path}.md` : body.path;
-                const node: NoteTreeNode = {
-                    name: baseNameOf(effectivePath),
-                    path: effectivePath,
-                    type: body.type,
-                    ...(body.type === 'page' ? {} : { children: [] }),
-                };
-                store.insertNode(parentOf(effectivePath), node);
-                if (body.type === 'page') store.content.set(effectivePath, '');
-                return respondJson(201, { path: effectivePath, type: body.type });
-            }
-
-            case 'path-patch': {
-                const body = (jsonBody ?? {}) as { oldPath?: string; newPath?: string };
-                if (!body.oldPath || !body.newPath) {
-                    return respondJson(400, { error: 'Missing required field: oldPath/newPath' });
-                }
-                const isFile = store.content.has(body.oldPath) || body.oldPath.endsWith('.md');
-                const effectiveNew =
-                    isFile && !body.newPath.endsWith('.md') ? `${body.newPath}.md` : body.newPath;
-                store.renameNode(body.oldPath, effectiveNew);
-                return respondJson(200, {
-                    oldPath: body.oldPath,
-                    newPath: effectiveNew,
-                    bindingsMoved: 0,
-                });
-            }
-
-            case 'path-delete': {
-                const notePath = query.path ?? '';
-                if (!notePath) return respondJson(400, { error: 'Missing required query parameter: path' });
-                store.removeNode(notePath);
-                store.content.delete(notePath);
-                return route.fulfill({ status: 204, body: '' });
-            }
-
-            case 'order-put': {
-                const body = (jsonBody ?? {}) as { parentPath?: string; order?: string[] };
-                return respondJson(200, { parentPath: body.parentPath ?? '', order: body.order ?? [] });
-            }
-
-            case 'search': {
-                const q = query.q ?? '';
-                if (!q) return respondJson(400, { error: 'Missing required query parameter: q' });
-                return respondJson(200, { results: store.searchResults, truncated: false });
-            }
-
-            case 'image-post':
-                // Deterministic path so specs can assert the inserted node's URL.
-                return respondJson(201, { path: MOCK_UPLOADED_PDF_PATH, rootId: 'default' });
-
-            case 'image-get':
-                // Serve the store's PDF bytes for any requested attachment path so
-                // the embed resolves without a real file on disk. Defaults to a
-                // tiny placeholder (iframe fallback); a real PDF drives pdf.js.
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/pdf',
-                    body: store.pdfBytes,
-                });
-        }
+        return handleAuxiliary(route, method, suffix, respondJson);
     });
 }
 
-/** Map (method, `/notes` suffix) to a documented route key, or null. */
-function resolveRouteKey(method: string, suffix: string): NotesRouteKey | null {
-    if (suffix === '/tree' && method === 'GET') return 'tree';
-    if (suffix === '/content' && method === 'GET') return 'content-get';
-    if (suffix === '/content' && method === 'PUT') return 'content-put';
-    if (suffix === '/page' && method === 'POST') return 'page-post';
-    if (suffix === '/path' && method === 'PATCH') return 'path-patch';
-    if (suffix === '/path' && method === 'DELETE') return 'path-delete';
-    if (suffix === '/order' && method === 'PUT') return 'order-put';
-    if (suffix === '/search' && method === 'GET') return 'search';
-    if (suffix === '/image' && method === 'POST') return 'image-post';
-    if (suffix === '/image' && method === 'GET') return 'image-get';
-    return null;
+/**
+ * Attachment bytes: `GET /api/raw?root=notes&...` serves the store's PDF bytes
+ * for any requested path so the embed resolves without a real file on disk
+ * (a tiny placeholder by default, which drives the iframe fallback; a real PDF
+ * drives pdf.js). Other roots go to the real server.
+ */
+async function mockNotesRaw(page: Page, store: NotesStore): Promise<void> {
+    await page.route('**/api/raw?*', async (route) => {
+        const request = route.request();
+        const parsed = new URL(request.url());
+        if (request.method() !== 'GET' || parsed.searchParams.get('root') !== 'notes') return route.continue();
+        const delay = store.getDelay('image-get');
+        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+        store.requests.push({
+            key: 'image-get', method: 'GET', url: request.url(),
+            query: Object.fromEntries(parsed.searchParams.entries()), body: null,
+        });
+        const fault = store.takeFault('image-get');
+        if (fault) {
+            return route.fulfill({ status: fault.status, contentType: 'application/json', body: JSON.stringify(fault.body ?? {}) });
+        }
+        return route.fulfill({ status: 200, contentType: 'application/pdf', body: store.pdfBytes });
+    });
+}
+
+// ── FileService (NOTES root) ─────────────────────────────────────────────────
+
+/** Connect error code names for the HTTP statuses a fault names. */
+const CONNECT_CODE: Record<number, string> = {
+    400: 'invalid_argument', 403: 'permission_denied', 404: 'not_found', 409: 'aborted', 500: 'internal', 503: 'unavailable',
+};
+
+const FILE_METHOD_KEYS: Record<string, NotesRouteKey> = {
+    ListFiles: 'tree', GetFile: 'content-get', CreateFile: 'page-post', DeleteFile: 'path-delete', SearchFiles: 'search',
+};
+
+interface FileRequest {
+    path?: string;
+    isDir?: boolean;
+    content?: string;
+    binary?: boolean;
+    baseRevision?: string;
+    file?: { path?: string; order?: string[] };
+    updateMask?: string | { paths?: string[] };
+    query?: string;
+}
+
+/** The `data:` MIME type of an uploaded attachment, from the name the client sent. */
+function attachmentMime(path: string): string {
+    const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+    if (ext === 'pdf') return 'application/pdf';
+    return `image/${ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext}`;
+}
+
+function maskOf(req: FileRequest): string[] {
+    const mask = req.updateMask;
+    if (typeof mask === 'string') return mask.split(',').filter(Boolean);
+    return mask?.paths ?? [];
+}
+
+/**
+ * Serve FileService calls on a NOTES root from `store`. Each call is recorded
+ * under the old REST route key with the old REST query/body shape, so specs
+ * keep asserting `requestsFor('content-put')`, `query.path`, `body.content`...
+ * A 409 fault on `content-put` answers ABORTED and the next GetFile of that
+ * note returns the fault's `currentContent`/`currentMtime` (what the client
+ * reads to show the conflict).
+ */
+async function mockNotesFileService(page: Page, store: NotesStore): Promise<void> {
+    let conflict: { content: string; mtime: number } | null = null;
+    await page.route('**/rpc/coc.v1.FileService/*', async (route) => {
+        const request = route.request();
+        const method = new URL(request.url()).pathname.split('/').pop() ?? '';
+        let req: FileRequest & { root?: { kind?: string } } = {};
+        try {
+            req = request.postData() ? request.postDataJSON() : {};
+        } catch {
+            req = {};
+        }
+        if (req.root?.kind !== 'ROOT_KIND_NOTES') return route.continue();
+        const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+        const fail = (status: number, message: string) =>
+            route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: CONNECT_CODE[status] ?? 'internal', message }) });
+
+        const path = req.path ?? '';
+        const mask = maskOf(req);
+        // Note chat bindings live on the real server (they are chat state, not files).
+        if ((req as { noteChats?: boolean }).noteChats === true || mask.includes('noteChat') || mask.includes('note_chat')) return route.continue();
+        const key: NotesRouteKey | undefined = method === 'UpdateFile'
+            ? (mask.includes('content') ? 'content-put' : mask.includes('path') ? 'path-patch' : 'order-put')
+            : method === 'CreateFile' && req.binary ? 'image-post' : FILE_METHOD_KEYS[method];
+        if (!key) return route.continue();
+
+        // The old REST request this call replaces.
+        const wsId = (req.root as { id?: string }).id ?? '';
+        const restShape: Record<NotesRouteKey, { query: Record<string, string>; body: unknown }> = {
+            'tree': { query: {}, body: null },
+            'content-get': { query: { path }, body: null },
+            'content-put': { query: {}, body: { path, content: req.content ?? '', ...(req.baseRevision ? { expectedMtime: Number(req.baseRevision) } : {}) } },
+            'page-post': { query: {}, body: { path, type: req.isDir ? (path.includes('/') ? 'section' : 'notebook') : 'page' } },
+            'path-patch': { query: {}, body: { oldPath: path, newPath: req.file?.path ?? '' } },
+            'path-delete': { query: { path }, body: null },
+            'order-put': { query: {}, body: { parentPath: path, order: req.file?.order ?? [] } },
+            'search': { query: { q: req.query ?? '' }, body: null },
+            'image-post': { query: {}, body: { data: `data:${attachmentMime(path)};base64,${req.content ?? ''}` } },
+            'image-get': { query: {}, body: null },
+        };
+
+        const delay = store.getDelay(key);
+        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+        // A text search is the second half of one notes search; record the search once.
+        const textSearch = method === 'SearchFiles' && (req as { content?: unknown }).content === true;
+        if (!textSearch) {
+            store.requests.push({ key, method: request.method(), url: `/api/workspaces/${encodeURIComponent(wsId)}/notes`, ...restShape[key] });
+        }
+
+        const fault = textSearch ? undefined : store.takeFault(key);
+        if (fault) {
+            const body = (fault.body ?? {}) as { error?: string; currentContent?: string; currentMtime?: number };
+            if (key === 'content-put' && fault.status === 409) {
+                conflict = { content: body.currentContent ?? '', mtime: body.currentMtime ?? store.mtime };
+            }
+            return fail(fault.status, body.error ?? 'error');
+        }
+
+        const pageFile = (p: string, mtime = store.mtime) => ({ path: p, name: baseNameOf(p), revision: String(mtime) });
+        switch (key) {
+            case 'tree': {
+                const files: unknown[] = [];
+                const walk = (nodes: NoteTreeNode[]) => {
+                    for (const n of nodes) {
+                        const isDir = n.type !== 'page';
+                        files.push({
+                            path: n.path, name: n.name,
+                            ...(isDir ? { isDir: true } : {}),
+                            ...(isDir && store.systemFolders.includes(n.path) ? { system: true } : {}),
+                            ...(n.lastModifiedAt ? { updatedAt: n.lastModifiedAt } : {}),
+                        });
+                        if (isDir) walk(n.children ?? []);
+                    }
+                };
+                walk(store.tree);
+                return json({ files, rootPath: store.notesRoot });
+            }
+            case 'content-get': {
+                if (!path) return fail(400, 'path is required');
+                if (conflict) {
+                    const now = conflict;
+                    conflict = null;
+                    return json({ file: pageFile(path, now.mtime), content: now.content, mimeType: 'text/markdown' });
+                }
+                if (!store.content.has(path)) return fail(404, 'File not found');
+                return json({ file: pageFile(path), content: store.content.get(path), mimeType: 'text/markdown' });
+            }
+            case 'content-put':
+                store.content.set(path, req.content ?? '');
+                store.mtime += 1;
+                return json({ file: pageFile(path) });
+            case 'page-post': {
+                const type: NoteNodeType = req.isDir ? (path.includes('/') ? 'section' : 'notebook') : 'page';
+                const effectivePath = type === 'page' && !path.endsWith('.md') ? `${path}.md` : path;
+                store.insertNode(parentOf(effectivePath), {
+                    name: baseNameOf(effectivePath), path: effectivePath, type, ...(type === 'page' ? {} : { children: [] }),
+                });
+                if (type === 'page') store.content.set(effectivePath, '');
+                return json({ file: { ...pageFile(effectivePath), ...(req.isDir ? { isDir: true, revision: '' } : {}) } });
+            }
+            case 'path-patch': {
+                const newPath = req.file?.path ?? '';
+                const isFile = store.content.has(path) || path.endsWith('.md');
+                const effectiveNew = isFile && !newPath.endsWith('.md') ? `${newPath}.md` : newPath;
+                store.renameNode(path, effectiveNew);
+                return json({ file: { path: effectiveNew, name: baseNameOf(effectiveNew) } });
+            }
+            case 'path-delete':
+                store.removeNode(path);
+                store.content.delete(path);
+                return json({});
+            case 'order-put':
+                return json({ file: { path, name: baseNameOf(path), isDir: true, order: req.file?.order ?? [] } });
+            case 'image-post':
+                // Deterministic path so specs can assert the inserted node's URL.
+                return json({ file: { path: MOCK_UPLOADED_PDF_PATH, name: baseNameOf(MOCK_UPLOADED_PDF_PATH) } });
+            case 'search': {
+                const results = store.searchResults.flatMap(r => r.matches
+                    .filter(m => (textSearch ? m.line > 0 : m.line === 0))
+                    .map(m => ({ path: r.path, line: m.line, text: m.text })));
+                return json({ results });
+            }
+            default:
+                return route.continue();
+        }
+    });
 }
 
 /**

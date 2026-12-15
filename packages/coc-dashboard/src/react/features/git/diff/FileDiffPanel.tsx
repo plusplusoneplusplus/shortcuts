@@ -7,11 +7,10 @@
  */
 
 import { useState, useEffect, useCallback, useContext, useRef, useMemo, type RefObject } from 'react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Spinner, Button } from '../../../ui';
-import { UnifiedDiffViewer, HunkNavButtons, computeDiffLines } from './UnifiedDiffViewer';
+import { HunkNavButtons, computeDiffLines } from './UnifiedDiffViewer';
 import type { UnifiedDiffViewerHandle, DiffLine } from './UnifiedDiffViewer';
-import { SideBySideDiffViewer } from './SideBySideDiffViewer';
 import { useDiffViewMode } from '../hooks/useDiffViewMode';
 import { DiffViewToggle, DiffWordWrapToggle, MarkdownDiffModeToggle, isMarkdownDiffPath } from './DiffViewToggle';
 import { DiffMiniMap } from './DiffMiniMap';
@@ -22,9 +21,6 @@ import { useDiffFindShortcut } from './useDiffFindShortcut';
 import { useDiffComments } from '../hooks/useDiffComments';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
 import { FileLevelComments, splitFileComments } from './FileLevelComments';
-import { CommentSidebar } from '../../../tasks/comments/CommentSidebar';
-import { CommentPopover } from '../../../tasks/comments/CommentPopover';
-import { InlineCommentPopup } from '../../../tasks/comments/InlineCommentPopup';
 import { useQueue } from '../../../contexts/QueueContext';
 import { useCrossFileNav } from '../hooks/useCrossFileNav';
 import type { HunkNavigationHandle } from '../hooks/useCrossFileNav';
@@ -39,7 +35,7 @@ import type { DiffSelectionDragSource } from './diffSelectionContext';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
 import { MonacoFileDiffViewer, type MonacoFileDiffViewerHandle } from './MonacoFileDiffViewer';
 import type { DiffEditorFactory } from './monacoDiffEditorAdapter';
-import { resolveDiffEngineSelection, type DiffContentLoadState, type DiffEngineResolution } from './diffEngineResolution';
+import { resolveDiffEngineSelection, type DiffContentLoadState } from './diffEngineResolution';
 import { DiffEngineFallbackBanner } from './DiffEngineFallbackBanner';
 import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -57,6 +53,7 @@ import { createDiffLineIndexResolver } from './diffCoords';
 import type { ReviewContentMatch } from './reviewContentSearch';
 import { DiffCommentThread } from './DiffCommentThread';
 import { useDiffPanelComments, useRevealDiffComment } from './useDiffPanelComments';
+import { ClassicDiffViewer, DiffCommentOverlays, DiffCommentSidebar, DiffTruncationBanner, FullContextUnavailableBanner, SearchOutsidePatchNotice } from './DiffPanelParts';
 import { useInitialDiffHunk } from './useInitialDiffHunk';
 
 export type ReviewContentSearchTarget = ReviewContentMatch & { filePath: string };
@@ -90,13 +87,6 @@ export interface FileDiffPanelProps {
     isReviewed?: boolean;
     onToggleReviewed?: () => void;
     /**
-     * Optional classification props (AC-02). Forwarded to the unified diff
-     * viewer so filtered-out hunks render as compact summary rows instead
-     * of disappearing.
-     */
-    getHunkClassification?: (filePath: string, hunkIndex: number) => import('@plusplusoneplusplus/coc-client').HunkClassification | undefined;
-    hunkActiveFilters?: Set<import('@plusplusoneplusplus/coc-client').HunkCategory>;
-    /**
      * Extra controls rendered in the right-hand button group of the sticky
      * header (e.g. the inline PR Files tab's "Pop out" button). Omitting it
      * leaves the header markup unchanged.
@@ -105,7 +95,6 @@ export interface FileDiffPanelProps {
     /** Monaco diff editor factory; wiring tests pass an owned adapter. */
     createDiffEditor?: DiffEditorFactory;
     focusComment?: DiffComment | null;
-    onDiffEngineChange?: (engine: DiffEngineResolution['engine']) => void;
 }
 
 /** A spot in one file of this review: a jump target or a back origin. */
@@ -135,11 +124,8 @@ export function FileDiffPanel({
     showChatToggle = true,
     isReviewed,
     onToggleReviewed,
-    getHunkClassification,
-    hunkActiveFilters,
     headerActions,
     createDiffEditor,
-    onDiffEngineChange,
     reviewChat,
     focusComment,
 }: FileDiffPanelProps) {
@@ -159,12 +145,8 @@ export function FileDiffPanel({
         setFullContextMode(false);
     }, [filePath]);
 
-    const diffUrl = fullContextMode && source.fullContextFileDiffUrl
-        ? source.fullContextFileDiffUrl(filePath)
-        : source.fileDiffUrl(filePath);
-    const fullDiffUrl = source.supportsTruncation ? source.fileDiffUrl(filePath, true) : null;
     const { diff, loading, error, retry, truncated, totalLines, requestFullDiff, fullContextUnavailable } =
-        useFileDiff(diffUrl, fullDiffUrl, source.routingTarget === undefined ? workspaceId : source.routingTarget);
+        useFileDiff(source, filePath, fullContextMode && source.supportsFullContext === true, source.routingTarget === undefined ? workspaceId : source.routingTarget);
 
     // ── View mode ──
     const [viewMode, setViewMode] = useDiffViewMode();
@@ -240,9 +222,6 @@ export function FileDiffPanel({
         searchLayoutTargetRef.current = searchTarget;
         if (searchTarget?.side === 'old') setViewMode('split');
     }, [searchTarget, showEditor, setViewMode]);
-    useEffect(() => {
-        onDiffEngineChange?.(engineSelection.engine);
-    }, [onDiffEngineChange, engineSelection.engine]);
 
     // ── UI state ──
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -286,14 +265,11 @@ export function FileDiffPanel({
     const diffContext = source.commentContext(filePath);
     const commentActions = useDiffComments(workspaceId, diffContext, source.routingTarget);
     const {
-        comments, loading: commentsLoading, addComment, deleteComment, updateComment,
-        resolveComment, unresolveComment, runRelocation, askAI, aiLoadingIds, aiErrors,
-        clearAiError, resolvingIds, deletingIds, copyAllCommentsAsPrompt,
-        fixWithAI,
+        comments, addComment, runRelocation, fixWithAI,
     } = commentActions;
     const panelIdentity = JSON.stringify([workspaceId, attachmentDestinationId, source.routingTarget, source.cacheKey, filePath]);
-    const { popupState, setPopupState, activePopoverComment, setActivePopoverComment, popoverPos,
-        handleAddComment, handleCommentClick, handlePopupSubmit } = useDiffPanelComments(panelIdentity, addComment);
+    const panelComments = useDiffPanelComments(panelIdentity, addComment);
+    const { handleAddComment, handleCommentClick } = panelComments;
     const handleSidebarCommentClick = useRevealDiffComment(panelIdentity, scrollContainerRef, monacoViewerRef, showEditor);
     const sendComments = useSendReviewComments(workspaceId, comments, diffContext);
     const { lineComments, fileComments } = useMemo(() => splitFileComments(comments), [comments]);
@@ -336,13 +312,6 @@ export function FileDiffPanel({
     useInitialDiffHunk(viewerRef, panelIdentity, initialHunkTarget, !searchTarget && classicActive && !!diff && !loading);
 
     // ── Handlers ──
-
-    const handleAskAI = useCallback(
-        (id: string, commandId: string, customQuestion?: string) => {
-            void askAI(id, { commandId, customQuestion });
-        },
-        [askAI],
-    );
 
     const handleFixWithAI = useCallback((id: string) => {
         if (shouldSkipResolveDialog()) {
@@ -543,7 +512,7 @@ export function FileDiffPanel({
                     {onBack && (
                         <button
                             onClick={onBack}
-                            className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline flex-shrink-0"
+                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex-shrink-0"
                             data-testid={backTestId}
                         >
                             ← {backLabel}
@@ -553,7 +522,7 @@ export function FileDiffPanel({
                         <button
                             type="button"
                             onClick={goBackFromDefinition}
-                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#0078d4]/40 px-1.5 text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:bg-[#0078d4]/10"
+                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
                             title="Back to where go to definition started (Alt+←)"
                             data-testid="diff-definition-back-chip"
                         >
@@ -589,13 +558,13 @@ export function FileDiffPanel({
                             {editorSides && <DiffWordWrapToggle />}
                         </>
                     )}
-                    {!markdownRendered && classicActive && source.fullContextFileDiffUrl && (
+                    {!markdownRendered && classicActive && source.supportsFullContext && (
                         <button
                             onClick={() => setFullContextMode(m => !m)}
                             title={fullContextMode ? 'Switch to hunk-only diff' : 'Show full-file context'}
                             className={
                                 fullContextMode
-                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-[#0078d4] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#005a9e] hover:bg-[#cce0ff] dark:border-[#3794ff] dark:bg-[#1e3a5f] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
+                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-[#5b4bdb] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#4a3bcc] hover:bg-[#cce0ff] dark:border-[#8577f5] dark:bg-[#2b2752] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
                                     : 'inline-flex h-6 items-center gap-1 rounded border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
                             }
                             data-testid="full-context-toggle-btn"
@@ -675,16 +644,7 @@ export function FileDiffPanel({
                         <DiffEngineFallbackBanner reason={fallbackReason} onRetry={retryEditor} />
                     )}
                     {searchOutsidePatch && !markdownRendered && (
-                        <div className="flex items-center gap-2 px-4 py-2 text-xs" role="status" data-testid="search-outside-patch">
-                            <span>{searchTarget.side.toUpperCase()} line {searchTarget.line} is outside the displayed diff.</span>
-                            {source.fetchFileContent && (
-                                <Button variant="secondary" size="sm" onClick={() => {
-                                    retryEditor();
-                                }}>
-                                    Open in Editor view
-                                </Button>
-                            )}
-                        </div>
+                        <SearchOutsidePatchNotice side={searchTarget.side} line={searchTarget.line} onOpenEditor={source.fetchFileContent ? retryEditor : undefined} />
                     )}
                     {displayedEditor && !markdownRendered && (
                         <div hidden={!showEditor} className="h-full" aria-hidden={!showEditor}>
@@ -743,76 +703,26 @@ export function FileDiffPanel({
                         </div>
                     ) : diff ? (
                         <>
-                            {viewMode === 'split' ? (
-                                <SideBySideDiffViewer
-                                    ref={viewerRef}
-                                    diff={diff}
-                                    fileName={filePath}
-                                    enableComments
-                                    showLineNumbers
-                                    comments={lineComments}
-                                    onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
-                                    onAddComment={handleAddComment}
-                                    onAskAI={handleAskAIDiff}
-                                    onCopyAsContext={handleCopyAsContext}
-                                    onCommentClick={handleCommentClick}
-                                    matchRangesByLine={classicMatchRanges}
-                                    diffSelectionDragSource={diffSelectionDragSource}
-                                    data-testid="file-diff-content"
-                                />
-                            ) : (
-                                <UnifiedDiffViewer
-                                    ref={viewerRef}
-                                    diff={diff}
-                                    fileName={filePath}
-                                    enableComments
-                                    showLineNumbers
-                                    /* The header already names the file, so the
-                                       raw git preamble is dropped (split mode
-                                       drops it too). */
-                                    hideFileHeaders
-                                    comments={lineComments}
-                                    onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
-                                    onAddComment={handleAddComment}
-                                    onAskAI={handleAskAIDiff}
-                                    onCopyAsContext={handleCopyAsContext}
-                                    onCommentClick={handleCommentClick}
-                                    filePath={filePath}
-                                    getHunkClassification={getHunkClassification}
-                                    activeFilters={searchTarget ? undefined : hunkActiveFilters}
-                                    matchRangesByLine={classicMatchRanges}
-                                    diffSelectionDragSource={diffSelectionDragSource}
-                                    data-testid="file-diff-content"
-                                />
-                            )}
-                            {truncated && classicActive && (
-                                <div
-                                    className="flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
-                                    data-testid="diff-truncation-banner"
-                                >
-                                    <span>
-                                        Diff truncated (showing first 5,000 of{' '}
-                                        {totalLines.toLocaleString()} lines).
-                                    </span>
-                                    <button
-                                        className="text-[#0366d6] dark:text-[#58a6ff] underline hover:no-underline font-medium"
-                                        onClick={requestFullDiff}
-                                        data-testid="load-full-diff-btn"
-                                    >
-                                        Load full diff
-                                    </button>
-                                </div>
-                            )}
-                            {fullContextUnavailable && classicActive && (
-                                <div
-                                    className="flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
-                                    data-testid="full-context-unavailable-banner"
-                                >
-                                    <span>
-                                        Full-file context unavailable for this file after trying to load the PR commits. Showing hunk diff instead.
-                                    </span>
-                                </div>
-                            )}
+                            <ClassicDiffViewer
+                                viewMode={viewMode}
+                                viewerRef={viewerRef}
+                                diff={diff}
+                                fileName={filePath}
+                                enableComments
+                                showLineNumbers
+                                hideFileHeaders
+                                comments={lineComments}
+                                onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
+                                onAddComment={handleAddComment}
+                                onAskAI={handleAskAIDiff}
+                                onCopyAsContext={handleCopyAsContext}
+                                onCommentClick={handleCommentClick}
+                                matchRangesByLine={classicMatchRanges}
+                                diffSelectionDragSource={diffSelectionDragSource}
+                                data-testid="file-diff-content"
+                            />
+                            {truncated && classicActive && <DiffTruncationBanner totalLines={totalLines} onLoadFull={requestFullDiff} />}
+                            {fullContextUnavailable && classicActive && <FullContextUnavailableBanner />}
                         </>
                     ) : (
                         <div className="text-xs text-[#848484]" data-testid="file-diff-empty">
@@ -828,27 +738,14 @@ export function FileDiffPanel({
 
                 {/* ── Comment sidebar ── */}
                 {sidebarOpen && (
-                    <CommentSidebar
-                        taskId={workspaceId}
+                    <DiffCommentSidebar
+                        workspaceId={workspaceId}
                         filePath={filePath}
-                        comments={comments}
-                        loading={commentsLoading}
-                        onResolve={(id) => { void resolveComment(id); }}
-                        onUnresolve={(id) => { void unresolveComment(id); }}
-                        onDelete={(id) => { void deleteComment(id); }}
-                        onEdit={(id, text) => { void updateComment(id, { comment: text }); }}
-                        onAskAI={handleAskAI}
-                        {...sendComments}
+                        actions={commentActions}
+                        sendComments={sendComments}
                         onFixWithAI={handleFixWithAI}
                         onCommentClick={handleSidebarCommentClick}
-                        aiLoadingIds={aiLoadingIds}
-                        aiErrors={aiErrors}
-                        onClearAiError={clearAiError}
-                        resolvingIds={resolvingIds}
-                        deletingIds={deletingIds}
-                        onCopyPrompt={copyAllCommentsAsPrompt}
                         onClose={() => setSidebarOpen(false)}
-                        data-testid="diff-comment-sidebar"
                     />
                 )}
 
@@ -863,30 +760,7 @@ export function FileDiffPanel({
             </div>
 
             {/* ── Overlays ── */}
-            {popupState && (
-                <InlineCommentPopup
-                    position={popupState.position}
-                    onSubmit={handlePopupSubmit}
-                    onCancel={() => setPopupState(null)}
-                />
-            )}
-            {activePopoverComment && popoverPos && (
-                <CommentPopover
-                    comment={activePopoverComment}
-                    position={popoverPos}
-                    onClose={() => setActivePopoverComment(null)}
-                    onResolve={(id) => { void resolveComment(id); }}
-                    onUnresolve={(id) => { void unresolveComment(id); }}
-                    onDelete={(id) => { void deleteComment(id); setActivePopoverComment(null); }}
-                    onEdit={(id, text) => { void updateComment(id, { comment: text }); }}
-                    onAskAI={handleAskAI}
-                    aiLoading={aiLoadingIds.has(activePopoverComment.id)}
-                    aiError={aiErrors.get(activePopoverComment.id) ?? null}
-                    onClearAiError={clearAiError}
-                    isResolving={resolvingIds.has(activePopoverComment.id)}
-                    isDeleting={deletingIds.has(activePopoverComment.id)}
-                />
-            )}
+            <DiffCommentOverlays actions={commentActions} panel={panelComments} />
         </div>
     );
 }

@@ -30,23 +30,21 @@ import type {
 import type { PermissionHandler } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { PROMPT_NOT_DELIVERED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
 import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
-import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
+import { isOrchestratorMetadata } from '../processes/relay-sender';
 import { resolveContinuationMode } from './continuation-mode';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -73,8 +71,11 @@ import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
+import { resolveReplyText } from './reply-text';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
+import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
+import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
 // ============================================================================
@@ -212,7 +213,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
      * concurrent metadata writes are preserved.
      */
     private async persistTurnReasoningEffort(processId: string, effort: string | undefined): Promise<void> {
-        const current = await this.store.getProcess(processId);
+        const current = await getProcessInfo(this.store, processId);
         if (!current) return;
         const recorded = current.metadata?.reasoningEffort;
         if ((recorded ?? undefined) === (effort ?? undefined)) return;
@@ -321,6 +322,15 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
         })();
 
+        // An orchestrator pins its warm client (no idle TTL), so the provider it
+        // just left would otherwise keep a live client forever. Best-effort.
+        if (continuation.providerChanged && isOrchestratorMetadata(process)) {
+            try {
+                void this.getAiServiceForProvider(activeBinding.provider as ChatProvider)
+                    .evictWarm?.({ warmKey: processId })?.catch(() => undefined);
+            } catch { /* source provider disabled: nothing warm to release */ }
+        }
+
         const workingDirectory = process.workingDirectory || this.defaultWorkingDirectory;
 
         const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
@@ -413,6 +423,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 cutoffTurnIndex: options?.historyCutoffTurnIndex,
                 targetProvider: continuation.provider,
                 contextWindow: providerModel.model ? getModelContextWindow(providerModel.model) : undefined,
+                // Orchestrators carry the project's running record, so a
+                // provider switch hands over everything since the last summary.
+                extendedBudget: isOrchestratorMetadata(process),
             });
 
         // No `enqueuedAt`: a follow-up is dispatched directly, so there is no
@@ -564,6 +577,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     compaction: process.metadata?.compaction,
                     canResumeSession,
                 }),
+                images,
             });
             const repoGroupContext = decorated.repoGroupContext;
             // The mode directive rides the user turn, not the system prompt, so
@@ -645,6 +659,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                // Project orchestrators run at a fixed, lowest effort.
+                lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, sessionProvider, followUpAiService),
                 onReasoningSelectionError: (err, ctx) => resolveFollowUpReasoningSelection({
@@ -680,7 +696,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // and hooks), but still keeps native CLI plugins off.
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
-            const environmentVariables = await this.resolveChatEnvironmentVariables(wsId);
+            // Copilot and Claude compact in the background themselves; the
+            // chat's auto-compact threshold becomes their native trigger.
+            const nativeCompaction = nativeCompactionOptions(sessionProvider, process, readNativeCompactionSettings(this.dataDir));
+            const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
+            const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
+                ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
+                : undefined;
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -718,6 +740,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(nativeCompaction.backgroundCompactionThreshold !== undefined
+                        ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
+                        : {}),
+                    ...(nativeCompaction.codexThreadConfig ? { codexThreadConfig: nativeCompaction.codexThreadConfig } : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger
@@ -826,6 +852,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const pendingSuggestions = this.getPendingSuggestions(processId);
+            const replyText = turnAbort.signal.aborted ? result.response : resolveReplyText(result.response, result.toolCalls);
             let assistantTurn: ConversationTurn;
             let allTurns: ConversationTurn[];
 
@@ -834,11 +861,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || '(No text response)',
+                        content: replyText || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
                         timeline: followUpTimeline,
+                        // A reply the user stopped is kept with a "Stopped" marker.
+                        ...(turnAbort.signal.aborted ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                         suggestions: pendingSuggestions,
                         tokenUsage: result.tokenUsage,
                         ...(result.effectiveModel ? { model: result.effectiveModel } : {}),
@@ -860,11 +889,12 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             // A turn that reports no model keeps the chat's known one.
                             model: result.effectiveModel ?? current.metadata?.model,
                         };
+                        const cancelled = turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled';
                         return {
-                            status: turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled'
-                                ? 'cancelled' as const : 'completed' as const,
+                            status: cancelled ? 'cancelled' as const : 'completed' as const,
                             endTime: new Date(),
-                            result: result.response || undefined,
+                            ...(cancelled ? {} : clearStaleRestartError(current.error)),
+                            result: replyText || undefined,
                             metadata,
                             ...sessionTokenUpdates,
                             ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
@@ -904,7 +934,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 logLabel: FOLLOW_UP_LOG_LABEL,
             });
 
-            const finalStatus = (await this.store.getProcess(processId))?.status === 'cancelled' ? 'cancelled' : 'completed';
+            const finalStatus = (await getProcessInfo(this.store, processId))?.status === 'cancelled' ? 'cancelled' : 'completed';
             this.settleTurnPerformance(processId, {
                 turnIndex: turnPerformanceOrdinal,
                 workspaceId: wsId,
@@ -943,17 +973,23 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const partial = this.capturePartialTurn(processId);
+            // A reply the user stopped is kept (even empty) with the Stopped
+            // marker, never as an "Error: … aborted" line. A message the agent
+            // never took gets the same marker with its reason, which the chat
+            // shows as "not delivered" with Retry.
+            const notDelivered = errorMsg === PROMPT_NOT_DELIVERED_REASON;
+            const keepPartial = partial.hasPartial || turnAbort.signal.aborted || notDelivered;
 
             await this.appendFinalConversationTurn(
                 processId,
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: partial.hasPartial ? partial.content : `Error: ${errorMsg}`,
+                        content: keepPartial ? partial.content : `Error: ${errorMsg}`,
                         timestamp: new Date(),
                         turnIndex,
                         timeline: partial.hasPartial ? partial.timeline : [],
-                        ...(partial.hasPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
+                        ...(keepPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
                         ...(partial.hasPartial && partial.suggestions ? { suggestions: partial.suggestions } : {}),
                         ...(turnSource ? { turnSource } : {}),
                         ...turnProviderAttribution(sessionProvider, turnSegmentId),
@@ -993,7 +1029,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 kind: (process.metadata?.type as string | undefined) ?? process.type,
                 status: turnAbort.signal.aborted ? 'cancelled' : 'errored',
             });
-            const finalStatus = (await this.store.getProcess(processId))?.status === 'cancelled' ? 'cancelled' : 'failed';
+            const finalStatus = (await getProcessInfo(this.store, processId))?.status === 'cancelled' ? 'cancelled' : 'failed';
             this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
             if (continuation.strictResume) {
                 throw error instanceof Error ? error : new Error(errorMsg);

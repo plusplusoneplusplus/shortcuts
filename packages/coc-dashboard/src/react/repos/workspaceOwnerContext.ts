@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 
 export interface WorkspaceOwner {
     /** Raw id used in owner API paths and request bodies. */

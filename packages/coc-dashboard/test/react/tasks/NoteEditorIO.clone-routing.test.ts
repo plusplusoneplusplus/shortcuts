@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => {
             previewWorkspaceFile: vi.fn().mockResolvedValue({ content: '', mtime: 1 }),
             writeContent: vi.fn().mockResolvedValue({ path: 'p.md', updated: true, mtime: 2 }),
         },
-        notes: { uploadImage: vi.fn().mockResolvedValue({ path: '.attachments/i.png' }) },
+        notes: { uploadAttachment: vi.fn().mockResolvedValue({ path: '.attachments/i.png' }) },
     });
     return {
         local: makeClient('local'),
@@ -69,10 +69,10 @@ describe('WorkspaceFileNoteEditorIO clone routing', () => {
 
         expect(mocks.remote.tasks.previewWorkspaceFile).toHaveBeenCalledTimes(1);
         expect(mocks.remote.tasks.writeContent).toHaveBeenCalledTimes(1);
-        expect(mocks.remote.notes.uploadImage).toHaveBeenCalledTimes(1);
+        expect(mocks.remote.notes.uploadAttachment).toHaveBeenCalledTimes(1);
         expect(mocks.local.tasks.previewWorkspaceFile).not.toHaveBeenCalled();
         expect(mocks.local.tasks.writeContent).not.toHaveBeenCalled();
-        expect(mocks.local.notes.uploadImage).not.toHaveBeenCalled();
+        expect(mocks.local.notes.uploadAttachment).not.toHaveBeenCalled();
     });
 
     it('keeps a local workspace id on the default client', async () => {
@@ -90,16 +90,16 @@ describe('WorkspaceFileNoteEditorIO clone routing', () => {
         const io = createWorkspaceFileNoteEditorIO();
 
         expect(io.imageApiUrl(REMOTE_WS, '.attachments/a.png')).toBe(
-            `${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/image?path=.attachments%2Fa.png`,
+            `${REMOTE_BASE}/api/raw?root=notes&id=${REMOTE_WS}&path=.attachments%2Fa.png`,
         );
         expect(io.localImageApiUrl(REMOTE_WS, '/abs/a.png')).toBe(
-            `${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/local-image?path=%2Fabs%2Fa.png`,
+            `${REMOTE_BASE}/api/raw?root=repo&id=${REMOTE_WS}&path=%2Fabs%2Fa.png`,
         );
         expect(io.imageApiUrl('local-ws', '.attachments/a.png')).toBe(
-            '/api/workspaces/local-ws/notes/image?path=.attachments%2Fa.png',
+            '/api/raw?root=notes&id=local-ws&path=.attachments%2Fa.png',
         );
         expect(io.localImageApiUrl('local-ws', '/abs/a.png')).toBe(
-            '/api/workspaces/local-ws/notes/local-image?path=%2Fabs%2Fa.png',
+            '/api/raw?root=repo&id=local-ws&path=%2Fabs%2Fa.png',
         );
     });
 });
@@ -114,7 +114,7 @@ describe('TasksNoteEditorIO clone routing', () => {
 
         expect(mocks.remote.tasks.getContent).toHaveBeenCalledTimes(1);
         expect(mocks.remote.tasks.writeContent).toHaveBeenCalledTimes(1);
-        expect(mocks.remote.notes.uploadImage).toHaveBeenCalledTimes(1);
+        expect(mocks.remote.notes.uploadAttachment).toHaveBeenCalledTimes(1);
         expect(mocks.local.tasks.getContent).not.toHaveBeenCalled();
     });
 
@@ -131,10 +131,10 @@ describe('TasksNoteEditorIO clone routing', () => {
         const io = createTasksNoteEditorIO();
 
         expect(io.imageApiUrl(REMOTE_WS, '.attachments/a.png')).toBe(
-            `${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/image?path=.attachments%2Fa.png`,
+            `${REMOTE_BASE}/api/raw?root=notes&id=${REMOTE_WS}&path=.attachments%2Fa.png`,
         );
         expect(io.imageApiUrl('local-ws', '.attachments/a.png')).toBe(
-            '/api/workspaces/local-ws/notes/image?path=.attachments%2Fa.png',
+            '/api/raw?root=notes&id=local-ws&path=.attachments%2Fa.png',
         );
     });
 });

@@ -1,11 +1,8 @@
 /**
- * Server-Sent Events endpoint for real-time process output streaming.
- * Clients connect to `GET /api/processes/:id/stream` to receive output chunks
- * as they arrive, followed by a status + done event on completion.
+ * A chat's live activity stream (output chunks, tool calls, status, done),
+ * served as ChatActivity events on ChatService.WatchChat / EventService.Watch.
  */
 
-import { writeNamedEvent, writeSseHeaders } from '../shared/sse-writer';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProcessStore, ProcessOutputEvent, ConversationTurnsPage } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
@@ -15,7 +12,7 @@ import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPad, PadEditor } from '../pad/pad-store';
 
 // ============================================================================
@@ -178,7 +175,7 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: suggestions       → { suggestions: string[], turnIndex: number }
  *   event: ask-user          → { questionId, question, type, options?, defaultValue?, turnIndex }
  *   event: token-usage       → { turnIndex, tokenUsage, cumulativeTokenUsage?, conversationCostEstimate?, sessionTokenLimit?, sessionCurrentTokens?, sessionSystemTokens?, sessionToolTokens?, sessionConversationTokens? }
- *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain }
+ *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain, agentIdle }
  *   event: compaction        → ProviderCompactionEvent (id, phase, trigger, execution?, tokensBefore?, tokensAfter?, error?)
  *   event: canvas-updated    → { canvasId, title, revision, editor }
  *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
@@ -187,44 +184,66 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: done               → { processId }
  *   event: heartbeat          → {}
  */
-export async function handleProcessStream(
-    req: IncomingMessage,
-    res: ServerResponse,
-    processId: string,
-    store: ProcessStore,
-    warmBridge: WarmStatusBridge = warmStatusBridge,
-    backgroundTasks: BackgroundTasksRegistry = backgroundTasksRegistry,
-    botManagedConversationsEnabled: () => boolean = () => false,
-): Promise<void> {
-    // Parse workspaceId hint from the query string for direct-path lookup
-    const parsed = new URL(req.url ?? '/', 'http://x');
-    const wsId = parsed.searchParams.get('workspace') ?? parsed.searchParams.get('workspaceId') ?? undefined;
-    // Warm-only mode: the SPA opens this lightweight stream purely to receive
-    // `warm_status` pushes (AC-02). Unlike the main stream it skips the
-    // conversation replay and stays open for completed/failed/cancelled
-    // processes — the dominant warm case is typing a follow-up on a finished
-    // conversation whose provider client is still parked warm.
-    const warmOnly = parsed.searchParams.get('warm') === '1';
-    const requestedWarmProvider = asProviderId(parsed.searchParams.get('provider'));
+/** Where a chat activity stream writes: SSE frames, or ChatActivity RPC events. */
+export interface ChatActivitySink {
+    send(kind: string, data: unknown): void;
+    /** The stream is over (the turn finished). */
+    end(): void;
+    /** Runs `cleanup` once the reader goes away. */
+    onClose(cleanup: () => void): void;
+}
 
+export interface ChatActivityOptions {
+    workspaceId?: string;
+    /** Only `warm_status` events, kept open for finished chats too (the `?warm=1` stream). */
+    warmOnly?: boolean;
+    warmProvider?: string;
+}
+
+export interface ChatActivityDeps {
+    store: ProcessStore;
+    warmBridge?: WarmStatusBridge;
+    backgroundTasks?: BackgroundTasksRegistry;
+    botManagedConversationsEnabled?: () => boolean;
+}
+
+/**
+ * A chat's live activity: a conversation snapshot, then every provider event
+ * (chunks, tool calls, token usage, questions, ...) until the turn finishes.
+ * Served by ChatService.WatchChat(activity) and EventService.Watch. Returns false,
+ * having sent nothing, when the chat does not exist; `onStart` runs right
+ * before the first event.
+ */
+export async function streamChatActivity(
+    processId: string,
+    options: ChatActivityOptions,
+    deps: ChatActivityDeps,
+    sink: ChatActivitySink,
+    onStart: () => void = () => {},
+): Promise<boolean> {
+    const { store } = deps;
+    const warmBridge = deps.warmBridge ?? warmStatusBridge;
+    const backgroundTasks = deps.backgroundTasks ?? backgroundTasksRegistry;
+    const botManagedConversationsEnabled = deps.botManagedConversationsEnabled ?? (() => false);
+    const wsId = options.workspaceId;
+    const warmOnly = options.warmOnly === true;
+    const requestedWarmProvider = asProviderId(options.warmProvider);
+    const send = sink.send;
     // 1. Look up the process — 404 if not found
     let history = await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS });
     let process = history?.process;
     if (!process || (wsId !== undefined && process.metadata?.workspaceId !== wsId)) {
         getServerLogger().warn({ processId }, 'SSE: process not found');
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Process not found' }));
-        return;
+        return false;
     }
 
-    // 2. Set SSE headers
-    writeSseHeaders(res);
-    res.flushHeaders();
+    // 2. Start the stream (SSE headers)
+    onStart();
     getServerLogger().debug({ processId, warmOnly }, 'SSE stream started');
 
     if (warmOnly) {
-        streamWarmStatusOnly(req, res, processId, process, store, warmBridge, requestedWarmProvider);
-        return;
+        streamWarmStatusOnly(sink, processId, process, store, warmBridge, requestedWarmProvider);
+        return true;
     }
 
     // 3. For running processes, flush buffered content before replay
@@ -236,13 +255,13 @@ export async function handleProcessStream(
             process = refreshed;
         } else {
             getServerLogger().warn({ processId }, 'SSE: process unavailable after flush');
-            res.end();
-            return;
+            sink.end();
+            return true;
         }
     }
 
     // 4. Replay persisted conversation history as a structured snapshot
-    replayConversationTurns(res, process, botManagedConversationsEnabled(), history?.page);
+    replayConversationTurns(send, process, botManagedConversationsEnabled(), history?.page);
 
     // Replay pending ask-user questions whenever the process has them — regardless
     // of status. ChatBaseExecutor finishes its SDK turn with `status='completed'`
@@ -251,21 +270,21 @@ export async function handleProcessStream(
     // authoritative signal that the user still owes an answer.
     if (process.pendingAskUser && process.pendingAskUser.length > 0) {
         for (const question of process.pendingAskUser) {
-            writeNamedEvent(res, 'ask-user', question);
+            send('ask-user', question);
         }
     }
 
     // 5. If already completed/failed/cancelled, send final status + close
     if (process.status !== 'running' && process.status !== 'queued') {
-        writeNamedEvent(res, 'status', {
+        send('status', {
             status: process.status,
             result: process.result,
             error: process.error,
         });
-        writeNamedEvent(res, 'done', { processId });
-        res.end();
+        send('done', { processId });
+        sink.end();
         getServerLogger().debug({ processId, eventCount: 0 }, 'SSE stream ended');
-        return;
+        return true;
     }
 
     // 6. Subscribe to output chunks via store.onProcessOutput
@@ -300,14 +319,14 @@ export async function handleProcessStream(
         const eventType = (event as { type: string }).type;
         eventCount++;
         if (event.type === 'provider-session') {
-            writeNamedEvent(res, 'provider-session', {
+            send('provider-session', {
                 activeProviderSession: event.activeProviderSession,
                 turnIndex: event.turnIndex,
             });
         } else if (event.type === 'chunk') {
-            writeNamedEvent(res, 'chunk', { content: event.content });
+            send('chunk', { content: event.content });
         } else if (event.type === 'tool-start') {
-            writeNamedEvent(res, 'tool-start', {
+            send('tool-start', {
                 turnIndex: event.turnIndex,
                 toolCallId: event.toolCallId,
                 parentToolCallId: event.parentToolCallId,
@@ -315,7 +334,7 @@ export async function handleProcessStream(
                 parameters: event.parameters,
             });
         } else if (event.type === 'tool-complete') {
-            writeNamedEvent(res, 'tool-complete', {
+            send('tool-complete', {
                 turnIndex: event.turnIndex,
                 toolCallId: event.toolCallId,
                 parentToolCallId: event.parentToolCallId,
@@ -325,7 +344,7 @@ export async function handleProcessStream(
                 ...(event.approvalOutcome ? { approvalOutcome: event.approvalOutcome } : {}),
             });
         } else if (event.type === 'tool-failed') {
-            writeNamedEvent(res, 'tool-failed', {
+            send('tool-failed', {
                 turnIndex: event.turnIndex,
                 toolCallId: event.toolCallId,
                 parentToolCallId: event.parentToolCallId,
@@ -335,32 +354,32 @@ export async function handleProcessStream(
                 ...(event.approvalOutcome ? { approvalOutcome: event.approvalOutcome } : {}),
             });
         } else if (event.type === 'tool-progress') {
-            writeNamedEvent(res, 'tool-progress', {
+            send('tool-progress', {
                 toolCallId: event.toolCallId,
                 parentToolCallId: event.parentToolCallId,
                 toolName: event.toolName,
                 progressMessage: event.progressMessage,
             });
         } else if (event.type === 'permission-request') {
-            writeNamedEvent(res, 'permission-request', {
+            send('permission-request', {
                 turnIndex: event.turnIndex,
                 permissionId: event.permissionId,
                 kind: event.kind,
                 description: event.description,
             });
         } else if (event.type === 'pipeline-phase') {
-            writeNamedEvent(res, 'workflow-phase', event.pipelinePhase);
+            send('workflow-phase', event.pipelinePhase);
         } else if (event.type === 'pipeline-progress') {
-            writeNamedEvent(res, 'workflow-progress', event.pipelineProgress);
+            send('workflow-progress', event.pipelineProgress);
         } else if (event.type === 'item-process') {
-            writeNamedEvent(res, 'item-process', event.itemProcess);
+            send('item-process', event.itemProcess);
         } else if (event.type === 'suggestions') {
-            writeNamedEvent(res, 'suggestions', {
+            send('suggestions', {
                 suggestions: event.suggestions,
                 turnIndex: event.turnIndex,
             });
         } else if (event.type === 'token-usage') {
-            writeNamedEvent(res, 'token-usage', {
+            send('token-usage', {
                 turnIndex: event.turnIndex,
                 tokenUsage: event.tokenUsage,
                 cumulativeTokenUsage: event.cumulativeTokenUsage,
@@ -372,67 +391,70 @@ export async function handleProcessStream(
                 ...(event.sessionConversationTokens != null ? { sessionConversationTokens: event.sessionConversationTokens } : {}),
             });
         } else if (event.type === 'message-queued') {
-            writeNamedEvent(res, 'message-queued', {
+            send('message-queued', {
                 turnIndex: event.turnIndex,
                 deliveryMode: event.deliveryMode,
                 queuePosition: event.queuePosition,
                 ...(event.optimisticId !== undefined ? { optimisticId: event.optimisticId } : {}),
             });
         } else if (event.type === 'message-steering') {
-            writeNamedEvent(res, 'message-steering', {
+            send('message-steering', {
                 turnIndex: event.turnIndex,
                 ...(event.optimisticId !== undefined ? { optimisticId: event.optimisticId } : {}),
                 ...(event.boundary ? { boundary: event.boundary } : {}),
                 ...(event.userTurn ? { userTurn: event.userTurn } : {}),
             });
         } else if (event.type === 'pending-message-added') {
-            writeNamedEvent(res, 'pending-message-added', {
+            send('pending-message-added', {
                 pendingMessage: event.pendingMessage,
             });
         } else if (event.type === 'ask-user' && event.askUser) {
-            writeNamedEvent(res, 'ask-user', event.askUser);
+            send('ask-user', event.askUser);
+        } else if (event.type === 'ask-user-cleared') {
+            send('ask-user-cleared', {});
         } else if (event.type === 'hook-step') {
-            writeNamedEvent(res, 'hook-step', { hookStep: event.hookStep });
+            send('hook-step', { hookStep: event.hookStep });
         } else if (event.type === 'background-tasks') {
             sentLiveBackgroundTasks = true;
-            writeNamedEvent(res, 'background-tasks', {
+            send('background-tasks', {
                 backgroundAgents: event.backgroundAgents,
                 backgroundShells: event.backgroundShells,
                 backgroundTotalActive: event.backgroundTotalActive,
                 backgroundWaitingForDrain: event.backgroundWaitingForDrain,
+                agentIdle: event.backgroundAgentIdle === true,
             });
         } else if (event.type === 'compaction' && event.compaction) {
-            writeNamedEvent(res, 'compaction', event.compaction);
+            send('compaction', event.compaction);
         } else if (event.type === 'goal-check' && event.goalCheck) {
-            writeNamedEvent(res, 'goal-check', event.goalCheck);
+            send('goal-check', event.goalCheck);
         } else if (event.type === 'mcp-oauth-required' && event.mcpOAuth) {
-            writeNamedEvent(res, 'mcp-oauth-required', event.mcpOAuth);
+            send('mcp-oauth-required', event.mcpOAuth);
         } else if (event.type === 'mcp-oauth-completed' && event.mcpOAuth) {
-            writeNamedEvent(res, 'mcp-oauth-completed', event.mcpOAuth);
+            send('mcp-oauth-completed', event.mcpOAuth);
         } else if (eventType === 'canvas-updated') {
             const canvasUpdate = (event as { canvasUpdate?: CanvasUpdatedPayload }).canvasUpdate;
             if (canvasUpdate) {
-                writeNamedEvent(res, 'canvas-updated', canvasUpdate);
+                send('canvas-updated', canvasUpdate);
             }
         } else if (eventType === 'pad-updated') {
             const padUpdate = (event as { padUpdate?: PadUpdatedPayload }).padUpdate;
             if (padUpdate) {
-                writeNamedEvent(res, 'pad-updated', padUpdate);
+                send('pad-updated', padUpdate);
             }
         } else if (eventType === 'warm-status') {
             const warmStatus = (event as { warmStatus?: WarmStatus }).warmStatus;
             const provider = (event as { provider?: string }).provider;
             if (warmStatus && (!provider || provider === streamProvider)) {
-                writeNamedEvent(res, 'warm_status', { status: warmStatus } satisfies WarmStatusPayload);
+                send('warm_status', { status: warmStatus } satisfies WarmStatusPayload);
             }
         } else if (event.type === 'complete') {
-            writeNamedEvent(res, 'status', {
+            send('status', {
                 status: event.status,
                 duration: event.duration,
             });
-            writeNamedEvent(res, 'done', { processId });
+            send('done', { processId });
             cleanup();
-            res.end();
+            sink.end();
         }
     });
 
@@ -445,25 +467,27 @@ export async function handleProcessStream(
     if (!sentLiveBackgroundTasks) {
         const snapshot = backgroundTasks.get(processId);
         if (snapshot) {
-            writeNamedEvent(res, 'background-tasks', {
+            send('background-tasks', {
                 backgroundAgents: snapshot.backgroundAgents,
                 backgroundShells: snapshot.backgroundShells,
                 backgroundTotalActive: snapshot.backgroundTotalActive,
                 backgroundWaitingForDrain: snapshot.backgroundWaitingForDrain,
+                agentIdle: snapshot.agentIdle === true,
             });
         }
     }
 
     // 7a. Immediate heartbeat signals the client that the stream is ready
-    writeNamedEvent(res, 'heartbeat', {});
+    send('heartbeat', {});
 
     // 7b. Periodic heartbeat to detect stale connections (every 15s)
     const heartbeat = setInterval(() => {
-        writeNamedEvent(res, 'heartbeat', {});
+        send('heartbeat', {});
     }, 15_000);
 
     // 8. Cleanup on client disconnect
-    req.on('close', cleanup);
+    sink.onClose(cleanup);
+    return true;
 }
 
 /**
@@ -476,8 +500,7 @@ export async function handleProcessStream(
  * and let the client detect a stale socket.
  */
 function streamWarmStatusOnly(
-    req: IncomingMessage,
-    res: ServerResponse,
+    sink: ChatActivitySink,
     processId: string,
     process: AIProcess,
     store: ProcessStore,
@@ -485,11 +508,12 @@ function streamWarmStatusOnly(
     requestedProvider?: string,
 ): void {
     let cleaned = false;
+    const send = sink.send;
     const provider = requestedProvider ?? resolveProcessWarmProvider(process);
     const workingDirectory = process.workingDirectory;
 
     const sendWarmStatus = (status: WarmStatus) => {
-        writeNamedEvent(res, 'warm_status', { status } satisfies WarmStatusPayload);
+        send('warm_status', { status } satisfies WarmStatusPayload);
     };
 
     // Order matters (closes two gaps):
@@ -528,12 +552,12 @@ function streamWarmStatusOnly(
 
     // Immediate heartbeat signals the client the stream is ready; periodic
     // heartbeats keep the connection alive and detect stale sockets.
-    writeNamedEvent(res, 'heartbeat', {});
+    send('heartbeat', {});
     const heartbeat = setInterval(() => {
-        writeNamedEvent(res, 'heartbeat', {});
+        send('heartbeat', {});
     }, 15_000);
 
-    req.on('close', cleanup);
+    sink.onClose(cleanup);
 }
 
 /**
@@ -566,7 +590,7 @@ function resolveProcessWarmProvider(process: AIProcess): string {
  * Also includes session-level token tracking data when available.
  */
 function replayConversationTurns(
-    res: ServerResponse,
+    send: ChatActivitySink['send'],
     process: AIProcess,
     botManagedConversationsEnabled: boolean,
     page?: ConversationTurnsPage,
@@ -583,7 +607,7 @@ function replayConversationTurns(
     const segmentId = last?.role === 'assistant' && last.segmentId
         ? last.segmentId
         : provider === activeProviderSession.provider ? activeProviderSession.segmentId : user?.segmentId;
-    writeNamedEvent(res, 'conversation-snapshot', {
+    send('conversation-snapshot', {
         turns,
         activeProviderSession,
         ...(running ? {

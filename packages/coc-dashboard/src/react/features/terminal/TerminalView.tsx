@@ -10,7 +10,9 @@ import { createPortal } from 'react-dom';
 import { cn } from '../../ui/cn';
 import { TerminalPanel } from './TerminalPanel';
 import { useCocClient } from '../../repos/cloneRouting';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { isTerminalNotFound } from './terminalErrors';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
 
 export interface TerminalViewProps {
@@ -104,8 +106,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         // Pin no longer exists, so there is nothing to filter on — an exited
         // session is a restartable tombstone, not something to hide.
         async function hydrateTerminals() {
-            const body = await client.workspaces.listTerminals(workspaceId);
-            const sessions = Array.isArray(body.sessions) ? body.sessions : [];
+            const { terminals: sessions } = await createRpcClient(ServerService, rpcTargetOf(client)).listTerminals({ repoId: workspaceId });
             if (cancelled) return;
 
             setTerminals(prev => {
@@ -186,9 +187,9 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
             return next;
         });
         if (serverSessionId) {
-            client.workspaces.deleteTerminal(workspaceId, serverSessionId).catch(err => {
+            createRpcClient(ServerService, rpcTargetOf(client)).deleteTerminal({ repoId: workspaceId, id: serverSessionId }).catch(err => {
                 // A 404 just means the session is already gone — nothing to kill.
-                if (err instanceof CocApiError && err.status === 404) return;
+                if (isTerminalNotFound(err)) return;
                 console.error('Failed to close terminal session:', err);
             });
         }
@@ -245,9 +246,9 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         setTerminalNotice(null);
         markRestarting(id, true);
         try {
-            const body = await client.workspaces.restartTerminal(workspaceId, tab.serverSessionId);
-            const session = body?.session;
-            if (!session || typeof session.id !== 'string') {
+            const body = await createRpcClient(ServerService, rpcTargetOf(client)).restartTerminal({ repoId: workspaceId, id: tab.serverSessionId });
+            const session = body.terminal;
+            if (!session) {
                 throw new Error('Terminal restart response did not include a session.');
             }
             const nextTabId = `server-${session.id}`;
@@ -259,7 +260,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
             setActiveId(current => (current === id ? nextTabId : current));
             if (body.notice) setTerminalNotice(body.notice);
         } catch (err) {
-            if (err instanceof CocApiError && err.status === 404) {
+            if (isTerminalNotFound(err)) {
                 markSessionMissing(id);
                 setTerminalNotice('Terminal session no longer exists.');
                 return;

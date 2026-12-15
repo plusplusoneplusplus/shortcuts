@@ -33,12 +33,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CocClient, UpdateWorkspaceMcpConfigRequest } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
+import type { UpdateWorkspaceMcpConfigRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { mcpApi } from '../../api/mcp';
 import { normalizeEnabledMcpTools, type EnabledMcpToolsMap } from './mcpToolsAllowList';
 import type { McpServerEntry, McpServerSources } from './mcp-server-list-model';
 
-export type WorkspaceMcpClient = Pick<CocClient, 'workspaces'>;
+export type WorkspaceMcpClient = Pick<CocClient, 'options'>;
 export type WorkspaceMcpClientResolver = (workspaceId: string) => WorkspaceMcpClient;
 
 export interface WorkspaceMcpConfigControllerOptions {
@@ -119,8 +121,8 @@ export function useWorkspaceMcpConfigController({
         setLoading(true);
         setError(null);
         setSources(undefined);
-        resolveClientRef.current(workspaceId).workspaces
-            .getMcpConfig(workspaceId, forceReload ? { forceReload: true } : undefined)
+        mcpApi(resolveClientRef.current(workspaceId))
+            .getConfig(workspaceId, forceReload ? { forceReload: true } : undefined)
             .then((data) => {
                 if (genRef.current !== gen) return; // workspace switched mid-flight
                 const servers = data.availableServers ?? [];
@@ -192,7 +194,7 @@ export function useWorkspaceMcpConfigController({
             const sentRevision = revisionRef.current;
 
             try {
-                const result = await resolveClientRef.current(workspaceId).workspaces.updateMcpConfig(workspaceId, request);
+                const result = await mcpApi(resolveClientRef.current(workspaceId)).updateConfig(workspaceId, request);
                 if (genRef.current !== gen) return;
                 // Commit what we sent; a newer local mutation stays authoritative.
                 committedRef.current = {

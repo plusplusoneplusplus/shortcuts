@@ -3,7 +3,7 @@
  *
  * Renders a Kusto canvas: an editable KQL query, editable cluster/database
  * fields, a Run button that executes the query server-side (no AI turn) via
- * `POST /canvases/:id/run`, run status, and the result rows in the shared
+ * FileService `RunCanvas`, run status, and the result rows in the shared
  * InteractiveTable. Results are CSV-exportable from the stored rows.
  *
  * The full Kusto state rides in the canvas `content` string as JSON, so this
@@ -14,25 +14,22 @@
 import { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { escapeHtmlAttribute as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
-import type {
-    Canvas,
-    KustoCellValue,
-    KustoChartConfig,
-    KustoChartType,
-    KustoColumn,
-    KustoCanvasState,
-} from '@plusplusoneplusplus/coc-client';
+import type { KustoCellValue, KustoChartConfig, KustoChartType, KustoColumn, KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { InteractiveTable, tableToCsv } from '../../shared/InteractiveTable';
 import { KustoChart, numericColumnNames, seriesColor } from './KustoChart';
+import {
+    canvasIdOf, chatIdOf, recordErrorMessage, revisionOf, runKustoCanvas, saveCanvas, type CanvasDoc,
+} from './canvasRecords';
+import { chatMessages } from '../../api/chatMessages';
 
 export interface KustoViewProps {
     workspaceId: string;
     /** Preserve the host route when a raw workspace ID has multiple server owners. */
     routingRef?: string | null;
-    canvas: Canvas;
+    canvas: CanvasDoc;
     /** Called with the updated canvas after a successful run so the host can refresh. */
-    onCanvasSaved?: (canvas: Canvas) => void;
+    onCanvasSaved?: (canvas: CanvasDoc) => void;
     /** Compact layout for inline chat embeds (hides the editors by default). */
     compact?: boolean;
     /**
@@ -161,7 +158,7 @@ const GHOST_BTN_CLASS =
 const SEGMENT_GROUP_CLASS = `inline-flex p-0.5 rounded-md border ${BORDER} bg-[#f5f5f5] dark:bg-[#1e1e1e]`;
 const SELECT_CLASS =
     `h-7 text-[12px] px-2 rounded-md border ${BORDER} bg-white dark:bg-[#1e1e1e] `
-    + 'text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]';
+    + 'text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]';
 
 function segmentClass(active: boolean): string {
     return active
@@ -176,6 +173,9 @@ export function isRunShortcut(e: { key: string; shiftKey: boolean; ctrlKey: bool
 
 export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, compact = false, readOnly = false, connectionInHeader = false, connectionSlot = null }: KustoViewProps) {
     const client = useCocClient(routingRef === null ? undefined : routingRef ?? workspaceId);
+    const canvasId = canvasIdOf(canvas);
+    const chatId = chatIdOf(canvas);
+    const revision = revisionOf(canvas);
     const parsed = useMemo(() => parseKustoContent(canvas.content), [canvas.content]);
 
     const [query, setQuery] = useState(parsed.query);
@@ -187,7 +187,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
     const [chartConfig, setChartConfig] = useState<KustoChartConfig | undefined>(parsed.chartConfig);
     // Like markdown tables, wrapping is view-local, never saved into the canvas.
     // Keep it through result revisions, but reset when this view changes owner.
-    const wrapScope = JSON.stringify([workspaceId, canvas.id]);
+    const wrapScope = JSON.stringify([workspaceId, canvasId]);
     const [wrapOwner, setWrapOwner] = useState(wrapScope);
     const [wrapText, setWrapText] = useState(false);
     if (wrapOwner !== wrapScope) {
@@ -220,14 +220,14 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
 
     const handleAskAi = useCallback(async () => {
         const instruction = askInstruction.trim();
-        if (readOnly || !instruction || !canvas.processId || asking) return;
+        if (readOnly || !instruction || !chatId || asking) return;
         setAsking(true);
         setAskError(null);
         setAskSent(false);
         try {
-            await client.processes.sendMessage(
-                canvas.processId,
-                { content: buildKustoAskAiMessage(query, instruction, canvas.id), mode: 'autopilot' },
+            await chatMessages(client).sendMessage(
+                chatId,
+                { content: buildKustoAskAiMessage(query, instruction, canvasId), mode: 'autopilot' },
                 { workspace: workspaceId },
             );
             setAskInstruction('');
@@ -237,23 +237,23 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
         } finally {
             setAsking(false);
         }
-    }, [askInstruction, canvas.processId, canvas.id, asking, client, query, workspaceId, readOnly]);
+    }, [askInstruction, chatId, canvasId, asking, client, query, workspaceId, readOnly]);
 
     const handleRun = useCallback(async () => {
         if (running || readOnly || !query.trim()) return;
         setRunning(true);
         setRunError(null);
         try {
-            const saved = await client.canvases.run(workspaceId, canvas.id, {
+            const saved = await runKustoCanvas(client, workspaceId, canvasId, {
                 query, clusterUrl, database,
             });
             onCanvasSaved?.(saved);
         } catch (err) {
-            setRunError(err instanceof Error ? err.message : 'Run failed');
+            setRunError(recordErrorMessage(err, 'Run failed'));
         } finally {
             setRunning(false);
         }
-    }, [client, workspaceId, canvas.id, query, clusterUrl, database, running, onCanvasSaved, readOnly]);
+    }, [client, workspaceId, canvasId, query, clusterUrl, database, running, onCanvasSaved, readOnly]);
 
     const { columns, rows, truncated, lastRun } = parsed;
     const numericColumns = useMemo(() => numericColumnNames(columns, rows), [columns, rows]);
@@ -271,16 +271,16 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
             if (next) state.chartConfig = next;
             else delete state.chartConfig;
             try {
-                const saved = await client.canvases.save(workspaceId, canvas.id, {
+                const saved = await saveCanvas(client, workspaceId, canvasId, {
                     content: JSON.stringify(state),
-                    expectedRevision: canvas.revision,
+                    baseRevision: revision,
                 });
                 onCanvasSaved?.(saved);
             } catch {
                 // Keep the local config even if the save races a revision bump.
             }
         },
-        [parsed, client, workspaceId, canvas.id, canvas.revision, onCanvasSaved, readOnly],
+        [parsed, client, workspaceId, canvasId, revision, onCanvasSaved, readOnly],
     );
 
     const updateConfig = useCallback(
@@ -312,18 +312,18 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        const slug = canvas.id.replace(/-[0-9a-f]{6}$/, '') || 'kusto-query';
+        const slug = canvasId.replace(/-[0-9a-f]{6}$/, '') || 'kusto-query';
         anchor.download = `${slug}.csv`;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
         URL.revokeObjectURL(url);
-    }, [headers, stringRows, canvas.id]);
+    }, [headers, stringRows, canvasId]);
 
     const status = running ? 'loading' : (lastRun?.status ?? 'idle');
     const rowCount = lastRun?.rowCount ?? rows.length;
     const hasResults = columns.length > 0;
-    const canAskAi = !compact && !readOnly && !!canvas.processId;
+    const canAskAi = !compact && !readOnly && !!chatId;
 
     const connectionFields = (inHeader: boolean) => (
         <>
@@ -425,7 +425,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                         {!readOnly && (
                             <button
                                 type="button"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-[#0078d4] text-white font-semibold hover:bg-[#106ebe] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-[#5b4bdb] text-white font-semibold hover:bg-[#4a3bcc] disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={() => void handleRun()}
                                 disabled={running || !query.trim()}
                                 title="Run (Shift+Enter)"
@@ -578,7 +578,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                             </div>
                         ) : (
                             <InteractiveTable
-                                tableKey={`kusto-${canvas.id}-${canvas.revision}`}
+                                tableKey={`kusto-${canvasId}-${revision}`}
                                 headers={headers}
                                 alignments={columns.map(() => 'left')}
                                 rows={stringRows}
@@ -667,7 +667,7 @@ function ChartControls({ columns, numericColumns, config, onType, onX, onToggleY
                                 key={name}
                                 type="button"
                                 className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] ${on
-                                    ? 'border-[#0078d4]/50 bg-[#0078d4]/10 text-[#1e1e1e] dark:text-white'
+                                    ? 'border-[#5b4bdb]/50 bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-white'
                                     : `${BORDER} text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white`}`}
                                 onClick={() => onToggleY(name)}
                                 aria-pressed={on}

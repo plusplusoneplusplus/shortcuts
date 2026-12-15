@@ -12,7 +12,7 @@ Workflow for debugging SPA dashboard issues end-to-end: inspect the page in a re
 - SPA source: `packages/coc-dashboard/src/react/`
 - Client build: `npm run build:client` (in `packages/coc/`)
 - Copy to dist: `npm run build:copy-client` (in `packages/coc/`)
-- Server restart: `POST http://localhost:4000/api/admin/restart`
+- Server restart: `POST http://localhost:4000/rpc/coc.v1.ServerService/RestartServer` (JSON body `{}`)
 - Default port: 4000
 
 ## Workflow
@@ -59,7 +59,7 @@ npm run build:copy-client
 Once the user has explicitly confirmed, restart the server and wait for it to come back:
 
 ```bash
-curl -s -X POST http://localhost:4000/api/admin/restart
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:4000/rpc/coc.v1.ServerService/RestartServer
 sleep 10
 ```
 

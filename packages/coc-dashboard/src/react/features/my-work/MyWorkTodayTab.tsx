@@ -34,7 +34,7 @@
  * the same handler its click does. See `useTaskKeyboardTriage`.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { useVisualViewport } from '../../hooks/ui/useVisualViewport';
 import { useMyWorkTasks } from './useMyWorkTasks';
 import {
@@ -59,7 +59,7 @@ export interface MyWorkTodayTabProps {
 export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabProps) {
     const {
         tasks, actionItems, followUps, firstLoad, isEmpty, error, busy,
-        doneCount, load, toggle, editText, snooze, addActionItem, clearCompleted, sync,
+        doneCount, load, toggle, editText, snooze, addActionItem, clearCompleted,
     } = useMyWorkTasks(active);
     const [quickAdd, setQuickAdd] = useState('');
     const [filter, setFilter] = useState('');
@@ -104,7 +104,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
     // Nav order for `j`/`k`: exactly the rows on screen, top to bottom. Rows
     // inside a collapsed disclosure are deliberately absent — stepping onto a
     // row nobody can see is the classic way a selection ring gets lost.
-    const visibleRows = useMemo<MyWorkTask[]>(() => [
+    const visibleRows = useMemo<WorkItem[]>(() => [
         ...needsYou,
         ...followUpGroups.flatMap(g => (peopleExpanded.has(g.person ?? '') ? g.items : [])),
         ...(elseExpanded ? everythingElse : []),
@@ -273,7 +273,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
             )}
 
             {isEmpty && (
-                <TodayEmptyState onSync={() => void sync()} onOpenNote={openNote} busy={busy} />
+                <TodayEmptyState onOpenNote={openNote} />
             )}
 
             {noMatches && <TodayNoMatches onClear={() => setFilter('')} />}

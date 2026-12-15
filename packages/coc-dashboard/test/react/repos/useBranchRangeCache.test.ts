@@ -149,7 +149,7 @@ describe('RepoGitTab integration', () => {
         const path = await import('path');
         const source = readRepoGitTabSource();
         expect(source).toContain('setBranchRangeCache(workspaceId,');
-        expect(source).toContain('}, mode);');
+        expect(source).toContain('setBranchRangeCache(workspaceId, entry, mode);');
     });
 
     it('refresh=true clears cache before fetching', async () => {
@@ -159,12 +159,12 @@ describe('RepoGitTab integration', () => {
         expect(source).toContain('clearBranchRangeCache(workspaceId)');
     });
 
-    it('WebSocket git-changed handler does NOT call refreshAll', async () => {
+    it('the git change handler does NOT call refreshAll', async () => {
         const fs = await import('fs');
         const path = await import('path');
         const source = readRepoGitTabSource();
         // Extract the WebSocket handler block
-        const wsHandlerStart = source.indexOf('// ── WebSocket refresh');
+        const wsHandlerStart = source.indexOf('// ── Live refresh');
         const wsHandlerEnd = source.indexOf('// ── Composed handlers');
         const wsBlock = source.slice(wsHandlerStart, wsHandlerEnd);
         // The handler should NOT call refreshAll — only a targeted refetch plus

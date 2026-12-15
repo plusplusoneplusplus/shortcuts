@@ -10,7 +10,7 @@
  * Everything here is pure: no React, no DOM lookups, no network.
  */
 
-import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-shared/coc';
 import { getGroupPinKey, getGroupPinKeyForEntry, isPinnedGroupEntry, type PinnedListEntry } from './group-pinning';
 import type { ChatFolderDataTransfer } from './chat-folder-drag';
 

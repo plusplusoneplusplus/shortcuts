@@ -14,9 +14,9 @@ vi.mock('../../../../src/react/api/chatUpdates', () => ({
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({}),
 }));
-const mockListRemoteProjectChats = vi.fn();
+const mockListSandboxThreads = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', () => ({
-    listRemoteProjectChats: (...args: unknown[]) => mockListRemoteProjectChats(...args),
+    listSandboxThreads: (...args: unknown[]) => mockListSandboxThreads(...args),
 }));
 
 import { InboxView, resolveSandboxInboxHref } from '../../../../src/react/features/projects-shell/InboxView';
@@ -30,42 +30,42 @@ const summary = (id: string, workspaceId: string) => ({ id, workspaceId, title: 
 beforeEach(() => {
     mockResolve.mockReset();
     mockResolve.mockResolvedValue({ resolution: { resolved: true } });
-    mockListRemoteProjectChats.mockReset();
+    mockListSandboxThreads.mockReset();
     window.location.hash = '';
 });
 
 describe('resolveSandboxInboxHref', () => {
     it('finds the local project whose link names the sandbox', async () => {
-        mockListRemoteProjectChats.mockImplementation(async (id: string) => id === 'group-coc'
-            ? [{ id: 'link1', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', processId: 'queue_1' }]
-            : [{ id: 'linkX', sandboxId: 'sb9', workspaceId: 'sandbox-sb9', processId: 'queue_9' }]);
+        mockListSandboxThreads.mockImplementation(async (id: string) => id === 'group-coc'
+            ? [{ id: 'link1', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', chatId: 'queue_1' }]
+            : [{ id: 'linkX', sandboxId: 'sb9', workspaceId: 'sandbox-sb9', chatId: 'queue_9' }]);
         expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-sb1'), [other, coc, remote])).toBe('#repos/group-coc/remote-chats/link1');
         expect(await resolveSandboxInboxHref(summary('queue_2', 'sandbox-sb1'), [other, coc])).toBe('#repos/group-coc/remote-chats/link1/queue_2');
         // Remote projects' links live on their servers, not here.
-        expect(mockListRemoteProjectChats).not.toHaveBeenCalledWith('group-r');
+        expect(mockListSandboxThreads).not.toHaveBeenCalledWith('group-r');
     });
 
     it('is null for project chats and for sandboxes no project links', async () => {
         expect(await resolveSandboxInboxHref(summary('queue_1', 'ws-one'), [coc])).toBeNull();
-        mockListRemoteProjectChats.mockResolvedValueOnce([]);
+        mockListSandboxThreads.mockResolvedValueOnce([]);
         expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-gone'), [coc])).toBeNull();
-        mockListRemoteProjectChats.mockRejectedValueOnce(new Error('boom'));
+        mockListSandboxThreads.mockRejectedValueOnce(new Error('boom'));
         expect(await resolveSandboxInboxHref(summary('queue_1', 'sandbox-gone'), [coc])).toBeNull();
     });
 });
 
 describe('InboxView', () => {
-    const items = [{ summary: summary('queue_1', 'sandbox-gone'), state: 'failed' as const }];
+    const items = [{ key: 'queue_1', title: 'Chat queue_1', summary: summary('queue_1', 'sandbox-gone'), state: 'failed' as const }];
 
     it('opens a traced sandbox chat in its project', async () => {
-        mockListRemoteProjectChats.mockResolvedValue([{ id: 'link1', sandboxId: 'gone', workspaceId: 'sandbox-gone', processId: 'queue_1' }]);
+        mockListSandboxThreads.mockResolvedValue([{ id: 'link1', sandboxId: 'gone', workspaceId: 'sandbox-gone', chatId: 'queue_1' }]);
         render(<InboxView items={items} projects={[coc]} />);
         fireEvent.click(screen.getByTestId('projects-inbox-item'));
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/remote-chats/link1'));
     });
 
     it('says when a sandbox chat cannot be traced, and Resolve clears the row', async () => {
-        mockListRemoteProjectChats.mockResolvedValue([]);
+        mockListSandboxThreads.mockResolvedValue([]);
         render(<InboxView items={items} projects={[coc]} />);
         fireEvent.click(screen.getByTestId('projects-inbox-item'));
         await screen.findByTestId('projects-inbox-untraceable');

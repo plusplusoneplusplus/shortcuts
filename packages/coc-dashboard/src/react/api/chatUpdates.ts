@@ -7,7 +7,7 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { ChatService, ChatState, type Chat } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
 import { lookupCloneBaseUrl } from '../repos/cloneRegistry';
@@ -92,9 +92,14 @@ export async function forkChat(id: string, target?: ChatRpcTarget): Promise<stri
     return chat.id;
 }
 
+/** Answer a decision card with one of its options; the chat gets "Decision: … → <option>". */
+export async function answerDecision(client: CocClient, chatId: string, decisionId: string, option: string): Promise<void> {
+    await chatRpc(chatTargetForClient(client), c => c.answerQuestion({ chatId, questionId: decisionId, answer: option }));
+}
+
 /** Drop a message waiting in the chat's queue. */
 export async function deleteQueuedMessage(id: string, messageId: string, target?: ChatRpcTarget): Promise<void> {
-    await chatRpc(target, c => c.deleteQueuedMessage({ chatId: id, id: messageId }));
+    await chatRpc(target, c => c.deleteMessage({ chatId: id, messageId }));
 }
 
 /** Fire the chat's pending usage-limit retry now. */

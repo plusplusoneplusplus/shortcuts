@@ -12,9 +12,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
@@ -208,8 +210,8 @@ describe('repo sandbox host', () => {
             id: sandbox.workspaceId, name: 'Fix login', rootPath: sandbox.rootPath, virtual: true,
         });
 
-        // Shared bare clones live under sandboxes/repos/<host>/<owner>/<repo>.git.
-        expect(fs.existsSync(path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git', 'HEAD'))).toBe(true);
+        // Shared bare clones live under sandboxes/repos/<name>-<hash>.git.
+        expect(fs.existsSync(path.join(clonePath(path.join(dataDir, 'sandboxes'), URL_APP), 'HEAD'))).toBe(true);
 
         // A second sandbox fetches instead of cloning again.
         const clonesBefore = gitCalls.filter(args => args[0] === 'clone').length;
@@ -231,6 +233,98 @@ describe('repo sandbox host', () => {
         await store.addProcess({ id: 'p2', status: 'completed', metadata: { workspaceId: 'other' } } as any);
         const got = (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox;
         expect(got.chats).toEqual([{ processId: 'p1', title: 'Fix it', status: 'completed' }]);
+    });
+
+    it('lists the artifacts each chat in the sandbox saved, newest first', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        await store.addProcess({ id: 'p1', title: 'Plan it', status: 'completed', metadata: { workspaceId: sandbox.workspaceId } } as any);
+        await store.addProcess({ id: 'p2', title: 'Other', status: 'completed', metadata: { workspaceId: sandbox.workspaceId } } as any);
+        const canvases = new CanvasStore(dataDir);
+        canvases.createCanvas({ workspaceId: sandbox.workspaceId, title: 'Plan', content: '# Plan', processId: 'p1' });
+        await new Promise(resolve => setTimeout(resolve, 5));
+        canvases.createCanvas({ workspaceId: sandbox.workspaceId, title: 'Mock', content: '<p>hi</p>', type: 'html', processId: 'p1' });
+        canvases.createCanvas({ workspaceId: 'elsewhere', title: 'Not here', content: 'x', processId: 'p1' });
+        const chats = (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox.chats as Array<{ processId: string; artifacts?: unknown[] }>;
+        expect(chats.find(c => c.processId === 'p1')?.artifacts).toEqual([
+            { id: expect.any(String), title: 'Mock', kind: 'html', updatedAt: expect.any(String) },
+            { id: expect.any(String), title: 'Plan', kind: 'markdown', updatedAt: expect.any(String) },
+        ]);
+        expect(chats.find(c => c.processId === 'p2')?.artifacts).toBeUndefined();
+    });
+
+    describe('thread row reply preview', () => {
+        const user = (content: string, turnIndex: number) => ({ role: 'user', content, timestamp: new Date(), turnIndex, timeline: [] });
+        const tool = (name: string, id: string) => [
+            { type: 'tool-start', timestamp: new Date(), toolCall: { id, name, status: 'running' } },
+            { type: 'tool-complete', timestamp: new Date(), toolCall: { id, name, status: 'completed', result: `${name} output: secret tool text` } },
+        ];
+        const text = (content: string) => ({ type: 'content', timestamp: new Date(), content });
+        const reply = (turnIndex: number, timeline: unknown[], extra: Record<string, unknown> = {}) => ({
+            role: 'assistant', timestamp: new Date(), turnIndex, timeline,
+            content: timeline.map(item => (item as { content?: string }).content ?? '').join(''), ...extra,
+        });
+        const longProgress = 'Re-reading the PR before touching anything. PR identity, branch names and head f0350da match. '.repeat(12);
+        const priorRun = [user('First ask', 0), reply(1, [text('Earlier run answer.')])];
+        const latestRun = (timeline: unknown[], extra?: Record<string, unknown>) => [...priorRun, user('Fix it', 2), reply(3, timeline, extra)];
+        const finished = [
+            text(longProgress), ...tool('Bash', 't1'),
+            text('Investigating the remote-chats and sandbox-removal code paths.'), ...tool('Edit', 't2'),
+            text('Done: PR #42 merged. The fix is in `thread-final-reply.ts`.'),
+            ...tool('mcp__coc_llm_tools__suggest_follow_ups', 't3'), text(''),
+        ];
+
+        async function chatsOf(sandboxId: string) {
+            return (await request(baseUrl, `/api/sandboxes/${sandboxId}`)).json().sandbox.chats as Array<Record<string, unknown>>;
+        }
+
+        it('shows a finished run\'s final answer, not its progress, tool output or an earlier run', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'done', status: 'completed', metadata: { workspaceId: sandbox.workspaceId }, conversationTurns: latestRun(finished) } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat.lastReplyPreview).toBe('Done: PR #42 merged. The fix is in thread-final-reply.ts.');
+        });
+
+        it('keeps a running chat\'s current reply and live status', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({
+                id: 'live', status: 'running', metadata: { workspaceId: sandbox.workspaceId, liveStatus: { text: 'Running tests' } },
+                conversationTurns: latestRun([text('Investigating the code paths.'), ...tool('Bash', 't1')], { streaming: true }),
+            } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat).toMatchObject({ status: 'running', liveStatus: 'Running tests', lastReplyPreview: 'Investigating the code paths.' });
+        });
+
+        it('shows no preview when the finished run has no final answer', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'tool-last', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text(longProgress), ...tool('Bash', 't1')]) } as never);
+            await store.addProcess({ id: 'broke', status: 'failed', error: 'Provider crashed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text('Halfway through the fix.')], { interrupted: true }) } as never);
+            await store.addProcess({ id: 'stopped', status: 'cancelled', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: [...priorRun, user('Fix it', 2)] } as never);
+            const chats = await chatsOf(sandbox.id);
+            expect(chats).toHaveLength(3);
+            for (const chat of chats) expect(chat.lastReplyPreview).toBeUndefined();
+        });
+
+        it('truncates a long final answer like other reply previews', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            const answer = 'Final answer word. '.repeat(40);
+            await store.addProcess({ id: 'long', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text(longProgress), ...tool('Bash', 't1'), text(answer)]) } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat.lastReplyPreview).toBe(answer.replace(/\s+/g, ' ').trim().slice(0, 200).trimEnd());
+        });
+
+        it('follows the latest run when a finished chat runs again', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'again', status: 'completed', endTime: new Date('2026-12-15T01:00:00Z'), lastEventAt: new Date('2026-12-15T01:00:00Z'),
+                metadata: { workspaceId: sandbox.workspaceId }, conversationTurns: latestRun(finished) } as never);
+            expect((await chatsOf(sandbox.id))[0].lastReplyPreview).toContain('PR #42 merged');
+            const turns = [...latestRun(finished), user('One more thing', 4), reply(5, [text('Checking.'), ...tool('Bash', 't9'), text('Second run answer.')])];
+            await store.updateProcess('again', { status: 'completed', endTime: new Date('2026-12-15T02:00:00Z'), lastEventAt: new Date('2026-12-15T02:00:00Z'), conversationTurns: turns } as never);
+            expect((await chatsOf(sandbox.id))[0].lastReplyPreview).toBe('Second run answer.');
+        });
     });
 
     it('marks the sandbox failed when a base ref does not resolve', async () => {
@@ -268,7 +362,7 @@ describe('repo sandbox host', () => {
 
     it('closes (parks) a sandbox keeping its branch and work, and a chat turn brings it back', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
-        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        const clone = clonePath(path.join(dataDir, 'sandboxes'), URL_APP);
         fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'wip\n');
         await store.addProcess({ id: 'chat1', status: 'failed', startTime: new Date('2026-12-01'), metadata: { workspaceId: sandbox.workspaceId } } as never);
 
@@ -298,7 +392,7 @@ describe('repo sandbox host', () => {
 
     it('removes a sandbox, refusing while running or dirty unless forced', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
-        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        const clone = clonePath(path.join(dataDir, 'sandboxes'), URL_APP);
 
         await store.addProcess({ id: 'run', status: 'running', metadata: { workspaceId: sandbox.workspaceId } } as any);
         expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}`, 'DELETE')).status).toBe(409);
@@ -323,12 +417,12 @@ describe('repo sandbox host', () => {
         location = path.join(tmp, 'custom');
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
         expect(sandbox.rootPath).toBe(path.join(tmp, 'custom', sandbox.id));
-        expect(fs.existsSync(path.join(tmp, 'custom', 'repos', 'git.example.test', 'acme', 'app.git', 'HEAD'))).toBe(true);
+        expect(fs.existsSync(path.join(clonePath(path.join(tmp, 'custom'), URL_APP), 'HEAD'))).toBe(true);
 
         location = path.join(tmp, 'elsewhere');
         const removed = await request(baseUrl, `/api/sandboxes/${sandbox.id}`, 'DELETE');
         expect(removed.status).toBe(200);
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
-        expect(git(path.join(tmp, 'custom', 'repos', 'git.example.test', 'acme', 'app.git'), 'worktree', 'list', '--porcelain')).not.toContain(sandbox.id);
+        expect(git(clonePath(path.join(tmp, 'custom'), URL_APP), 'worktree', 'list', '--porcelain')).not.toContain(sandbox.id);
     });
 });

@@ -21,14 +21,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { mcpApi } from '../../api/mcp';
 import { getCocClientForWorkspace, cloneApiBase } from '../../repos/cloneRegistry';
-import type {
-    McpServerDetail as ClientMcpServerDetail,
-    McpConfigScope,
-    McpServerToolsResult,
-    McpServerCreateRequest,
-    McpServerUpdateRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { McpServerDetail as ClientMcpServerDetail, McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyMcpToolToggle,
     enableAllMcpTools,
@@ -37,6 +32,8 @@ import {
 } from './mcpToolsAllowList';
 import { McpOAuthFlowController } from './mcpOAuthFlowController';
 import type { DiscoveryState, InspectorTab, McpAuthFlowState } from './mcp-server-list-model';
+import { ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
 
 export interface McpInspectorControllerOptions {
     /**
@@ -130,7 +127,7 @@ export function useMcpServerInspectorController(
         setDiscoveryState('loading');
         setDiscoveryError(null);
         try {
-            const resp = await getCocClientForWorkspace(workspaceId).workspaces.discoverMcpTools(
+            const resp = await mcpApi(getCocClientForWorkspace(workspaceId)).discoverTools(
                 workspaceId,
                 forceReload ? { forceReload: true } : undefined,
             );
@@ -202,7 +199,7 @@ export function useMcpServerInspectorController(
         const gen = genRef.current;
         setDetailCache(prev => ({ ...prev, [name]: 'loading' }));
         try {
-            const detail = await getCocClientForWorkspace(workspaceId).workspaces.getMcpServerDetail(workspaceId, name);
+            const detail = await mcpApi(getCocClientForWorkspace(workspaceId)).detail(workspaceId, name);
             if (genRef.current !== gen) return; // workspace switched mid-flight
             setDetailCache(prev => ({ ...prev, [name]: detail }));
         } catch {
@@ -262,20 +259,8 @@ export function useMcpServerInspectorController(
             // `mcp-oauth` is not workspace-guarded, so a remote id would not 404 —
             // it would silently resolve to no workspace root and stash the token in
             // the LOCAL credential store. Target the clone that owns the repo.
-            const r = await fetch(`${cloneApiBase(startedWs)}/mcp-oauth/start`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ serverName, workspaceId: startedWs || undefined, force }),
-            });
-            if (!r.ok) {
-                const text = await r.text().catch(() => '');
-                throw new Error(text || `Failed to start OAuth flow (${r.status})`);
-            }
-            const result = await r.json() as {
-                requestId?: string;
-                authorizationUrl?: string;
-                alreadyAuthenticated?: boolean;
-            };
+            const answer = await createRpcClient(ExtensionService, { apiBase: cloneApiBase(startedWs) })
+                .createMcpAuthRequest({ serverName, repoId: startedWs ?? '', force });
             if (genRef.current !== gen) return; // workspace switched during start
 
             const completed = async (requestId: string) => {
@@ -285,22 +270,23 @@ export function useMcpServerInspectorController(
                 setFlow(serverName, null);
                 onRefresh?.();
             };
-            if (result.alreadyAuthenticated) {
+            if (answer.alreadyAuthenticated) {
                 await completed('');
                 return;
             }
-            if (!result.requestId) {
+            const requestId = answer.request?.id;
+            if (!requestId) {
                 throw new Error('Server did not return a request id');
             }
 
-            if (result.authorizationUrl) {
-                window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer');
+            const authorizationUrl = answer.request?.authorizationUrl || undefined;
+            if (authorizationUrl) {
+                window.open(authorizationUrl, '_blank', 'noopener,noreferrer');
             }
-            const requestId = result.requestId;
             setFlow(serverName, {
                 phase: 'authorizing',
                 requestId,
-                authorizationUrl: result.authorizationUrl,
+                authorizationUrl,
             });
             oauthRef.current?.startPolling(
                 {
@@ -321,7 +307,7 @@ export function useMcpServerInspectorController(
             setFlow(serverName, {
                 phase: 'failed',
                 requestId: '',
-                error: err instanceof Error ? err.message : String(err),
+                error: getSpaCocClientErrorMessage(err, String(err)),
             });
         }
     }, [workspaceId, onRefresh, setFlow, fetchTools]);
@@ -329,25 +315,25 @@ export function useMcpServerInspectorController(
     // ── Config mutations ─────────────────────────────────────────────────────
     const updateServer = useCallback(async (serverName: string, request: McpServerUpdateRequest) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.updateMcpServer(workspaceId, serverName, request);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).update(workspaceId, serverName, request);
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const migrateServer = useCallback(async (serverName: string, targetScope: McpConfigScope) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.migrateMcpServer(workspaceId, serverName, targetScope);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).migrate(workspaceId, serverName, targetScope);
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const deleteServer = useCallback(async (serverName: string) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.deleteMcpServer(workspaceId, serverName);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId, serverName);
         handleServerDeleted();
     }, [workspaceId, handleServerDeleted]);
 
     const addServer = useCallback(async (request: McpServerCreateRequest) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.addMcpServer(workspaceId, request);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).add(workspaceId, request);
         onMutate?.();
         onRefresh?.();
     }, [workspaceId, onMutate, onRefresh]);

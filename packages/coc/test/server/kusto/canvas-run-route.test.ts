@@ -1,10 +1,12 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { toJsonString } from '@bufbuild/protobuf';
+import { RunCanvasResponseSchema } from '@plusplusoneplusplus/coc-api';
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { artifactFilesRpc, artifactsRoot, recordPath, rpcCode, rpcFailure } from '../../helpers/artifact-files-rpc';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
@@ -19,37 +21,6 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 
 const WS = 'run-route-ws';
-
-function request(handler: ReturnType<typeof createRouter>, method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const server = http.createServer(handler);
-        server.listen(0, '127.0.0.1', () => {
-            const address = server.address();
-            if (!address || typeof address === 'string') {
-                server.close(() => reject(new Error('Server did not bind')));
-                return;
-            }
-            const payload = body === undefined ? undefined : JSON.stringify(body);
-            const req = http.request({
-                hostname: '127.0.0.1',
-                port: address.port,
-                path: url,
-                method,
-                headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : undefined,
-            }, (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', c => chunks.push(c));
-                res.on('end', () => server.close(() => {
-                    const text = Buffer.concat(chunks).toString('utf8');
-                    resolve({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
-                }));
-            });
-            req.on('error', e => server.close(() => reject(e)));
-            if (payload) req.write(payload);
-            req.end();
-        });
-    });
-}
 
 const okFactory: KustoClientFactory = () =>
     ({
@@ -81,11 +52,11 @@ async function build(kustoEnabled: boolean, factory: KustoClientFactory = okFact
     const broadcastProcessEvent = vi.fn();
     const emitProcessEvent = vi.spyOn(processStore, 'emitProcessEvent');
     const routes: Route[] = [];
-    registerCanvasRoutes(routes, dataDir,
+    const rpc = artifactFilesRpc(registerCanvasRoutes(routes, dataDir,
         () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer),
-        processStore, () => enabled.value, () => runner, () => false);
+        processStore, () => enabled.value, () => runner, () => false), processStore);
     return { dataDir, store, processStore, runner, enabled, emitProcessEvent,
-        handler: createRouter({ routes, spaHtml: '' }), broadcastProcessEvent };
+        rpc, broadcastProcessEvent };
 }
 
 function seed(store: CanvasStore): string {
@@ -93,17 +64,21 @@ function seed(store: CanvasStore): string {
     return store.createCanvas({ workspaceId: WS, title: 'Kusto Query', type: 'kusto', processId: `${WS}-chat`, content: serializeKustoState(state) }).id;
 }
 
-describe('POST /canvases/:id/run', () => {
+describe('RunCanvas kusto', () => {
     let ctx: Awaited<ReturnType<typeof build>>;
+    /** Runs a Kusto canvas's query, optionally overriding the query, cluster or database. */
+    const run = (workspaceId: string, id: string, overrides: { query?: string; clusterUrl?: string; database?: string } = {}) =>
+        ctx.rpc.runCanvas({ root: artifactsRoot(), path: recordPath(workspaceId, id), op: { case: 'kusto', value: overrides } });
     afterEach(() => {
         if (ctx) { ctx.processStore.close(); fs.rmSync(ctx.dataDir, { recursive: true, force: true }); }
     });
 
-    it('404s when the Kusto feature is disabled (AC-08)', async () => {
+    it('fails FailedPrecondition when the Kusto feature is disabled (AC-08)', async () => {
         ctx = await build(false);
         const id = seed(ctx.store);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(res.status).toBe(404);
+        const failure = await rpcFailure(run(WS, id));
+        expect(failure.code).toBe(Code.FailedPrecondition);
+        expect(failure.rawMessage).toMatch(/turned off/);
         expect(ctx.runner).not.toHaveBeenCalled();
     });
 
@@ -112,22 +87,21 @@ describe('POST /canvases/:id/run', () => {
         const id = seed(ctx.store);
         const before = ctx.store.getCanvas(WS, id)!;
         const ownerBefore = await ctx.processStore.getProcess(`${WS}-chat`, WS);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(res.status).toBe(200);
-        expect(res.body.canvas.revision).toBe(before.revision + 1);
+        const res = await run(WS, id);
+        expect(res.file?.revision).toBe(String(before.revision + 1));
         expect(ctx.runner).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             workspaceId: WS, processId: `${WS}-chat`, allowTools: ['execute_kusto_query'], includeMcpTools: false,
             code: 'return await tools.execute_kusto_query(state);',
         }));
         expect(await ctx.processStore.getProcess(`${WS}-chat`, WS)).toEqual(ownerBefore);
         expect(ctx.emitProcessEvent.mock.calls.filter(([, event]) => event.type === 'canvas-updated')).toHaveLength(1);
-        const state = parseKustoState(res.body.canvas.content);
+        const state = parseKustoState(res.content);
         expect(state.rows).toEqual([[1]]);
         expect(state.lastRun?.status).toBe('success');
         expect(ctx.broadcastProcessEvent).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['success', 'error'] as const)('returns 409 without notifying when a late %s conflicts with an edit', async result => {
+    it.each(['success', 'error'] as const)('fails Aborted without notifying when a late %s conflicts with an edit', async result => {
         let id: string;
         let edited: ReturnType<CanvasStore['getCanvas']>;
         const executeQuery = vi.fn(async () => {
@@ -143,31 +117,31 @@ describe('POST /canvases/:id/run', () => {
         });
         ctx = await build(true, () => ({ executeQuery }));
         id = seed(ctx.store);
-        const response = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(response.status).toBe(409);
-        expect(response.body).toEqual({
-            error: 'revision-conflict', currentRevision: edited!.revision, canvas: edited!,
-        });
+        const failure = await rpcFailure(run(WS, id));
+        expect(failure.code).toBe(Code.Aborted);
+        expect(failure.rawMessage).toBe(`document changed: now at revision ${edited!.revision}`);
+        const current = await ctx.rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, id) });
+        expect(current.file?.revision).toBe(String(edited!.revision));
+        expect(current.content).toBe(edited!.content);
         expect(ctx.store.getCanvas(WS, id)).toEqual(edited!);
         expect(ctx.broadcastProcessEvent).not.toHaveBeenCalled();
         expect(executeQuery).toHaveBeenCalledTimes(1);
     });
 
-    it('applies query/cluster/database overrides from the body', async () => {
+    it('applies query/cluster/database overrides from the request', async () => {
         ctx = await build(true);
         const id = seed(ctx.store);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {
+        const res = await run(WS, id, {
             query: 'Other | take 1',
             clusterUrl: 'https://other.kusto.windows.net',
             database: 'OTHER',
         });
-        expect(res.status).toBe(200);
-        const state = parseKustoState(res.body.canvas.content);
+        const state = parseKustoState(res.content);
         expect(state.query).toBe('Other | take 1');
         expect(state.database).toBe('OTHER');
     });
 
-    it('surfaces a query error as stored error state (still 200)', async () => {
+    it('surfaces a query error as stored error state (the call succeeds)', async () => {
         const failing: KustoClientFactory = () => ({
             executeQuery: async () => {
                 throw new Error('Semantic error: boom');
@@ -175,9 +149,8 @@ describe('POST /canvases/:id/run', () => {
         });
         ctx = await build(true, failing);
         const id = seed(ctx.store);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(res.status).toBe(200);
-        const state = parseKustoState(res.body.canvas.content);
+        const res = await run(WS, id);
+        const state = parseKustoState(res.content);
         expect(state.lastRun?.status).toBe('error');
         expect(state.lastRun?.error).toContain('boom');
     });
@@ -214,18 +187,17 @@ describe('POST /canvases/:id/run', () => {
                 content: ctx.store.getCanvas(WS, id)!.content,
             });
             for (const [workspace, canvasId] of [[WS, id], ['other-run-ws', other.id]]) {
-                const result = await request(ctx.handler, 'POST', `/api/workspaces/${workspace}/canvases/${canvasId}/run`, {});
-                expect(parseKustoState(result.body.canvas.content).lastRun?.status).toBe('success');
+                const result = await run(workspace, canvasId);
+                expect(parseKustoState(result.content).lastRun?.status).toBe('success');
             }
             expect(createProvider).toHaveBeenCalledTimes(1);
             getToken.mockRejectedValueOnce(new AuthError('AccountMismatch'));
-            const result = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-            expect(result.status).toBe(200);
-            expect(parseKustoState(result.body.canvas.content).lastRun).toMatchObject({
+            const result = await run(WS, id);
+            expect(parseKustoState(result.content).lastRun).toMatchObject({
                 status: 'error', error: expect.stringContaining('AccountMismatch'),
             });
-            expect(JSON.stringify(result.body)).not.toContain('opaque-fixture');
-            expect(JSON.stringify(result.body)).not.toContain('fixture-account');
+            expect(toJsonString(RunCanvasResponseSchema, result)).not.toContain('opaque-fixture');
+            expect(toJsonString(RunCanvasResponseSchema, result)).not.toContain('fixture-account');
             expect(createProvider).toHaveBeenCalledTimes(1);
             expect(getToken).toHaveBeenCalledTimes(3);
             expect(parseKustoState(ctx.store.getCanvas('other-run-ws', other.id)!.content).lastRun?.status).toBe('success');
@@ -242,9 +214,8 @@ describe('POST /canvases/:id/run', () => {
             approvalRequiredLlmTools: policy === 'approval-required' ? ['execute_kusto_query'] : [],
         });
         const id = seed(ctx.store);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(res.status).toBe(200);
-        expect(parseKustoState(res.body.canvas.content).lastRun?.status).toBe('error');
+        const res = await run(WS, id);
+        expect(parseKustoState(res.content).lastRun?.status).toBe('error');
         expect(factory).not.toHaveBeenCalled();
         expect(ctx.runner).toHaveBeenCalledTimes(1);
         expect((await ctx.processStore.getProcess(`${WS}-chat`, WS))?.pendingAskUser).toBeUndefined();
@@ -260,11 +231,9 @@ describe('POST /canvases/:id/run', () => {
                 processId: mode === 'unlinked' ? undefined : mode === 'wrong-workspace' ? 'other-run-ws-chat' : `${WS}-chat`,
                 content: serializeKustoState({ ...createEmptyKustoState(), query: 'print 1',
                     clusterUrl: 'https://c.kusto.windows.net', database: 'DB' }) });
-            const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${canvas.id}/run`, {
-                processId: 'other-run-ws-chat', workspaceId: 'other-run-ws',
-            });
-            expect(res.status).toBe(500);
-            expect(res.body.error).toContain('owner chat is unavailable');
+            const failure = await rpcFailure(run(WS, canvas.id));
+            expect(failure.code).toBe(Code.Internal);
+            expect(failure.rawMessage).toContain('owner chat is unavailable');
             expect(ctx.runner).not.toHaveBeenCalled();
             expect(ctx.store.getCanvas(WS, canvas.id)).toEqual(canvas);
             expect(ctx.broadcastProcessEvent).not.toHaveBeenCalled();
@@ -281,8 +250,7 @@ describe('POST /canvases/:id/run', () => {
         ctx = await build(true, () => ({ executeQuery }));
         const id = seed(ctx.store);
         const before = ctx.store.getCanvas(WS, id);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
-        expect(res.status).toBe(500);
+        expect(await rpcCode(run(WS, id))).toBe(Code.Internal);
         expect(ctx.store.getCanvas(WS, id)).toEqual(before);
         expect(executeQuery).toHaveBeenCalledTimes(1);
         expect(ctx.broadcastProcessEvent).not.toHaveBeenCalled();
@@ -292,28 +260,23 @@ describe('POST /canvases/:id/run', () => {
         const factory = vi.fn(okFactory);
         ctx = await build(true, factory);
         const id = seed(ctx.store);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {
-            query: '.show tables', code: 'return await tools.execute_kusto_command(state)',
-            tools: ['execute_kusto_command'], state: { approval: true },
-        });
-        expect(res.status).toBe(200);
-        expect(parseKustoState(res.body.canvas.content).lastRun?.status).toBe('error');
+        // The request carries only query, cluster and database: no script, tools or state.
+        const res = await run(WS, id, { query: '.show tables' });
+        expect(parseKustoState(res.content).lastRun?.status).toBe('error');
         expect(factory).not.toHaveBeenCalled();
         expect(ctx.runner).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             code: 'return await tools.execute_kusto_query(state);', allowTools: ['execute_kusto_query'],
         }));
     });
 
-    it('400s for a non-Kusto canvas', async () => {
+    it('fails InvalidArgument for a non-Kusto canvas', async () => {
         ctx = await build(true);
         const rec = ctx.store.createCanvas({ workspaceId: WS, title: 'md', content: '# hi', type: 'markdown' });
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${rec.id}/run`, {});
-        expect(res.status).toBe(400);
+        expect(await rpcCode(run(WS, rec.id))).toBe(Code.InvalidArgument);
     });
 
-    it('404s for a missing Kusto canvas', async () => {
+    it('fails NotFound for a missing Kusto canvas', async () => {
         ctx = await build(true);
-        const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/canvas-missing/run`, {});
-        expect(res.status).toBe(404);
+        expect(await rpcCode(run(WS, 'canvas-missing'))).toBe(Code.NotFound);
     });
 });

@@ -8,9 +8,15 @@ import {
     DASHBOARD_CONFIG_UPDATED_EVENT,
     isCommitChatLensEnabled,
 } from '../../src/react/utils/config';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../helpers/provider-quota';
+import { rpcRequestBody } from '../helpers/rpc-fetch';
 
 // Mock fetch globally
 const mockFetch = vi.fn();
+const quotaResponse = (list: ReturnType<typeof quotaList>) =>
+    new Response(JSON.stringify(toJson(ListExtensionsResponseSchema, list)), { headers: { 'content-type': 'application/json' } });
 
 beforeEach(() => {
     vi.restoreAllMocks();
@@ -37,7 +43,7 @@ function renderWithProviders() {
  * integrations / advanced), so tests interacting with controls outside of
  * the default 'ai' sub-tab must call this first.
  */
-async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'editors' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
+async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
     await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`)).toBeDefined());
     await act(async () => {
         fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
@@ -174,24 +180,8 @@ describe('AdminPanel', () => {
         });
     });
 
-    it('wipe confirm calls DELETE with token', async () => {
-        mockFetch.mockImplementation((url: string, options?: any) => {
-            if (url.includes('/admin/data/wipe-token')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ token: 'abc' }),
-                });
-            }
-            if (url.includes('/admin/storage/status')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ backend: 'file', stats: { processes: 0, workspaces: 0 } }),
-                });
-            }
-            if (options?.method === 'DELETE') {
-                expect(url).toContain('confirm=abc');
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            }
+    it('wipe confirm calls ServerService.WipeData', async () => {
+        mockFetch.mockImplementation(() => {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
@@ -215,12 +205,10 @@ describe('AdminPanel', () => {
             fireEvent.click(screen.getByText('Confirm Wipe'));
         });
 
-        // Verify DELETE was called
-        const deleteCalls = mockFetch.mock.calls.filter(
-            ([_, opts]: [string, any]) => opts?.method === 'DELETE'
+        const wipeCalls = mockFetch.mock.calls.filter(
+            ([url]: [unknown]) => String(url).endsWith('/rpc/coc.v1.ServerService/WipeData')
         );
-        expect(deleteCalls.length).toBe(1);
-        expect(deleteCalls[0][0]).toContain('confirm=abc');
+        expect(wipeCalls.length).toBe(1);
     });
 
     it('renders the intent announcements toggle in the Appearance Chat Display group', async () => {
@@ -1227,16 +1215,13 @@ describe('AdminPanel', () => {
         // settings stay on their domain tabs.
         const APPEARANCE_ONLY = [
             'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
-            'toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled',
-            'toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled',
+            'toggle-explorer-editor-tabs-enabled', 'toggle-chat-folders-enabled',
             'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
             'toggle-schedules-in-scheduled-slide-enabled', 'toggle-vim-navigation-enabled', 'toggle-explorer-delete-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
-            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
-            editors: ['toggle-arxiv-paper-ingest-enabled'],
+            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
             integrations: ['toggle-kusto-enabled'],
-            features: ['toggle-focused-diff-enabled', 'toggle-native-cli-sessions-enabled'],
         } as const;
 
         it('renders every UI-only control exactly once, on Appearance, and keeps functional settings on their tabs', async () => {
@@ -1250,7 +1235,7 @@ describe('AdminPanel', () => {
                 for (const testId of testIds) expect(screen.queryByTestId(testId), testId).toBeNull();
             }
 
-            for (const sub of ['ai', 'chat', 'editors', 'features', 'integrations'] as const) {
+            for (const sub of ['ai', 'chat', 'features', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
                 for (const testId of APPEARANCE_ONLY) expect(screen.queryByTestId(testId), `${testId} on ${sub}`).toBeNull();
@@ -1283,24 +1268,15 @@ describe('AdminPanel', () => {
             expect(screen.getByTestId('toggle-scope-switcher-enabled').closest('#appearance-group-uiGeneral')).not.toBeNull();
         });
 
-        it('lands on Editors from the #admin/settings/editors deep link with only the Notes editor toggle', async () => {
-            window.location.hash = '#admin/settings/editors';
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            await waitFor(() => expect(screen.getByTestId('settings-subtab-editors').getAttribute('aria-selected')).toBe('true'));
-            await waitFor(() => expect(screen.getByTestId('toggle-arxiv-paper-ingest-enabled')).toBeDefined());
-            expect(screen.queryByTestId('toggle-explorer-editor-tabs-enabled')).toBeNull();
-        });
-
         it('Ctrl+S on Appearance saves both cards with their own payloads', async () => {
             mockFullConfig();
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-diff-file-picker-enabled')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('toggle-explorer-editor-tabs-enabled')).toBeDefined());
             await act(async () => {
                 fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
-                fireEvent.click(screen.getByTestId('toggle-diff-file-picker-enabled'));
+                fireEvent.click(screen.getByTestId('toggle-explorer-editor-tabs-enabled'));
             });
 
             let event!: KeyboardEvent;
@@ -1310,10 +1286,8 @@ describe('AdminPanel', () => {
             await waitFor(() => expect(writes).toHaveLength(2));
             const display = writes.find(w => 'showReportIntent' in w.body)!;
             expect(display.body).toEqual({ taskCardDensity: 'compact', historyGrouping: true, showReportIntent: true, toolCompactness: 1 });
-            const registry = writes.find(w => 'features.diffFilePicker' in w.body)!;
-            expect(registry.body['features.diffFilePicker']).toBe(false);
-            expect(registry.body['features.explorerEditorTabs']).toBe(true);
-            expect(registry.body).not.toHaveProperty('features.arxivPaperIngest');
+            const registry = writes.find(w => 'features.explorerEditorTabs' in w.body)!;
+            expect(registry.body['features.explorerEditorTabs']).toBe(false);
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(true));
             await waitFor(() => expect((screen.getByTestId('settings-appearance-save') as HTMLButtonElement).disabled).toBe(true));
@@ -1346,7 +1320,6 @@ describe('AdminPanel', () => {
 
         it.each([
             ['explorer editor', 'toggle-explorer-editor-tabs-enabled'],
-            ['composer word hint', 'toggle-composer-word-hint-enabled'],
         ])('settings search for "%s" shows the Appearance toggle in place', async (query, testId) => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -1474,7 +1447,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             mockTeamsStatus();
             await act(async () => { renderWithProviders(); });
-            for (const sub of ['ai', 'chat', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of TEAMS_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 if (sub !== 'integrations') continue;
@@ -1574,8 +1547,6 @@ describe('AdminPanel', () => {
             'toggle-browser-control-enabled',
             'toggle-browser-annotation-enabled',
             'toggle-sensitive-input-enabled',
-            'toggle-html-page-tab-enabled',
-            'toggle-browser-tab-shortcuts-enabled',
         ];
 
         async function gotoBrowserPage(): Promise<void> {
@@ -1594,7 +1565,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
-            for (const sub of ['ai', 'chat', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of BROWSER_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 expect(screen.queryByTestId('desktop-browser-preferences'), sub).toBeNull();
@@ -1612,11 +1583,9 @@ describe('AdminPanel', () => {
                 expect(screen.getByTestId('browser-group-browserAutomation').contains(screen.getByTestId(id)), id).toBe(true);
                 expect(screen.getByTestId(id).closest('.ar-row')?.textContent, id).toContain('Experimental');
             }
-            expect(screen.getByTestId('browser-group-browserPages').contains(screen.getByTestId('toggle-html-page-tab-enabled'))).toBe(true);
             // Defaults and absent-key fallbacks are unchanged.
             expect((screen.getByTestId('toggle-browser-control-enabled') as HTMLInputElement).checked).toBe(false);
             expect((screen.getByTestId('toggle-sensitive-input-enabled') as HTMLInputElement).checked).toBe(false);
-            expect((screen.getByTestId('toggle-html-page-tab-enabled') as HTMLInputElement).checked).toBe(true);
             // Outside the desktop shell the desktop-installation card is an
             // availability notice, never server-backed controls.
             expect(screen.getByTestId('desktop-browser-unavailable')).toBeDefined();
@@ -1633,10 +1602,6 @@ describe('AdminPanel', () => {
             });
             const section = screen.getByTestId('admin-settings-search-section-browser');
             expect(section.querySelectorAll('[data-testid="toggle-browser-control-enabled"]')).toHaveLength(1);
-            await act(async () => {
-                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'HTML page tabs' } });
-            });
-            expect(screen.getAllByTestId('toggle-html-page-tab-enabled')).toHaveLength(1);
         });
 
         it.each([
@@ -1644,11 +1609,8 @@ describe('AdminPanel', () => {
             ['toggle-browser-rich-paste-enabled', 'richPasteEnabled'],
             ['toggle-browser-background-control-enabled', 'backgroundEnabled'],
             ['toggle-browser-annotation-enabled', 'annotationEnabled'],
-            ['toggle-browser-tab-shortcuts-enabled', 'browserTabShortcuts'],
         ])('shows %s on by default and off when saved false', async (testId, field) => {
-            const saved = (value?: false) => field === 'browserTabShortcuts'
-                ? { browserControl: { enabled: true }, features: value === false ? { [field]: false } : {} }
-                : { browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } };
+            const saved = (value?: false) => ({ browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } });
             mockFullConfig(saved());
             let unmount!: () => void;
             await act(async () => { ({ unmount } = renderWithProviders()); });
@@ -1681,8 +1643,8 @@ describe('AdminPanel', () => {
         });
 
         it('saves only browser feature keys from the Browser page with Ctrl+S, keeping other drafts pending', async () => {
-            // An explicit opt-out survives the move and is re-sent unchanged.
-            mockFullConfig({ features: { htmlPageTab: false } });
+            // A saved non-default value survives the move and is re-sent unchanged.
+            mockFullConfig({ features: { browserFavorites: true } });
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
@@ -1690,7 +1652,7 @@ describe('AdminPanel', () => {
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-explorer-delete-enabled')); });
 
             await gotoBrowserPage();
-            expect((screen.getByTestId('toggle-html-page-tab-enabled') as HTMLInputElement).checked).toBe(false);
+            expect((screen.getByTestId('toggle-browser-favorites-enabled') as HTMLInputElement).checked).toBe(true);
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true);
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-browser-control-enabled')); });
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(false);
@@ -1709,10 +1671,8 @@ describe('AdminPanel', () => {
                 'browserControl.cursorOverlayEnabled': true,
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.annotationEnabled': true,
-                'features.htmlPageTab': false,
-                'features.browserTabShortcuts': true,
                 'features.chatScopedBrowserTabs': false,
-                'features.browserFavorites': false,
+                'features.browserFavorites': true,
                 'features.browserSearchEngine': 'off',
                 'features.sensitiveInput': false,
             });
@@ -1856,51 +1816,6 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect(capturedBody).not.toBeNull());
             expect(capturedBody['servers.enabled']).toBe(true);
-        });
-
-        it('focusedDiff toggle saves features.focusedDiff', async () => {
-            let capturedBody: Record<string, unknown> | null = null;
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (opts?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(opts.body as string);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false },
-                                features: { focusedDiff: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('toggle-focused-diff-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-focused-diff-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-features-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['features.focusedDiff']).toBe(true);
         });
 
         it('commit chat lens toggle saves features.commitChatLens', async () => {
@@ -2080,59 +1995,13 @@ describe('AdminPanel', () => {
 
     describe('AI Provider tab — quota cache loading', () => {
         it('loads cached quota when the AI Provider tab becomes active', async () => {
-            const quotaCalls: string[] = [];
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/agent-providers/quota')) {
-                    quotaCalls.push(url);
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            lastUpdated: '2026-06-06T12:00:00.000Z',
-                            providers: [
-                                {
-                                    id: 'copilot',
-                                    quotaTypes: [
-                                        {
-                                            type: 'chat',
-                                            isUnlimitedEntitlement: false,
-                                            usedRequests: 20,
-                                            entitlementRequests: 100,
-                                            remainingPercentage: 0.8,
-                                            usageAllowedWithExhaustedQuota: false,
-                                            overage: 0,
-                                            resetDate: '2026-06-07T00:00:00.000Z',
-                                        },
-                                    ],
-                                },
-                            ],
-                        }),
-                    });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                model: 'gpt-4', parallel: 1, timeout: null, output: 'table',
-                                codex: { enabled: false },
-                                claude: { enabled: false },
-                                defaultProvider: 'copilot',
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                if (url.includes('/agent-providers') && !url.includes('quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            providers: [
-                                { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-                                { id: 'codex', label: 'Codex', enabled: false, available: false, installStatus: 'installed' },
-                                { id: 'claude', label: 'Claude', enabled: false, available: false, installStatus: 'not-installed' },
-                            ],
-                        }),
-                    });
+            const quotaCalls: { refresh?: boolean }[] = [];
+            mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+                if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(init).providerQuota) {
+                    quotaCalls.push(rpcRequestBody(init));
+                    return Promise.resolve(quotaResponse(quotaList([
+                        { id: 'claude', snapshots: [snapshot({ type: 'five_hour', usedRequests: 20, remainingPercentage: 0.8 })] },
+                    ], '2026-06-06T12:00:00.000Z')));
                 }
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             });
@@ -2144,8 +2013,7 @@ describe('AdminPanel', () => {
             });
 
             await waitFor(() => expect(quotaCalls).toHaveLength(1));
-            expect(quotaCalls[0]).toContain('/agent-providers/quota');
-            expect(quotaCalls[0]).not.toContain('force=1');
+            expect(quotaCalls[0].refresh).toBeUndefined();
             await waitFor(() => expect(screen.getAllByText('80% remaining').length).toBeGreaterThan(0));
             expect(screen.queryByText('Quota not loaded')).toBeNull();
         });
@@ -2373,19 +2241,9 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({ codex: { available: true }, claude: { available: true }, opencode: { available: false, error: 'SDK not installed' } }),
                     });
                 }
-                if (url.includes('/agent-providers/quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            lastUpdated: '2026-06-06T17:00:00Z',
-                            providers: [
-                                { id: 'claude', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'codex', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'copilot', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'opencode', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                            ],
-                        }),
-                    });
+                if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(options).providerQuota) {
+                    const window = [snapshot({ type: 'five_hour', usedRequests: 10, remainingPercentage: 0.9 })];
+                    return Promise.resolve(quotaResponse(quotaList(['claude', 'codex', 'copilot', 'opencode'].map(id => ({ id, snapshots: window })), '2026-06-06T17:00:00Z')));
                 }
                 if (url.includes('/agent-providers')) {
                     return Promise.resolve({

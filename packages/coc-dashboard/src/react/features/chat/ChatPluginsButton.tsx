@@ -26,10 +26,10 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
 
     const load = useCallback(async () => {
         try {
-            const next = await api.list();
+            const next = await api.list({ projectId: workspaceId, chatId: processId ?? undefined });
             setState(isPluginsState(next) ? next : null);
         } catch { setState(null); }
-    }, [api]);
+    }, [api, workspaceId, processId]);
     useEffect(() => { if (supported && processId) void load(); }, [supported, processId, load]);
     useEffect(() => {
         if (!open) return;
@@ -39,7 +39,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
     }, [open]);
 
     if (!supported || !processId || !state) return null;
-    const plugins = state.plugins.filter(p => p.manifest.providers.includes(provider as 'claude' | 'copilot'));
+    const plugins = state.plugins.filter(p => p.providers.includes(provider));
     if (plugins.length === 0) return null;
     const context = { projectId: workspaceId, chatId: processId };
     const onCount = plugins.filter(p => isOnForChat(state.enablement, p.id, context)).length;
@@ -49,7 +49,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
         <div ref={ref} className="relative shrink-0" data-testid="chat-plugins">
             <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
                 aria-label={`Plugins: ${onCount} of ${plugins.length} on`} title={`Plugins: ${onCount} of ${plugins.length} on for this chat`}
-                className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50"
+                className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
                 data-testid="chat-plugins-btn">
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
                     <path d="M6 2.5h4v3h3v4h-3v4H6v-4H3v-4h3z" strokeLinejoin="round" />

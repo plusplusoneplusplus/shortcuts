@@ -61,7 +61,6 @@ export interface ReviewFilesProps {
      * `anchor` is where the menu opens and the row to return focus to.
      */
     rowMenu?: (file: ReviewFile, anchor: ReviewRowMenuAnchor) => ContextMenuItem[];
-    isFileDimmed?: (path: string) => boolean;
 }
 
 const KIND_OPTIONS = [['all', 'All'], ['source', 'Source'], ['tests', 'Tests'], ['docs', 'Docs']] as const;
@@ -72,7 +71,7 @@ function statusOptions(suffix: '' | ':unviewed') {
 }
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
-    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu, isFileDimmed }: ReviewFilesProps) {
+    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu }: ReviewFilesProps) {
     const contentSearchEnabled = useDiffContentSearchEnabled();
     const canSearch = contentSearchEnabled && !!contentSearch;
     const [navigatorMode, setNavigatorMode] = useState<'files' | 'search'>('files');
@@ -202,7 +201,6 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         const code = reviewFileStatus(file.status);
         const payload = rowDrag?.(file);
         return <button type="button" key={reviewFileKey(file)} className={`git-review-file${(selected && reviewFileKey(selected)) === reviewFileKey(file) && !scan ? ' selected' : ''}`}
-            style={isFileDimmed?.(file.path) ? { opacity: 0.4 } : undefined}
             aria-current={(selected && reviewFileKey(selected)) === reviewFileKey(file) && !scan ? 'true' : undefined} title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
             aria-label={`${file.path}${file.label ? `, ${file.label}` : ''}, ${STATUS_LABELS[code] ?? file.status}${viewed.has(reviewFileKey(file)) ? ", viewed" : ""}`}
             draggable={!!payload}

@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -17,6 +18,8 @@ import {
 } from '../../../src/server/git/create-pull-request-service';
 import type { PrBindingWriterStore } from '../../../src/server/processes/record-pull-request-binding';
 import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 
 const WORKSPACE_ID = 'ws-shortcuts';
 const REMOTE_URL = 'https://github.com/plusplusoneplusplus/shortcuts.git';
@@ -152,6 +155,187 @@ describe('create_pull_request tool', () => {
             const { tool, service } = makeTool();
             expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: false, code: 'invalid-input' });
             expect(service).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('sandbox chats', () => {
+        const SANDBOX_WS = 'sandbox-sb1';
+        const TIPTAP_URL = 'https://github.com/plusplusoneplusplus/tiptap-kit.git';
+        const DOCS_URL = 'https://github.com/plusplusoneplusplus/docs.git';
+        let tmp: string;
+        let sandboxRoot: string;
+        let hostCheckout: string;
+        let record: any;
+
+        function git(cwd: string, ...args: string[]): void {
+            execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+        }
+        function repoDir(name: string, remoteUrl?: string, parent = sandboxRoot): string {
+            const dir = path.join(parent, name);
+            fs.mkdirSync(dir, { recursive: true });
+            git(dir, 'init', '-q');
+            if (remoteUrl) git(dir, 'remote', 'add', 'origin', remoteUrl);
+            return dir;
+        }
+        function saveRecord(): void {
+            new DocumentCollection<any>(db, 'sandboxes').put('_server', 'sb1', record);
+        }
+        function sandboxRepo(name: string, url: string, readOnly = false) {
+            return { name, url, readOnly, path: path.join(sandboxRoot, name) };
+        }
+        function makeTool() {
+            const service = vi.fn(async (_input: CreatePullRequestInput) => RESULT);
+            const createTrigger = vi.fn(async () => ({ id: 'monitor', status: 'active', event: { monitor: 'ci-failure', repairScope: 'ci-and-conflicts' } }));
+            const { tool } = createCreatePullRequestTool({ workspaceId: SANDBOX_WS, processId: PROCESS_ID,
+                workingDirectory: sandboxRoot, dataDir: tmp, store, createPullRequest: service,
+                getCreateTrigger: () => createTrigger as any });
+            return { tool, service, createTrigger };
+        }
+        const originOf = (url: string) => resolveCanonicalOriginId({ remoteUrl: url, workspaceId: SANDBOX_WS });
+
+        beforeEach(() => {
+            tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pr-sandbox-')));
+            sandboxRoot = path.join(tmp, 'sandboxes', 'sb1');
+            fs.mkdirSync(sandboxRoot, { recursive: true });
+            hostCheckout = repoDir('host-shortcuts', REMOTE_URL, tmp);
+            repoDir('shortcuts', REMOTE_URL);
+            repoDir('docs', DOCS_URL);
+            record = { id: 'sb1', workspaceId: SANDBOX_WS, status: 'ready', rootPath: sandboxRoot, branch: 'coc/fix-1',
+                createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+                repos: [sandboxRepo('shortcuts', REMOTE_URL), sandboxRepo('docs', DOCS_URL, true)] };
+            saveRecord();
+            // The project's own checkout of the same remote is registered too; it must never be the target.
+            store.getWorkspaces = async () => [workspace({ rootPath: hostCheckout }),
+                { id: SANDBOX_WS, name: 'Sandbox', rootPath: sandboxRoot, virtual: true } as WorkspaceInfo,
+                workspace({ id: 'ws-outsider', rootPath: path.join(tmp, 'outsider') })];
+        });
+        afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+        it('turns auto-fix (CI & conflicts) on by default for a sandbox thread PR, once, and not with autoFix=false', async () => {
+            const { tool, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] }))
+                .toMatchObject({ success: true, bound: true, autoFix: { requested: false, enabled: true, scope: 'ci-and-conflicts' } });
+            expect(createTrigger).toHaveBeenCalledExactlyOnceWith(SANDBOX_WS, { processId: PROCESS_ID, event: { type: 'condition-monitor',
+                monitor: 'ci-failure', originId: ORIGIN_ID, prId: '77', repairScope: 'ci-and-conflicts' } }, true);
+            // A later call for the same PR (e.g. after the person turned it off) does not re-arm.
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] })).toMatchObject({ success: true, autoFix: { enabled: false } });
+            expect(createTrigger).toHaveBeenCalledTimes(1);
+        });
+
+        it('leaves auto-fix off for a sandbox thread PR opened with autoFix=false', async () => {
+            const { tool, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'], autoFix: false }))
+                .toMatchObject({ success: true, autoFix: { requested: false, enabled: false } });
+            expect(createTrigger).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])('submits commits from the only writable repo and binds its origin (local sandbox: %s)', async local => {
+            record.local = local;
+            record.origin = local ? { server: 'local', project: 'group-coc' } : { server: 'other-server', project: 'group-coc' };
+            saveRecord();
+            const { tool, service, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'], autoFix: true }))
+                .toMatchObject({ success: true, bound: true, autoFix: { enabled: true } });
+            expect(service).toHaveBeenCalledExactlyOnceWith({ repoRoot: path.join(sandboxRoot, 'shortcuts'), title: 'Fix', commits: ['base..head'] });
+            expect(rows()).toEqual([{ workspace_id: ORIGIN_ID, pr_id: '77', task_id: BARE_TASK_ID }]);
+            expect(createTrigger).toHaveBeenCalledWith(SANDBOX_WS, { processId: PROCESS_ID, event: { type: 'condition-monitor',
+                monitor: 'ci-failure', originId: ORIGIN_ID, prId: '77', repairScope: 'ci-and-conflicts' } }, true);
+            // The repair monitor's owner check accepts exactly this binding.
+            await expect(createPrRepairOwnerValidator({ getDatabase: () => db } as any, async () => SANDBOX_WS)(
+                SANDBOX_WS, PROCESS_ID, ORIGIN_ID, '77')).resolves.toBeUndefined();
+        });
+
+        it('records the PR on the sandbox repo so the sandbox can close once it merges', async () => {
+            const { tool } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', draft: true })).toMatchObject({ success: true });
+            const saved = new DocumentCollection<any>(db, 'sandboxes').get('_server', 'sb1');
+            expect(saved.repos[0].pullRequest).toMatchObject({ url: RESULT.url, id: RESULT.id, state: 'draft' });
+            expect(saved.repos[1].pullRequest).toBeUndefined();
+        });
+
+        it('requires a repository when the sandbox has several writable repos', async () => {
+            repoDir('tiptap-kit', TIPTAP_URL);
+            record.repos.push(sandboxRepo('tiptap-kit', TIPTAP_URL));
+            saveRecord();
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', commits: ['abc1234'] })).toMatchObject({
+                success: false, code: 'repository-selection-required', repositories: ['shortcuts', 'tiptap-kit'] });
+            expect(service).not.toHaveBeenCalled();
+            expect(rows()).toEqual([]);
+        });
+
+        it('submits the named repo in a multi-repo sandbox and binds that repo\'s origin', async () => {
+            repoDir('tiptap-kit', TIPTAP_URL);
+            record.repos.push(sandboxRepo('tiptap-kit', TIPTAP_URL));
+            saveRecord();
+            const { tool, service, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'T', repository: 'tiptap-kit', commits: ['abc1234'], autoFix: true }))
+                .toMatchObject({ success: true, bound: true });
+            expect(service).toHaveBeenCalledWith({ repoRoot: path.join(sandboxRoot, 'tiptap-kit'), title: 'T', commits: ['abc1234'] });
+            expect(rows()).toEqual([{ workspace_id: originOf(TIPTAP_URL), pr_id: '77', task_id: BARE_TASK_ID }]);
+            expect(createTrigger).toHaveBeenCalledWith(SANDBOX_WS, expect.objectContaining({
+                event: expect.objectContaining({ originId: originOf(TIPTAP_URL) }) }), true);
+        });
+
+        it.each([WORKSPACE_ID, 'ws-outsider', 'group-coc'])('rejects registered workspace %s instead of using the host checkout', async repositoryWorkspaceId => {
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId, commits: ['abc1234'] })).toMatchObject({
+                success: false, code: 'invalid-repository', repositories: ['shortcuts'] });
+            expect(service).not.toHaveBeenCalled();
+            expect(rows()).toEqual([]);
+        });
+
+        it('accepts its own sandbox workspace id as the selector', async () => {
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: SANDBOX_WS })).toMatchObject({ success: true });
+            expect(service).toHaveBeenCalledWith({ repoRoot: path.join(sandboxRoot, 'shortcuts'), title: 'T' });
+        });
+
+        it.each(['unknown', 'docs', '../host-shortcuts', 'outside'])('rejects repository %s that is not a writable repo in this sandbox', async repository => {
+            if (repository === 'outside') {
+                // A record pointing outside the sandbox root (e.g. at the host checkout) is never used.
+                record.repos[0] = { ...record.repos[0], name: 'outside', path: hostCheckout };
+                saveRecord();
+            }
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repository })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
+
+        it.each(['preparing', 'parked'])('rejects a sandbox that is %s', async status => {
+            record.status = status;
+            saveRecord();
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
+
+        it('reports a sandbox repo with no origin remote by name, before any push', async () => {
+            git(path.join(sandboxRoot, 'shortcuts'), 'remote', 'remove', 'origin');
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', commits: ['abc1234'] })).toMatchObject({
+                success: false, code: 'unknown-remote', repository: 'shortcuts', error: expect.stringContaining('"shortcuts"') });
+            expect(service).not.toHaveBeenCalled();
+        });
+
+        it('refuses a sandbox repo whose origin was repointed to another repository', async () => {
+            git(path.join(sandboxRoot, 'shortcuts'), 'remote', 'set-url', 'origin', 'https://github.com/someone/fork.git');
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: false, code: 'invalid-repository', repository: 'shortcuts' });
+            expect(service).not.toHaveBeenCalled();
+        });
+
+        it('rejects repository outside sandbox chats', async () => {
+            const service = vi.fn(async () => RESULT);
+            const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store, createPullRequest: service });
+            expect(await invoke(tool, { title: 'T', repository: 'shortcuts' })).toMatchObject({ success: false, code: 'invalid-input' });
+            expect(service).not.toHaveBeenCalled();
+        });
+
+        it('documents the sandbox selector in the schema', () => {
+            const { tool } = makeTool();
+            expect(tool.parameters?.properties?.repository).toMatchObject({ type: 'string' });
+            expect(tool.description).toContain('sandbox chat');
         });
     });
 

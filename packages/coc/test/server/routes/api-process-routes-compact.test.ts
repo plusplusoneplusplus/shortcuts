@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 /**
  * POST /api/processes/:id/compact — Compact Route Tests (AC-04)
  *
@@ -11,11 +12,13 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
+import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
 import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 // ============================================================================
 // Mocks
@@ -41,7 +44,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
 
 // Stub SSE handler (unused by this route but imported by the module).
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),
@@ -120,12 +122,22 @@ describe('POST /api/processes/:id/compact', () => {
         store = createMockProcessStore();
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: ApiRouteContext = {
             routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
-        });
+        };
+            registerChatMessageTestRoutes(routes, readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
+        registerChatSettingsTestRoutes(routes, ({
+            routes,
+            store,
+            dataDir: '/tmp/test-coc',
+            gitOpsStore: {} as any,
+        }) as any);
 
         const router = createRouter({ routes });
         server = http.createServer(router);
@@ -801,7 +813,12 @@ describe('queued compact REST lifecycle', () => {
             cancelQueuedTask: (id: string) => queue.getTask(id)?.status === 'queued' && queue.cancelTask(id),
         };
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any });
+        {
+            const readCtx: ApiRouteContext = { routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
+            registerChatMessageTestRoutes(routes, readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
+        registerChatSettingsTestRoutes(routes, ({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any }) as any);
         const server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -817,18 +834,14 @@ describe('queued compact REST lifecycle', () => {
             expect(repeated.json().taskId).toBe(first.json().taskId);
             const detail = await request(base, '/api/processes/conversation?workspace=ws-a');
             expect(detail.json().process.metadata.compaction).toMatchObject({ state: 'queued', customInstructions: 'original instructions' });
-            const later = await request(base, '/api/processes/conversation/pending-messages?workspace=ws-a', {
-                method: 'POST', body: JSON.stringify({ content: 'later message' }),
-            });
-            expect(later.status).toBe(201);
             expect(queue.peek()).toBeUndefined();
-            expect((await request(base, '/api/processes/conversation/compact?workspace=ws-b', { method: 'DELETE' })).status).toBe(404);
+            expect((await request(base, '/api/processes/missing/compact', { method: 'DELETE' })).status).toBe(404);
             expect(queue.getTask('active')!.status).toBe('running');
             expect((await request(base, '/api/processes/conversation/compact?workspace=ws-a', { method: 'DELETE' })).json()).toEqual({ cancelled: true });
             expect(queue.getTask('active')!.status).toBe('running');
             expect((await store.getProcess(process.id))!.metadata!.compaction!.state).toBe('cancelled');
             queue.markCompleted('active');
-            expect(queue.peek()!.payload.prompt).toBe('later message');
+            expect(queue.peek()).toBeUndefined();
             expect(queue.getQueued().filter(task => task.payload.kind === 'compact')).toHaveLength(0);
         } finally {
             await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

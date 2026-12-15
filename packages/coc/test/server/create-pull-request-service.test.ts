@@ -10,15 +10,17 @@ import {
     createPullRequest,
     defaultPullRequestsApi,
     detectPullRequestProvider,
+    isAuthRefusal,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/forge';
-import type { IPullRequestsService, ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 
 type FakeApi = {
     listPullRequests: ReturnType<typeof vi.fn>;
     createPullRequest: ReturnType<typeof vi.fn>;
     setAutoMerge?: ReturnType<typeof vi.fn>;
+    getPullRequest: ReturnType<typeof vi.fn>;
 };
 
 function fakePr(number: number, url = `https://github.com/example/repo/pull/${number}`): ProviderPullRequest {
@@ -30,8 +32,12 @@ function fakeApi(created = fakePr(42)): FakeApi {
         listPullRequests: vi.fn().mockResolvedValue([]),
         createPullRequest: vi.fn().mockResolvedValue(created),
         setAutoMerge: vi.fn().mockResolvedValue(undefined),
+        getPullRequest: vi.fn().mockResolvedValue({ ...created, autoMerge: { enabled: true, state: 'armed' } }),
     };
 }
+
+const refused = (message: string, reason: string, transient: boolean) =>
+    new AutoMergeRefusedError(message, reason as AutoMergeRefusalReason, transient);
 
 const GH_URL = 'https://github.com/example/repo.git';
 const ADO_URL = 'https://dev.azure.com/org/proj/_git/repo';
@@ -66,6 +72,31 @@ describe('detectPullRequestProvider', () => {
     });
 });
 
+describe('isAuthRefusal', () => {
+    it.each([
+        'remote: Permission to o/r.git denied to me.',
+        'The requested URL returned error: 403',
+        'fatal: Authentication failed for https://dev.azure.com/o/p/_git/r',
+        'fatal: could not read Username for https://github.com: terminal prompts disabled',
+        'Bad credentials',
+        'HTTP 401 Unauthorized',
+        'TF401027: You need the Git GenericContribute permission',
+    ])('treats %j as a credential refusal', text => {
+        expect(isAuthRefusal(new Error(text))).toBe(true);
+    });
+    it('reads the status of provider API errors', () => {
+        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
+        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
+    });
+    it.each([
+        'git push -u origin pr/403-fix failed: denied',
+        '422 Validation Failed',
+        '! [rejected] feature/x -> feature/x (non-fast-forward)',
+    ])('does not treat %j as a credential refusal', text => {
+        expect(isAuthRefusal(new Error(text))).toBe(false);
+    });
+});
+
 describe('branchBaseName', () => {
     it('derives pr/<short-sha>-<slug> branch names', () => {
         expect(branchBaseName('abc1234', 'Fix: the Thing!')).toBe('pr/abc1234-fix-the-thing');
@@ -78,11 +109,15 @@ describe('createPullRequest (typed git operations)', () => {
     let git: { [K in keyof PullRequestGit]: ReturnType<typeof vi.fn<PullRequestGit[K]>> };
     let api: FakeApi;
     let apiFor: ReturnType<typeof vi.fn>;
+    let sleeps: number[];
     const submit = (input: Partial<Parameters<typeof createPullRequest>[0]> = {}) =>
-        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, { git, pullRequestsApi: apiFor, tempDir });
+        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, {
+            git, pullRequestsApi: apiFor, tempDir, sleep: async ms => { sleeps.push(ms); },
+        });
 
     beforeEach(async () => {
         tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'coc-pr-test-'));
+        sleeps = [];
         git = {
             remoteUrl: vi.fn().mockResolvedValue(GH_URL), defaultBranch: vi.fn().mockResolvedValue('main'),
             commitsInRange: vi.fn().mockResolvedValue(['abcdef0']), resolveCommit: vi.fn().mockResolvedValue('abcdef0'),
@@ -156,6 +191,88 @@ describe('createPullRequest (typed git operations)', () => {
             requested: true, enabled: false, warning: expect.stringContaining('does not support auto-merge'),
         } });
     });
+    describe('auto-merge verification', () => {
+        it('retries a transient refusal after creation, then reads the PR back', async () => {
+            api.setAutoMerge!
+                .mockRejectedValueOnce(refused('Pull request Pull request is in clean status', 'clean', true))
+                .mockRejectedValueOnce(refused('Pull request is in unknown status', 'not-ready', true))
+                .mockResolvedValueOnce(undefined);
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'squash' } });
+            expect(await submit({ autoMerge: true, mergeMethod: 'squash' })).toMatchObject({
+                autoMerge: { requested: true, enabled: true, mergeMethod: 'squash' },
+            });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(3);
+            expect(api.setAutoMerge).toHaveBeenLastCalledWith('', 42, true, { mergeMethod: 'squash' });
+            expect(sleeps).toEqual([2000, 4000]);
+            expect(api.getPullRequest).toHaveBeenCalledWith('', 42);
+        });
+
+        it('explains a persistent already-clean refusal after bounded retries', async () => {
+            api.setAutoMerge!.mockRejectedValue(refused('Pull request Pull request is in clean status', 'clean', true));
+            const { autoMerge } = await submit({ autoMerge: true, mergeMethod: 'squash' });
+            expect(autoMerge).toMatchObject({ requested: true, enabled: false, reason: 'clean' });
+            expect(autoMerge.warning).toContain('already clean');
+            expect(autoMerge.warning).toContain('Pull request Pull request is in clean status (4 attempts)');
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(4);
+            expect(sleeps).toEqual([2000, 4000, 6000]);
+            expect(api.getPullRequest).not.toHaveBeenCalled();
+        });
+
+        it('does not retry a lasting refusal and passes GitHub\'s reason on', async () => {
+            api.setAutoMerge!.mockRejectedValue(refused('Pull request Auto merge is not allowed for this repository', 'not-allowed', false));
+            expect((await submit({ autoMerge: true })).autoMerge).toEqual({
+                requested: true, enabled: false, reason: 'not-allowed',
+                warning: 'Pull request created, but auto-merge could not be enabled: Pull request Auto merge is not allowed for this repository',
+            });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(1);
+            expect(sleeps).toEqual([]);
+        });
+
+        it('retries provider 5xx failures but not other HTTP errors', async () => {
+            api.setAutoMerge!.mockRejectedValueOnce(Object.assign(new Error('Bad gateway'), { status: 502 })).mockResolvedValueOnce(undefined);
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({ enabled: true });
+            api.setAutoMerge!.mockReset().mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({ enabled: false, reason: 'error' });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports enabled: false when the accepted request does not show on the PR', async () => {
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: false, state: 'not-enabled' } });
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({
+                requested: true, enabled: false, reason: 'not-enabled', warning: expect.stringContaining('still shows auto-merge off'),
+            });
+            expect(api.getPullRequest).toHaveBeenCalledTimes(2);
+            expect(sleeps).toEqual([1500]);
+        });
+
+        it('accepts a read-back that catches up on the second read', async () => {
+            api.getPullRequest
+                .mockResolvedValueOnce({ ...fakePr(42), autoMerge: { enabled: false, state: 'not-enabled' } })
+                .mockResolvedValueOnce({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'merge' } });
+            expect((await submit({ autoMerge: true })).autoMerge).toEqual({ requested: true, enabled: true, mergeMethod: 'merge' });
+        });
+
+        it('does not claim enabled when the read-back fails', async () => {
+            api.getPullRequest.mockRejectedValue(new Error('rate limited'));
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({
+                enabled: false, reason: 'unconfirmed', warning: expect.stringContaining('rate limited'),
+            });
+        });
+
+        it('warns when the provider uses a different merge method', async () => {
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'merge' } });
+            expect((await submit({ autoMerge: true, mergeMethod: 'squash' })).autoMerge).toMatchObject({
+                enabled: true, mergeMethod: 'merge', warning: expect.stringContaining('"merge" instead of "squash"'),
+            });
+        });
+
+        it('verifies an existing PR the same way', async () => {
+            api.listPullRequests.mockResolvedValue([fakePr(9)]);
+            api.getPullRequest.mockResolvedValue({ ...fakePr(9), autoMerge: { enabled: false, state: 'not-enabled' } });
+            expect(await submit({ autoMerge: true })).toMatchObject({ existing: true, autoMerge: { enabled: false } });
+            expect(api.getPullRequest).toHaveBeenCalledWith('', 9);
+        });
+    });
     it('reports provider API failures as command-failed', async () => {
         api.createPullRequest.mockRejectedValue(new Error('422 Validation Failed'));
         await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'Could not create the pull request: 422 Validation Failed' });
@@ -175,6 +292,34 @@ describe('createPullRequest (typed git operations)', () => {
     it('preserves Git command diagnostics on failure', async () => {
         git.pushBranch.mockRejectedValue(new Error('git push -u origin feature/x failed: denied'));
         await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'git push -u origin feature/x failed: denied' });
+    });
+    it('reports a refused push as not-authorized with the permissions to fix and a no-handoff instruction', async () => {
+        const refused = "git push -u origin feature/x failed: remote: Permission to example/repo.git denied to me.\n"
+            + "fatal: unable to access 'https://github.com/example/repo.git/': The requested URL returned error: 403";
+        git.pushBranch.mockRejectedValue(new Error(refused));
+        const err = await submit().catch(e => e) as CreatePullRequestError;
+        expect(err.code).toBe('not-authorized');
+        expect(err.message).toContain(refused);
+        expect(err.message).toContain('Contents and Pull requests set to Read and write');
+        expect(err.message).toContain('Do not hand the pull request to another chat');
+        expect(api.createPullRequest).not.toHaveBeenCalled();
+    });
+    it('reports a refused commits-mode push as not-authorized and cleans up the branch', async () => {
+        git.pushBranch.mockRejectedValue(new Error('fatal: Authentication failed for https://github.com/example/repo.git/'));
+        await expect(submit({ commits: 'abcdef0' })).rejects.toMatchObject({ code: 'not-authorized' });
+        expect(git.deleteBranch).toHaveBeenCalledWith('/repo', 'pr/abcdef0-add-thing');
+    });
+    it('reports a provider 403 as not-authorized with ADO guidance for ADO remotes', async () => {
+        git.remoteUrl.mockResolvedValue(ADO_URL);
+        api.createPullRequest.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+        const err = await submit().catch(e => e) as CreatePullRequestError;
+        expect(err.code).toBe('not-authorized');
+        expect(err.message).toContain('Could not create the pull request: Forbidden');
+        expect(err.message).toContain('Code (Read & write)');
+    });
+    it('reports a GitHub token without PR permission as not-authorized', async () => {
+        api.createPullRequest.mockRejectedValue(new Error('Resource not accessible by personal access token'));
+        await expect(submit()).rejects.toMatchObject({ code: 'not-authorized' });
     });
     it('requires a title before any IO', async () => {
         await expect(submit({ title: ' ' })).rejects.toMatchObject({ code: 'invalid-input' });

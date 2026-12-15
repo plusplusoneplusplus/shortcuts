@@ -1,4 +1,5 @@
-import type { CocClient, SeenStateEntry } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
+import type { SeenStateEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { getRepoGroupChats } from '../../repos/repoGroupService';
 import { buildRepoGroupChatFeedModel } from '../../repos/repoGroupChatFeed';
@@ -6,6 +7,7 @@ import { isUnseenGroupChat } from '../../repos/repoGroupChatRowLabels';
 import { getTaskCompletedAtIso } from './hooks/useUnseenChat';
 import { isChatTask, taskMatchesFilter } from './task-type-filter';
 import type { RailPinnedTab } from './rail-pinned-jobs';
+import { listRepoChatHistory } from './repoChatRows';
 
 export function unreadRailTaskVisible(task: any, tab: RailPinnedTab, excluded: Set<string>, archived?: ReadonlySet<string>): boolean {
     return !task.archived && !archived?.has(task.id) && taskMatchesFilter(task, excluded)
@@ -29,7 +31,7 @@ export async function markNativeUnreadRead({ client, workspaceId, tab, excluded,
     let offset = 0;
     for (;;) {
         signal.throwIfAborted();
-        const page = await client.workspaces.history(workspaceId, { limit: 100, offset, unseen: true }, { signal });
+        const page = await listRepoChatHistory(client, workspaceId, { limit: 100, offset, unseen: true }, signal);
         signal.throwIfAborted();
         if (!Array.isArray(page.history) || (page.offset !== undefined && page.offset !== offset)
             || (page.hasMore && !page.history.length)) throw new Error('Could not read the full conversation list.');

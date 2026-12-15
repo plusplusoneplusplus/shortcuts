@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { Router } from '../../../src/react/layout/Router';
 import { resolveDashboardRoute, type RouteContext } from '../../../src/react/layout/dashboardRoutes';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
@@ -32,7 +32,7 @@ const navigate = (value: string) => {
 };
 const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 function serve(handler: (url: URL, init?: RequestInit) => unknown | Promise<unknown> = url =>
-    url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+    url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
         : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } }) {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
         json(await handler(new URL(String(input), 'http://localhost:4000'), init)));
@@ -78,7 +78,7 @@ describe('Router direct chat references', () => {
         expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: buildRemoteCloneKey('alias', 'same') });
         expect(mocks.queue).toHaveBeenCalledWith({ type: 'SELECT_QUEUE_TASK', id: 'chat', repoId: buildRemoteCloneKey('alias', 'same') });
         expect(fetcher.mock.calls.every(([url]) => new URL(String(url)).port === '5000')).toBe(true);
-        expect(fetcher.mock.calls.every(([, init]) => !init?.body && (!init?.method || init.method === 'GET'))).toBe(true);
+        expect(fetcher.mock.calls.filter(([u]) => !String(u).includes('/rpc/')).every(([, init]) => !init?.body && (!init?.method || init.method === 'GET'))).toBe(true);
         // A copied durable URL works in a fresh mount, independently of prior selection.
         view.unmount(); act(() => navigate(hash)); render(<Router />);
         await waitFor(() => expect(location.hash).toContain('/chats/chat'));
@@ -105,7 +105,7 @@ describe('Router direct chat references', () => {
         const processId = 'chat/a?b#%2F';
         window.history.replaceState(null, '', '#chat-references/local-server/same/' + encodeURIComponent(processId));
         publishDashboardTopology('owner', [local]);
-        const fetcher = serve(url => url.pathname.endsWith('/health') ? { serverIdentity: 'local-server' }
+        const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: 'local-server' } }
             : { process: { id: processId, metadata: { workspaceId: 'same' }, type: 'chat' } });
         render(<Router />);
         expect(fetcher).not.toHaveBeenCalled(); expect(mocks.repos).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe('Router direct chat references', () => {
         publish();
         const directHash = `#chat-references/${identity}/same/chat`;
         window.history.replaceState(null, '', directHash);
-        serve(url => url.pathname.endsWith('/health') ? { serverIdentity: identity }
+        serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: identity } }
             : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat', ...patch } });
         render(<Router />);
         await screen.findByRole('button', { name: 'Retry' });
@@ -171,7 +171,7 @@ describe('Router direct chat references', () => {
         if (reason === 'pagehide') act(() => { window.dispatchEvent(new Event('pagehide')); });
         if (reason === 'timeout') act(() => { vi.advanceTimersByTime(10_000); });
         expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true);
-        finish({ serverIdentity: 'destination' }); await flush();
+        finish({ server: { identity: 'destination' } }); await flush();
         expect(location.hash).toBe(reason === 'navigation' ? '#reports' : hash);
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(mocks.queue).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
@@ -180,12 +180,12 @@ describe('Router direct chat references', () => {
     it('revokes the old endpoint during loading and verifies the current topology instead', async () => {
         publish(); let finish!: (value: unknown) => void;
         const fetcher = serve(url => url.port === '5000' ? new Promise(resolve => { finish = resolve; })
-            : url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+            : url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
                 : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } });
         render(<Router />); await flush();
         act(() => publish(rows('ssh', 7000, false, 'new-alias')));
         await waitFor(() => expect(location.hash).toContain(encodeURIComponent(buildRemoteCloneKey('new-alias', 'same'))));
-        finish({ serverIdentity: 'destination' }); await flush();
+        finish({ server: { identity: 'destination' } }); await flush();
         expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true);
         expect(fetcher.mock.calls.filter(([url]) => new URL(String(url)).port === '5000')).toHaveLength(1);
         expect(mocks.queue).toHaveBeenCalledTimes(1);
@@ -196,13 +196,13 @@ describe('Router direct chat references', () => {
         let first = true;
         serve(url => {
             if (first) { first = false; return new Promise(resolve => { finish = resolve; }); }
-            return url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+            return url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
                 : { process: { id: 'second', metadata: { workspaceId: 'same' }, type: 'chat' } };
         });
         render(<Router />); await flush();
         act(() => navigate('#chat-references/destination/same/second'));
         await waitFor(() => expect(location.hash).toContain('/chats/second'));
-        finish({ serverIdentity: 'destination' }); await flush();
+        finish({ server: { identity: 'destination' } }); await flush();
         expect(location.hash).toContain('/chats/second');
         expect(mocks.queue).toHaveBeenCalledTimes(1);
     });

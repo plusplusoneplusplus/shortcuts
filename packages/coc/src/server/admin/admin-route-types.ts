@@ -7,7 +7,6 @@
  */
 
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { CLIConfig, QueuePersistence } from '../storage/export-import-types';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
@@ -32,6 +31,8 @@ export interface AdminRouteOptions {
     configPath?: string;
     /** Lazy getter for the queue manager (for import reset). */
     getQueueManager?: () => TaskQueueManager | undefined;
+    /** Chats with a provider turn running now; the restart record lists them too. */
+    getLiveTurns?: () => ReadonlyArray<{ processId: string; provider?: string }>;
     /** Lazy getter for queue persistence (for import restore). */
     getQueuePersistence?: () => QueuePersistence | undefined;
     /** Config file functions (injected from CLI layer). Falls back when runtimeConfigService is absent. */
@@ -40,10 +41,6 @@ export interface AdminRouteOptions {
     runtimeConfigService?: RuntimeConfigService;
     /** Exit code to use for restart (injected to avoid circular import). Defaults to 75. */
     restartExitCode?: number;
-    /** SDK service registry for per-provider availability checks. */
-    sdkServiceRegistry?: SDKServiceRegistry;
-    /** Override token TTL in ms (for testing). Defaults to TOKEN_EXPIRY_MS (5 min). */
-    tokenTtlMs?: number;
 }
 
 /** Resolve the effective config file path from options. */

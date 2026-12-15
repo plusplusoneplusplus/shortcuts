@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
+import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     UsageLimitRetryService,
     USAGE_LIMIT_RETRY_PROMPT,

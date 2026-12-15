@@ -4,6 +4,7 @@ import {
     readLeftCollapsed,
     splitWorkspaceLeftCollapsedStorageKey,
 } from './WorkspaceLeftCollapse';
+import { readPersistedPanelSize } from '../../hooks/ui/useResizablePanel';
 
 export const LEFT_COLUMN_MIN_WIDTH = 240;
 export const LEFT_COLUMN_MAX_WIDTH = 640;
@@ -18,14 +19,13 @@ const liveWidths = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
 
 function readPersistedWidth(workspaceId: string): number | undefined {
-    try {
-        const value = localStorage.getItem(splitWorkspaceWidthStorageKey(workspaceId));
-        if (value === null) return undefined;
-        const parsed = Number(value);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-    } catch {
-        return undefined;
-    }
+    // Stored by useResizablePanel as a fraction of the window width (legacy px
+    // values are still honoured).
+    const viewport = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const px = readPersistedPanelSize(splitWorkspaceWidthStorageKey(workspaceId), viewport);
+    return px === undefined
+        ? undefined
+        : Math.min(Math.max(px, LEFT_COLUMN_MIN_WIDTH), LEFT_COLUMN_MAX_WIDTH);
 }
 
 /** Read the live rendered width, falling back to the workspace's persisted layout. */

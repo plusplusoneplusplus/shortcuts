@@ -1,5 +1,5 @@
 /**
- * Repo-group chat feed (`GET /api/repo-groups/:id/chats`): read-only
+ * Repo-group chat feed (ChatService.ListChats `project_feed`): read-only
  * aggregation of group-owned and member chats on the group's owning server.
  *
  * Covers owner tagging, global latest-activity ordering across members,
@@ -22,9 +22,13 @@ import {
     type RepoGroupChatFeedDeps,
 } from '../../src/server/workspaces/repo-group-chat-feed';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
-import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
-import { createRequestHandler } from '../../src/server/router';
-import type { Route } from '../../src/server/types';
+import { ConnectError, Code } from '@connectrpc/connect';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerProjectService } from '../../src/server/rpc/project-service';
+import { registerChatService } from '../../src/server/rpc/chat-service';
+import { createProjectActivityOps } from '../../src/server/workspaces/project-activity-ops';
 import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
 import { allRepoGroupChatRows, appendRepoGroupChatFeedPage, buildRepoGroupChatFeedModel } from '../../../coc-dashboard/src/react/repos/repoGroupChatFeed';
 import { serializeTaskSummary } from '../../src/server/routes/queue-shared';
@@ -434,6 +438,19 @@ describe('buildRepoGroupChatFeed', () => {
         expect(all.counts.history).toBe(4);
     });
 
+    it('reads whole processes only for the rows on the page, never every chat', async () => {
+        for (let i = 0; i < 30; i++) await addChat(`many-${i}`, A, i + 1);
+        const getAll = vi.spyOn(store, 'getAllProcesses');
+        const info = vi.spyOn(store, 'getProcessInfo');
+        const feed = await buildRepoGroupChatFeed(deps, GROUP, members, query({ limit: '5' }));
+        expect(feed.history.map(row => row.id)).toEqual(['many-29', 'many-28', 'many-27', 'many-26', 'many-25']);
+        expect(feed.counts).toMatchObject({ history: 30, total: 30 });
+        expect(getAll).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledTimes(5);
+        const next = await buildRepoGroupChatFeed(deps, GROUP, members, query({ limit: '5', cursor: feed.nextCursor! }));
+        expect(next.history.map(row => row.id)).toEqual(['many-24', 'many-23', 'many-22', 'many-21', 'many-20']);
+    });
+
     it('counts unique unread chats across the group and members from each owner\'s read state', async () => {
         await addChat('g1', GROUP, 1);
         await addChat('a1', A, 2);
@@ -539,7 +556,7 @@ describe('buildRepoGroupChatFeed', () => {
     });
 });
 
-describe('GET /api/repo-groups/:id/chats', () => {
+describe('ChatService.ListChats project_feed', () => {
     let dataDir: string;
     let store: SqliteProcessStore;
     let server: http.Server;
@@ -555,14 +572,22 @@ describe('GET /api/repo-groups/:id/chats', () => {
             await store.registerWorkspace({ id, name: id, rootPath });
         }
         readQueueCalls.length = 0;
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, {
+        const projectActivity = createProjectActivityOps({
+            store,
+            dataDir,
             readQueue: async (workspaceId) => {
                 readQueueCalls.push(workspaceId);
                 return { running: [], queued: [] };
             },
         });
-        server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
+        // Group create/edit are ProjectService; the chat feed is ChatService.ListChats project_feed.
+        const rpc = createRpcHandler(router => {
+            registerProjectService(router, { dataDir, store });
+            registerChatService(router, { dataDir, store, projectActivity, searchWarmupMs: -1 });
+        });
+        server = http.createServer((req, res) => {
+            if (!rpc(req, res)) { res.writeHead(404); res.end(); }
+        });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -573,7 +598,19 @@ describe('GET /api/repo-groups/:id/chats', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
+    /** One page of a project's chat feed: ChatService.ListChats `project_feed`. */
+    function feed(projectId: string, page: { pageSize?: number; pageToken?: string; statuses?: string[] } = {}) {
+        return createCocClient(ChatService, createCocTransport({ baseUrl })).listChats({
+            projectId, pageSize: page.pageSize ?? 0, pageToken: page.pageToken ?? '', projectFeed: { statuses: page.statuses ?? [] },
+        });
+    }
+    const failure = (call: Promise<unknown>) => call.then(() => undefined, err => ConnectError.from(err));
+
     async function call(method: string, url: string, body?: unknown) {
+        if (isRepoGroupWireRequest(`${baseUrl}${url}`, method)) {
+            const wired = await repoGroupRequest(`${baseUrl}${url}`, { method, body });
+            return { status: wired.status, body: wired.body ? JSON.parse(wired.body) : undefined };
+        }
         const res = await fetch(`${baseUrl}${url}`, {
             method,
             ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),
@@ -586,19 +623,18 @@ describe('GET /api/repo-groups/:id/chats', () => {
         expect(created.status).toBe(201);
         const groupId = created.body.workspace.id as string;
 
-        const res = await call('GET', `/api/repo-groups/${groupId}/chats`);
+        const res = await feed(groupId);
 
-        expect(res.status).toBe(200);
-        expect(res.body.sources.map((source: any) => source.workspaceId)).toEqual([groupId, A, B]);
+        expect(res.projectFeed?.sources.map(source => [source.repoId, source.role])).toEqual([[groupId, 'group'], [A, 'member'], [B, 'member']]);
         expect(readQueueCalls.sort()).toEqual([A, B, groupId].sort());
-        expect(res.body.counts).toMatchObject({ total: 0, partial: false });
+        expect(res.projectFeed?.counts).toMatchObject({ total: 0, partial: false });
     });
 
-    it('returns 404 for an unknown group, 400 for bad filters and 409 STALE_CURSOR after membership changes', async () => {
-        expect((await call('GET', '/api/repo-groups/group-missing/chats')).status).toBe(404);
+    it('fails NotFound for an unknown group, InvalidArgument for bad filters and FailedPrecondition (stale cursor) after membership changes', async () => {
+        expect((await failure(feed('group-missing')))?.code).toBe(Code.NotFound);
         const created = await call('POST', '/api/repo-groups', { name: 'Platform', members: [A, B] });
         const groupId = created.body.workspace.id as string;
-        expect((await call('GET', `/api/repo-groups/${groupId}/chats?statuses=nope`)).status).toBe(400);
+        expect((await failure(feed(groupId, { statuses: ['nope'] })))?.code).toBe(Code.InvalidArgument);
 
         for (let i = 0; i < 3; i++) {
             await store.addProcess({
@@ -606,12 +642,10 @@ describe('GET /api/repo-groups/:id/chats', () => {
                 startTime: new Date(Date.UTC(2026, 0, 1, 0, i)), metadata: { type: 'chat' as any, workspaceId: A },
             } as any);
         }
-        const first = await call('GET', `/api/repo-groups/${groupId}/chats?limit=1`);
-        expect(first.body.nextCursor).toBeDefined();
+        const first = await feed(groupId, { pageSize: 1 });
+        expect(first.nextPageToken).not.toBe('');
         expect((await call('PATCH', `/api/repo-groups/${groupId}`, { members: [A] })).status).toBe(200);
 
-        const stale = await call('GET', `/api/repo-groups/${groupId}/chats?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`);
-        expect(stale.status).toBe(409);
-        expect(stale.body.code).toBe('STALE_CURSOR');
+        expect((await failure(feed(groupId, { pageSize: 1, pageToken: first.nextPageToken })))?.code).toBe(Code.FailedPrecondition);
     });
 });

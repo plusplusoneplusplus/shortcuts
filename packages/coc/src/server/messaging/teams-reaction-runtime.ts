@@ -16,9 +16,7 @@ import { normalizeTeamsRobotReaction } from './teams-reaction-evidence';
 import { createTeamsReactionPickup } from './teams-reaction-pickup';
 import { safeErrorDiagnostics } from './safe-error-diagnostics';
 import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
-import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
-import type { Route } from '../types';
-import { sendJSON } from '../core/api-handler';
+import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 
 type Pickup = ReturnType<typeof createTeamsReactionPickup>;
 type Result = Extract<Awaited<ReturnType<Pickup['handle']>>, { admitted: true }>;
@@ -31,7 +29,6 @@ interface Options {
     dataDir: string;
     execution: Pick<ReturnType<typeof createTeamsReactionExecution>, 'run'>;
     decisionService?: TeamsOutboundCompliance['decisionService'];
-    routes: Route[];
     onResult(result: Result, source: TeamsIc3CommandSource & { messageId: string }, signal: AbortSignal): Promise<void>;
     createSession?: (region: 'amer' | 'emea' | 'apac') => Pick<TeamsIc3Session, 'connect' | 'request' | 'dispose'>;
     createReactions?: (options: Ic3DirectMessageOptions) => Pick<Ic3ReactionClient, 'acknowledgeSourceMessage' | 'dispose'>;
@@ -310,12 +307,5 @@ export function createTeamsReactionRuntime(options: Options) {
             await Promise.all(deliveries);
         },
     };
-    options.routes.push({
-        method: 'GET', pattern: '/api/messaging/teams/reactions/status',
-        handler: async (_req, res) => {
-            res.setHeader('Cache-Control', 'no-store');
-            sendJSON(res, 200, runtime.getStatus());
-        },
-    });
     return runtime;
 }

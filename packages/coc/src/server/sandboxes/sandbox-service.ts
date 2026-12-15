@@ -20,39 +20,30 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     SandboxError,
     SandboxManager,
+    clonePath,
+    holdsWork,
+    parseSandboxRepoUrl,
+    repoKey,
     type GitCredentialSource,
     type SandboxActivity,
     type SandboxCopySource,
     type SandboxGitRunner,
     type SandboxSetupRunner,
 } from '@plusplusoneplusplus/coc-sandboxes';
-import type {
-    SandboxApplyResult,
-    CreateSandboxPullRequestsRequest,
-    CreateSandboxRequest,
-    SandboxPullRequestResult,
-    SandboxCapabilities,
-    SandboxManagerStatus,
-    SandboxChat,
-    SandboxFirstChat,
-    SandboxFirstChatRequest,
-    SandboxInfo,
-    SandboxOverviewRow,
-    SandboxPullRequest,
-    SandboxPullRequestState,
-    SandboxRepo,
-    SandboxRepoRequest,
-} from '@plusplusoneplusplus/coc-client';
-import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
+import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
+import { threadRunSummary } from './thread-final-reply';
+import { CanvasStore } from '../canvas/canvas-store';
+import { artifactKindOf } from '../artifacts/artifact-types';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -60,6 +51,8 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@p
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
+    cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
     deleteChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     isEnabled: () => boolean;
@@ -98,6 +91,8 @@ export interface SandboxServiceOptions {
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
+    /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
+    branchMerged?: (url: string, branch: string) => Promise<boolean>;
     now?: () => string;
 }
 
@@ -112,8 +107,27 @@ const FIRST_CHATS = 'sandbox-first-chats';
 /** Server-wide records: the `documents` table needs a workspace key. */
 const RECORDS_KEY = '_server';
 const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
+/** A chat in one of these is done with its latest run, so its row shows that run's final answer. */
+const FINISHED_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+/** Finished-run previews kept between thread list reads (a finished run does not change). */
+const FINAL_PREVIEW_CACHE_MAX = 500;
+/** Closing with stopChats waits up to STOP_CHATS_POLLS x STOP_CHATS_POLL_MS for stopped chats to settle. */
+const STOP_CHATS_POLLS = 50;
+const STOP_CHATS_POLL_MS = 200;
+
+/**
+ * How long a sandbox with no PR may sit with no chat activity before it is
+ * closed to free its slot. Long enough that a chat between turns (or one the
+ * user is about to answer) keeps its folder; the branch keeps the work either way.
+ */
+export const IDLE_RELEASE_MS = 30 * 60 * 1000;
 
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
+
+/** Repo name for a close-check row; a worktree other than the main checkout adds its branch (or folder). */
+function worktreeLabel(repo: SandboxRepo, extra?: string): string {
+    return extra ? `${repo.name} (${extra})` : repo.name;
+}
 
 export function isSandboxWorkspaceId(workspaceId: string): boolean {
     return workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
@@ -127,6 +141,9 @@ export class SandboxService {
     private readonly startingFirstChats = new Set<string>();
     /** First chats waiting for their sandbox, so `waitForPrepared` also covers queueing them. */
     private readonly firstChatWaits = new Map<string, Promise<void>>();
+    /** processId -> the latest finished run's preview, keyed by that run's end. */
+    private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
+    private canvases?: CanvasStore;
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -149,7 +166,7 @@ export class SandboxService {
             },
             isResolved: async sandbox => {
                 const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
-                return processes.length > 0 && processes.every(isResolvedThread);
+                return processes.length > 0 && processes.every(proc => isResolvedThread(proc) || isSupersededRun(proc));
             },
         };
         this.manager = new SandboxManager({
@@ -172,6 +189,7 @@ export class SandboxService {
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
             now: options.now,
+            ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
             onPrepared: async sandbox => {
                 await store.registerWorkspace({ id: sandbox.workspaceId, name: sandbox.title, rootPath: sandbox.rootPath, virtual: true });
             },
@@ -217,10 +235,24 @@ export class SandboxService {
         if (sandboxRequest.environmentId !== undefined) {
             Object.assign(sandboxRequest, await this.withEnvironmentSetup(sandboxRequest));
         }
-        const sandbox = await this.manager.acquire(sandboxRequest, {
+        const acquire = () => this.manager.acquire(sandboxRequest, {
             ...(origin ? { origin } : {}),
             ...(options.local ? { local: true, copy: options.copy } : {}),
         });
+        let sandbox: SandboxInfo;
+        try {
+            sandbox = await acquire();
+        } catch (error) {
+            if (!(error instanceof SandboxError) || error.status !== 429) {throw error;}
+            // At a limit: first close sandboxes whose work is done, then try once more.
+            if ((await this.releaseFinished()).length === 0) {throw await this.explainCapacity(error, sandboxRequest.repos);}
+            try {
+                sandbox = await acquire();
+            } catch (retryError) {
+                if (!(retryError instanceof SandboxError) || retryError.status !== 429) {throw retryError;}
+                throw await this.explainCapacity(retryError, sandboxRequest.repos);
+            }
+        }
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {
             this.firstChats.put(RECORDS_KEY, sandbox.id, { sandboxId: sandbox.id, state: 'pending', request: firstChat });
@@ -438,13 +470,82 @@ export class SandboxService {
      * snapshot commit, the worktrees and folder go, the branch stays. Its
      * chats keep their history; sending one a message restores the sandbox.
      */
-    async park(id: string): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
+        if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
         const parked = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
         await this.resolveChats(parked);
         return this.withChats(parked);
+    }
+
+    /**
+     * What closing the sandbox would cut short (see {@link SandboxCloseCheck}),
+     * for the dashboard's confirmation. A parked sandbox reports the commits only
+     * its kept branch has, which removing it would lose.
+     */
+    async closeCheck(id: string): Promise<SandboxCloseCheck> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
+        if (record.status === 'parked') {
+            const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
+            for (const repo of record.repos) {
+                if (repo.readOnly) {continue;}
+                for (const branch of branches) {
+                    const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), branch);
+                    if (unpushedCommits > 0) {check.repos.push({ name: worktreeLabel(repo, branch === record.branch ? undefined : branch), uncommitted: false, unpushedCommits });}
+                }
+            }
+            return check;
+        }
+        if (record.status !== 'ready') {return check;}
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        for (const proc of processes.filter(p => !isSupersededRun(p))) {
+            const title = proc.customTitle || proc.title || proc.promptPreview || undefined;
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status)) {
+                check.running.push({ processId: proc.id, ...(title ? { title } : {}), status: proc.status });
+            } else if (Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc)) {
+                check.waiting.push({ processId: proc.id, ...(title ? { title } : {}), questions: proc.pendingAskUser.length });
+            }
+        }
+        for (const repo of record.repos) {
+            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
+            const worktrees = await this.manager.worktreeWork(record, repo, { lookupMerged: false }).catch(() => []);
+            for (const work of worktrees) {
+                if (work.uncommitted || work.unpushedCommits > 0) {
+                    check.repos.push({ name: worktreeLabel(repo, work.main ? undefined : work.branch ?? path.basename(work.path)), uncommitted: work.uncommitted, unpushedCommits: work.unpushedCommits });
+                }
+            }
+        }
+        return check;
+    }
+
+    /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
+    private async unpushedCommits(repo: SandboxRepo, cwd = repo.path, ref = 'HEAD'): Promise<number> {
+        if (!repo.baseSha) {return 0;}
+        try {
+            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..${ref}`, '--not', '--remotes'], cwd)).trim();
+            return Number(count) || 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    /** Stop every chat still running or queued in the sandbox, then wait for them to settle. */
+    private async stopChats(record: SandboxInfo): Promise<void> {
+        const cancel = this.options.cancelChat;
+        if (!cancel) {return;}
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+        for (const proc of processes) {
+            await cancel(proc.id, record.workspaceId).catch(() => undefined);
+        }
+        // Cancelling hands the turn a stop signal; give it a moment to finish.
+        for (let attempt = 0; attempt < STOP_CHATS_POLLS && await this.activity.isBusy(record); attempt++) {
+            await new Promise(resolve => setTimeout(resolve, STOP_CHATS_POLL_MS));
+        }
     }
 
     /**
@@ -532,6 +633,111 @@ export class SandboxService {
             if (record) {await this.resolveChats(record);}
         }
         return released;
+    }
+
+    /**
+     * Close sandboxes whose work is done, like "Resolve and close sandbox"
+     * (park: worktrees go, branch stays, threads resolved; a new message brings
+     * it back), so they stop holding a slot. Done means idle (no chat running,
+     * none waiting on an answer) and either every chat resolved, or at least
+     * one PR with every PR merged or closed and no worktree (the main checkout
+     * or one a chat added) holding changes, commits on no remote branch, or a
+     * branch with commits not in main whose PR is not merged, or no PR at all and no chat activity for 30
+     * minutes (closed without resolving its threads). Runs after each PR state check and when a new
+     * sandbox hits a limit. With hosting off, only local sandboxes. Returns
+     * the ids closed.
+     */
+    async releaseFinished(): Promise<string[]> {
+        const hosting = this.options.isEnabled();
+        const released: string[] = [];
+        for (const record of this.manager.list()) {
+            if (record.status !== 'ready' || !(hosting || record.local === true)) {continue;}
+            try {
+                const finished = await this.isFinished(record);
+                if (!finished) {continue;}
+                if (finished === 'done') {
+                    await this.park(record.id);
+                } else {
+                    // Idle with no PR: free the slot but leave the thread as it is
+                    // (it may still await review); a new message brings the sandbox back.
+                    await this.manager.release(record.id, { park: 'always' });
+                }
+                released.push(record.id);
+            } catch {
+                // A chat started meanwhile, or Git refused: try again next time.
+            }
+        }
+        return released;
+    }
+
+    /**
+     * `done`: every thread resolved, or every PR merged or closed (the
+     * threads are resolved on close). `idle`: no PR at all and no chat
+     * activity for {@link IDLE_RELEASE_MS} (the branch keeps any work).
+     */
+    private async isFinished(record: SandboxInfo): Promise<'done' | 'idle' | false> {
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const live = processes.filter(proc => !isSupersededRun(proc));
+        if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {return false;}
+        if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc))) {return false;}
+        if (live.length > 0 && live.every(isResolvedThread)) {return 'done';}
+        const writable = record.repos.filter(repo => !repo.readOnly);
+        const prs = writable.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
+        if (prs.length === 0) {
+            if (live.length === 0) {return false;}
+            const last = Math.max(Date.parse(record.updatedAt) || 0, await this.activity.lastActivity(record));
+            return Date.parse(this.now()) - last >= IDLE_RELEASE_MS ? 'idle' : false;
+        }
+        if (!prs.every(isPullRequestSettled)) {return false;}
+        for (const repo of writable) {
+            if (!fs.existsSync(repo.path)) {continue;}
+            // Work in any worktree (not just the main checkout) that is neither pushed and merged nor
+            // covered by a settled PR may still become a PR. Unreadable counts as work.
+            try {
+                if ((await this.manager.worktreeWork(record, repo)).some(holdsWork)) {return false;}
+            } catch {
+                return false;
+            }
+        }
+        return 'done';
+    }
+
+    /**
+     * A limit refusal that also names the sandboxes holding the full repo's
+     * slots and what each is doing, so the user can pick one to close.
+     */
+    private async explainCapacity(error: SandboxError, requested: SandboxRepoRequest[] | undefined): Promise<SandboxError> {
+        // The server-wide cap names every sandbox; a per-repo cap only that repo's.
+        const serverWide = error.message.startsWith('This server already has');
+        const keys = new Set(serverWide ? [] : (requested ?? []).flatMap(repo => {
+            const parsed = repo && typeof repo.url === 'string' ? parseSandboxRepoUrl(repo.url) : undefined;
+            return parsed?.ok ? [repoKey(parsed.value)] : [];
+        }));
+        const keyOf = (url: string) => { const parsed = parseSandboxRepoUrl(url); return parsed.ok ? repoKey(parsed.value) : ''; };
+        const holders = this.manager.list().filter(record => record.status !== 'parked'
+            && (keys.size === 0 || record.repos.some(repo => keys.has(keyOf(repo.url)))));
+        if (holders.length === 0) {return error;}
+        const now = Date.parse(this.now());
+        const lines = await Promise.all(holders.map(async record => {
+            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+            const live = processes.filter(proc => !isSupersededRun(proc));
+            const prs = record.repos.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
+            const prText = prs.map(pr => `PR #${pr.id} ${pr.state ?? 'open'}`).join(', ');
+            let state: string;
+            if (record.status === 'preparing') {
+                state = 'preparing';
+            } else if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {
+                state = 'running';
+            } else if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0)) {
+                state = 'waiting for an answer';
+            } else {
+                const last = Math.max(Date.parse(record.updatedAt) || 0, ...live.map(proc => new Date(proc.lastEventAt ?? proc.endTime ?? proc.startTime).getTime() || 0));
+                state = `idle ${formatAge(now - last)}`;
+            }
+            return `- "${record.title}" (${record.id}): ${state}${prText ? `, ${prText}` : ', no PR'}`;
+        }));
+        return new SandboxError(error.status, `${error.message}. Sandboxes holding a slot:\n${lines.join('\n')}\n`
+            + 'Close one that is done with its thread\'s "Resolve and close sandbox" (or Admin > Sandboxes); its branch is kept.');
     }
 
     /**
@@ -639,20 +845,48 @@ export class SandboxService {
         if (!this.options.isEnabled()) {throw new SandboxError(403, 'This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)');}
     }
 
-    /** Adds each chat's latest reply and live status (from the chat summaries) for its thread row. */
+    /**
+     * Adds each chat's latest reply and live status (from the chat summaries)
+     * for its thread row. A finished chat's reply is its latest run's final
+     * answer (text after the last tool call), not the start of that run's
+     * text, which is mostly progress notes.
+     */
     private async withStatusLines(workspaceId: string, chats: SandboxChat[]): Promise<SandboxChat[]> {
         const summaries = this.options.store.getProcessSummaries?.bind(this.options.store);
         if (chats.length === 0 || !summaries) {return chats;}
         const { entries } = await summaries({ workspaceId }).catch(() => ({ entries: [] }));
         const byId = new Map(entries.map(entry => [entry.id, entry]));
-        return chats.map(chat => {
+        return Promise.all(chats.map(async chat => {
             const entry = byId.get(chat.processId);
+            const preview = FINISHED_STATUSES.has(chat.status)
+                ? await this.finalReplyPreview(chat, workspaceId)
+                : entry?.lastReplyPreview;
             return {
                 ...chat,
-                ...(entry?.lastReplyPreview ? { lastReplyPreview: entry.lastReplyPreview } : {}),
+                ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
             };
-        });
+        }));
+    }
+
+    /** The finished chat's final answer preview; none when its latest run ended without one. */
+    private async finalReplyPreview(chat: SandboxChat, workspaceId: string): Promise<string | undefined> {
+        const stamp = `${chat.status}|${chat.endTime ?? ''}|${chat.activityAt ?? ''}`;
+        const cached = this.finalPreviews.get(chat.processId);
+        if (cached?.stamp === stamp) {return cached.preview;}
+        const store = this.options.store;
+        const turns = await (store.getConversationTurns
+            ? store.getConversationTurns(chat.processId)
+            : store.getProcess(chat.processId, workspaceId).then(proc => proc?.conversationTurns ?? [])
+        ).catch(() => undefined);
+        if (!turns) {return undefined;}
+        const preview = computeReplyPreview(threadRunSummary({ conversationTurns: turns }));
+        this.finalPreviews.delete(chat.processId);
+        this.finalPreviews.set(chat.processId, { stamp, preview });
+        if (this.finalPreviews.size > FINAL_PREVIEW_CACHE_MAX) {
+            this.finalPreviews.delete(this.finalPreviews.keys().next().value!);
+        }
+        return preview;
     }
 
     /** What the sandbox's first chat was asked to do, for PR text. */
@@ -670,7 +904,30 @@ export class SandboxService {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
         const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
-        return { ...record, chats };
+        return { ...record, chats: this.withArtifacts(record.workspaceId, chats) };
+    }
+
+    /** Adds the artifacts each chat saved (newest first), for its thread row's outputs. */
+    private withArtifacts(workspaceId: string, chats: SandboxChat[]): SandboxChat[] {
+        if (chats.length === 0) {return chats;}
+        let descriptors;
+        try {
+            descriptors = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifacts(workspaceId);
+        } catch {
+            return chats;
+        }
+        const byChat = new Map<string, NonNullable<SandboxChat['artifacts']>>();
+        for (const descriptor of descriptors) {
+            const kind = artifactKindOf(descriptor);
+            if (!kind || !descriptor.processId) {continue;}
+            const list = byChat.get(descriptor.processId) ?? [];
+            list.push({ id: descriptor.id, title: descriptor.title, kind, updatedAt: descriptor.updatedAt });
+            byChat.set(descriptor.processId, list);
+        }
+        return byChat.size === 0 ? chats : chats.map(chat => {
+            const artifacts = byChat.get(chat.processId);
+            return artifacts ? { ...chat, artifacts } : chat;
+        });
     }
 }
 
@@ -686,10 +943,28 @@ function isResolvedThread(proc: AIProcess): boolean {
     return !last || new Date(last).getTime() <= Date.parse(resolution.at);
 }
 
+/** A failed or cancelled run the user restarted: the restarted run carries on, in the same sandbox. */
+function isSupersededRun(proc: AIProcess): boolean {
+    const restartedAs = (proc.metadata as { restartedAs?: { processId?: string } } | undefined)?.restartedAs;
+    return !!restartedAs?.processId && (proc.status === 'failed' || proc.status === 'cancelled');
+}
+
+function formatAge(ms: number): string {
+    const minutes = Math.max(0, Math.round(ms / 60_000));
+    if (minutes < 60) {return `${minutes}m`;}
+    const hours = Math.round(minutes / 60);
+    return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+}
+
 /** A sandbox chat as listings show it: enough for a thread row and its stage. */
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
-    const asked = Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    // Open decision cards wait on the user whether or not a turn runs.
+    const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
+    const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
+    const retry = readUsageLimitRetryState(proc.metadata as Record<string, unknown> | undefined);
+    const retryAt = usageLimitWaitAt(proc.status, retry);
     return {
         processId: proc.id,
         ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
@@ -697,8 +972,12 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.promptPreview ? { promptPreview: proc.promptPreview } : {}),
         ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
+        ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+        ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
+        ...(resume ? { restartResumeAt: resume.firesAt } : {}),
+        ...(retryAt ? { usageLimitRetryAt: retryAt, usageLimitProvider: retry?.provider } : {}),
     };
 }
 
@@ -726,10 +1005,12 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
 }
 
 /** A sandbox's stored record by its hidden workspace id, without its chats. */
-export function readSandboxRecordByWorkspace(store: ProcessStore, workspaceId: string): SandboxInfo | undefined {
+export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }, workspaceId: string): SandboxInfo | undefined {
     if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
     try {
-        return new DocumentCollection<SandboxInfo>(store.getDatabase(), COLLECTION)
+        const db = store.getDatabase?.();
+        if (!db) {return undefined;}
+        return new DocumentCollection<SandboxInfo>(db, COLLECTION)
             .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
     } catch {
         return undefined;
@@ -741,3 +1022,27 @@ function originKey(record: SandboxInfo): string | undefined {
     return record.origin.project ? `${record.origin.server}:${record.origin.project}` : record.origin.server;
 }
 
+
+/**
+ * Change a sandbox's stored record by its hidden workspace id, outside the
+ * service (e.g. a chat's PR tool recording the PR it opened). `update` gets
+ * the current record and returns the new one, or undefined to leave it.
+ * Returns whether a record was written.
+ */
+export function updateSandboxRecordByWorkspace(
+    store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> },
+    workspaceId: string,
+    update: (record: SandboxInfo) => SandboxInfo | undefined,
+): boolean {
+    if (!isSandboxWorkspaceId(workspaceId)) {return false;}
+    const db = store.getDatabase?.();
+    if (!db) {return false;}
+    const records = new DocumentCollection<SandboxInfo>(db, COLLECTION);
+    const id = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
+    const record = records.get(RECORDS_KEY, id);
+    if (!record || record.status === 'removed') {return false;}
+    const next = update(record);
+    if (!next) {return false;}
+    records.put(RECORDS_KEY, id, next);
+    return true;
+}

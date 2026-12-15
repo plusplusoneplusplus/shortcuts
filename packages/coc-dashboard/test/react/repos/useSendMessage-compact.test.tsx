@@ -13,13 +13,22 @@ import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 
 // Hoisted spies referenced by the cloneRegistry mock.
-const { compactSpy, sendSpy, getClientSpy } = vi.hoisted(() => {
+const { compactSpy, sendSpy, getClientSpy, compactVia } = vi.hoisted(() => {
     const compactSpy = vi.fn();
     const sendSpy = vi.fn().mockResolvedValue({});
+    // ChatService CompactChat answers through `compactSpy(chatId, instructions)`,
+    // which resolves the result as { state?, messagesRemoved?, tokensRemoved? }.
+    const STATES: Record<string, number> = { queued: 1, running: 2, cancelled: 4 };
+    const compactVia = (spy: (...args: unknown[]) => any) => async (req: { chatId: string; instructions: string }) => {
+        const r = (await spy(req.chatId, req.instructions || undefined)) ?? {};
+        return { state: STATES[r.state] ?? 3, messagesRemoved: r.messagesRemoved ?? 0, tokensRemoved: BigInt(r.tokensRemoved ?? 0) };
+    };
+    const compactChat = compactVia(compactSpy);
     const getClientSpy = vi.fn((_ws: string | null | undefined) => ({
-        processes: { compact: compactSpy, sendMessage: sendSpy },
+        processes: { sendMessage: sendSpy },
+        chatRpc: { compactChat },
     }));
-    return { compactSpy, sendSpy, getClientSpy };
+    return { compactSpy, sendSpy, getClientSpy, compactVia };
 });
 
 vi.mock('../../../src/react/repos/cloneRegistry', async (importOriginal) => {
@@ -34,7 +43,7 @@ import { useSendMessage } from '../../../src/react/features/chat/hooks/useSendMe
 import type { UseSendMessageOptions } from '../../../src/react/features/chat/hooks/useSendMessage';
 import { ChatPreferencesProvider } from '../../../src/react/contexts/ChatPreferencesContext';
 import { parseSlashCommands, META_COMMANDS } from '../../../src/react/features/chat/slash-command-parser';
-import { CocApiError, CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, CocClient } from '../../../src/react/api/coc-client';
 
 const WORKSPACE = 'ws-test';
 const PROCESS = 'proc-1';
@@ -107,7 +116,7 @@ describe('useSendMessage — /compact interception', () => {
         });
 
         expect(compactSpy).toHaveBeenCalledTimes(1);
-        expect(compactSpy).toHaveBeenCalledWith(PROCESS, undefined, { workspace: WORKSPACE });
+        expect(compactSpy).toHaveBeenCalledWith(PROCESS, undefined);
         expect(sendSpy).not.toHaveBeenCalled();
         expect(setTurnsAndRef).not.toHaveBeenCalled();
         expect(setFollowUpInput).toHaveBeenCalledWith('');
@@ -129,7 +138,7 @@ describe('useSendMessage — /compact interception', () => {
             await result.current.sendFollowUp('/compact focus on the auth refactor');
         });
 
-        expect(compactSpy).toHaveBeenCalledWith(PROCESS, 'focus on the auth refactor', { workspace: WORKSPACE });
+        expect(compactSpy).toHaveBeenCalledWith(PROCESS, 'focus on the auth refactor');
         // Singular "message" for messagesRemoved === 1.
         expect(notifyCompact).toHaveBeenCalledWith(
             'Context compacted — removed 1 message, freed ~10 tokens',
@@ -361,7 +370,7 @@ describe('useSendMessage — /compact interception', () => {
         expect(options.refreshConversation).toHaveBeenCalledWith('proc-b');
     });
 
-    it('restores the draft and reports an error when a send during compaction is rejected', async () => {
+    it('keeps the draft and reports an error when a send during compaction is rejected', async () => {
         sendSpy.mockRejectedValue(new Error('boom'));
         const options = makeOptions({ compactionPending: true });
         const { result } = renderHook(() => useSendMessage(options), { wrapper });
@@ -369,6 +378,7 @@ describe('useSendMessage — /compact interception', () => {
         await act(async () => { await result.current.sendFollowUp(); });
         expect(options.setError).toHaveBeenCalledWith(expect.stringContaining('boom'));
         expect(options.setFollowUpInput).toHaveBeenLastCalledWith('draft text');
+        expect(options.followUpInputRef.current).toBe('draft text');
         expect(options.refreshConversation).not.toHaveBeenCalled();
     });
 });
@@ -379,7 +389,8 @@ describe('useSendMessage — Compact now', () => {
         let resolve!: (value: any) => void;
         compactSpy.mockReturnValue(new Promise(done => { resolve = done; }));
         const compactClient = new CocClient({ baseUrl: 'https://group-owner.test' });
-        const ownerCompact = vi.spyOn(compactClient.processes, 'compact').mockImplementation(compactSpy);
+        const ownerCompact = vi.fn().mockImplementation(compactSpy);
+        (compactClient as any).chatRpc = { compactChat: compactVia(ownerCompact) };
         const options = makeOptions({ compactClient, workspaceId: 'remote:server:group', owningWorkspaceId: 'raw-group',
             followUpInputRef: { current: 'unfinished draft' }, setCompacting: vi.fn(),
             sourceSelectionId: 'remote:server:group', images: ['data:image/png;base64,draft'] });
@@ -391,7 +402,7 @@ describe('useSendMessage — Compact now', () => {
             await result.current.sendFollowUp('/compact');
         });
         expect(getClientSpy).not.toHaveBeenCalled();
-        expect(ownerCompact).toHaveBeenCalledExactlyOnceWith(PROCESS, undefined, { workspace: 'raw-group' });
+        expect(ownerCompact).toHaveBeenCalledExactlyOnceWith(PROCESS, undefined);
         expect(options.setCompacting).toHaveBeenCalledWith(true, undefined);
         expect(options.followUpInputRef.current).toBe('unfinished draft');
         expect(options.setFollowUpInput).not.toHaveBeenCalled();
@@ -451,7 +462,8 @@ describe('manual compaction ownership', () => {
         compactSpy.mockResolvedValue({ success: true });
         await act(async () => { await result.current.compactNow(); });
         expect(compactSpy).toHaveBeenCalledTimes(2);
-        expect(compactSpy).toHaveBeenLastCalledWith('proc-other', undefined, { workspace: 'ws-other' });
+        expect(compactSpy).toHaveBeenLastCalledWith('proc-other', undefined);
+        expect(getClientSpy).toHaveBeenLastCalledWith('ws-other');
         expect(newOptions.setCompacting).toHaveBeenLastCalledWith(false);
     });
 });

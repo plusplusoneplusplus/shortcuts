@@ -18,7 +18,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 import { formatTimeUntil, describeLastRun, describeLastRunDetail } from './autoPullStatusView';
 
 export interface AutoPullSetting {
@@ -32,7 +32,7 @@ interface GitAutoPullControlProps {
     /** Called with the full setting whenever the user picks a preset or applies a valid custom value. */
     onChange: (next: AutoPullSetting) => void;
     /** Server-owned schedule + last run. Read-only; absent until the first read. */
-    status?: GitAutoPullStatusResponse;
+    status?: AutoPullStatus;
     /** Slim variant to match the compact GitPanelHeader row. */
     compact?: boolean;
     /**
@@ -234,7 +234,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
                             />
                             <button
                                 type="button"
-                                className="rounded bg-[#0078d4] px-2 py-0.5 text-xs text-white transition-colors hover:bg-[#106ebe]"
+                                className="rounded bg-[#5b4bdb] px-2 py-0.5 text-xs text-white transition-colors hover:bg-[#4a3bcc]"
                                 onClick={applyCustom}
                                 data-testid="git-autopull-custom-apply"
                             >

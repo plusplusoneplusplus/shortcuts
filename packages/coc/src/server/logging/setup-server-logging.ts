@@ -3,7 +3,7 @@
  *
  * Wires the Pino logger stack into the coc-server capture chain so that
  * request logs, AI-service logs, and Claude-SDK logs all flow into:
- *   - the in-process ring buffer that feeds `/api/logs/stream`
+ *   - the in-process ring buffer that feeds ServerService.WatchLogs
  *     (via the `setServerLogger()` capture proxy), and
  *   - the optional `<logDir>/*.ndjson` files.
  *
@@ -21,7 +21,7 @@
 import type pino from 'pino';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../../pino-setup';
 import { resolveLoggingConfig } from '../../config';
-import type { LoggingConfig } from '@plusplusoneplusplus/coc-client';
+import type { LoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { initAIServiceLogger } from '@plusplusoneplusplus/forge';
 import { initSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -60,7 +60,7 @@ export function setupServerLogging(
     // Claude SDK debug logs appear in the dashboard log stream.
     initSDKLogger(getServerLogger().child({ component: 'claude-sdk' }));
     // Route forge getLogger() through the same capture chain so MCP/AI debug
-    // logs (LogCategory.MCP, LogCategory.AI) appear in the /api/logs/stream
+    // logs (LogCategory.MCP, LogCategory.AI) appear in the WatchLogs stream
     // dashboard view.
     setLogger(pinoAdapterForPipelineCore(getServerLogger().child({ store: 'ai-service' })));
     return { ai, coc };

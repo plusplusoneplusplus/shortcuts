@@ -11,10 +11,16 @@ test.beforeAll(async () => {
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { WorkingTreeAllFilesDiff } from '../coc-dashboard/src/react/features/git/working-tree/WorkingTreeAllFilesDiff';
-            window.fixtureClient = { git: { getWorkingTreeFileDiff: async (ws, path, options) => ({ diff: '@@ -1 +1 @@\\n-old\\n+' + options.stage }), getWorkingTreeFileContent: async () => ({ head: { content: 'new text' }, binary: false, tooLarge: false }), getWorkingTreeChanges: async () => ({ changes:
-                ['staged', 'unstaged', 'untracked'].map(stage => ({ stage, filePath: '/repo/src/a.ts',
-                    repositoryRoot: '/repo', repositoryName: 'repo', status: stage === 'untracked' ? '?' : 'M' }))
-            }) } };
+            // GitService as the fixture answers it: GetStatus lists one file in each stage, Diff
+            // gives a patch naming the stage it was asked for (or the file's sides).
+            const STAGE_NAME = { 1: 'staged', 2: 'unstaged', 3: 'untracked' };
+            window.fixtureClient = { git: {
+                getStatus: async () => ({ rootPath: '/repo', operation: '', conflictPaths: [], untrackedTruncated: false, untrackedTotal: 0,
+                    changes: [1, 2, 3].map(stage => ({ stage, path: 'src/a.ts', oldPath: '', status: stage === 3 ? 6 : 1, additions: 0, deletions: 0, binary: false })) }),
+                diff: async req => req.sides
+                    ? { head: { content: 'new text', ref: '', exists: true }, base: { content: '', ref: '', exists: false }, binary: false, tooLarge: false, language: '', headMatchesWorkingCopy: false }
+                    : { diff: '@@ -1 +1 @@\\n-old\\n+' + STAGE_NAME[req.source.value], truncated: false, totalLines: 0 },
+            } };
             createRoot(document.getElementById('fixture')).render(<WorkingTreeAllFilesDiff workspaceId="ws" onFileSelect={() => {}} />);
         ` },
         bundle: true, write: false, outfile: '/tmp/working-changes-review-fixture.js',
@@ -26,6 +32,13 @@ test.beforeAll(async () => {
                 export const FALLBACK_REASON_MESSAGE = {};
                 export const isRetryableFallback = () => false;
                 export const resolveDiffEngineSelection = () => ({ engine: 'legacy', fallback: null });
+            ` }));
+            // GitService calls go to the fixture client's fake.
+            builder.onLoad({ filter: /[/\\]features[/\\]git[/\\]gitService\.ts$/ }, () => ({ loader: 'ts', contents: `
+                export const gitService = client => client.git;
+                export const runError = (r, fallback = 'Git operation failed') => r.message || fallback;
+                export const changeStageOf = stage => ({ staged: 1, unstaged: 2, untracked: 3 })[stage] ?? 0;
+                export const isNotFound = () => false;
             ` }));
             builder.onLoad({ filter: /[/\\]QueueContext\.tsx$/ }, () => ({ loader: 'ts', contents: `export const useQueue = () => ({ dispatch() {}, state: {} }); export const useQueueOptional = () => null;` }));
             builder.onLoad({ filter: /[/\\]useDiffComments\.ts$/ }, () => ({ loader: 'ts', contents: `export const useDiffComments = () => ({ comments: [], aiLoadingIds: new Set(), aiErrors: new Map(), resolvingIds: new Set(), deletingIds: new Set(), runRelocation() {} });` }));

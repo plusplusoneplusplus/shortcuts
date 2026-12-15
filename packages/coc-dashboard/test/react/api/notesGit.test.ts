@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-vi.unmock('../../../src/react/api/notesGit');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import { notesGit } from '../../../src/react/api/notesGit';
+vi.unmock('../../../src/react/features/notes/notesGit');
+import type { CocClient } from '../../../src/react/api/coc-client';
+import { notesGit } from '../../../src/react/features/notes/notesGit';
 
 function connectResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -86,7 +86,7 @@ describe('notesGit over GitService with notes: true', () => {
     it('reads file history and old revisions', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(connectResponse({ commits: [{ sha: 'abc', shortSha: 'ab', subject: '[v] Draft', checkpoint: true }] }))
-            .mockResolvedValueOnce(connectResponse({ content: 'v1' }));
+            .mockResolvedValueOnce(connectResponse({ head: { content: 'v1' } }));
         const git = notesGit(clientAt('', fetchMock));
 
         expect(await git.getFileLog('ws-1', 'n.md', 25)).toEqual({
@@ -95,7 +95,7 @@ describe('notesGit over GitService with notes: true', () => {
         expect(await git.getFileContentAtRevision('ws-1', 'abc', 'n.md')).toEqual({ content: 'v1', hash: 'abc', path: 'n.md' });
         expect(calls(fetchMock)).toEqual([
             ['ListCommits', { repoId: 'ws-1', notes: true, path: 'n.md', pageSize: 25 }],
-            ['ReadRevision', { repoId: 'ws-1', notes: true, sha: 'abc', path: 'n.md' }],
+            ['Diff', { repoId: 'ws-1', notes: true, sides: true, path: 'n.md', commitSha: 'abc' }],
         ]);
     });
 

@@ -99,7 +99,7 @@ describe('buildCanvasHtmlDocument — embedded math (KaTeX) CSS', () => {
 
 describe('buildCanvasHtmlDocument — image inlining', () => {
     it('rewrites a proxy-url <img> src to the resolved data URI from the assets map', () => {
-        const ref = '/api/workspaces/ws1/files/image?path=x';
+        const ref = '/api/raw?root=repo&id=ws1&path=x';
         const dataUri = 'data:image/png;base64,AAAA';
         const html = build({
             bodyHtml: `<img src="${ref}" alt="pic">`,
@@ -130,7 +130,7 @@ describe('buildCanvasHtmlDocument — image inlining', () => {
 
     it('replaces an unresolved reference with the broken-image placeholder, never a live proxy URL', () => {
         const html = build({
-            bodyHtml: '<img src="/api/workspaces/ws1/files/image?path=/home/u/a.png" data-local-path="/home/u/a.png">',
+            bodyHtml: '<img src="/api/raw?root=repo&id=ws1&path=/home/u/a.png" data-local-path="/home/u/a.png">',
             assets: new Map(),
         });
         expect(html).toContain(BROKEN_IMAGE_PLACEHOLDER);
@@ -156,7 +156,7 @@ describe('buildCanvasHtmlDocument — portability contract (path-leak guard)', (
     it('emits no proxy URL, .attachments path, or absolute local path for unresolved images', () => {
         const html = build({
             bodyHtml:
-                '<p>see <img src="/api/workspaces/ws1/files/image?path=/home/user/pic.png" data-local-path="/home/user/pic.png"></p>',
+                '<p>see <img src="/api/raw?root=repo&id=ws1&path=/home/user/pic.png" data-local-path="/home/user/pic.png"></p>',
             assets: new Map(),
         });
         expect(html).not.toContain('/api/');

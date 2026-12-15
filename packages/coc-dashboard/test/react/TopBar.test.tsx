@@ -317,7 +317,7 @@ describe('TopBar — My Work icon button', () => {
         mockMyWorkEnabled = true;
         renderTopBar();
         const btn = document.getElementById('my-work-toggle')!;
-        expect(btn.className).not.toContain('bg-[#0078d4]');
+        expect(btn.className).not.toContain('bg-[#5b4bdb]');
         expect(btn.className).not.toContain('text-white');
     });
 
@@ -328,7 +328,7 @@ describe('TopBar — My Work icon button', () => {
             fireEvent.click(document.getElementById('my-work-toggle')!);
         });
         const btn = document.getElementById('my-work-toggle')!;
-        expect(btn.className).toContain('bg-[#0078d4]');
+        expect(btn.className).toContain('bg-[#5b4bdb]');
         expect(btn.className).toContain('text-white');
     });
 

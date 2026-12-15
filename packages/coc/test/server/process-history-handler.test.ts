@@ -1,5 +1,6 @@
 /**
- * Integration tests for GET /api/workspaces/:id/history endpoint.
+ * Integration tests for a repo's finished chat list (ChatService.ListChats with
+ * repo_id, written against the old GET /api/workspaces/:id/history wire).
  * Uses a real SqliteProcessStore for accurate behavior.
  */
 
@@ -11,6 +12,8 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
+import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -20,6 +23,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as never;}
+    if (isRepoChatListUrl(url)) {return repoChatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -194,15 +199,6 @@ describe('Process History REST API', () => {
         const body2 = JSON.parse(res2.body);
         expect(body2.history.map((h: any) => h.id)).toContain('p-ws2');
         expect(body2.history.map((h: any) => h.id)).not.toContain('p-ws1');
-    });
-
-    it('filters by type query param', async () => {
-        await addProcess('p-pipe', { status: 'completed', type: 'pipeline-execution', endTime: '2024-06-01T10:05:00Z' });
-        await addProcess('p-review', { status: 'completed', type: 'code-review', endTime: '2024-06-01T10:06:00Z' });
-
-        const res = await getJSON(historyUrl(wsId, 'type=code-review'));
-        const body = JSON.parse(res.body);
-        expect(body.history.every((h: any) => h.type === 'code-review')).toBe(true);
     });
 
     it('respects limit parameter', async () => {

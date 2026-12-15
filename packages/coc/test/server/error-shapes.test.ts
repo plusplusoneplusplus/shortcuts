@@ -16,6 +16,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Mock forge git services
@@ -89,6 +90,7 @@ function apiRequest(
 function makeServer(store: MockProcessStore): http.Server {
     const routes: Route[] = [];
     registerApiRoutes(routes, store);
+    registerChatReadTestRoutes(routes, { store: store });
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -137,28 +139,6 @@ describe('Error response shapes', () => {
 
     afterAll(async () => { await stopServer(server); });
 
-    it('400 missing fields — shape { error, code: "MISSING_FIELDS", details }', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes', {
-            method: 'POST',
-            body: {},
-        });
-        expect(status).toBe(400);
-        assertErrorShape(body);
-        expect((body as any).code).toBe('MISSING_FIELDS');
-        // details should contain the list of missing fields
-        expect((body as any).details).toBeDefined();
-    });
-
-    it('400 invalid JSON — shape { error, code: "INVALID_JSON" }', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes', {
-            method: 'POST',
-            rawBody: '{broken',
-        });
-        expect(status).toBe(400);
-        assertErrorShape(body);
-        expect((body as any).code).toBe('INVALID_JSON');
-    });
-
     it('404 not found — shape { error, code: "NOT_FOUND" }', async () => {
         const { status, body } = await apiRequest(baseUrl, '/api/processes/no-such-id');
         expect(status).toBe(404);
@@ -168,10 +148,6 @@ describe('Error response shapes', () => {
 
     it('all error responses have Content-Type: application/json', async () => {
         const cases: Array<[string, { method?: string; body?: unknown; rawBody?: string }]> = [
-            // 400 missing fields
-            ['/api/processes', { method: 'POST', body: {} }],
-            // 400 invalid JSON
-            ['/api/processes', { method: 'POST', rawBody: '{bad}' }],
             // 404
             ['/api/processes/nonexistent', {}],
         ];
@@ -187,6 +163,7 @@ describe('Error response shapes', () => {
         (throwingStore.getProcess as any).mockRejectedValue(new Error('DB failure'));
         const routes: Route[] = [];
         registerApiRoutes(routes, throwingStore);
+        registerChatReadTestRoutes(routes, { store: throwingStore });
         // Add a route that throws to test 500 handling
         const handler = createRouter({ routes, spaHtml: '' });
         const srv = http.createServer(handler);

@@ -3,7 +3,8 @@ import { Dialog } from '../../ui/Dialog';
 import { Button, Spinner } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
-import type { WorkItem, WorkItemAiClarificationResponse } from '@plusplusoneplusplus/coc-client';
+import type { WorkItem, WorkItemAiClarificationResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { workItemsApi } from '../../api/workItems';
 
 type DraftPhase = 'idle' | 'generating' | 'clarifying' | 'failed';
 
@@ -70,7 +71,7 @@ export function WorkItemAiDraftApplyDialog({ open, workspaceId, originId, item, 
             const effectiveClarificationCount = options.forceDraft
                 ? MAX_CLARIFICATION_ROUNDS
                 : options.clarificationCount ?? clarificationCount;
-            const response = await cloneClient.workItems.applyAiDraftForOrigin(
+            const response = await workItemsApi(cloneClient).applyAiDraftForOrigin(
                 originId,
                 item.id,
                 {
@@ -194,7 +195,7 @@ export function WorkItemAiDraftApplyDialog({ open, workspaceId, originId, item, 
                             <label key={question} className="block space-y-1">
                                 <span className="block text-xs font-medium text-[#1f2328] dark:text-[#cccccc]">{question}</span>
                                 <textarea
-                                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] p-2 text-xs text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] p-2 text-xs text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                     rows={2}
                                     value={answers[index] ?? ''}
                                     onChange={event => {

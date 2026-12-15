@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { forwardRef, useImperativeHandle } from 'react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiffComment } from '../../../../../src/comments/diff-comment-types';
 import type { DiffSource } from '../../../../../src/react/features/git/diff/diffSource';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';
@@ -123,9 +123,7 @@ function makeSource(kind: SourceKind, fetchFileContent: DiffSource['fetchFileCon
     return {
         label: kind, cacheKey: `${kind}:revision`,
         files: ['src/a.ts', 'src/b.ts'], chat: null, supportsTruncation: true,
-        fileDiffUrl: (file, full) => `/patch/${kind}/${file}${full ? '?full=true' : ''}`,
-        fullContextFileDiffUrl: file => `/patch/${kind}/${file}?context=full`,
-        fullDiffUrl: () => null, fetchFileContent,
+        fetchFileDiff: vi.fn(), supportsFullContext: true, fetchFileContent,
         commentContext: filePath => ({ repositoryId: 'ws-a', filePath, oldRef, newRef }),
     };
 }
@@ -647,7 +645,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s fallba
             expect(classicProps?.comments).toBe(comments);
             expect(classicProps?.diff).toBe('@@ -1 +1 @@\n-before\n+after');
             expect(useComments).toHaveBeenCalledWith('ws-a', source.commentContext('src/a.ts'), undefined);
-            expect(usePatch).toHaveBeenCalledWith(source.fileDiffUrl('src/a.ts'), source.fileDiffUrl('src/a.ts', true), 'ws-a');
+            expect(usePatch).toHaveBeenCalledWith(source, 'src/a.ts', false, 'ws-a');
             expect(screen.getByTestId('full-context-toggle-btn')).toBeTruthy();
             fireEvent.click(screen.getByTestId('load-full-diff-btn'));
             expect(requestFullDiff).toHaveBeenCalledOnce();

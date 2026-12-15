@@ -1,36 +1,48 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { ChatSchema, ChatState, ChatView, DeliveryMode, ChatMode, MessageSchema, RepoSchema, Role } from '@plusplusoneplusplus/coc-api';
 import { createChatToolsServer, type ChatToolsClient, type ChatToolsOptions } from '../../../src/server/mcp/chat-tools';
 
-function apiError(status: number, message = `HTTP ${status}`): CocApiError {
-    return new CocApiError({ message, status, statusText: '', url: 'http://127.0.0.1:4000/api/x' });
-}
+type Fakes = { [K in keyof ChatToolsClient]?: Partial<Record<keyof ChatToolsClient[K], unknown>> };
 
-function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<ChatToolsClient[K]> }> = {}): ChatToolsClient {
+function makeClient(overrides: Fakes = {}): ChatToolsClient {
     return {
-        workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', extra: 1 }] })), ...overrides.workspaces },
+        repos: { listRepos: vi.fn(async () => ({ repos: [repo('ws1', 'Repo', '/repo')] })), ...overrides.repos },
         queue: {
             enqueue: vi.fn(async () => ({ task: { id: 't1', status: 'queued' } })),
             getTask: vi.fn(async () => ({ task: { id: 't1', status: 'queued', displayName: 'Fix' } })),
             cancel: vi.fn(async () => ({})),
             ...overrides.queue,
         },
-        processes: {
-            list: vi.fn(async () => ({ processes: [], total: 0, limit: 20, offset: 0 })),
-            get: vi.fn(async () => ({ process: proc('queue_t1', 'completed'), children: [], total: 1 })),
-            listTurns: vi.fn(async () => ({ turns: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }], oldestTurnIndex: 0, hasMore: false, totalTurns: 2, historyRevision: 1 })),
-            sendMessage: vi.fn(async () => ({ delivery: 'queued' })),
-            search: vi.fn(async () => ({ results: [], total: 0, query: '', limit: 20, offset: 0 })),
-            cancel: vi.fn(async () => ({ process: proc('p1', 'cancelled') })),
-            ...overrides.processes,
+        chat: {
+            listChats: vi.fn(async () => ({ chats: [], nextPageToken: '' })),
+            getChat: vi.fn(async () => ({ chat: chat('queue_t1', 'completed') })),
+            listMessages: vi.fn(async () => ({ messages: [message(Role.USER, 'hi'), message(Role.ASSISTANT, 'hello')], nextPageToken: '' })),
+            sendMessage: vi.fn(async () => ({ message: create(MessageSchema, { id: 't3' }), chat: create(ChatSchema, { queued: [{ id: 't3' }] }) })),
+            searchChats: vi.fn(async () => ({ results: [] })),
+            stopChat: vi.fn(async () => ({ chat: create(ChatSchema, { state: ChatState.IDLE }) })),
+            ...overrides.chat,
         },
     } as unknown as ChatToolsClient;
 }
 
-function proc(id: string, status: string): any {
-    return { id, status, promptPreview: 'Fix the bug', startTime: '2026-12-08T00:00:00.000Z', metadata: { workspaceId: 'ws1' } };
+function repo(id: string, name: string, rootPath: string) {
+    return create(RepoSchema, { id, name, rootPath });
+}
+
+function chat(id: string, status: string, workspaceId = 'ws1') {
+    return create(ChatSchema, {
+        id, title: '', createdAt: timestampFromDate(new Date('2026-12-08T00:00:00.000Z')),
+        detail: { status, promptPreview: 'Fix the bug', workspaceId },
+    });
+}
+
+function message(role: Role, text: string) {
+    return create(MessageSchema, { role, parts: [{ kind: { case: 'text', value: text } }] });
 }
 
 let client: Client | undefined;
@@ -72,6 +84,24 @@ describe('CoC MCP chat tools', () => {
         expect(tool?.annotations?.readOnlyHint).toBe(true);
         const result = await c.callTool({ name: 'list_remote_servers', arguments: {} }) as { content: Array<{ text: string }> };
         expect(JSON.parse(result.content[0].text)).toEqual({ servers: rows });
+    });
+
+    it('offers update_remote_server only when wired', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'update_remote_server')).toBe(false);
+        const updateServer = vi.fn(async () => ({ id: 'box', name: 'Devbox', kind: 'ssh', action: 'reconnect', connection: 'online' }) as any);
+        const c = await connect(makeClient(), { updateServer });
+        const result = await c.callTool({ name: 'update_remote_server', arguments: { server: 'box', action: 'reconnect' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toMatchObject({ id: 'box', connection: 'online' });
+        expect(updateServer).toHaveBeenCalledWith('box', 'reconnect');
+    });
+
+    it('offers manage_sandbox only when wired, defaulting server to local', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'manage_sandbox')).toBe(false);
+        const manageSandbox = vi.fn(async () => ({ server: 'local', action: 'list', sandboxes: [] }) as any);
+        const c = await connect(makeClient(), { manageSandbox });
+        const result = await c.callTool({ name: 'manage_sandbox', arguments: { action: 'list' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toEqual({ server: 'local', action: 'list', sandboxes: [] });
+        expect(manageSandbox).toHaveBeenCalledWith({ server: 'local', action: 'list', sandbox: undefined, force: undefined });
     });
 
     it('send_message with repos alone starts a sandbox thread on this server', async () => {
@@ -123,7 +153,7 @@ describe('CoC MCP chat tools', () => {
             config: { model: 'm1' },
             displayName: 'Fix',
         });
-        expect(api.workspaces.list).not.toHaveBeenCalled();
+        expect(api.repos.listRepos).not.toHaveBeenCalled();
     });
 
     it('send_message refuses a new thread without exactly one place', async () => {
@@ -134,70 +164,78 @@ describe('CoC MCP chat tools', () => {
         }
     });
 
-    it('list_chats maps processes to chat summaries', async () => {
-        const api = makeClient({ processes: { list: vi.fn(async () => ({ processes: [proc('queue_t1', 'running')], total: 1, limit: 5, offset: 0 })) } });
+    it('list_chats maps chats to chat summaries', async () => {
+        const api = makeClient({ chat: { listChats: vi.fn(async () => ({ chats: [chat('queue_t1', 'running')] })) } });
         const { json } = await call(api, 'list_chats', { workspaceId: 'ws1', status: 'running', limit: 5 });
         expect(json).toEqual([{ chatId: 'queue_t1', title: 'Fix the bug', status: 'running', workspaceId: 'ws1', startTime: '2026-12-08T00:00:00.000Z' }]);
-        expect(api.processes.list).toHaveBeenCalledWith({ workspace: 'ws1', status: 'running', limit: 5, exclude: ['conversation', 'toolCalls'] });
+        expect(api.chat.listChats).toHaveBeenCalledWith({ allWorkspaces: true, includeDetail: true, workspaceId: 'ws1', statusIn: ['running'], pageSize: 5 });
     });
 
     it('get_chat returns status and the latest messages', async () => {
         const api = makeClient();
         const { json } = await call(api, 'get_chat', { chatId: 'queue_t1' });
         expect(json).toMatchObject({ chatId: 'queue_t1', status: 'completed', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] });
-        expect(api.processes.listTurns).toHaveBeenCalledWith('queue_t1', { limit: 2 });
+        expect(api.chat.getChat).toHaveBeenCalledWith({ id: 'queue_t1', view: ChatView.RECORD });
+        expect(api.chat.listMessages).toHaveBeenCalledWith({ chatId: 'queue_t1', pageSize: 2, toolOutputMaxBytes: 0, omitAttachmentData: true });
     });
 
     it('get_chat falls back to the queue task before the conversation exists', async () => {
-        const api = makeClient({ processes: { get: vi.fn(async () => { throw apiError(404); }) } });
+        const api = makeClient({ chat: { getChat: vi.fn(async () => { throw new ConnectError('chat queue_t1 not found', Code.NotFound); }) } });
         const { json } = await call(api, 'get_chat', { chatId: 'queue_t1' });
         expect(json).toEqual({ chatId: 'queue_t1', title: 'Fix', status: 'queued', messages: [] });
         expect(api.queue.getTask).toHaveBeenCalledWith('t1');
-        expect(api.processes.listTurns).not.toHaveBeenCalled();
+        expect(api.chat.listMessages).not.toHaveBeenCalled();
     });
 
     it('get_chat waits until the chat stops working', async () => {
         const get = vi.fn()
-            .mockResolvedValueOnce({ process: proc('queue_t1', 'running') })
-            .mockResolvedValueOnce({ process: proc('queue_t1', 'running') })
-            .mockResolvedValue({ process: proc('queue_t1', 'completed') });
-        const { json } = await call(makeClient({ processes: { get } }), 'get_chat', { chatId: 'queue_t1', waitSeconds: 5 });
+            .mockResolvedValueOnce({ chat: chat('queue_t1', 'running') })
+            .mockResolvedValueOnce({ chat: chat('queue_t1', 'running') })
+            .mockResolvedValue({ chat: chat('queue_t1', 'completed') });
+        const { json } = await call(makeClient({ chat: { getChat: get } }), 'get_chat', { chatId: 'queue_t1', waitSeconds: 5 });
         expect(json.status).toBe('completed');
         expect(get).toHaveBeenCalledTimes(3);
     });
 
     it('get_chat without waitSeconds does not poll', async () => {
-        const get = vi.fn(async () => ({ process: proc('queue_t1', 'running') }));
-        const { json } = await call(makeClient({ processes: { get } }), 'get_chat', { chatId: 'queue_t1' });
+        const get = vi.fn(async () => ({ chat: chat('queue_t1', 'running') }));
+        const { json } = await call(makeClient({ chat: { getChat: get } }), 'get_chat', { chatId: 'queue_t1' });
         expect(json.status).toBe('running');
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('send_message with thread posts a follow-up, steering when asked', async () => {
+    it('send_message with thread posts a follow-up as a steer', async () => {
         const api = makeClient();
-        const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot', delivery: 'steer' });
+        const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot' });
         expect(json).toEqual({ thread: 'queue_t1', delivery: 'queued' });
-        expect(api.processes.sendMessage).toHaveBeenCalledWith('queue_t1', { content: 'more', deliveryMode: 'immediate', mode: 'autopilot' });
+        expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT });
         const wrong = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', workspaceId: 'ws1' });
         expect(wrong).toMatchObject({ isError: true });
         expect(wrong.text).toContain('only apply to a new thread');
     });
 
-    it('send_message follow-ups steer by default, and queue when they change a per-turn setting', async () => {
+    it('send_message follow-ups always steer, also when they change a per-turn setting', async () => {
         const api = makeClient();
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
-        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'immediate' });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', model: 'gpt-x' });
-        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'enqueue', model: 'gpt-x' });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, model: { model: 'gpt-x', effort: '' } });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'ask', delivery: 'queue' });
-        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'enqueue', mode: 'ask' });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK });
+    });
+
+    it('send_message reports a follow-up that joined the running turn as steered', async () => {
+        const api = makeClient({ chat: { sendMessage: vi.fn(async () => ({ message: create(MessageSchema, { id: 't4' }), chat: create(ChatSchema, {}) })) } });
+        const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
+        expect(json).toEqual({ thread: 'queue_t1', delivery: 'steered' });
     });
 
     it('search_chats maps results to chat ids', async () => {
-        const api = makeClient({ processes: { search: vi.fn(async () => ({ results: [{ processId: 'queue_t1', processTitle: 'Bug', promptPreview: 'p', processStatus: 'completed', workspaceId: 'ws1', snippet: 's' }], total: 1, query: 'bug', limit: 20, offset: 0 })) } });
+        const found = create(ChatSchema, { id: 'queue_t1', title: 'Bug', detail: { status: 'completed', workspaceId: 'ws1', promptPreview: 'p' } });
+        const api = makeClient({ chat: { searchChats: vi.fn(async () => ({ results: [{ chat: found, snippet: 's' }] })) } });
         const { json } = await call(api, 'search_chats', { query: 'bug' });
         expect(json).toEqual([{ chatId: 'queue_t1', title: 'Bug', status: 'completed', workspaceId: 'ws1', snippet: 's' }]);
-        expect(api.processes.search).toHaveBeenCalledWith({ q: 'bug', workspace: undefined, limit: 20 });
+        expect(api.chat.searchChats).toHaveBeenCalledWith({ query: 'bug', messagesOnly: true, workspaceId: '', limit: 20 });
     });
 
     it('cancel_thread cancels the queue task', async () => {
@@ -205,31 +243,31 @@ describe('CoC MCP chat tools', () => {
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1', reason: 'stop' });
         expect(json).toEqual({ thread: 'queue_t1', cancelled: true });
         expect(api.queue.cancel).toHaveBeenCalledWith('t1', { reason: 'stop' });
-        expect(api.processes.cancel).not.toHaveBeenCalled();
+        expect(api.chat.stopChat).not.toHaveBeenCalled();
     });
 
     it('cancel_thread falls back to the conversation when the queue task is done', async () => {
-        const api = makeClient({ queue: { cancel: vi.fn(async () => { throw apiError(409); }) } });
+        const api = makeClient({ queue: { cancel: vi.fn(async () => { throw new ConnectError('done', Code.FailedPrecondition); }) } });
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1' });
-        expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'cancelled' });
-        expect(api.processes.cancel).toHaveBeenCalledWith('queue_t1');
+        expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'idle' });
+        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'queue_t1' });
     });
 
     it('cancel_thread cancels a non-queue chat directly', async () => {
         const api = makeClient();
         await call(api, 'cancel_thread', { thread: 'p1' });
         expect(api.queue.cancel).not.toHaveBeenCalled();
-        expect(api.processes.cancel).toHaveBeenCalledWith('p1');
+        expect(api.chat.stopChat).toHaveBeenCalledWith({ id: 'p1' });
     });
 
     it('returns API failures as tool errors', async () => {
-        const api = makeClient({ workspaces: { list: vi.fn(async () => { throw apiError(500, 'boom'); }) } });
+        const api = makeClient({ repos: { listRepos: vi.fn(async () => { throw new ConnectError('boom', Code.Internal); }) } });
         const result = await call(api, 'list_workspaces');
         expect(result).toMatchObject({ isError: true, text: 'boom' });
     });
 
     it('explains network failures', async () => {
-        const api = makeClient({ workspaces: { list: vi.fn(async () => { throw new CocNetworkError('fetch failed', { url: 'http://127.0.0.1:4000/api/workspaces' }); }) } });
+        const api = makeClient({ repos: { listRepos: vi.fn(async () => { throw new ConnectError('fetch failed', Code.Unknown); }) } });
         const result = await call(api, 'list_workspaces');
         expect(result.isError).toBe(true);
         expect(result.text).toContain('Is the CoC server running');
@@ -241,11 +279,11 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
 
     function remoteClient(): ChatToolsClient {
         const remote = makeClient({
-            workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] })) },
-            processes: {
-                list: vi.fn(async () => ({ processes: [{ ...proc('queue_t9', 'running'), metadata: { workspaceId: 'wsB' } }], total: 1, limit: 20, offset: 0 })),
-                get: vi.fn(async () => ({ process: { ...proc('queue_t9', 'completed'), metadata: { workspaceId: 'wsB' } }, children: [], total: 1 })),
-                search: vi.fn(async () => ({ results: [{ processId: 'p9', processTitle: 'Found', processStatus: 'completed', workspaceId: 'wsB', snippet: 's' }], total: 1, query: 'x', limit: 20, offset: 0 })),
+            repos: { listRepos: vi.fn(async () => ({ repos: [repo('wsB', 'B repo', '/b')] })) },
+            chat: {
+                listChats: vi.fn(async () => ({ chats: [chat('queue_t9', 'running', 'wsB')] })),
+                getChat: vi.fn(async () => ({ chat: chat('queue_t9', 'completed', 'wsB') })),
+                searchChats: vi.fn(async () => ({ results: [{ chat: create(ChatSchema, { id: 'p9', title: 'Found', detail: { status: 'completed', workspaceId: 'wsB' } }), snippet: 's' }] })),
             },
             queue: { enqueue: vi.fn(async () => ({ task: { id: 't9', status: 'queued' } })) },
         });
@@ -278,13 +316,13 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
                 { server: 'C', serverId: 'srv-c', online: false },
             ],
         });
-        expect(b.workspaces.list).toHaveBeenCalledTimes(1);
+        expect(b.repos.listRepos).toHaveBeenCalledTimes(1);
     });
 
     it('list_workspaces marks a remote offline when it fails or times out', async () => {
         const local = makeClient();
-        const failing = makeClient({ workspaces: { list: vi.fn(async () => { throw new Error('down'); }) } });
-        const hanging = makeClient({ workspaces: { list: vi.fn(() => new Promise<never>(() => {})) } });
+        const failing = makeClient({ repos: { listRepos: vi.fn(async () => { throw new Error('down'); }) } });
+        const hanging = makeClient({ repos: { listRepos: vi.fn(() => new Promise<never>(() => {})) } });
         const { json } = await call(local, 'list_workspaces', {}, {
             remoteListTimeoutMs: 20,
             getRemotes: () => [{ id: 'f', name: 'F', client: failing }, { id: 'h', name: 'H', client: hanging }],
@@ -308,33 +346,33 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         const { local, b, options } = setup();
         const { json } = await call(local, 'list_chats', { workspaceId: `${B}wsB` }, options);
         expect(json).toEqual([expect.objectContaining({ chatId: `${B}queue_t9`, workspaceId: `${B}wsB`, status: 'running' })]);
-        expect(b.processes.list).toHaveBeenCalledWith(expect.objectContaining({ workspace: 'wsB' }));
-        expect(local.processes.list).not.toHaveBeenCalled();
+        expect(b.chat.listChats).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'wsB' }));
+        expect(local.chat.listChats).not.toHaveBeenCalled();
     });
 
     it('list_chats without a workspace stays local', async () => {
         const { local, b, options } = setup();
         await call(local, 'list_chats', {}, options);
-        expect(local.processes.list).toHaveBeenCalledWith(expect.objectContaining({ workspace: undefined }));
-        expect(b.processes.list).not.toHaveBeenCalled();
+        expect(local.chat.listChats).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: '' }));
+        expect(b.chat.listChats).not.toHaveBeenCalled();
     });
 
     it('get_chat, send_message and cancel_thread route a remote chatId to its server', async () => {
         const { local, b, options } = setup();
         const got = await call(local, 'get_chat', { chatId: `${B}queue_t9` }, options);
         expect(got.json).toMatchObject({ chatId: `${B}queue_t9`, workspaceId: `${B}wsB`, status: 'completed' });
-        expect(b.processes.listTurns).toHaveBeenCalledWith('queue_t9', { limit: 2 });
+        expect(b.chat.listMessages).toHaveBeenCalledWith(expect.objectContaining({ chatId: 'queue_t9', pageSize: 2 }));
 
         const sent = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'more' }, options);
         expect(sent.json).toEqual({ thread: `${B}queue_t9`, delivery: 'queued' });
-        expect(b.processes.sendMessage).toHaveBeenCalledWith('queue_t9', { content: 'more', deliveryMode: 'immediate' });
+        expect(b.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t9', text: 'more', delivery: DeliveryMode.STEER });
 
         const cancelled = await call(local, 'cancel_thread', { thread: `${B}queue_t9` }, options);
         expect(cancelled.json).toEqual({ thread: `${B}queue_t9`, cancelled: true });
         expect(b.queue.cancel).toHaveBeenCalledWith('t9', undefined);
 
-        expect(local.processes.get).not.toHaveBeenCalled();
-        expect(local.processes.sendMessage).not.toHaveBeenCalled();
+        expect(local.chat.getChat).not.toHaveBeenCalled();
+        expect(local.chat.sendMessage).not.toHaveBeenCalled();
         expect(local.queue.cancel).not.toHaveBeenCalled();
     });
 
@@ -342,7 +380,7 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         const { local, b, options } = setup();
         const { json } = await call(local, 'search_chats', { query: 'x', workspaceId: `${B}wsB` }, options);
         expect(json).toEqual([{ chatId: `${B}p9`, title: 'Found', status: 'completed', workspaceId: `${B}wsB`, snippet: 's' }]);
-        expect(b.processes.search).toHaveBeenCalledWith({ q: 'x', workspace: 'wsB', limit: 20 });
+        expect(b.chat.searchChats).toHaveBeenCalledWith({ query: 'x', messagesOnly: true, workspaceId: 'wsB', limit: 20 });
     });
 
     it('reports unregistered and offline remote servers as tool errors', async () => {

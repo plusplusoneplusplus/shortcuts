@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { cloneApiBase } from '../../../repos/cloneRegistry';
-import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
+import { openChatStream } from '../../../api/chatStream';
+import type { ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 
@@ -41,7 +41,7 @@ export interface UseWarmClientStatusOptions {
  * Subscribe to a conversation process's real-time warm status for the tiny warm
  * indicator (AC-02).
  *
- * Opens a dedicated warm-only SSE stream (`/processes/:id/stream?warm=1`) that
+ * Opens a dedicated warm-only chat activity stream (ChatService warm_only) that
  * the backend keeps open across conversation completion. The backend sends an
  * initial `warm_status` snapshot on connect (so an already-warm chat shows the
  * dot immediately) and then streams every subsequent transition, including the
@@ -70,23 +70,15 @@ export function useWarmClientStatus({
             setStatus('cold');
             return;
         }
-        // SSR / non-browser environments (and jsdom) have no EventSource — there
-        // is nothing to subscribe to, so leave the status cold.
-        if (typeof EventSource === 'undefined') {
-            setStatus('cold');
-            return;
-        }
-
         // A fresh subscription starts cold; the backend pushes the current
         // snapshot right away, so the dot settles to the real state quickly.
         setStatus('cold');
 
-        const providerQuery = provider ? `&provider=${encodeURIComponent(provider)}` : '';
-        const es = new EventSource(
-            owner
-                ? client.processes.streamUrl(processId, { workspace: owner.workspaceId }) + `&warm=1${providerQuery}`
-                : `${cloneApiBase(workspaceId)}/processes/${encodeURIComponent(processId)}/stream?warm=1${providerQuery}`,
-        );
+        const es = openChatStream(client, processId, {
+            workspace: owner?.workspaceId ?? workspaceId,
+            warm: true,
+            provider: provider ?? undefined,
+        });
 
         es.addEventListener('warm_status', (event: Event) => {
             try {

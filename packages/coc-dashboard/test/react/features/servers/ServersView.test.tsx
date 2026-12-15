@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { GetSandboxCapacityResponseSchema, SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
 import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 import { ServersView } from '../../../../src/react/features/servers/ServersView';
 import type { RemoteServer } from '../../../../src/react/utils/serverRegistry';
@@ -32,6 +34,37 @@ vi.mock('../../../../src/react/utils/serverRegistry', async (importOriginal) => 
     };
 });
 
+// Sandbox status per server, keyed by the REST base the page asks. Unknown bases reject.
+const sandboxMocks = vi.hoisted(() => ({ byApiBase: new Map<string, unknown>(), asked: [] as string[] }));
+
+vi.mock('../../../../src/react/api/rpc', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../src/react/api/rpc')>();
+    const { SandboxService } = await import('@plusplusoneplusplus/coc-api');
+    return {
+        ...actual,
+        createRpcClient: ((service: { typeName: string }, target: { apiBase: string }) => service.typeName !== SandboxService.typeName
+            ? actual.createRpcClient(service as never, target)
+            : {
+                getSandboxCapacity: async () => {
+                    sandboxMocks.asked.push(target.apiBase);
+                    const status = sandboxMocks.byApiBase.get(target.apiBase);
+                    if (!status) { throw new Error('unavailable'); }
+                    return status;
+                },
+            }) as typeof actual.createRpcClient,
+    };
+});
+
+function sandboxStatus(over: { active: number; max: number; parked?: number; preparing?: number; state?: SandboxCapacityState; usage?: Array<{ repo: string; active: number; limit: number }> }) {
+    return create(GetSandboxCapacityResponseSchema, {
+        state: over.state ?? SandboxCapacityState.OK,
+        enabled: true,
+        max: over.max, active: over.active, preparing: over.preparing ?? 0, parked: over.parked ?? 0,
+        maxPerRepo: 5, repoUsage: over.usage ?? [],
+        location: '/data/sandboxes', freeBytes: BigInt(20 * 1024 ** 3), minFreeBytes: BigInt(5 * 1024 ** 3),
+    });
+}
+
 vi.mock('react-dom', async (importOriginal) => {
     const actual = await importOriginal<typeof import('react-dom')>();
     return { ...actual, createPortal: (children: React.ReactNode) => children };
@@ -57,11 +90,7 @@ vi.mock('../../../../src/react/hooks/useRemoteServerHealth', () => ({
 }));
 
 function jsonResponse(body: unknown, status = 200): Response {
-    return {
-        ok: status >= 200 && status < 300,
-        status,
-        json: () => Promise.resolve(body),
-    } as unknown as Response;
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
 const URL_REMOTE: RemoteServer = {
@@ -103,11 +132,8 @@ beforeEach(() => {
     registryMocks.reconnectServer.mockResolvedValue({ serverId: 'c', kind: 'ssh', status: 'online' });
     registryMocks.restartServer.mockResolvedValue({ ok: true, message: 'Server is restarting...' });
     const fetchMock = vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith('/health') || url.endsWith('/api/health')) {
-            return Promise.resolve(jsonResponse({ uptime: 100, processCount: 2 }));
-        }
-        if (url.endsWith('/admin/version') || url.endsWith('/api/admin/version')) {
-            return Promise.resolve(jsonResponse({ version: '9.9.9' }));
+        if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+            return Promise.resolve(jsonResponse({ server: { startedAt: new Date(Date.now() - 100_000).toISOString(), chatCount: '2', version: '9.9.9' } }));
         }
         if (url.endsWith('/admin/config') || url.endsWith('/api/admin/config')) {
             return Promise.resolve(jsonResponse({ hostname: 'local-host' }));
@@ -137,6 +163,8 @@ afterEach(() => {
     vi.restoreAllMocks();
     Object.values(registryMocks).forEach(mock => mock.mockReset());
     healthMocks.refetch.mockReset();
+    sandboxMocks.byApiBase.clear();
+    sandboxMocks.asked.length = 0;
     vi.mocked(useRemoteServerHealth).mockReset().mockImplementation(defaultHealthImpl);
 });
 
@@ -476,20 +504,22 @@ describe('ServersView', () => {
         });
     });
 
-    it('local card shows offline when the local poll fails', async () => {
+    it('local card shows offline only after a second failed check', async () => {
         vi.unstubAllGlobals();
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('boom')));
+        const fetchMock = vi.fn().mockRejectedValue(new Error('boom'));
+        vi.stubGlobal('fetch', fetchMock);
         render(<ServersView />);
         switchToGrid();
         const localCard = screen.getAllByTestId('server-card')[0];
-        await waitFor(() => {
-            const dot = localCard.querySelector('[data-testid="server-status-dot"]');
-            expect(dot?.getAttribute('data-status')).toBe('offline');
-        });
+        const status = () => localCard.querySelector('[data-testid="server-status-dot"]')?.getAttribute('data-status');
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        // One failed check (a busy moment or a restart) is not offline yet.
+        expect(status()).not.toBe('offline');
+        await waitFor(() => expect(status()).toBe('offline'), { timeout: 5000 });
     });
 
-    it('clears the local poll interval on unmount', async () => {
-        const clearSpy = vi.spyOn(global, 'clearInterval');
+    it('clears the local poll timer on unmount', async () => {
+        const clearSpy = vi.spyOn(global, 'clearTimeout');
         const { unmount } = render(<ServersView />);
         switchToGrid();
         await waitFor(() => {
@@ -504,11 +534,8 @@ describe('ServersView', () => {
     it('re-polls the local server after the 30s interval', async () => {
         vi.useFakeTimers();
         const fetchMock = vi.fn().mockImplementation((url: string) => {
-            if (url.endsWith('/health')) {
-                return Promise.resolve(jsonResponse({ uptime: 1, processCount: 0 }));
-            }
-            if (url.endsWith('/admin/version')) {
-                return Promise.resolve(jsonResponse({ version: 'x' }));
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+                return Promise.resolve(jsonResponse({ server: { startedAt: new Date(Date.now() - 1000).toISOString(), version: 'x' } }));
             }
             return Promise.resolve(jsonResponse({}));
         });
@@ -537,6 +564,7 @@ describe('ServersView', () => {
         expect(strip.textContent).toContain('Active tasks');
         expect(strip.textContent).toContain('DevTunnels');
         expect(strip.textContent).toContain('SSH tunnels');
+        expect(strip.textContent).toContain('Sandboxes');
     });
 
     it('filter "URL" shows only URL-kind servers', async () => {
@@ -704,5 +732,67 @@ describe('ServersView — detail header layout', () => {
         expect(title.getAttribute('title')).toBe('ubuntu-arm');
         // The SSH kind badge sits inside the header next to the title (not hidden).
         expect(within(head).getByText('SSH')).toBeTruthy();
+    });
+});
+
+describe('ServersView — sandbox usage', () => {
+    it('sums sandboxes in use across servers in the summary strip and shows each row\'s count', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        sandboxMocks.byApiBase.set('/api', sandboxStatus({ active: 2, max: 10 }));
+        sandboxMocks.byApiBase.set('https://a.example.com/api', sandboxStatus({ active: 5, max: 10 }));
+        render(<ServersView />);
+
+        await waitFor(() => expect(screen.getByTestId('summary-sandboxes').textContent).toContain('7/20'));
+        await waitFor(() => expect(screen.getAllByTestId('server-row-sandboxes').map(el => el.textContent))
+            .toEqual(['2/10 sandboxes', '5/10 sandboxes']));
+    });
+
+    it('shows a dash in the summary when no server answers', async () => {
+        render(<ServersView />);
+        await waitFor(() => expect(sandboxMocks.asked).toContain('/api'));
+        await waitFor(() => expect(screen.getByTestId('summary-sandboxes').textContent).toContain('—'));
+        expect(screen.queryByTestId('server-row-sandboxes')).toBeNull();
+    });
+
+    it('does not ask offline servers', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        vi.mocked(useRemoteServerHealth).mockImplementation(servers => ({
+            healthStates: servers.map(s => ({ server: s, kind: s.kind, status: 'offline' as const, lastChecked: 1 })),
+            refetch: healthMocks.refetch,
+        }));
+        render(<ServersView />);
+        await screen.findByText('Box A');
+        await waitFor(() => expect(sandboxMocks.asked).toContain('/api'));
+        expect(sandboxMocks.asked).not.toContain('https://a.example.com/api');
+    });
+
+    it('detail panel lists per-repo usage, busiest first, and flags a full repo and server', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        sandboxMocks.byApiBase.set('https://a.example.com/api', sandboxStatus({
+            active: 10, max: 10, parked: 3, preparing: 1,
+            usage: [
+                { repo: 'dev.azure.com/org/proj/_git/app', active: 2, limit: 5 },
+                { repo: 'github.com/owner/shortcuts', active: 5, limit: 5 },
+            ],
+        }));
+        render(<ServersView />);
+        fireEvent.click(await screen.findByText('Box A'));
+
+        const card = await screen.findByTestId('server-detail-sandboxes');
+        await waitFor(() => expect(within(card).getAllByTestId('server-detail-sandbox-repo')).toHaveLength(2));
+        const repos = within(card).getAllByTestId('server-detail-sandbox-repo').map(el => el.textContent);
+        expect(repos[0]).toContain('owner/shortcuts');
+        expect(repos[0]).toContain('5/5');
+        expect(repos[1]).toContain('dev.azure.com/org/proj/_git/app');
+        expect(card.textContent).toContain('10/10');
+        expect(card.textContent).toContain('Parked');
+        expect(within(card).getByTestId('server-detail-sandboxes-state').textContent).toBe('full');
+    });
+
+    it('detail panel says when a server cannot report sandbox usage', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        render(<ServersView />);
+        fireEvent.click(await screen.findByText('Box A'));
+        expect(await screen.findByTestId('server-detail-sandboxes-error')).toBeTruthy();
     });
 });

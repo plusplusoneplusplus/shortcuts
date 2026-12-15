@@ -1,7 +1,7 @@
 # Dashboard SPA — Git & Pull Requests
 
-Git tab controllers, branch range, cherry-pick, worktree execution controls, diff
-classification, composer PR chips, and the Pull Requests tab.
+Git tab controllers, branch range, cherry-pick, worktree execution controls,
+composer PR chips, and the Pull Requests tab.
 
 ## Git tab
 
@@ -157,7 +157,8 @@ compact mode the working-tree header shows `+staged ~modified ?untracked` (or
 commit row leads with its short hash before the subject. The working-tree
 header's all-diffs button opens the `working-tree-all` view
 (`WorkingTreeAllFilesDiff`, deep link `working-changes`): the shared `ReviewFiles`
-navigator with one full `WorkingTreeFileDiff`. There is no single-file working-tree
+navigator with one full `WorkingTreeFileDiff` (it shares the classic viewer, notices and
+comment sidebar/popovers with `FileDiffPanel` through `diff/DiffPanelParts.tsx`). There is no single-file working-tree
 view: clicking a working-tree row opens `working-tree-all` with that row's `filePath`
 and `stage`, and the review selects it (`ReviewFiles` remounts once the change list
 loads so the requested file wins over the default first file). Every file the review
@@ -224,6 +225,8 @@ The commit menu never derives its membership from paginated sidebar history.
 `useBranchRangeBaseMode` persists the choice per workspace. `useBranchRangeCache`
 keys by workspace/base mode, and Refresh drops every mode for the workspace.
 No-upstream fallback reports `baseModeFallback`; pop-out URLs serialize the mode.
+`BranchChanges` keeps its open file list across refreshes of the same workspace,
+base mode, refs and commit SHAs; a changed comparison resets file-level state.
 
 Commit and branch review use `GitFileReview`; inline PR files use `PrFilesPanel`;
 a chat's captured changes use `WhisperDiffPanel` (no transport; see
@@ -235,7 +238,7 @@ When review is enabled, the native Status select also carries hide-viewed as
 shows the folder prefix shared by all groups once (`commonReviewDirectory`),
 labels headers relative to it, and drops the repeated folder subline from rows
 (renames keep `old → new`; flat rows keep their folder). Typed render, row metadata
-and drag capabilities keep Git revision attachments and PR classification/visited
+and drag capabilities keep Git revision attachments and PR visited
 markers consumer-owned. Optional file IDs separate selection from displayed paths;
 mutable hosts can guard navigation and retain selection while an editor is dirty.
 Every host uses one compact navigator header (title, matching-file badge and
@@ -290,7 +293,7 @@ resizes the navigator via `useResizablePanel` (drag, arrows ±16/Shift ±64,
 Home/End, double-click reset; 180–560px, default 262, global
 `git-review-nav-width`); a `ResizeObserver` caps it to leave the diff 320px
 without overwriting the stored preference, and the drawer tier hides it. Its `GitReviewToolbar` is one nonwrapping 34px row: optional
-context `header` slots (identity, classify, secondary `actions`, overflow-only
+context `header` slots (identity, secondary `actions`, overflow-only
 `menuActions`, below-row content), the Files drawer trigger, Search, and a
 compact `GitReviewFileMenu` trigger (file index, plus reviewed count in medium
 and wider panes) above a decorative progress line. The trigger opens a
@@ -298,13 +301,11 @@ non-modal `role="dialog"` panel with Overview/Read diff, Previous/Next file,
 change stats, the reviewed count and Mark viewed; it stays open while those
 controls are used and closes on Escape (focus returns to the trigger), the
 trigger, or an outside click. Marking the focused file advances through the current displayed
-order via existing selection handlers; unmarking and the last file stay in place. `git-file-review.css` container queries compact labels
-(the Classify label shows only in wide panes) and move
+order via existing selection handlers; unmarking and the last file stay in place. `git-file-review.css` container queries compact labels and move
 secondary actions into the accessible More menu, portaled to the body outside
-clipping ancestors. The file panel, overflow and classification settings overlays retain the source pane's query
+clipping ancestors. The file panel and overflow overlays retain the source pane's query
 width and track their triggers within viewport bounds (`useReviewToolbarPopover`
-for the file panel and classification settings); nested model choices stay
-inside the scrollable settings panel.
+for the file panel).
 `useCommitReviewFiles` loads metadata rather than a combined
 patch. Owner/workspace/comparison keys isolate transient state. Range sources
 include resolved base/head SHAs in patch URLs and editor keys, preventing
@@ -369,14 +370,14 @@ Each activation forwards a fresh file-qualified target to `FileDiffPanel`; ordin
 selection and external file routes clear it. Controlled route echoes preserve it.
 
 `PrFilesPanel` owns the same controller and target for inline PR files. Its identity
-includes owner/endpoint, source refs, head, origin-qualified progress and classification.
+includes owner/endpoint, source refs, head, and origin-qualified progress.
 `useReviewContentSearchController` shares effect-owned cache/disposal lifetimes;
 file inventories and refreshed combined patches replace its controller. A mobile
 result temporarily uses `FileDiffPanel` for exact-side navigation and Classic's
 Editor fallback; ordinary file navigation restores the slim mobile renderer.
 
 `PrReviewContent` supplies the pop-out layout and `PopOutFilePanel` with the same
-optional search capability. The rail retains its classification/priority/viewed
+optional search capability. The rail retains its viewed
 controls in Files mode and query/cache in Search mode. Repeated result activation
 uses explicit navigation rather than the rail's toggle-selection action. Source,
 detail and diff loads retain the concrete clone owner; owner, endpoint, PR, origin,
@@ -402,8 +403,7 @@ objects reveal the side-local line/column after that file's models load, overrid
 hunk navigation. Old-side Editor jumps select split layout so the original buffer
 is visible; identical snapshots also open an editor when a target exists. Classic
 maps source lines through `createDiffLineIndexResolver`, reveals virtualized rows
-and highlights the match. Search targets bypass hunk classification filters;
-lines outside the displayed patch offer Editor with the same target. Hosts clear
+and highlights the match. Lines outside the displayed patch offer Editor with the same target. Hosts clear
 targets on ordinary navigation; later definition jumps supersede search jumps.
 
 ### Shared file diff sources
@@ -508,7 +508,7 @@ off with `splitFileComments` and show them as `CommentCard`s in a "File
 comments" region above the diff in both engines; sidebar clicks reveal that
 card. Counts, the sidebar and CRUD include them; prompts and
 `diffCommentLocation` call them `whole file` and sort them before line
-comments. Creating a diff comment (`client.comments.create(ws, 'diff', ...)`)
+comments. Creating a diff comment (`commentsApi(client).create(ws, 'diff', ...)`, CommentService)
 accepts `scope: 'file'` only without a selection.
 
 Both surfaces portal `CommentCard` through `MonacoDiffCommentLayer`, with placement
@@ -552,11 +552,6 @@ switches. Both engines share the persisted comment shape.
 
 ### Changed-file navigation
 
-Live admin setting `features.diffFilePicker` (Admin -> Configure -> Appearance ->
-Editors & Files -> Diff header file picker; runtime flag
-`diffFilePickerEnabled`) defaults on; only an explicit false disables it.
-`DiffFilePicker` reads it through `useDiffFilePickerEnabled`, so toggling applies
-without a reload and disabling dismisses an open picker. When enabled,
 `diff/DiffFilePicker.tsx` makes a navigable multi-file diff's header path a searchable
 changed-file picker. It matches full paths case-insensitively, supports arrow keys and
 Enter, restores trigger focus on selection/Escape, and dismisses on outside interaction,
@@ -615,7 +610,7 @@ its code intact.
 optional base ref/SHA field (empty defaults to `HEAD`), and the
 uncommitted-source-changes warning. State is in `useWorktreeLaunchControls({ open })`;
 per-target support comes from `useWorktreeCapability(apiBase, { enabled })` reading the
-target's `/config/runtime`, so a remote target that does not advertise support disables
+target's runtime config (`api/runtimeConfig.ts` `fetchRuntimeConfig`), so a remote target that does not advertise support disables
 the option. The control renders nothing when the flag is off, the target lacks
 capability, or the workspace is not a Git repo. Checked, it adds
 `worktree: { enabled: true, baseRef? }` to the launch body.
@@ -634,23 +629,15 @@ each worktree with its linked task/session and a Cleanup action calling
 (dirty or running) surfaces the raw Git error inline and leaves the record active.
 **The branch is never deleted from the UI.**
 
-## Diff classification
-
-Classic classify-diff toolbars call `useModalJobAiSelection()` directly and render
-`features/git/diff/ClassifyDiffAiControls.tsx`, which hides the provider chip when only
-one provider is selectable and shows either an effort-tier selector or the
-pickable-model command picker.
+## Commit review header
 
 `commits/CommitDetail.tsx` and the commit pop-out build the toolbar header with
 `useCommitReviewHeader`: `CommitInfoSummary` (ellipsized title disclosure whose
-accessible name and tooltip carry the full subject, plus SHA copy), the
-`ClassifySplitButton` (main part runs classification; the icon-only caret carries
-the provider/effort summary in its accessible name and tooltip, and its popover hosts
-`ClassifyDiffAiControls` with the workspace-scoped selection, disabled while
-running), and below-row `CommitInfoHeader` details, classification errors and
-`ClassificationFilterBar`. Disclosure resets on owner, workspace or commit
-changes; collapsed metadata stays out of keyboard navigation. The PR pop-out keeps
-`PopOutClassificationToolbar`; `DiffViewToggle` accepts a quiet appearance.
+accessible name and tooltip carry the full subject, plus SHA copy) and below-row
+`CommitInfoHeader` details. Disclosure resets on owner, workspace or commit
+changes; collapsed metadata stays out of keyboard navigation. The PR pop-out has
+a small toolbar row with the chat toggle; `DiffViewToggle` accepts a quiet
+appearance.
 
 ### Commit hash switcher
 
@@ -682,17 +669,6 @@ commit-context sources (`picker.contextDrag`, `cursor: copy` like changed-file r
 owner/workspace-name logic as commit list rows, so a member or remote clone keeps its
 concrete `sourceRoutingRef` and an unresolved remote owner leaves rows click-only.
 Click still selects and closes the menu; a drag does neither.
-
-Categories: `logic`, `mechanical`, `test`, `simple`, `generated`; `simple` is
-low-attention by default. PR and commit pop-out file rails show category badges plus a
-critical marker, and their selected-file unified diff views render test fidelity
-comments, logic summaries, and critical usage/call-stack evidence near each classified
-hunk. Branch-range pop-out diff UI uses the compact classification-free path.
-`FileDiffPanel` reports its resolved engine through `onDiffEngineChange`;
-`useFileDiffEngineState` scopes that report to file/ref identity. Selected Monaco files hide classification controls, rail badges,
-dimming, and priority navigation; Classic fallback restores them. Overview and
-mobile Classic views retain classification, and cached results and filters survive
-fallback switches.
 
 ## Composer PR chips
 
@@ -937,9 +913,7 @@ exported and unit-tested but are mounted nowhere.
 
 The right-panel add-tab menu opens the existing PR queue/detail screen for one
 concrete owner. Panel-local selection and owner-qualified routes follow
-[shell routing](shell.md#workspace-panel-resources). Enabled by default via `pullRequests.enabled`. Admin → Configure → Features exposes
-`pullRequests.suggestions` and `pullRequests.autoClassifyTeam`, both disabled by
-default, through runtime config helpers.
+[shell routing](shell.md#workspace-panel-resources). Enabled by default via `pullRequests.enabled`.
 
 List load, refresh, and open-by-number validation use
 `client.pullRequests.listForOrigin` / `getForOrigin` against
@@ -949,17 +923,8 @@ origin.
 
 ### Queue rail and filters
 
-Filters: All, Mine, Team, Blocked, Ready, plus the optional For You pill.
-
-**Team** reads the origin-scoped coworker roster through `coc-client` and requests
-`scope=team`. The server fetches provider `scope=all`, supplements with best-effort
-per-roster-member queries (`login` when present, otherwise provider id), filters by the
-roster **before** pagination, and returns the filtered total. Roster chips toggle for
-transient in-session narrowing, are removed through the roster API, or are extended via
-a debounced combobox searching repo PR authors at
-`/api/origins/:originId/pull-requests/coworker-candidates`. The count badge reflects
-the server-filtered loaded set, so roster matches beyond the current page appear after
-Load more.
+Filters: All, Mine, Blocked, Ready. All and Mine map to provider `scope=all` / `scope=mine`;
+Blocked and Ready narrow the loaded Mine list client-side.
 
 The rail's open-by-number/URL input validates through the origin PR detail API, records
 opens at `/api/origins/:originId/pull-requests/recent-opened`, and lists them in a
@@ -976,30 +941,10 @@ rather than mock data.
 
 The PR list route is backed by a server-side cache that can be proactively warmed for
 the active workspace. Background warming reuses the tab's provider list and diff-stat
-enrichment path, refreshes the default `open`/`mine` list without clearing stale data
-on failure, and reads cached suggestions when PR suggestions are enabled.
+enrichment path and refreshes the default `open`/`mine` list without clearing stale data
+on failure.
 
-### Team auto-classification
-
-With Pull Requests, focused diff, and Team auto-classification all enabled, PR list
-load/refresh and active-workspace background warming ask the server to enqueue at most
-**10** missing low-priority classifications for loaded open Team PRs having a
-`headSha`, skipping cached or running ones via the origin-scoped classify-diff store
-and pending markers, and reading the origin-scoped Team roster.
-
-PR file-list and pop-out classify controls build classification keys from the selected
-workspace, repo, and canonical origin, then trigger and poll
-`/api/origins/:originId/classify-diff`, so on-demand classifications share state across
-same-origin clones. The Team toolbar reads
-`/api/origins/:originId/classify-diff/batch-status` for loaded Team PR identifiers and
-shows disabled/idle/queueing/running/ready status plus cached/running/missing counts,
-adding row-level badges without changing filters, grouping, ordering, or risk tiers.
-Its classify-now action posts to
-`/api/origins/:originId/pull-requests/team-auto-classification` with workspace/repo
-metadata, so manual requests share the server cap and skip logic instead of
-client-side POST loops.
-
-### Detail, pop-outs, and suggestions
+### Detail and pop-outs
 
 The detail overview renders a deterministic review-summary card from the PR
 description, parsed/provider diff stats, checks, reviewers, and comment threads, with
@@ -1036,10 +981,3 @@ The paired-content endpoint reads both snapshots
 from local objects first and falls back to the provider REST API
 (`IPullRequestsService.getFileBytes`, connected account); Rust parses supplied patch metadata for decoded original paths
 and file existence. Binary, symlink, and over-10MB files return no text.
-
-PR review suggestions sit behind `pullRequests.suggestions`. The For You filter's
-generate/refresh action first refreshes origin-scoped review history via
-`/api/origins/:originId/pull-requests/review-history/refresh`, then ranks open PRs via
-`/api/origins/:originId/pull-requests/suggestions/refresh` and caches the result under
-the same origin. The UI shows inline progress, empty-state guidance, and recovery
-messages for missing review history or provider errors.

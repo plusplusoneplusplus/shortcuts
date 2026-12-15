@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { ADMIN_CONFIG_FIELDS, ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
 import type { AdminConfigFieldSpec } from '../../src/server/admin/admin-config-fields';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -36,7 +36,7 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             'chat.followUpSuggestions.enabled', 'chat.followUpSuggestions.count',
             'chat.askUser.enabled',
             'terminal.enabled', 'myWork.enabled',
-            'pullRequests.enabled', 'pullRequests.autoClassifyTeam', 'servers.enabled',
+            'pullRequests.enabled', 'servers.enabled',
             'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
             'dreams.idleCheckIntervalMs',
             'excalidraw.enabled',
@@ -276,7 +276,7 @@ describe('validate()', () => {
         'showReportIntent', 'groupSingleLineMessages',
         'chat.followUpSuggestions.enabled', 'chat.askUser.enabled',
         'terminal.enabled', 'myWork.enabled',
-        'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
+        'pullRequests.enabled',
         'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
         'excalidraw.enabled',
         'mcpOauth.enabled',
@@ -416,7 +416,6 @@ describe('apply()', () => {
         ['terminal.enabled', (c) => c.terminal?.enabled],
         ['myWork.enabled', (c) => c.myWork?.enabled],
         ['pullRequests.enabled', (c) => c.pullRequests?.enabled],
-        ['pullRequests.autoClassifyTeam', (c) => c.pullRequests?.autoClassifyTeam],
         ['servers.enabled', (c) => c.servers?.enabled],
         ['ralph.enabled', (c) => c.ralph?.enabled],
         ['vimNavigation.enabled', (c) => c.vimNavigation?.enabled],
@@ -533,9 +532,9 @@ describe('runtime classification', () => {
 
     const liveFeatures = [
         'myWork.enabled',
-        'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
+        'pullRequests.enabled',
         'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
-        'excalidraw.enabled', 'features.focusedDiff',
+        'excalidraw.enabled',
         'features.commitChatLens',
         'features.commitChatLensDormantMode',
         'workItems.hierarchy.enabled', 'workItems.sync.enabled', 'workItems.aiAuthoring.enabled',
@@ -548,7 +547,7 @@ describe('runtime classification', () => {
     }
 });
 
-// ── field runtime metadata (served by SettingService.ListSettingDefinitions) ──
+// ── field runtime metadata ──
 
 describe('admin field runtime', () => {
     const runtimeOf = (key: string) => ADMIN_CONFIG_FIELDS.find(f => f.key === key)?.runtime;

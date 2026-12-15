@@ -101,21 +101,33 @@ const largePage = `<!doctype html><title>Large bounded fixture</title><h1>Large 
 const cancellations = [];
 const turnControllers = new Map();
 const server = createServer((req, res) => {
-    if (req.url.includes('/llm-tools-config')) {
+    if (req.url.includes('/rpc/coc.v1.ExtensionService/ListExtensions')) {
+        // LLM tool settings come from ExtensionService (EXTENSION_KIND_LLM_TOOL).
+        const tools = fixtureConfig.browserControl.enabled ? ['browser'] : [];
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ tools: fixtureConfig.browserControl.enabled ? [{ name: 'browser' }] : [], disabledLlmTools: [] }));
+        res.end(JSON.stringify({
+            extensions: tools.map(name => ({
+                id: `tool:${name}`, kind: 'EXTENSION_KIND_LLM_TOOL', name, installed: true, supported: true, enabled: true,
+                llmTool: { label: name, enabledByDefault: true },
+            })),
+            llmToolPolicy: {},
+        }));
         return;
     }
-    if (req.method === 'POST' && req.url.startsWith('/api/processes/') && req.url.includes('/cancel')) {
-        const url = new URL(req.url, 'http://127.0.0.1');
-        const processId = decodeURIComponent(url.pathname.split('/')[3]);
-        const workspaceId = url.searchParams.get('workspace');
-        cancellations.push({ processId, workspaceId });
-        turnControllers.get(processId)?.abort(new Error('Fixture conversation turn cancelled'));
-        ws.browserControl.finishProcess(workspaceId, processId);
-        ws.broadcastProcessEvent({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ process: { id: processId, workspaceId, status: 'cancelled' } }));
+    // The dashboard stops a chat through ChatService.StopChat (Connect JSON); chat ids are global.
+    if (req.method === 'POST' && req.url.split('?')[0].endsWith('/rpc/coc.v1.ChatService/StopChat')) {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', () => {
+            const processId = JSON.parse(body || '{}').id;
+            const workspaceId = processes.get(processId)?.workspaceId;
+            cancellations.push({ processId, workspaceId });
+            turnControllers.get(processId)?.abort(new Error('Fixture conversation turn cancelled'));
+            ws.browserControl.finishProcess(workspaceId, processId);
+            ws.broadcastProcessEvent({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ chat: { id: processId, state: 'CHAT_STATE_IDLE' } }));
+        });
         return;
     }
     if (req.url.startsWith('/large')) res.setHeader('content-security-policy', "default-src 'none'; script-src 'unsafe-inline'; require-trusted-types-for 'script'");

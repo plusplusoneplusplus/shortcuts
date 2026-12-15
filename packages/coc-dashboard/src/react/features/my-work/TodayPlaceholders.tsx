@@ -36,28 +36,15 @@ export function TodaySkeleton() {
 }
 
 export interface TodayEmptyStateProps {
-    onSync: () => void;
     onOpenNote: (path: string) => void;
-    /** True while a mutation or a sync is in flight. */
-    busy?: boolean;
 }
 
-export function TodayEmptyState({ onSync, onOpenNote, busy }: TodayEmptyStateProps) {
+export function TodayEmptyState({ onOpenNote }: TodayEmptyStateProps) {
     const linkClass = 'text-xs text-blue-600 dark:text-blue-400 hover:underline';
     return (
         <div className="flex flex-col items-start gap-2 text-sm text-gray-500 dark:text-gray-400" data-testid="my-work-today-empty">
             <span>Nothing for today.</span>
             <div className="flex items-center gap-3">
-                <button
-                    type="button"
-                    className="text-sm px-3 py-1 rounded bg-blue-600 text-white disabled:opacity-50"
-                    onClick={onSync}
-                    disabled={busy}
-                    aria-busy={busy}
-                    data-testid="my-work-today-empty-sync"
-                >
-                    {busy ? 'Syncing…' : '🔄 Sync Work IQ'}
-                </button>
                 <button
                     type="button"
                     className={linkClass}

@@ -10,22 +10,24 @@
  * - "Load more" follows the server cursor. A cursor rejected as stale (409, after a
  *   membership or filter change) or a page with a new membership key restarts
  *   from the first page instead of mixing orderings.
- * - Process/queue events of any source workspace on the owning server's socket
+ * - Chat/queue change signals of any source workspace from the owning server
  *   schedule a debounced refresh that keeps the loaded depth, as does that
- *   server's socket reconnecting.
+ *   server's change stream reconnecting.
  *
  * Read-only: the hook never mutates chats or queues.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../utils/errorMessage';
-import type { RepoGroupChatFeedQuery } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { useQueueOptional } from '../contexts/QueueContext';
 import { getRepoGroupChats } from './repoGroupService';
+import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { subscribeServerChanges, subscribeServerConnected, type ChangeTopic } from '../api/serverChanges';
 import {
     allRepoGroupChatRows,
     appendRepoGroupChatFeedPage,
     buildRepoGroupChatFeedModel,
-    isRepoGroupChatFeedMessage,
+    isRepoGroupChatFeedChange,
     type RepoGroupChatFeedModel,
 } from './repoGroupChatFeed';
 
@@ -229,47 +231,38 @@ export function useRepoGroupChatFeed(options: UseRepoGroupChatFeedOptions): Repo
     const liveRef = useRef({ sourceIds, shownIds });
     liveRef.current = { sourceIds, shownIds };
 
-    // Owning server's socket: the local socket for a local group, that remote
-    // server's socket otherwise — never another server's events.
+    // Owning server's change signals: the local server for a local group, that
+    // remote server otherwise — never another server's.
     useEffect(() => {
         if (!enabled || !ownerAvailable || serverKey !== 'local' && !baseUrl) return;
-        const messageEvent = baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
-        const onMessage = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (baseUrl && detail?.baseUrl !== baseUrl) return;
-            const message = baseUrl ? detail?.message : detail;
-            if (message?.type === 'workspace-topology-changed') {
-                generationRef.current++;
-                abortRef.current?.abort();
-                scheduleRefresh();
-            } else if (isRepoGroupChatFeedMessage(message, liveRef.current.sourceIds, liveRef.current.shownIds)) {
-                generationRef.current++;
-                abortRef.current?.abort();
-                scheduleRefresh();
-            }
-        };
-        const onConnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl === baseUrl) scheduleRefresh();
+        const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
+        const onChange = (topic: ChangeTopic) => (workspaceIds: string[], ids: string[]) => {
+            if (topic !== 'repos' && !isRepoGroupChatFeedChange(topic, workspaceIds, ids, liveRef.current.sourceIds, liveRef.current.shownIds)) return;
+            generationRef.current++;
+            abortRef.current?.abort();
+            scheduleRefresh();
         };
         const onSeen = (event: Event) => {
             const detail = (event as CustomEvent).detail;
             if (detail?.baseUrl === baseUrl && liveRef.current.sourceIds.has(detail.workspaceId)) scheduleRefresh();
         };
-        window.addEventListener(messageEvent, onMessage);
+        const stops = [
+            subscribeServerChanges(client, 'chats', onChange('chats')),
+            subscribeServerChanges(client, 'queue', onChange('queue')),
+            // Group membership (workspace topology).
+            subscribeServerChanges(client, 'repos', onChange('repos')),
+            subscribeServerConnected(client, scheduleRefresh),
+        ];
         window.addEventListener('coc-group-chat-seen', onSeen);
-        if (baseUrl) window.addEventListener('coc-remote-ws-connect', onConnect);
-        else window.addEventListener('coc-local-ws-connect', onConnect);
         return () => {
-            window.removeEventListener(messageEvent, onMessage);
             window.removeEventListener('coc-group-chat-seen', onSeen);
-            if (baseUrl) window.removeEventListener('coc-remote-ws-connect', onConnect);
-            else window.removeEventListener('coc-local-ws-connect', onConnect);
+            for (const stop of stops) stop();
         };
     }, [enabled, ownerAvailable, serverKey, baseUrl, scheduleRefresh]);
 
-    // Local queue changes reach the SPA only through QueueContext (the local
-    // socket's `queue-updated` is not rebroadcast). Remote groups skip this: the
-    // shared map can also hold another server's rows under an equal id.
+    // Local queue changes the page itself applies to QueueContext (before the
+    // server's signal arrives). Remote groups skip this: the shared map can also
+    // hold another server's rows under an equal id.
     const queue = useQueueOptional();
     const repoQueueMap = queue?.state.repoQueueMap;
     const queueSignature = useMemo(() => {

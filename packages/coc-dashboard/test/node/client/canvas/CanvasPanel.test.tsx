@@ -3,7 +3,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { parseDocumentId } from '@plusplusoneplusplus/coc-api';
+import { recordFileMessage, recordRequest, rpcError } from '../../../helpers/canvas-rpc';
 
 const mocks = vi.hoisted(() => ({
     get: vi.fn(),
@@ -29,23 +30,25 @@ vi.mock('../../../../src/react/utils/format', async (importOriginal) => ({
     copyImageToClipboard: mocks.copyImageToClipboard,
 }));
 
-vi.mock('../../../../src/react/api/cocClient', () => {
-    const localCanvases = {
-        get: mocks.get,
-        save: mocks.save,
-        list: mocks.list,
-        create: mocks.create,
-        listVersions: mocks.listVersions,
-        getVersion: mocks.getVersion,
+vi.mock('../../../../src/react/api/cocClient', async () => {
+    const { recordsClient } = await import('../../../helpers/canvas-rpc');
+    // Records go over FileService: each RPC reaches the matching mock with its request.
+    const records = {
+        getFile: (req: unknown) => mocks.get(req),
+        updateFile: (req: unknown) => mocks.save(req),
+        listFiles: (req: unknown) => mocks.list(req),
+        createFile: (req: unknown) => mocks.create(req),
+        listVersions: (req: unknown) => mocks.listVersions(req),
+        getVersion: (req: unknown) => mocks.getVersion(req),
     };
     const comments = { list: mocks.listComments, create: mocks.addComment, update: mocks.setCommentStatus, delete: mocks.deleteComment };
     const notes = { saveContent: mocks.notesSaveContent };
     return {
-        getSpaCocClient: () => ({ canvases: localCanvases, comments, notes }),
+        getSpaCocClient: () => recordsClient(records, { comments, notes }),
         // A REMOTE clone (registered via the cloneRegistry) routes here. It shares
         // test can prove the workspace-owning server — not the local client —
         // served the extension document.
-        getCocClientFor: () => ({ canvases: { ...localCanvases }, comments: { ...comments }, notes }),
+        getCocClientFor: () => recordsClient(records, { comments: { ...comments }, notes }),
     };
 });
 
@@ -131,12 +134,7 @@ function selectPreview(start = 6, end = 10) {
 }
 
 function conflictError() {
-    return new CocApiError({
-        status: 409,
-        statusText: 'Conflict',
-        url: '/api/workspaces/ws-1/canvases/doc-abc123',
-        message: 'revision-conflict',
-    });
+    return rpcError('aborted', 'revision-conflict');
 }
 
 describe('CanvasPanel', () => {
@@ -350,7 +348,7 @@ describe('CanvasPanel', () => {
         const preview = screen.getByTestId('canvas-panel-preview');
         expect(preview.querySelector('h1')?.textContent).toBe('Plan body');
         expect(preview.innerHTML).not.toContain('# Plan body');
-        expect(mocks.get).toHaveBeenCalledWith('ws-1', 'doc-abc123');
+        expect(mocks.get).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123'));
     });
 
     it('keeps a single-canvas title as plain text with no switcher affordance', async () => {
@@ -389,7 +387,7 @@ describe('CanvasPanel', () => {
                 workspaceId="ws-1"
                 canvasId="doc-abc123"
                 liveEvent={null}
-                availableCanvases={availableCanvases as any}
+                availableCanvases={availableCanvases.map(recordFileMessage)}
                 onSelectCanvas={onSelectCanvas}
             />,
         );
@@ -435,7 +433,7 @@ describe('CanvasPanel', () => {
                 workspaceId="ws-1"
                 canvasId="doc-abc123"
                 liveEvent={null}
-                availableCanvases={availableCanvases as any}
+                availableCanvases={availableCanvases.map(recordFileMessage)}
                 onSelectCanvas={vi.fn()}
             />,
         );
@@ -502,10 +500,10 @@ describe('CanvasPanel', () => {
 
             await act(async () => { await vi.advanceTimersByTimeAsync(900); });
 
-            expect(mocks.save).toHaveBeenCalledWith('ws-1', 'doc-abc123', {
+            expect(mocks.save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', {
                 content: 'edited',
-                expectedRevision: 1,
-            });
+                baseRevision: '1',
+            }));
             expect(screen.getByTestId('canvas-panel-save-state').textContent).toBe('Saved');
             expect(screen.getByTestId('canvas-panel-revision').textContent).toBe('rev 2');
         } finally {
@@ -566,10 +564,10 @@ describe('CanvasPanel', () => {
             let saved: boolean | undefined;
             await act(async () => { saved = await save!(); });
             expect(saved).toBe(true);
-            expect(mocks.save).toHaveBeenCalledWith('ws-1', 'doc-abc123', {
+            expect(mocks.save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', {
                 content: 'edited',
-                expectedRevision: 1,
-            });
+                baseRevision: '1',
+            }));
 
             view.unmount();
             expect(onRegisterSave).toHaveBeenLastCalledWith(null);
@@ -687,11 +685,11 @@ describe('CanvasPanel', () => {
     it('steps to an older version read-only and restores it as a new revision', async () => {
         mocks.get.mockResolvedValue(makeCanvas({ revision: 2, content: 'v2' }));
         mocks.listVersions.mockResolvedValue([
-            { revision: 2, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
-            { revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
+            { id: 'doc-abc123', revision: 2, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
+            { id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
         ]);
         mocks.getVersion.mockResolvedValue({
-            revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z', content: 'v1',
+            id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z', content: 'v1',
         });
         mocks.save.mockResolvedValue(makeCanvas({ revision: 3, content: 'v1', lastEditor: 'user' }));
 
@@ -700,17 +698,17 @@ describe('CanvasPanel', () => {
 
         fireEvent.click(screen.getByTestId('canvas-panel-version-older'));
         await waitFor(() => expect(screen.getByTestId('canvas-panel-history-banner')).toBeTruthy());
-        expect(mocks.getVersion).toHaveBeenCalledWith('ws-1', 'doc-abc123', 1);
+        expect(mocks.getVersion).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', { revision: '1' }));
         expect(screen.getByTestId('canvas-panel-revision').textContent).toBe('rev 1');
         expect(screen.getByTestId('canvas-panel-preview').innerHTML).toContain('v1');
         // Read-only: no edit mode toggle while viewing history
         expect(screen.queryByTestId('canvas-panel-mode-edit')).toBeNull();
 
         fireEvent.click(screen.getByTestId('canvas-panel-restore'));
-        await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('ws-1', 'doc-abc123', {
+        await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', {
             content: 'v1',
-            expectedRevision: 2,
-        }));
+            baseRevision: '2',
+        })));
         await waitFor(() => expect(screen.getByTestId('canvas-panel-revision').textContent).toBe('rev 3'));
         expect(screen.queryByTestId('canvas-panel-history-banner')).toBeNull();
     });
@@ -718,11 +716,11 @@ describe('CanvasPanel', () => {
     it('returns from history to the latest revision without restoring', async () => {
         mocks.get.mockResolvedValue(makeCanvas({ revision: 2, content: 'v2' }));
         mocks.listVersions.mockResolvedValue([
-            { revision: 2, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
-            { revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
+            { id: 'doc-abc123', revision: 2, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
+            { id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
         ]);
         mocks.getVersion.mockResolvedValue({
-            revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z', content: 'v1',
+            id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z', content: 'v1',
         });
 
         render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
@@ -750,11 +748,11 @@ describe('CanvasPanel', () => {
             id: 'kql-abc123', type: 'kusto', revision: 2, content: kustoState([['Texas', 200]]),
         }));
         mocks.listVersions.mockResolvedValue([
-            { revision: 2, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
-            { revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
+            { id: 'doc-abc123', revision: 2, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:01:00.000Z' },
+            { id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z' },
         ]);
         mocks.getVersion.mockResolvedValue({
-            revision: 1, title: 'My Plan', editor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z',
+            id: 'doc-abc123', revision: 1, title: 'My Plan', lastEditor: 'ai', updatedAt: '2026-06-12T00:00:00.000Z',
             content: kustoState([['Kansas', 55]]),
         });
 
@@ -766,7 +764,7 @@ describe('CanvasPanel', () => {
 
         fireEvent.click(screen.getByTestId('canvas-panel-version-older'));
         await waitFor(() => expect(screen.getByTestId('canvas-panel-history-banner')).toBeTruthy());
-        expect(mocks.getVersion).toHaveBeenCalledWith('ws-1', 'kql-abc123', 1);
+        expect(mocks.getVersion).toHaveBeenCalledWith(recordRequest('ws-1', 'kql-abc123', { revision: '1' }));
 
         // Historical rows render through the table keyed by the HISTORICAL revision…
         await waitFor(() => expect(screen.getByTestId('interactive-table-kusto-kql-abc123-1')).toBeTruthy());
@@ -973,9 +971,9 @@ describe('CanvasPanel', () => {
     it('revokes the pill on a live revision and while browsing history without hiding status banners', async () => {
         mocks.get.mockResolvedValue(makeCanvas({ content: 'alpha beta gamma' }));
         mocks.listVersions.mockResolvedValue([
-            { revision: 2, editor: 'ai' }, { revision: 1, editor: 'ai' },
+            { id: 'doc-abc123', revision: 2, lastEditor: 'ai' }, { id: 'doc-abc123', revision: 1, lastEditor: 'ai' },
         ]);
-        mocks.getVersion.mockResolvedValue({ revision: 1, editor: 'ai', content: 'alpha beta gamma' });
+        mocks.getVersion.mockResolvedValue({ id: 'doc-abc123', revision: 1, lastEditor: 'ai', content: 'alpha beta gamma' });
         const props = { workspaceId: 'ws-1', canvasId: 'doc-abc123', liveEvent: null };
         const { rerender } = render(<CanvasPanel {...props} />);
         await screen.findByTestId('canvas-panel-preview');
@@ -1194,10 +1192,10 @@ describe('CanvasPanel', () => {
             fireEvent.change(screen.getByTestId('mock-monaco'), { target: { value: 'const x = 2;' } });
             await act(async () => { await vi.advanceTimersByTimeAsync(900); });
 
-            expect(mocks.save).toHaveBeenCalledWith('ws-1', 'doc-abc123', {
+            expect(mocks.save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', {
                 content: 'const x = 2;',
-                expectedRevision: 1,
-            });
+                baseRevision: '1',
+            }));
         } finally {
             vi.useRealTimers();
         }
@@ -1550,7 +1548,7 @@ describe('CanvasPanel', () => {
 
             // Synchronous fallback: original proxy-URL HTML is written immediately.
             const htmlCall = setData.mock.calls.find(c => c[0] === 'text/html');
-            expect(htmlCall?.[1]).toContain('/api/workspaces/ws-1/files/image');
+            expect(htmlCall?.[1]).toContain('/api/raw?root=repo&amp;id=ws-1');
             expect(setData).toHaveBeenCalledWith('text/plain', 'diagram');
 
             // Async upgrade: clipboard.write receives inlined data-URI HTML.
@@ -1698,7 +1696,8 @@ describe('CanvasPanel', () => {
 
         it('creates a blank Kusto canvas prefilled from the most recent one and selects it', async () => {
             (window as any).__DASHBOARD_CONFIG__ = { kustoEnabled: true };
-            mocks.get.mockImplementation(async (_ws: string, id: string) => {
+            mocks.get.mockImplementation(async (req: { path: string }) => {
+                const id = parseDocumentId(req.path)?.artifactId;
                 if (id === 'expl-prev01') {
                     return makeCanvas({
                         id: 'expl-prev01',
@@ -1736,10 +1735,9 @@ describe('CanvasPanel', () => {
             fireEvent.click(screen.getByTestId('canvas-panel-new-kusto'));
 
             await waitFor(() => expect(mocks.create).toHaveBeenCalled());
-            const [ws, request] = mocks.create.mock.calls[0];
-            expect(ws).toBe('ws-1');
-            expect(request.type).toBe('kusto');
-            expect(request.processId).toBe('proc-1');
+            const [request] = mocks.create.mock.calls[0];
+            expect(request.root).toMatchObject({ kind: 'ROOT_KIND_ARTIFACTS', id: 'ws-1', name: 'proc-1' });
+            expect(request.format).toBe('kusto');
             const seeded = JSON.parse(request.content);
             expect(seeded.clusterUrl).toBe('https://help.kusto.windows.net');
             expect(seeded.database).toBe('Samples');
@@ -1762,7 +1760,7 @@ describe('CanvasPanel', () => {
             fireEvent.click(screen.getByTestId('canvas-panel-new-kusto'));
 
             await waitFor(() => expect(mocks.create).toHaveBeenCalled());
-            const seeded = JSON.parse(mocks.create.mock.calls[0][1].content);
+            const seeded = JSON.parse(mocks.create.mock.calls[0][0].content);
             expect(seeded.clusterUrl).toBe('');
             expect(seeded.database).toBe('');
         });

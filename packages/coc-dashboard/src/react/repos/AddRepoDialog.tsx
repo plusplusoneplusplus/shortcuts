@@ -14,8 +14,6 @@ import {
     updateWorkspace,
 } from './repositoryService';
 import { describeServerFailure, useServerSelection } from './useServerSelection';
-import { isContainerMode, setCurrentAgentId, getCurrentAgentId } from '../utils/config';
-import { useContainerAgents } from '../contexts/ContainerAgentContext';
 import { useRepositoryDialogSession } from './useRepositoryDialogSession';
 import { getPathLeaf, joinBrowserPath, useRepositoryFolderBrowser } from './useRepositoryFolderBrowser';
 import { RepositoryBrowseRoots } from './RepositoryBrowseRoots';
@@ -25,7 +23,7 @@ const AUTO_VALUE = 'auto';
 
 const COLOR_PALETTE = [
     { label: 'Auto', value: AUTO_VALUE },
-    { label: 'Blue', value: '#0078d4' },
+    { label: 'Blue', value: '#5b4bdb' },
     { label: 'Green', value: '#107c10' },
     { label: 'Orange', value: '#d83b01' },
     { label: 'Purple', value: '#b4009e' },
@@ -63,15 +61,12 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const isEdit = !!editId;
     const editRepo = isEdit ? repos.find(r => r.workspace.id === editId) : null;
     const pathPlaceholder = getPathPlaceholder();
-    const { agents } = useContainerAgents();
-    const availableAgents = agents;
     // Editing never moves a workspace between servers, so the dropdown is
     // create-mode only and edit mode always talks to the page origin.
     const server = useServerSelection(open && !isEdit, serverId, baseUrl);
     const selectedServer = server.selected;
 
-    const [selectedAgentId, setSelectedAgentId] = useState('');
-    const { capture, invalidate } = useRepositoryDialogSession(open, server, editId || (selectedServer.baseUrl ? undefined : selectedAgentId));
+    const { capture, invalidate } = useRepositoryDialogSession(open, server, editId || undefined);
     const handleClose = () => { invalidate(); onClose(); };
     const [path, setPath] = useState('');
     const [name, setName] = useState('');
@@ -90,19 +85,11 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const [validation, setValidation] = useState<{ msg: string; ok: boolean } | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    // Auto-select first available agent when dialog opens in container mode
-    useEffect(() => {
-        if (open && isContainerMode() && !selectedAgentId && availableAgents.length > 0) {
-            setSelectedAgentId(availableAgents[0].id);
-        }
-    }, [open, selectedAgentId, availableAgents]);
-
     // Browser state
     const [showBrowser, setShowBrowser] = useState(false);
     const browser = useRepositoryFolderBrowser({
         open,
         server,
-        agent: isContainerMode() ? availableAgents.find(a => a.id === selectedAgentId) : undefined,
         formatError: () => 'Unable to browse this path',
         onSelect: data => {
             if (data.path) {
@@ -120,7 +107,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
         if (open && isEdit && editRepo) {
             setPath(editRepo.workspace.rootPath || '');
             writeName(editRepo.workspace.name || '', false);
-            setColor(editRepo.workspace.color || '#0078d4');
+            setColor(editRepo.workspace.color || '#5b4bdb');
         } else if (open) {
             setPath('');
             writeName('', false);
@@ -168,10 +155,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
             ? resolveAutoColor(existingColors, REAL_PALETTE)
             : color;
 
-        const isLocalTarget = !selectedServer.baseUrl;
-        const prevAgentId = getCurrentAgentId();
         try {
-            if (isLocalTarget && isContainerMode() && selectedAgentId) setCurrentAgentId(selectedAgentId);
             if (isEdit && editId) {
                 await updateWorkspace(editId, { name: name.trim(), color: resolvedColor });
             } else {
@@ -202,8 +186,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                 }
             }
 
-            // Restore agent ID before triggering refresh so fetchRepos uses the correct base
-            setCurrentAgentId(prevAgentId);
             if (!isCurrent()) return;
             onSuccess();
             onClose();
@@ -221,7 +203,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                 ok: false,
             });
         } finally {
-            setCurrentAgentId(prevAgentId);
             if (isCurrent()) setSubmitting(false);
         }
     };
@@ -242,26 +223,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
             }
         >
             <div className="flex flex-col gap-3">
-                {/* Agent selector (container mode only) */}
-                {isContainerMode() && !isEdit && !selectedServer.baseUrl && (
-                    <>
-                        <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Agent</label>
-                        <select
-                            className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
-                            value={selectedAgentId}
-                            onChange={e => setSelectedAgentId(e.target.value)}
-                        >
-                            {availableAgents.length === 0 && (
-                                <option value="" disabled>No agents available</option>
-                            )}
-                            {availableAgents.map(agent => (
-                                <option key={agent.id} value={agent.id}>
-                                    {agent.name} ({agent.address}){agent.status === 'offline' ? ' [offline]' : ''}
-                                </option>
-                            ))}
-                        </select>
-                    </>
-                )}
                 {/* Server — which CoC registry the repo is added to */}
                 {!isEdit && (
                     <RepositoryServerField id="add-repo-server-select" server={server} onChange={changeServer} />
@@ -273,7 +234,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <input
                         id="repo-path"
                         data-testid="repo-path"
-                        className="flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                        className="flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                         value={path}
                         onChange={e => setPath(e.target.value)}
                         readOnly={isEdit}
@@ -335,7 +296,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                 <input
                     id="repo-alias"
                     data-testid="repo-alias"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={name}
                     onChange={e => writeName(e.target.value, false)}
                     placeholder="Alias / display name"
@@ -350,7 +311,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                             return (
                                 <button
                                     key={c.value}
-                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#0078d4] scale-110 text-[#0078d4]' : 'border-dashed border-[#848484] text-[#848484]'}`}
+                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110 text-[#5b4bdb]' : 'border-dashed border-[#848484] text-[#848484]'}`}
                                     style={{ background: 'transparent' }}
                                     onClick={() => setColor(c.value)}
                                     title="Auto (picks least-used color)"
@@ -364,7 +325,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                         return (
                             <button
                                 key={c.value}
-                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-[#0078d4] scale-110' : 'border-transparent'}`}
+                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110' : 'border-transparent'}`}
                                 style={{ background: c.value }}
                                 onClick={() => setColor(c.value)}
                                 title={c.label}

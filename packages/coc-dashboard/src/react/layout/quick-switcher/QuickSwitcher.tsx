@@ -1,10 +1,10 @@
 /**
  * QuickSwitcher — Ctrl/Cmd+K search box that jumps to a workspace, a recent
- * chat on this server, or a dashboard page. Empty queries show attention items,
- * recents and actions; typed queries also search local chat messages.
+ * chat on this server, a local project's sandbox thread (wherever it runs), or
+ * a dashboard page. Empty queries show attention items, recents and actions;
+ * typed queries also search local chat messages.
  *
- * Gated by the live `features.quickSwitcher` flag (on by default). The
- * shortcut is ignored while focus is in an input, textarea, contenteditable,
+ * The shortcut is ignored while focus is in an input, textarea, contenteditable,
  * Monaco or a terminal, because those editors bind Ctrl/Cmd+K themselves.
  */
 
@@ -13,24 +13,31 @@ import { Dialog } from '../../ui/Dialog';
 import { cn } from '../../ui/cn';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
-import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { useProjectsShellEnabled } from '../../hooks/feature-flags/useProjectsShellEnabled';
-import { onePerChat, snippetParts } from './searchSnippets';
+import { leadToFirstHit, onePerChat, snippetParts } from './searchSnippets';
 import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
-import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { isoTime } from '../../utils/protoTime';
 import { getHostname } from '../../utils/config';
 import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
+import { getRepoGroup, listSandboxThreads } from '../../repos/repoGroupService';
 import {
     applyQuickSwitcherRecents,
+    asProjectChat,
     buildQuickSwitcherItems,
     isEditableTarget,
     isQuickSwitcherShortcut,
     rankQuickSwitcherItems,
     type QuickSwitcherChatInput,
     type QuickSwitcherItem,
+    type QuickSwitcherMessageHit,
+    type QuickSwitcherSandboxThreadInput,
     chatHash,
     type QuickSwitcherResult,
 } from './quickSwitcherModel';
+import { chatReads } from '../../api/chatReads';
 
 const RECENT_CHAT_LIMIT = 200;
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -47,28 +54,98 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
         title: str(entry.title), customTitle: str(entry.customTitle), promptPreview: str(entry.promptPreview),
         lastEventAt: strOrNum(entry.lastEventAt), activityAt: strOrNum(entry.activityAt),
         parentProcessId: str(entry.parentProcessId), archived: entry.archived === true,
-        status: str(entry.status), startTime: str(entry.startTime),
+        status: str(entry.status), startTime: str(entry.startTime), usageLimitRetryAt: str(entry.usageLimitRetryAt),
         pendingAskUserCount: typeof entry.pendingAskUserCount === 'number' ? entry.pendingAskUserCount : undefined,
     };
 }
 
+/**
+ * Each listed local project's own chat id, from the project details (the same
+ * lookup the project page uses). Read once per project while the dialog is
+ * open; a project with no own chat, or whose details fail, maps to nothing.
+ */
+export function useLocalProjectChats(projectIds: readonly string[]): ReadonlyMap<string, string> {
+    const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
+    const asked = useRef(new Set<string>());
+    const mounted = useRef(true);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const key = [...new Set(projectIds)].sort().join('\n');
+    useEffect(() => {
+        for (const id of key ? key.split('\n') : []) {
+            if (asked.current.has(id)) continue;
+            asked.current.add(id);
+            getRepoGroup(id)
+                .then(details => {
+                    const chatId = details.projectChatId;
+                    if (mounted.current && chatId) setFound(prev => new Map(prev).set(id, chatId));
+                })
+                .catch(() => { /* shown as an ordinary chat */ });
+        }
+    }, [key]);
+    return found;
+}
+
+/** Where a sandbox thread runs, for its row's second line. */
+function sandboxWhere(link: Pick<SandboxThread, 'serverId' | 'serverLabel'>): string {
+    return `Sandbox on ${link.serverId === LOCAL_SANDBOX_SERVER_ID ? 'this computer' : link.serverLabel || link.serverId}`;
+}
+
+/** A project's sandbox thread links as search rows: each link's chat and the other chats in its sandbox. */
+export function sandboxThreadInputs(project: { selectionId: string; name: string }, links: readonly SandboxThread[]): QuickSwitcherSandboxThreadInput[] {
+    return links.flatMap(link => {
+        const base = { projectSelectionId: project.selectionId, projectName: project.name, where: sandboxWhere(link) };
+        const updated = isoTime(link.updatedAt);
+        return [
+            { ...base, threadId: `sandbox:${link.id}`, ...(link.chatId ? { chatId: link.chatId } : {}), title: link.title || 'Untitled thread', activityAt: isoTime(link.activityAt) ?? updated },
+            ...link.sandboxChats.map(chat => ({
+                ...base, threadId: `sandbox:${link.id}:${chat.chatId}`, chatId: chat.chatId,
+                title: chatDisplayTitle(chat) || 'Untitled chat', activityAt: isoTime(chat.activityAt) ?? updated,
+            })),
+        ];
+    });
+}
+
+/**
+ * Each listed local project's sandbox threads, from the same shared listing
+ * the sidebar and Inbox read (one read per project, reused while fresh;
+ * never one per result). A project whose listing fails lists none.
+ */
+export function useLocalSandboxThreads(projects: readonly { workspaceId: string; selectionId: string; name: string }[], enabled: boolean): QuickSwitcherSandboxThreadInput[] {
+    const [found, setFound] = useState<ReadonlyMap<string, QuickSwitcherSandboxThreadInput[]>>(() => new Map());
+    const key = enabled ? projects.map(p => `${p.workspaceId}\u0000${p.selectionId}\u0000${p.name}`).sort().join('\n') : '';
+    useEffect(() => {
+        if (!key) return undefined;
+        let live = true;
+        for (const line of key.split('\n')) {
+            const [workspaceId, selectionId, name] = line.split('\u0000');
+            listSandboxThreads(workspaceId)
+                .then(links => { if (live) setFound(prev => new Map(prev).set(workspaceId, sandboxThreadInputs({ selectionId, name }, links))); })
+                .catch(() => { /* no sandbox threads for this project */ });
+        }
+        return () => { live = false; };
+    }, [key]);
+    return useMemo(() => [...found.values()].flat(), [found]);
+}
+
+/** Whether the project page shows its Threads panel (Tailwind `lg`, as the project page checks). */
+function isWideLayout(): boolean {
+    return !!window.matchMedia?.('(min-width: 1024px)')?.matches;
+}
+
 const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Action' };
 
-/** Global Ctrl/Cmd+K handler plus the dialog. Renders nothing while the flag is off. */
+/** Global Ctrl/Cmd+K handler plus the dialog. */
 export function QuickSwitcher() {
-    const enabled = useQuickSwitcherEnabled();
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
-        if (!enabled) return;
         const record = () => recordQuickSwitcherVisit(window.location.hash);
         record();
         window.addEventListener('hashchange', record);
         return () => window.removeEventListener('hashchange', record);
-    }, [enabled]);
+    }, []);
 
     useEffect(() => {
-        if (!enabled) { setOpen(false); return; }
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.defaultPrevented || !isQuickSwitcherShortcut(e) || isEditableTarget(e.target)) return;
             e.preventDefault();
@@ -81,9 +158,9 @@ export function QuickSwitcher() {
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener(OPEN_QUICK_SWITCHER_EVENT, show);
         };
-    }, [enabled]);
+    }, []);
 
-    if (!enabled || !open) return null;
+    if (!open) return null;
     return <QuickSwitcherDialog onClose={() => setOpen(false)} />;
 }
 
@@ -94,6 +171,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     const [query, setQuery] = useState('');
     const [recents] = useState(loadQuickSwitcherRecents);
     const [now] = useState(() => Date.now());
+    const [wide] = useState(isWideLayout);
     const [active, setActive] = useState(0);
     const [category, setCategory] = useState<'all' | QuickSwitcherItem['kind']>('all');
     const [summaryLoading, setSummaryLoading] = useState(true);
@@ -107,7 +185,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
 
     useEffect(() => {
         const controller = new AbortController();
-        getSpaCocClient().processes.summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
+        chatReads(getSpaCocClient()).summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
             .then(res => { if (!controller.signal.aborted) setChats(Array.isArray(res?.summaries) ? res.summaries.map(toChatInput).filter((c): c is QuickSwitcherChatInput => c !== null) : []); })
             .catch(err => { if (!controller.signal.aborted) setSummaryError(getSpaCocClientErrorMessage(err, 'Recent chats could not be loaded.')); })
             .finally(() => { if (!controller.signal.aborted) setSummaryLoading(false); });
@@ -118,7 +196,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         if (!fullText) return;
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
-            getSpaCocClient().processes.search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
+            chatReads(getSpaCocClient()).search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
                 .then(page => {
                     if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: onePerChat(page.results) });
                 })
@@ -138,32 +216,37 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         online: r.row.online,
         type: r.row.type,
     })), [topology]);
+    const localProjects = useMemo(() => new Map(workspaces.filter(ws => ws.serverKind === 'local' && ws.type === 'group').map(ws => [ws.workspaceId, ws.label])), [workspaces]);
+    const sandboxProjects = useMemo(() => workspaces.filter(ws => ws.serverKind === 'local' && ws.type === 'group')
+        .map(ws => ({ workspaceId: ws.workspaceId, selectionId: ws.selectionId, name: ws.label })), [workspaces]);
+    const sandboxThreads = useLocalSandboxThreads(sandboxProjects, projectsShell);
+    const projectChats = useLocalProjectChats(useMemo(() => [...chats.map(c => c.workspaceId), ...(searchState?.results ?? []).map(hit => hit.workspaceId)]
+        .filter(id => localProjects.has(id)), [chats, searchState, localProjects]));
     const items = useMemo(
-        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname(), projectsShell }), recents),
-        [workspaces, chats, recents, projectsShell],
+        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname(), projectsShell, projectChats, sandboxThreads, wide }), recents),
+        [workspaces, chats, recents, projectsShell, projectChats, sandboxThreads, wide],
     );
     const results = useMemo(() => {
         const filtered = items.filter(item => category === 'all' || item.kind === category);
-        const ranked = rankQuickSwitcherItems(filtered, query, undefined, now);
-        if (trimmedQuery) {
-            const merged = new Map(ranked.map(row => [row.item.key, row]));
-            if (fullText && searchState?.query === trimmedQuery) {
-                for (const hit of searchState.results) {
-                    const key = `chat:${hit.processId}`;
-                    const existing = merged.get(key);
-                    const workspace = workspaces.find(ws => ws.serverKind === 'local' && ws.workspaceId === hit.workspaceId);
-                    const item: QuickSwitcherItem = existing?.item ?? {
-                        key, kind: 'chat', label: hit.processTitle || hit.promptPreview || 'Untitled chat',
+        const messageHits: QuickSwitcherMessageHit[] = [];
+        if (trimmedQuery && fullText && searchState?.query === trimmedQuery) {
+            for (const hit of searchState.results) {
+                const workspace = workspaces.find(ws => ws.serverKind === 'local' && ws.workspaceId === hit.workspaceId);
+                const started = Date.parse(hit.startTime);
+                messageHits.push({
+                    snippet: hit.snippet,
+                    // A chat outside the recent list: only its start time is known.
+                    item: asProjectChat({
+                        key: `chat:${hit.processId}`, kind: 'chat', label: hit.processTitle || hit.promptPreview || 'Untitled chat',
                         hash: chatHash(hit.workspaceId, hit.processId),
                         detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? 'No project' : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
-                    };
-                    merged.set(key, { item: { ...item, snippet: hit.snippet } });
-                }
+                        ...(Number.isFinite(started) ? { recency: started, recencyIsStart: true } : {}),
+                    }, hit.workspaceId, projectChats, localProjects.get(hit.workspaceId), projectsShell),
+                });
             }
-            return [...merged.values()].slice(0, 60);
         }
-        return ranked;
-    }, [items, category, query, trimmedQuery, fullText, searchState, workspaces, now]);
+        return rankQuickSwitcherItems(filtered, query, 60, now, messageHits);
+    }, [items, category, query, trimmedQuery, fullText, searchState, workspaces, now, projectChats, localProjects, projectsShell]);
 
     useEffect(() => { setActive(0); }, [query, category]);
     const selectedIndex = Math.min(active, Math.max(0, results.length - 1));
@@ -226,10 +309,12 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <span className="truncate font-medium">{item.label}</span>
                                     <span data-testid="quick-switcher-detail" className="truncate text-xs text-[#848484]">{item.attention ? `${item.attention} · ` : ''}{item.detail}</span>
-                                    {item.snippet && <span className="line-clamp-2 text-xs text-[#848484]">{snippetParts(item.snippet).map((part, n) => part.hit ? <mark key={n} className="rounded bg-[#fff3b0] text-inherit dark:bg-[#5c4d00]">{part.text}</mark> : <span key={n}>{part.text}</span>)}</span>}
+                                    {item.snippet && <span data-testid="quick-switcher-snippet" className="truncate text-xs text-[#848484]">{leadToFirstHit(snippetParts(item.snippet)).map((part, n) => part.hit ? <mark key={n} className="rounded bg-[#fff3b0] text-inherit dark:bg-[#5c4d00]">{part.text}</mark> : <span key={n}>{part.text}</span>)}</span>}
                                 </span>
-                                <span className="shrink-0 text-[11px] text-[#848484]">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
-                                {item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-[#848484]">{formatLastUsed(item.lastUsed, now)}</span>}
+                                <span className="hidden shrink-0 text-[11px] text-[#848484] sm:inline">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
+                                {item.kind === 'chat' && item.recency !== undefined
+                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? 'Started' : 'Last activity'} className="shrink-0 text-[11px] text-[#848484]">{item.recencyIsStart ? 'started ' : ''}{formatLastUsed(item.recency, now)}</span>
+                                    : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-[#848484]">{formatLastUsed(item.lastUsed, now)}</span>}
                             </li>
                         </Fragment>
                     ))}

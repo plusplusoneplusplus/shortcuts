@@ -26,9 +26,11 @@ describe('disabled WhatsApp server startup', () => {
                 store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, port: 0,
                 host: '127.0.0.1', aiService: service,
             });
-            const response = await fetch(`${server.url}/api/messaging/whatsapp/status`);
+            const response = await fetch(`${server.url}/rpc/coc.v1.MessagingService/GetMessagingConnection`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'MESSAGING_PROVIDER_WHATSAPP' }),
+            });
             expect(response.status).toBe(200);
-            expect(await response.json()).toMatchObject({ enabled: false, status: 'disconnected', qr: null, groupJid: null });
+            expect((await response.json()).status).toMatchObject({ enabled: false, status: 'disconnected', qr: null, groupJid: null });
             expect(fs.readFileSync(config, 'utf8')).toBe(contents);
             expect(fs.existsSync(path.join(dataDir, 'messaging', 'whatsapp', 'native', 'auth'))).toBe(false);
             expect(fs.existsSync(path.join(dataDir, 'messaging', 'whatsapp', 'auth'))).toBe(false);

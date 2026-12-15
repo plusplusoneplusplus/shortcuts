@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
+import { chatRpc } from '../../../api/chatRpc';
 import { rewindImagesToAttachments } from '../utils/rewindImages';
 import type { ChatAttachment } from '../../../types/attachments';
 import { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability, type RewindCapability } from './rewindCapability';
@@ -8,18 +9,8 @@ import { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability, type RewindCapabilit
 export { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability };
 export type { RewindCapability };
 
-/** Minimal shape of the rewind response this hook consumes. */
-interface RewindResultLike {
-    restored?: { content?: string; images?: string[] };
-    turnsRemoved?: number;
-}
-
-/** Minimal client surface the hook needs (a subset of the SPA coc client). */
-export interface RewindCapableClient {
-    processes: {
-        rewindTurn: (processId: string, turnIndex: number) => Promise<RewindResultLike>;
-    };
-}
+/** The client whose server holds the chat; the rewind goes over its ChatService. */
+export type RewindCapableClient = Parameters<typeof chatRpc>[0];
 
 export interface UseRewindTurnOptions {
     client: RewindCapableClient;
@@ -56,7 +47,7 @@ export interface UseRewindTurnResult {
  * Orchestrates the "Rewind to here" action: confirm-dialog state plus the
  * destructive truncate request and its side effects.
  *
- * On confirm it calls `client.processes.rewindTurn(...)` (the backend truncates
+ * On confirm it calls ChatService.DeleteMessage on the user turn (the backend truncates
  * the SDK session history AND hard-deletes the CoC turns at/after the target),
  * then restores the removed message's text + images into the composer and
  * re-fetches the conversation. Backend rejections are routed to `onError` and
@@ -83,9 +74,8 @@ export function useRewindTurn({ client, processId, restoreComposer, refreshConve
         inFlightRef.current = true;
         setPending(true);
         try {
-            const result = await client.processes.rewindTurn(processId, targetIndex);
-            const content = result?.restored?.content ?? '';
-            restoreComposer(content, rewindImagesToAttachments(result?.restored?.images));
+            const result = await chatRpc(client).deleteMessage({ chatId: processId, messageId: `t${targetIndex}` });
+            restoreComposer(result.text, rewindImagesToAttachments(result.images.length > 0 ? result.images : undefined));
             await refreshConversation(processId);
             setTargetIndex(null);
         } catch (err) {

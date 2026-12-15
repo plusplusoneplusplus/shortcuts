@@ -10,6 +10,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ThreadStageBadge, ThreadStageDot } from './ThreadStateDot';
 import type { ThreadStage } from './projectsModel';
+import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 
 export interface ThreadPanelHeaderProps {
     title: string;
@@ -24,6 +25,14 @@ export interface ThreadPanelHeaderProps {
     onBack: () => void;
     /** The thread's outputs (artifacts), shown under the title row. */
     outputs?: ReactNode;
+    /** Where the thread runs: an icon after the title, the machine in its tip. */
+    location?: RunLocation;
+    /**
+     * Receives the element where the embedded chat puts its own actions (a
+     * sandbox's PR chips, Create PRs and ⋯ menu), so they share this row
+     * instead of drawing a second one.
+     */
+    actionsRef?: (element: HTMLDivElement | null) => void;
 }
 
 const BACK_ICON = (
@@ -40,7 +49,7 @@ const OPEN_FULL_ICON = (
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -49,7 +58,9 @@ export function ThreadPanelHeader({ title, stage, failed = false, href, meta, on
                 </button>
                 <ThreadStageDot stage={stage} failed={failed} />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
                 <ThreadStageBadge stage={stage} />
+                {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" data-testid="projects-panel-thread-actions" />}
                 {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
                 <a href={href} aria-label="Open full width" title="Open full width" data-testid="projects-panel-open-full" className={ICON_BUTTON}>
                     {OPEN_FULL_ICON}

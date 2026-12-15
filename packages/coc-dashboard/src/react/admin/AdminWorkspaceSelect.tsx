@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from './adminTarget';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
+import { repoClient } from '../repos/projectRepos';
 
 export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups = false, 'data-testid': testId }: {
     value: string;
@@ -18,8 +19,8 @@ export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups
         let current = true;
         setWorkspaces(null);
         setError(null);
-        void adminServer.client.workspaces.list().then(result => {
-            if (current) setWorkspaces(result.workspaces.filter(workspace =>
+        void repoClient(adminServer.client).listRepos({ all: true }).then(result => {
+            if (current) setWorkspaces(result.repos.filter(workspace =>
                 (!workspace.virtual || (includeRepoGroups && isRepoGroupWorkspaceId(workspace.id)))
                 && !!workspace.rootPath?.trim()));
         }).catch(() => {

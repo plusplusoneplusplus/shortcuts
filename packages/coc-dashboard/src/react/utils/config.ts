@@ -3,10 +3,11 @@
  *
  * Bootstrap config comes from window.__DASHBOARD_CONFIG__ (set by the HTML
  * template).  Feature flags are refreshed at page load from the
- * GET /api/config/runtime endpoint so that admin config changes take effect
+ * server's runtime config (ServerService.GetServer, Server.features) so admin changes take effect
  * on refresh without a server restart.
  */
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { fetchRuntimeConfig } from '../api/runtimeConfig';
 
 interface DashboardConfig {
     apiBasePath: string;
@@ -14,7 +15,7 @@ interface DashboardConfig {
     hostname?: string;
     /**
      * Raw feature-flag map as embedded by the server / returned by
-     * GET /api/config/runtime. Flags are flattened onto this object on read,
+     * the runtime config (Server.features). Flags are flattened onto this object on read,
      * so new registry-driven flags need no per-flag plumbing here — read them
      * with isFeatureEnabled()/getFeatureValue() or add a typed accessor below.
      */
@@ -23,14 +24,11 @@ interface DashboardConfig {
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
     pullRequestsEnabled?: boolean;
-    pullRequestsSuggestionsEnabled?: boolean;
-    pullRequestsAutoClassifyTeamEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
     sentinelEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
-    containerMode?: boolean;
     cronEnabled?: boolean;
     dreamsEnabled?: boolean;
     excalidrawEnabled?: boolean;
@@ -46,11 +44,11 @@ interface DashboardConfig {
     browserBackgroundControlEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
-    focusedDiffEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
-    containerDefaultAgentEnabled?: boolean;
     bindAddress?: string;
+    /** Content hash of the dashboard bundle this page loaded. */
+    buildId?: string;
     /** Whether the Codex SDK provider is enabled (feature flag). */
     codexEnabled?: boolean;
     /** Whether the OpenCode SDK provider is enabled (feature flag). */
@@ -72,20 +70,18 @@ interface DashboardConfig {
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
     gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
-    /** Whether diff headers offer searchable changed-file navigation (feature flag, default on). */
-    diffFilePickerEnabled?: boolean;
     /** Full-content search within multi-file reviews (feature flag, default off). */
     diffContentSearchEnabled?: boolean;
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
     /**
      * Whether opt-in Git worktree execution is enabled (feature flag). Doubles
-     * as the target-server capability signal exposed via GET /api/config/runtime.
+     * as the target-server capability signal in the runtime config (Server.features).
      */
     gitWorktreeExecutionEnabled?: boolean;
     /**
      * Whether the chat Style selector is enabled (feature flag). Doubles as the
-     * target-server capability signal exposed via GET /api/config/runtime.
+     * target-server capability signal in the runtime config (Server.features).
      */
     chatStyleSelectorEnabled?: boolean;
     /** Whether idle follow-ups may select a different concrete provider. */
@@ -98,44 +94,28 @@ interface DashboardConfig {
     /** Whether the Effort Tiers selector (Very Low/Low/Medium/High) is enabled in the composer. Enabled by default. */
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
-    nativeCliSessionsEnabled?: boolean;
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
-    /** Whether Quick Ask side-notes on assistant chat turns are enabled (admin: Quick Ask side-notes). */
-    quickAskSidenotesEnabled?: boolean;
-    /** Whether a lone pasted arXiv link is downloaded and embedded in Notes. */
-    arxivPaperIngestEnabled?: boolean;
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
-    /** Whether pinned repos / repo groups get their own segments in the scope slide switcher. Default false. */
-    pinnedScopesEnabled?: boolean;
     /** Whether schedule management lives in the chat-list "Scheduled" slide (definitions list + right-pane create/edit) instead of the Schedules tab. */
     schedulesInScheduledSlideEnabled?: boolean;
     /** Whether user-created chat folders are shown in the chat list. Default false. */
     chatFoldersEnabled?: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats. Default false. */
     repoGroupAggregatedChatsEnabled?: boolean;
-    /** Whether the collapsed workspace rail offers manual sidebar refresh. Default false. */
-    railManualRefreshEnabled?: boolean;
-    adminMachineSwitchEnabled?: boolean;
-    /** Whether the collapsed workspace rail mirrors the Admin and quota controls. Default false. */
-    railStatusActionsEnabled?: boolean;
-    schedulerDelayHintEnabled?: boolean;
-    quickSwitcherEnabled?: boolean;
     /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
     projectsShellEnabled?: boolean;
-    /** Whether chat composers show the client-side English word hint. Default true. */
-    composerWordHintEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
     voiceDictationEnabled?: boolean;
+    /** Whether dictation plays start/stop/error tones. Default true. */
+    voiceSoundsEnabled?: boolean;
     /** Whether the File Explorer shows VS Code-style multiple editor tabs. Default true. */
     explorerEditorTabsEnabled?: boolean;
     fileHistoryEnabled?: boolean;
     fileBlameEnabled?: boolean;
     /** Whether right-panel web tabs show `coc://` To-do, Settings and Terminal pages. Default false. */
-    /** Whether Ctrl/Cmd+1–9 switch right-panel browser tabs and held-modifier hints show. Default false. */
-    browserTabShortcutsEnabled?: boolean;
     /** Whether right-panel web pages belong to the conversation that opened them. Default false. */
     chatScopedBrowserTabsEnabled?: boolean;
     /** Whether the desktop browser toolbar shows the favorites star menu. Default false. */
@@ -144,8 +124,6 @@ interface DashboardConfig {
     browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
     /** Whether the owning server allows confirmed permanent Explorer deletion. Default true. */
     explorerDeleteEnabled?: boolean;
-    /** Desktop: whether local .html/.htm chat links open as a rendered page tab. Default true. */
-    htmlPageTabEnabled?: boolean;
     /** Typing-driven client prewarm debounce (ms), resolved from env on the server. */
     prewarmDebounceMs?: number;
     /** Warm-client idle TTL (ms), resolved from env on the server. `0` means warming is disabled. */
@@ -207,7 +185,7 @@ export function getFeatureValue(flag: string): unknown {
 }
 
 /**
- * Fetch fresh feature flags from GET /api/config/runtime and merge them
+ * Fetch fresh feature flags (fetchRuntimeConfig) and merge them
  * into the active config.  Called once on page load from App initialization.
  * Non-fatal: if the endpoint fails, the SPA falls back to bootstrap config.
  */
@@ -218,19 +196,9 @@ export async function loadRuntimeConfig(): Promise<void> {
 }
 
 async function _doLoadRuntimeConfig(): Promise<void> {
-    await _fetchAndApplyRuntimeConfig(getBootstrapConfig().apiBasePath);
-}
-
-/**
- * Fetch runtime config from a given API base and merge into active config.
- * Shared between initial page load and container-mode agent switches.
- */
-async function _fetchAndApplyRuntimeConfig(apiBase: string): Promise<void> {
     try {
         const bootstrap = getBootstrapConfig();
-        const resp = await fetch(`${apiBase}/config/runtime`);
-        if (!resp.ok) return;
-        const data = await resp.json();
+        const data = await fetchRuntimeConfig({ apiBase: bootstrap.apiBasePath });
         if (!data || typeof data !== 'object' || !data.features) return;
 
         // Merge runtime features into the active config, preserving
@@ -258,40 +226,11 @@ export function _resetRuntimeConfig(): void {
     _runtimeConfigPromise = null;
 }
 
-/**
- * Module-level current agent ID for container mode API routing.
- * Set by AppContext when the selected workspace changes.
- * When set, getApiBase() returns `/api/agent/:agentId` so all API calls
- * are routed through the container's agent proxy.
- */
-let _currentAgentId: string | null = null;
-
-/** Called by AppContext when selected workspace changes.
- * In container mode, re-fetches runtime config from the agent so feature
- * flags (ralph, loops, etc.) reflect the agent's actual config.
- */
-export function setCurrentAgentId(agentId: string | null): void {
-    const prev = _currentAgentId;
-    _currentAgentId = agentId;
-    if (agentId && agentId !== prev && isContainerMode()) {
-        const base = getBootstrapConfig().apiBasePath + '/agent/' + encodeURIComponent(agentId);
-        _runtimeConfigPromise = _fetchAndApplyRuntimeConfig(base);
-    }
-}
-
-export function getCurrentAgentId(): string | null {
-    return _currentAgentId;
-}
-
 export function getApiBase(): string {
-    const base = getConfig().apiBasePath;
-    if (isContainerMode() && _currentAgentId) {
-        return base + '/agent/' + encodeURIComponent(_currentAgentId);
-    }
-    return base;
+    return getConfig().apiBasePath;
 }
 
-/** Returns the raw API base path without agent prefix. Use for container-level endpoints. */
+/** Same as {@link getApiBase}. */
 export function getRawApiBase(): string {
     return getConfig().apiBasePath;
 }
@@ -350,11 +289,6 @@ export function isTerminalEnabled(): boolean {
     return getConfig().terminalEnabled !== false;
 }
 
-/** Desktop HTML page tabs (`features.htmlPageTab`); on unless the server says off. */
-export function isHtmlPageTabEnabled(): boolean {
-    return getConfig().htmlPageTabEnabled !== false;
-}
-
 /** Read-only Git history for right-panel file tabs (`features.fileHistory`); off unless the server says on. */
 export function isFileHistoryEnabled(): boolean {
     return getConfig().fileHistoryEnabled === true;
@@ -363,11 +297,6 @@ export function isFileHistoryEnabled(): boolean {
 /** Git blame toggle for right-panel file tabs (`features.fileBlame`); off unless the server says on. */
 export function isFileBlameEnabled(): boolean {
     return getConfig().fileBlameEnabled === true;
-}
-
-/** Ctrl/Cmd+number browser-tab switching and hints (`features.browserTabShortcuts`); on unless the server says off. */
-export function isBrowserTabShortcutsEnabled(): boolean {
-    return getConfig().browserTabShortcutsEnabled !== false;
 }
 
 /** Right-panel web pages owned by the conversation that opened them (`features.chatScopedBrowserTabs`); off unless the server says on. */
@@ -391,16 +320,6 @@ export function getBrowserSearchEngine(): BrowserSearchEngine {
 /** Projects shell, the new look (`features.projectsShell`); off unless the server turns it on. */
 export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
-}
-
-/** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); on unless the server says off. */
-export function isQuickSwitcherEnabled(): boolean {
-    return getConfig().quickSwitcherEnabled !== false;
-}
-
-/** Scheduler delay labels on the ALL/AP buttons (`features.schedulerDelayHint`); on unless the server says off. */
-export function isSchedulerDelayHintEnabled(): boolean {
-    return getConfig().schedulerDelayHintEnabled !== false;
 }
 
 /** Local Explorer deletion (`features.explorerDelete`); on unless the server says off. */
@@ -442,14 +361,6 @@ export function isPullRequestsEnabled(): boolean {
     return getConfig().pullRequestsEnabled === true;
 }
 
-export function isPullRequestsSuggestionsEnabled(): boolean {
-    return getConfig().pullRequestsSuggestionsEnabled === true;
-}
-
-export function isPullRequestsAutoClassifyTeamEnabled(): boolean {
-    return getConfig().pullRequestsAutoClassifyTeamEnabled === true;
-}
-
 export function isServersEnabled(): boolean {
     return getConfig().serversEnabled === true;
 }
@@ -466,10 +377,6 @@ export function isVimNavigationEnabled(): boolean {
     return getConfig().vimNavigationEnabled === true;
 }
 
-export function isContainerMode(): boolean {
-    return getConfig().containerMode === true;
-}
-
 export function isCronEnabled(): boolean {
     return getConfig().cronEnabled === true;
 }
@@ -478,33 +385,14 @@ export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
 }
 
-export function isNativeCliSessionsEnabled(): boolean {
-    return getConfig().nativeCliSessionsEnabled === true;
-}
-
 /** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
 export function isShowPlanDepTab(): boolean {
     return getConfig().showPlanDepTab === true;
 }
 
-/** Live `features.quickAskSidenotes` flag (admin: Quick Ask side-notes). */
-export function isQuickAskSidenotesEnabled(): boolean {
-    return getConfig().quickAskSidenotesEnabled === true;
-}
-
-/** Live `features.arxivPaperIngest` flag for Notes paste interception. */
-export function isArxivPaperIngestEnabled(): boolean {
-    return getConfig().arxivPaperIngestEnabled === true;
-}
-
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */
 export function isScopeSwitcherEnabled(): boolean {
     return getConfig().scopeSwitcherEnabled === true;
-}
-
-/** Returns true when pinned repos / repo groups render as their own scope-switcher segments. */
-export function isPinnedScopesEnabled(): boolean {
-    return getConfig().pinnedScopesEnabled === true;
 }
 
 /** Returns true when schedule management in the chat-list "Scheduled" slide is enabled. */
@@ -544,10 +432,6 @@ export function isMcpOauthEnabled(): boolean {
     return getConfig().mcpOauthEnabled === true;
 }
 
-export function isFocusedDiffEnabled(): boolean {
-    return getConfig().focusedDiffEnabled === true;
-}
-
 /** Returns true when commit chat lens placement is enabled. */
 export function isCommitChatLensEnabled(): boolean {
     return getConfig().commitChatLensEnabled === true;
@@ -561,10 +445,6 @@ export function isCommitChatLensEnabled(): boolean {
 export function getCommitChatLensDormantMode(): 'ghost' | 'pill' | 'ghost-then-pill' {
     const mode = getConfig().commitChatLensDormantMode;
     return mode === 'pill' || mode === 'ghost-then-pill' ? mode : 'ghost';
-}
-
-export function isContainerDefaultAgentEnabled(): boolean {
-    return getConfig().containerDefaultAgentEnabled === true;
 }
 
 /** Returns true when the Codex SDK provider feature flag is enabled. */
@@ -604,11 +484,6 @@ export function isGitCommitLookupEnabled(): boolean {
 }
 
 
-/** Searchable changed-file navigation from diff headers (`features.diffFilePicker`); on unless the server says off. */
-export function isDiffFilePickerEnabled(): boolean {
-    return getConfig().diffFilePickerEnabled !== false;
-}
-
 /** Full-content review search is opt-in (`features.diffContentSearch`). */
 export function isDiffContentSearchEnabled(): boolean {
     return getConfig().diffContentSearchEnabled === true;
@@ -638,41 +513,23 @@ export function isChatFoldersEnabled(): boolean {
     return getConfig().chatFoldersEnabled === true;
 }
 
-/** Returns true when the collapsed rail offers manual sidebar refresh. */
-export function isRailManualRefreshEnabled(): boolean {
-    return getConfig().railManualRefreshEnabled !== false;
-}
-
-/** Returns true when Desktop Admin may target a registered remote server (`features.adminMachineSwitch`); on unless the server says off. */
-export function isAdminMachineSwitchEnabled(): boolean {
-    return getConfig().adminMachineSwitchEnabled !== false;
-}
-
-/** Returns true when the collapsed workspace rail mirrors Admin and quota (`features.railStatusActions`). */
-export function isRailStatusActionsEnabled(): boolean {
-    return getConfig().railStatusActionsEnabled !== false;
-}
-
 /**
  * Returns true when a repo group's Workspace chat list aggregates group-owned
  * and member chats (`features.repoGroupAggregatedChats`). Gates UI only — the
- * read-only `/api/repo-groups/:id/chats` feed ships regardless.
+ * read-only project chat feed (ChatService.ListChats) ships regardless.
  */
 export function isRepoGroupAggregatedChatsEnabled(): boolean {
     return getConfig().repoGroupAggregatedChatsEnabled === true;
 }
 
-/**
- * Returns true when chat composers show the client-side English word hint
- * (`features.composerWordHint`). Default on; only an explicit `false` disables it.
- */
-export function isComposerWordHintEnabled(): boolean {
-    return getConfig().composerWordHintEnabled !== false;
-}
-
 /** Returns true when chat composers show the voice dictation mic button (`voice.enabled`, default off). */
 export function isVoiceDictationEnabled(): boolean {
     return getConfig().voiceDictationEnabled === true;
+}
+
+/** Returns true when dictation plays its start/stop/error tones (`voice.sounds`, default on). */
+export function isVoiceSoundsEnabled(): boolean {
+    return getConfig().voiceSoundsEnabled !== false;
 }
 
 /**
@@ -730,6 +587,16 @@ export function getDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'opencode
 /** Returns the currently active provider (alias for getDefaultProvider). */
 export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
     return getDefaultProvider();
+}
+
+/**
+ * Build id of the dashboard code this page loaded (`buildId` in the embedded
+ * bootstrap config). Read from the bootstrap config only: runtime config
+ * reloads describe the server, not the code running in this tab.
+ */
+export function getPageBuildId(): string | undefined {
+    const buildId = getBootstrapConfig().buildId;
+    return typeof buildId === 'string' && buildId ? buildId : undefined;
 }
 
 /** Returns the raw bind address the server is listening on (e.g., '0.0.0.0'), if known. */

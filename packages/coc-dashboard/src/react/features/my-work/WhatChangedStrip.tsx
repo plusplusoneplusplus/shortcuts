@@ -21,8 +21,8 @@
  *    survive tab switches, but not the reload that a morning refresh implies.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { MyWorkTimelineEntry } from '@plusplusoneplusplus/coc-client';
-import { getSpaCocClient } from '../../api/cocClient';
+import { readMyWorkTimeline } from './myWorkItems';
+import type { TimelineEntry as MyWorkTimelineEntry } from './timeline';
 
 const DISMISS_KEY = 'myWork.whatChanged.dismissed';
 
@@ -63,7 +63,7 @@ export function WhatChangedStrip({ workspaceId, active = true }: WhatChangedStri
         let cancelled = false;
         void (async () => {
             try {
-                const result = await getSpaCocClient().myWork.getTimeline();
+                const result = await readMyWorkTimeline();
                 if (cancelled) return;
                 setEntries(Array.isArray(result?.entries) ? result.entries : []);
                 setTotal(typeof result?.total === 'number' ? result.total : 0);

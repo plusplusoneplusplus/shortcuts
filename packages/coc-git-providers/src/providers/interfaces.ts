@@ -1,13 +1,19 @@
 import type {
+    CheckLog,
     Comment,
+    CreateReviewThreadInput,
+    MergePullRequestInput,
+    MergePullRequestResult,
+    SubmitReviewInput,
+    SubmittedReview,
     CommentThread,
+    CommentThreadStatus,
     CreatePullRequestInput,
     CreateWorkItemInput,
     PullRequest,
     PullRequestCheck,
     PullRequestCommit,
     Reviewer,
-    ReviewedPullRequest,
     SearchCriteria,
     UpdatePullRequestInput,
     UpdateWorkItemInput,
@@ -70,12 +76,6 @@ export interface IPullRequestsService {
      */
     getChecks?(repositoryId: string, pullRequestId: number | string, headSha?: string, signal?: AbortSignal): Promise<PullRequestCheck[]>;
     /**
-     * Returns pull requests previously reviewed by the authenticated user, most recent first.
-     * Used by the PR-suggestion feature to learn review patterns.
-     * Optional — not all providers support this.
-     */
-    getReviewedPullRequests?(repositoryId: string, top?: number): Promise<ReviewedPullRequest[]>;
-    /**
      * Raw bytes of a file at a commit. Rejects when the file or commit does
      * not exist. Optional — not all providers support this.
      */
@@ -91,6 +91,45 @@ export interface IPullRequestsService {
         enabled: boolean,
         opts?: { mergeMethod?: string },
     ): Promise<void>;
+    /**
+     * Post one review: a verdict, a body and line comments. GitHub posts a
+     * pull request review; ADO posts each comment and the body as threads and
+     * sets the user's vote. Optional.
+     */
+    submitReview?(repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview>;
+    /** Start a comment thread, general or on lines of a file. Optional. */
+    createReviewThread?(repositoryId: string, pullRequestId: number | string, input: CreateReviewThreadInput): Promise<CommentThread>;
+    /** Add a reply to a thread (ids as `getThreads` returns them). Optional. */
+    replyToThread?(repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment>;
+    /** Resolve a thread, or reopen it with `resolved: false`. Optional. */
+    setThreadResolved?(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void>;
+    /**
+     * Set a thread's state (ADO: active, fixed, won't fix, closed, by design,
+     * pending). Providers without it only support resolve/reopen through
+     * `setThreadResolved`. Optional.
+     */
+    setThreadStatus?(repositoryId: string, pullRequestId: number | string, threadId: string, status: CommentThreadStatus): Promise<void>;
+    /**
+     * Mark a reviewer required or optional; returns the updated reviewer.
+     * Optional (ADO only; GitHub has no optional reviewers).
+     */
+    setReviewerRequired?(repositoryId: string, pullRequestId: number | string, reviewerId: string, required: boolean): Promise<Reviewer>;
+    /**
+     * The last `tailLines` lines of a check's log, for a check `getChecks`
+     * returned. Rejects with `PullRequestPreconditionError` when the check has
+     * no readable log (a legacy status, an external service). Optional.
+     */
+    getCheckLog?(repositoryId: string, pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog>;
+    /**
+     * Merge (GitHub) or complete (ADO) the pull request now. Rejects with
+     * `PullRequestPreconditionError` when it can't be merged. Optional.
+     */
+    mergePullRequest?(repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
+    /**
+     * The account this service acts as: GitHub id and login, or the ADO
+     * identity id. Compare with `PullRequest.author`. Optional.
+     */
+    getViewer?(): Promise<{ id?: string; login?: string } | undefined>;
 }
 
 export interface IWorkItemsService {

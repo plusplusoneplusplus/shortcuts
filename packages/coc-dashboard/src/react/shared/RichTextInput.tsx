@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { cn } from '../ui/cn';
 import { pasteHtmlToMarkdown } from './pasteHtmlToMarkdown';
 import { atomicFragment, atomicPoint, atomicSelection, readAtomicText, replaceAtomicRange } from './atomicTargetText';
-import { targetSpans, targetPlainText } from '@plusplusoneplusplus/coc-client';
+import { targetSpans, targetPlainText } from '@plusplusoneplusplus/coc-shared/coc';
 import { splitFilePathPills } from './richTextPills';
 
 export interface RichTextInputHandle {
@@ -68,8 +68,8 @@ const PILL_CLASS = [
     'rounded-[3px]',
     // rgba() literals rather than `bg-[#hex]/12`: this project's Tailwind
     // build does not emit the arbitrary-color + slash-opacity combination.
-    'bg-[rgba(0,120,212,0.12)] dark:bg-[rgba(79,193,255,0.20)]',
-    'shadow-[0_0_0_2px_rgba(0,120,212,0.12)] dark:shadow-[0_0_0_2px_rgba(79,193,255,0.20)]',
+    'bg-[rgba(91,75,219,0.12)] dark:bg-[rgba(79,193,255,0.20)]',
+    'shadow-[0_0_0_2px_rgba(91,75,219,0.12)] dark:shadow-[0_0_0_2px_rgba(79,193,255,0.20)]',
 ].join(' ');
 
 export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>(

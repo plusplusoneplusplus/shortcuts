@@ -14,12 +14,9 @@ const configMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isDiffFilePickerEnabled: () => true,
     isDiffContentSearchEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => '',
     getWsPath: () => '/ws',
     isRalphEnabled: () => false,
@@ -174,6 +171,26 @@ const rpcCheck = (c: any) => ({
     description: c.description ?? '', url: c.detailsUrl ?? '',
     ...(c.durationMs !== undefined ? { startedAt: new Date(Date.UTC(2024, 0, 1)).toISOString(), completedAt: new Date(Date.UTC(2024, 0, 1) + c.durationMs).toISOString() } : {}),
 });
+const RPC_VOTES: Record<string, string> = {
+    approved: 'REVIEW_VOTE_APPROVED', 'approved-with-suggestions': 'REVIEW_VOTE_APPROVED_WITH_SUGGESTIONS',
+    'waiting-for-author': 'REVIEW_VOTE_WAITING_FOR_AUTHOR', rejected: 'REVIEW_VOTE_REJECTED',
+};
+const RPC_STATES: Record<string, string> = {
+    open: 'PULL_REQUEST_STATE_OPEN', draft: 'PULL_REQUEST_STATE_DRAFT', merged: 'PULL_REQUEST_STATE_MERGED', closed: 'PULL_REQUEST_STATE_CLOSED',
+};
+const rpcPullRequest = (p: any) => ({
+    number: p.number, providerId: String(p.id ?? p.number), title: p.title ?? '', description: p.description ?? '',
+    url: p.url ?? '', state: p.isDraft ? 'PULL_REQUEST_STATE_DRAFT' : RPC_STATES[p.status] ?? 'PULL_REQUEST_STATE_OPEN',
+    author: rpcPerson(p.author ?? p.createdBy), sourceBranch: p.sourceBranch ?? '', targetBranch: p.targetBranch ?? '',
+    ...(p.createdAt ? { createdAt: p.createdAt } : {}), ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}),
+    labels: p.labels ?? [], repoId: 'repo-1',
+    reviewers: (p.reviewers ?? []).map((r: any) => ({ person: rpcPerson(r.identity), vote: RPC_VOTES[r.vote] ?? 'REVIEW_VOTE_NONE', required: !!r.isRequired })),
+    ...(p.headSha ? { headSha: p.headSha } : {}), ...(p.baseSha ? { baseSha: p.baseSha } : {}),
+    ...(p.diffStats ? { diffStats: p.diffStats } : {}),
+    ...(p.mergeability?.state ? { mergeability: `MERGEABILITY_${String(p.mergeability.state).toUpperCase()}` } : {}),
+    ...(p.autoMerge?.enabled ? { autoMerge: { state: `AUTO_MERGE_STATE_${String(p.autoMerge.state ?? 'armed').toUpperCase()}`, mergeMethod: p.autoMerge.mergeMethod ?? '', blockedReason: p.autoMerge.blockedReason ?? '' } } : {}),
+});
+const RPC_CODES: Record<number, string> = { 400: 'invalid_argument', 401: 'unauthenticated', 404: 'not_found', 500: 'internal' };
 
 interface DetailFetch {
     pr?: any;
@@ -187,17 +204,24 @@ interface DetailFetch {
 /** Answers the PR detail reads by URL: the REST detail and diff, and the PullRequestService RPCs. */
 function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [], checks = [] }: DetailFetch) {
     const failed = () => rpcResponse({ code: 'internal', message: 'boom' }, 500);
-    global.fetch = vi.fn().mockImplementation((input: any) => {
+    global.fetch = vi.fn().mockImplementation(function (input: any) {
         const url = String(input);
         const rpcMethod = url.includes('/rpc/coc.v1.PullRequestService') ? url.split('/').pop() : undefined;
         if (rpcMethod === 'ListReviewThreads') return Promise.resolve(rpcResponse({ threads: threads.map(rpcThread) }));
         if (rpcMethod === 'ListPullRequestCommits') return Promise.resolve(commits === 'error' ? failed() : rpcResponse({ commits: commits.map(rpcCommit) }));
         if (rpcMethod === 'ListPullRequestChecks') return Promise.resolve(checks === 'error' ? failed() : rpcResponse({ checks: checks.map(rpcCheck) }));
-        const path = url.split('?')[0];
-        if (/\/pull-requests\/[^/]+\/diff$/.test(path)) return Promise.resolve(textResponse(diffText));
-        if (/\/pull-requests\/[^/]+$/.test(path)) {
-            return Promise.resolve(prError ? jsonResponse({ message: prError.message }, false, prError.status) : jsonResponse(pr));
+        if (rpcMethod === 'GetPullRequest') {
+            return Promise.resolve(prError
+                ? rpcResponse({ code: RPC_CODES[prError.status] ?? 'internal', message: prError.message }, prError.status)
+                : rpcResponse({ pullRequest: rpcPullRequest(pr) }));
         }
+        if (rpcMethod === 'GetPullRequestDiff') {
+            const req = JSON.parse(new TextDecoder().decode(arguments[1]?.body as Uint8Array));
+            // No file sides here: the inline panel stays on the classic patch viewer.
+            if (req.sides) return Promise.resolve(rpcResponse({ code: 'unavailable', message: 'no local clone' }, 503));
+            return Promise.resolve(rpcResponse({ diff: req.path ? extractFileDiffFromCombined(diffText, req.path) ?? '' : diffText }));
+        }
+        if (rpcMethod) return Promise.resolve(rpcResponse({}));
         return Promise.resolve(detailFallbackResponse(diffText, url));
     });
 }
@@ -316,13 +340,6 @@ describe('successful render', () => {
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
 
-        const urls = vi.mocked(global.fetch).mock.calls
-            .map(([input]) => String(input))
-            .filter(url => /\/pull-requests\/142(?:[/?]|$)/.test(url));
-        expect(urls).toEqual([
-            '/origins/gh_octo_repo/pull-requests/142?workspaceId=repo-1&repoId=repo-1',
-            '/origins/gh_octo_repo/pull-requests/142/diff?workspaceId=repo-1&repoId=repo-1',
-        ]);
         const rpcCalls = vi.mocked(global.fetch).mock.calls
             .filter(([input]) => String(input).includes('/rpc/coc.v1.PullRequestService/'))
             .map(([input, init]) => [String(input).split('/').pop(), JSON.parse(new TextDecoder().decode((init as RequestInit).body as Uint8Array))]);
@@ -330,8 +347,10 @@ describe('successful render', () => {
             ['ListReviewThreads', { repoId: 'repo-1', number: 142 }],
             ['ListPullRequestCommits', { repoId: 'repo-1', number: 142 }],
             ['ListPullRequestChecks', { repoId: 'repo-1', number: 142 }],
+            ['GetPullRequest', { repoId: 'repo-1', number: 142 }],
+            ['GetPullRequestDiff', { repoId: 'repo-1', number: 142 }],
         ]));
-        expect(rpcCalls).toHaveLength(3);
+        expect(rpcCalls.filter(([m]) => m !== 'GetReviewProgress' && m !== 'ListPullRequestChats' && m !== 'ListRecentPullRequests' && m !== 'UpdateRecentPullRequests')).toHaveLength(5);
     });
 
     it('renders branch info', async () => {

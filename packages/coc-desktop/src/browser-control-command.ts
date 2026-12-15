@@ -1,4 +1,4 @@
-import { parseBrowserCommand, type BrowserCommandRequest } from '@plusplusoneplusplus/coc-client';
+import { parseBrowserCommand, type BrowserCommandRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { validateBrowserUrl } from './browser-view-policy';
 
 /** IPC is a separate trust boundary from server tool argument validation. */

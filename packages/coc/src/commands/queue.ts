@@ -1,16 +1,8 @@
-import { CocApiError, CocClient, CocNetworkError } from '@plusplusoneplusplus/coc-client';
-import type {
-    EnqueueTaskRequest,
-    EnqueueTaskResponse,
-    QueueHistoryResponse,
-    QueueListResponse,
-    QueueTaskSummary,
-    QueueTaskResponse,
-    QueueStatus,
-    WorkspaceInfo,
-    WorkspacesResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueTaskSummary, QueueTaskResponse, QueueStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import * as path from 'path';
+import { ChatService, createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { createQueueTasksClient } from './queue-tasks-rpc';
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { createInterface } from 'readline/promises';
 
 const DEFAULT_SERVER_URL = 'http://localhost:4000';
@@ -43,9 +35,21 @@ interface QueueSubmitApiClient {
     queue: {
         enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse>;
     };
-    workspaces: {
-        list(): Promise<WorkspacesResponse>;
-    };
+    /** Every registered workspace; the one holding the cwd is the default. */
+    listWorkspaces(): Promise<WorkspaceRow[]>;
+}
+
+/** A registered workspace (repo) as `coc queue` and the MCP chat tools see it. */
+export interface WorkspaceRow {
+    id: string;
+    name?: string;
+    rootPath?: string;
+}
+
+/** ProjectService.ListRepos as workspace rows. */
+export async function listRepoWorkspaces(repos: Pick<Client<typeof ProjectService>, 'listRepos'>): Promise<WorkspaceRow[]> {
+    const { repos: rows } = await repos.listRepos({});
+    return rows.map(repo => ({ id: repo.id, name: repo.name, rootPath: repo.rootPath }));
 }
 
 interface QueueListApiClient {
@@ -140,6 +144,11 @@ export interface QueueStatusDependencies {
     env?: NodeJS.ProcessEnv;
 }
 
+/** The queue task calls over the server's ChatService RPCs. */
+function queueFacadeFor(baseUrl: string) {
+    return createQueueTasksClient(createCocClient(ChatService, createCocTransport({ baseUrl })));
+}
+
 export async function executeQueueSubmit(
     message: string | undefined,
     opts: QueueSubmitOptions,
@@ -150,7 +159,10 @@ export async function executeQueueSubmit(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? {
+            queue: queueFacadeFor(serverUrl) as unknown as QueueSubmitApiClient['queue'],
+            listWorkspaces: () => listRepoWorkspaces(createCocClient(ProjectService, createCocTransport({ baseUrl: serverUrl }))),
+        };
         const prompt = await resolvePrompt(message, deps.stdin ?? process.stdin, stderr);
         const request = await buildQueueSubmitRequest(prompt, opts, client, deps.cwd ?? process.cwd());
         const response = await client.queue.enqueue(request);
@@ -178,7 +190,7 @@ export async function executeQueueList(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueListApiClient['queue'] };
         const tasks = await listQueueTasks(opts, client);
 
         if (resolveListOutputFormat(opts.output) === 'json') {
@@ -208,7 +220,7 @@ export async function executeQueueCancel(
         }
 
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueCancelApiClient['queue'] };
         const reason = trimOptional(opts.reason);
         await client.queue.cancel(id, reason === undefined ? undefined : { reason });
 
@@ -235,7 +247,7 @@ export async function executeQueueStatus(
         }
 
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueStatusApiClient['queue'] };
         const response = await client.queue.getTask(id);
         const task = response.task;
 
@@ -254,7 +266,7 @@ export async function executeQueueStatus(
 export async function buildQueueSubmitRequest(
     prompt: string,
     opts: QueueSubmitOptions,
-    client: Pick<QueueSubmitApiClient, 'workspaces'>,
+    client: Pick<QueueSubmitApiClient, 'listWorkspaces'>,
     cwd: string,
 ): Promise<EnqueueTaskRequest> {
     if (!prompt.trim()) {
@@ -326,13 +338,13 @@ export async function listQueueTasks(
     return tasks.slice(0, limit);
 }
 
-export function resolveWorkspaceIdFromWorkspaces(cwd: string, workspaces: WorkspaceInfo[]): string | undefined {
+export function resolveWorkspaceIdFromWorkspaces(cwd: string, workspaces: WorkspaceRow[]): string | undefined {
     const normalizedCwd = normalizeFilesystemPathForCompare(cwd);
     const candidates = workspaces
         .filter(workspace => typeof workspace.rootPath === 'string' && workspace.rootPath.trim().length > 0)
         .map(workspace => ({
             id: workspace.id,
-            rootPath: normalizeFilesystemPathForCompare(workspace.rootPath),
+            rootPath: normalizeFilesystemPathForCompare(workspace.rootPath!),
         }))
         .sort((left, right) => right.rootPath.length - left.rootPath.length);
 
@@ -378,8 +390,8 @@ function resolveQueueListScope(opts: QueueListOptions): QueueListQuery {
     };
 }
 
-async function resolveWorkspaceIdFromCwd(client: Pick<QueueSubmitApiClient, 'workspaces'>, cwd: string): Promise<string> {
-    const { workspaces } = await client.workspaces.list();
+async function resolveWorkspaceIdFromCwd(client: Pick<QueueSubmitApiClient, 'listWorkspaces'>, cwd: string): Promise<string> {
+    const workspaces = await client.listWorkspaces();
     const workspaceId = resolveWorkspaceIdFromWorkspaces(cwd, workspaces);
     if (!workspaceId) {
         throw new Error('No registered CoC workspace matches the current directory. Pass --workspace-id to choose one explicitly.');
@@ -517,11 +529,12 @@ function writeLine(stream: OutputStream, line: string): void {
 }
 
 export function formatQueueCliError(error: unknown): string {
-    if (error instanceof CocApiError) {
-        return error.message;
-    }
-    if (error instanceof CocNetworkError) {
-        return `${error.message}. Is the CoC server running at ${error.url || DEFAULT_SERVER_URL}?`;
+    if (error instanceof ConnectError) {
+        // A refused or unreachable server surfaces as a failed fetch.
+        if (error.code === Code.Unavailable || (error.code === Code.Unknown && /fetch failed|ECONNREFUSED/i.test(error.rawMessage))) {
+            return `${error.rawMessage}. Is the CoC server running?`;
+        }
+        return error.rawMessage;
     }
     if (error instanceof Error) {
         return error.message;

@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseDashboardChatReference, resolveDashboardChatReference } from '../../../src/react/shared/dashboard-discovery/chat-reference';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
@@ -11,13 +11,13 @@ import * as path from 'node:path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Route } from '../../../../coc/src/server/types';
-import { registerApiProcessRoutes } from '../../../../coc/src/server/routes/api-process-routes';
+import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
 import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
 import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/server-identity';
 import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
-import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
-import { registerTaskRoutes } from '../../../../coc/src/server/tasks/tasks-read-handler';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
+import { createFilePreviewOps } from '../../../../coc/src/server/tasks/file-preview-ops';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };
 const local = { id: 'same', name: 'Local collision' } as WorkspaceInfo;
@@ -27,7 +27,7 @@ const rows = (kind: 'ssh' | 'devtunnel' = 'ssh', port = 5000, identity = 'destin
 const resolve = (value = reference, signal = new AbortController().signal) => resolveDashboardChatReference(value, signal);
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 function serve(handler: (url: URL, init?: RequestInit) => unknown | Promise<unknown> = url =>
-    url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+    url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
         : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } }) {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
         json(await handler(new URL(String(input), 'http://localhost:4000'), init)));
@@ -45,7 +45,7 @@ describe('owner-qualified artifacts', () => {
     const artifact = { ...reference, artifactPath };
     const metadata = { type: 'file', path: artifactPath, resolvedWorkspaceId: 'same' };
     const fetchArtifact = (preview: unknown = metadata) => serve(url =>
-        url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+        url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
             : url.pathname.endsWith('/files/preview') ? preview
                 : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } });
 
@@ -104,8 +104,8 @@ describe('owner-qualified artifacts', () => {
         publishDashboardTopology('viewer', rows());
         let finish!: (value: unknown) => void;
         let healthReads = 0;
-        serve(url => url.pathname.endsWith('/health')
-            ? { serverIdentity: ++healthReads === 2 && change === 'replacement' ? 'other-owner' : 'destination' }
+        serve(url => url.pathname.endsWith('/GetServer')
+            ? { server: { identity: ++healthReads === 2 && change === 'replacement' ? 'other-owner' : 'destination' } }
             : url.pathname.endsWith('/files/preview') ? new Promise(resolve => { finish = resolve; })
                 : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } });
         const controller = new AbortController();
@@ -138,22 +138,16 @@ describe('owner-qualified artifacts', () => {
                 if (process.platform !== 'win32') throw error;
             }
             const store = createMockProcessStore({ initialWorkspaces: [{ id: 'same', name: 'Repo', rootPath: root }] });
-            const routes: Route[] = [];
-            registerTaskRoutes(routes, store, dataDir);
-            const handler = routes.find(route => route.pattern instanceof RegExp
-                && route.pattern.test('/api/workspaces/same/files/preview'))!;
+            // The shim answers the GetFile stat through client.request on the old path; serve it
+            // with the real server-side resolve (the FileService GetFile stat handler's ops).
+            const previews = createFilePreviewOps(store, dataDir);
             publishDashboardTopology('viewer', rows());
             serve(async url => {
-                if (url.pathname.endsWith('/health')) return { serverIdentity: 'destination' };
+                if (url.pathname.endsWith('/GetServer')) return { server: { identity: 'destination' } };
                 if (!url.pathname.endsWith('/files/preview')) return { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } };
-                let body = '';
-                let status = 0;
-                const response = { headersSent: false, writeHead: (code: number) => { status = code; },
-                    end: (value: Buffer | string) => { body = value.toString(); } };
-                await handler.handler({ url: url.pathname + url.search } as IncomingMessage,
-                    response as unknown as ServerResponse, url.pathname.match(handler.pattern as RegExp)!);
-                if (status !== 200) throw new Error('File access denied');
-                return JSON.parse(body);
+                const resolved = await previews.resolve('same', url.searchParams.get('path') ?? '')
+                    .catch(() => { throw new Error('File access denied'); });
+                return resolved;
             });
             await expect(resolve({ ...reference, artifactPath: allowedPath })).resolves.toMatchObject({ artifactPath: allowedPath });
             await expect(resolve({ ...reference, artifactPath: outsidePath })).rejects.toThrow('unavailable');
@@ -190,8 +184,8 @@ describe('application-generated job links through the shared resolver', () => {
             const identity = getOrCreateServerIdentity(directory);
             // Reopening this installation uses the same identity, independently of ports/workspaces.
             expect(getOrCreateServerIdentity(directory)).toBe(identity);
-            const fetchImpl = vi.fn(async (url: string) => json(url.endsWith('/health')
-                ? { serverIdentity: identity } : { task: { id: 'child/a ?#%' } }));
+            const fetchImpl = vi.fn(async (url: string) => json(url.endsWith('/health') ? { serverIdentity: identity } : url.endsWith('/GetServer')
+                ? { server: { identity } } : { chat: { id: 'queue_child/a ?#%', queue: { id: 'child/a ?#%' } } }));
             const workspaceDirectory = createWorkspaceDirectory({ store,
                 remoteServers: { list: () => [{ id: 'ssh-alias-port-22', kind: 'ssh',
                     effectiveUrl: 'http://localhost:5555', serverIdentity: identity } as never] },
@@ -216,7 +210,7 @@ describe('application-generated job links through the shared resolver', () => {
         const selector = parseDashboardChatReference(result.openLink!)!;
         // The creator's local job is remote from this viewer; a local ID collision cannot win.
         publishDashboardTopology('viewer', [local, ...rows('ssh', 7000, identity, false, 'reconnected-alias')], 'viewer-installation');
-        const fetcher = serve(url => url.pathname.endsWith('/health') ? { serverIdentity: identity }
+        const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: identity } }
             : { process: { id: result.processId, metadata: { workspaceId: 'same' }, type: 'chat' } });
         await expect(resolve(selector)).resolves.toMatchObject({
             selectionId: buildRemoteCloneKey('reconnected-alias', 'same'), processId: result.processId,
@@ -244,13 +238,14 @@ describe('exact dashboard chat destination verification', () => {
             conversationTurns: [], fullPrompt: 'Private prompt', result: 'Private result',
         }] });
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, gitOpsStore: {} as never });
+        // The old GET /api/processes/:id wire over the same chat read ops GetChat uses.
+        registerChatReadTestRoutes(routes, { store });
         const detail = routes.find(route => route.method === 'GET' && route.pattern instanceof RegExp
             && route.pattern.test('/api/processes/chat'))!;
         const identity = kind === 'local' ? 'local-server' : 'destination';
         publishDashboardTopology('owner', [local, ...rows()], 'local-server');
         const fetcher = serve(async url => {
-            if (url.pathname.endsWith('/health')) return { serverIdentity: identity };
+            if (url.pathname.endsWith('/GetServer')) return { server: { identity: identity } };
             let body = '';
             const response = { headersSent: false, writeHead: vi.fn(), end: (value: Buffer) => { body = value.toString(); } };
             await detail.handler({ url: url.pathname + url.search } as IncomingMessage,
@@ -285,7 +280,7 @@ describe('exact dashboard chat destination verification', () => {
         expect(new URL(String(url)).searchParams.get('workspace')).toBe('same');
         expect(new URL(String(url)).searchParams.get('exclude')).toContain('conversation');
         expect(init?.method).toBeUndefined();
-        expect(fetcher.mock.calls.every(([, options]) => !options?.body)).toBe(true);
+        expect(fetcher.mock.calls.filter(([u]) => !String(u).includes('/rpc/')).every(([, options]) => !options?.body)).toBe(true);
     });
 
     it('prefers an online alias over an offline alias without probing a same-id different server', async () => {
@@ -298,7 +293,7 @@ describe('exact dashboard chat destination verification', () => {
 
     it('resolves a page-origin chat using only observed page-origin identity', async () => {
         publishDashboardTopology('owner', [local, ...rows()], 'local-server');
-        const fetcher = serve(url => url.pathname.endsWith('/health') ? { serverIdentity: 'local-server' }
+        const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: 'local-server' } }
             : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } });
         await expect(resolve({ ...reference, serverIdentity: 'local-server' })).resolves.toMatchObject({
             selectionId: 'same', href: '#repos/same/chats/chat',
@@ -323,7 +318,7 @@ describe('exact dashboard chat destination verification', () => {
         { type: 'run-script' }, { id: 'queue_chat' }])(
         'rejects process identity mismatch %j without local or queue alias fallback', async patch => {
             publishDashboardTopology('owner', [local, ...rows()], 'local-server');
-            const fetcher = serve(url => url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+            const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
                 : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat', ...patch } });
             await expect(resolve()).rejects.toThrow('Referenced chat unavailable');
             expect(fetcher).toHaveBeenCalledTimes(2);
@@ -333,9 +328,9 @@ describe('exact dashboard chat destination verification', () => {
         publishDashboardTopology('owner', rows());
         let healthReads = 0;
         const fetcher = serve(url => {
-            if (!url.pathname.endsWith('/health')) return { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } };
+            if (!url.pathname.endsWith('/GetServer')) return { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } };
             healthReads++;
-            return timing === 'missing' ? {} : { serverIdentity: timing === 'after' && healthReads === 1 ? 'destination' : 'other' };
+            return timing === 'missing' ? {} : { server: { identity: timing === 'after' && healthReads === 1 ? 'destination' : 'other' } };
         });
         await expect(resolve()).rejects.toThrow('Referenced chat unavailable');
         expect(fetcher).toHaveBeenCalledTimes(timing === 'after' ? 3 : 1);
@@ -344,8 +339,8 @@ describe('exact dashboard chat destination verification', () => {
     it.each(['health', 'process'])('hides transport failures during %s reads', async failure => {
         publishDashboardTopology('owner', rows());
         serve(url => {
-            if (failure === 'health' || !url.pathname.endsWith('/health')) throw new Error('secret transport credential');
-            return { serverIdentity: 'destination' };
+            if (failure === 'health' || !url.pathname.endsWith('/GetServer')) throw new Error('secret transport credential');
+            return { server: { identity: 'destination' } };
         });
         await expect(resolve()).rejects.toThrow(/^Referenced chat unavailable\. Reconnect its server and try again\.$/);
     });
@@ -353,7 +348,7 @@ describe('exact dashboard chat destination verification', () => {
     it.each(['port', 'identity', 'removed', 'abort'])('suppresses late process reads after %s changes, even if fetch ignores abort', async change => {
         publishDashboardTopology('owner', rows());
         let finish!: (value: unknown) => void;
-        const fetcher = serve(url => url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+        const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
             : new Promise(resolve => { finish = resolve; }));
         const controller = new AbortController();
         const pending = resolve(reference, controller.signal);
@@ -373,7 +368,7 @@ describe('exact dashboard chat destination verification', () => {
         const input = { ...reference, processId };
         serve(url => {
             input.processId = 'different';
-            return url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+            return url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
                 : { process: { id: processId, metadata: { workspaceId: 'same' }, type: 'chat' } };
         });
         const result = await resolve(input);

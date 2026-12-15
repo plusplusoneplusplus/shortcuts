@@ -12,13 +12,21 @@
  * change back and surfaces an inline error above the still-visible list.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MyWorkTask, MyWorkTaskPatch, MyWorkTasks } from '@plusplusoneplusplus/coc-client';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { clone } from '@bufbuild/protobuf';
+import { WorkItemSchema, WorkItemStatus, type WorkItem } from '@plusplusoneplusplus/coc-api';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { archiveDoneMyWorkItems, createMyWorkItem, isDone, listMyWorkItems, updateMyWorkItem } from './myWorkItems';
+
+type MyWorkTasks = { actionItems: WorkItem[]; followUps: WorkItem[] };
+type MyWorkPatch = { done?: boolean; title?: string; due?: string | null };
+/** The fields an optimistic update may change. */
+type LocalPatch = Partial<Pick<WorkItem, 'status' | 'title' | 'due'>>;
+const doneStatus = (done: boolean) => (done ? WorkItemStatus.DONE : WorkItemStatus.CREATED);
 
 export interface UseMyWorkTasksResult {
     tasks: MyWorkTasks | null;
-    actionItems: MyWorkTask[];
-    followUps: MyWorkTask[];
+    actionItems: WorkItem[];
+    followUps: WorkItem[];
     /** True only during the very first fetch, before any snapshot exists. */
     firstLoad: boolean;
     /** True once loaded and both lists are empty. */
@@ -29,16 +37,14 @@ export interface UseMyWorkTasksResult {
     doneCount: number;
     totalCount: number;
     load: () => Promise<void>;
-    toggle: (task: MyWorkTask) => Promise<void>;
+    toggle: (task: WorkItem) => Promise<void>;
     /** Rewrites an item's display text; resolves true when the write succeeded. */
-    editText: (task: MyWorkTask, text: string) => Promise<boolean>;
+    editText: (task: WorkItem, text: string) => Promise<boolean>;
     /** Bumps an item's `@due(…)` to an ISO date, or clears it with null. */
-    snooze: (task: MyWorkTask, due: string | null) => Promise<boolean>;
+    snooze: (task: WorkItem, due: string | null) => Promise<boolean>;
     /** Adds an action item; resolves true when the write succeeded. */
     addActionItem: (text: string) => Promise<boolean>;
     clearCompleted: () => Promise<void>;
-    /** Pulls a fresh batch from Work IQ, then reloads the snapshot. */
-    sync: () => Promise<void>;
 }
 
 /**
@@ -60,7 +66,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setLoading(true);
         setError(null);
         try {
-            const result = await getSpaCocClient().myWork.getTasks();
+            const result = await listMyWorkItems();
             if (mounted.current) setTasks(result);
         } catch (err) {
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to load tasks'));
@@ -95,24 +101,25 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     }, [active, load]);
 
     /** Apply a partial update to whichever list holds `id` — the optimistic step. */
-    const applyLocal = useCallback((id: string, next: Partial<MyWorkTask>) => {
+    const applyLocal = useCallback((id: string, next: LocalPatch) => {
+        const patch = (t: WorkItem) => (t.id === id ? Object.assign(clone(WorkItemSchema, t), next) : t);
         setTasks(prev => prev && {
-            actionItems: prev.actionItems.map(t => t.id === id ? { ...t, ...next } : t),
-            followUps: prev.followUps.map(t => t.id === id ? { ...t, ...next } : t),
+            actionItems: prev.actionItems.map(patch),
+            followUps: prev.followUps.map(patch),
         });
     }, []);
 
-    const toggle = useCallback(async (task: MyWorkTask) => {
-        const nextChecked = !task.checked;
+    const toggle = useCallback(async (task: WorkItem) => {
+        const nextDone = !isDone(task);
         // Optimistic flip on whichever list the task lives in.
-        applyLocal(task.id, { checked: nextChecked });
+        applyLocal(task.id, { status: doneStatus(nextDone) });
         try {
-            await getSpaCocClient().myWork.patchTask(task.id, { checked: nextChecked });
+            await updateMyWorkItem(task.id, { done: nextDone });
             // Refetch: toggling can change ids and (for follow-ups) grouping.
             await load();
         } catch (err) {
             // Roll the optimistic flip back and surface the failure inline.
-            applyLocal(task.id, { checked: task.checked });
+            applyLocal(task.id, { status: task.status });
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to update task'));
         }
     }, [applyLocal, load]);
@@ -124,10 +131,10 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
      * because rewriting a line changes the item's id.
      */
     const patchLine = useCallback(async (
-        task: MyWorkTask,
-        patch: MyWorkTaskPatch,
-        optimistic: Partial<MyWorkTask>,
-        revert: Partial<MyWorkTask>,
+        task: WorkItem,
+        patch: MyWorkPatch,
+        optimistic: LocalPatch,
+        revert: LocalPatch,
         fallbackError: string,
     ): Promise<boolean> => {
         if (busy) return false;
@@ -135,7 +142,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setError(null);
         applyLocal(task.id, optimistic);
         try {
-            await getSpaCocClient().myWork.patchTask(task.id, patch);
+            await updateMyWorkItem(task.id, patch);
             await load();
             return true;
         } catch (err) {
@@ -150,14 +157,14 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
     // Items arrive worded by whoever wrote the source thread; rewriting one into
     // your own next action is the difference between a reminder and a task. Only
     // the display text is sent — the server re-attaches the line's metadata.
-    const editText = useCallback(async (task: MyWorkTask, text: string): Promise<boolean> => {
+    const editText = useCallback(async (task: WorkItem, text: string): Promise<boolean> => {
         const next = text.trim();
-        if (!next || next === task.text) return false; // nothing to write
-        return patchLine(task, { text: next }, { text: next }, { text: task.text }, 'Failed to update task');
+        if (!next || next === task.title) return false; // nothing to write
+        return patchLine(task, { title: next }, { title: next }, { title: task.title }, 'Failed to update task');
     }, [patchLine]);
 
-    const snooze = useCallback(async (task: MyWorkTask, due: string | null): Promise<boolean> =>
-        patchLine(task, { due }, { due: due ?? undefined }, { due: task.due }, 'Failed to snooze task'),
+    const snooze = useCallback(async (task: WorkItem, due: string | null): Promise<boolean> =>
+        patchLine(task, { due }, { due: due ?? '' }, { due: task.due }, 'Failed to snooze task'),
     [patchLine]);
 
     const addActionItem = useCallback(async (text: string): Promise<boolean> => {
@@ -165,7 +172,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setBusy(true);
         setError(null);
         try {
-            await getSpaCocClient().myWork.addTask({ list: 'action', text });
+            await createMyWorkItem(text);
             await load();
             return true;
         } catch (err) {
@@ -176,26 +183,9 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         }
     }, [busy, load]);
 
-    // Ingestion, offered from the empty state: an empty Today is far more
-    // likely to mean "nothing has been pulled in yet" than "add something by
-    // hand". Shares the `busy` guard and the refetch with the other writes.
-    const sync = useCallback(async () => {
-        if (busy) return;
-        setBusy(true);
-        setError(null);
-        try {
-            await getSpaCocClient().repos.syncMyWork({});
-            await load();
-        } catch (err) {
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to sync from Work IQ'));
-        } finally {
-            if (mounted.current) setBusy(false);
-        }
-    }, [busy, load]);
-
     const actionItems = tasks?.actionItems ?? [];
     const followUps = tasks?.followUps ?? [];
-    const doneCount = actionItems.filter(t => t.checked).length;
+    const doneCount = actionItems.filter(isDone).length;
     const totalCount = actionItems.length;
 
     // Archive every checked action item under `## Archive`, then refetch. Shares
@@ -207,7 +197,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setBusy(true);
         setError(null);
         try {
-            await getSpaCocClient().myWork.archiveTasks();
+            await archiveDoneMyWorkItems();
             await load();
         } catch (err) {
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to archive completed items'));
@@ -236,6 +226,5 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         snooze,
         addActionItem,
         clearCompleted,
-        sync,
     };
 }

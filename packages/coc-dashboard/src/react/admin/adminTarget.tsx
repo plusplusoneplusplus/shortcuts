@@ -1,9 +1,7 @@
 /**
  * adminTarget — the machine whose server-owned settings Desktop Admin edits.
  *
- * Gated by `features.adminMachineSwitch` (on by default; an explicit false
- * opts out) in the desktop shell outside container mode,
- * `AdminTargetProvider` keeps an in-memory selection that starts on the
+ * In the desktop shell, `AdminTargetProvider` keeps an in-memory selection that starts on the
  * connected server every time the Admin dialog mounts. Server-owned Admin
  * code reads its transport from `useAdminServer()`; each selection gets its
  * own scoped `CocClient` whose reads are aborted when the selection changes
@@ -11,7 +9,7 @@
  * `AdminTargetGate` remounts the Admin content per selection, so drafts,
  * polling and subscriptions never cross machines.
  *
- * Without the provider (flag set false, browser dashboard, container mode)
+ * Without the provider (flag set false, browser dashboard)
  * `useAdminServer()` returns the page-origin defaults, byte-for-byte the
  * previous behavior. Nothing here persists the selection or mutates the
  * shared SPA client.
@@ -29,8 +27,11 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { CocClient, type RemoteServer } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../api/coc-client';
+import { type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage, toLegacyFetchInit } from '../api/cocClient';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { isDesktopShell } from '../hooks/ui/useDesktopShell';
 import { Spinner } from '../ui';
 import {
@@ -38,12 +39,11 @@ import {
     getHostname,
     getRawApiBase,
     getWsPath,
-    isAdminMachineSwitchEnabled,
-    isContainerMode,
     isServersEnabled,
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { getServerEndpoint, fetchRemoteServers } from '../utils/serverRegistry';
+import { fetchRuntimeConfig, runtimeTargetOf } from '../api/runtimeConfig';
 
 // ── Transport seam ──────────────────────────────────────────────────────────
 
@@ -55,7 +55,7 @@ export interface AdminServerAccess {
     readonly isRemote: boolean;
     /** REST base for hand-built URLs (EventSource, raw fetch). */
     readonly apiBase: string;
-    /** Container-level REST base (connected server only). */
+    /** Page-origin REST base (connected server only). */
     readonly rawApiBase: string;
     /** Maps an origin-relative URL (`/api/...`) onto the target's origin. */
     resolveUrl(path: string): string;
@@ -179,6 +179,12 @@ export interface ScopedFetchHooks {
     onNetworkError(): void;
 }
 
+/** Connect RPCs all POST; their reads are the Get/List/Watch/Search methods. */
+function isRpcRead(input: RequestInfo | URL): boolean {
+    const url = input instanceof Request ? input.url : String(input);
+    return /\/rpc\/[\w.]+\/(?:Get|List|Watch|Search)[A-Za-z]*$/.test(url.split('?')[0]);
+}
+
 /**
  * `fetch` tied to one Admin selection: aborted with it, so a delayed answer
  * from a previous machine rejects instead of reaching the new view.
@@ -187,7 +193,7 @@ export function createScopedFetch(hooks: ScopedFetchHooks): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (hooks.signal.aborted) throw abortError();
         const method = (init?.method ?? 'GET').toUpperCase();
-        const mutation = method !== 'GET' && method !== 'HEAD';
+        const mutation = method !== 'GET' && method !== 'HEAD' && !isRpcRead(input);
         if (mutation) {
             const blocked = hooks.blockedReason();
             if (blocked) throw new Error(blocked);
@@ -345,7 +351,7 @@ function unavailableAccess(label: string): AdminServerAccess {
 export function AdminTargetProvider({ children }: { children: ReactNode }) {
     // Anchored to the connected server and read once per open, so selecting a
     // remote (or saving its features) cannot remove the selector mid-session.
-    const [enabled] = useState(() => isAdminMachineSwitchEnabled() && isDesktopShell() && !isContainerMode());
+    const [enabled] = useState(() => isDesktopShell());
     if (!enabled) return readEffortTierSettingsTarget()?.baseUrl
         ? <div role="alert" className="p-4">Configure tiers on the owning server. Remote Admin is unavailable in this client.</div>
         : <>{children}</>;
@@ -434,13 +440,13 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         const probe = remoteAccess(endpoint, label, probeHooks);
         let serversEnabled = false;
         try {
-            const health = await probe.client.health.get();
+            const { server: health } = await createRpcClient(ServerService, rpcTargetOf(probe.client)).getServer({});
             if (!isCurrent()) return;
-            if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
+            if (server.serverIdentity && health?.identity !== server.serverIdentity) {
                 fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
                 return;
             }
-            const runtime = await probe.client.request<{ features?: { serversEnabled?: boolean } }>('/config/runtime').catch(() => null);
+            const runtime = await fetchRuntimeConfig(runtimeTargetOf(probe.client)).catch(() => null);
             serversEnabled = runtime?.features?.serversEnabled === true;
         } catch (error) {
             fail(label, `${label} did not answer: ${getSpaCocClientErrorMessage(error, 'unreachable')}`);
@@ -545,9 +551,9 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
                 return;
             }
             try {
-                const health = await current.access.client.health.get();
+                const { server: health } = await createRpcClient(ServerService, rpcTargetOf(current.access.client)).getServer({});
                 if (sessionRef.current.id !== current.id) return;
-                if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
+                if (server.serverIdentity && health?.identity !== server.serverIdentity) {
                     setDegraded('The endpoint now answers as a different server. Choose the machine again.');
                     return;
                 }

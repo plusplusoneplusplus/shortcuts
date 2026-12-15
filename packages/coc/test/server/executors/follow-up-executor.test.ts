@@ -10,6 +10,7 @@
  * - Session ID forwarded when process has sdkSessionId
  */
 
+import { USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -27,7 +28,7 @@ import {
     prependChatModeDirective,
 } from '../../../src/server/executors/chat-mode-directive';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { PROMPT_NOT_DELIVERED_REASON, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, buildChatStyleContext, setChatStylePromptOverridesProvider } from '../../../src/server/executors/chat-style-prompt';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
@@ -35,15 +36,12 @@ import { compactProcess } from '../../../src/server/processes/compact-process';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { normalizeChatModeOrDefault } from '../../../src/server/tasks/task-types';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Mocks
@@ -302,6 +300,27 @@ describe('FollowUpExecutor', () => {
 
         const updated = store.processes.get('proc-1');
         expect(updated?.status).toBe('completed');
+    });
+
+    it('clears a stale restart-interrupted error when the resumed turn completes', async () => {
+        await store.addProcess(makeProcess({ status: 'failed', error: 'Interrupted by server restart (Process exited with code 143)' }));
+
+        await makeExecutor(store).executeFollowUp('proc-1', 'resume');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('completed');
+        expect(updated?.error ?? undefined).toBeUndefined();
+    });
+
+    it('keeps the restart error when the resumed turn fails again', async () => {
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: false, error: 'Session expired' });
+        await store.addProcess(makeProcess({ status: 'failed', error: 'Interrupted by server restart' }));
+
+        await makeExecutor(store).executeFollowUp('proc-1', 'resume');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('failed');
+        expect(updated?.error).toBeTruthy();
     });
 
     it.each([true, false])('does not acknowledge queued immediate follow-ups as live steering (success=%s)', async success => {
@@ -850,6 +869,27 @@ describe('FollowUpExecutor', () => {
         });
     });
 
+    it('marks a message the agent never took as not delivered, failed, and keeps the user turn', async () => {
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: false, error: PROMPT_NOT_DELIVERED_REASON, sessionId: 'sess-1' });
+        const proc = makeProcess({ id: 'proc-not-taken' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp('proc-not-taken', 'message after Stop');
+
+        const updated = store.processes.get('proc-not-taken');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(lastTurn).toMatchObject({
+            role: 'assistant',
+            content: '',
+            interrupted: true,
+            interruptionReason: PROMPT_NOT_DELIVERED_REASON,
+        });
+        expect(updated?.status).toBe('failed');
+        expect(updated?.error).toBe(PROMPT_NOT_DELIVERED_REASON);
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('appends error turn when sendMessage throws', async () => {
         sdkMocks.mockSendMessage.mockRejectedValue(new Error('Network error'));
         const proc = makeProcess({ id: 'proc-throw' });
@@ -863,6 +903,86 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.role).toBe('assistant');
         expect(lastTurn?.content).toContain('Network error');
         expect(updated?.status).toBe('failed');
+    });
+
+    it('keeps a reply the user stopped with the Stopped reason', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            inFlightTurns.get('proc-user-stop')!.controller.abort();
+            return { success: true, response: 'Partial before stop', sessionId: 'sess-1' };
+        });
+        const proc = makeProcess({ id: 'proc-user-stop' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp('proc-user-stop', 'msg');
+
+        const updated = store.processes.get('proc-user-stop');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(updated?.status).toBe('cancelled');
+        expect(lastTurn?.content).toBe('Partial before stop');
+        expect(lastTurn?.interrupted).toBe(true);
+        expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
+    });
+
+    describe('reply text from a task_complete summary', () => {
+        const taskComplete = (summary: string, status = 'completed') => ({
+            id: 'tc', name: 'task_complete', status, startTime: new Date(), args: { summary }, result: summary,
+        });
+        async function run(id: string, response: string, toolCalls: unknown[], stop = false) {
+            const inFlightTurns = new Map<string, any>();
+            sdkMocks.mockSendMessage.mockImplementation(async () => {
+                if (stop) inFlightTurns.get(id)!.controller.abort();
+                return { success: true, response, toolCalls, sessionId: 'sess-1' };
+            });
+            await store.addProcess(makeProcess({ id }));
+            await makeExecutor(store, { inFlightTurns } as any).executeFollowUp(id, 'msg');
+            return store.processes.get(id)!;
+        }
+
+        it('stores the summary when the reply text is empty', async () => {
+            const updated = await run('tc-empty', '', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('CHERRY');
+            expect(updated.result).toBe('CHERRY');
+        });
+
+        it('keeps the reply text when there is also a summary', async () => {
+            const updated = await run('tc-text', 'Here it is.', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('Here it is.');
+        });
+
+        it('keeps "(No text response)" with no finished summary', async () => {
+            const updated = await run('tc-none', '', [taskComplete('CHERRY', 'failed')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('(No text response)');
+        });
+
+        it('keeps a stopped reply empty', async () => {
+            const updated = await run('tc-stop', '', [taskComplete('CHERRY')], true);
+            const lastTurn = updated.conversationTurns?.at(-1);
+            expect(lastTurn?.content).toBe('');
+            expect(lastTurn?.interrupted).toBe(true);
+        });
+    });
+
+    it('keeps a reply stopped before any output as an empty Stopped turn, not an error line', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            inFlightTurns.get('proc-stop-empty')!.controller.abort();
+            throw new Error('Copilot SDK error: Request aborted');
+        });
+        const proc = makeProcess({ id: 'proc-stop-empty' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp('proc-stop-empty', 'msg');
+
+        const updated = store.processes.get('proc-stop-empty');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(updated?.status).toBe('cancelled');
+        expect(lastTurn?.role).toBe('assistant');
+        expect(lastTurn?.content).toBe('');
+        expect(lastTurn?.interrupted).toBe(true);
+        expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
     it('preserves partial streamed output as an interrupted turn when sendMessage times out', async () => {
@@ -1479,6 +1599,29 @@ describe('FollowUpExecutor', () => {
                 model: 'claude-sonnet-4.6',
                 reasoningEffort: 'high',
             }),
+        );
+    });
+
+    it.each([
+        ['no pick', undefined, ['low', 'medium', 'high'], 'low'],
+        ['a high pick', 'high', ['low', 'medium', 'high'], 'low'],
+        ['a high pick on a model without low', 'high', ['medium', 'high'], 'medium'],
+    ] as const)('runs a project orchestrator turn with %s at the model\'s lowest effort (%s), keeping its model', async (label, picked, efforts, sent) => {
+        const id = `proc-orchestrator-${label.replace(/ /g, '-')}`;
+        await store.addProcess(makeProcess({
+            id,
+            sdkSessionId: `sess-${id}`,
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', orchestrator: true },
+        }));
+        sdkMocks.mockListModels.mockResolvedValue([
+            makeModelInfo('claude-sonnet-4.6', [...efforts], 'high'),
+        ]);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp(id, 'msg', undefined, undefined, undefined, undefined, undefined, undefined, undefined, picked);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ model: 'claude-sonnet-4.6', reasoningEffort: sent }),
         );
     });
 

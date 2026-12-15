@@ -20,7 +20,6 @@ import {
     DIFF_LINE_ESTIMATE_PX,
     VIRTUALIZE_THRESHOLD,
 } from '../../src/react/features/git/diff/UnifiedDiffViewer';
-import type { HunkClassification } from '@plusplusoneplusplus/coc-client';
 
 /** Preamble rows every diff below starts with (indices 0-3). */
 const PREAMBLE_ROWS = 4;
@@ -116,61 +115,5 @@ describe('windowed rows that render nothing reserve no height', () => {
         expect(offsetOfRow(container, 0)).toBe(0);
         expect(offsetOfRow(container, PREAMBLE_ROWS)).toBe(DIFF_LINE_ESTIMATE_PX);
         expect(totalSize(container)).toBe((rows + 2) * DIFF_LINE_ESTIMATE_PX);
-    });
-});
-
-describe('collapsed hunks reserve no height for their skipped lines', () => {
-    const BODY = 40;
-    const TAIL = VIRTUALIZE_THRESHOLD + 50;
-
-    /** Two hunks: a small `logic` one, then a long `generated` one. */
-    function twoHunkDiff(): string {
-        const lines = [
-            'diff --git a/foo.ts b/foo.ts',
-            'index 1111111..2222222 100644',
-            '--- a/foo.ts',
-            '+++ b/foo.ts',
-            `@@ -1,${BODY} +1,${BODY} @@`,
-        ];
-        for (let i = 0; i < BODY; i++) lines.push(` const ctx${i} = ${i};`);
-        lines.push(`@@ -100,${TAIL} +100,${TAIL} @@`);
-        for (let i = 0; i < TAIL; i++) lines.push(`+generated ${i}`);
-        return lines.join('\n');
-    }
-
-    const HUNKS: HunkClassification[] = [
-        { file: 'foo.ts', hunkIndex: 0, category: 'logic', intensity: 'high', reason: 'core logic' },
-        { file: 'foo.ts', hunkIndex: 1, category: 'generated', intensity: 'low', reason: 'generated' },
-    ];
-
-    it('shrinks the scroll height by the collapsed hunk body', () => {
-        const diff = twoHunkDiff();
-        const totalRows = diff.split('\n').length;
-        const props = {
-            diff,
-            fileName: 'foo.ts',
-            filePath: 'foo.ts',
-            getHunkClassification: (file: string, hunkIndex: number) =>
-                HUNKS.find(h => h.file === file && h.hunkIndex === hunkIndex) ?? null,
-            'data-testid': 'diff',
-        };
-
-        const { container, rerender, scroller } = renderWindowed(
-            <UnifiedDiffViewer {...props} activeFilters={new Set(['logic', 'generated'] as const)} />
-        );
-        expect(totalSize(container)).toBe(totalRows * DIFF_LINE_ESTIMATE_PX);
-
-        act(() => {
-            rerender(
-                <div data-testid="scroller" style={{ overflowY: 'scroll', height: 600 }}>
-                    <UnifiedDiffViewer {...props} activeFilters={new Set(['logic'] as const)} />
-                </div>
-            );
-        });
-        void scroller;
-
-        // The generated hunk's body collapses into its summary row: every line
-        // after its `@@` header stops reserving space.
-        expect(totalSize(container)).toBe((totalRows - TAIL) * DIFF_LINE_ESTIMATE_PX);
     });
 });

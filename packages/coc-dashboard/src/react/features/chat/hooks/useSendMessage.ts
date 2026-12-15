@@ -1,8 +1,14 @@
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips, getBrowserAnnotationChips, type BrowserAnnotationChip } from '../../../shared/file-path/browser-annotation-chips';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
+import { recordErrorMessage } from '../../canvas/canvasRecords';
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { clearDraft } from './useDraftStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { observeChatRequest } from '../observeChatRequest';
+import { clearDraft, setDraft } from './useDraftStore';
+import { savePendingSend, removePendingSend, releasePendingSend, keepPendingAttachments, type ComposerAttachments } from './pendingSendStore';
 import { reconcileSteering } from '../conversation/reconcileSteering';
 import { useChatPrefs } from '../../../contexts/ChatPreferencesContext';
 import { CLIENT_PASTE_THRESHOLD } from './useTextPaste';
@@ -12,7 +18,8 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { ChatMode } from '../../../repos/modeConfig';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import type { AttachmentPayload, ChatAttachment } from '../../../types/attachments';
-import { CocApiError, type CocClient, type ChatProviderId, type ChatStyle, type ProcessMessageRequest } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '../../../api/coc-client';
+import { type ChatProviderId, type ChatStyle, type ProcessMessageRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { parseRemoteCloneKey } from '../../../repos/cloneIdentity';
@@ -21,6 +28,10 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
+import { CompactState } from '@plusplusoneplusplus/coc-api';
+import { chatRpc } from '../../../api/chatRpc';
+import { promoteToRalph } from '../../../api/ralphStart';
+import { chatMessages } from '../../../api/chatMessages';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -83,6 +94,8 @@ export interface UseSendMessageOptions {
     browserAnnotationOwner?: BrowserDemoOwner | null;
     /** Returns the currently attached context items. */
     getAttachedContext?: () => AttachedContextItem[];
+    getComposerAttachments?: () => ComposerAttachments;
+    restoreComposerAttachments?: (attachments: ComposerAttachments) => void;
     /** Clears attached context after send. */
     clearAttachedContext?: () => void;
     /** Optional model override to include in the POST body. */
@@ -94,6 +107,12 @@ export interface UseSendMessageOptions {
     providerOverride?: ChatProviderId;
     /** Active provider used to attribute optimistic turns, not to route the request. */
     activeProvider?: ChatProviderId;
+    /**
+     * Called once a message passes every check and goes out (not for slash
+     * commands or refused sends): the chat jumps to its newest message and
+     * stays there, even when the user had scrolled up.
+     */
+    onMessageSent?: () => void;
     /**
      * Optional per-turn reasoning-effort override to include in the POST body.
      * `null` (or omitted) means no override — the executor falls back to the
@@ -155,6 +174,7 @@ export interface UseSendMessageOptions {
 }
 
 export function useSendMessage({
+    onMessageSent,
     processId,
     taskId,
     inputDisabled,
@@ -181,6 +201,8 @@ export function useSendMessage({
     lastFailedMessageRef,
     setTask,
     getAttachedContext,
+    getComposerAttachments,
+    restoreComposerAttachments,
     browserAnnotationOwner,
     clearAttachedContext,
     modelOverride,
@@ -206,6 +228,8 @@ export function useSendMessage({
     compactNow: () => Promise<void>;
     closeFollowUpStream: () => void;
     onSendComplete: () => void;
+    pendingSend: { text: string; slow: boolean } | null;
+    onQueuedMessagesRestored: (messages: readonly string[]) => void;
 } {
     const { archivedChatIds, unarchiveChat } = useChatPrefs();
     const followUpEventSourceRef = useRef<EventSource | null>(null);
@@ -227,7 +251,8 @@ export function useSendMessage({
         activeCompactionOwner.current = compactingRef;
         return () => { if (activeCompactionOwner.current === compactingRef) activeCompactionOwner.current = undefined; };
     }, [compactingRef]);
-    const sendScope = useMemo(() => ({ abort: new AbortController() }), [processId, workspaceId, sourceSelectionId, getMessageClient]);
+    const sendScope = useMemo(() => ({ abort: new AbortController(), pending: new Map<string, { text: string; slow: boolean; id: string; restored: boolean }>() }), [processId, workspaceId, sourceSelectionId, getMessageClient]);
+    const [pendingSend, setPendingSend] = useState<{ scope: typeof sendScope; text: string; slow: boolean } | null>(null);
     const activeSendScope = useRef(sendScope);
     activeSendScope.current = sendScope;
     useEffect(() => {
@@ -323,20 +348,18 @@ export function useSendMessage({
         compactingRef.current = true;
         setCompacting?.(true, customInstructions);
         try {
-            const result = await (compactClient ?? getMessageClient()).processes.compact(
-                pid,
-                customInstructions,
-                (scopedOwner?.workspaceId ?? messageOwnerWorkspaceId ?? workspaceId)
-                    ? { workspace: scopedOwner?.workspaceId ?? messageOwnerWorkspaceId ?? workspaceId } : undefined,
-            );
+            const result = await chatRpc(compactClient ?? getMessageClient()).compactChat({
+                chatId: pid,
+                instructions: customInstructions?.trim() ?? '',
+            });
             if (activeCompactionOwner.current !== compactingRef) return;
-            if (result.state === 'queued' || result.state === 'running') {
-                notifyCompact?.(result.state === 'queued' ? 'Compaction queued.' : 'Compaction already running.', 'success');
+            if (result.state === CompactState.QUEUED || result.state === CompactState.RUNNING) {
+                notifyCompact?.(result.state === CompactState.QUEUED ? 'Compaction queued.' : 'Compaction already running.', 'success');
                 await refreshConversation(pid);
                 return;
             }
-            const removed = result.messagesRemoved ?? 0;
-            const freed = result.tokensRemoved ?? 0;
+            const removed = result.messagesRemoved;
+            const freed = Number(result.tokensRemoved);
             notifyCompact?.(
                 `Context compacted — removed ${removed} message${removed === 1 ? '' : 's'}, freed ~${freed} tokens`,
                 'success',
@@ -365,6 +388,8 @@ export function useSendMessage({
         await compactConversation(processId, undefined);
     }, [processId, inputDisabled, sending, isActiveGeneration, compactDisabled, compactConversation]);
 
+    const onMessageSentRef = useRef(onMessageSent);
+    onMessageSentRef.current = onMessageSent;
     const sendFollowUp = useCallback(async (overrideContent?: string, deliveryMode: DeliveryMode = 'enqueue', options: SendFollowUpOptions = {}) => {
         const rejectSend = (message: string) => {
             setError(message);
@@ -444,14 +469,13 @@ export function useSendMessage({
         // Copilot CLI does (never as a model turn) or reports it unhandled.
         const extensionCommand = /^\/([A-Za-z0-9_.:-]{1,64})(?:\s+([\s\S]*))?$/.exec(userText.trim());
         const commandClient = extensionCommand ? getMessageClient() : undefined;
-        if (extensionCommand && commandClient?.canvases?.runCopilotExtensionCommand && !compactParse.metaCommands?.length && !compactParse.skills?.length
+        if (extensionCommand && commandClient && !compactParse.metaCommands?.length && !compactParse.skills?.length
             && !pastedContent && contextItems.length === 0 && images.length === 0 && !annotationContext) {
             setSending(true);
             try {
-                const { handled } = await commandClient.canvases.runCopilotExtensionCommand(
-                    owningWorkspaceId ?? workspaceId,
-                    { processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' },
-                );
+                // `handled` is false when no extension of the chat registers the command.
+                const { handled } = await createRpcClient(ChatService, rpcTargetOf(commandClient))
+                    .runCommand({ chatId: processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' });
                 if (handled) {
                     setError(null);
                     slashCommands.dismissMenu();
@@ -462,9 +486,9 @@ export function useSendMessage({
                     return;
                 }
             } catch (err) {
-                // A server without extension commands answers 404: send the text as a message.
-                if (!(err instanceof CocApiError && err.status === 404)) {
-                    setError(getSpaCocClientErrorMessage(err, 'The extension command failed.'));
+                // No such chat or command support on the server: send the text as a message.
+                if (!(err instanceof ConnectError && (err.code === Code.NotFound || err.code === Code.Unimplemented))) {
+                    setError(recordErrorMessage(err, 'The extension command failed.'));
                     return;
                 }
             } finally {
@@ -501,7 +525,7 @@ export function useSendMessage({
             try {
                 // Route the write to the chat's clone (AC-07): a remote clone's
                 // promotion hits its own server, never the local one.
-                await getMessageClient().processes.promoteToRalph(processId, {
+                await promoteToRalph(getMessageClient(), processId, {
                     workspaceId,
                     extraGuidance: userText || undefined,
                 });
@@ -552,13 +576,64 @@ export function useSendMessage({
             return;
         }
 
-        setSuggestions([]);
+        const identity = JSON.stringify([rawContent, messageRequest.images, messageRequest.attachments]);
+        if (sendScope.pending.has(identity)) {
+            if (options.throwOnError) throw new Error('This message is still awaiting confirmation.');
+            return;
+        }
+        const composerAttachments = includeComposerContext ? getComposerAttachments?.() : undefined;
+        const recoveryText = composerAttachments ? userText : rawContent;
+        const pendingId = savePendingSend(draftKey, rawContent);
+        sendScope.pending.set(identity, { text: rawContent, slow: false, id: pendingId, restored: false });
         if (includeComposerContext) {
+            followUpInputRef.current = '';
             setFollowUpInput('');
             clearDraft(draftKey);
+            clearImages();
+            clearPaste();
+            clearAttachedContext?.();
         }
+        const updatePendingNotice = () => {
+            const slow = [...sendScope.pending.values()].find(item => item.slow);
+            if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted) {
+                setPendingSend(slow ? { scope: sendScope, text: slow.text, slow: true } : null);
+            }
+        };
+        setSuggestions([]);
         slashCommands.dismissMenu();
         setError(null);
+        onMessageSentRef.current?.();
+        lastFailedMessageRef.current = '';
+
+        const sendRequest = async () => {
+            try {
+                const response = await observeChatRequest(chatMessages(messageClient).sendMessage(processId, messageRequest, ownerQuery), () => {
+                    const item = sendScope.pending.get(identity);
+                    if (item) item.slow = true;
+                    updatePendingNotice();
+                }, sendScope.abort.signal);
+                removePendingSend(pendingId);
+                return response;
+            } catch (error) {
+                if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted && !sendScope.pending.get(identity)?.restored) {
+                    if (includeComposerContext) {
+                        const next = [followUpInputRef.current, recoveryText].filter(Boolean).join('\n\n');
+                        followUpInputRef.current = next;
+                        setFollowUpInput(next);
+                        if (composerAttachments) restoreComposerAttachments?.(composerAttachments);
+                        setDraft(draftKey, next, selectedMode);
+                    }
+                    removePendingSend(pendingId);
+                } else if (!sendScope.pending.get(identity)?.restored) {
+                    if (composerAttachments) keepPendingAttachments(draftKey, composerAttachments);
+                    releasePendingSend(pendingId, recoveryText);
+                }
+                throw error;
+            } finally {
+                sendScope.pending.delete(identity);
+                updatePendingNotice();
+            }
+        };
 
         // ── While AI is running or compacting: route through /message, let server decide ──
         if (isActiveGeneration || compactionInFlight) {
@@ -584,11 +659,7 @@ export function useSendMessage({
             // pending queue entry — the server is the source of truth.
             // Routed to the chat's clone (AC-07).
             try {
-                const response = await messageClient.processes.sendMessage(
-                    processId,
-                    messageRequest,
-                    ownerQuery,
-                );
+                const response = await sendRequest();
                 if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId && response?.delivery === 'queued') {
                     dropOptimisticTurn();
@@ -606,18 +677,12 @@ export function useSendMessage({
                 if (optimisticId) dropOptimisticTurn();
                 setError(getSpaCocClientErrorMessage(error, 'Failed to send follow-up message.'));
                 lastFailedMessageRef.current = rawContent;
-                if (includeComposerContext) setFollowUpInput(userText);
                 if (options.throwOnError) throw error;
                 return;
             }
 
             lastFailedMessageRef.current = '';
             acknowledgeAnnotations();
-            if (includeComposerContext) {
-                clearImages();
-                clearPaste();
-                clearAttachedContext?.();
-            }
             // No live stream shows the server-queued entry in a chat that was
             // idle before compaction; load it (and the running status) now.
             if (!isActiveGeneration) void refreshConversation(processId);
@@ -643,22 +708,15 @@ export function useSendMessage({
 
         try {
             // Idle chat: start the streaming follow-up against the chat's clone (AC-07).
-            await messageClient.processes.sendMessage(
-                processId,
-                messageRequest,
-                ownerQuery,
-            );
+            await sendRequest();
+            if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
 
             lastFailedMessageRef.current = '';
             setTask((prev: any) => prev ? { ...prev, status: 'running' } : prev);
             acknowledgeAnnotations();
-            if (includeComposerContext) {
-                clearImages();
-                clearPaste();
-                clearAttachedContext?.();
-            }
             if (options.waitForCompletion !== false) await waitForSendCompletion(processId);
         } catch (err: any) {
+            if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
             if (err instanceof CocApiError && err.status === 410) {
                 setSessionExpired(true);
                 setError('Session expired.');
@@ -669,11 +727,22 @@ export function useSendMessage({
             removeStreamingPlaceholder();
             if (options.throwOnError) throw err;
         } finally {
-            setSending(false);
-            queueDispatch({ type: 'SET_FOLLOW_UP_STREAMING', value: false, turnIndex: null });
-            void refreshConversation(processId);
+            if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted) {
+                setSending(false);
+                queueDispatch({ type: 'SET_FOLLOW_UP_STREAMING', value: false, turnIndex: null });
+                void refreshConversation(processId);
+            }
         }
-    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner, getComposerAttachments, restoreComposerAttachments]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete };
+    return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete,
+        onQueuedMessagesRestored: messages => {
+            for (const item of sendScope.pending.values()) {
+                if (messages.some(text => text.trim() === item.text.trim())) {
+                    item.restored = true;
+                    removePendingSend(item.id);
+                }
+            }
+        },
+        pendingSend: pendingSend?.scope === sendScope ? pendingSend : null };
 }

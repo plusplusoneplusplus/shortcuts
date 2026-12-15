@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { useApp } from '../../contexts/AppContext';
 import { ToastContext } from '../../contexts/ToastContext';
 import { useOptionalChatPrefs } from '../../contexts/chatPrefsConsumer';
@@ -113,13 +113,13 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
         clickOpensPreview: true,
         closeLabel: 'Close unread preview',
         description: 'Hover, focus or click to preview unread conversations.',
-        className: 'border-[#d0d7de] bg-white text-[#0078d4] hover:bg-[#eaf4ff] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#3794ff] dark:hover:bg-[#19384f]',
-        badgeClassName: 'bg-[#0078d4] dark:bg-[#3794ff]',
+        className: 'border-[#d0d7de] bg-white text-[#5b4bdb] hover:bg-[#f2f1fd] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#8577f5] dark:hover:bg-[#2b2752]',
+        badgeClassName: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
         icon: <span aria-hidden="true">●</span>,
         headerActions: onMarkAllRead && <button type="button" onClick={() => { void markAllRead(); }}
             disabled={busy || count === 0 || !!markAllReadDisabledReason} aria-busy={busy}
             title={markAllReadDisabledReason}
-            className="rounded text-[10px] text-[#0078d4] hover:underline focus-visible:outline focus-visible:outline-[#007acc] disabled:cursor-default disabled:opacity-50 dark:text-[#3794ff]">
+            className="rounded text-[10px] text-[#5b4bdb] hover:underline focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#8577f5]">
             {busy ? 'Marking…' : 'Mark all read'}
         </button>,
         renderRows: dismiss => <>
@@ -129,7 +129,7 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
                 {count > 0 || partial ? 'No unread conversations in the loaded list.' : 'No unread conversations.'}
             </li>}
             {rows.map(row => <li key={row.key} className="flex items-start border-b border-[#e5e5e5] last:border-0 dark:border-[#3c3c3c]">
-                <a href={row.href} className="block min-w-0 flex-1 px-3 py-2 text-xs hover:bg-[#eaf4ff] focus-visible:outline focus-visible:outline-[#007acc] dark:hover:bg-[#19384f]"
+                <a href={row.href} className="block min-w-0 flex-1 px-3 py-2 text-xs hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2b2752]"
                     onClick={event => {
                         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
@@ -142,7 +142,7 @@ export function RailUnreadChats({ scopeKey, scopeLabel, rows, count = rows.lengt
                 {row.markRead && <button type="button" onClick={() => { void markRowRead(row); }}
                     disabled={pendingRows.has(row.key)} aria-busy={pendingRows.has(row.key)}
                     aria-label={`Mark "${row.title}" read`} title="Mark read"
-                    className="mr-1 mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-[#656d76] hover:bg-[#eaf4ff] hover:text-[#0078d4] focus-visible:outline focus-visible:outline-[#007acc] disabled:cursor-default disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#19384f] dark:hover:text-[#3794ff]">
+                    className="mr-1 mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-[#656d76] hover:bg-[#f2f1fd] hover:text-[#5b4bdb] focus-visible:outline focus-visible:outline-[#5b4bdb] disabled:cursor-default disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#2b2752] dark:hover:text-[#8577f5]">
                     <span aria-hidden="true">{pendingRows.has(row.key) ? '…' : '✓'}</span>
                 </button>}
             </li>)}

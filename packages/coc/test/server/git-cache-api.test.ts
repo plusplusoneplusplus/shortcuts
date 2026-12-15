@@ -12,7 +12,9 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { gitCache } from '../../src/server/git/git-cache';
+import { gitReadOps } from '../../src/server/git/git-read-ops';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -34,7 +36,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync / readGitFileAtCommit now delegate to forge execGitAsync.
+        // execGitArgsAsync delegates to forge execGitAsync.
         execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         loadGitHistory: (...args: any[]) => mockLoadGitHistory(...args),
         loadCommitFiles: (...args: any[]) => mockLoadCommitFiles(...args),
@@ -122,6 +124,7 @@ describe('Git API caching', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -199,17 +202,23 @@ describe('Git API caching', () => {
     // GET /api/workspaces/:id/git/commits/:hash/files — Rust-backed reads
     // ========================================================================
 
-    describe('GET /api/workspaces/:id/git/commits/:hash/files', () => {
+    // GetCommit reads the commit's metadata first; these drive the shared files read.
+    describe('commit files read (git-read-ops commitFiles)', () => {
+        const filesOf = async (hash: string) => {
+            const ws = (await store.getWorkspaces()).find(w => w.id === WORKSPACE_ID)!;
+            const out = await gitReadOps().commitFiles(ws, hash);
+            return { status: 200, json: () => out as any };
+        };
         it('reads fresh metadata for each request', async () => {
             mockLoadCommitFiles.mockResolvedValue([
                 { path: 'src/index.ts', status: 'modified' },
             ]);
 
-            const res1 = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abcd1234/files`);
+            const res1 = await filesOf('abcd1234');
             expect(res1.status).toBe(200);
             expect(res1.json().files).toHaveLength(1);
 
-            const res2 = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abcd1234/files`);
+            const res2 = await filesOf('abcd1234');
             expect(res2.status).toBe(200);
             expect(res2.json().files).toHaveLength(1);
             expect(mockLoadCommitFiles).toHaveBeenCalledTimes(2);
@@ -220,11 +229,11 @@ describe('Git API caching', () => {
                 { path: 'new.ts', status: 'added' },
             ]);
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/beef5678/files`);
+            await filesOf('beef5678');
 
             gitCache.invalidateMutable(WORKSPACE_ID);
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/beef5678/files`);
+            await filesOf('beef5678');
             expect(mockLoadCommitFiles).toHaveBeenCalledTimes(2);
         });
     });

@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { CocClient, GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { RailOutgoingCommits } from '../../../src/react/features/repo-detail/RailOutgoingCommits';
 import { RailHoverPreview } from '../../../src/react/features/repo-detail/RailHoverPreview';
 import { TOOLTIP_SHOW_DELAY_MS, TOOLTIP_HIDE_DELAY_MS } from '../../../src/react/features/git/commits/useCommitListGestures';
@@ -10,7 +11,7 @@ import { copyToClipboard } from '../../../src/react/utils/format';
 vi.mock('../../../src/react/utils/format', () => ({ copyToClipboard: vi.fn().mockResolvedValue(undefined) }));
 const commit: GitCommit = {
     hash: 'a'.repeat(40), shortHash: 'aaaaaaaa', subject: 'Outgoing subject', body: 'Full description',
-    author: 'Owner author', authorEmail: 'owner@example.test', date: '2026-10-01T12:00:00Z', parentHashes: ['b'.repeat(40)],
+    author: 'Owner author', authorEmail: 'owner@example.test', date: '2026-10-01T12:00:00.000Z', parentHashes: ['b'.repeat(40)],
 };
 const info: GitInfoResponse = { branch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, isGitRepo: true, dirty: false, remoteUrl: null };
 function setup(history: GitCommit[] = [commit]) {

@@ -2,13 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CocClient, WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { SplitWorkspacePanel } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { RailPinnedJobs } from '../../../src/react/features/chat/RailPinnedJobs';
 import { ChatPreferencesProvider, ChatPrefsSync, useChatPrefs } from '../../../src/react/contexts/ChatPreferencesContext';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 import { ToastProvider } from '../../../src/react/contexts/ToastContext';
+vi.mock('../../../src/react/features/chat/repoChatRows', async (importOriginal) =>
+    (await import('../../../test/helpers/repo-chat-list-rpc')).repoChatRowsViaClient(await importOriginal()));
+
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => localClient,

@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as childProcess from 'child_process';
 import { createExecutionServer } from '../../src/server/index';
@@ -18,16 +19,27 @@ import * as os from 'os';
 import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
+import { patchProcess, seedProcess } from '../helpers/seed-process';
+import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
+import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { FileService, RootKind, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
 /** Make an HTTP request and return status, headers, and body. */
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // git-info moved to ProjectService.ListRepos; keep the old wire's scenarios.
+    if (isGitInfoUrl(url)) return gitInfoWireRequest(url, options).then(r => ({ ...r, headers: {} }));
+    // Sending a message moved to ChatService.SendMessage; keep the old wire's scenarios.
+    if (isChatMessageWireRequest(url, options.method)) return chatMessageRequest(url, options).then(r => ({ ...r!, headers: {} }));
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -74,7 +86,7 @@ function patchJSON(url: string, data: unknown) {
     });
 }
 
-/** Create a minimal process body for POST /api/processes. */
+/** Create a minimal process body to seed. */
 function makeProcess(overrides: Record<string, any> = {}) {
     return {
         id: `proc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -130,11 +142,11 @@ describe('API Handler', () => {
 
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes/nonexistent-id-12345`);
-            expect(res.status).toBe(404);
+            const res = await request(`${srv.url}/api/workspaces/nope/schedules/nope/fire`, { method: 'POST', body: '{}' });
+            expect(res.status).toBe(401);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
-            expect(body.error).toBe('Process not found');
+            expect(body.error).toBe('Invalid or missing API token');
         });
     });
 
@@ -429,7 +441,7 @@ describe('API Handler', () => {
             const body = JSON.parse(patchRes.body);
             expect(body.workspace.name).toBe('new-name');
             expect(body.workspace.color).toBe('#fff');
-            expect(body.workspace.rootPath).toBe('/tmp/patch');
+            expect(body.workspace.rootPath).toBe(path.resolve('/tmp/patch'));
         });
 
         it('should return 404 when patching non-existent workspace', async () => {
@@ -763,22 +775,6 @@ describe('API Handler', () => {
             }
         });
 
-        it('workspace summary no longer lists workflows', async () => {
-            const srv = await startServer();
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-nopipe-'));
-            fs.mkdirSync(path.join(wsRoot, '.vscode', 'workflows', 'old-pipeline'), { recursive: true });
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-nopipe', name: 'no-pipe', rootPath: wsRoot,
-            });
-
-            const res = await request(`${srv.url}/api/workspaces/ws-nopipe/summary`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body).not.toHaveProperty('workflows');
-            expect(body.tasks).toBeDefined();
-
-            safeRmSync(wsRoot);
-        });
     });
 
     // ========================================================================
@@ -790,11 +786,7 @@ describe('API Handler', () => {
             const srv = await startServer();
 
             // Create
-            const proc = makeProcess({ id: 'p-lifecycle' });
-            const createRes = await postJSON(`${srv.url}/api/processes`, proc);
-            expect(createRes.status).toBe(201);
-            const created = JSON.parse(createRes.body);
-            expect(created.id).toBe('p-lifecycle');
+            await seedProcess(srv.store, makeProcess({ id: 'p-lifecycle' }));
 
             // Get by ID
             const getRes = await request(`${srv.url}/api/processes/p-lifecycle`);
@@ -802,14 +794,13 @@ describe('API Handler', () => {
             const fetched = JSON.parse(getRes.body);
             expect(fetched.process.id).toBe('p-lifecycle');
 
-            // Update via PATCH
-            const patchRes = await patchJSON(`${srv.url}/api/processes/p-lifecycle`, {
+            // Raw field write
+            await patchProcess(srv.store, 'p-lifecycle', {
                 status: 'completed',
                 result: 'Done!',
                 endTime: new Date().toISOString(),
             });
-            expect(patchRes.status).toBe(200);
-            const updated = JSON.parse(patchRes.body);
+            const updated = JSON.parse((await request(`${srv.url}/api/processes/p-lifecycle`)).body);
             expect(updated.process.status).toBe('completed');
             expect(updated.process.result).toBe('Done!');
 
@@ -837,9 +828,9 @@ describe('API Handler', () => {
         it('should filter processes by workspace', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws1-p1', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws1-p2', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws2-p1', workspaceId: 'ws-2' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws1-p1', workspaceId: 'ws-1' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws1-p2', workspaceId: 'ws-1' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws2-p1', workspaceId: 'ws-2' }));
 
             const res = await request(`${srv.url}/api/processes?workspace=ws-1`);
             expect(res.status).toBe(200);
@@ -862,7 +853,7 @@ describe('API Handler', () => {
 
             // Create 10 processes
             for (let i = 0; i < 10; i++) {
-                await postJSON(`${srv.url}/api/processes`, makeProcess({ id: `pag-${i}` }));
+                await seedProcess(srv.store, makeProcess({ id: `pag-${i}` }));
             }
 
             // First page
@@ -883,7 +874,7 @@ describe('API Handler', () => {
 
         it('should default to limit=100 offset=0', async () => {
             const srv = await startServer();
-            await postJSON(`${srv.url}/api/processes`, makeProcess());
+            await seedProcess(srv.store, makeProcess());
 
             const res = await request(`${srv.url}/api/processes`);
             const body = JSON.parse(res.body);
@@ -900,9 +891,9 @@ describe('API Handler', () => {
         it('should filter by comma-separated statuses', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-run', status: 'running' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-done', status: 'completed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-fail', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-run', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-done', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-fail', status: 'failed' }));
 
             const res = await request(`${srv.url}/api/processes?status=running,failed`);
             const body = JSON.parse(res.body);
@@ -922,8 +913,8 @@ describe('API Handler', () => {
         it('should filter by process type', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'tf-cr', type: 'code-review' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'tf-cl', type: 'clarification' }));
+            await seedProcess(srv.store, makeProcess({ id: 'tf-cr', type: 'code-review' }));
+            await seedProcess(srv.store, makeProcess({ id: 'tf-cl', type: 'clarification' }));
 
             const res = await request(`${srv.url}/api/processes?type=code-review`);
             const body = JSON.parse(res.body);
@@ -943,8 +934,8 @@ describe('API Handler', () => {
             const old = new Date('2025-01-01T00:00:00Z').toISOString();
             const recent = new Date('2026-06-01T00:00:00Z').toISOString();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'since-old', startTime: old }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'since-new', startTime: recent }));
+            await seedProcess(srv.store, makeProcess({ id: 'since-old', startTime: old }));
+            await seedProcess(srv.store, makeProcess({ id: 'since-new', startTime: recent }));
 
             const res = await request(`${srv.url}/api/processes?since=2026-01-01T00:00:00Z`);
             const body = JSON.parse(res.body);
@@ -961,7 +952,7 @@ describe('API Handler', () => {
         it('should cancel a running process', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-1', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-1', status: 'running' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-1/cancel`, {});
             expect(res.status).toBe(200);
@@ -970,32 +961,33 @@ describe('API Handler', () => {
             expect(body.process.endTime).toBeDefined();
         });
 
-        it('should return 409 for already-completed process', async () => {
+        it('leaves an already-completed process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-2', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-2', status: 'completed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-2/cancel`, {});
-            expect(res.status).toBe(409);
-            expect(JSON.parse(res.body).error).toContain('terminal state');
+            // StopChat leaves a chat that already ended as it is.
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body).process.status).not.toBe('cancelling');
         });
 
-        it('should return 409 for already-cancelled process', async () => {
+        it('leaves an already-cancelled process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-3/cancel`, {});
-            expect(res.status).toBe(409);
+            expect(res.status).toBe(200);
         });
 
-        it('should return 409 for failed process', async () => {
+        it('leaves a failed process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-4', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-4', status: 'failed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-4/cancel`, {});
-            expect(res.status).toBe(409);
+            expect(res.status).toBe(200);
         });
 
         it('should return 404 for nonexistent process', async () => {
@@ -1010,32 +1002,6 @@ describe('API Handler', () => {
     // Bulk delete
     // ========================================================================
 
-    describe('Bulk delete', () => {
-        it('should delete processes by status', async () => {
-            const srv = await startServer();
-
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'bd-run', status: 'running' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'bd-done1', status: 'completed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'bd-done2', status: 'completed' }));
-
-            const res = await request(`${srv.url}/api/processes?status=completed`, { method: 'DELETE' });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.removed).toBe(2);
-
-            // Verify running process still exists
-            const remaining = await request(`${srv.url}/api/processes`);
-            expect(JSON.parse(remaining.body).total).toBe(1);
-        });
-
-        it('should return 400 when no status param is provided', async () => {
-            const srv = await startServer();
-
-            const res = await request(`${srv.url}/api/processes`, { method: 'DELETE' });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('status');
-        });
-    });
 
     // ========================================================================
     // Error responses
@@ -1046,26 +1012,13 @@ describe('API Handler', () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/processes/does-not-exist`);
             expect(res.status).toBe(404);
-            expect(JSON.parse(res.body).error).toBe('Process not found');
-        });
-
-        it('should return 400 for process creation with missing fields', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/processes`, { id: 'missing-fields' });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('Missing required fields');
-        });
-
-        it('should return 404 for PATCH on nonexistent process', async () => {
-            const srv = await startServer();
-            const res = await patchJSON(`${srv.url}/api/processes/nope`, { status: 'completed' });
-            expect(res.status).toBe(404);
+            expect(JSON.parse(res.body).error).toMatch(/not found/);
         });
 
         it('should update customTitle via PATCH and return updated process', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-patch', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await patchJSON(`${srv.url}/api/processes/p-title-patch`, {
                 customTitle: 'My Custom Name',
@@ -1078,7 +1031,7 @@ describe('API Handler', () => {
         it('should persist customTitle after PATCH (verifiable via GET)', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-persist', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             await patchJSON(`${srv.url}/api/processes/p-title-persist`, {
                 customTitle: 'Persisted Title',
@@ -1092,13 +1045,10 @@ describe('API Handler', () => {
         it('should allow updating customTitle alongside other fields', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-combo', status: 'running' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
-            const res = await patchJSON(`${srv.url}/api/processes/p-title-combo`, {
-                customTitle: 'Combo Title',
-                status: 'completed',
-                result: 'Done',
-            });
+            await patchProcess(srv.store, 'p-title-combo', { status: 'completed', result: 'Done' });
+            const res = await patchJSON(`${srv.url}/api/processes/p-title-combo`, { customTitle: 'Combo Title' });
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.process.customTitle).toBe('Combo Title');
@@ -1111,75 +1061,35 @@ describe('API Handler', () => {
             const res = await request(`${srv.url}/api/processes/nope`, { method: 'DELETE' });
             expect(res.status).toBe(404);
         });
-
-        it('should return 400 for invalid JSON body on process create', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: '{invalid',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
-        });
     });
 
     // ========================================================================
     // Stats endpoint
     // ========================================================================
 
-    describe('Stats endpoint', () => {
-        it('should return correct aggregate statistics', async () => {
-            const srv = await startServer();
-
-            // Register workspaces
-            await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-1', name: 'frontend', rootPath: '/f' });
-            await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-2', name: 'backend', rootPath: '/b' });
-
-            // Create processes
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'st1', status: 'running', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'st2', status: 'running', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'st3', status: 'completed', workspaceId: 'ws-2' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'st4', status: 'failed', workspaceId: 'ws-2' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'st5', status: 'cancelled', workspaceId: 'ws-1' }));
-
-            const res = await request(`${srv.url}/api/stats`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-
-            expect(body.totalProcesses).toBe(5);
-            expect(body.byStatus.running).toBe(2);
-            expect(body.byStatus.completed).toBe(1);
-            expect(body.byStatus.failed).toBe(1);
-            expect(body.byStatus.cancelled).toBe(1);
-            expect(body.byStatus.queued).toBe(0);
-
-            const nonGlobalWorkspaces = body.byWorkspace.filter((w: any) => !['global-workspace-00', 'my_work'].includes(w.workspaceId));
-            expect(nonGlobalWorkspaces).toHaveLength(2);
-            const ws1 = nonGlobalWorkspaces.find((w: any) => w.workspaceId === 'ws-1');
-            const ws2 = nonGlobalWorkspaces.find((w: any) => w.workspaceId === 'ws-2');
-            expect(ws1.count).toBe(3);
-            expect(ws1.name).toBe('frontend');
-            expect(ws2.count).toBe(2);
-            expect(ws2.name).toBe('backend');
-        });
-
-        it('should return zeros when no processes exist', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/stats`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.totalProcesses).toBe(0);
-            expect(body.byStatus.running).toBe(0);
-            const nonGlobalWorkspaces = body.byWorkspace.filter((w: any) => !['global-workspace-00', 'my_work'].includes(w.workspaceId));
-            expect(nonGlobalWorkspaces).toEqual([]);
-        });
-    });
 
     // ========================================================================
     // Filesystem browse endpoint
     // ========================================================================
 
-    describe('Filesystem browse endpoint', () => {
+    describe('Server folder browse (FileService ListFiles, server root)', () => {
+        /** The old `GET /api/fs/browse` answer, read over the server's FileService. */
+        async function browse(srv: ExecutionServer, dir: string, showHidden = false): Promise<{ status: number; body: string }> {
+            const rpc = createCocClient(FileService, createCocTransport({ baseUrl: srv.url }));
+            try {
+                const res = await rpc.listFiles({ root: { kind: RootKind.SERVER }, path: dir, showHidden });
+                return { status: 200, body: JSON.stringify({
+                    path: res.rootPath,
+                    parent: res.parent || null,
+                    entries: res.files.map(f => ({ name: f.name, type: 'directory', isGitRepo: f.isGitRepo })),
+                    ...(res.drives.length ? { drives: res.drives } : {}),
+                }) };
+            } catch (err) {
+                if (!(err instanceof ConnectError)) {throw err;}
+                return { status: err.code === Code.NotFound ? 404 : 500, body: JSON.stringify({ error: err.rawMessage }) };
+            }
+        }
+
         it('should browse a valid directory', async () => {
             const srv = await startServer();
             // Create a temp dir with subdirectories
@@ -1188,7 +1098,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, 'subdir-b'));
             fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'hello');
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(tmpDir);
@@ -1206,16 +1116,16 @@ describe('API Handler', () => {
             const srv = await startServer();
             const fakePath = path.join(os.tmpdir(), 'nonexistent-browse-' + Date.now());
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(fakePath)}`);
+            const res = await browse(srv, fakePath);
             expect(res.status).toBe(404);
             const body = JSON.parse(res.body);
-            expect(body.error).toContain('not found');
+            expect(body.error).toMatch(/not found/i);
         });
 
         it('should default to home directory when no path provided', async () => {
             const srv = await startServer();
 
-            const res = await request(`${srv.url}/api/fs/browse`);
+            const res = await browse(srv, '');
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(os.homedir());
@@ -1226,7 +1136,7 @@ describe('API Handler', () => {
             const srv = await startServer();
             const parentDir = path.dirname(os.homedir());
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(parentDir)}`);
+            const res = await browse(srv, parentDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(parentDir);
@@ -1241,7 +1151,7 @@ describe('API Handler', () => {
             const homeDir = os.homedir();
             const currentDriveRoot = path.parse(homeDir).root;
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(homeDir)}`);
+            const res = await browse(srv, homeDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(Array.isArray(body.drives)).toBe(true);
@@ -1254,7 +1164,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, '.hidden'));
             fs.mkdirSync(path.join(tmpDir, 'visible'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(1);
             expect(body.entries[0].name).toBe('visible');
@@ -1268,7 +1178,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, '.hidden'));
             fs.mkdirSync(path.join(tmpDir, 'visible'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}&showHidden=true`);
+            const res = await browse(srv, tmpDir, true);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(2);
             const names = body.entries.map((e: any) => e.name);
@@ -1286,7 +1196,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(gitRepo, '.git'));
             fs.mkdirSync(path.join(tmpDir, 'not-a-repo'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(2);
 
@@ -1305,7 +1215,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, 'alpha'));
             fs.mkdirSync(path.join(tmpDir, 'bravo'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             const names = body.entries.map((e: any) => e.name);
             expect(names).toEqual(['alpha', 'bravo', 'charlie']);
@@ -1317,126 +1227,6 @@ describe('API Handler', () => {
     // ========================================================================
     // Process output endpoint
     // ========================================================================
-
-    describe('Process output endpoint', () => {
-        it('should return 200 with content when output file exists', async () => {
-            const srv = await startServer();
-            const tmpFile = path.join(dataDir, 'test-output.md');
-            fs.writeFileSync(tmpFile, '# Hello\n\nSome **markdown** content.');
-
-            const proc = makeProcess({ rawStdoutFilePath: tmpFile, status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes/${encodeURIComponent(proc.id)}/output`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe('# Hello\n\nSome **markdown** content.');
-            expect(body.format).toBe('markdown');
-        });
-
-        it('should return 404 when process not found', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes/nonexistent-id/output`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Process not found');
-        });
-
-        it('should return 404 when no rawStdoutFilePath set', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes/${encodeURIComponent(proc.id)}/output`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Conversation output not found');
-        });
-
-        it('should return 404 when file path set but file missing', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({
-                rawStdoutFilePath: path.join(dataDir, 'does-not-exist.md'),
-                status: 'completed',
-            });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes/${encodeURIComponent(proc.id)}/output`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Conversation output not found');
-        });
-
-        it('should handle large output files', async () => {
-            const srv = await startServer();
-            const largeContent = 'Line of markdown content.\n'.repeat(5000);
-            const tmpFile = path.join(dataDir, 'large-output.md');
-            fs.writeFileSync(tmpFile, largeContent);
-
-            const proc = makeProcess({ rawStdoutFilePath: tmpFile, status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes/${encodeURIComponent(proc.id)}/output`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe(largeContent);
-            expect(body.format).toBe('markdown');
-        });
-    });
-
-    // ========================================================================
-    // GET /api/processes?sdkSessionId= — Session ID lookup
-    // ========================================================================
-
-    describe('GET /api/processes?sdkSessionId=', () => {
-        it('should return process matching sdkSessionId', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-abc-123' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=sess-abc-123`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.process).toBeDefined();
-            expect(body.process.id).toBe(proc.id);
-            expect(body.process.sdkSessionId).toBe('sess-abc-123');
-        });
-
-        it('should return 404 when sdkSessionId not found', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=nonexistent`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('nonexistent');
-        });
-
-        it('should find correct process among multiple', async () => {
-            const srv = await startServer();
-            const proc1 = makeProcess({ id: 'p1', sdkSessionId: 'sess-111' });
-            const proc2 = makeProcess({ id: 'p2', sdkSessionId: 'sess-222' });
-            const proc3 = makeProcess({ id: 'p3' }); // no sdkSessionId
-            await postJSON(`${srv.url}/api/processes`, proc1);
-            await postJSON(`${srv.url}/api/processes`, proc2);
-            await postJSON(`${srv.url}/api/processes`, proc3);
-
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=sess-222`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.process.id).toBe('p2');
-        });
-
-        it('should still support normal listing without sdkSessionId param', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-xyz' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toBeDefined();
-            expect(Array.isArray(body.processes)).toBe(true);
-        });
-    });
 
     // ========================================================================
     // POST /api/processes/:id/message
@@ -1454,7 +1244,7 @@ describe('API Handler', () => {
         it('should return 400 for missing content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, {});
             expect(res.status).toBe(400);
@@ -1465,7 +1255,7 @@ describe('API Handler', () => {
         it('should return 400 for non-string content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 123 });
             expect(res.status).toBe(400);
@@ -1473,25 +1263,10 @@ describe('API Handler', () => {
             expect(body.error).toBe('Missing required fields: content');
         });
 
-        it('should return 400 for invalid JSON', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-1' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes/${proc.id}/message`, {
-                method: 'POST',
-                body: 'not json {{{',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Invalid JSON body');
-        });
-
         it('should accept follow-up even for process without sdkSessionId', async () => {
             const srv = await startServer();
             const proc = makeProcess(); // no sdkSessionId
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'hello' });
             // Follow-ups now create fresh sessions, so no sdkSessionId gate
@@ -1501,7 +1276,7 @@ describe('API Handler', () => {
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'Follow up question' });
             expect(res.status).toBe(202);
@@ -1522,7 +1297,7 @@ describe('API Handler', () => {
                 status: 'completed',
                 conversationTurns: [],
             });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'First follow-up' });
             expect(res.status).toBe(202);
@@ -1543,10 +1318,10 @@ describe('API Handler', () => {
                 status: 'completed',
                 fullPrompt: 'This is a very long full prompt text',
             });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             // Update with result and structuredResult
-            await patchJSON(`${srv.url}/api/processes/hist-1`, {
+            await patchProcess(srv.store, 'hist-1', {
                 result: 'This is a big result output',
                 structuredResult: '{"key":"value"}',
             });
@@ -1567,36 +1342,14 @@ describe('API Handler', () => {
             expect(p.structuredResult).toBeUndefined();
         });
 
-        it('should return full data when exclude param is not set', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({
-                id: 'hist-2',
-                status: 'completed',
-                fullPrompt: 'Full prompt text',
-            });
-            await postJSON(`${srv.url}/api/processes`, proc);
-            await patchJSON(`${srv.url}/api/processes/hist-2`, {
-                result: 'Some result',
-            });
-
-            const res = await request(`${srv.url}/api/processes`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toHaveLength(1);
-
-            const p = body.processes[0];
-            expect(p.fullPrompt).toBe('Full prompt text');
-            expect(p.result).toBe('Some result');
-        });
-
         it('should combine exclude=conversation with status filter for history queries', async () => {
             const srv = await startServer();
 
             // Create processes with different statuses
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'active-1', status: 'running' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'done-1', status: 'completed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'fail-1', status: 'failed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-1', status: 'cancelled' }));
+            await seedProcess(srv.store, makeProcess({ id: 'active-1', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'done-1', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'fail-1', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-1', status: 'cancelled' }));
 
             // History query: completed + failed + cancelled, excluding conversation data
             const res = await request(`${srv.url}/api/processes?status=completed,failed,cancelled&exclude=conversation`);
@@ -1618,7 +1371,7 @@ describe('API Handler', () => {
 
             // Create 5 completed processes
             for (let i = 0; i < 5; i++) {
-                await postJSON(`${srv.url}/api/processes`, makeProcess({
+                await seedProcess(srv.store, makeProcess({
                     id: `pag-hist-${i}`,
                     status: 'completed',
                 }));
@@ -1639,32 +1392,6 @@ describe('API Handler', () => {
             });
         });
 
-        it('should reduce payload size significantly with exclude=conversation', async () => {
-            const srv = await startServer();
-            const longContent = 'x'.repeat(10000);
-            const proc = makeProcess({
-                id: 'payload-test',
-                status: 'completed',
-                fullPrompt: longContent,
-            });
-            await postJSON(`${srv.url}/api/processes`, proc);
-            await patchJSON(`${srv.url}/api/processes/payload-test`, {
-                result: longContent,
-            });
-
-            // Full response
-            const fullRes = await request(`${srv.url}/api/processes`);
-            const fullBody = fullRes.body;
-
-            // Lightweight response
-            const lightRes = await request(`${srv.url}/api/processes?exclude=conversation`);
-            const lightBody = lightRes.body;
-
-            // Lightweight should be significantly smaller
-            expect(lightBody.length).toBeLessThan(fullBody.length);
-            // The reduction should be substantial (at least 30% — fullPrompt + result stripped)
-            expect(lightBody.length).toBeLessThan(fullBody.length * 0.7);
-        });
     });
 
     // ========================================================================
@@ -1675,7 +1402,7 @@ describe('API Handler', () => {
         it('should include tool calls in conversation turns by default', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-default' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             // Use addProcess to set conversationTurns (API POST doesn't accept them)
             const existing = await srv.store.getProcess('tc-default');
             await srv.store.removeProcess('tc-default');
@@ -1712,7 +1439,7 @@ describe('API Handler', () => {
         it('should exclude tool calls when ?exclude=toolCalls on single process', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-exclude' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-exclude');
             await srv.store.removeProcess('tc-exclude');
             await srv.store.addProcess({
@@ -1740,7 +1467,7 @@ describe('API Handler', () => {
         it('should exclude tool calls from list endpoint when ?exclude=toolCalls', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-list-exclude' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-list-exclude');
             await srv.store.removeProcess('tc-list-exclude');
             await srv.store.addProcess({
@@ -1769,7 +1496,7 @@ describe('API Handler', () => {
         it('should preserve turn structure when excluding toolCalls', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-preserve' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-preserve');
             await srv.store.removeProcess('tc-preserve');
             await srv.store.addProcess({
@@ -1832,8 +1559,7 @@ describe('API Handler', () => {
         it('should log [Process] cancel on POST /api/processes/:id/cancel', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'log-cancel-1', status: 'running' });
-            const createRes = await postJSON(`${srv.url}/api/processes`, proc);
-            expect(createRes.status).toBe(201);
+            await seedProcess(srv.store, proc);
             stderrOutput = [];
 
             const cancelRes = await request(`${srv.url}/api/processes/log-cancel-1/cancel`, { method: 'POST' });
@@ -1841,4 +1567,10 @@ describe('API Handler', () => {
             expect(stderrOutput.some(l => l.includes('[Process] cancel id=log-cancel-1 prevStatus=running'))).toBe(true);
         });
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

@@ -8,33 +8,37 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
-import type { Canvas, CanvasVersion, CanvasVersionMeta, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import type { File } from '@plusplusoneplusplus/coc-api';
 import type { SaveState } from '../canvas-panel-model';
+import {
+    canvasTypeOf, getCanvasVersion, isRecordConflict, listCanvasVersions, revisionOf, saveCanvas, type CanvasDoc,
+} from '../canvasRecords';
 
 export interface UseCanvasVersionsOptions {
     client: CocClient;
     workspaceId: string;
     canvasId: string;
-    canvas: Canvas | null;
-    canvasRef: React.MutableRefObject<Canvas | null>;
+    canvas: CanvasDoc | null;
+    canvasRef: React.MutableRefObject<CanvasDoc | null>;
     /** Bumped by useCanvasRecord after each successful load. */
     loadNonce: number;
     /** Adopts the restored canvas as the clean current state. */
-    adoptSaved: (saved: Canvas) => void;
+    adoptSaved: (saved: CanvasDoc) => void;
     setSaveState: React.Dispatch<React.SetStateAction<SaveState>>;
 }
 
 export interface CanvasVersions {
-    versions: CanvasVersionMeta[];
+    /** The record's revisions, newest first (`revision`, `name`, `document.lastEditor`, `updatedAt`). */
+    versions: File[];
     /** Non-null while browsing an older revision read-only. */
-    viewingVersion: CanvasVersion | null;
+    viewingVersion: CanvasDoc | null;
     /** Revision currently displayed — the browsed one, else the live canvas. */
     viewingRevision: number;
-    olderMeta: CanvasVersionMeta | undefined;
-    newerMeta: CanvasVersionMeta | undefined;
+    olderMeta: File | undefined;
+    newerMeta: File | undefined;
     restoring: boolean;
-    openVersion: (meta: CanvasVersionMeta) => void;
+    openVersion: (meta: File) => void;
     backToLatest: () => void;
     restore: () => Promise<void>;
 }
@@ -42,8 +46,8 @@ export interface CanvasVersions {
 export function useCanvasVersions({
     client, workspaceId, canvasId, canvas, canvasRef, loadNonce, adoptSaved, setSaveState,
 }: UseCanvasVersionsOptions): CanvasVersions {
-    const [versions, setVersions] = useState<CanvasVersionMeta[]>([]);
-    const [viewingVersion, setViewingVersion] = useState<CanvasVersion | null>(null);
+    const [versions, setVersions] = useState<File[]>([]);
+    const [viewingVersion, setViewingVersion] = useState<CanvasDoc | null>(null);
     const [restoring, setRestoring] = useState(false);
 
     // Reset on canvas switch, before any fetch for the new canvas lands.
@@ -53,22 +57,22 @@ export function useCanvasVersions({
     }, [workspaceId, canvasId]);
 
     useEffect(() => {
-        if (loadNonce === 0 || canvas?.type === 'copilot-extension') return;
-        client.canvases.listVersions(workspaceId, canvasId)
+        if (loadNonce === 0 || canvasTypeOf(canvas) === 'copilot-extension') return;
+        listCanvasVersions(client, workspaceId, canvasId)
             .then(setVersions)
             .catch(() => { /* version history is best-effort */ });
     }, [workspaceId, canvasId, loadNonce]);
 
-    const viewingRevision = viewingVersion?.revision ?? canvas?.revision ?? 0;
-    const olderMeta = versions.find(v => v.revision < viewingRevision);
-    const newerMeta = [...versions].reverse().find(v => v.revision > viewingRevision);
+    const viewingRevision = viewingVersion ? revisionOf(viewingVersion) : revisionOf(canvas);
+    const olderMeta = versions.find(v => revisionOf(v) < viewingRevision);
+    const newerMeta = [...versions].reverse().find(v => revisionOf(v) > viewingRevision);
 
-    const openVersion = useCallback((meta: CanvasVersionMeta) => {
-        if (canvas && meta.revision >= canvas.revision) {
+    const openVersion = useCallback((meta: File) => {
+        if (canvas && revisionOf(meta) >= revisionOf(canvas)) {
             setViewingVersion(null);
             return;
         }
-        client.canvases.getVersion(workspaceId, canvasId, meta.revision)
+        getCanvasVersion(client, workspaceId, canvasId, revisionOf(meta))
             .then(setViewingVersion)
             .catch(() => { /* keep current view on fetch failure */ });
     }, [workspaceId, canvasId, canvas]);
@@ -77,20 +81,20 @@ export function useCanvasVersions({
 
     const restore = useCallback(async () => {
         const current = canvasRef.current;
-        if (!current || current.type === 'copilot-extension' || !viewingVersion || restoring) return;
+        if (!current || canvasTypeOf(current) === 'copilot-extension' || !viewingVersion || restoring) return;
         setRestoring(true);
         try {
-            const saved = await client.canvases.save(workspaceId, canvasId, {
+            const saved = await saveCanvas(client, workspaceId, canvasId, {
                 content: viewingVersion.content,
-                expectedRevision: current.revision,
+                baseRevision: revisionOf(current),
             });
             adoptSaved(saved);
             setViewingVersion(null);
-            client.canvases.listVersions(workspaceId, canvasId)
+            listCanvasVersions(client, workspaceId, canvasId)
                 .then(setVersions)
                 .catch(() => { /* best-effort */ });
         } catch (err) {
-            setSaveState(err instanceof CocApiError && err.status === 409 ? 'conflict' : 'error');
+            setSaveState(isRecordConflict(err) ? 'conflict' : 'error');
         } finally {
             setRestoring(false);
         }

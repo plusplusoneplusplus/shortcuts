@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
-    autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, parseAutoCompactSettings, readAutoCompact,
+    autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings, parseAutoCompactSettings, readAutoCompact,
     resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
 } from '../../../src/server/processes/auto-compact';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
@@ -39,7 +42,7 @@ describe('Chat auto-compact lifecycle', () => {
         proc = {
             id: 'queue_sentinel', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'watch',
             sdkSessionId: 'session-1', workingDirectory: process.cwd(), conversationTurns: [],
-            metadata: { type: 'chat', workspaceId: 'ws-a', provider: 'copilot', mode: 'sentinel' },
+            metadata: { type: 'chat', workspaceId: 'ws-a', provider: 'codex', mode: 'sentinel' },
         };
         await store.addProcess(proc);
         bridge = {
@@ -327,7 +330,7 @@ describe('Chat auto-compact lifecycle', () => {
     it('places automatic compaction before already-buffered turns', async () => {
         await enable();
         await store.updateProcess(proc.id, { pendingMessages: [
-            { id: 'p1', content: 'p1', createdAt: new Date().toISOString(), provider: 'copilot' },
+            { id: 'p1', content: 'p1', createdAt: new Date().toISOString(), provider: 'codex' },
         ] } as any);
         await respond({ currentTokens: 950, tokenLimit: LIMIT });
         expect(queue.getQueued().map(task => task.payload.kind === 'compact' ? 'compact' : task.id)).toEqual(['compact', `pending-${proc.id}-p1`]);
@@ -342,7 +345,7 @@ describe('Chat auto-compact lifecycle', () => {
         const user = queue.enqueue({ id: 'user', processId: proc.id, type: 'chat', priority: 'high',
             payload: { kind: 'chat', processId: proc.id, prompt: 'user' }, config: {} });
         const review = { id: 'review', relayRequestId: 'review', content: 'delegated review',
-            createdAt: new Date().toISOString(), provider: 'copilot' as const,
+            createdAt: new Date().toISOString(), provider: 'codex' as const,
             context: { source: 'delegation' } };
         await store.updateProcess(proc.id, { pendingMessages: [review] });
         const result = await executor.execute(queue.getTask(first)!);
@@ -371,7 +374,7 @@ describe('Chat auto-compact lifecycle', () => {
             await started;
             const delivery = new ProcessMessageDeliveryService({ store: store as any, bridge });
             const arrival = await delivery.deliver(await current(), { content: 'during', displayContent: 'during',
-                deliveryMode: 'enqueue', pasteExternalized: false, provider: 'copilot' });
+                deliveryMode: 'enqueue', pasteExternalized: false, provider: 'codex' });
             expect(arrival.taskId).toBeDefined();
             expect(queue.peek()).toBeUndefined();
             expect(await cancelQueuedCompaction(store as any, await current(), bridge)).toBe(false);
@@ -463,6 +466,24 @@ describe('Chat auto-compact lifecycle', () => {
         expect((await autoState())?.taskId).toBeUndefined();
     });
 
+    it('leaves Codex compaction to Codex only when background compaction is turned on', async () => {
+        await enable();
+        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id, undefined, { codexBackgroundCompaction: true }))
+            .toEqual({ action: 'skipped', reason: 'provider-native' });
+        expect(compactTasks()).toHaveLength(0);
+        await respond({ currentTokens: 900, tokenLimit: LIMIT });
+        expect(queuedCompact()).toBeDefined();
+    });
+
+    it.each(['copilot', 'claude'])('leaves compaction to %s, which compacts in the background itself', async provider => {
+        await store.updateProcess(proc.id, { metadata: { ...(await current()).metadata!, provider } as any });
+        await enable();
+        await respond({ currentTokens: 900, tokenLimit: LIMIT });
+        expect(compactTasks()).toHaveLength(0);
+        expect(await autoState()).toMatchObject({ enabled: true, consecutiveFailures: 0 });
+        expect((await autoState())?.paused).toBeUndefined();
+    });
+
     it('validates settings', () => {
         for (const thresholdTokens of [1, 700000, Number.MAX_SAFE_INTEGER]) {
             expect(parseAutoCompactSettings({ enabled: true, thresholdTokens })).toEqual({ enabled: true, thresholdTokens });
@@ -487,7 +508,7 @@ describe('auto-compact queued cancellation through the workspace router', () => 
             await store.addProcess({ id: 'queue_s', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 's',
                 sdkSessionId: 'sess', currentTokens: 900, tokenLimit: 1000, workingDirectory: process.cwd(),
                 conversationTurns: [{ role: 'assistant', content: 'r', timestamp: new Date(), turnIndex: 0, timeline: [] }],
-                metadata: { type: 'chat', workspaceId: 'ws-a', mode: 'sentinel' } });
+                metadata: { type: 'chat', workspaceId: 'ws-a', provider: 'codex', mode: 'sentinel' } });
             router.registerRepoId('ws-a', process.cwd());
             await saveAutoCompactSettings(store as any, 'queue_s', 'ws-a', { enabled: true, thresholdTokens: 800 });
             const result = await maybeAutoCompactAfterResponse(store as any, router, 'queue_s');
@@ -498,5 +519,69 @@ describe('auto-compact queued cancellation through the workspace router', () => 
                 .toMatchObject({ consecutiveFailures: 0, lastResult: { outcome: 'cancelled', turnIndex: 0 } }));
             expect((await store.getProcess('queue_s'))!.metadata!.compaction).toMatchObject({ state: 'cancelled' });
         } finally { router.dispose(); }
+    });
+});
+
+describe('nativeCompactionOptions', () => {
+    const chat = (autoCompact: unknown, limit: { tokenLimit?: number } = { tokenLimit: 1000 }) =>
+        ({ ...limit, metadata: { type: 'chat', autoCompact } }) as any;
+    const on = (thresholdTokens: number) => ({ enabled: true, thresholdTokens });
+
+    it('maps the chat threshold to the provider\'s native trigger', () => {
+        expect(nativeCompactionOptions('copilot', chat(on(600)))).toEqual({ backgroundCompactionThreshold: 0.6 });
+        expect(nativeCompactionOptions('claude', chat(on(600)))).toEqual({
+            environmentVariables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60' },
+        });
+    });
+
+    it('clamps the fraction so native compaction never starts too early or too late', () => {
+        expect(nativeCompactionOptions('copilot', chat(on(10)))).toEqual({ backgroundCompactionThreshold: 0.1 });
+        expect(nativeCompactionOptions('copilot', chat(on(5000)))).toEqual({ backgroundCompactionThreshold: 0.9 });
+        expect(nativeCompactionOptions('claude', chat(on(5000))).environmentVariables).toEqual({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '90' });
+    });
+
+    it('keeps provider defaults when auto-compact is off or the window is unknown', () => {
+        expect(nativeCompactionOptions('copilot', undefined)).toEqual({});
+        expect(nativeCompactionOptions('copilot', chat(undefined))).toEqual({});
+        expect(nativeCompactionOptions('copilot', chat({ enabled: false, thresholdTokens: 600 }))).toEqual({});
+        expect(nativeCompactionOptions('claude', chat(on(600), {}))).toEqual({});
+        expect(nativeCompactionOptions('claude', chat(on(600), { tokenLimit: 0 }))).toEqual({});
+    });
+
+    it('returns nothing for providers CoC compacts itself', () => {
+        for (const provider of ['codex', 'opencode', 'freehand'] as const) {
+            expect(nativeCompactionOptions(provider, chat(on(600)))).toEqual({});
+        }
+        expect(nativeCompactionOptions('codex', chat(on(600)), { codexBackgroundCompaction: false })).toEqual({});
+    });
+
+    it('turns on Codex background compaction with the chat threshold as its token limit', () => {
+        const settings = { codexBackgroundCompaction: true };
+        expect(nativeCompactionOptions('codex', chat(on(600)), settings)).toEqual({
+            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 600 },
+        });
+        // Absolute tokens: no window needed and no clamping.
+        expect(nativeCompactionOptions('codex', chat(on(5000), {}), settings)).toEqual({
+            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 5000 },
+        });
+        // Auto-compact off or a first turn: Codex's own limit, still in the background.
+        for (const proc of [undefined, chat(undefined), chat({ enabled: false, thresholdTokens: 600 })]) {
+            expect(nativeCompactionOptions('codex', proc, settings)).toEqual({ codexThreadConfig: { features: { async_compaction: true } } });
+        }
+        // The Codex setting never changes the other providers.
+        expect(nativeCompactionOptions('copilot', chat(on(600)), settings)).toEqual({ backgroundCompactionThreshold: 0.6 });
+        expect(nativeCompactionOptions('opencode', chat(on(600)), settings)).toEqual({});
+    });
+
+    it('reads the Codex setting from the config file, defaulting off', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-native-compaction-'));
+        try {
+            expect(readNativeCompactionSettings(undefined)).toEqual({});
+            expect(readNativeCompactionSettings(dir)).toEqual({ codexBackgroundCompaction: false });
+            fs.writeFileSync(path.join(dir, 'config.yaml'), 'codex:\n  backgroundCompaction: true\n');
+            expect(readNativeCompactionSettings(dir)).toEqual({ codexBackgroundCompaction: true });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

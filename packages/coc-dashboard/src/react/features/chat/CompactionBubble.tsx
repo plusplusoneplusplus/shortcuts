@@ -50,3 +50,19 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
         </div>
     );
 }
+
+/**
+ * Quiet note for a compaction that failed: not a chat error, since the
+ * conversation itself is fine. Dismissible.
+ */
+export function CompactionErrorNote({ error, onDismiss }: { error: string; onDismiss?: () => void }) {
+    return (
+        <div role="status" data-testid="compaction-error" className="flex items-start gap-2 text-xs text-[#848484]">
+            <span className="min-w-0 break-words">Compaction didn't run: {error}</span>
+            {onDismiss && (
+                <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}
+                    className="shrink-0 px-1 leading-none hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">×</button>
+            )}
+        </div>
+    );
+}

@@ -6,7 +6,8 @@
 //! the query (in the SDK's order, not the caller's), the `Accept` media type
 //! and whether the response goes through typed-rest-client's JSON handling or
 //! comes back as the raw stream. The SDK names (`git.getPullRequests`) are
-//! the method names on `GitApi`, `WorkItemTrackingApi` and `LocationsApi`.
+//! the method names on `GitApi`, `WorkItemTrackingApi`, `BuildApi`, `PolicyApi` and
+//! `LocationsApi`.
 
 /// How a response is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +23,7 @@ pub enum ResponseKind {
 pub struct Endpoint {
     pub name: &'static str,
     pub verb: &'static str,
-    /// The location area: `git`, `wit` or `Location`.
+    /// The location area: `git`, `wit`, `build` or `Location`.
     pub area: &'static str,
     pub location_id: &'static str,
     /// The version the SDK requests; negotiated against the server's location.
@@ -125,6 +126,15 @@ pub const ENDPOINTS: &[Endpoint] = &[
         &["searchCriteria", "maxCommentLength", "$skip", "$top"],
     ),
     rest(
+        "git.getRepository",
+        "GET",
+        "git",
+        "225f7195-f9c7-4d14-ab28-a83f7ff77e1f",
+        "7.2-preview.2",
+        REPO_ROUTE,
+        &[],
+    ),
+    rest(
         "git.getPullRequestById",
         "GET",
         "git",
@@ -185,6 +195,33 @@ pub const ENDPOINTS: &[Endpoint] = &[
         "4b6702c7-aa35-4b89-9c96-b9abf6d3e540",
         "7.2-preview.1",
         PR_ROUTE,
+        &[],
+    ),
+    rest(
+        "git.createPullRequestReviewer",
+        "PUT",
+        "git",
+        "4b6702c7-aa35-4b89-9c96-b9abf6d3e540",
+        "7.2-preview.1",
+        &["project", "repositoryId", "pullRequestId", "reviewerId"],
+        &[],
+    ),
+    rest(
+        "git.updateThread",
+        "PATCH",
+        "git",
+        "ab6e2e5d-a0b7-4153-b64a-a4efe0d49449",
+        "7.2-preview.1",
+        &["project", "repositoryId", "pullRequestId", "threadId"],
+        &[],
+    ),
+    rest(
+        "git.createComment",
+        "POST",
+        "git",
+        "965a3ec7-5ed8-455a-bdcb-835a5ea7fe7b",
+        "7.2-preview.1",
+        &["project", "repositoryId", "pullRequestId", "threadId"],
         &[],
     ),
     rest(
@@ -314,6 +351,35 @@ pub const ENDPOINTS: &[Endpoint] = &[
         "7.1-preview.3",
         &["project", "workItemId"],
         &[],
+    ),
+    // ── Build ────────────────────────────────────────────────
+    rest(
+        "build.getBuildTimeline",
+        "GET",
+        "build",
+        "8baac422-4c6e-4de5-8532-db96d92acffa",
+        "7.2-preview.3",
+        &["project", "buildId", "timelineId"],
+        &["changeId", "planId"],
+    ),
+    rest(
+        "build.getBuildLogLines",
+        "GET",
+        "build",
+        "35a80daf-7f30-45fc-86e8-6b813d9c90df",
+        "7.2-preview.2",
+        &["project", "buildId", "logId"],
+        &["startLine", "endLine"],
+    ),
+    // ── Policy ───────────────────────────────────────────────
+    rest(
+        "policy.getPolicyEvaluations",
+        "GET",
+        "policy",
+        "c23ddff5-229c-4d04-a80b-0fdce9f360c8",
+        "7.2-preview.1",
+        &["project"],
+        &["artifactId", "includeNotApplicable", "$top", "$skip"],
     ),
 ];
 

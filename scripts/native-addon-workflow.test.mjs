@@ -48,8 +48,6 @@ function jobBlock(workflow, name) {
 // Notes capability, and repo listing and file search have no JavaScript lane.
 // Every workflow job that boots the server must wait for and download the
 // platform addon, and nothing may reintroduce a COC_NATIVE=0 opt-out.
-// coccontainer counts too: its agent and messaging stores open SQLite through
-// the addon, so its server dies at startup without the binary.
 const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
 
 test("every job that boots the coc server supplies the addon", () => {
@@ -169,6 +167,25 @@ test("every node_modules cache is keyed by OS and architecture", () => {
     for (const key of keys) {
         assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}");
     }
+});
+
+// A node_modules copy saved on a pull request is private to it; at ~900 MB per
+// OS those copies overflowed the 10 GB cache and evicted main's native
+// binaries. Pull requests restore only; main warms the cache on every push.
+test("node_modules is saved from main only, and every push warms it", () => {
+    const steps = loadAction("node-deps").runs.steps;
+    assert.ok(!steps.some((step) => /^actions\/cache@/.test(step.uses ?? "")), "node-deps must not save from pull requests");
+    const restore = steps.find((step) => step.id === "cache");
+    assert.match(restore.uses, /^actions\/cache\/restore@/);
+    const save = steps.find((step) => /^actions\/cache\/save@/.test(step.uses ?? ""));
+    assert.ok(save, "node-deps saves on main");
+    assert.equal(save.if, "steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'");
+    assert.equal(save.with.key, "${{ steps.cache.outputs.cache-primary-key }}");
+    assert.equal(save.with.path, restore.with.path);
+    const warm = jobOf("node-modules-warm");
+    assert.equal(warm.if, "github.event_name == 'push'");
+    assert.deepEqual(warm.strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
+    assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
 });
 
 test("the Rust target cache is saved from main only", () => {
@@ -516,14 +533,12 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     const download = find((step) => step.uses === 'actions/download-artifact@v4', 'addon download');
     const build = find((step) => step.name === 'Build messaging consumers', 'Build messaging consumers');
     const connector = find((step) => step.name === 'Run connector contracts and regressions', 'connector suite');
-    const container = find((step) => step.name === 'Run container messaging regressions', 'container suite');
     assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
     assert.equal(steps[download].with.path, 'packages/coc-native');
-    assert.ok(forge < build && download < build && build < connector && build < container);
-    assert.equal(steps[build].run, 'npm run build -w packages/coc-connector -w packages/coccontainer');
+    assert.ok(forge < build && download < build && build < connector);
+    assert.equal(steps[build].run, 'npm run build -w packages/coc-api -w packages/coc-connector');
     assert.equal(steps[connector].run, 'npm run test:run -w packages/coc-connector');
-    assert.equal(steps[container].run, 'npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts');
-    for (const index of [forge, download, build, connector, container]) {
+    for (const index of [forge, download, build, connector]) {
         assert.equal(steps[index].if, undefined, 'consumer validation and its prerequisites must run and fail normally on every platform');
         assert.equal(steps[index]['continue-on-error'], undefined);
     }
@@ -764,9 +779,9 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
 });
 
-test("a new push to a pull request cancels its superseded run, never a main run", () => {
+test("a new push to a pull request cancels its superseded run; main pushes queue in one group, never cancelled", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
 });
@@ -784,7 +799,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "ci"].includes(name)) {
+        if (["changes", "coc-native", "node-modules-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
             assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);

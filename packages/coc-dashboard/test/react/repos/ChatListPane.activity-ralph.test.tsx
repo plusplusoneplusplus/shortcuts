@@ -99,12 +99,9 @@ vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
 
 // ❗ Critical: enable ralph so applyRalphGrouping actually groups.
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isChatFoldersEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => true,
     isCronEnabled: () => mockLoopsEnabled,
@@ -118,7 +115,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             summarize: vi.fn().mockResolvedValue({ taskId: null }),
             deleteHistoryEntry: mockDeleteHistoryEntry,
         },
-        workspaces: { deleteHistory: mockDeleteHistory },
+        chatRpc: { deleteChat: mockDeleteHistory },
     }),
 }));
 

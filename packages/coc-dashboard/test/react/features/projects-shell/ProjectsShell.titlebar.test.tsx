@@ -17,7 +17,7 @@ vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' }),
 }));
 vi.mock('../../../../src/react/features/projects-shell/useProjectChats', () => ({
-    useProjectChats: () => ({ chats: [], loading: false, error: null, reload: vi.fn() }),
+    useProjectChats: () => ({ chats: [], truncated: false, loaded: true, loading: false, error: null, refresh: vi.fn() }),
 }));
 vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
     InboxView: () => null,

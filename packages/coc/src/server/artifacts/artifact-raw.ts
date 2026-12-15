@@ -1,5 +1,5 @@
 /**
- * The bytes and headers `GET /api/workspaces/:id/artifacts/:aid/raw` serves.
+ * The bytes and headers `GET /api/raw?root=artifact` serves.
  *
  * Active content (HTML, SVG) is served under a CSP `sandbox` with network
  * access blocked, so opening the raw URL directly gets the same isolation as

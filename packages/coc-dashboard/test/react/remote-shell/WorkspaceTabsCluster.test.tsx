@@ -29,7 +29,6 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({ useRepos: () => ({ 
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({ useTerminalEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({ usePullRequestsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useDreamsEnabled', () => ({ useDreamsEnabled: () => mockPageTabsEnabled }));
-vi.mock('../../../src/react/hooks/feature-flags/useNativeCliSessionsEnabled', () => ({ useNativeCliSessionsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({ useShowPlanDepTab: () => mockPageTabsEnabled }));
 vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({ useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled }));
 vi.mock('../../../src/react/queue/hooks/useRepoQueueStats', () => ({ isHidden: () => false }));
@@ -46,7 +45,7 @@ import { WorkspaceTabsCluster } from '../../../src/react/features/remote-shell/W
 
 const SHORTCUTS = 'https://github.com/acme/shortcuts.git';
 const repo = (id: string, name: string, branch = 'main') => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl: SHORTCUTS, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl: SHORTCUTS, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch, dirty: false, remoteUrl: SHORTCUTS },
 });
 

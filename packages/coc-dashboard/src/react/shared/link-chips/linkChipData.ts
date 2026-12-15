@@ -1,15 +1,14 @@
 /**
  * Link chips — data layer.
  *
- * Loads the chat / PR state a chip shows through the existing REST routes
- * (`GET /processes/:id`, `GET /origins/:origin/pull-requests/:id`,
- * `GET /origins/:origin/pull-request-chat-bindings`) and keeps it in a small
+ * Loads the chat / PR state a chip shows (`GET /processes/:id`, and
+ * PullRequestService GetPullRequest / ListPullRequestChats) and keeps it in a small
  * page-wide cache: entries live for {@link LINK_CHIP_TTL_MS}, concurrent loads
  * of one key share a request, and a failed load is remembered as `error` for
  * the same TTL so a long transcript never retries in a loop.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -27,6 +26,12 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
+import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildCheckRowsFromChecks } from '../../features/pull-requests/pr-derived-data';
+import { summarizeCheckRows, type CheckStatusSummary } from '../../features/pull-requests/PrChecksSummary';
+import { prMergeInfo, type PrMergeInfo, type PrReviewerLike } from './prStatusModel';
+import { chatReads } from '../../api/chatReads';
+import { prReads } from '../../api/pullRequests';
 
 export const LINK_CHIP_TTL_MS = 60_000;
 
@@ -118,7 +123,7 @@ function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string }
 
 export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
     const { client, workspace } = chatClient(ref);
-    const result = await client.processes.get(ref.processId, {
+    const result = await chatReads(client).get(ref.processId, {
         ...(workspace ? { workspace } : {}),
         exclude: ['conversation', 'toolCalls'],
     }, { priority: 'low' });
@@ -146,9 +151,9 @@ export async function loadChatPrCounts(ref: ChatLinkRef, workspaceId: string, re
     const { originId } = resolveRepoOriginScope(repo);
     const selectionId = getWorkspaceSelectionId(repo.workspace);
     const client = getCocClientForWorkspace(selectionId);
-    const response = await client.pullRequests.listChatBindingsForOrigin(originId, { taskId: ref.processId });
+    const response = await prReads(client).listChatBindingsForOrigin(originId, { workspaceId, taskId: ref.processId });
     const prIds = Object.keys(response?.bindings ?? {});
-    const states = await Promise.all(prIds.map(prId => client.pullRequests
+    const states = await Promise.all(prIds.map(prId => prReads(client)
         .getForOrigin(originId, prId, { workspaceId })
         .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
         .catch(() => null)));
@@ -161,6 +166,8 @@ export interface PrChipData {
     pr: PrStatusCardPr;
     state: PrChipState;
     createdAt?: string;
+    /** Mergeability and auto-merge / auto-complete, from the detail. */
+    merge?: PrMergeInfo;
 }
 
 export function prChipKey(ref: PrLinkRef): string {
@@ -169,22 +176,54 @@ export function prChipKey(ref: PrLinkRef): string {
 
 /** The registered workspace whose remote is the PR's repo; local workspaces first. */
 export function findWorkspaceForPr(ref: PrLinkRef, repos: readonly RepoData[]): RepoData | null {
-    const matches = repos.filter(repo => remoteMatchesPr(repo?.gitInfo?.remoteUrl ?? repo?.workspace?.remoteUrl, ref));
+    const matches = repos.filter(repo => remoteMatchesPr(repo?.gitInfo?.remoteUrl || repo?.workspace?.remoteUrl, ref));
     return matches.find(repo => !parseRemoteCloneKey(getWorkspaceSelectionId(repo.workspace))) ?? matches[0] ?? null;
 }
 
 export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChipData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
-    const detail = await getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace))
-        .pullRequests.getForOrigin(originId, String(ref.number), { workspaceId });
+    const detail = await prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)))
+        .getForOrigin(originId, String(ref.number), { workspaceId });
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
     if (!pr || !state) {throw new Error('Pull request details unavailable');}
     const createdAt = readCreatedAt(detail);
-    return { pr, state, ...(createdAt ? { createdAt } : {}) };
+    return { pr, state, ...(createdAt ? { createdAt } : {}), merge: prMergeInfo(detail, ref.provider) };
 }
 
 function readCreatedAt(detail: unknown): string | undefined {
     const value = (detail as { createdAt?: unknown } | null)?.createdAt;
     return typeof value === 'string' ? value : undefined;
+}
+
+// ── Live PR status (CI checks + reviews) ─────────────────────────────────────
+
+/** What a PR hover card loads when it opens on an open PR: CI checks and reviews. */
+export interface PrLiveStatus {
+    checks: CheckStatusSummary | null;
+    reviewers: PrReviewerLike[] | null;
+}
+
+/** Cache key for a PR's live status, by the workspace's origin and the PR number. */
+export function prLiveStatusKey(repo: RepoData, number: string | number): string {
+    return `pr-status:${resolveRepoOriginScope(repo).originId}:${number}`;
+}
+
+/**
+ * Loads a PR's checks and reviewers through PullRequestService (same calls
+ * for GitHub and Azure DevOps). Each part is best-effort: a failed read is null.
+ */
+export async function loadPrLiveStatus(repo: RepoData, number: string | number): Promise<PrLiveStatus> {
+    const { originId, workspaceId } = resolveRepoOriginScope(repo);
+    const prs = prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)));
+    const prId = String(number);
+    const [checks, reviewers] = await Promise.all([
+        (async () => prs.getChecksForOrigin(originId, prId, { workspaceId }))().catch(() => null),
+        (async () => prs.getReviewersForOrigin(originId, prId, { workspaceId }))().catch(() => null),
+    ]);
+    const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
+    return {
+        checks: rows ? summarizeCheckRows(rows) : null,
+        reviewers: reviewers ? (reviewers.reviewers ?? []) as PrReviewerLike[] : null,
+    };
 }

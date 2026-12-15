@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { StrictMode } from 'react';
 import { BrowserDemoReview } from '../../../src/react/shared/file-path/BrowserDemoReview';
 import { listBrowserDemos, resetBrowserDemosForTest, runBrowserDemoCommand, setBrowserDemoViewingChat } from '../../../src/react/shared/file-path/browser-demo';

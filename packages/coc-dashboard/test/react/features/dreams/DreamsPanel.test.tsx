@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { DreamCard } from '@plusplusoneplusplus/coc-client';
+import type { DreamCard } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelHostProvider } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { dreamsOptions } from '../../../helpers/dreams-rpc';
 
 const mocks = vi.hoisted(() => ({
     isDreamsEnabled: vi.fn(),
@@ -26,17 +27,10 @@ vi.mock('../../../../src/react/utils/config', () => ({
 }));
 
 const makeClient = vi.hoisted(() => () => ({
+        options: dreamsOptions(mocks),
         preferences: {
             getRepo: mocks.getRepo,
             patchRepo: mocks.patchRepo,
-        },
-        dreams: {
-            listCards: mocks.listCards,
-            runNow: mocks.runNow,
-            approve: mocks.approve,
-            dismiss: mocks.dismiss,
-            convert: mocks.convert,
-            markSuperseded: mocks.markSuperseded,
         },
         queue: {
             enqueue: mocks.queueEnqueue,
@@ -92,13 +86,7 @@ beforeEach(() => {
     mocks.patchRepo.mockResolvedValue({ dreams: { enabled: true } });
     mocks.listCards.mockResolvedValue([sampleCard]);
     mocks.runNow.mockResolvedValue({
-        task: {
-            id: 'dream-task-2',
-            type: 'dream-run',
-            status: 'queued',
-            displayName: 'Dream Run: Manual',
-            payload: { kind: 'dream-run', workspaceId: 'ws-1', trigger: 'manual' },
-        },
+        task: { id: 'dream-task-2' },
     });
     mocks.approve.mockResolvedValue({ ...sampleCard, status: 'approved', approvedAt: '2026-06-10T08:03:00.000Z' });
     mocks.dismiss.mockResolvedValue({ ...sampleCard, status: 'dismissed', dismissedAt: '2026-06-10T08:03:00.000Z' });
@@ -197,7 +185,8 @@ describe('DreamsPanel', () => {
 
         await waitFor(() => expect(mocks.runNow).toHaveBeenCalledWith('ws-1'));
         expect(await screen.findByTestId('dreams-run-summary')).toBeTruthy();
-        expect(screen.getByText('Dream Run: Manual')).toBeTruthy();
+        expect(screen.getByText('dream-task-2')).toBeTruthy();
+        expect(screen.getByText('running')).toBeTruthy();
         expect(screen.getByText('Open task').getAttribute('href')).toBe('#process/queue_dream-task-2');
     });
 

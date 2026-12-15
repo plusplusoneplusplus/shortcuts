@@ -9,6 +9,7 @@ import '../language-servers/fileIdentityMock';
  *
  * @vitest-environment jsdom
  */
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -70,14 +71,15 @@ import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState }
 import { EMPTY_UNIFIED_PANEL, openTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const CHAT = 'chat-1';
 const REMOTE = 'remote:srv:ws-1';
 const HASH = 'a'.repeat(40);
 const BLAME = {
-    lines: [{ hash: HASH, text: 'one' }, { hash: HASH, text: 'two' }],
-    commits: { [HASH]: { hash: HASH, shortHash: 'aaaaaaa', subject: 'Add', author: 'Ann', authorEmail: 'a@x', date: '2026-01-01T00:00:00Z', path: 'src/app.ts' } },
+    lines: [{ sha: HASH, text: 'one' }, { sha: HASH, text: 'two' }],
+    commits: [{ sha: HASH, shortSha: 'aaaaaaa', subject: 'Add', author: 'Ann', authorEmail: 'a@x', committedAt: timestampFromDate(new Date('2026-01-01T00:00:00Z')), file: { path: 'src/app.ts' } }],
 };
 
 function dockStub(): WorkspaceDockController {
@@ -114,7 +116,7 @@ beforeEach(() => {
     getCocClientForWorkspace.mockReset();
     getCocClientForWorkspace.mockReturnValue({
         git: { getFileBlame },
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     });
     applyRuntimeConfigPatch({ fileBlameEnabled: true, fileHistoryEnabled: true });
 });

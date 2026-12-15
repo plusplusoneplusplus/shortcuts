@@ -12,12 +12,6 @@ import { diffLayoutRect } from './diffLayoutRect';
 import { getLanguageFromFileName, highlightBlock, escapeHtml } from '../hooks/useSyntaxHighlight';
 import { DiffContextMenu } from '../../../tasks/comments/DiffContextMenu';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
-import type { HunkCategory, HunkClassification } from '@plusplusoneplusplus/coc-client';
-import {
-    CATEGORY_LABELS,
-    HUNK_CATEGORIES,
-    pickDominantClassification,
-} from '@plusplusoneplusplus/coc-client';
 import {
     applyMatchHighlights,
     splitIntraPartsByRanges,
@@ -73,18 +67,6 @@ export interface UnifiedDiffViewerProps {
     ) => void;
     onCommentClick?: (comment: DiffComment, event: React.MouseEvent) => void;
     /**
-     * Optional classification integration for AC-02. When the trio
-     * (filePath, getHunkClassification, activeFilters) is provided, hunks
-     * whose category is not in activeFilters collapse into a single summary
-     * row with category, intensity, reason, changed-line count, and an
-     * expand control. Reviewer can expand an individual collapsed hunk
-     * without resetting filters; setting activeFilters to all categories
-     * ("Show all") also restores all hunks.
-     */
-    filePath?: string;
-    getHunkClassification?: (filePath: string, hunkIndex: number) => HunkClassification | undefined;
-    activeFilters?: Set<HunkCategory>;
-    /**
      * In-diff Ctrl+F find highlight ranges, keyed by diff-line index. When a
      * line has ranges they are overlaid as `<mark>` on top of the syntax-
      * highlighted HTML (or the word-diff parts) with the active match
@@ -97,79 +79,6 @@ export interface UnifiedDiffViewerProps {
      * composer as diff-selection context (repo, file, line ranges, ref).
      */
     diffSelectionDragSource?: DiffSelectionDragSource;
-}
-
-/** Per-hunk metadata used to drive AC-02 collapsed summary rows. */
-export interface HunkRange {
-    /** 0-based hunk index within this file. */
-    hunkIndex: number;
-    /** Index of the `@@` header line in the unified diff. */
-    startIdx: number;
-    /** Exclusive end index (next hunk header or end of diff). */
-    endIdx: number;
-    /** Approximate changed-line count (added + removed lines in body). */
-    changedLines: number;
-    classification?: HunkClassification;
-}
-
-/**
- * Walk diffLines and produce one HunkRange per `@@` hunk header.
- * If filePath/getHunkClassification are omitted, returns ranges without
- * classifications so callers can use the geometry without filtering.
- *
- * Robustness guard: a classifier may emit MORE classification entries than the
- * diff has physical `@@` hunks (e.g. it conceptually split one contiguous block
- * into "imports" + "logic"). Such orphan entries (hunkIndex >= number of `@@`
- * hunks) have no `@@` header to attach to and would otherwise be silently
- * dropped from the rendered diff — even though the file-tree badge still counts
- * them, producing a badge/diff mismatch. We fold every orphan into the last
- * real hunk, keeping the most review-worthy classification (max priority), so a
- * logic edit can never disappear while the badge claims logic.
- */
-export function computeHunkRanges(
-    diffLines: DiffLine[],
-    filePath?: string,
-    getHunkClassification?: (filePath: string, hunkIndex: number) => HunkClassification | undefined,
-): HunkRange[] {
-    const result: HunkRange[] = [];
-    let hi = -1;
-    let start = -1;
-    let changed = 0;
-    const flush = (endIdx: number) => {
-        if (start < 0) return;
-        const classification = filePath && getHunkClassification
-            ? getHunkClassification(filePath, hi)
-            : undefined;
-        result.push({ hunkIndex: hi, startIdx: start, endIdx, changedLines: changed, classification });
-    };
-    for (let i = 0; i < diffLines.length; i++) {
-        if (diffLines[i].type === 'hunk-header') {
-            flush(i);
-            hi += 1;
-            start = i;
-            changed = 0;
-        } else if (start >= 0 && (diffLines[i].type === 'added' || diffLines[i].type === 'removed')) {
-            changed += 1;
-        }
-    }
-    flush(diffLines.length);
-
-    // Fold orphan classifications (hunkIndex >= physical `@@` hunk count) into
-    // the last real hunk so they are never silently dropped.
-    if (filePath && getHunkClassification && result.length > 0) {
-        const realHunkCount = result.length;
-        const last = result[realHunkCount - 1];
-        let dominant = last.classification;
-        const SAFETY_CAP = realHunkCount + 10_000;
-        for (let idx = realHunkCount; idx < SAFETY_CAP; idx++) {
-            const orphan = getHunkClassification(filePath, idx);
-            if (!orphan) break;
-            dominant = pickDominantClassification(dominant, orphan);
-        }
-        last.classification = dominant;
-    }
-
-    return result;
 }
 
 type LineType = 'added' | 'removed' | 'hunk-header' | 'meta' | 'context';
@@ -286,7 +195,7 @@ export interface SideBySideLine {
 const LINE_CLASSES: Record<LineType, string> = {
     added: 'bg-[#d1f7c4] dark:bg-[#1a4731]',
     removed: 'bg-[#fecaca] dark:bg-[#4c1d1d]',
-    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-[#0550ae] dark:text-[#79c0ff]',
+    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-[#4a3bcc] dark:text-[#79c0ff]',
     meta: 'text-[#6e7681] dark:text-[#8b949e]',
     context: '',
 };
@@ -725,181 +634,6 @@ function getBadgeClass(lineComments: DiffComment[]): string {
     return hasOpen ? 'bg-yellow-400 text-white' : 'bg-green-500 text-white';
 }
 
-function classificationPillClass(classification: HunkClassification): string {
-    return classification.intensity === 'high'
-        ? 'bg-[#ffd8b2] text-[#b94a00] dark:bg-[#5a2e00] dark:text-[#ffb380]'
-        : 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#93c5fd]';
-}
-
-function hunkGuidanceComment(classification: HunkClassification): { label: string; text: string; testId: string } | null {
-    if (classification.category === 'test' && classification.testFidelityComment) {
-        return {
-            label: 'Test fidelity',
-            text: classification.testFidelityComment,
-            testId: 'hunk-test-fidelity-comment',
-        };
-    }
-    if (classification.category === 'logic' && classification.summaryComment) {
-        return {
-            label: 'Summary',
-            text: classification.summaryComment,
-            testId: 'hunk-summary-comment',
-        };
-    }
-    return null;
-}
-
-function locationLabel(file: string, line?: number): string {
-    return line === undefined ? file : `${file}:${line}`;
-}
-
-function CriticalEvidence({
-    classification,
-    compact = false,
-}: {
-    classification: HunkClassification;
-    compact?: boolean;
-}) {
-    const critical = classification.critical;
-    if (!critical) return null;
-
-    return (
-        <div
-            className={compact
-                ? 'mt-1 rounded border border-red-200 bg-red-50/80 px-2 py-1 text-[10px] text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100'
-                : 'mt-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-950 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100'}
-            data-testid={compact ? 'collapsed-hunk-critical-guidance' : 'hunk-critical-guidance'}
-        >
-            <div className="flex flex-wrap items-center gap-1">
-                <span className="inline-flex items-center rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                    ! Critical
-                </span>
-                <span className="font-semibold">{critical.label}</span>
-                <span className="text-red-800 dark:text-red-200">{critical.impactSummary}</span>
-            </div>
-            <div className="mt-1 grid gap-1 text-red-800 dark:text-red-200">
-                <div data-testid={compact ? 'collapsed-hunk-critical-usages' : 'hunk-critical-usages'}>
-                    <span className="font-semibold">Usage: </span>
-                    {critical.usages.length > 0 ? (
-                        <span>
-                            {critical.usages.map((usage, index) => (
-                                <span key={`${usage.file}:${usage.line ?? 'noline'}:${index}`}>
-                                    {index > 0 ? '; ' : ''}
-                                    {usage.symbol ? `${usage.symbol} at ` : ''}
-                                    {locationLabel(usage.file, usage.line)} - {usage.description}
-                                </span>
-                            ))}
-                        </span>
-                    ) : (
-                        <span>Usage not determined</span>
-                    )}
-                </div>
-                <div data-testid={compact ? 'collapsed-hunk-critical-call-path' : 'hunk-critical-call-path'}>
-                    <span className="font-semibold">Call stack: </span>
-                    {critical.callPath.length > 0 ? (
-                        <span>
-                            {critical.callPath.map((frame, index) => (
-                                <span key={`${frame.file}:${frame.symbol}:${frame.line ?? 'noline'}:${index}`}>
-                                    {index > 0 ? ' -> ' : ''}
-                                    {frame.symbol} ({locationLabel(frame.file, frame.line)})
-                                    {frame.description ? ` - ${frame.description}` : ''}
-                                </span>
-                            ))}
-                        </span>
-                    ) : (
-                        <span>Call stack not determined</span>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function HunkGuidanceDetails({
-    classification,
-    compact = false,
-}: {
-    classification: HunkClassification;
-    compact?: boolean;
-}) {
-    const comment = hunkGuidanceComment(classification);
-    if (!comment && !classification.critical) return null;
-
-    return (
-        <div
-            className={compact
-                ? 'mt-1 min-w-0 flex-1 font-sans text-[10px] leading-snug text-[#57606a] dark:text-[#8b949e]'
-                : 'border-y border-[#e0e0e0] bg-[#f8fafc] px-3 py-1.5 font-sans text-[11px] leading-snug text-[#57606a] dark:border-[#3c3c3c] dark:bg-[#1f252d] dark:text-[#8b949e]'}
-            data-testid={compact ? 'collapsed-hunk-rich-guidance' : 'hunk-rich-guidance'}
-        >
-            {comment && (
-                <div data-testid={compact ? `collapsed-${comment.testId}` : comment.testId}>
-                    <span className="font-semibold text-[#24292f] dark:text-[#c9d1d9]">{comment.label}: </span>
-                    <span>{comment.text}</span>
-                </div>
-            )}
-            <CriticalEvidence classification={classification} compact={compact} />
-        </div>
-    );
-}
-
-function CollapsedHunkSummary({
-    hunk,
-    onExpand,
-}: {
-    hunk: HunkRange;
-    onExpand: (hunkIndex: number) => void;
-}) {
-    const classification = hunk.classification;
-    if (!classification) return null;
-
-    return (
-        <div
-            className="whitespace-pre-wrap break-words border-y border-[#e0e0e0] bg-[#f0f4f8] px-2 py-1 text-[#0550ae] dark:border-[#3c3c3c] dark:bg-[#252b33] dark:text-[#79c0ff] cursor-default"
-            data-collapsed-hunk-index={hunk.hunkIndex}
-            data-testid="collapsed-hunk-summary"
-        >
-            <div className="flex items-center gap-2">
-                <span
-                    className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${classificationPillClass(classification)}`}
-                >
-                    {CATEGORY_LABELS[classification.category]}
-                </span>
-                {classification.critical && (
-                    <span
-                        className="inline-flex items-center rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"
-                        title={classification.critical.impactSummary}
-                        data-testid="collapsed-hunk-critical-marker"
-                    >
-                        ! Critical
-                    </span>
-                )}
-                <span className="text-[10px] uppercase tracking-wide text-[#6e7681] dark:text-[#8b949e]">
-                    {classification.intensity}
-                </span>
-                <span
-                    className="min-w-0 flex-1 truncate text-[#24292f] dark:text-[#c9d1d9]"
-                    title={classification.reason}
-                >
-                    {classification.reason}
-                </span>
-                <span className="shrink-0 whitespace-nowrap text-[10px] text-[#6e7681] dark:text-[#8b949e]">
-                    ~{hunk.changedLines} line{hunk.changedLines === 1 ? '' : 's'}
-                </span>
-                <button
-                    type="button"
-                    className="shrink-0 rounded border border-[#d0d7de] bg-white px-2 py-0.5 text-[11px] text-[#24292f] hover:bg-[#f3f4f6] dark:border-[#3c3c3c] dark:bg-[#1f2937] dark:text-[#c9d1d9] dark:hover:bg-[#2a3340]"
-                    onClick={() => onExpand(hunk.hunkIndex)}
-                    data-testid="collapsed-hunk-expand"
-                >
-                    Expand
-                </button>
-            </div>
-            <HunkGuidanceDetails classification={classification} compact />
-        </div>
-    );
-}
-
 /** Walk node ancestors up to (but not including) boundary to find the nearest element with data-diff-line-index. */
 function findLineElement(node: Node, boundary: Element | null): Element | null {
     let current: Node | null = node;
@@ -930,7 +664,7 @@ function getScrollableAncestor(el: HTMLElement): HTMLElement {
     return document.documentElement as HTMLElement;
 }
 
-export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiffViewerProps>(function UnifiedDiffViewer({ diff, fileName, 'data-testid': testId, enableComments, showLineNumbers, hideFileHeaders, showFileBanners, onFileNavigate, onLinesReady, onAddComment, onAskAI, onCopyAsContext, comments, onCommentClick, filePath, getHunkClassification, activeFilters, matchRangesByLine, diffSelectionDragSource }, ref) {
+export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiffViewerProps>(function UnifiedDiffViewer({ diff, fileName, 'data-testid': testId, enableComments, showLineNumbers, hideFileHeaders, showFileBanners, onFileNavigate, onLinesReady, onAddComment, onAskAI, onCopyAsContext, comments, onCommentClick, matchRangesByLine, diffSelectionDragSource }, ref) {
     const lines = useMemo(() => diff.split('\n'), [diff]);
     const languages = useMemo(() => getLanguagesForLines(lines, fileName), [lines, fileName]);
     const diffLines = useMemo(() => computeDiffLines(lines), [lines]);
@@ -970,88 +704,6 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
         [comments]
     );
 
-    // ── AC-02: classification-driven hunk collapse ──────────────────
-    // Hunks whose category is not in activeFilters render as compact
-    // summary rows (category, intensity, reason, changed-line count, and
-    // an expand control) instead of disappearing. expandedHunks tracks
-    // per-hunk overrides so a reviewer can expand one collapsed hunk
-    // without resetting all filters.
-    const [expandedHunks, setExpandedHunks] = useState<Set<number>>(new Set());
-
-    const hunkRanges = useMemo(
-        () => computeHunkRanges(diffLines, filePath, getHunkClassification),
-        [diffLines, filePath, getHunkClassification],
-    );
-
-    const hunkByStart = useMemo(() => {
-        const map = new Map<number, HunkRange>();
-        for (const h of hunkRanges) map.set(h.startIdx, h);
-        return map;
-    }, [hunkRanges]);
-
-    const collapsedByStart = useMemo(() => {
-        const map = new Map<number, HunkRange>();
-        if (!activeFilters || !filePath || !getHunkClassification) return map;
-        for (const h of hunkRanges) {
-            if (!h.classification) continue;
-            if (activeFilters.has(h.classification.category)) continue;
-            if (expandedHunks.has(h.hunkIndex)) continue;
-            map.set(h.startIdx, h);
-        }
-        return map;
-    }, [hunkRanges, activeFilters, expandedHunks, filePath, getHunkClassification]);
-
-    // AC-03: hunks that were filtered-out but manually expanded by the reviewer.
-    // These keep a compact classification badge + Collapse button on their @@ header.
-    const expandedByStart = useMemo(() => {
-        const map = new Map<number, HunkRange>();
-        if (!activeFilters || !filePath || !getHunkClassification) return map;
-        for (const h of hunkRanges) {
-            if (!h.classification) continue;
-            if (activeFilters.has(h.classification.category)) continue;
-            if (!expandedHunks.has(h.hunkIndex)) continue;
-            map.set(h.startIdx, h);
-        }
-        return map;
-    }, [hunkRanges, activeFilters, expandedHunks, filePath, getHunkClassification]);
-
-    const skipIndices = useMemo(() => {
-        const set = new Set<number>();
-        for (const h of collapsedByStart.values()) {
-            // Skip every line inside the collapsed hunk except the start
-            // (we render a summary row in place of the @@ header line).
-            for (let k = h.startIdx + 1; k < h.endIdx; k++) set.add(k);
-        }
-        return set;
-    }, [collapsedByStart]);
-
-    // When the active-filter set becomes the full set (Show all), clear
-    // any per-hunk overrides so subsequent filter changes start fresh.
-    useEffect(() => {
-        if (!activeFilters) return;
-        if (activeFilters.size >= HUNK_CATEGORIES.length) {
-            setExpandedHunks(prev => (prev.size === 0 ? prev : new Set()));
-        }
-    }, [activeFilters]);
-
-    const expandHunk = useCallback((hunkIndex: number) => {
-        setExpandedHunks(prev => {
-            if (prev.has(hunkIndex)) return prev;
-            const next = new Set(prev);
-            next.add(hunkIndex);
-            return next;
-        });
-    }, []);
-
-    const collapseHunk = useCallback((hunkIndex: number) => {
-        setExpandedHunks(prev => {
-            if (!prev.has(hunkIndex)) return prev;
-            const next = new Set(prev);
-            next.delete(hunkIndex);
-            return next;
-        });
-    }, []);
-
     const containerRef = useRef<HTMLDivElement>(null);
     const currentHunkIndexRef = useRef<number>(-1);
     // Latest-ref pattern: keep onLinesReady always current without adding it
@@ -1070,16 +722,15 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
     // and tests are unchanged. Beyond VIRTUALIZE_THRESHOLD the row list is
     // windowed: only viewport + overscan rows mount, bounding DOM-node count.
     const virtualized = lines.length > VIRTUALIZE_THRESHOLD;
-    // Rows `renderLineRow` drops entirely (suppressed/hidden git preamble, and
-    // every line inside a collapsed hunk). Windowed rows still get a wrapper
+    // Rows `renderLineRow` drops entirely (suppressed/hidden git
+    // preamble). Windowed rows still get a wrapper
     // element, so the virtualizer has to size these at 0 — otherwise each one
     // reserves DIFF_LINE_ESTIMATE_PX and the diff opens with a blank band where
     // the preamble used to be.
     const isBlankRow = useCallback((i: number) => {
-        if (skipIndices.has(i)) return true;
         if (showFileBanners && suppressedPreamble.has(i)) return true;
         return hiddenPreamble.has(i);
-    }, [skipIndices, showFileBanners, suppressedPreamble, hiddenPreamble]);
+    }, [showFileBanners, suppressedPreamble, hiddenPreamble]);
     const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
     const [scrollMargin, setScrollMargin] = useState(0);
     useLayoutEffect(() => {
@@ -1449,7 +1100,6 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
     function renderLineRow(i: number) {
                 const line = lines[i];
                 const { type, oldLine, newLine } = diffLines[i];
-                if (skipIndices.has(i)) return null;
                 if (showFileBanners) {
                     const banner = bannerByStart.get(i);
                     // The `diff --git` row becomes the banner; the rest of the
@@ -1458,13 +1108,6 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                     if (suppressedPreamble.has(i)) return null;
                 }
                 if (hiddenPreamble.has(i)) return null;
-                const collapsedHunk = collapsedByStart.get(i);
-                if (collapsedHunk && collapsedHunk.classification) {
-                    return <CollapsedHunkSummary key={i} hunk={collapsedHunk} onExpand={expandHunk} />;
-                }
-                // AC-03: hunk that was filtered-out but manually expanded (shows badge + Collapse).
-                const expandedHunk = expandedByStart.get(i);
-                const hunk = hunkByStart.get(i);
                 if ((type === 'added' || type === 'removed' || type === 'context') && line.length > 0) {
                     const content = line.slice(1);
                     const intraParts = (type === 'added' || type === 'removed') ? intraLinePartsMap.get(i) : undefined;
@@ -1544,9 +1187,6 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                         </div>
                     );
                 }
-                const headerClassification = type === 'hunk-header'
-                    ? expandedHunk?.classification ?? hunk?.classification
-                    : undefined;
                 const row = (
                     <div
                         className={`whitespace-pre-wrap break-words flex ${LINE_CLASSES[type]} ${getLineHighlightClass(lineCommentMap.get(i))}`}
@@ -1586,46 +1226,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                             </span>
                         )}
                         <span className="px-1 flex-1 min-w-0">{line || '\u00a0'}</span>
-                        {headerClassification && (
-                            <>
-                                <span
-                                    className={`mx-1 inline-flex shrink-0 items-center self-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${classificationPillClass(headerClassification)}`}
-                                    title={headerClassification.reason}
-                                    data-testid={expandedHunk ? 'expanded-hunk-badge' : 'hunk-classification-badge'}
-                                >
-                                    {CATEGORY_LABELS[headerClassification.category]}
-                                </span>
-                                {headerClassification.critical && (
-                                    <span
-                                        className="mx-1 inline-flex shrink-0 items-center self-center rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"
-                                        title={headerClassification.critical.impactSummary}
-                                        data-testid="hunk-critical-marker"
-                                    >
-                                        ! Critical
-                                    </span>
-                                )}
-                                {expandedHunk && (
-                                    <button
-                                        type="button"
-                                        className="mx-1 shrink-0 self-center rounded border border-[#d0d7de] bg-white px-2 py-0.5 text-[11px] text-[#24292f] hover:bg-[#f3f4f6] dark:border-[#3c3c3c] dark:bg-[#1f2937] dark:text-[#c9d1d9] dark:hover:bg-[#2a3340]"
-                                        onClick={() => collapseHunk(expandedHunk.hunkIndex)}
-                                        data-testid="expanded-hunk-collapse"
-                                    >
-                                        Collapse
-                                    </button>
-                                )}
-                            </>
-                        )}
                     </div>
                 );
-                if (type === 'hunk-header' && headerClassification) {
-                    return (
-                        <Fragment key={i}>
-                            {row}
-                            <HunkGuidanceDetails classification={headerClassification} />
-                        </Fragment>
-                    );
-                }
                 return <Fragment key={i}>{row}</Fragment>;
     }
 });

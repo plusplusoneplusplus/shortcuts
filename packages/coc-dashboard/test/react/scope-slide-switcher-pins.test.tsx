@@ -1,5 +1,5 @@
 /**
- * ScopeSlideSwitcher — pinned repo / repo-group segments (`features.pinnedScopes`).
+ * ScopeSlideSwitcher — pinned repo / repo-group segments.
  *
  * jsdom has no layout and no ResizeObserver, so segment identity and selection
  * are asserted through data-scope / data-pin-id / aria-selected rather than
@@ -45,9 +45,6 @@ vi.mock('../../src/react/contexts/ReposContext', () => ({
 vi.mock('../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => true,
 }));
-vi.mock('../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
-    usePinnedScopesEnabled: () => mockPinnedScopesEnabled,
-}));
 vi.mock('../../src/react/features/remote-shell/useShellNavigation', () => ({
     useShellNavigation: () => ({ selectClone: mockSelectClone, switchSubTab: mockSwitchSubTab }),
 }));
@@ -67,7 +64,7 @@ import { __resetPinnedScopesStore } from '../../src/react/features/remote-shell/
 import { MY_WORK_WORKSPACE_ID } from '../../src/react/repos/MyWorkView';
 
 const repo = (id: string, name: string, remoteUrl: string) => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl },
 });
 
@@ -126,15 +123,6 @@ describe('pinned segments — rendering and placement', () => {
         await renderWithPins({ repo: mockRepos[2], repos: mockRepos });
 
         expect(screen.getAllByTestId('scope-pin-divider').map(el => el.getAttribute('data-side'))).toEqual(['left', 'right']);
-    });
-
-    it('renders no pins, dividers or strip when the feature flag is off', async () => {
-        mockPinnedScopesEnabled = false;
-        await renderWithPins({ repo: mockRepos[2], repos: mockRepos }, false);
-
-        expect(pinSegments()).toHaveLength(0);
-        expect(screen.queryByTestId('scope-pin-divider')).toBeNull();
-        expect(screen.queryByTestId('scope-pin-strip')).toBeNull();
     });
 
     it('drops stale pins from the rendered set but keeps them stored', async () => {
@@ -712,16 +700,6 @@ describe('pinned segments — pinning from the picker', () => {
         expect(pinSegment(SHORTCUTS_PIN)).toBeUndefined();
     });
 
-    it('shows no pin toggles at all when the feature flag is off', async () => {
-        mockPinnedScopesEnabled = false;
-        await renderWithPins({ repo: mockRepos[2], repos: mockRepos }, false);
-
-        fireEvent.click(screen.getByTestId('remote-chip'));
-
-        expect(screen.queryAllByTestId('scope-pin-toggle')).toHaveLength(0);
-        expect(screen.getAllByTestId('remote-dropdown-item').length).toBeGreaterThan(0);
-    });
-
     it('refuses to pin past the cap, disabling the toggle on unpinned rows', async () => {
         getGlobal.mockResolvedValue({ pinnedScopes: Array.from({ length: 8 }, (_, i) => `repo:filler-${i}`) });
         render(<ScopeSlideSwitcher repo={mockRepos[2]} repos={mockRepos} />);
@@ -747,7 +725,6 @@ describe('pinned segments — pinning from the picker', () => {
         expect(pinSegment(AI_GROUP_PIN)!.getAttribute('data-pin-kind')).toBe('group');
     });
 });
-
 
 describe('active pinned machine identity', () => {
     it('follows the selected clone while inactive mixed clusters retain their group label', async () => {

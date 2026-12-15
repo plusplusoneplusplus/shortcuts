@@ -7,7 +7,8 @@ import "google/protobuf/timestamp.proto";
 // PullRequestService reads a repo's pull requests on GitHub or Azure DevOps:
 // lists, one pull request with its reviewers, its commits, CI checks, review
 // threads and diff, and turns auto-merge (auto-complete on Azure DevOps) on or
-// off. Every call names the repo by the id ProjectService.ListRepos returns,
+// off. It also reviews them (reviews, comment threads, replies, resolving),
+// reads a failed check's log and merges them. Every call names the repo by the id ProjectService.ListRepos returns,
 // and a pull request by its number.
 service PullRequestService {
   // ListPullRequests is newest first.
@@ -18,11 +19,59 @@ service PullRequestService {
   rpc ListPullRequestChecks(ListPullRequestChecksRequest) returns (ListPullRequestChecksResponse);
   // ListReviewers is the people asked to review and their votes; refresh skips the server's cache.
   rpc ListReviewers(ListReviewersRequest) returns (ListReviewersResponse);
-  // ListReviewThreads is the pull request's comment threads, general and on lines.
+  // ListReviewThreads is the pull request's comment threads, general and on
+  // lines, plus (GitHub) review bodies and conversation comments, oldest
+  // first. ReviewThread.kind and can_reply / can_resolve say which take replies.
   rpc ListReviewThreads(ListReviewThreadsRequest) returns (ListReviewThreadsResponse);
-  // GetPullRequestDiff is the unified diff of the whole pull request, or of one file.
+  // GetPullRequestDiff is the unified diff of the whole pull request, or of
+  // one file; with `sides`, that file's two full texts instead.
   rpc GetPullRequestDiff(GetPullRequestDiffRequest) returns (GetPullRequestDiffResponse);
   rpc SetAutoMerge(SetAutoMergeRequest) returns (SetAutoMergeResponse);
+  // ListPullRequestChats is which chat each pull request of a repo is bound to
+  // (the chat that opened it, or its review chat). Local, never reads the provider.
+  rpc ListPullRequestChats(ListPullRequestChatsRequest) returns (ListPullRequestChatsResponse);
+  // UpdatePullRequestChat binds a pull request to a chat, or unbinds it.
+  rpc UpdatePullRequestChat(UpdatePullRequestChatRequest) returns (UpdatePullRequestChatResponse);
+  // GetReviewProgress is which files the user reviewed at one head commit.
+  rpc GetReviewProgress(GetReviewProgressRequest) returns (GetReviewProgressResponse);
+  rpc UpdateReviewProgress(UpdateReviewProgressRequest) returns (UpdateReviewProgressResponse);
+  // ListRecentPullRequests is the pull requests the user opened by number, newest first.
+  rpc ListRecentPullRequests(ListRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
+  // UpdateRecentPullRequests adds one to, or removes one from, that list.
+  rpc UpdateRecentPullRequests(UpdateRecentPullRequestsRequest) returns (UpdateRecentPullRequestsResponse);
+  // SubmitReview posts one review: a verdict, a body and pending line comments.
+  // On Azure DevOps the comments and the body become threads and the verdict
+  // the user's vote (REQUEST_CHANGES = "waiting for author"; COMMENT leaves the
+  // vote as it is).
+  rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
+  // CreateReviewThread starts a comment thread, general or on lines of a file.
+  rpc CreateReviewThread(CreateReviewThreadRequest) returns (CreateReviewThreadResponse);
+  rpc ReplyToReviewThread(ReplyToReviewThreadRequest) returns (ReplyToReviewThreadResponse);
+  // ResolveReviewThread resolves a thread, or reopens it.
+  rpc ResolveReviewThread(ResolveReviewThreadRequest) returns (ResolveReviewThreadResponse);
+  // Makes a reviewer required or optional (Azure DevOps; FailedPrecondition on GitHub).
+  rpc UpdateReviewer(UpdateReviewerRequest) returns (UpdateReviewerResponse);
+  // GetCheckLog is the end of one check's log (a GitHub Actions job, an Azure
+  // Pipelines build's failed task). FailedPrecondition when the check has no
+  // log the server can read, such as a commit status from another service.
+  rpc GetCheckLog(GetCheckLogRequest) returns (GetCheckLogResponse);
+  // MergePullRequest merges (completes, on Azure DevOps) the pull request now.
+  // FailedPrecondition when it can't be merged: not open, a draft, conflicts,
+  // checks or reviews blocking, or the head moved past expected_head_sha.
+  rpc MergePullRequest(MergePullRequestRequest) returns (MergePullRequestResponse);
+}
+
+// Error detail on Unauthenticated answers when the repo's provider has no
+// usable credentials, so a client can offer to set them up.
+message PullRequestAccessError {
+  // unconfigured, no-ado-credentials or account-not-signed-in.
+  string reason = 1;
+  // GitHub or ADO, for unconfigured.
+  string detected = 2;
+  string remote_url = 3;
+  // For account-not-signed-in.
+  string host = 4;
+  string login = 5;
 }
 
 enum PullRequestState {
@@ -121,6 +170,22 @@ message PullRequest {
   AutoMerge auto_merge = 23;
   string head_sha = 24;
   string base_sha = 25;
+
+  // The provider's own id (equal to number on GitHub and Azure DevOps).
+  string provider_id = 26;
+  google.protobuf.Timestamp merged_at = 27;
+  google.protobuf.Timestamp closed_at = 28;
+  // ListPullRequests only, when the server could read the diff.
+  DiffStats diff_stats = 29;
+  // GetPullRequest only: the account the server uses for this repo wrote the
+  // pull request (GitHub refuses to let an author approve or request changes).
+  bool viewer_is_author = 30;
+}
+
+message DiffStats {
+  int32 additions = 1;
+  int32 deletions = 2;
+  int32 changed_files = 3;
 }
 
 enum PullRequestFilter {
@@ -149,6 +214,8 @@ message ListPullRequestsRequest {
 message ListPullRequestsResponse {
   repeated PullRequest pull_requests = 1;
   string next_page_token = 2;
+  // When the server read this list from the provider (it caches it for a while).
+  google.protobuf.Timestamp fetched_at = 3;
 }
 
 message GetPullRequestRequest {
@@ -247,9 +314,29 @@ message ReviewThread {
   int32 start_line = 5;
   int32 end_line = 6;
   bool on_old_side = 7;
-  // The provider's own state: active, resolved, closed or unknown.
+  // The provider's own state: active, resolved, closed or unknown; Azure
+  // DevOps threads can also be wont-fix, by-design or pending.
   string status = 8;
   google.protobuf.Timestamp created_at = 9;
+  ReviewThreadKind kind = 10;
+  // Whether ReplyToReviewThread and ResolveReviewThread take this thread;
+  // both answer FailedPrecondition when they are false.
+  bool can_reply = 11;
+  bool can_resolve = 12;
+}
+
+enum ReviewThreadKind {
+  // Treat as DISCUSSION.
+  REVIEW_THREAD_KIND_UNSPECIFIED = 0;
+  // A comment thread people reply to and resolve: GitHub line comments, every
+  // Azure DevOps text thread (general or on lines).
+  REVIEW_THREAD_KIND_DISCUSSION = 1;
+  // A submitted review's own text (GitHub); no path, no replies.
+  REVIEW_THREAD_KIND_REVIEW_SUMMARY = 2;
+  // A general pull request comment in the conversation (GitHub); no path, no replies.
+  REVIEW_THREAD_KIND_COMMENT = 3;
+  // An event the provider wrote itself, such as an Azure DevOps vote or policy note.
+  REVIEW_THREAD_KIND_SYSTEM = 4;
 }
 
 message ListReviewThreadsRequest {
@@ -266,10 +353,37 @@ message GetPullRequestDiffRequest {
   int32 number = 2;
   // One file's diff; empty = the whole pull request.
   string path = 3;
+  // With path: the whole file as context, read from the local clone.
+  bool full_context = 4;
+  // With path: both full texts of the file in `sides` instead of a diff.
+  bool sides = 5;
 }
 
 message GetPullRequestDiffResponse {
   string diff = 1;
+  // full_context was asked but only the hunks could be served; reason says why.
+  bool full_context_unavailable = 2;
+  string full_context_unavailable_reason = 3;
+  PullRequestFileSides sides = 4;
+}
+
+message PullRequestFileSide {
+  // The commit this side was read at.
+  string ref = 1;
+  string content = 2;
+  // False (with empty content) for an added file's base or a deleted file's head.
+  bool exists = 3;
+}
+
+message PullRequestFileSides {
+  string path = 1;
+  string file_name = 2;
+  string language = 3;
+  PullRequestFileSide base = 4;
+  PullRequestFileSide head = 5;
+  // When binary or too_large is set, neither side carries content.
+  bool binary = 6;
+  bool too_large = 7;
 }
 
 message SetAutoMergeRequest {
@@ -281,3 +395,232 @@ message SetAutoMergeRequest {
 }
 
 message SetAutoMergeResponse {}
+
+message PullRequestChat {
+  int32 number = 1;
+  string chat_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message ListPullRequestChatsRequest {
+  string repo_id = 1;
+  // Only this chat's pull requests.
+  string chat_id = 2;
+  // Only this pull request's binding; 0 = all.
+  int32 number = 3;
+}
+
+message ListPullRequestChatsResponse {
+  repeated PullRequestChat chats = 1;
+}
+
+message UpdatePullRequestChatRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // The chat to bind; empty unbinds.
+  string chat_id = 3;
+  // Unbind and archive the chat that was bound, to start over (chat_id must be empty).
+  bool archive_bound_chat = 4;
+}
+
+message UpdatePullRequestChatResponse {
+  // The chat archive_bound_chat archived; empty when there was none.
+  string archived_chat_id = 1;
+}
+
+message GetReviewProgressResponse {
+  ReviewProgress progress = 1;
+}
+
+message UpdateReviewProgressResponse {
+  ReviewProgress progress = 1;
+}
+
+message ReviewProgress {
+  string repo_id = 1;
+  int32 number = 2;
+  string head_sha = 3;
+  repeated string reviewed_files = 4;
+  repeated string visited_files = 5;
+  string last_selected_file = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message GetReviewProgressRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  string head_sha = 3;
+}
+
+message UpdateReviewProgressRequest {
+  // repo_id, number and head_sha say which; the lists and last_selected_file replace the stored ones.
+  ReviewProgress progress = 1;
+}
+
+message RecentPullRequest {
+  // The repo it was opened in.
+  string repo_id = 1;
+  int32 number = 2;
+  string title = 3;
+  string url = 4;
+  google.protobuf.Timestamp opened_at = 5;
+}
+
+message ListRecentPullRequestsRequest {
+  string repo_id = 1;
+}
+
+message ListRecentPullRequestsResponse {
+  repeated RecentPullRequest pull_requests = 1;
+}
+
+// The list after the change.
+message UpdateRecentPullRequestsResponse {
+  repeated RecentPullRequest pull_requests = 1;
+}
+
+message UpdateRecentPullRequestsRequest {
+  string repo_id = 1;
+  oneof change {
+    // Opened: add it, or move it to the top (repo_id and opened_at are ignored).
+    RecentPullRequest add = 2;
+    // Remove this number.
+    int32 remove = 3;
+  }
+}
+
+enum ReviewEvent {
+  REVIEW_EVENT_UNSPECIFIED = 0;
+  REVIEW_EVENT_APPROVE = 1;
+  REVIEW_EVENT_REQUEST_CHANGES = 2;
+  // Comments only, no verdict.
+  REVIEW_EVENT_COMMENT = 3;
+  // Azure DevOps votes past approve (10) and wait for author (-5, which
+  // REQUEST_CHANGES casts): approve with suggestions (5), reject (-10) and
+  // reset to no vote (0). FailedPrecondition on GitHub.
+  REVIEW_EVENT_APPROVE_WITH_SUGGESTIONS = 4;
+  REVIEW_EVENT_REJECT = 5;
+  REVIEW_EVENT_RESET_VOTE = 6;
+}
+
+// Where a new comment goes: lines of one file, on one side of the diff.
+message ReviewCommentPosition {
+  string path = 1;
+  // 1-based; start_line 0 (or equal to end_line) = the one line end_line.
+  int32 start_line = 2;
+  int32 end_line = 3;
+  // The old file's lines instead of the new file's.
+  bool on_old_side = 4;
+}
+
+message PendingReviewComment {
+  ReviewCommentPosition position = 1;
+  // Markdown.
+  string body = 2;
+}
+
+message SubmitReviewRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  ReviewEvent event = 3;
+  // Markdown. Required for REQUEST_CHANGES, and for COMMENT without comments.
+  string body = 4;
+  repeated PendingReviewComment comments = 5;
+}
+
+message SubmitReviewResponse {
+  // The provider's review id; empty on Azure DevOps, which has no review object.
+  string review_id = 1;
+  string url = 2;
+}
+
+message CreateReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Markdown.
+  string body = 3;
+  // Unset for a general comment.
+  ReviewCommentPosition position = 4;
+}
+
+message CreateReviewThreadResponse {
+  ReviewThread thread = 1;
+}
+
+message ReplyToReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // ReviewThread.id.
+  string thread_id = 3;
+  // Markdown.
+  string body = 4;
+}
+
+message ReplyToReviewThreadResponse {
+  ReviewComment comment = 1;
+}
+
+message ResolveReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  string thread_id = 3;
+  // True resolves; false reopens.
+  bool resolved = 4;
+  // When set, the state to give the thread instead of `resolved`: active,
+  // resolved, wont-fix, closed, by-design or pending. Azure DevOps takes all
+  // of them; GitHub only active and resolved (FailedPrecondition otherwise).
+  string status = 5;
+}
+
+message ResolveReviewThreadResponse {}
+
+message UpdateReviewerRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // The reviewer's Person.id.
+  string reviewer_id = 3;
+  bool required = 4;
+}
+
+message UpdateReviewerResponse {
+  Reviewer reviewer = 1;
+}
+
+message GetCheckLogRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Check.id from ListPullRequestChecks.
+  string check_id = 3;
+  // How many lines from the end; default 200, at most 5000.
+  int32 tail_lines = 4;
+}
+
+message GetCheckLogResponse {
+  // The last lines, oldest first, without timestamps or trailing newlines.
+  repeated string lines = 1;
+  // Lines in the whole log; more than lines' length when it was cut.
+  int32 total_lines = 2;
+  // Which part of the check they come from: a job or pipeline task name.
+  string step = 3;
+  // Web page with the whole log.
+  string url = 4;
+}
+
+message MergePullRequestRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // merge, squash or rebase; empty = the provider's default.
+  string merge_method = 3;
+  // Optional merge commit title and message.
+  string commit_title = 4;
+  string commit_message = 5;
+  bool delete_source_branch = 6;
+  // Refuse with FailedPrecondition when the head is no longer this commit.
+  string expected_head_sha = 7;
+}
+
+message MergePullRequestResponse {
+  // MERGED, or OPEN when the provider took the merge and finishes it shortly (Azure DevOps).
+  PullRequestState state = 1;
+  string merge_commit_sha = 2;
+}

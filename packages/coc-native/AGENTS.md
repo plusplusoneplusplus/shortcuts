@@ -27,7 +27,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 3. `prebuilt/<triple>/`.
 4. Addon and WebView helpers throw. `symbolsLspStatus()` reports `loaded: false` until `loadSymbolsLspBinary()`.
 
-Inside `app.asar`, candidates are rewritten to `app.asar.unpacked`. Resolution is cached. `resetNativeAddonCache()` clears it for tests. N-API binaries are ABI-stable across Node 24 and Electron. Release triples: `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-arm64`, `darwin-x64`, `win32-x64-msvc`, `win32-arm64-msvc`.
+Inside `app.asar`, candidates are rewritten to `app.asar.unpacked`. Resolution is cached. `resetNativeAddonCache()` clears it for tests. N-API binaries are ABI-stable across Node 24 and Electron. Release triples: `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-arm64`, `win32-x64-msvc`, `win32-arm64-msvc`.
 
 ### Desktop WebView2
 
@@ -132,9 +132,17 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 - Writes are atomic via a containment-checked `.tmp` rename. A successful write updates the live Rust search index in process. Index failure does not fail the save. A directory rename that exceeds the bound falls back to full `refresh()`.
 - The capability guard in `src/notes-fs.ts` lists every export.
 
+## Notes sync planners
+
+`rust/core/src/notes_sync/` holds the notes sync engine's pure planners: `planSyncMirror` (the mirror copy's mkdir, delete and copy-or-compare steps over two tree snapshots) and `planSyncUnionMerge` (the reconcile's per-path outcomes and `.local` variant names). Synchronous. Snapshots, git, locking, ordering and applying the plans stay in `packages/coc/src/server/sync/`.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/sync_mirror/golden.json` (from `generate-golden.cjs`, which runs the pre-port code over an in-memory filesystem with Linux, Windows and macOS name semantics and cross-checks case-sensitive cases on disk). `packages/coc/test/server/sync-mirror-parity.test.ts` replays the disk cases through the new apply path.
+- Name lookups follow each side's `NameFolding`: NFC when normalization-insensitive, then per-code-point single-character uppercase when case-insensitive. Destination paths use the source's spelling, as `path.join(dest, name)` did. The plan updates its destination model as it goes, so later steps see earlier writes.
+- Union-merge paths sort by UTF-16 code units (JavaScript `sort()`). Text is valid UTF-8 without NUL.
+
 ## Agent CLI transcripts
 
-Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
 
 - Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
 - Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.
@@ -142,12 +150,21 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## Skills
+
+`readSkillFolder(root)` lists one skills root; `readSkillDirectory(dir, name)` reads one skill; `parseSkillMd(text)` is synchronous. Which roots, precedence, dedup, `source` labels, usage order and the workspace cache stay in `packages/coc/src/server/skills/skill-handler.ts`.
+
+- Pinned to the TypeScript reader it replaced: `rust/core/tests/fixtures/skills/golden.json` (`generate-golden.cjs`) covers edge cases and every `SKILL.md` in the repository. Add a case for every new edge case.
+- No YAML parser, by design: the old regexes run on `regress` over UTF-16, so `\s`, `^`/`$` line terminators (`\u2028`, lone `\r`) and offsets match `RegExp`. A BOM hides the frontmatter, as before. The no-frontmatter fallback cuts at 97 UTF-16 units and may end in a lone surrogate, so results cross as JSON text.
+- Folder listing skips symlinks (on Windows every reparse point, as libuv's `Dirent` did) and follows them for `SKILL.md`, `references/`, `scripts/` and `readSkillDirectory`. Unix names are byte-sorted (libuv); file lists sort by UTF-16 units. A missing `SKILL.md` drops the entry; an unreadable one keeps it without fields.
+
 ## GitHub REST client
 
 `GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
 
 - `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
+- `graphql(query, optionsJson)` is `octokit.graphql` (`core/src/github/graphql.rs`): `{ query, variables }` built as `@octokit/graphql` does (option keys `method`/`baseUrl`/`url`/`headers`/`request`/`mediaType`/`operationName` stay options; `query`/`method`/`url` as variables reject with Octokit's message), posted through the same request path, `/api/v3` bases to `/api/graphql`. HTTP failures resolve as the REST error; a truthy `errors` member resolves as `graphqlError` (`Request failed due to following response errors:\n - ...`, request options, headers, body), thrown as `GitHubGraphqlResponseError` (`name: 'GraphqlResponseError'`, `errors`, `data`). A variable set to `undefined` is dropped by `JSON.stringify` before Rust sees it.
 - Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
 
 ## Azure DevOps REST client
@@ -196,10 +213,44 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
 - Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
 
+## Dev Tunnels
+
+`rust/core/src/devtunnel/` drives the `devtunnel` CLI for `packages/devtunnel`, which keeps its API and the host state machine (timers, reconnect episodes, notifications) and delegates the rest here.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/devtunnel/golden.json` (from `generate-golden.cjs` over the pre-port build) covers port-list/show/host parsing, failure classification, the reconcile command sequence, CLI resolution, URLs, timing knobs, tunnel IDs and the config file bytes. Patterns run on `regress` so they stay the TypeScript regexes verbatim; ports are `f64`.
+- The reconcile is a sans-IO step machine (`devTunnelReconcileStep`): the caller runs each command, so injected runners keep working.
+- `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
+- Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
+- `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
+- Spawning, supervising and tree kills live in `core/src/child_process.rs`, shared with ACP and Codex; do not add another copy.
+
+## ACP connection
+
+`rust/core/src/acp/` is the Agent Client Protocol wire layer for `coc-agent-sdk`'s `AcpSDKService` (Freehand and any other ACP agent): spawn, newline-delimited JSON-RPC 2.0, request ids, agent→client requests, close on exit with the stderr tail, dispose. `src/acp.ts` `AcpConnection` keeps the old callback API (`onNotification`, `onRequest`, `onExit`, `request`, `notify`, `dispose`, `closed`). Turn orchestration, permissions, MCP config, usage accounting and timeouts stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/acp/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `fake-agent.cjs` (node) through `replay.cjs`. `core/tests/acp.rs` replays it against the core, `test/acp-boundary.test.ts` through the wrapper. Add a scenario for every new wire edge case.
+- Everything the agent says (notifications, agent requests, responses, `closed`) arrives through one referenced TSFN in wire order, one batch per stdout read, so request promises settle after the updates that preceded their response. `closed` comes last and once, after up to 1s of output drain; nothing follows `dispose()`.
+- JSON crosses as text: `params`, `result` and `error.data` are the agent's bytes; outbound lines are byte-identical to `JSON.stringify`. A malformed `error.code` becomes `-32603`.
+- Writes go through a writer thread and never block the event loop. A failed start throws natively; the wrapper reports it asynchronously as the close reason (`failed to start '<cmd>': spawn <cmd> ENOENT`).
+- Dispose sends `SIGTERM` to the agent's process group (Unix) or `taskkill /T /F` (Windows), so MCP children die with the agent.
+
+## JSON-RPC over child stdio
+
+`rust/core/src/jsonrpc_stdio/` is the one connection for agent CLIs that speak newline-delimited JSON-RPC 2.0 on stdio: spawn (`child_process.rs`), writer thread, request ids and response matching, peer→client requests, one ordered event batch per stdout read, `Closed` last and once after up to 1s of drain, dispose with a tree kill. A `Protocol` impl supplies framing (`Trimmed` or Node `readline`), classification, stderr capture (tail or head) and close-reason text. ACP (`acp/`) and Codex (`codex/`) are its two protocols; add the next one (Copilot, Claude) as another `Protocol`, not another connection.
+
+## Codex app-server connection
+
+`rust/core/src/codex/` is the `codex app-server --listen stdio://` wire layer under coc-agent-sdk's `CodexAppServerClient`. `src/codex-app-server.ts` `CodexAppServerConnection` keeps the old API (`start()` with the `initialize`/`initialized` handshake, `request(method, params, timeoutMs)`, `notify`, `onNotification`, `onExit_`, `close`, `alive`). Threads, turns, steering, interrupts, event translation, usage, thread config restarts, idle close and exec path resolution stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/codex/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `../acp/fake-agent.cjs` through `replay.cjs`. `core/tests/codex_app_server.rs` replays it against the core, `test/codex-app-server-boundary.test.ts` through the wrapper.
+- Framing is `readline`'s: `\n`, `\r\n` or lone `\r`, untrimmed, last unterminated line delivered at EOF. `params`/`result` cross as JSON text and stay `undefined` when absent; `error.code` is any JSON value.
+- Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
+- Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
-- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper.
+- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper. It first checks out any `sdks/` submodule a clone or pull left empty (`scripts/submodules.mjs`); one checked out at another commit is left alone.
 - `npm run ensure:native` — rebuilds when `rust/` is newer. Not part of `build`.
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
@@ -208,9 +259,37 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 
 ## Cron
 
-`rust/core/src/cron/` validates five-field cron expressions, finds the next firing minute and writes the dashboard summary for `ScheduleManager`, the schedule routes and the automation RPC. Synchronous. Timers, queueing and persistence stay in TypeScript. `coc-client`'s `cron-utils.ts` keeps the TypeScript original for the browser.
+`rust/core/src/cron/` validates five-field cron expressions, finds the next firing minute and writes the dashboard summary for `ScheduleManager`, the schedule routes and the automation RPC. Synchronous. Timers, queueing and persistence stay in TypeScript. `coc-shared`'s `cron-utils.ts` keeps the TypeScript original for the browser.
 
 - Pinned to that TypeScript: `rust/core/tests/fixtures/cron/golden.json` (from `generate-golden.cjs`, one Node child per `TZ`) covers validation messages, descriptions and next-fire times around every 2024–2026 DST transition in 18 zones. `packages/coc/test/server/schedule-cron-native-parity.test.ts` also compares the two live. Regenerate the golden after a deliberate change.
 - Fields follow `parseInt`, and only a wrong field count throws. A zero step over a non-empty range (`*/0`) is rejected. The TypeScript never returned from it.
 - `nextCronTime` replays `Date`'s setter sequence with ECMAScript local-time rules: a skipped wall time takes the offset before the transition, a repeated one its earlier instant. Do not "fix" the walk. The quirks are the contract.
 - The wrapper passes `Intl`'s zone name on every call, so `process.env.TZ` changes apply. Rust resolves it in jiff's bundled tz database on every platform, never host zoneinfo. ICU may name a legacy alias (`Asia/Calcutta`), which the bundle also has. An unknown name is UTC.
+
+## Messaging connector text
+
+`rust/core/src/connector/` is the pure text logic of `coc-connector`'s bot glue: the Teams/WhatsApp command grammar (`parseMessagingCommand`), the spec tables and help layout, and WhatsApp's outbound/question layouts, chunker and `[global]` prefix. Synchronous. `coc-connector`'s `shared/commands.ts` and `whatsapp/message-utils.ts` keep the old names as one-line delegates. Transports, timers (the Teams notification scheduler), image streaming and Graph HTTP stay in TypeScript or the SDK addon.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/connector/golden.json` (from `generate-golden.cjs`, which reads the pre-port files from git) covers parsing per platform and fixed-channel flag, help under every formatter combination, and chunk lengths. `test/connector-boundary.test.ts` replays it through the wrapper, key presence included. Regenerate after a deliberate change.
+- Patterns are the old `RegExp` sources run by `regress` over UTF-16, without its `i` flag: subjects are ASCII-lowercased instead, because `regress` folds U+017F/U+212A onto ASCII and non-unicode JavaScript does not. Trimming uses JavaScript's whitespace set (U+FEFF yes, U+0085 no). Chunk limits count UTF-16 code units.
+- Help crosses as styled segments (`text`, `escape`, `strong`, `code`, with `escapeFallback` for the grouped command layout); the wrapper applies the caller's formatter functions in output order.
+
+## Task queue scheduler
+
+`rust/core/src/queue_scheduler/` makes forge `TaskQueueManager`'s scheduling decisions as pure functions over a queue of `QueueEntry` fields: insertion position (queue barriers, session continuations, the non-exclusive fast path, priority then FIFO), which item runs next for `peek`/`dequeue`, same-conversation dependency links on admission, cooldown deadlines, which chain takes a released repository gate, and which timed pauses and freezes expired. Synchronous. They are reachable from JavaScript only through `queue_state`'s stored order (below); no napi function takes a caller's projection of the queue. Timers, the executor and its concurrency limiters stay in TypeScript.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/queue_scheduler/golden.json` (from `generate-golden.cjs` over the pre-port forge build) holds each `scenarios.json` trace and every decision the old manager made while playing it, recorded by instrumenting its private methods. `core/tests/queue_scheduler.rs` replays the decisions against the pure functions and `test/queue-scheduler-boundary.test.ts` through the stored order (each recorded queue, running set and context loaded into a `NativeTaskQueueState`; a predecessor's recorded status is given to the queued or running task it names); forge's `test/queue/task-queue-scheduler-parity.test.ts` replays the traces end to end through `replay.cjs`. Add a scenario for every new scheduling rule.
+- Numbers follow JavaScript: an unknown priority or a missing `createdAt` is `NaN`, and comparisons with `NaN` are false. Indexes are positions in the queue, markers included.
+
+## Task queue state
+
+`rust/core/src/queue_state/` holds forge `TaskQueueManager`'s scheduling state: the queue-wide and autopilot pauses and their deadlines, the cooldowns between tasks (setting and last task end per scope), drain mode, paused repositories and why each was paused (the caller's JSON, in `Map` order), the conversations running tasks (`taskStarted`/`taskEnded`) and unsettled executions (`beginExecution`/`endExecution`) own, the repository gates (`gates.rs`: per repository, the implement-plan chain it lets through, with the chain's PR progress as typed `RepoGate`/`PrGateProgress` records), the queue order and running set (`order.rs`, `QueueOrder`), and the history (`history.rs`, `QueueHistory`). One `NativeTaskQueueState` (`src/queue-state.ts`, handle `NativeTaskQueueStateHandle`) per manager. Synchronous. Mutators answer whether anything changed (gate mutators return the gate, or nothing when none matched) and the manager emits its events only then; sweeps decide and apply nothing. `restore(snapshot)` replaces the scheduling fields and keeps the gates, order, history and pause reasons; `reset()` clears everything but the history's cap and the pause reasons. The manager keeps the task objects, cooldown range validation (`RangeError`), events and admission rollback. The executor, its limiters and timers stay in TypeScript.
+
+- The order stores each queued item's `QueueEntry` fields and status under a `u32` key, in queue order; the running set stores running tasks by id in start order (`Map` semantics: setting a running id replaces it in place). Keys, not ids, name queued items because the queue may hold two tasks with one id or a pause marker sharing a task's id; lookups by id (`findQueued`, kind `task`/`marker`/`any`) find the first. The manager maps keys to its task objects and re-syncs an item (`syncQueued`, `setRunning`) whenever it changes a field the scheduler reads: `updateTask`, freeze, admission, autopilot resume, dependency links, moves, start/retry/complete. The `*Queued` decisions (`pickQueued`, `sweepQueued`, `queuedTaskDelayUntil`, `skipQueuedTaskDelay`, `planQueuedAdmission`, `queuedGateSuccessor`) read the stored order and answer keys.
+- The history stores each finished task's id and status (absent when not a string) under its own `u32` key, newest first; the manager maps keys to task objects. `configureHistory(keep, Number(maxHistorySize))` is set once and survives `reset()`; `addHistory` answers the new key and the keys trimmed off the oldest end as `history.length > maxHistorySize` then `slice(0, maxHistorySize)` did (`NaN` never trims; `0`, `null`, negative and fractional caps trim like `slice`; with `keepHistory` off nothing is added). Lookups by id (`findHistory`) find the newest entry. `getHistory()`, the per-status listings and `getStats()` counts read keys and counts from here, so a history task's id or status changes only through `updateTask` (`syncHistory`).
+- A pick derives a waiting task's predecessor status from the order: the first queued task with that id, else the running one, else the newest history entry with that id when its status is `queued` or `running` (`historyStatuses()` lists them). Fields a caller writes straight onto a task object are not seen until the manager syncs that task; the executor rebinds a running task's `processId` that way, so the manager re-reads the running set before planning an admission, the only decision that reads it. A direct write to a queued task's or a history task's scheduling field is not seen; go through `updateTask`.
+- Gates keep the manager's JavaScript object semantics because they are handed out and persisted as JSON: records cross as `RepoGateRecord` with `keys` (the object's own keys in order) and the wrapper rebuilds plain objects from them, so key order and a key assigned `undefined` survive. Updates merge like `Object.assign`: named keys are set or cleared, the chain and implement task never change, and a matching update counts as a change even when no value differs. Restore keeps a repository's `Map` position; re-activation goes last. Copies are deep: a caller's `commitShas` array is no longer shared with the stored gate. String-union fields (`taskKind`, `outcome`, `submissionStatus`) stay strings so persisted records restore as stored; unknown keys are dropped.
+- Pause reasons cross as JSON text: the wrapper stringifies the value `pauseRepo` gets (the manager passes only a truthy one) and parses a fresh copy on every read, so persisted and `getStats()` shapes are `JSON.stringify`'s. A reason is recorded only when the pause is new and dropped only when a resume releases a paused repository.
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/queue_state/golden.json`, `queue_gates/golden.json`, `queue_order/golden.json` and `queue_history/golden.json` (each from its `generate-golden.cjs` over the pre-port forge build) hold each `scenarios.json` trace with `getStats()`, the gates (keys and persisted JSON), the order, or the history and pause reasons the state must hold after every step. `queue_state` and `queue_gates` also hold every state or gate operation the old manager performed (before, operation, answer, after); `queue_order` holds every decision the old manager made over its per-call projection, with the order it would have stored; `queue_history` holds every change to the old history array and pause-reason `Map` (before, operation, after, with reachable statuses and status counts). `core/tests/queue_state.rs`, `queue_gates.rs`, `queue_order.rs`, `queue_history.rs` and `test/queue-state-boundary.test.ts`, `queue-gates-boundary.test.ts`, `queue-order-boundary.test.ts`, `queue-history-boundary.test.ts` replay them; forge's `test/queue/task-queue-state-parity.test.ts`, `task-queue-gates-parity.test.ts`, `task-queue-order-parity.test.ts` and `task-queue-history-parity.test.ts` replay the traces end to end, the last two also checking after every step that the stored order or history matches the task objects. Add a scenario for every new state rule.
+- `src/queue-state.ts` refuses a binary whose handle lacks `addHistory` (`does not export the task queue state`).
+- Collections keep JavaScript `Set`/`Map` insertion order. Quirks kept: one task ending frees its conversation even if another running task shares it; `reset()` leaves pause reasons in place, so `getStats()` still reports one and a later reason-less pause of that repository keeps it until a resume. A non-finite pause deadline is a manual pause.

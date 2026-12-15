@@ -18,7 +18,7 @@ Everything above configures MCP servers CoC *uses*. Separately, `packages/coc/sr
 
 A chat's id is the process id (`queue_<taskId>` for one started here); read tools call it `chatId`, the thread tools `thread`. Tools: `list_workspaces`, `send_message` (below), `list_chats`, `get_chat` (`waitSeconds` ≤ 120 polls until idle; falls back to the queue task before the process exists), `search_chats`, `cancel_thread` (queue task first, then the process). Each proxies CoC's REST API through `CocClient` at the server's own loopback URL and reuses `coc queue` request building and error text.
 
-Remote CoC servers registered in the Servers view (see [remote-servers.md](remote-servers.md)) are exposed one level deep. `list_workspaces` returns `{ workspaces, servers }`: local rows (with `rootPath`, `server: "local"`) plus each remote's `GET /api/workspaces` rows, fetched in parallel with a 5 s timeout per server, with ids `remote:<serverId>:<workspaceId>` (the dashboard clone key) and no `rootPath`; `servers` reports each remote online or offline. Any tool given a `remote:` workspace or chat id runs the same REST call through a `CocClient` at that server's effective URL and qualifies the `chatId`/`workspaceId` values it returns the same way. `list_chats`/`search_chats` without a `workspaceId` stay local. An unregistered server or one without an effective URL is a tool error, never a local fallback. Wiring: `createRemoteChatToolsSource(remoteServerRuntime)` in `mcp-routes.ts`. `list_remote_servers` (read-only, present when the server list is wired) returns the same machine rows with sandbox capacity as the chat tool of that name ([llm-tools.md](llm-tools.md#list_remote_servers)). `send_message` is the one way to start or continue a thread, as in the chat tool of that name: with `thread` it posts a follow-up (`delivery: steer` maps to `deliveryMode: steer`; new-thread fields are refused); without it, exactly one place: `workspaceId` (in place, local or remote, the old `start_chat` path), `project` (a sandbox thread for this server's project through `projectThreads.start`, optional `repos` and `server`; a project that runs in its folder is an error), or `repos` alone (a sandbox thread on this server: `SandboxService.create` with `firstChat`, `{ content, repos[{url, baseRef?, readOnly?, setupCommand?}], title?, requestId?, origin?, attachments? }`, returning `{ sandbox }` whose `firstChat` reports the queued chat). Other CoC servers use the `repos` form to start project threads on a remote reached through a tunnel (`servers/remote-mcp-client.ts`); the tunnel forward arrives on loopback, so the loopback check holds.
+Remote CoC servers registered in the Servers view (see [remote-servers.md](remote-servers.md)) are exposed one level deep. `list_workspaces` returns `{ workspaces, servers }`: local rows (with `rootPath`, `server: "local"`) plus each remote's repo rows (`ProjectService.ListRepos` with `all`, falling back to `GET /api/workspaces` on older servers), fetched in parallel with a 5 s timeout per server, with ids `remote:<serverId>:<workspaceId>` (the dashboard clone key) and no `rootPath`; `servers` reports each remote online or offline. Any tool given a `remote:` workspace or chat id runs the same REST call through a `CocClient` at that server's effective URL and qualifies the `chatId`/`workspaceId` values it returns the same way. `list_chats`/`search_chats` without a `workspaceId` stay local. An unregistered server or one without an effective URL is a tool error, never a local fallback. Wiring: `createRemoteChatToolsSource(remoteServerRuntime)` in `mcp-routes.ts`. `list_remote_servers` (read-only, present when the server list is wired) returns the same machine rows with sandbox capacity as the chat tool of that name ([llm-tools.md](llm-tools.md#list_remote_servers)). `send_message` is the one way to start or continue a thread, as in the chat tool of that name: with `thread` it posts a follow-up (`delivery: steer` maps to `deliveryMode: steer`; new-thread fields are refused); without it, exactly one place: `workspaceId` (in place, local or remote, the old `start_chat` path), `project` (a sandbox thread for this server's project through `projectThreads.start`, optional `repos` and `server`; a project that runs in its folder is an error), or `repos` alone (a sandbox thread on this server: `SandboxService.create` with `firstChat`, `{ content, repos[{url, baseRef?, readOnly?, setupCommand?}], title?, requestId?, origin?, attachments? }`, returning `{ sandbox }` whose `firstChat` reports the queued chat). Other CoC servers use the `repos` form to start project threads on a remote reached through a tunnel (`servers/remote-mcp-client.ts`); the tunnel forward arrives on loopback, so the loopback check holds.
 
 ## Repo groups
 
@@ -31,61 +31,33 @@ A group resolves global < live members' `.vscode/mcp.json` (membership order) < 
 - A group whose workspace record cannot be read resolves chat MCP to `{}` instead of an unfiltered default load.
 - Group Settings → MCP (`McpServersPanel` `groupMode`) uses the compact rows with source pills (`global`, `group config`, member name with `+N` shared and `· conflict`; tooltip and Overview give the full sentence), lists Group config/member/global source rows with stale, load-failure and disabled-in-repo states, and hides definition edits; enablement and tool allow-lists stay on the group.
 
-## REST API
+## API (ExtensionService)
 
-All routes are workspace-scoped under `/api/workspaces/:id/mcp-config`.
+MCP servers are `coc.v1.ExtensionService` extensions of kind `EXTENSION_KIND_MCP_SERVER` (id `mcp:<name>`), always for one repo (`repo_id`, required). There are no REST routes. Server: `routes/mcp-config-ops.ts` (`createMcpConfigOps`, the former handlers' logic) mapped to protos by `rpc/mcp-extensions.ts`. Dashboard: `mcpApi(client)` (`api/mcp.ts`, the REST-era shapes via coc-api `createMcpFacade`).
 
-### `GET /api/workspaces/:id/mcp-config`
+- **ListExtensions** (`kinds: [MCP_SERVER]` only): the effective servers (`mcp`: transport, url/command, source `global`/`workspace`/`member`, overridden_by, effective, status, auth_status, auth_expires_at, member/shared_with/conflicts), never env, headers or args; `mcp_policy`; `mcp_sources` (global, workspace, then group members with load errors, `stale`, `disabled_by_member`) and `mcp_members_error`. `refresh` bypasses the config-file cache. `discover_tools` also probes every enabled server and fills `mcp.discovery_status`, `mcp.tools`, `mcp.discovery_error(_kind)`, `mcp.server_name`.
+  - Config reads are passive. Remote `status` uses a discovery observation for the same workspace, execution root, name and configuration for up to 30 seconds; otherwise it reflects credential-owner evidence or `unknown`. The credential owner is the provider's token store: the Copilot cache for Copilot, the Claude Code or Codex store when that is the installation provider (`mcpTokenStore`, looked up by server name, URL and headers), native Teams auth for Teams. A successful connection does not identify its auth mechanism. Disabled servers are `off`.
+  - Discovery: with generic OAuth enabled and Copilot as the installation provider, remote probes use short-lived, read-only SDK sessions and the exact server's live tool catalog. They never call login. Native Teams uses its own credential; other providers use the configured transport without borrowing Copilot credentials. Stdio retains its resolved execution directory.
+- **GetExtension** `mcp:<name>`: description, `mcp.env_keys` (names only), `mcp.args`, `mcp.tool_scope` (`all` | `readonly` | `allowlist`), `mcp.source` (`member` plus `mcp.member` when a group member defines it, read from that member's file) and `mcp.raw_json` (the server's block from its config file).
+- **UpdateExtension** with an empty id and `kind: MCP_SERVER` patches the repo's **policy**: masks `mcp_policy.enabled_servers` and/or `mcp_policy.enabled_tools`, each applied only when named (so a tools-only save never carries a stale server list); `*_restricted = false` clears it (everything on). Servers are stored on the workspace record; the tool allow-list (server name → tool names) in per-repo preferences JSON at `~/.coc/repos/<workspaceId>/preferences.json`. The response's extension carries the resulting policy.
+- **UpdateExtension** `mcp:<name>`: masks `description`, `mcp.args`, `mcp.env` (merged into existing), `mcp.tool_scope` edit the server's own source file; `mcp.source` (`global` | `workspace`) moves it. On a group, a member-defined server is FailedPrecondition (edit it in that repo); also for Delete and moves, so a group page never writes a member or a same-named global entry.
+- **InstallExtension** `kind: MCP_SERVER` adds `extension` (name, description, `mcp`: transport, command or url, args, env, tool_scope, source `global`/`workspace`). A name already defined is AlreadyExists. No PATH validation; saves immediately.
+- **DeleteExtension** removes the server from its source config file only.
 
-Returns the effective `availableServers` plus `sources.global`, `sources.workspace` and group `sources.members` with load errors and member policy. Rows expose name, transport, URL/command, source, effective/overridden flags, member/shared/conflicting owners, description and status, never env, headers or arguments. `?forceReload=true` bypasses the config-file cache.
+The former connection test route is gone (nothing used it); discovery reports connection failures per server.
 
-Config reads are passive. Remote `status` uses a discovery observation for the same workspace, execution root, name and configuration for up to 30 seconds; otherwise it reflects credential-owner evidence or `unknown`. The credential owner is the provider's token store: the Copilot cache for Copilot, the Claude Code or Codex store when that is the installation provider (`ctx.mcpTokenStore`, looked up by server name, URL and headers), native Teams auth for Teams. A successful connection does not identify its auth mechanism. Disabled servers are `off`.
+## OAuth sign-ins
 
-### `GET /api/workspaces/:id/mcp-config/tools`
-
-Discovery probes enabled servers. With generic OAuth enabled and Copilot as the installation provider, remote probes use short-lived, read-only SDK sessions and the exact server's live tool catalog. They never call login. Native Teams uses its own credential; other providers use the configured transport without borrowing Copilot credentials. Stdio retains its resolved execution directory.
-
-### `GET /api/workspaces/:id/mcp-config/:server/detail`
-
-Full detail for one server, available only here: `description`, `envKeys` (key names, values masked), `args` (full array), `toolScope` (`"all"` | `"readonly"` | `"allowlist"`), `source` (`"global"` | `"workspace"`, or `"member"` plus `member` when a group server is defined by a member, read from that member's file), and `rawJson` (the server's JSON block from its config file).
-
-### `PUT /api/workspaces/:id/mcp-config`
-
-A **partial patch** of the workspace MCP policy. The two fields have separate persistence owners, so each is applied by property PRESENCE: an omitted field is left untouched, an explicit `null` clears it. At least one must be present (`MISSING_FIELDS` otherwise). A tools-only caller therefore never sends a server-list snapshot — sending a stale one is how an older write could revert a newer server toggle.
-
-- `enabledMcpServers` — array of server names, or `null` to enable all. Stored on the workspace record.
-- `enabledMcpTools` — `Record<string, string[]>`, server name → enabled tool names, or `null` to clear. When set for a server, only those tools are used at runtime. Stored in per-repo preferences JSON at `~/.coc/repos/<workspaceId>/preferences.json`.
-
-Responds with `{ workspace, enabledMcpServers, enabledMcpTools }` — the canonical policy after the patch, including the field the request did not touch.
-
-### `PUT /api/workspaces/:id/mcp-config/:server`
-
-Updates `description`, `args`, `env` (key-value pairs merged into existing), and `toolScope` in the server's own source file (global or workspace, whichever currently defines it). On a group, a member-defined server returns 409 (edit it in that repo); this also applies to DELETE and migrate, so a group page never writes a member or a same-named global entry.
-
-### `DELETE /api/workspaces/:id/mcp-config/:server`
-
-Removes the server from its source config file only.
-
-### `POST /api/workspaces/:id/mcp-config`
-
-Adds a server entry. Body: `{ name, type, command?, url?, args?, env?, description?, toolScope?, scope: "global"|"workspace" }`. No PATH validation — saves immediately.
-
-### `POST /api/workspaces/:id/mcp-config/test`
-
-Tests connectivity to an MCP server that need not be registered. Body: `{ type, command?, url?, args?, env? }`. stdio spawns the process, sends JSON-RPC `initialize`, awaits the response with a 10-second timeout, and always kills the process. http/sse sends an HTTP GET; any 2xx–4xx counts as reachable. Response `{ success, message, protocolVersion?, serverName? }`, HTTP 200 on success and 422 on failure.
-
-### `POST /api/workspaces/:id/mcp-config/:server/migrate`
-
-Moves a server between scopes. Body: `{ targetScope: "global"|"workspace" }`.
-
-## OAuth Routes
-
-`POST /api/mcp-oauth/start` resolves configured HTTP/SSE MCP servers through the
+MCP sign-ins are ExtensionService RPCs (`List/Get/Create/Update/DeleteMcpAuthRequest`,
+`rpc/mcp-auth.ts`), which call the typed ops in `mcp-oauth/mcp-oauth-ops.ts`
+(`createMcpOauthOps`); there is no `/api/mcp-oauth` HTTP route. The dashboard
+uses `api/mcpAuth.ts` (`mcpAuthApi(target)`, `mcpAuthRequest(client)` for the chat prompt).
+`CreateMcpAuthRequest` resolves configured HTTP/SSE MCP servers through the
 workspace's effective resolution (workspace over global; group members included). `Microsoft Teams` starts native sign-in;
 other servers use the active AI SDK's `createClient` when generic MCP OAuth is
 enabled. Generic `force: true` clears matching cache entries and selects
 `forceReauth`; Teams reauthentication does not touch that cache. Pending-lifecycle
-routes are available for native Teams independently of the generic OAuth flag.
+calls are available for native Teams independently of the generic OAuth flag.
 
 The OAuth initiator waits for the SDK session's MCP server to finish loading before calling login and bounds that call to 30 seconds. Without an authorization URL, the exact server's live runtime `connected` state confirms completed broker sign-in; a valid shared-cache token also confirms authentication when no OAuth-required event exists. Empty login responses alone fail. Pending browser flows check runtime connection and cache state, with bounded status RPCs and cancellation-safe completion. OS-vault tokens do not require token JSON files.
 

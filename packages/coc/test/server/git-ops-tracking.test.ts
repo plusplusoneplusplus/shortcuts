@@ -20,6 +20,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -179,6 +180,7 @@ describe('Git Ops Tracking', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir);
+        registerGitRestRoutes(routes, { store: store, dataDir: tmpDir });
         const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -287,8 +289,8 @@ describe('Git Ops Tracking', () => {
         });
 
         it('filters by ?op=pull and returns null when no pull ops exist', async () => {
-            // Fresh workspace with no pull ops
-            const res = await request(`${base()}/api/workspaces/ws-fresh-ops/git/ops/latest?op=pull`);
+            // An op kind this workspace never ran
+            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/latest?op=fetch-never-run`);
             expect(res.status).toBe(200);
             expect(res.json()).toBeNull();
         });
@@ -331,7 +333,6 @@ describe('Git Ops Tracking', () => {
             expect(job.workspaceId).toBe(WORKSPACE_ID);
             expect(job.op).toBe('pull');
             expect(job.startedAt).toBeDefined();
-            expect(typeof job.pid).toBe('number');
         });
     });
 

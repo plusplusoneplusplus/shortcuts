@@ -72,6 +72,33 @@ async function gitOutput(cwd: string, args: string[]): Promise<string> {
     }
 }
 
+/** How long a repo's head sha and origin URL from git are reused. */
+export const REPO_GIT_INFO_TTL_MS = 15_000;
+
+const repoGitInfo = new Map<string, { at: number; info: Promise<{ headSha: string; remoteUrl: string }> }>();
+
+/**
+ * Head sha and origin URL of the repo at `root`, shared by concurrent callers
+ * and reused for {@link REPO_GIT_INFO_TTL_MS}: PR reads resolve the repo on
+ * every call, and each fresh read spawns two git processes.
+ */
+function readRepoGitInfo(root: string): Promise<{ headSha: string; remoteUrl: string }> {
+    const now = Date.now();
+    const hit = repoGitInfo.get(root);
+    if (hit && now - hit.at < REPO_GIT_INFO_TTL_MS) return hit.info;
+    const info = Promise.all([
+        gitOutput(root, ['rev-parse', '--short', 'HEAD']),
+        gitOutput(root, ['remote', 'get-url', 'origin']),
+    ]).then(([headSha, remoteUrl]) => ({ headSha, remoteUrl }));
+    repoGitInfo.set(root, { at: now, info });
+    return info;
+}
+
+/** Forget cached repo git info (tests). */
+export function clearRepoGitInfoCache(): void {
+    repoGitInfo.clear();
+}
+
 export class TrackedContentSearchUnavailableError extends Error {
     readonly code = 'TRACKED_CONTENT_SEARCH_UNAVAILABLE';
 }
@@ -162,6 +189,16 @@ export class RepoTreeService {
         const workspaces = await this.readWorkspaces();
         const ws = workspaces.find(w => w.id === repoId);
         return ws ? RepoTreeService.toRepoInfo(ws) : undefined;
+    }
+
+    /**
+     * The registered repo's id, root and stored remote URL, without running git
+     * (no head sha). For callers that only need where it lives and its origin.
+     */
+    async resolveRepoRecord(repoId: string): Promise<{ id: string; localPath: string; remoteUrl?: string } | undefined> {
+        const workspaces = await this.readWorkspaces();
+        const ws = workspaces.find(w => w.id === repoId);
+        return ws ? { id: ws.id, localPath: ws.rootPath, ...(ws.remoteUrl ? { remoteUrl: ws.remoteUrl } : {}) } : undefined;
     }
 
     /**
@@ -288,15 +325,17 @@ export class RepoTreeService {
      *
      * @param repoId   Stable workspace ID.
      * @param query    Search query (min 1 character).
-     * @param options  Optional: limit (default 50, max 200), showIgnored (default false).
+     * @param options  Optional: limit (default 50, max 200), showIgnored (default false),
+     *                 path (root-relative folder; only files under it are ranked).
      */
     async searchFiles(
         repoId: string,
         query: string,
-        options?: { limit?: number; showIgnored?: boolean },
+        options?: { limit?: number; showIgnored?: boolean; path?: string },
     ): Promise<SearchFilesResult> {
         const files = await this.repoFiles(repoId);
-        const results: FileSearchResult[] = await files.searchFiles(query, clampLimit(options?.limit), options?.showIgnored ?? false);
+        const results: FileSearchResult[] = await files.searchFiles(
+            query, clampLimit(options?.limit), options?.showIgnored ?? false, options?.path || undefined);
         // Nothing was dropped on the way in, so no result is missing.
         return { results, truncated: false };
     }
@@ -405,11 +444,10 @@ export class RepoTreeService {
 
     /**
      * Build a RepoInfo from a WorkspaceInfo.
-     * Pure mapping + git HEAD resolution.
+     * Pure mapping + git HEAD resolution (cached briefly per root).
      */
     static async toRepoInfo(workspace: WorkspaceInfo): Promise<RepoInfo> {
-        const headSha = await gitOutput(workspace.rootPath, ['rev-parse', '--short', 'HEAD']);
-        const remoteUrl = await gitOutput(workspace.rootPath, ['remote', 'get-url', 'origin']);
+        const { headSha, remoteUrl } = await readRepoGitInfo(workspace.rootPath);
 
         return {
             id: workspace.id,

@@ -13,7 +13,7 @@
 import { fireEvent, render, screen, act } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const {
     richTextProps,
@@ -170,9 +170,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockConfig.ralphEnabled,
@@ -541,7 +539,7 @@ describe('FollowUpInputArea #repo mentions', () => {
     });
 
     it('marks a stale member in the list', () => {
-        mockGroupMembers.value = [member('alpha', { stale: true })];
+        mockGroupMembers.value = [member('alpha', { missing: true })];
         renderFollowUp({ workspaceId: 'group-demo' });
         type('#');
         expect(screen.getByTestId('repo-mention-stale')).toBeTruthy();

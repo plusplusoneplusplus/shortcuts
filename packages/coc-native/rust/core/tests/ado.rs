@@ -480,3 +480,30 @@ async fn connection_failures_are_network_errors() {
     assert_eq!(error.kind, ErrorKind::Network);
     assert_eq!(error.status, None);
 }
+
+#[test]
+fn review_and_build_log_endpoints_match_the_sdk() {
+    use coc_native_core::ado::{endpoint, ResponseKind};
+    let vote = endpoint("git.createPullRequestReviewer").unwrap();
+    assert_eq!((vote.verb, vote.area, vote.has_body), ("PUT", "git", true));
+    assert_eq!(vote.route, &["project", "repositoryId", "pullRequestId", "reviewerId"]);
+    let reply = endpoint("git.createComment").unwrap();
+    assert_eq!((reply.verb, reply.location_id), ("POST", "965a3ec7-5ed8-455a-bdcb-835a5ea7fe7b"));
+    let resolve = endpoint("git.updateThread").unwrap();
+    assert_eq!((resolve.verb, resolve.route.last()), ("PATCH", Some(&"threadId")));
+    let timeline = endpoint("build.getBuildTimeline").unwrap();
+    assert_eq!(
+        (timeline.area, timeline.api_version, timeline.has_body),
+        ("build", "7.2-preview.3", false)
+    );
+    let lines = endpoint("build.getBuildLogLines").unwrap();
+    assert_eq!(lines.query, &["startLine", "endLine"]);
+    assert_eq!(lines.response, ResponseKind::Rest);
+    let policies = endpoint("policy.getPolicyEvaluations").unwrap();
+    assert_eq!(
+        (policies.verb, policies.area, policies.location_id, policies.has_body),
+        ("GET", "policy", "c23ddff5-229c-4d04-a80b-0fdce9f360c8", false)
+    );
+    assert_eq!(policies.route, &["project"]);
+    assert_eq!(policies.query, &["artifactId", "includeNotApplicable", "$top", "$skip"]);
+}

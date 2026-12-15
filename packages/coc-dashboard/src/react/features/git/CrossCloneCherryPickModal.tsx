@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CocApiError, type GitInfoResponse, type GitPatchApplyResponse, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import { type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RunResponse } from '@plusplusoneplusplus/coc-api';
+import type { RepoGit } from '../../repos/repoGitRead';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { listWorkspaces, getWorkspaceGitInfoBatch, listRemoteWorkspaceTargetSources } from '../../repos/repositoryService';
 import { Dialog } from '../../ui/Dialog';
@@ -12,6 +14,8 @@ import {
     type CrossCloneCherryPickTarget,
     type CrossCloneCherryPickWorkspaceSource,
 } from './crossCloneCherryPickTargets';
+import { gitService } from './gitService';
+import { cherryPickTransfer } from '../../utils/serverRegistry';
 
 interface CrossCloneCherryPickModalProps {
     open: boolean;
@@ -21,7 +25,8 @@ interface CrossCloneCherryPickModalProps {
     /** Commits to transfer, ordered oldest-first. */
     commits: GitCommitItem[];
     onClose: () => void;
-    onApplied?: (result: GitPatchApplyResponse) => void;
+    /** The applied Run answer and the target repo's display name. */
+    onApplied?: (result: RunResponse, targetName: string) => void;
 }
 
 export function CrossCloneCherryPickModal({
@@ -34,7 +39,7 @@ export function CrossCloneCherryPickModal({
     onApplied,
 }: CrossCloneCherryPickModalProps) {
     const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
-    const [gitInfoResults, setGitInfoResults] = useState<Record<string, GitInfoResponse | null>>({});
+    const [gitInfoResults, setGitInfoResults] = useState<Record<string, RepoGit | null>>({});
     const [remoteTargetSources, setRemoteTargetSources] = useState<CrossCloneCherryPickWorkspaceSource[]>([]);
     const [remoteLoadWarnings, setRemoteLoadWarnings] = useState<string[]>([]);
     const [loadingTargets, setLoadingTargets] = useState(false);
@@ -43,7 +48,7 @@ export function CrossCloneCherryPickModal({
     const [stashAndContinue, setStashAndContinue] = useState(false);
     const [applying, setApplying] = useState(false);
     const [applyError, setApplyError] = useState<string | null>(null);
-    const [result, setResult] = useState<GitPatchApplyResponse | null>(null);
+    const [result, setResult] = useState<RunResponse | null>(null);
     const [resultServerLabel, setResultServerLabel] = useState<string | null>(null);
 
     useEffect(() => {
@@ -64,7 +69,7 @@ export function CrossCloneCherryPickModal({
                 const [response, remoteTargetResult] = await Promise.all([
                     workspaceList.length > 0
                         ? getWorkspaceGitInfoBatch(workspaceList.map(workspace => workspace.id))
-                        : Promise.resolve({ results: {} }),
+                        : Promise.resolve({}),
                     listRemoteWorkspaceTargetSources().catch(error => ({
                         sources: [],
                         warnings: [getSpaCocClientErrorMessage(error, 'Failed to load remote CoC workspaces')],
@@ -72,7 +77,7 @@ export function CrossCloneCherryPickModal({
                 ]);
                 if (cancelled) return;
                 setWorkspaces(workspaceList);
-                setGitInfoResults(response.results ?? {});
+                setGitInfoResults(response);
                 setRemoteTargetSources(remoteTargetResult.sources.map(source => ({
                     server: {
                         id: source.server.id,
@@ -153,27 +158,25 @@ export function CrossCloneCherryPickModal({
     const handleApply = useCallback(async () => {
         if (commits.length === 0 || !selectedTarget || selectedTarget.disabledReason) return;
         const hashes = commits.map(commit => commit.hash);
+        const targetName = selectedTarget.workspace.name || selectedTarget.workspace.id;
         setApplying(true);
         setApplyError(null);
         setResult(null);
         setResultServerLabel(null);
         try {
             if (selectedTarget.server.local) {
-                const exported = await getSpaCocClient().git.exportCommitPatches(sourceWorkspaceId, hashes);
-                const response = await getSpaCocClient().git.applyCommitPatch(selectedTarget.workspace.id, {
-                    patch: exported.patch,
-                    stashAndContinue,
-                    sourceWorkspace: exported.sourceWorkspace,
-                    sourceCommit: exported.sourceCommit,
-                    sourceCommits: exported.sourceCommits ?? [exported.sourceCommit],
-                    normalizedSourceRemoteUrl: exported.normalizedSourceRemoteUrl,
-                    sourceRepoName: exported.sourceRepoName,
+                const git = gitService(getSpaCocClient());
+                const exported = await git.diff({ repoId: sourceWorkspaceId, source: { case: 'formatPatch', value: { shas: hashes } } });
+                const response = await git.run({
+                    repoId: selectedTarget.workspace.id,
+                    op: { case: 'applyPatch', value: { patch: exported.diff, stash: stashAndContinue, source: exported.patchSource } },
                 });
+                if (!response.success) throw new ApplyRefused(response);
                 setResultServerLabel(selectedTarget.server.label);
                 setResult(response);
-                onApplied?.(response);
+                onApplied?.(response, targetName);
             } else {
-                const response = await getSpaCocClient().servers.cherryPickTransfer({
+                const response = await cherryPickTransfer({
                     source: {
                         serverId: LOCAL_COC_SERVER_ID,
                         workspaceId: sourceWorkspaceId,
@@ -185,9 +188,10 @@ export function CrossCloneCherryPickModal({
                         stashAndContinue,
                     },
                 });
+                if (!response.result.success) throw new ApplyRefused(response.result);
                 setResultServerLabel(response.target.server.label || selectedTarget.server.label);
                 setResult(response.result);
-                onApplied?.(response.result);
+                onApplied?.(response.result, targetName);
             }
         } catch (error) {
             setApplyError(getApplyErrorMessage(error, commits.length));
@@ -225,7 +229,7 @@ export function CrossCloneCherryPickModal({
                     </button>
                     <button
                         type="button"
-                        className="px-3 py-1.5 text-xs rounded bg-[#0078d4] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#106ebe]"
+                        className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#4a3bcc]"
                         onClick={() => { void handleApply(); }}
                         disabled={!canApply}
                     >
@@ -315,7 +319,7 @@ export function CrossCloneCherryPickModal({
                                                     </span>
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
-                                                    Branch: {target.gitInfo?.branch ?? 'unknown'} · {getWorkspaceDisplayPath(target.workspace)}
+                                                    Branch: {target.gitInfo?.branch || 'unknown'} · {getWorkspaceDisplayPath(target.workspace)}
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
                                                     Remote: {target.normalizedRemoteUrl || 'No remote detected'}
@@ -338,7 +342,7 @@ export function CrossCloneCherryPickModal({
                         <div className="grid gap-1 text-xs text-[#616161] dark:text-[#999]">
                             <div>Server: {selectedTarget.server.label}</div>
                             <div>Workspace: {selectedTarget.workspace.name || selectedTarget.workspace.id}</div>
-                            <div>Branch: {selectedTarget.gitInfo?.branch ?? 'unknown'}</div>
+                            <div>Branch: {selectedTarget.gitInfo?.branch || 'unknown'}</div>
                             <div>Dirty state: {dirtyStateLabel(selectedTarget.gitInfo).toLowerCase()}</div>
                             <div>Remote status: {remoteStatusLabel(selectedTarget.remoteStatus)}</div>
                         </div>
@@ -366,8 +370,8 @@ export function CrossCloneCherryPickModal({
 
                 {result && (
                     <div className="rounded border border-[#b7dfc4] dark:border-[#285a35] bg-[#f1fff4] dark:bg-[#122518] p-3 text-sm text-[#1a5e2b] dark:text-[#7ee787]" data-testid="cross-clone-cherry-pick-success">
-                        Applied {commits.length > 1 ? `${result.appliedCount ?? commits.length} of ${commits.length} commits ` : ''}to {resultServerLabel ? `${resultServerLabel} / ` : ''}{result.targetWorkspace.name || result.targetWorkspace.id} on {result.targetBranch || 'unknown branch'}.
-                        {result.newCommitHash || result.targetHead ? ` New HEAD: ${result.newCommitHash || result.targetHead}.` : ''}
+                        Applied {commits.length > 1 ? `${result.appliedCount || commits.length} of ${commits.length} commits ` : ''}to {resultServerLabel ? `${resultServerLabel} / ` : ''}{selectedTarget ? selectedTarget.workspace.name || selectedTarget.workspace.id : ''} on {result.targetBranch || 'unknown branch'}.
+                        {result.sha ? ` New HEAD: ${result.sha}.` : ''}
                     </div>
                 )}
             </div>
@@ -388,34 +392,41 @@ function getWorkspaceDisplayPath(workspace: WorkspaceInfo): string {
     return String(workspace.alias || workspace.path || workspace.rootPath || workspace.id);
 }
 
-function dirtyStateLabel(gitInfo: GitInfoResponse | null): string {
+function dirtyStateLabel(gitInfo: RepoGit | null): string {
     if (!gitInfo) return 'Unknown';
     return gitInfo.dirty ? 'Dirty' : 'Clean';
 }
 
-function dirtyStateClass(gitInfo: GitInfoResponse | null): string {
+function dirtyStateClass(gitInfo: RepoGit | null): string {
     if (!gitInfo) return 'text-[11px] text-[#616161] dark:text-[#999]';
     return gitInfo.dirty
         ? 'text-[11px] text-[#b26a00] dark:text-[#ffb74d]'
         : 'text-[11px] text-[#16825d] dark:text-[#7ee787]';
 }
 
+/** A target that refused the patch (dirty tree, conflicts, repo-mismatch), with its Run answer. */
+class ApplyRefused extends Error {
+    constructor(readonly run: RunResponse) {
+        super(run.message || 'Cherry-pick transfer failed');
+    }
+}
+
 function getApplyErrorMessage(error: unknown, commitCount = 1): string {
-    if (error instanceof CocApiError && error.body && typeof error.body === 'object') {
-        const body = error.body as Record<string, unknown>;
-        if (body.conflicts === true) {
-            const appliedCount = typeof body.appliedCount === 'number' ? body.appliedCount : undefined;
-            const progress = commitCount > 1 && appliedCount !== undefined
-                ? `Applied ${appliedCount} of ${commitCount} commits; commit ${appliedCount + 1} conflicts. `
+    if (error instanceof ApplyRefused) {
+        const r = error.run;
+        if (r.conflicts) {
+            const progress = commitCount > 1
+                ? `Applied ${r.appliedCount} of ${commitCount} commits; commit ${r.appliedCount + 1} conflicts. `
                 : '';
             return `${progress}Cherry-pick transfer has conflicts in the target workspace. Resolve locally, then continue or abort the in-progress git am operation.`;
         }
-        if (body.code === 'repo-mismatch') {
+        if (r.code === 'repo-mismatch') {
             return 'The target workspace is not a clone of this repository, so the patch was rejected. Pick a clone of the same repository.';
         }
-        if (body.dirty === true) {
+        if (r.dirty) {
             return 'The target workspace has uncommitted changes. Check "Stash target workspace changes before applying" to continue explicitly.';
         }
+        return error.message;
     }
     return getSpaCocClientErrorMessage(error, 'Cherry-pick transfer failed');
 }

@@ -21,7 +21,7 @@
  * Admin and Theme IDs used by navigation and automation. Breakpoint and view
  * gates ensure only one status cluster is mounted at a time.
  *
- * When docked in a collapsed `SplitWorkspacePanel` (`features.railStatusActions`),
+ * When docked in a collapsed `SplitWorkspacePanel`,
  * the sidebar variant also portals an Admin gear and a second quota trigger into
  * the rail. They share this cluster's admin handler and quota hook, so the rail
  * adds no requests and always shows the same owner's quota.
@@ -107,7 +107,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                         data-tab="admin"
                         className={
                             `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
-                            (inAdminShell ? 'bg-[#0078d4] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
+                            (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
                         aria-label="Admin"
                         title="Admin"
@@ -123,7 +123,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                             type="button"
                             className={
                                 `w-7 h-7 flex items-center justify-center rounded text-base leading-none ` +
-                                (inAdminShell ? 'bg-[#0078d4] text-white' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]')
+                                (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]')
                             }
                             aria-label="Admin"
                             title="Admin"
@@ -206,7 +206,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                 data-tab="admin"
                 className={
                     `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
-                    (inAdminShell ? 'bg-[#0078d4] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
+                    (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                 }
                 aria-label="Admin"
                 title="Admin"

@@ -39,6 +39,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 }));
 
 import { useRalphSessionView } from '../../../src/react/features/chat/useRalphSessionView';
+import { emitServerChange } from '../../helpers/server-changes';
 import {
     registerCloneBaseUrls,
     resetCloneRegistryForTests,
@@ -111,7 +112,7 @@ describe('useRalphSessionView', () => {
             sections: [],
         });
 
-        window.dispatchEvent(new CustomEvent('ralph-session-complete', { detail: { repoId: 'ws-1' } }));
+        emitServerChange('ralph', ['ws-1']);
 
         await waitFor(() => expect(ralphSessionMock).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(result.current.view?.record.phase).toBe('complete'));
@@ -127,12 +128,12 @@ describe('useRalphSessionView', () => {
         await waitFor(() => expect(result.current.view).not.toBeUndefined());
         expect(ralphSessionMock).toHaveBeenCalledTimes(1);
 
-        window.dispatchEvent(new CustomEvent('ralph-session-awaiting-input', { detail: { repoId: 'ws-other' } }));
+        emitServerChange('ralph', ['ws-other']);
         ralphSessionMock.mockResolvedValue({
             record: makeRecord({ phase: 'awaiting-input' }),
             sections: [],
         });
-        window.dispatchEvent(new CustomEvent('ralph-session-awaiting-input', { detail: { repoId: 'ws-1', sessionId: 'sess-1' } }));
+        emitServerChange('ralph', ['ws-1'], ['sess-1']);
 
         await waitFor(() => expect(result.current.view?.record.phase).toBe('awaiting-input'));
         expect(ralphSessionMock).toHaveBeenCalledTimes(2);
@@ -147,9 +148,7 @@ describe('useRalphSessionView', () => {
         renderHook(() => useRalphSessionView('ws-1', 'sess-1', 999_999));
         await waitFor(() => expect(ralphSessionMock).toHaveBeenCalledTimes(1));
 
-        window.dispatchEvent(
-            new CustomEvent('ralph-session-complete', { detail: { repoId: 'other-ws' } }),
-        );
+        emitServerChange('ralph', ['other-ws']);
         await sleep(50);
         expect(ralphSessionMock).toHaveBeenCalledTimes(1);
     });

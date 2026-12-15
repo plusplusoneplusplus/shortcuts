@@ -22,13 +22,13 @@ import { WorkspaceSettingsApiProvider } from '../repo-settings/workspaceSettings
 import { ExplorerPanel } from './explorer/ExplorerPanel';
 import { TerminalView } from '../terminal/TerminalView';
 import { DreamsPanel } from '../dreams/DreamsPanel';
-import { NativeCliSessionsPanel } from '../native-copilot-sessions/NativeCopilotSessionsPanel';
 import { AddRepoDialog } from '../../repos/AddRepoDialog';
 import { ErrorBoundary } from '../../ui/ErrorBoundary';
 
 import { GenerateTaskDialog } from '../../tasks/GenerateTaskDialog';
 import { TasksPanel } from '../../tasks/TasksPanel';
-import { fetchApi } from '../../hooks/useApi';
+import { createRpcClient } from '../../api/rpc';
+import { ChatService } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
 import { useWorkspaceQueueSeed } from '../../queue/hooks/useWorkspaceQueueSeed';
@@ -41,7 +41,6 @@ import { RepoRailGitView } from './RailGitSummary';
 import { useRepoRailGit } from './useRailGitSummary';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
-import { useNativeCliSessionsEnabled } from '../../hooks/feature-flags/useNativeCliSessionsEnabled';
 import { useShowPlanDepTab } from '../../hooks/feature-flags/useShowPlanDepTab';
 import { UnifiedRightPanel } from './unified-right-panel/UnifiedRightPanel';
 import { UnifiedPanelHostProvider } from './unified-right-panel/unifiedPanelHost';
@@ -63,6 +62,9 @@ import {
     validateSessionContextDrop,
 } from '../chat/sessionContextDrop';
 import { resolveRepoWorkItemOriginScope } from '../work-items/workItemOriginScope';
+import { chatRpc } from '../../api/chatRpc';
+import { repoClient } from '../../repos/projectRepos';
+import { setQueuePaused } from '../../queue/queueControls';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -85,9 +87,6 @@ function isRepoSubTabVisible(
     const visibleKeys = new Set(visibleSubTabs.map(t => t.key));
     if (tab === 'chats' || tab === 'activity') {
         return visibleKeys.has('chats') || visibleKeys.has('activity');
-    }
-    if (tab === 'copilot-sessions') {
-        return visibleKeys.has('cli-sessions') || visibleKeys.has('copilot-sessions');
     }
     return visibleKeys.has(tab);
 }
@@ -116,7 +115,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     // Track which secondary sub-tabs have ever been visible for this workspace,
     // so we only mount their (often slow) data-fetching hooks on first activation
     // rather than for every repo switch. Without this guard, opening any repo
-    // would synchronously hammer endpoints like /api/repos/:id/tree,
+    // would synchronously hammer reads like the Explorer tree,
     // /workspaces/:id/work-items and the various
     // git endpoints — blocking the Node event loop for many seconds on large
     // repos and starving the chat tab's /queue + /history requests behind them.
@@ -142,7 +141,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const nativeCliSessionsEnabled = useNativeCliSessionsEnabled();
     const showPlanDepTab = useShowPlanDepTab();
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     // Split "Workspace" panel: which of the
@@ -367,14 +365,14 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     function headerContextDropClass(mode: 'task' | 'ask'): string {
         return cn(
             'rounded-md transition-[box-shadow,background-color]',
-            headerContextDropTarget === mode && 'ring-2 ring-[#0969da] ring-offset-1 ring-offset-white dark:ring-[#3794ff] dark:ring-offset-[#1e1e1e] bg-[#ddf4ff]/60 dark:bg-[#3794ff]/15',
+            headerContextDropTarget === mode && 'ring-2 ring-[#5b4bdb] ring-offset-1 ring-offset-white dark:ring-[#8577f5] dark:ring-offset-[#1e1e1e] bg-[#eeecfc]/60 dark:bg-[#8577f5]/15',
         );
     }
 
     async function handleResumeQueue() {
         setIsPauseResumeLoading(true);
         try {
-            await getCocClientForWorkspace(ws.id).queue.resume({ repoId: ws.id });
+            await setQueuePaused(chatRpc(getCocClientForWorkspace(ws.id)), ws.id, false);
         } finally {
             setIsPauseResumeLoading(false);
         }
@@ -383,11 +381,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     async function handleLaunchCli() {
         setIsLaunchingCli(true);
         try {
-            await fetchApi('/chat/launch-terminal', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ workingDirectory: ws.rootPath }),
-            });
+            await createRpcClient(ChatService).launchTerminal({ workingDirectory: ws.rootPath });
         } finally {
             setIsLaunchingCli(false);
         }
@@ -411,7 +405,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
 
     const handleRemove = async () => {
         if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
-        await getSpaCocClient().workspaces.delete(ws.id);
+        await repoClient(getSpaCocClient()).deleteRepo({ id: ws.id });
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
         location.hash = '';
         onRefresh();
@@ -496,7 +490,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                         className={cn(
                                             'repo-sub-tab relative inline-flex items-center gap-1.5 min-h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors',
                                             isActive
-                                                ? 'active bg-[#ddf4ff] dark:bg-[#3794ff]/20 text-[#0969da] dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-[#0969da]/30 dark:ring-[#3794ff]/40'
+                                                ? 'active bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-[#5b4bdb]/30 dark:ring-[#8577f5]/40'
                                                 : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]'
                                         )}
                                         onClick={() => switchSubTab(t.key)}
@@ -509,22 +503,22 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             </span>
                                         )}
                                         {t.key === 'tasks' && taskCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full">{taskCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full">{taskCount}</span>
                                         )}
                                         {t.key === 'chats' && queueRunningCount > 0 && (
                                             <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
                                         )}
                                         {t.key === 'chats' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
                                         )}
                                         {t.key === 'activity' && queueRunningCount > 0 && (
                                             <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
                                         )}
                                         {t.key === 'activity' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
                                         )}
                                         {isActive && (
-                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#0969da] dark:bg-[#3794ff]" />
+                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#5b4bdb] dark:bg-[#8577f5]" />
                                         )}
                                     </button>
                                 </Fragment>
@@ -651,7 +645,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     aria-haspopup="menu"
                                     title="More actions"
                                     data-testid="repo-overflow-toggle-btn"
-                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0969da]"
+                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
                                 >
                                     <span className="text-[15px] leading-none -mt-1" aria-hidden>…</span>
                                 </button>
@@ -700,7 +694,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                             />
                     </div>
                 ) : (
-                    <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' || contentSubTab === 'cli-sessions' || contentSubTab === 'copilot-sessions' ? "overflow-hidden" : "overflow-y-auto")}>
+                    <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
                             <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                                 <SplitWorkspacePanel
                                     workspaceId={ws.id}
@@ -794,11 +788,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                         {dreamsEnabled && (
                             <div style={{ display: contentSubTab === 'dreams' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                                 {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} originId={workItemOriginId} />}
-                            </div>
-                        )}
-                        {nativeCliSessionsEnabled && (
-                            <div style={{ display: (contentSubTab === 'cli-sessions' || contentSubTab === 'copilot-sessions') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                {(wasVisited('cli-sessions') || wasVisited('copilot-sessions')) && <NativeCliSessionsPanel key={ws.id} workspaceId={ws.id} />}
                             </div>
                         )}
                     </div>

@@ -5,7 +5,9 @@
  * server), and gets back ranked items with the hash each one opens.
  */
 
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { repoHashBase } from '../routePath';
+import { panelThreadPageHash, projectHash, usageLimitRetryLine, usageLimitWaiting, withPanelThread } from '../../features/projects-shell/projectsModel';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
@@ -21,8 +23,10 @@ export interface QuickSwitcherItem {
     detail?: string;
     /** Location hash the item navigates to. */
     hash: string;
-    /** Recency for chats (epoch ms); used to break ties and order the empty query. */
+    /** Last activity for chats (epoch ms); orders chat matches and the empty query. */
     recency?: number;
+    /** Set when `recency` is only the chat's start time (a message hit not in the recent list). */
+    recencyIsStart?: boolean;
     /** When the user last opened this item (epoch ms), from the recents list. */
     lastUsed?: number;
     attention?: string;
@@ -49,6 +53,35 @@ export interface QuickSwitcherBuildOptions {
     /** Name of the machine this dashboard's server runs on; defaults to `This machine`. */
     localMachine?: string;
     projectsShell?: boolean;
+    /** Local project workspace id → that project's own chat id (its orchestrator). */
+    projectChats?: ReadonlyMap<string, string>;
+    /** Local projects' sandbox threads (as the sidebar and Inbox list them), found by title. */
+    sandboxThreads?: readonly QuickSwitcherSandboxThreadInput[];
+    /** Whether the project page shows its Threads panel (wide screens); narrow ones open the thread's own page. */
+    wide?: boolean;
+}
+
+/** One thread in a local project's sandbox: the link's chat or another chat in that sandbox. */
+export interface QuickSwitcherSandboxThreadInput {
+    projectSelectionId: string;
+    projectName: string;
+    /** The project's Threads panel id: `sandbox:<link>` or `sandbox:<link>:<chat>`. */
+    threadId: string;
+    /** The thread's chat id, when known; a local sandbox chat with this id is the same row. */
+    chatId?: string;
+    title: string;
+    activityAt?: string | number;
+    /** Where it runs, e.g. `Sandbox on Box`. */
+    where?: string;
+}
+
+/**
+ * Where a project's sandbox thread opens: the project page with the thread in
+ * its Threads panel, or (narrow screens, where that panel is hidden) the
+ * thread's own page, as the project page itself does.
+ */
+export function sandboxThreadHash(selectionId: string, threadId: string, wide: boolean): string {
+    return wide ? withPanelThread(projectHash(selectionId), threadId) : panelThreadPageHash(selectionId, threadId);
 }
 
 export interface QuickSwitcherChatInput {
@@ -64,6 +97,7 @@ export interface QuickSwitcherChatInput {
     pendingAskUserCount?: number;
     status?: string;
     startTime?: string;
+    usageLimitRetryAt?: string;
 }
 
 export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
@@ -97,6 +131,27 @@ export function chatHash(workspaceId: string, processId: string): string {
     return repoHashBase(workspaceId) + '/chats/' + encodeURIComponent(processId);
 }
 
+/**
+ * A project's own chat shows as the project: its name, `Project chat` below,
+ * and (in the Projects look) it opens the project page, where that chat lives.
+ * Other chats come back unchanged.
+ */
+export function asProjectChat(
+    item: QuickSwitcherItem,
+    workspaceId: string,
+    projectChats: ReadonlyMap<string, string> | undefined,
+    projectName: string | undefined,
+    projectsShell: boolean | undefined,
+): QuickSwitcherItem {
+    if (!projectChats || projectChats.get(workspaceId) !== item.key.slice('chat:'.length)) return item;
+    return {
+        ...item,
+        label: projectName || item.label,
+        detail: 'Project chat',
+        ...(projectsShell ? { hash: repoHashBase(workspaceId) + '/project' } : {}),
+    };
+}
+
 export function buildQuickSwitcherItems(
     workspaces: readonly QuickSwitcherWorkspaceInput[],
     chats: readonly QuickSwitcherChatInput[],
@@ -111,6 +166,18 @@ export function buildQuickSwitcherItems(
         items.push(item);
     };
     const localNames = new Map<string, string>();
+    // Sandbox threads go first: a local sandbox chat with the same id then opens as the project's thread.
+    for (const thread of options.sandboxThreads ?? []) {
+        if (!thread.threadId || !thread.projectSelectionId) continue;
+        add({
+            key: thread.chatId ? `chat:${thread.chatId}` : `thread:${thread.projectSelectionId}:${thread.threadId}`,
+            kind: 'chat',
+            label: thread.title || 'Untitled thread',
+            detail: joinDetail(thread.projectName, thread.where),
+            hash: sandboxThreadHash(thread.projectSelectionId, thread.threadId, options.wide ?? true),
+            recency: toMs(thread.activityAt),
+        });
+    }
     for (const ws of workspaces) {
         if (!ws.selectionId) continue;
         if (ws.serverKind === 'local') localNames.set(ws.workspaceId, ws.label);
@@ -126,17 +193,18 @@ export function buildQuickSwitcherItems(
     }
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
-        const label = (chat.customTitle || chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
-        add({
+        const label = chatDisplayTitle(chat) || 'Untitled chat';
+        const waiting = chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt) ? chat.usageLimitRetryAt : undefined;
+        add(asProjectChat({
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
-            detail: joinDetail(localNames.get(chat.workspaceId), localMachine),
+            detail: joinDetail(waiting && `Waiting · ${usageLimitRetryLine(waiting)}`, localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
             recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime),
             attention: (chat.pendingAskUserCount ?? 0) > 0 ? 'Waiting for your answer'
-                : chat.status === 'failed' ? 'Failed' : undefined,
-        });
+                : chat.status === 'failed' && !waiting ? 'Failed' : undefined,
+        }, chat.workspaceId, options.projectChats, localNames.get(chat.workspaceId), options.projectsShell));
     }
     const pages = options.projectsShell ? [
         { id: 'repos/global-workspace-00/chats', label: 'New chat', detail: 'Start a global chat' },
@@ -169,6 +237,16 @@ export function recentBoost(lastUsed: number | undefined, now: number): number {
 }
 
 /**
+ * Whether a chat title matches: every word of the query appears in it. No
+ * loose letter-by-letter matching: a chat listed for a query must show why.
+ */
+export function chatTitleMatches(query: string, title: string): boolean {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const t = title.toLowerCase();
+    return words.length > 0 && words.every(word => t.includes(word));
+}
+
+/**
  * Score how well `query` matches `text`. Higher is better; `null` = no match.
  * Prefix > word start > substring > in-order subsequence.
  */
@@ -198,18 +276,36 @@ export function scoreMatch(query: string, text: string): number | null {
 
 const KIND_ORDER: Record<QuickSwitcherItemKind, number> = { workspace: 0, chat: 1, page: 2 };
 
+/** A chat whose messages matched the full-text search, with the matching excerpt. */
+export interface QuickSwitcherMessageHit {
+    /** The chat's row; a listed item with the same key wins over it. */
+    item: QuickSwitcherItem;
+    /** FTS snippet with `<mark>` highlights. */
+    snippet: string;
+}
+
+/**
+ * Typed-query order, first to last: strong workspace and action matches,
+ * chats whose title matches, chats whose messages match, loose workspace and
+ * action matches, then chats whose project or machine matches.
+ */
+const Tier = { Strong: 0, ChatTitle: 1, ChatMessage: 2, Weak: 3, ChatDetail: 4 } as const;
+type Tier = typeof Tier[keyof typeof Tier];
+
 /**
  * Filter and rank items for a query.
  *
  * Empty query: attention, recent visits/chats, actions, then remaining
- * workspaces, without duplicates. Typing: match quality first, plus a small fading
- * bonus for recently used items so they win near ties.
+ * workspaces, without duplicates. Typing: see {@link Tier}; workspaces and
+ * actions by match quality plus a small fading bonus for recently used ones,
+ * chats newest activity first. `messageHits` are full-text matches.
  */
 export function rankQuickSwitcherItems(
     items: readonly QuickSwitcherItem[],
     query: string,
     limit = QUICK_SWITCHER_LIMIT,
     now = Date.now(),
+    messageHits: readonly QuickSwitcherMessageHit[] = [],
 ): QuickSwitcherResult[] {
     const q = query.trim();
     if (!q) {
@@ -228,15 +324,34 @@ export function rankQuickSwitcherItems(
             ...items.filter(item => !used.has(item.key) && item.kind === 'workspace').map(item => ({ item, section: 'Projects & repos' })),
         ].slice(0, limit);
     }
-    const scored: { item: QuickSwitcherItem; score: number }[] = [];
+    const hits = new Map<string, QuickSwitcherMessageHit>();
+    for (const hit of messageHits) if (!hits.has(hit.item.key)) hits.set(hit.item.key, hit);
+    const scored: { item: QuickSwitcherItem; tier: Tier; score: number }[] = [];
+    const listed = new Set<string>();
     for (const item of items) {
+        listed.add(item.key);
+        const hit = hits.get(item.key);
+        const shown = hit?.snippet ? { ...item, snippet: hit.snippet } : item;
+        if (item.kind === 'chat') {
+            const tier: Tier | null = chatTitleMatches(q, item.label) ? Tier.ChatTitle
+                : hit ? Tier.ChatMessage
+                    : item.detail && item.detail.toLowerCase().includes(q.toLowerCase()) ? Tier.ChatDetail : null;
+            if (tier !== null) scored.push({ item: shown, tier, score: 0 });
+            continue;
+        }
         const main = scoreMatch(q, item.label);
         const detail = item.detail ? scoreMatch(q, item.detail) : null;
         const best = Math.max(main ?? -1, detail === null ? -1 : detail / 2);
         if (best < 0) continue;
-        scored.push({ item, score: best + recentBoost(item.lastUsed, now) });
+        scored.push({ item, tier: best >= 400 ? Tier.Strong : Tier.Weak, score: best + recentBoost(item.lastUsed, now) });
     }
-    scored.sort((a, b) => b.score - a.score
+    for (const [key, hit] of hits) {
+        if (listed.has(key)) continue;
+        const tier: Tier = chatTitleMatches(q, hit.item.label) ? Tier.ChatTitle : Tier.ChatMessage;
+        scored.push({ item: { ...hit.item, ...(hit.snippet ? { snippet: hit.snippet } : {}) }, tier, score: 0 });
+    }
+    scored.sort((a, b) => a.tier - b.tier
+        || b.score - a.score
         || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind]
         || (b.item.recency ?? 0) - (a.item.recency ?? 0)
         || a.item.label.localeCompare(b.item.label));

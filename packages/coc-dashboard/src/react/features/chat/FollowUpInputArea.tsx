@@ -7,17 +7,9 @@ import { openUnifiedPasteTab } from '../repo-detail/unified-right-panel/unifiedP
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { cn } from '../../ui/cn';
 import { RichTextInput, type RichTextInputHandle } from '../../shared/RichTextInput';
-import { SlashCommandMenu } from './SlashCommandMenu';
+import { ComposerMenus, handleComposerKeys, routeComposerInput, useComposerGhost, useComposerMentions, type ComposerMenuState, type ComposerSlashCommands } from './composerCore';
+import type { UseModelCommandResult } from './hooks/useModelCommand';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
-import { useRepoMentions } from './hooks/useRepoMentions';
-import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { FileMentionMenu } from './FileMentionMenu';
-import { useFileMentions } from './hooks/useFileMentions';
-import { useFileMentionRepos } from './hooks/useFileMentionRepos';
-import type { FileMentionResult } from './hooks/useFileMentionSearch';
-import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
 import { useResolveCloneBaseUrl } from '../../repos/cloneRouting';
 import { AgentSelectorChip } from './AgentSelectorChip';
 import { ModePillSelector, getVisibleModePillOptions } from './ModePillSelector';
@@ -27,7 +19,7 @@ import type { EffortLevel, EffortPillOption } from './EffortPillSelector';
 import { EffortTierSelector } from './EffortTierSelector';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';
 import { ComposerMetaStrip } from './ComposerMetaStrip';
 import { BrowserModePill } from './BrowserModePill';
@@ -38,10 +30,6 @@ import { useCocClient } from '../../repos/cloneRouting';
 import type { ContextAutoCompact } from '../../ui/ContextUsagePopover';
 import { useContainerWidth } from './hooks/useContainerWidth';
 import { useModifierKey } from '../../hooks/ui/useModifierKey';
-import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
-import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
-import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
-import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useWarmClientStatus } from './hooks/useWarmClientStatus';
 import { WarmIndicatorDot } from './WarmIndicatorDot';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
@@ -82,6 +70,7 @@ import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
+import { chatRpc } from '../../api/chatRpc';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -103,7 +92,7 @@ export interface FollowUpInputAreaProps {
     onRetryTask?: () => void;
     /** Disables the "Retry task" button while a retry is in flight. */
     retryingTask?: boolean;
-    /** Placeholder to show while disabled for a known non-expiry reason. */
+    /** Placeholder naming why the input is disabled (loading, expired, ...). */
     disabledPlaceholder?: string;
     suggestions: string[];
     followUpInput: string;
@@ -148,36 +137,9 @@ export interface FollowUpInputAreaProps {
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
     task: any;
-    slashCommands: {
-        handleInputChange: (val: string, cursor: number) => void;
-        handleKeyDown: (e: React.KeyboardEvent) => boolean;
-        selectSkill: (
-            name: string,
-            input: string,
-            setInput: (v: string) => void,
-            ref?: React.RefObject<RichTextInputHandle>,
-        ) => void;
-        dismissMenu: () => void;
-        menuVisible: boolean;
-        menuFilter: string;
-        filteredSkills: SkillItem[];
-        highlightIndex: number;
-        activeCommandHint?: string | null;
-    };
+    slashCommands: ComposerSlashCommands;
     /** Model command state for the /model meta-command */
-    modelCommand?: {
-        modelMenuVisible: boolean;
-        modelFilter: string;
-        filteredModels: ModelInfo[];
-        modelHighlightIndex: number;
-        modelOverride: string | null;
-        setModelOverride: (model: string | null) => void;
-        handleModelSelect: (modelId: string) => void;
-        showModelMenu: (filter?: string) => void;
-        dismissModelMenu: () => void;
-        handleModelKeyDown: (e: React.KeyboardEvent<HTMLElement>) => boolean;
-        setModelFilter: (filter: string) => void;
-    };
+    modelCommand?: UseModelCommandResult;
     /** Current session model ID (for showing checkmark in model picker) */
     sessionModel?: string;
     /** When true, the ask/autopilot mode selector is hidden */
@@ -225,6 +187,8 @@ export interface FollowUpInputAreaProps {
     onEffortChange?: (value: EffortLevel | null) => void;
     /** When true, the reasoning-effort pill is visible but not selectable. */
     effortDisabled?: boolean;
+    /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
+    fixedEffortNote?: string;
     /**
      * Model-specific effort options. Pass `buildEffortOptionsForModel(model.supportedReasoningEfforts)`
      * to show only the efforts supported by the active session model.
@@ -322,6 +286,7 @@ export function FollowUpInputArea({
     onEffortChange,
     effortOptions,
     effortDisabled = false,
+    fixedEffortNote,
     useEffortTierMode = false,
     effortTierMap,
     selectedEffortTier,
@@ -401,7 +366,7 @@ export function FollowUpInputArea({
     useEffect(() => { setBrowserCleared(false); }, [activeProcessId, persistedBrowserMode]);
     const clearBrowserMode = async () => {
         if (!activeProcessId || !browserWorkspaceId) return;
-        await browserClient.processes.patchMetadata(activeProcessId, { set: { browserMode: false } }, { workspace: browserWorkspaceId });
+        await chatRpc(browserClient).updateChat({ chat: { id: activeProcessId, metadata: { browserMode: false } }, updateMask: { paths: ['metadata'] } });
         setBrowserCleared(true);
         onBrowserModeChange?.(false);
         const text = followUpInput.replace(/(^|\s)\/browser(?=\s|$)/gi, '$1').trim();
@@ -410,18 +375,8 @@ export function FollowUpInputArea({
     };
     const pastePanelHost = useUnifiedPanelHostForChat(activeProcessId);
     const rawPasteContent = pastePreview?.pastedContent;
-    // `#repo_name` mentions: only in a repo-group chat, and only once the
-    // group's membership has resolved. Elsewhere `#` is ordinary text.
-    const repoMentionsEnabled = isRepoGroupWorkspaceId(activeWorkspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(activeWorkspaceId);
-    const repoGroupMembers = useRepoGroupMembers(activeWorkspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    // Remote servers' repos follow the members, inserted as `#repo@server`.
-    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, activeWorkspaceId);
-    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
-    // File-path mentions search every repo the chat can see — the group's live
-    // members, or the single repo of a plain chat.
-    const fileMentionRepos = useFileMentionRepos(activeWorkspaceId, repoGroupMembers);
-    const fileMentions = useFileMentions(fileMentionRepos, !inputDisabled);
+    const { repoMentions, fileMentions } = useComposerMentions(activeWorkspaceId, repoMentionBaseUrl, !inputDisabled);
     const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? true;
     const localCanRetrieveConversations = useConversationRetrievalCapability(
         activeWorkspaceId,
@@ -532,31 +487,19 @@ export function FollowUpInputArea({
     // False until the editor has reported a caret, so a drop onto a composer
     // that was never focused appends instead of inserting at offset 0.
     const followUpCursorTouchedRef = useRef(false);
-    const promptAutocompleteEnabled = usePromptAutocompleteEnabled();
-    const autocomplete = usePromptAutocomplete({
+    const ghost = useComposerGhost({
         text: followUpInput,
         cursorPos: followUpCursorPos,
-        enabled:
-            promptAutocompleteEnabled
-            && !inputDisabled
-            && !slashCommands.menuVisible
-            && !(modelCommand?.modelMenuVisible ?? false),
+        enabled: !inputDisabled && !slashCommands.menuVisible && !(modelCommand?.modelMenuVisible ?? false),
         workspaceId: task?.metadata?.workspaceId,
         processId: task?.id,
         surface: 'follow-up',
     });
-    // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
-    const wordHint = useWordHint({
-        text: followUpInput,
-        cursorPos: followUpCursorPos,
-        enabled:
-            composerWordHintEnabled
-            && !inputDisabled
-            && !slashCommands.menuVisible
-            && !(modelCommand?.modelMenuVisible ?? false),
-    });
-    const ghost = mergeGhostSources(followUpInput, autocomplete, wordHint);
+    const menuState: ComposerMenuState = {
+        value: followUpInput, setValue: setFollowUpInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+        ghost, setCursorPos: setFollowUpCursorPos,
+        beforeInsert: () => { skipNextSyncRef.current = true; },
+    };
 
     const modeQuery = {
         surface: 'follow-up' as const,
@@ -590,78 +533,8 @@ export function FollowUpInputArea({
 
     // Shared handler for the editor key events, used by both layouts.
     function handleEditorKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-        // Priority 1: model command menu
-        if (modelCommand?.handleModelKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const model = modelCommand.filteredModels[modelCommand.modelHighlightIndex];
-                if (model) {
-                    modelCommand.handleModelSelect(model.id);
-                }
-            }
-            return;
-        }
-        // Priority 2: slash command menu (skills + /model entry)
-        if (slashCommands.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const skill = slashCommands.filteredSkills[slashCommands.highlightIndex];
-                if (skill) {
-                    if (skill.name === 'model' && modelCommand) {
-                        setFollowUpInput('');
-                        richTextRef.current?.setValue('');
-                        slashCommands.dismissMenu();
-                        modelCommand.showModelMenu();
-                    } else {
-                        skipNextSyncRef.current = true;
-                        slashCommands.selectSkill(skill.name, followUpInput, setFollowUpInput, richTextRef);
-                    }
-                }
-            }
-            return;
-        }
-        // Priority 2b: repo-mention menu. Slots in after the slash menu so the
-        // existing handlers keep their relative order; it only consumes keys
-        // while open.
-        if (repoMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
-                if (member?.name) {
-                    skipNextSyncRef.current = true;
-                    repoMentions.selectMember(repoMentionText(member), followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
-            return;
-        }
-        // Priority 2c: file-mention menu. Last of the popups, so it can never
-        // take a key from the `/`, model, or `#repo` menus; it consumes
-        // Tab/Enter only while open.
-        if (fileMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const result = fileMentions.results[fileMentions.highlightIndex];
-                if (result) {
-                    skipNextSyncRef.current = true;
-                    fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
-            return;
-        }
-        // Priority 3: inline ghost-text accept (Tab, no modifiers).
-        if (
-            e.key === 'Tab'
-            && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-            && ghost.completion
-        ) {
-            e.preventDefault();
-            const next = ghost.accept();
-            skipNextSyncRef.current = true;
-            setFollowUpInput(next);
-            richTextRef.current?.setValue(next, next.length);
-            setFollowUpCursorPos(next.length);
-            ghost.dismiss();
-            return;
-        }
-        if (e.key === 'Escape' && ghost.completion) {
-            e.preventDefault();
-            ghost.dismiss();
+        // Priority 1-3: model, `/`, `#repo` and file popups, then ghost text.
+        if (handleComposerKeys(menuState, e)) {
             return;
         }
         // Priority 4: modified-arrow composer shortcuts.
@@ -716,7 +589,7 @@ export function FollowUpInputArea({
         if (!onEffortChange) {
             return false;
         }
-        if (!effortDisabled) {
+        if (!effortDisabled && !fixedEffortNote) {
             const next = cycleReasoningEffort(effortOverride, effortOptions, direction);
             if (next.changed) {
                 onEffortChange(next.value);
@@ -730,39 +603,7 @@ export function FollowUpInputArea({
         setFollowUpInput(val);
         setFollowUpCursorPos(cursorPos);
         followUpCursorTouchedRef.current = true;
-        if (modelCommand?.modelMenuVisible) {
-            modelCommand.setModelFilter(val);
-        } else {
-            slashCommands.handleInputChange(val, cursorPos);
-            repoMentions.handleInputChange(val, cursorPos);
-            fileMentions.handleInputChange(val, cursorPos);
-        }
-    }
-
-    function handleFileMentionSelect(result: FileMentionResult) {
-        skipNextSyncRef.current = true;
-        fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleRepoMentionSelect(name: string) {
-        skipNextSyncRef.current = true;
-        repoMentions.selectMember(name, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleSlashSelect(name: string) {
-        if (name === 'model' && modelCommand) {
-            setFollowUpInput('');
-            richTextRef.current?.setValue('');
-            slashCommands.dismissMenu();
-            modelCommand.showModelMenu();
-            richTextRef.current?.focus();
-        } else {
-            skipNextSyncRef.current = true;
-            slashCommands.selectSkill(name, followUpInput, setFollowUpInput, richTextRef);
-            richTextRef.current?.focus();
-        }
+        routeComposerInput(menuState, val, cursorPos);
     }
 
     function resetSessionContextDragState() {
@@ -981,8 +822,9 @@ export function FollowUpInputArea({
         </span>
     );
 
-    const stackedPlaceholder = inputDisabled && !isActiveGeneration
-        ? (disabledPlaceholder ?? 'Session expired.')
+    // Disabled input names its reason; with none given it keeps the normal text.
+    const stackedPlaceholder = inputDisabled && !isActiveGeneration && disabledPlaceholder
+        ? disabledPlaceholder
         : 'Reply, or type / for commands';
 
     const hiddenFileInput = (
@@ -1022,7 +864,7 @@ export function FollowUpInputArea({
                             data-testid="retry-task-button"
                             onClick={onRetryTask}
                             disabled={retryingTask}
-                            className="mt-2 px-3 py-1.5 text-sm rounded bg-[#0e639c] hover:bg-[#1177bb] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="mt-2 px-3 py-1.5 text-sm rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {retryingTask ? 'Retrying…' : 'Retry task'}
                         </button>
@@ -1126,12 +968,12 @@ export function FollowUpInputArea({
                             'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                             MODE_BORDER_COLORS[selectedMode].border,
                             MODE_BORDER_COLORS[selectedMode].ring,
-                            sessionContextDragActive && 'border-[#0078d4] ring-2 ring-[#0078d4]/60 shadow-sm',
+                            sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
                         )}
                     >
                         {sessionContextDragActive && (
                             <div
-                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#0078d4]/70 bg-[#eaf4ff]/80 text-xs font-medium text-[#005a9e] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                                 data-testid="session-context-drop-hint"
                             >
                                 Drop to copy context
@@ -1216,7 +1058,7 @@ export function FollowUpInputArea({
                                     type="button"
                                     onClick={() => setSelectedMode(cycleMode(selectedMode, allowedModes))}
                                     className={cn(
-                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors',
+                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors',
                                         !isToolbarTight && 'lg:hidden',
                                     )}
                                     data-testid="mode-cycle-btn-compact"
@@ -1242,8 +1084,9 @@ export function FollowUpInputArea({
                                     selectedTier={selectedEffortTier}
                                     onChange={onEffortTierChange}
                                     custom={customModelEffort}
-                                    onCustomChange={onCustomModelEffortChange}
+                                    onCustomChange={fixedEffortNote ? undefined : onCustomModelEffortChange}
                                     models={customModels}
+                                    fixedEffortNote={fixedEffortNote}
                                     data-testid="follow-up-effort-tier-selector"
                                     mobileTapTarget={true}
                                     compact={isToolbarNarrow}
@@ -1266,7 +1109,7 @@ export function FollowUpInputArea({
                                 <div className="relative shrink-0" data-testid="model-picker-chip-container">
                                     <button
                                         type="button"
-                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
+                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
                                         onClick={() => {
                                             if (modelCommand.modelMenuVisible) {
                                                 modelCommand.dismissModelMenu();
@@ -1343,8 +1186,8 @@ export function FollowUpInputArea({
                                     value={effortOverride}
                                     onChange={onEffortChange}
                                     options={effortOptions}
-                                    disabled={effortDisabled}
-                                    disabledTitle="This model does not support reasoning effort selection"
+                                    disabled={effortDisabled || !!fixedEffortNote}
+                                    disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
                                     className="ml-0.5"
                                 />
                             )}
@@ -1401,7 +1244,7 @@ export function FollowUpInputArea({
                             <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden')} data-testid="chat-toolbar-overflow">
                                 <button
                                     type="button"
-                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                     onClick={() => setToolsMenuOpen(o => !o)}
                                     aria-label="More actions"
                                     title="More actions (slash, attach)"
@@ -1452,7 +1295,7 @@ export function FollowUpInputArea({
                             {!isToolbarTight && <>
                             <button
                                 type="button"
-                                className="ctool shrink-0 hidden lg:inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                 onClick={focusInputAndInsertSlash}
                                 aria-label="Insert slash command"
                                 title="Insert slash command (/)"
@@ -1467,7 +1310,7 @@ export function FollowUpInputArea({
                                 type="button"
                                 disabled={inputDisabled}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="ctool shrink-0 hidden lg:inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 data-testid="follow-up-attach-btn"
                                 aria-label="Attach file"
                                 title="Attach files"
@@ -1514,28 +1357,7 @@ export function FollowUpInputArea({
                             onConfirm={confirmProviderSwitch}
                             onCancel={cancelProviderSwitch}
                         />
-                        <SlashCommandMenu
-                            skills={skills}
-                            filter={slashCommands.menuFilter}
-                            onSelect={handleSlashSelect}
-                            onDismiss={slashCommands.dismissMenu}
-                            visible={slashCommands.menuVisible}
-                            highlightIndex={slashCommands.highlightIndex}
-                        />
-                        <RepoMentionMenu
-                            members={repoMentions.filteredMembers}
-                            onSelect={handleRepoMentionSelect}
-                            onDismiss={repoMentions.dismissMenu}
-                            visible={repoMentions.menuVisible}
-                            highlightIndex={repoMentions.highlightIndex}
-                        />
-                        <FileMentionMenu
-                            results={fileMentions.results}
-                            onSelect={handleFileMentionSelect}
-                            onDismiss={fileMentions.dismissMenu}
-                            visible={fileMentions.menuVisible}
-                            highlightIndex={fileMentions.highlightIndex}
-                        />
+                        <ComposerMenus state={menuState} skills={skills} />
                     </div>
                 </div>
         </div>

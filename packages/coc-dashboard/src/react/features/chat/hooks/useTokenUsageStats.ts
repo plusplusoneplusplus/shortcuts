@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-client';
+import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../../admin/adminTarget';
+import { usageStatsApi } from '../../../api/usageStats';
 
 export function useTokenUsageStats(days?: number): {
     data: TokenUsageStatsResponse | null;
@@ -18,7 +19,7 @@ export function useTokenUsageStats(days?: number): {
         try {
             // Days follow this browser's calendar, not UTC.
             const tz = viewerTimeZone();
-            const result = await adminServer.client.stats.tokenUsage({ ...(days ? { days } : {}), ...(tz ? { tz } : {}) });
+            const result = await usageStatsApi(adminServer.client).tokenUsage({ ...(days ? { days } : {}), ...(tz ? { tz } : {}) });
             setData(result);
         } catch (e) {
             setError(String(e));

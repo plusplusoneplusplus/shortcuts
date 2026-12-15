@@ -6,10 +6,7 @@ import { createMockProcessStore } from './helpers/mock-process-store';
 /**
  * Regression coverage for the persisted `metadata.mode` of non-chat tasks.
  *
- * pr-classification tasks run read-only ask mode (ClassificationExecutor), but
- * the lifecycle runner historically only recorded `mode` for chat payloads, so
- * the field was absent and UI surfaces fell back to labelling the process
- * 'autopilot'. The runner now records `mode: 'ask'` for classification tasks.
+ * Chat tasks record their explicit mode in the process metadata.
  */
 describe('ProcessLifecycleRunner persisted metadata.mode', () => {
     function runTask(task: QueuedTask, store = createMockProcessStore()) {
@@ -21,37 +18,6 @@ describe('ProcessLifecycleRunner persisted metadata.mode', () => {
             getWorkingDirectoryFn: () => undefined,
         }).then((result) => ({ result, store }));
     }
-
-    it("records mode 'ask' for pr-classification tasks", async () => {
-        const task: QueuedTask = {
-            id: 'classify-task-1',
-            repoId: 'ws-classify',
-            type: 'pr-classification',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.parse('2026-06-12T00:00:00.000Z'),
-            payload: {
-                kind: 'pr-classification',
-                workspaceId: 'ws-classify',
-                repoId: 'ws-classify',
-                prId: 'abc1234',
-                headSha: 'abc1234',
-                prompt: 'Classify every hunk in commit abc1234 of this repository.',
-                skills: ['classify-diff'],
-            },
-            config: {},
-            displayName: 'Classifying commit diff hunks',
-        };
-
-        const { result, store } = await runTask(task);
-
-        expect(result.success).toBe(true);
-        const process = await store.getProcess('queue_classify-task-1');
-        expect(process?.metadata?.mode).toBe('ask');
-        // The seeded user turn carries the same mode so the conversation is
-        // consistent with the recorded process metadata.
-        expect(process?.conversationTurns?.[0]?.mode).toBe('ask');
-    });
 
     it('keeps the explicit chat mode for chat tasks', async () => {
         const task: QueuedTask = {

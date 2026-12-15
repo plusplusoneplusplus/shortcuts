@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { readPendingRestartResume, type RestartResumeState } from '@plusplusoneplusplus/coc-client';
+import { readPendingRestartResume, type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { RestartResumeBanner } from '../../src/react/features/chat/RestartResumeBanner';
 
 const state: RestartResumeState = {
@@ -35,5 +35,10 @@ describe('RestartResumeBanner', () => {
         expect(readPendingRestartResume({ restartResume: state })).toEqual(state);
         expect(readPendingRestartResume({ restartResume: { ...state, fired: true } })).toBeUndefined();
         expect(readPendingRestartResume({})).toBeUndefined();
+    });
+
+    it.each(['completed', 'cancelled', 'running', 'queued'])('hides persisted recovery when the current status is %s', status => {
+        expect(readPendingRestartResume({ restartResume: state }, status)).toBeUndefined();
+        expect(readPendingRestartResume({ restartResume: state }, 'failed')).toEqual(state);
     });
 });

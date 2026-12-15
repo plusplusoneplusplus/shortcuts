@@ -138,7 +138,7 @@ function blobToDataUri(blob: Blob): Promise<string> {
 /**
  * Fetch an image `src` and return it as a base64 `data:` URI, or `null` when it
  * cannot be inlined. Same-origin proxy URLs
- * (`/api/workspaces/:id/files/image?path=…`) inline reliably; cross-origin
+ * (`/api/raw?root=repo&id=…&path=…`) inline reliably; cross-origin
  * remote URLs may reject the fetch (CORS), in which case the caller keeps the
  * original URL. Never throws. A `src` that is already a `data:` URI is returned
  * unchanged.
@@ -353,7 +353,7 @@ export function formatConversationAsHtml(
 
     const roleBadge = (role: string) => {
         const bg = role === 'user' ? '#e1f0ff' : '#f0f0f0';
-        const color = role === 'user' ? '#005a9e' : '#1e1e1e';
+        const color = role === 'user' ? '#4a3bcc' : '#1e1e1e';
         return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600;background:${bg};color:${color};">${escapeHtml(role)}</span>`;
     };
 
@@ -372,7 +372,7 @@ export function formatConversationAsHtml(
                 const argsJson = JSON.stringify(tc.args ?? {});
                 const argsStr = escapeHtml(truncate(argsJson, truncateAt));
                 lines.push(`    <div style="margin-bottom:4px;font-family:monospace;font-size:12px;background:#f6f6f6;border:1px solid #e0e0e0;border-radius:4px;padding:6px 8px;">`);
-                lines.push(`      <strong style="color:#0078d4;">${escapeHtml(toolName)}</strong>`);
+                lines.push(`      <strong style="color:#5b4bdb;">${escapeHtml(toolName)}</strong>`);
                 lines.push(`      <span style="color:#666;"> args: ${argsStr}</span>`);
                 if (tc.status === 'pending' || tc.status === 'running') {
                     lines.push(`      <span style="color:#848484;"> (${escapeHtml(tc.status)})</span>`);

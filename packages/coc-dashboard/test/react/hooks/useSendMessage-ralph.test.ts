@@ -15,7 +15,6 @@ import { renderHook, act } from '@testing-library/react';
 // ── Mocks ────────────────────────────────────────────────────────────
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));
@@ -29,6 +28,7 @@ const { clearDraftMock, mockUnarchiveChat, promoteToRalphMock } = hoisted;
 
 vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     clearDraft: hoisted.clearDraftMock,
+    setDraft: vi.fn(),
 }));
 
 vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
@@ -63,7 +63,7 @@ const { CocApiError } = vi.hoisted(() => {
     }
     return { CocApiError };
 });
-vi.mock('@plusplusoneplusplus/coc-client', () => ({
+vi.mock('../../../src/react/api/coc-client', () => ({
     CocApiError,
 }));
 

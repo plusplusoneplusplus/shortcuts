@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Readable } from 'node:stream';
-import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     BrowserNavigationApprovals, DEFAULT_BROWSER_APPROVED_SITES, addBrowserApprovedSite, browserApprovalSite, getBrowserApprovedSitesPath,
-    readBrowserApprovedSites, removeBrowserApprovedSite,
+    readBrowserApprovedSites, writeBrowserApprovedSites,
 } from '../../../src/server/llm-tools/browser-navigation-approval';
-import { registerBrowserRoutes } from '../../../src/server/admin/admin-browser-routes';
-import type { Route } from '../../../src/server/types';
+import { SettingScopeKind, type SettingScope } from '@plusplusoneplusplus/coc-api';
+import { createSettingKeys } from '../../../src/server/rpc/setting-keys';
 
 describe('browserApprovalSite', () => {
     it.each([
@@ -80,7 +80,7 @@ describe('default browser approved sites', () => {
     it('keeps a removed default removed and keeps defaults when adding a site', () => {
         addBrowserApprovedSite(dataDir, 'example.com');
         expect(readBrowserApprovedSites(dataDir)).toEqual([...DEFAULT_BROWSER_APPROVED_SITES, 'example.com'].sort());
-        expect(removeBrowserApprovedSite(dataDir, 'google.com')).toBe(true);
+        writeBrowserApprovedSites(dataDir, readBrowserApprovedSites(dataDir).filter(site => site !== 'google.com'));
         expect(readBrowserApprovedSites(dataDir)).not.toContain('google.com');
         expect(new BrowserNavigationApprovals(dataDir).isAllowed('ws1', 'p1', 'google.com')).toBe(false);
     });
@@ -135,8 +135,7 @@ describe('BrowserNavigationApprovals', () => {
     it('stops allowing a site once it is removed from the global list', () => {
         const approvals = new BrowserNavigationApprovals(dataDir);
         approvals.allowAlways('bbc.co.uk');
-        expect(removeBrowserApprovedSite(dataDir, 'bbc.co.uk')).toBe(true);
-        expect(removeBrowserApprovedSite(dataDir, 'bbc.co.uk')).toBe(false);
+        writeBrowserApprovedSites(dataDir, []);
         expect(approvals.isAllowed('ws1', 'p1', 'bbc.co.uk')).toBe(false);
     });
 
@@ -153,64 +152,51 @@ describe('BrowserNavigationApprovals', () => {
     });
 });
 
-describe('admin browser approved-site routes', () => {
+describe('SettingService browser.approvedSites', () => {
     let dataDir: string;
-    let routes: Route[];
+    let keys: ReturnType<typeof createSettingKeys>;
+    const server = { kind: SettingScopeKind.SERVER } as SettingScope;
 
     beforeEach(() => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-approval-routes-'));
-        routes = [];
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-approval-rpc-'));
         startWithEmptyList(dataDir);
-        registerBrowserRoutes(routes, { store: {} as never, dataDir });
+        keys = createSettingKeys({ dataDir });
     });
 
     afterEach(() => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function call(method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
-        const route = routes.find(r => r.method === method && (typeof r.pattern === 'string' ? r.pattern === url : r.pattern.test(url)))!;
-        const match = typeof route.pattern === 'string' ? null : url.match(route.pattern);
-        let status = 0;
-        let raw = '';
-        const res = {
-            writeHead: (code: number) => { status = code; return res; },
-            setHeader: () => {},
-            end: (chunk?: string) => { raw += chunk ?? ''; },
-            headersSent: false,
-        };
-        const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method, url });
-        await route.handler(req as never, res as never, match as never);
-        return { status, body: raw ? JSON.parse(raw) : undefined };
-    }
+    const list = async () => (await keys.read(server, ['browser.approvedSites']))[0]?.[1];
+    const write = (sites: unknown) => keys.write(server, [['browser.approvedSites', sites as never]]);
+    const codeOf = (promise: Promise<unknown>) => promise.then(() => undefined, (err: unknown) => (err instanceof ConnectError ? err.code : 'not a ConnectError'));
 
-    it('lists and removes always-allowed sites', async () => {
+    it('lists and replaces always-allowed sites', async () => {
         addBrowserApprovedSite(dataDir, 'google.com');
         addBrowserApprovedSite(dataDir, 'bbc.co.uk');
-        expect(await call('GET', '/api/admin/browser-approved-sites')).toEqual({ status: 200, body: { sites: ['bbc.co.uk', 'google.com'] } });
-
-        const removed = await call('DELETE', `/api/admin/browser-approved-sites/${encodeURIComponent('google.com')}`);
-        expect(removed).toEqual({ status: 200, body: { site: 'google.com', removed: true, sites: ['bbc.co.uk'] } });
+        expect(await list()).toEqual(['bbc.co.uk', 'google.com']);
+        await write(['bbc.co.uk']);
         expect(readBrowserApprovedSites(dataDir)).toEqual(['bbc.co.uk']);
     });
 
-    it('adds canonical sites, persists across restart, deduplicates and preserves removal policy', async () => {
-        expect(await call('POST', '/api/admin/browser-approved-sites', { url: 'https://MAIL.Google.com:443/inbox' })).toEqual({
-            status: 200, body: { site: 'google.com', added: true, sites: ['google.com'] },
-        });
+    it('stores canonical sites, persists across restart, deduplicates and preserves removal policy', async () => {
+        await write(['https://MAIL.Google.com:443/inbox', 'http://GOOGLE.com./other']);
+        expect(await list()).toEqual(['google.com']);
         const approvals = new BrowserNavigationApprovals(dataDir);
         expect(approvals.isAllowed('ws1', 'p1', browserApprovalSite('http://docs.google.com:8080/path')!)).toBe(true);
         expect(approvals.isAllowed('ws2', 'p2', 'google.com')).toBe(true);
         expect(approvals.isAllowed('ws2', 'p2', 'evilgoogle.com')).toBe(false);
-        expect(await call('POST', '/api/admin/browser-approved-sites', { url: 'http://GOOGLE.com./other' })).toEqual({
-            status: 200, body: { site: 'google.com', added: false, sites: ['google.com'] },
-        });
-        await call('DELETE', '/api/admin/browser-approved-sites/google.com');
+        await write([]);
         expect(approvals.isAllowed('ws1', 'p1', 'google.com')).toBe(false);
     });
 
+    it('restores the default list when the key is removed', async () => {
+        await keys.write(server, [['browser.approvedSites', undefined]]);
+        expect(await list()).toEqual([...DEFAULT_BROWSER_APPROVED_SITES].sort());
+    });
+
     it.each([
-        '', 'example.com', 'https://', 'https:example.com', 'https:///example.com',
+        '', 'https://', 'https:example.com', 'https:///example.com',
         'ftp://example.com', 'file:///tmp/page', 'javascript:alert(1)',
         'https://user:pass@example.com', 'https://user@example.com', 'https://@example.com',
         '\nhttps://example.com', 'https://example.com/\\other',
@@ -218,29 +204,20 @@ describe('admin browser approved-site routes', () => {
         'https://bad_host.com', 'https://example..com', 'https://-bad.com',
         'https://example.com/\npath', 'https://localhost', 'http://127.0.0.1',
     ])('rejects unsafe manual URL %j without writing', async url => {
-        expect((await call('POST', '/api/admin/browser-approved-sites', { url })).status).toBe(400);
+        expect(await codeOf(write(['example.com', url]))).toBe(Code.InvalidArgument);
         expect(fs.readdirSync(dataDir)).toEqual(['browser-approved-sites.json']);
         expect(readBrowserApprovedSites(dataDir)).toEqual([]);
     });
 
-    it.each([null, {}, { url: 12 }])('rejects invalid request %j', async body => {
-        expect((await call('POST', '/api/admin/browser-approved-sites', body)).status).toBe(400);
+    it('rejects a value that is not a list of strings', async () => {
+        expect(await codeOf(write('example.com'))).toBe(Code.InvalidArgument);
+        expect(await codeOf(write([3]))).toBe(Code.InvalidArgument);
     });
 
     it('fails when persistence is unavailable', async () => {
         fs.rmSync(dataDir, { recursive: true });
         fs.writeFileSync(dataDir, 'not a directory');
-        expect((await call('POST', '/api/admin/browser-approved-sites', { url: 'https://example.com' })).status).toBe(500);
-    });
-
-    it('requires the owning server data directory', async () => {
-        routes = [];
-        registerBrowserRoutes(routes, { store: {} as never });
-        expect((await call('POST', '/api/admin/browser-approved-sites', { url: 'https://example.com' })).status).toBe(400);
-    });
-
-    it('returns 404 when removing a site that is not listed', async () => {
-        expect((await call('DELETE', '/api/admin/browser-approved-sites/nope.com')).status).toBe(404);
+        expect(await codeOf(write(['https://example.com']))).toBe('not a ConnectError');
     });
 });
 

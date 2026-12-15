@@ -124,8 +124,7 @@ test.describe('Notes page — drag-and-drop file insertion', () => {
             // embed pointing at the deterministic uploaded attachment path.
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes(MOCK_UPLOADED_PDF_PATH),
                 { timeout: 20_000 },
             );
@@ -232,7 +231,7 @@ test.describe('Notes page — drag-and-drop file insertion', () => {
                 .toBeGreaterThanOrEqual(1);
 
             // The image node renders as an <img> pointing at the notes image API.
-            const img = page.locator('.ProseMirror img[src*="/notes/image"]');
+            const img = page.locator('.ProseMirror img[src*="/api/raw?root=notes"]');
             await expect(img.first()).toBeVisible({ timeout: 10_000 });
 
             expect(errors).toHaveLength(0);

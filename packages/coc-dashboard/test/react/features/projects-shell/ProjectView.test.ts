@@ -4,8 +4,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
-import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
+import { create } from '@bufbuild/protobuf';
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
     { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
@@ -79,8 +83,24 @@ describe('isThreadResolved', () => {
         expect(isThreadResolved(item('done', '2026-12-12T01:00:00Z'), adoptedAt)).toBe(false);
         expect(isThreadResolved(item('working', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
         expect(isThreadResolved(item('needs-you', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
-        expect(isThreadResolved(item('cancelled', '2026-12-13T00:00:00Z'))).toBe(true);
         expect(isThreadResolved(item('done', '2026-12-11T00:00:00Z'))).toBe(false);
+    });
+
+    it('never resolves a chat just because it was stopped', () => {
+        expect(isThreadResolved(item('cancelled', '2026-12-13T00:00:00Z'))).toBe(false);
+        expect(threadStage(item('cancelled', '2026-12-13T00:00:00Z'))).toBe('stopped');
+        // A stopped chat resolves like any finished one: by a mark or adoptedAt.
+        expect(isThreadResolved(item('cancelled', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('cancelled', '2026-12-12T01:00:00Z', { resolved: true, at: '2026-12-12T02:00:00Z' }))).toBe(true);
+    });
+
+    it('tells a finished reply with background work still running apart from active work', () => {
+        const running = { id: 'r', status: 'running' };
+        expect(threadState({ ...running, liveStatus: formatResidualTasksStatus([{ description: 'coc serve --port 4917' }]) })).toBe('residual');
+        expect(threadState({ ...running, liveStatus: 'Running the checkout suite' })).toBe('working');
+        expect(threadState({ id: 'c', status: 'completed', liveStatus: formatResidualTasksStatus([{}]) })).toBe('done');
+        expect(threadStage(item('residual'))).toBe('residual');
+        expect(isThreadResolved(item('residual', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
     });
 
     it('lets a Resolve or Reopen mark override adoptedAt until newer activity', () => {
@@ -93,7 +113,7 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('working'))).toBe('working');
         expect(threadStage(item('queued'))).toBe('working');
         expect(threadStage(item('needs-you'))).toBe('waiting');
-        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
+        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('failed');
         expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
         // Merged or closed PRs leave nothing to review: the thread is Idle.
@@ -106,7 +126,7 @@ describe('isThreadResolved', () => {
         expect(itemStage({ state: 'done' })).toBe('idle');
         expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
         expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
-        expect(itemStage({ state: 'failed' })).toBe('waiting');
+        expect(itemStage({ state: 'failed' })).toBe('failed');
     });
 
     it('drops only chats someone marked resolved from Recents', () => {
@@ -126,7 +146,7 @@ describe('isThreadResolved', () => {
     });
 
     it('moves old project chats to Resolved in the overview', () => {
-        const items = panelThreads(chats, { kind: 'project', project }, null, { threads: { adoptedAt: '2026-12-10T09:30:00Z' } });
+        const items = panelThreads(chats, { kind: 'project', project }, null, { threads: { adoptedAt: ts('2026-12-10T09:30:00Z') } });
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Waiting on you', ['c3']],
             ['Working', ['t1']],
@@ -160,11 +180,11 @@ describe('panelThreads with an orchestrator', () => {
     it('adds the project\'s sandbox threads with their pull requests', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
-            sandbox: [{
+            sandbox: [thread({
                 id: 'rc1', projectId: 'group-p', serverId: 'local', serverLabel: 'This computer', sandboxId: 's', workspaceId: 'sandbox-s',
-                title: 'Rename tab', state: 'started', chatStatus: 'completed', parentProcessId: 'orch', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
-                pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/12' }],
-            }],
+                title: 'Rename tab', chatStatus: 'completed', parentChatId: 'orch', updatedAt: ts('2026-12-10T11:00:00Z'),
+                pullRequests: [{ repo: 'app', url: 'https://example.invalid/o/r/pull/12' }],
+            })],
         });
         expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', linkId: 'rc1', subtitle: '', state: 'done', pullRequests: [{ name: 'app' }] });
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
@@ -173,11 +193,11 @@ describe('panelThreads with an orchestrator', () => {
     it('moves a sandbox thread to Idle once its pull requests are merged', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
-            sandbox: [{
+            sandbox: [thread({
                 id: 'rc1', projectId: 'group-p', serverId: 'local', serverLabel: 'This computer', sandboxId: 's', workspaceId: 'sandbox-s',
-                title: 'Rename tab', state: 'started', chatStatus: 'completed', parentProcessId: 'orch', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
-                pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/12', state: 'merged' }],
-            }],
+                title: 'Rename tab', chatStatus: 'completed', parentChatId: 'orch', updatedAt: ts('2026-12-10T11:00:00Z'),
+                pullRequests: [{ repo: 'app', url: 'https://example.invalid/o/r/pull/12', state: SandboxPullRequestState.MERGED }],
+            })],
         });
         const groups = groupThreads(items, '');
         expect(groups.find(g => g.label === 'Ready for review')).toBeUndefined();
@@ -187,33 +207,57 @@ describe('panelThreads with an orchestrator', () => {
     it('puts a sandbox thread that asks a question under Waiting on you, at its chat\'s last activity', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
-            sandbox: [{
-                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab', state: 'started',
-                chatStatus: 'running', pendingAskUserCount: 1, activityAt: '2026-12-10T12:00:00Z', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
-            }],
+            sandbox: [thread({
+                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab',
+                chatStatus: 'running', pendingQuestions: 1, activityAt: ts('2026-12-10T12:00:00Z'), updatedAt: ts('2026-12-10T11:00:00Z'),
+            })],
         });
-        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', state: 'needs-you', activityAt: '2026-12-10T12:00:00Z' });
+        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', state: 'needs-you', activityAt: '2026-12-10T12:00:00.000Z' });
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Waiting on you', items: [{ id: 'sandbox:rc1' }] });
     });
 
     it('lists the other chats in a thread\'s sandbox as threads', () => {
-        const link = {
-            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab', state: 'started' as const,
-            processId: 'p1', chatStatus: 'completed', lastReplyPreview: 'Renamed the tab.', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+        const link = thread({
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab',
+            chatId: 'p1', chatStatus: 'completed', lastReplyPreview: 'Renamed the tab.', updatedAt: ts('2026-12-10T11:00:00Z'),
             sandboxChats: [
-                { processId: 'p2', status: 'running', title: 'Write tests', parentProcessId: 'p1', activityAt: '2026-12-10T11:30:00Z', liveStatus: 'Running the suite', lastReplyPreview: 'Starting.' },
-                { processId: 'p3', status: 'completed', promptPreview: 'Check docs', parentProcessId: 'p2', pendingAskUserCount: 2, lastReplyPreview: '**Which** docs?' },
-                { processId: 'p4', status: 'failed' },
+                { chatId: 'p2', status: 'running', title: 'Write tests', parentChatId: 'p1', activityAt: ts('2026-12-10T11:30:00Z'), liveStatus: 'Running the suite', lastReplyPreview: 'Starting.' },
+                { chatId: 'p3', status: 'completed', promptPreview: 'Check docs', parentChatId: 'p2', pendingQuestions: 2, lastReplyPreview: '**Which** docs?' },
+                { chatId: 'p4', status: 'failed' },
             ],
-        };
+        });
+        const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
-            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00.000Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00.000Z', location: localSandbox },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00.000Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
         expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);
         expect(items[0].subtitle).toBe('Renamed the tab.');
+    });
+
+    it('lists a sandbox thread\'s artifacts and those of the other chats in its sandbox, read from the sandbox', () => {
+        const link = thread({
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',
+            chatId: 'p1', chatStatus: 'completed', updatedAt: ts('2026-12-10T11:00:00Z'),
+            artifacts: [{ id: 'a1', title: 'Findings', kind: 'markdown' }],
+            sandboxChats: [{ chatId: 'p2', status: 'completed', title: 'Mock', artifacts: [{ id: 'a2', title: 'Mock page', kind: 'html' }] }],
+        });
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items[0].artifacts).toEqual([{ id: 'a1', title: 'Findings', kind: 'markdown', source: { workspaceId: 'sandbox-s' } }]);
+        expect(items[1].artifacts).toEqual([{ id: 'a2', title: 'Mock page', kind: 'html', source: { workspaceId: 'sandbox-s' } }]);
+    });
+
+    it('opens a remote sandbox\'s artifacts through that server, and lists none while it is unreachable', () => {
+        const link = thread({
+            id: 'rc1', projectId: 'group-p', serverId: 'arm', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',
+            chatId: 'p1', chatStatus: 'completed', updatedAt: ts('2026-12-10T11:00:00Z'), online: true, baseUrl: 'http://arm:4000',
+            artifacts: [{ id: 'a1', title: 'Findings', kind: 'markdown' }],
+        });
+        const [online] = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(online.artifacts?.[0].source).toEqual({ workspaceId: 'sandbox-s', baseUrl: 'http://arm:4000', selectionId: expect.stringContaining('sandbox-s') });
+        expect(panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...link, baseUrl: '', online: false }] })[0].artifacts).toBeUndefined();
     });
 
     it('never lists sandbox threads for a global chat', () => {
@@ -222,41 +266,72 @@ describe('panelThreads with an orchestrator', () => {
 });
 
 describe('sandboxThreadState', () => {
+    it('uses the latest chat state after an earlier link failure and stale question', () => {
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.FAILED, chatStatus: 'completed', pendingQuestions: 1 }))).toBe('done');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.UNCERTAIN, chatStatus: 'running' }))).toBe('working');
+        const completed = buildChats([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]);
+        const rows = panelThreads(completed, { kind: 'project', project }, null);
+        expect(itemStage(rows[0])).toBe('idle');
+        expect(groupThreads(rows, '').some(group => group.label === 'Waiting on you' && group.items.length > 0)).toBe(false);
+    });
     it('maps link and chat states', () => {
-        expect(sandboxThreadState({ state: 'preparing' })).toBe('queued');
-        expect(sandboxThreadState({ state: 'failed' })).toBe('failed');
-        expect(sandboxThreadState({ state: 'uncertain' })).toBe('failed');
-        expect(sandboxThreadState({ state: 'started', chatStatus: 'running' })).toBe('working');
-        expect(sandboxThreadState({ state: 'started', chatStatus: 'completed' })).toBe('done');
-        expect(sandboxThreadState({ state: 'started', chatStatus: 'cancelled' })).toBe('cancelled');
-        expect(sandboxThreadState({ state: 'started' })).toBe('working');
-        expect(sandboxThreadState({ state: 'started', chatStatus: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.PREPARING }))).toBe('queued');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.FAILED }))).toBe('failed');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.UNCERTAIN }))).toBe('failed');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running' }))).toBe('working');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'completed' }))).toBe('done');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'cancelled' }))).toBe('cancelled');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED }))).toBe('working');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running', pendingQuestions: 1 }))).toBe('needs-you');
+        // Reply finished, only background work (e.g. a dev server) still runs.
+        const residual = formatResidualTasksStatus([{ type: 'shell' }]);
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running', liveStatus: residual }))).toBe('residual');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running', liveStatus: 'Running the suite' }))).toBe('working');
+        expect(sandboxChatState('running', 0, 0, residual)).toBe('residual');
+        // The other chats in a sandbox follow the same rule.
+        const [child] = sandboxChildThreads(thread({ id: 'rc9', chatId: 'p1', chatStatus: 'completed', sandboxChats: [{ chatId: 'p2', status: 'running', liveStatus: residual }] }));
+        expect(child).toMatchObject({ processId: 'p2', state: 'residual', subtitle: residual });
     });
 
     it('never reads a closed or deleted sandbox as working when its server lists no chat status', () => {
-        expect(sandboxThreadState({ state: 'started', sandboxStatus: 'parked' })).toBe('done');
-        expect(sandboxThreadState({ state: 'started', sandboxStatus: 'removed' })).toBe('done');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.PARKED }))).toBe('done');
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.REMOVED }))).toBe('done');
     });
 });
 
 describe('sandbox thread resolution', () => {
-    const link = {
+    const link = thread({
         id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',
-        state: 'started' as const, processId: 'p1', createdAt: '2026-12-13T10:00:00Z', updatedAt: '2026-12-13T10:00:00Z',
-        sandboxStatus: 'parked' as const, chatStatus: 'completed', activityAt: '2026-12-13T10:05:00Z',
-    };
+        chatId: 'p1', createdAt: ts('2026-12-13T10:00:00Z'), updatedAt: ts('2026-12-13T10:00:00Z'),
+        sandboxState: SandboxState.PARKED, chatStatus: 'completed', activityAt: ts('2026-12-13T10:05:00Z'),
+    });
 
     it('lists a thread its server resolved (Resolve and close sandbox) as resolved', () => {
-        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...link, resolvedAt: '2026-12-13T10:06:00Z' }] });
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...link, resolvedAt: ts('2026-12-13T10:06:00Z') }] });
         expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBe(true);
     });
 
     it('lets a later Reopen in the project outlast the server\'s older resolve', () => {
         const items = panelThreads([], { kind: 'project', project }, null, {
-            sandbox: [{ ...link, resolvedAt: '2026-12-13T10:06:00Z' }],
-            threads: { threadMarks: { 'sandbox:rc1': { resolved: false, at: '2026-12-13T11:00:00Z' } } } as never,
+            sandbox: [{ ...link, resolvedAt: ts('2026-12-13T10:06:00Z') }],
+            threads: { threadMarks: { 'sandbox:rc1': create(ThreadMarkSchema, { resolved: false, markedAt: ts('2026-12-13T11:00:00Z') }) } },
         });
         expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBeUndefined();
+    });
+
+    it('groups a deleted sandbox\'s thread under Resolved, not Idle, once its server lists the removal time', () => {
+        const removed = { ...link, sandboxState: SandboxState.REMOVED, chatStatus: '', activityAt: undefined };
+        const before = panelThreads([], { kind: 'project', project }, null, { sandbox: [removed] });
+        expect(itemStage(before[0])).toBe('idle');
+        const after = panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...removed, resolvedAt: ts('2026-12-14T00:00:00Z') }] });
+        expect(after[0].resolved).toBe(true);
+        expect(groupThreads(after, '').find(group => group.label === 'Idle')).toBeUndefined();
+    });
+
+    it('keeps a closed sandbox\'s thread open when its server lists no resolve time (it ran after the close)', () => {
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items[0].resolved).toBeUndefined();
+        expect(itemStage(items[0])).toBe('idle');
     });
 });
 
@@ -273,21 +348,37 @@ describe('groupThreads', () => {
 
     it('groups by stage in a fixed order and drops empty groups', () => {
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
-            ['Waiting on you', ['c2', 'c3']],
+            ['Failed', ['c2']],
+            ['Waiting on you', ['c3']],
             ['Working', ['t1']],
             ['Idle', ['c1']],
         ]);
     });
 
-    it('puts finished threads with a pull request in Ready for review and cancelled ones in a collapsed Resolved', () => {
+    it('puts finished threads with a pull request in Ready for review, stopped ones in Stopped, resolved ones in a collapsed Resolved', () => {
         const groups = groupThreads([
             { id: 'a', title: 'A', subtitle: '', state: 'done', pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/7' }] },
             { id: 'b', title: 'B', subtitle: '', state: 'cancelled' },
+            { id: 'c', title: 'C', subtitle: '', state: 'cancelled', resolved: true },
         ], '');
         expect(groups.map(g => [g.label, g.collapsed, g.items.map(i => i.id)])).toEqual([
             ['Ready for review', false, ['a']],
-            ['Resolved', true, ['b']],
+            ['Stopped', false, ['b']],
+            ['Resolved', true, ['c']],
         ]);
+        expect(itemStage({ state: 'cancelled' })).toBe('stopped');
+    });
+
+    it('lists a finished reply with leftover processes apart from Working', () => {
+        const groups = groupThreads([
+            { id: 'w', title: 'W', subtitle: '', state: 'working' },
+            { id: 'r', title: 'R', subtitle: 'Reply finished · still running: coc serve', state: 'residual' },
+        ], '');
+        expect(groups.map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Working', ['w']],
+            ['Finished · still running', ['r']],
+        ]);
+        expect(itemStage({ state: 'residual' })).toBe('residual');
     });
 
     it('filters on title and subtitle, ignoring case', () => {

@@ -3,8 +3,10 @@ import {
     createCommitDiffSource,
     createBranchRangeDiffSource,
     createPrDiffSource,
-    fetchDiffFromSource,
+    loadSourceFileDiff,
+    type DiffSource,
     peekDiffCache,
+    primeDiffCache,
     clearDiffFetchCache,
     extractFilePathsFromDiff,
     extractFileStatsFromDiff,
@@ -30,6 +32,27 @@ import { getCocClientForWorkspace, requestForWorkspace, registerCloneBaseUrls, r
 
 const mockedRequestForWorkspace = vi.mocked(requestForWorkspace);
 const mockedGetCocClientForWorkspace = vi.mocked(getCocClientForWorkspace);
+const { getCocClientForWorkspace: actualGetClient } = await vi.importActual<typeof import('../../../src/react/repos/cloneRegistry')>('../../../src/react/repos/cloneRegistry');
+
+/** Hands the source a client whose git reads are fakes; returns them for assertions. */
+function fakeGit(answer: Record<string, unknown> = { diff: '' }) {
+    const git = {
+        getCommitFileDiff: vi.fn().mockResolvedValue(answer),
+        getCommitDiff: vi.fn().mockResolvedValue(answer),
+        getBranchRangeFileDiff: vi.fn().mockResolvedValue(answer),
+    };
+    mockedGetCocClientForWorkspace.mockReturnValue({ git } as any);
+    return git;
+}
+
+/** The REST-era git read a source's GitService call reaches for one file: its method's arguments. */
+async function callOf(source: DiffSource, filePath: string, full?: boolean): Promise<unknown[]> {
+    const git = fakeGit();
+    await source.fetchFileDiff(filePath, full ? { full } : undefined);
+    mockedGetCocClientForWorkspace.mockImplementation(actualGetClient);
+    const used = Object.values(git).find(fn => fn.mock.calls.length > 0)!;
+    return used.mock.lastCall!;
+}
 
 const fileContent = {
     path: 'src/foo.ts',
@@ -45,45 +68,38 @@ describe('createCommitDiffSource', () => {
     const ws = 'ws1';
     const hash = 'abc1234def5678';
 
-    it('fileDiffUrl builds correct path', () => {
+    it('fetchFileDiff requests builds correct path', async () => {
         const source = createCommitDiffSource(ws, hash);
-        expect(source.fileDiffUrl('src/foo.ts')).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/files/src%2Ffoo.ts/diff',
-        );
+        expect(await callOf(source, 'src/foo.ts')).toEqual(['ws1', hash, 'src/foo.ts', { full: undefined }]);
     });
 
-    it('fileDiffUrl with full=true appends query param', () => {
+    it('fetchFileDiff requests with full=true asks for the full file', async () => {
         const source = createCommitDiffSource(ws, hash);
-        expect(source.fileDiffUrl('src/foo.ts', true)).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/files/src%2Ffoo.ts/diff?full=true',
-        );
+        expect(await callOf(source, 'src/foo.ts', true)).toEqual(['ws1', hash, 'src/foo.ts', { full: true }]);
     });
 
-    it('fileDiffUrl names the old path only for a file the commit renamed', () => {
+    it('fetchFileDiff requests names the old path only for a file the commit renamed', async () => {
         const source = createCommitDiffSource(ws, hash, { renames: { 'src/new name.ts': 'lib/old.ts' } });
-        expect(source.fileDiffUrl('src/new name.ts')).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/files/src%2Fnew%20name.ts/diff?oldPath=lib%2Fold.ts',
-        );
-        expect(source.fileDiffUrl('src/new name.ts', true)).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/files/src%2Fnew%20name.ts/diff?full=true&oldPath=lib%2Fold.ts',
-        );
-        expect(source.fileDiffUrl('src/foo.ts')).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/files/src%2Ffoo.ts/diff',
-        );
+        expect(await callOf(source, 'src/new name.ts')).toEqual(['ws1', hash, 'src/new name.ts', { full: undefined, oldPath: 'lib/old.ts' }]);
+        expect(await callOf(source, 'src/new name.ts', true)).toEqual(['ws1', hash, 'src/new name.ts', { full: true, oldPath: 'lib/old.ts' }]);
+        expect(await callOf(source, 'src/foo.ts')).toEqual(['ws1', hash, 'src/foo.ts', { full: undefined }]);
     });
 
-    it('fileDiffUrl encodes special characters', () => {
-        const source = createCommitDiffSource('my workspace', hash);
-        expect(source.fileDiffUrl('path with spaces/file.ts')).toBe(
-            '/workspaces/my%20workspace/git/commits/abc1234def5678/files/path%20with%20spaces%2Ffile.ts/diff',
-        );
-    });
-
-    it('fullDiffUrl returns the combined endpoint', () => {
+    it('normalizes the answer and leaves missing fields at their defaults', async () => {
         const source = createCommitDiffSource(ws, hash);
-        expect(source.fullDiffUrl()).toBe(
-            '/workspaces/ws1/git/commits/abc1234def5678/diff',
-        );
+        fakeGit({ diff: '--- a/f\n+++ b/f', truncated: true, totalLines: 8000 });
+        expect(await source.fetchFileDiff('f')).toEqual({ diff: '--- a/f\n+++ b/f', truncated: true, totalLines: 8000 });
+        fakeGit({});
+        expect(await source.fetchFileDiff('g')).toEqual({ diff: '', truncated: false, totalLines: 0 });
+        mockedGetCocClientForWorkspace.mockImplementation(actualGetClient);
+    });
+
+    it('fetchFullDiff reads the whole commit diff', async () => {
+        const source = createCommitDiffSource(ws, hash);
+        const git = fakeGit({ diff: 'whole' });
+        expect(await source.fetchFullDiff!()).toBe('whole');
+        expect(git.getCommitDiff).toHaveBeenCalledWith('ws1', hash);
+        mockedGetCocClientForWorkspace.mockImplementation(actualGetClient);
     });
 
     it('commentContext returns hash-based refs', () => {
@@ -142,21 +158,6 @@ describe('createCommitDiffSource', () => {
         expect(source.cacheKey).toBe('commit:abc1234def5678');
     });
 
-    it('classificationKey is set with type commit, repoId = workspaceId, identifier = hash', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.classificationKey).toEqual({
-            type: 'commit',
-            repoId: 'ws1',
-            identifier: 'abc1234def5678',
-        });
-    });
-
-    it('classificationKey.identifier matches the full hash', () => {
-        const longHash = 'abcdef1234567890abcdef1234567890abcdef12';
-        const source = createCommitDiffSource(ws, longHash);
-        expect(source.classificationKey?.identifier).toBe(longHash);
-    });
-
     it('loads paired content through the workspace client on every call', async () => {
         const firstLoader = vi.fn().mockResolvedValue(fileContent);
         const secondLoader = vi.fn().mockResolvedValue(fileContent);
@@ -166,8 +167,8 @@ describe('createCommitDiffSource', () => {
             .mockReturnValueOnce({ git: { getCommitFileDiffContent: secondLoader } } as unknown as ReturnType<typeof getCocClientForWorkspace>);
         const source = createCommitDiffSource(ws, hash);
 
-        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toBe(fileContent);
-        await expect(source.fetchFileContent?.('src/bar.ts')).resolves.toBe(fileContent);
+        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toEqual({ ...fileContent, modifiedMatchesWorkingCopy: false });
+        await expect(source.fetchFileContent?.('src/bar.ts')).resolves.toEqual({ ...fileContent, path: 'src/bar.ts', fileName: 'bar.ts', modifiedMatchesWorkingCopy: false });
 
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledTimes(2);
         expect(mockedGetCocClientForWorkspace).toHaveBeenNthCalledWith(1, ws);
@@ -180,23 +181,19 @@ describe('createCommitDiffSource', () => {
 describe('createBranchRangeDiffSource', () => {
     const ws = 'ws1';
 
-    it('fileDiffUrl builds correct branch-range path', () => {
+    it('fetchFileDiff requests builds correct branch-range path', async () => {
         const source = createBranchRangeDiffSource(ws);
-        expect(source.fileDiffUrl('src/foo.ts')).toBe(
-            '/workspaces/ws1/git/branch-range/files/src%2Ffoo.ts/diff',
-        );
+        expect(await callOf(source, 'src/foo.ts')).toEqual(['ws1', 'src/foo.ts', { full: undefined, base: 'default-branch' }]);
     });
 
-    it('fileDiffUrl with full=true appends query param', () => {
+    it('fetchFileDiff requests with full=true asks for the full file', async () => {
         const source = createBranchRangeDiffSource(ws);
-        expect(source.fileDiffUrl('src/foo.ts', true)).toBe(
-            '/workspaces/ws1/git/branch-range/files/src%2Ffoo.ts/diff?full=true',
-        );
+        expect(await callOf(source, 'src/foo.ts', true)).toEqual(['ws1', 'src/foo.ts', { full: true, base: 'default-branch' }]);
     });
 
-    it('fullDiffUrl returns null', () => {
+    it('has no combined diff', () => {
         const source = createBranchRangeDiffSource(ws);
-        expect(source.fullDiffUrl()).toBeNull();
+        expect(source.fetchFullDiff).toBeUndefined();
     });
 
     it('commentContext returns symbolic refs', () => {
@@ -243,16 +240,12 @@ describe('createBranchRangeDiffSource', () => {
     describe("baseMode 'upstream'", () => {
         const upstream = () => createBranchRangeDiffSource(ws, { baseMode: 'upstream' });
 
-        it('fileDiffUrl appends base=upstream', () => {
-            expect(upstream().fileDiffUrl('src/foo.ts')).toBe(
-                '/workspaces/ws1/git/branch-range/files/src%2Ffoo.ts/diff?base=upstream',
-            );
+        it('fetchFileDiff requests appends base=upstream', async () => {
+            expect(await callOf(upstream(), 'src/foo.ts')).toEqual(['ws1', 'src/foo.ts', { full: undefined, base: 'upstream' }]);
         });
 
-        it('fileDiffUrl combines full and base', () => {
-            expect(upstream().fileDiffUrl('src/foo.ts', true)).toBe(
-                '/workspaces/ws1/git/branch-range/files/src%2Ffoo.ts/diff?full=true&base=upstream',
-            );
+        it('fetchFileDiff requests combines full and base', async () => {
+            expect(await callOf(upstream(), 'src/foo.ts', true)).toEqual(['ws1', 'src/foo.ts', { full: true, base: 'upstream' }]);
         });
 
         it('uses its own cache key so modes do not share cached diffs', () => {
@@ -275,7 +268,7 @@ describe('createBranchRangeDiffSource', () => {
         } as unknown as ReturnType<typeof getCocClientForWorkspace>);
         const source = createBranchRangeDiffSource(ws, configuredBase ? { baseMode: configuredBase } : undefined);
 
-        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toBe(fileContent);
+        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toEqual({ ...fileContent, modifiedMatchesWorkingCopy: false });
 
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledWith(ws);
         expect(getBranchRangeFileDiffContent).toHaveBeenCalledWith(
@@ -286,133 +279,85 @@ describe('createBranchRangeDiffSource', () => {
     });
 });
 
-describe('fetchDiffFromSource', () => {
+describe('loadSourceFileDiff', () => {
     const ws = 'ws1';
-    let urlCounter = 0;
-    // Each test uses a distinct URL so the module-level cache never bleeds across
-    // cases; the cache is also cleared between tests for good measure.
-    const uniqueUrl = () => `/some/url/${urlCounter++}`;
-
-    beforeEach(() => {
-        mockedRequestForWorkspace.mockReset();
-        clearDiffFetchCache();
-    });
-
-    it('normalizes standard response with all fields', async () => {
-        mockedRequestForWorkspace.mockResolvedValue({
-            diff: '--- a/file\n+++ b/file',
-            truncated: true,
-            totalLines: 8000,
-        });
-        const u = uniqueUrl();
-        const result = await fetchDiffFromSource(ws, u);
-        // The relative url is routed to the workspace's clone (workspaceId, url).
-        expect(mockedRequestForWorkspace).toHaveBeenCalledWith(ws, u, undefined);
-        expect(result).toEqual({
-            diff: '--- a/file\n+++ b/file',
-            truncated: true,
-            totalLines: 8000,
-        });
-    });
-
-    it('normalizes minimal response without truncation fields', async () => {
-        mockedRequestForWorkspace.mockResolvedValue({ diff: 'some diff' });
-        const result = await fetchDiffFromSource(ws, uniqueUrl());
-        expect(result).toEqual({
-            diff: 'some diff',
+    const fakeSource = (cacheKey = 'src') => ({
+        cacheKey,
+        fetchFileDiff: vi.fn(async (filePath: string, options?: { full?: boolean; fullContext?: boolean }) => ({
+            diff: `body ${filePath} ${options?.fullContext ? 'full' : 'hunks'}`,
             truncated: false,
             totalLines: 0,
-        });
+        })),
     });
 
-    it('handles missing diff field', async () => {
-        mockedRequestForWorkspace.mockResolvedValue({});
-        const result = await fetchDiffFromSource(ws, uniqueUrl());
-        expect(result).toEqual({
-            diff: '',
-            truncated: false,
-            totalLines: 0,
-        });
-    });
+    beforeEach(() => clearDiffFetchCache());
 
-    it('propagates request errors', async () => {
-        mockedRequestForWorkspace.mockRejectedValue(new Error('API error: 500'));
-        await expect(fetchDiffFromSource(ws, uniqueUrl())).rejects.toThrow('API error: 500');
-    });
-
-    it('caches by workspace+url: a second fetch for the same URL hits no network', async () => {
-        mockedRequestForWorkspace.mockResolvedValue({ diff: 'cached body', truncated: false, totalLines: 0 });
-        const u = uniqueUrl();
-
-        const first = await fetchDiffFromSource(ws, u);
-        const second = await fetchDiffFromSource(ws, u);
-
+    it('caches by source + file: a second load hits no network', async () => {
+        const source = fakeSource();
+        const first = await loadSourceFileDiff(source, ws, 'a.ts');
+        const second = await loadSourceFileDiff(source, ws, 'a.ts');
         expect(second).toEqual(first);
-        // Only one round-trip for the two identical fetches.
-        expect(mockedRequestForWorkspace).toHaveBeenCalledTimes(1);
-        // peekDiffCache reflects the cached value synchronously.
-        expect(peekDiffCache(ws, u)).toEqual(first);
+        expect(source.fetchFileDiff).toHaveBeenCalledTimes(1);
+        expect(peekDiffCache(ws, 'src', 'a.ts')).toEqual(first);
     });
 
-    it('does not share cache entries across workspaces or URLs', async () => {
-        mockedRequestForWorkspace.mockResolvedValue({ diff: 'x', truncated: false, totalLines: 0 });
-        const u = uniqueUrl();
-
-        await fetchDiffFromSource('ws-a', u);
-        await fetchDiffFromSource('ws-b', u);       // different workspace, same url
-        await fetchDiffFromSource('ws-a', uniqueUrl()); // same workspace, different url
-
-        expect(mockedRequestForWorkspace).toHaveBeenCalledTimes(3);
+    it('does not share cache entries across workspaces, sources, files or flags', async () => {
+        const source = fakeSource();
+        await loadSourceFileDiff(source, 'ws-a', 'a.ts');
+        await loadSourceFileDiff(source, 'ws-b', 'a.ts');
+        await loadSourceFileDiff(source, 'ws-a', 'b.ts');
+        await loadSourceFileDiff(source, 'ws-a', 'a.ts', { fullContext: true });
+        await loadSourceFileDiff(source, 'ws-a', 'a.ts', { full: true });
+        const other = fakeSource('other');
+        await loadSourceFileDiff(other, 'ws-a', 'a.ts');
+        expect(source.fetchFileDiff).toHaveBeenCalledTimes(5);
+        expect(other.fetchFileDiff).toHaveBeenCalledTimes(1);
     });
 
-    it('toggle A → B → A issues at most one request per distinct URL', async () => {
-        const urlA = uniqueUrl();
-        const urlB = uniqueUrl();
-        mockedRequestForWorkspace.mockImplementation(async (_ws: string, u: string) => ({
-            diff: `body ${u}`,
-            truncated: false,
-            totalLines: 0,
-        }));
-
-        await fetchDiffFromSource(ws, urlA);
-        await fetchDiffFromSource(ws, urlB);
-        await fetchDiffFromSource(ws, urlA); // cache hit
-        await fetchDiffFromSource(ws, urlB); // cache hit
-
-        expect(mockedRequestForWorkspace).toHaveBeenCalledTimes(2);
+    it('toggle hunks → full context → hunks issues one request per mode', async () => {
+        const source = fakeSource();
+        await loadSourceFileDiff(source, ws, 'a.ts');
+        await loadSourceFileDiff(source, ws, 'a.ts', { fullContext: true });
+        await loadSourceFileDiff(source, ws, 'a.ts');
+        await loadSourceFileDiff(source, ws, 'a.ts', { fullContext: true });
+        expect(source.fetchFileDiff).toHaveBeenCalledTimes(2);
     });
 
     it('does not cache failed fetches', async () => {
-        const u = uniqueUrl();
-        mockedRequestForWorkspace
-            .mockRejectedValueOnce(new Error('boom'))
-            .mockResolvedValueOnce({ diff: 'recovered', truncated: false, totalLines: 0 });
-
-        await expect(fetchDiffFromSource(ws, u)).rejects.toThrow('boom');
-        expect(peekDiffCache(ws, u)).toBeUndefined();
-
-        // A retry after the failure performs a fresh request and then caches.
-        const result = await fetchDiffFromSource(ws, u);
-        expect(result.diff).toBe('recovered');
-        expect(mockedRequestForWorkspace).toHaveBeenCalledTimes(2);
+        const source = fakeSource();
+        source.fetchFileDiff.mockRejectedValueOnce(new Error('boom'));
+        await expect(loadSourceFileDiff(source, ws, 'a.ts')).rejects.toThrow('boom');
+        expect(peekDiffCache(ws, 'src', 'a.ts')).toBeUndefined();
+        expect((await loadSourceFileDiff(source, ws, 'a.ts')).diff).toBe('body a.ts hunks');
+        expect(source.fetchFileDiff).toHaveBeenCalledTimes(2);
     });
 
     it('evicts the oldest entry past the cache cap', async () => {
-        mockedRequestForWorkspace.mockImplementation(async (_ws: string, u: string) => ({
-            diff: `body ${u}`,
-            truncated: false,
-            totalLines: 0,
-        }));
+        const source = fakeSource();
+        await loadSourceFileDiff(source, ws, 'f0');
+        for (let i = 1; i <= 100; i++) await loadSourceFileDiff(source, ws, `f${i}`);
+        expect(peekDiffCache(ws, 'src', 'f0')).toBeUndefined();
+        expect(peekDiffCache(ws, 'src', 'f100')).toBeDefined();
+    });
 
-        const firstUrl = '/cap/url/0';
-        await fetchDiffFromSource(ws, firstUrl);
-        // Fill past the 100-entry cap so the first entry is evicted.
-        for (let i = 1; i <= 100; i++) {
-            await fetchDiffFromSource(ws, `/cap/url/${i}`);
-        }
+    it('primeDiffCache seeds a hit', async () => {
+        const source = fakeSource();
+        primeDiffCache(ws, 'src', 'a.ts', { diff: 'seeded', truncated: false, totalLines: 0 });
+        expect((await loadSourceFileDiff(source, ws, 'a.ts')).diff).toBe('seeded');
+        expect(source.fetchFileDiff).not.toHaveBeenCalled();
+    });
 
-        expect(peekDiffCache(ws, firstUrl)).toBeUndefined();
-        expect(peekDiffCache(ws, '/cap/url/100')).toBeDefined();
+    it('forwards cancellation and never caches an abandoned patch', async () => {
+        let complete!: (value: { diff: string; truncated: boolean; totalLines: number }) => void;
+        const source = fakeSource();
+        source.fetchFileDiff.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+        const controller = new AbortController();
+        const pending = loadSourceFileDiff(source, ws, 'a.ts', { signal: controller.signal });
+        controller.abort(new Error('Review closed'));
+        complete({ diff: 'obsolete', truncated: false, totalLines: 0 });
+        await expect(pending).rejects.toThrow('Review closed');
+        expect(peekDiffCache(ws, 'src', 'a.ts')).toBeUndefined();
+        expect(source.fetchFileDiff).toHaveBeenLastCalledWith('a.ts', { signal: controller.signal });
     });
 });
 
@@ -432,18 +377,23 @@ describe('createPrDiffSource', () => {
         expect(source.label).toBe('PR #42');
     });
 
-    it('uses origin PR diff endpoints', () => {
+    it('reads file diffs and the combined diff over PullRequestService', async () => {
+        const getFileDiffForOrigin = vi.fn().mockResolvedValue({ diff: 'file diff', fullContextUnavailable: true });
+        const getDiffForOrigin = vi.fn().mockResolvedValue('whole diff');
+        mockedGetCocClientForWorkspace.mockReturnValue({ pullRequests: { getFileDiffForOrigin, getDiffForOrigin } } as unknown as ReturnType<typeof getCocClientForWorkspace>);
         const source = createPrDiffSource(ws, repoId, prId, { originId });
 
-        expect(source.fullDiffUrl()).toBe(
-            '/api/origins/gh_owner_repo/pull-requests/42/diff?workspaceId=ws1&repoId=repo1',
-        );
-        expect(source.fileDiffUrl('src/foo.ts')).toBe(
-            '/api/origins/gh_owner_repo/pull-requests/42/diff/files/src%2Ffoo.ts?workspaceId=ws1&repoId=repo1',
-        );
-        expect(source.fullContextFileDiffUrl?.('src/foo.ts')).toBe(
-            '/api/origins/gh_owner_repo/pull-requests/42/diff/files/src%2Ffoo.ts?workspaceId=ws1&repoId=repo1&fullContext=true',
-        );
+        expect(source.supportsFullContext).toBe(true);
+        await expect(source.fetchFileDiff('src/foo.ts', { fullContext: true })).resolves.toEqual({
+            diff: 'file diff', fullContextUnavailable: true, truncated: false, totalLines: 0,
+        });
+        expect(getFileDiffForOrigin).toHaveBeenCalledWith(originId, prId, 'src/foo.ts', {
+            workspaceId: ws, repoId, fullContext: true, signal: undefined,
+        });
+        await expect(source.fetchFullDiff!()).resolves.toBe('whole diff');
+        expect(getDiffForOrigin).toHaveBeenCalledWith(originId, prId, { workspaceId: ws, repoId, signal: undefined });
+        mockedGetCocClientForWorkspace.mockReset();
+        mockedGetCocClientForWorkspace.mockImplementation(actualGetClient);
     });
 
     it('commentContext returns PR-specific refs', () => {
@@ -487,42 +437,6 @@ describe('createPrDiffSource', () => {
         expect(source.files).toEqual(['a.ts', 'b.ts']);
     });
 
-    it('classificationKey is set when headSha provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId, headSha: 'abc123' });
-        expect(source.classificationKey).toEqual({
-            type: 'pr',
-            repoId: 'repo1',
-            originId: 'gh_owner_repo',
-            workspaceId: 'ws1',
-            identifier: '42:abc123',
-        });
-    });
-
-    it('classificationKey carries origin metadata when originId is provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, {
-            originId: 'gh_owner_repo',
-            headSha: 'abc123',
-        });
-
-        expect(source.classificationKey).toEqual({
-            type: 'pr',
-            repoId: 'repo1',
-            originId: 'gh_owner_repo',
-            workspaceId: 'ws1',
-            identifier: '42:abc123',
-        });
-    });
-
-    it('classificationKey is undefined when headSha not provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId });
-        expect(source.classificationKey).toBeUndefined();
-    });
-
-    it('encodes special characters in URL', () => {
-        const source = createPrDiffSource(ws, 'repo with spaces', '99', { originId });
-        expect(source.fullDiffUrl()).toBe('/api/origins/gh_owner_repo/pull-requests/99/diff?workspaceId=ws1&repoId=repo+with+spaces');
-    });
-
     // Regression: constructing the source resolved a client eagerly, which both
     // tripped PullRequestDetail's "no local SPA client on the remote PR path"
     // guard at render time and froze the client before the clone registry filled in.
@@ -534,16 +448,21 @@ describe('createPrDiffSource', () => {
         expect(mockedGetCocClientForWorkspace).not.toHaveBeenCalled();
     });
 
-    it('resolves a client on every path-building call', () => {
+    it('resolves a client on every read', async () => {
+        const getFileDiffForOrigin = vi.fn().mockResolvedValue({ diff: '' });
+        const getDiffForOrigin = vi.fn().mockResolvedValue('');
         const source = createPrDiffSource(ws, repoId, prId, { originId });
         mockedGetCocClientForWorkspace.mockClear();
+        mockedGetCocClientForWorkspace.mockReturnValue({ pullRequests: { getFileDiffForOrigin, getDiffForOrigin } } as unknown as ReturnType<typeof getCocClientForWorkspace>);
 
-        source.fileDiffUrl('src/foo.ts');
-        source.fullContextFileDiffUrl?.('src/foo.ts');
-        source.fullDiffUrl();
+        await source.fetchFileDiff('src/foo.ts');
+        await source.fetchFileDiff('src/foo.ts', { fullContext: true });
+        await source.fetchFullDiff!();
 
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledTimes(3);
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledWith(ws);
+        mockedGetCocClientForWorkspace.mockReset();
+        mockedGetCocClientForWorkspace.mockImplementation(actualGetClient);
     });
 
     it('loads paired content through the origin API with clone-selection arguments', async () => {
@@ -700,34 +619,30 @@ describe('extractFileDiffFromCombined', () => {
 describe('focused review source lifetimes', () => {
     beforeEach(() => { clearDiffFetchCache(); vi.clearAllMocks(); resetCloneRegistryForTests(); });
     afterEach(() => resetCloneRegistryForTests());
-    it('includes resolved comparison identity in mutable range URLs and editor keys', () => {
+    it('includes resolved comparison identity in mutable range editor keys', async () => {
         const first = createBranchRangeDiffSource('ws1', { revision: 'base:head-one', baseMode: 'upstream' });
         const second = createBranchRangeDiffSource('ws1', { revision: 'base:head-two', baseMode: 'upstream' });
-        expect(first.fileDiffUrl('a.ts')).not.toBe(second.fileDiffUrl('a.ts'));
         expect(first.cacheKey).not.toBe(second.cacheKey);
-        expect(first.fileDiffUrl('a.ts', true)).toContain('full=true');
-        expect(first.fileDiffUrl('a.ts')).toContain('base=upstream');
+        expect(await callOf(first, 'a.ts', true)).toEqual(['ws1', 'a.ts', { full: true, base: 'upstream' }]);
     });
-    it('forwards request cancellation and never caches an abandoned patch', async () => {
+    it('drops an answer that arrives after the review was cancelled', async () => {
         let complete!: (value: any) => void;
-        mockedRequestForWorkspace.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+        mockedGetCocClientForWorkspace.mockReturnValueOnce({ git: { getCommitFileDiff: () => new Promise(resolve => { complete = resolve; }) } } as any);
         const controller = new AbortController();
-        const pending = fetchDiffFromSource('ws1', '/cancelled', controller.signal);
+        const pending = createCommitDiffSource('ws1', 'abc123').fetchFileDiff('a.ts', { signal: controller.signal });
         controller.abort(new Error('Review closed'));
         complete({ diff: 'obsolete' });
         await expect(pending).rejects.toThrow('Review closed');
-        expect(peekDiffCache('ws1', '/cancelled')).toBeUndefined();
-        expect(mockedRequestForWorkspace).toHaveBeenLastCalledWith('ws1', '/cancelled', { signal: controller.signal });
     });
     it('keeps an owner endpoint change out of the previous endpoint cache', async () => {
         const owner = 'remote:one:ws1';
         registerCloneBaseUrls([{ workspaceId: 'ws1', cloneKey: owner, baseUrl: 'https://one.example' }]);
-        mockedRequestForWorkspace.mockResolvedValueOnce({ diff: 'first host' });
-        await fetchDiffFromSource(owner, '/same');
+        const source = { cacheKey: 'k', fetchFileDiff: vi.fn().mockResolvedValueOnce({ diff: 'first host', truncated: false, totalLines: 0 }) };
+        await loadSourceFileDiff(source, owner, 'a.ts');
         registerCloneBaseUrls([{ workspaceId: 'ws1', cloneKey: owner, baseUrl: 'https://replacement.example' }]);
-        expect(peekDiffCache(owner, '/same')).toBeUndefined();
-        mockedRequestForWorkspace.mockResolvedValueOnce({ diff: 'new host' });
-        expect((await fetchDiffFromSource(owner, '/same')).diff).toBe('new host');
+        expect(peekDiffCache(owner, 'k', 'a.ts')).toBeUndefined();
+        source.fetchFileDiff.mockResolvedValueOnce({ diff: 'new host', truncated: false, totalLines: 0 });
+        expect((await loadSourceFileDiff(source, owner, 'a.ts')).diff).toBe('new host');
     });
     it('pins paired content to the concrete owner while keeping raw workspace payloads', async () => {
         const owner = 'remote:one:ws1';
@@ -740,8 +655,9 @@ describe('focused review source lifetimes', () => {
         expect(content).toHaveBeenCalledWith('ws1', 'abc123', 'src/foo.ts');
     });
     it('rejects an unresolved concrete owner before sending a local request', async () => {
-        await expect(fetchDiffFromSource('remote:missing:ws1', '/diff')).rejects.toThrow('owner is unavailable');
-        expect(mockedRequestForWorkspace).not.toHaveBeenCalled();
+        const source = createCommitDiffSource('ws1', 'abc123', { routingTarget: 'remote:missing:ws1' });
+        await expect(source.fetchFileDiff('a.ts')).rejects.toThrow('owner is unavailable');
+        expect(mockedGetCocClientForWorkspace).not.toHaveBeenCalled();
     });
 
     it('pins PR content to its exact clone, retains origin metadata and invalidates a changed base', async () => {
@@ -751,7 +667,9 @@ describe('focused review source lifetimes', () => {
             { workspaceId: 'ws1', cloneKey: 'remote:two:ws1', baseUrl: 'https://two.example' },
         ]);
         const client = getCocClientForWorkspace(owner);
-        const content = vi.spyOn(client.pullRequests, 'getFileDiffContentForOrigin').mockResolvedValue(fileContent);
+        const content = vi.fn().mockResolvedValue(fileContent);
+        // The pull request shim answers from a `client.pullRequests` fake when the client carries one.
+        (client as unknown as { pullRequests: Record<string, unknown> }).pullRequests = { getFileDiffContentForOrigin: content };
         const source = createPrDiffSource('ws1', 'provider-qualified-repo', '42', {
             originId: 'origin-1', routingTarget: owner, baseSha: 'base-one', headSha: 'head',
         });
@@ -764,7 +682,7 @@ describe('focused review source lifetimes', () => {
         }).cacheKey);
         resetCloneRegistryForTests();
         expect(() => source.fetchFileContent?.('src/foo.ts')).toThrow('owner is unavailable');
-        content.mockRestore();
+        delete (client as unknown as { pullRequests?: unknown }).pullRequests;
     });
 
 });

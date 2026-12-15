@@ -28,6 +28,7 @@ export const RUNTIME_CAPABILITY_KEYS = [
     'getDreamRunExecutor',
     'getAskUserQuestionRelay',
     'inFlightTurns',
+    'onAgentIdle',
 ] as const;
 
 /**

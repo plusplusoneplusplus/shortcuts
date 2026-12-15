@@ -10,17 +10,13 @@
 
 import { describe, it, expect } from 'vitest';
 import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     FILE_ONLY_TOP_LEVEL_LEAVES,
     FILE_ONLY_NAMESPACE_LEAVES,
     getNamespaceFieldSource,
 } from '../../src/config/namespace-registry';
-import {
-    TOP_LEVEL_ADMIN_SETTING_KEYS,
-    getConfigValueAtPath,
-    setConfigValueAtPath,
-} from '@plusplusoneplusplus/coc-client';
+import { TOP_LEVEL_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
 
 function configWith(key: string, value: unknown): CLIConfig {
     const config: Record<string, unknown> = {};

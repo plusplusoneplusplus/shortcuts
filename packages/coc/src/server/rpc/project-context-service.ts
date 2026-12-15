@@ -16,7 +16,7 @@ import {
     type ProjectCheckoutState, type ProjectContextItem, type ProjectContextKind,
 } from '../workspaces/project-context';
 import {
-    RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listAdoRepos, listGitHubRepos,
+    RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listGitHubRepos, pageAdoRepos,
     type RemoteRepoListingDeps, type RemoteRepoSummary,
 } from '../workspaces/remote-repo-listing';
 import { RepoGroupValidationError, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -30,10 +30,10 @@ export interface ProjectContextServiceDeps {
 }
 
 type ContextMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'cloneContextItem' | 'listRemoteRepos'>;
+    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'listRemoteRepos'>;
 
 const MAX_REPOS_PER_ADD = 50;
-const UPDATABLE = new Set(['branch', 'read_only', 'note', 'pinned_files']);
+const UPDATABLE = new Set(['branch', 'read_only', 'note', 'pinned_files', 'checkout']);
 
 const KIND: Record<ProjectContextKind, ContextKind> = {
     folder: ContextKind.FOLDER, github: ContextKind.GITHUB, ado: ContextKind.ADO, git: ContextKind.GIT,
@@ -67,7 +67,7 @@ function rethrow(err: unknown): never {
     if (err instanceof RepoGroupValidationError) throw new ConnectError(err.message, Code.InvalidArgument);
     if (err instanceof AccountNotSignedInError) throw new ConnectError(err.message, Code.FailedPrecondition);
     if (err instanceof RemoteRepoListingError) {
-        const code = err.status === 400 ? Code.InvalidArgument : err.status === 409 ? Code.FailedPrecondition : Code.Unavailable;
+        const code = err.status === 400 ? Code.InvalidArgument : err.status === 409 ? Code.FailedPrecondition : err.status === 504 ? Code.DeadlineExceeded : Code.Unavailable;
         throw new ConnectError(err.message, code);
     }
     throw err;
@@ -77,6 +77,8 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
     const { dataDir, store } = deps;
     const listingDeps = deps.listingDeps ?? {};
     const clones = getProjectRepoClones(dataDir, store);
+    // A clone finishes (or fails) after its RPC answered: tell open dashboards then.
+    clones.subscribe(id => deps.onProjectChanged?.(id, 'updated'));
 
     function checkProject(projectId: string): void {
         if (!projectId || !readRepoGroup(dataDir, projectId)) throw new ConnectError(`project ${projectId} not found`, Code.NotFound);
@@ -107,6 +109,20 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
         kind, name: repo.name, url: repo.url, webUrl: repo.webUrl ?? '', defaultBranch: repo.defaultBranch ?? '', private: repo.private === true,
     });
     const named = (name: string): RemoteEntry => create(RemoteEntrySchema, { kind: ContextKind.ADO, name });
+
+    /** Start cloning an item with no checkout here; answer once the clone started (the item's checkout shows the end). */
+    async function startClone(projectId: string, itemId: string): Promise<{ items: ContextItem[] }> {
+        checkProject(projectId);
+        let job: Promise<unknown>;
+        try {
+            job = clones.cloneItem(projectId, itemId);
+        } catch (err) {
+            rethrow(err);
+        }
+        job.catch(() => { /* the failure shows on the item */ });
+        await Promise.race([job.then(() => undefined, () => undefined), new Promise(resolve => setImmediate(resolve))]);
+        return items(projectId);
+    }
 
     return {
         async listContextItems(req) {
@@ -142,6 +158,11 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
             const item = req.item;
             const itemId = item.id;
             if (!itemId) throw new ConnectError('item.id is required', Code.InvalidArgument);
+            if (paths.includes('checkout')) {
+                if (paths.length > 1) throw new ConnectError('checkout is updated on its own', Code.InvalidArgument);
+                if (item.checkout !== CheckoutState.CLONING) throw new ConnectError('checkout can only be set to CHECKOUT_STATE_CLONING', Code.InvalidArgument);
+                return startClone(req.projectId, itemId);
+            }
             return change(req.projectId, itemId, async () => {
                 const fields = paths.filter(p => p !== 'pinned_files');
                 if (fields.length > 0) {
@@ -164,20 +185,6 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                 async () => removeProjectContextItem(dataDir, req.projectId, req.itemId, await store.getWorkspaces()));
         },
 
-        async cloneContextItem(req) {
-            checkProject(req.projectId);
-            let job: Promise<unknown>;
-            try {
-                job = clones.cloneItem(req.projectId, req.itemId);
-            } catch (err) {
-                rethrow(err);
-            }
-            // A clone takes as long as the repo is big: answer once it started; the item's checkout shows the end.
-            job.catch(() => { /* the failure shows on the item */ });
-            await Promise.race([job.then(() => undefined, () => undefined), new Promise(resolve => setImmediate(resolve))]);
-            return items(req.projectId);
-        },
-
         async listRemoteRepos(req) {
             const login = req.login || undefined;
             try {
@@ -187,9 +194,11 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                         return { entries: repos.map(r => entry(ContextKind.GITHUB, r)) };
                     }
                     case 'ado': {
-                        const { org, project, query } = req.source.value;
-                        const repos = await listAdoRepos(dataDir, { login, org, project, query: query || undefined }, listingDeps);
-                        return { entries: repos.map(r => entry(ContextKind.ADO, r)) };
+                        const { org, project, query, pageSize, pageToken } = req.source.value;
+                        const page = await pageAdoRepos(dataDir, {
+                            login, org, project, query: query || undefined, pageSize, pageToken: pageToken || undefined,
+                        }, listingDeps);
+                        return { entries: page.repos.map(r => entry(ContextKind.ADO, r)), nextPageToken: page.nextPageToken ?? '', totalCount: page.total };
                     }
                     case 'adoOrgs':
                         return { entries: (await listAdoOrganizations(dataDir, { login }, listingDeps)).map(named) };

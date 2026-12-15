@@ -30,7 +30,7 @@
  */
 
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
@@ -47,10 +47,10 @@ import type { TriggerManager } from '../triggers/trigger-manager';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
-import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Feature dependency bundles
@@ -77,6 +77,8 @@ export interface CronInfraDeps {
 export interface TriggerInfraDeps {
     manager: TriggerManager;
     createTrigger?: CreateTriggerFn;
+    /** Live `pullRequests.autoRepairProjectThreads`: auto-fix on by default for project threads' PRs. */
+    autoRepairProjectThreads?: () => boolean;
 }
 
 // ============================================================================
@@ -204,6 +206,12 @@ export interface ExecutorRuntimeCapabilities {
      * still names the outgoing provider until the target reports a session.
      */
     readonly inFlightTurns?: Map<string, InFlightTurn>;
+    /**
+     * A running turn's reply is done and only background tasks keep it open.
+     * The queue bridge steers messages already queued for the chat into it,
+     * since the agent is idle and could otherwise wait hours for the tasks.
+     */
+    readonly onAgentIdle?: (processId: string) => void;
 }
 
 // ============================================================================
@@ -237,6 +245,7 @@ export type ChatExecutorRuntime = Pick<
     | 'resolveAiServiceForProvider'
     | 'getAskUserQuestionRelay'
     | 'inFlightTurns'
+    | 'onAgentIdle'
 >;
 
 /** Capabilities visible to {@link ProcessLifecycleRunner}. */

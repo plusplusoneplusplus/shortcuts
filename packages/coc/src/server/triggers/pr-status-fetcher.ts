@@ -16,7 +16,8 @@ import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveA
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity, WatchedPrStatus } from './trigger-types';
 import { AccountNotSignedInError, getAccountsService, type AccountsService } from '../accounts/accounts-service';
-export { parsePullRequestUrl } from '@plusplusoneplusplus/coc-client';
+import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
+export { parsePullRequestUrl };
 
 export interface PrStatusSnapshot {
     status: WatchedPrStatus;
@@ -24,6 +25,10 @@ export interface PrStatusSnapshot {
     url: string;
     mergeCommit?: string;
     mergedAt?: string;
+    /** Diff size, when the provider reports it (GitHub). */
+    additions?: number;
+    deletions?: number;
+    changedFiles?: number;
 }
 
 /** Fetch the current state of a watched PR. Throws on read/login failures. */
@@ -50,6 +55,22 @@ export function createPrStatusFetcher(options: { dataDir: string }): PrStatusFet
     };
 }
 
+/** Whether a pull request from `branch` of the repo at `repoUrl` was merged. Throws on read/login failures. */
+export type BranchMergedFetcher = (repoUrl: string, branch: string) => Promise<boolean>;
+
+export function createBranchMergedFetcher(options: { dataDir: string }): BranchMergedFetcher {
+    return async (repoUrl, branch) => {
+        const base = repoUrl.replace(/\.git$/, '').replace(/\/+$/, '');
+        // A made-up PR number gives the repo's identity; only the repo part is used.
+        const pr = parsePullRequestUrl(base.includes('dev.azure.com') || base.includes('visualstudio.com') ? `${base}/pullrequest/1` : `${base}/pull/1`);
+        if (!pr) {return false;}
+        const service = await createService(options.dataDir, pr);
+        const repo = pr.provider === 'github' ? pr.repoPath : pr.repoPath.split('/').pop() ?? pr.repoPath;
+        const found = await service.listPullRequests(repo, { status: 'merged', sourceBranch: branch, top: 10 });
+        return found.some(item => item.status === 'merged');
+    };
+}
+
 async function createService(dataDir: string, pr: PrIdentity): Promise<IPullRequestsService> {
     const [org, project, repo] = pr.repoPath.split('/');
     const remoteUrl = pr.provider === 'github'
@@ -73,7 +94,10 @@ async function createService(dataDir: string, pr: PrIdentity): Promise<IPullRequ
 }
 
 function toSnapshot(pr: PrIdentity, result: Awaited<ReturnType<IPullRequestsService['getPullRequest']>>): PrStatusSnapshot {
-    const raw = (result.raw ?? {}) as { merge_commit_sha?: unknown; lastMergeCommit?: { commitId?: unknown } };
+    const raw = (result.raw ?? {}) as {
+        merge_commit_sha?: unknown; lastMergeCommit?: { commitId?: unknown };
+        additions?: unknown; deletions?: unknown; changed_files?: unknown;
+    };
     const mergeCommit = result.status === 'merged'
         ? stringOrUndefined(pr.provider === 'github' ? raw.merge_commit_sha : raw.lastMergeCommit?.commitId)
         : undefined;
@@ -82,9 +106,20 @@ function toSnapshot(pr: PrIdentity, result: Awaited<ReturnType<IPullRequestsServ
         title: typeof result.title === 'string' ? result.title.slice(0, 300) : '',
         url: pr.url,
         ...(mergeCommit ? { mergeCommit } : {}),
+        ...diffStatsOf(raw),
         ...(result.mergedAt instanceof Date && !Number.isNaN(result.mergedAt.getTime())
             ? { mergedAt: result.mergedAt.toISOString() } : {}),
     };
+}
+
+/** GitHub's additions/deletions/changed_files on a single-PR read. */
+function diffStatsOf(raw: { additions?: unknown; deletions?: unknown; changed_files?: unknown }): Pick<PrStatusSnapshot, 'additions' | 'deletions' | 'changedFiles'> {
+    const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : undefined);
+    const additions = count(raw.additions);
+    const deletions = count(raw.deletions);
+    if (additions === undefined || deletions === undefined) {return {};}
+    const changedFiles = count(raw.changed_files);
+    return { additions, deletions, ...(changedFiles !== undefined ? { changedFiles } : {}) };
 }
 
 function stringOrUndefined(value: unknown): string | undefined {

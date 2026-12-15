@@ -1,16 +1,14 @@
 /**
- * Tests POST /api/chat/launch-terminal, which opens a fresh agent CLI
- * session in an interactive terminal.
+ * Tests ChatService.LaunchTerminal, which opens a fresh agent CLI session in
+ * an interactive terminal, and the terminal launcher itself.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
-import type { Route } from '@plusplusoneplusplus/coc-server';
-import { registerFreshChatTerminalRoutes, launchFreshChatInTerminal } from '../../src/server/processes/process-resume-handler';
+import { Code, createClient, createRouterTransport } from '@connectrpc/connect';
+import { ChatService } from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { createChatTerminalLauncher, launchFreshChatInTerminal } from '../../src/server/processes/process-resume-handler';
+import { registerChatService } from '../../src/server/rpc/chat-service';
 import { spawn } from 'child_process';
 
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
@@ -34,74 +32,20 @@ vi.mock('child_process', async (importOriginal) => {
     return { ...actual, spawn: vi.fn(actual.spawn) };
 });
 
-function request(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {}
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: options.headers,
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk: Buffer) => chunks.push(chunk));
-                res.on('end', () => {
-                    resolve({
-                        status: res.statusCode || 0,
-                        headers: res.headers,
-                        body: Buffer.concat(chunks).toString('utf-8'),
-                    });
-                });
-            }
-        );
-        req.on('error', reject);
-        if (options.body) req.write(options.body);
-        req.end();
-    });
-}
-
-describe('POST /api/chat/launch-terminal', () => {
-    let server: http.Server | undefined;
-    let dataDir: string;
-    let baseUrl: string;
-
+describe('ChatService.LaunchTerminal', () => {
     const mockFreshLauncher = vi.fn();
 
-    beforeEach(async () => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fresh-chat-test-'));
+    function rpc(launcher = createChatTerminalLauncher(mockFreshLauncher), registerTerminal = true) {
+        return createClient(ChatService, createRouterTransport(router => {
+            registerChatService(router, {
+                dataDir: '/nonexistent', store: {} as ProcessStore, searchWarmupMs: -1,
+                ...(registerTerminal ? { chatTerminal: launcher } : {}),
+            });
+        }));
+    }
+
+    beforeEach(() => {
         mockFreshLauncher.mockReset();
-
-        const routes: Route[] = [];
-        registerFreshChatTerminalRoutes(routes, mockFreshLauncher);
-
-        const handler = createRequestHandler({
-            routes,
-            spaHtml: generateDashboardHtml(),
-            store: undefined as any,
-        });
-        server = http.createServer(handler);
-
-        await new Promise<void>((resolve, reject) => {
-            server!.on('error', reject);
-            server!.listen(0, 'localhost', () => resolve());
-        });
-
-        const address = server.address() as { port: number };
-        baseUrl = `http://localhost:${address.port}`;
-    });
-
-    afterEach(async () => {
-        if (server) {
-            await new Promise<void>((resolve) => server!.close(() => resolve()));
-            server = undefined;
-        }
-        fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
     it('launches fresh chat in terminal with provided workingDirectory', async () => {
@@ -111,14 +55,7 @@ describe('POST /api/chat/launch-terminal', () => {
             terminal: 'Terminal',
         });
 
-        const res = await request(`${baseUrl}/api/chat/launch-terminal`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ workingDirectory: '/some/path' }),
-        });
-
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
+        const body = await rpc().launchTerminal({ workingDirectory: '/some/path' });
         expect(body.launched).toBe(true);
         expect(body.workingDirectory).toBe('/some/path');
         expect(body.provider).toBe('copilot');
@@ -127,79 +64,29 @@ describe('POST /api/chat/launch-terminal', () => {
     });
 
     it('passes the active codex provider to the fresh chat launcher', async () => {
-        const routes: Route[] = [];
-        registerFreshChatTerminalRoutes(routes, mockFreshLauncher, { getProvider: () => 'codex' });
-
-        const codexServer = http.createServer(createRequestHandler({
-            routes,
-            spaHtml: generateDashboardHtml(),
-            store: undefined as any,
-        }));
-        await new Promise<void>((resolve, reject) => {
-            codexServer.on('error', reject);
-            codexServer.listen(0, 'localhost', () => resolve());
+        mockFreshLauncher.mockResolvedValue({
+            launched: true,
+            command: "cd '/some/path' && codex --dangerously-bypass-approvals-and-sandbox",
+            terminal: 'Terminal',
         });
 
-        try {
-            const address = codexServer.address() as { port: number };
-            mockFreshLauncher.mockResolvedValue({
-                launched: true,
-                command: "cd '/some/path' && codex --dangerously-bypass-approvals-and-sandbox",
-                terminal: 'Terminal',
-            });
-
-            const res = await request(`http://localhost:${address.port}/api/chat/launch-terminal`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ workingDirectory: '/some/path' }),
-            });
-
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.provider).toBe('codex');
-            expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'codex' });
-        } finally {
-            await new Promise<void>((resolve) => codexServer.close(() => resolve()));
-        }
+        const body = await rpc(createChatTerminalLauncher(mockFreshLauncher, { getProvider: () => 'codex' })).launchTerminal({ workingDirectory: '/some/path' });
+        expect(body.provider).toBe('codex');
+        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'codex' });
     });
 
     it('awaits async provider resolution before launching fresh chat', async () => {
-        const routes: Route[] = [];
         const getProvider = vi.fn(async () => 'claude' as const);
-        registerFreshChatTerminalRoutes(routes, mockFreshLauncher, { getProvider });
-
-        const claudeServer = http.createServer(createRequestHandler({
-            routes,
-            spaHtml: generateDashboardHtml(),
-            store: undefined as any,
-        }));
-        await new Promise<void>((resolve, reject) => {
-            claudeServer.on('error', reject);
-            claudeServer.listen(0, 'localhost', () => resolve());
+        mockFreshLauncher.mockResolvedValue({
+            launched: true,
+            command: "cd '/some/path' && claude --dangerously-skip-permissions",
+            terminal: 'Terminal',
         });
 
-        try {
-            const address = claudeServer.address() as { port: number };
-            mockFreshLauncher.mockResolvedValue({
-                launched: true,
-                command: "cd '/some/path' && claude --dangerously-skip-permissions",
-                terminal: 'Terminal',
-            });
-
-            const res = await request(`http://localhost:${address.port}/api/chat/launch-terminal`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ workingDirectory: '/some/path' }),
-            });
-
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.provider).toBe('claude');
-            expect(getProvider).toHaveBeenCalledTimes(1);
-            expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'claude' });
-        } finally {
-            await new Promise<void>((resolve) => claudeServer.close(() => resolve()));
-        }
+        const body = await rpc(createChatTerminalLauncher(mockFreshLauncher, { getProvider })).launchTerminal({ workingDirectory: '/some/path' });
+        expect(body.provider).toBe('claude');
+        expect(getProvider).toHaveBeenCalledTimes(1);
+        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'claude' });
     });
 
     it('falls back to process.cwd() when workingDirectory is missing', async () => {
@@ -209,15 +96,9 @@ describe('POST /api/chat/launch-terminal', () => {
             terminal: 'Terminal',
         });
 
-        const res = await request(`${baseUrl}/api/chat/launch-terminal`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({}),
-        });
-
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
+        const body = await rpc().launchTerminal({});
         expect(body.launched).toBe(true);
+        expect(body.workingDirectory).toBe(process.cwd());
         expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: process.cwd(), provider: 'copilot' });
     });
 
@@ -228,29 +109,19 @@ describe('POST /api/chat/launch-terminal', () => {
             reason: 'No GUI display detected for terminal auto-launch.',
         });
 
-        const res = await request(`${baseUrl}/api/chat/launch-terminal`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ workingDirectory: '/tmp' }),
-        });
-
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
+        const body = await rpc().launchTerminal({ workingDirectory: '/tmp' });
         expect(body.launched).toBe(false);
+        expect(body.terminal).toBe('');
         expect(body.reason).toBe('No GUI display detected for terminal auto-launch.');
     });
 
-    it('returns 500 when launcher throws', async () => {
+    it('fails when the launcher throws', async () => {
         mockFreshLauncher.mockRejectedValue(new Error('spawn failed'));
+        await expect(rpc().launchTerminal({ workingDirectory: '/tmp' })).rejects.toThrow(/spawn failed/);
+    });
 
-        const res = await request(`${baseUrl}/api/chat/launch-terminal`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ workingDirectory: '/tmp' }),
-        });
-
-        expect(res.status).toBe(500);
-        expect(JSON.parse(res.body).error).toContain('spawn failed');
+    it('is Unimplemented on a server without a launcher', async () => {
+        await expect(rpc(undefined, false).launchTerminal({})).rejects.toMatchObject({ code: Code.Unimplemented });
     });
 });
 

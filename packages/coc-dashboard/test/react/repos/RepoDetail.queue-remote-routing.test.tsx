@@ -84,9 +84,8 @@ vi.mock('../../../src/react/features/notes/hooks/useNotesAutoCommit', () => ({
     useNotesAutoCommit: () => false,
 }));
 
-// fetchApi stays mocked: RepoDetail still uses it for /chat/launch-terminal, which is
-// deliberately NOT clone-routed. If a queue call ever regresses back to it, the fetch
-// spy below sees nothing and the assertions fail.
+// fetchApi stays mocked: if a queue call ever regresses back to the page-origin
+// fetch helper, the fetch spy below sees nothing and the assertions fail.
 vi.mock('../../../src/react/hooks/useApi', () => ({
     fetchApi: vi.fn().mockResolvedValue(null),
 }));
@@ -102,24 +101,19 @@ vi.mock('../../../src/react/ui/ErrorBoundary', () => ({
 vi.mock('../../../src/react/layout/MobileTabBar', () => ({ MobileTabBar: () => null }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '',
     getHostname: () => 'Local',
     isRalphEnabled: () => false,
     isTerminalEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isPullRequestsEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
 
     isSchedulesInScheduledSlideEnabled: () => false,
     isFeatureEnabled: () => false,
     isFileHistoryEnabled: () => false,
     isFileBlameEnabled: () => false,
     isBrowserFavoritesEnabled: () => false,
-    isBrowserTabShortcutsEnabled: () => false,
     isChatScopedBrowserTabsEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
@@ -191,15 +185,23 @@ function renderDetail(wsId: string, serverId?: string) {
 
 describe('RepoDetail queue — remote-clone request routing', () => {
     let urls: string[];
+    let rpcCalls: { url: string; body: string }[];
 
     beforeEach(() => {
         urls = [];
+        rpcCalls = [];
         activeSubTab = 'chats';
         seedAlongsideChat = false;
         resetCloneRegistryForTests();
         mockDispatch.mockClear();
-        vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+        vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
             urls.push(String(input));
+            if (String(input).includes('/rpc/')) {
+                // Queue controls are ChatService RPCs: remember which repo each one named.
+                const raw = init?.body as unknown;
+                rpcCalls.push({ url: String(input), body: raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array) });
+                return Promise.resolve(jsonResponse({}));
+            }
             return Promise.resolve(jsonResponse(PAUSED_QUEUE));
         }));
     });
@@ -224,16 +226,18 @@ describe('RepoDetail queue — remote-clone request routing', () => {
         urls.length = 0;
         await act(async () => fireEvent.click(screen.getByTestId('sidebar-git-refresh')));
         const expectedBase = serverId ? `${REMOTE_BASE}/api` : '';
-        expect(urls.filter(url => url.includes('/git-info') || url.includes('/git/changes'))).toEqual([
+        expect(urls.filter(url => url.includes('/git-info') || url.includes('GitService/GetStatus'))).toEqual([
             `${expectedBase}/workspaces/${REMOTE_WS}/git-info?refresh=true`,
-            `${expectedBase}/workspaces/${REMOTE_WS}/git/changes?refresh=true`,
+            `${serverId ? REMOTE_BASE : ''}/rpc/coc.v1.GitService/GetStatus`,
         ]);
+        expect(JSON.parse(rpcCalls.findLast(call => call.url.includes('GitService/GetStatus'))!.body)).toMatchObject({ repoId: REMOTE_WS, refresh: true });
     });
 
     const queueSeedUrls = (list: string[], wsId: string) =>
         list.filter(u => u.includes('/queue?') && u.includes(`repoId=${wsId}`));
-    const resumeUrls = (list: string[], wsId: string) =>
-        list.filter(u => u.includes('/queue/resume') && u.includes(`repoId=${wsId}`));
+    // Resume = ChatService.UpdateQueue with controls.paused false for the repo.
+    const resumeUrls = (_list: string[], wsId: string) =>
+        rpcCalls.filter(c => c.url.includes('.ChatService/UpdateQueue') && JSON.parse(c.body).repoId === wsId).map(c => c.url);
 
     it('keeps remote queue routing with the normal right panel', async () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);

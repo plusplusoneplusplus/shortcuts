@@ -4,16 +4,20 @@
  *
  * @vitest-environment jsdom
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     isRelayToolName,
     parseDelegatedResultJson,
     relayItemFromToolCall,
     relayItemFromTurn,
+    relayItemsFromTurn,
+    relayPreview,
+    steeredThreadResults,
 } from '../../src/react/features/chat/conversation/relayMessages';
 import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
+import { RelayThreadProvider, type RelayThreadHost } from '../../src/react/features/chat/conversation/relayThreadContext';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { filterWhisperChunks } from '../../src/react/features/chat/conversation/tool-calls/toolGroupUtils';
 
@@ -37,7 +41,7 @@ describe('relay model', () => {
             result: JSON.stringify({ thread: 'queue_o', openLink: '#chat-references/s/w/queue_o', title: 'Orchestrator', orchestrator: true }),
         });
         expect(item).toEqual({ key: 't1', kind: 'sent', content: 'PR is merged.',
-            target: { orchestrator: true, title: 'Orchestrator', href: '#chat-references/s/w/queue_o' } });
+            target: { orchestrator: true, title: 'Orchestrator', href: '#chat-references/s/w/queue_o', chatId: 'queue_o' } });
     });
 
     it('names a new thread by its requested title, and reports failures', () => {
@@ -60,6 +64,24 @@ describe('relay model', () => {
         expect(relayItemFromTurn({ role: 'assistant', content: 'x', turnSource: { source: 'chat', chatId: 'a' } })).toBeNull();
     });
 
+    it('drops the mode, style and skills blocks the server put ahead of a relayed message', () => {
+        const content = '<coc-chat-mode>\nThis chat has been switched to autopilot mode.\n</coc-chat-mode>\n\n'
+            + '<chat-style>\nDirect\n</chat-style>\nFix the preview path.';
+        const item = relayItemFromTurn({ role: 'user', content, turnIndex: 2,
+            turnSource: { source: 'chat', chatId: 'o', role: 'orchestrator' } });
+        expect(item?.content).toBe('Fix the preview path.');
+        expect(relayItemFromTurn({ role: 'user', content: '<chat-style>\nDirect\n</chat-style>\n',
+            turnSource: { source: 'chat', chatId: 'o' } })?.content).toBeUndefined();
+    });
+
+    it('previews a message as its first line of plain text', () => {
+        expect(relayPreview('## Plan\n\nDo it')).toBe('Plan');
+        expect(relayPreview('\n- **Fix** the [link](http://x) `now`')).toBe('Fix the link now');
+        expect(relayPreview('x'.repeat(300))).toHaveLength(160);
+        expect(relayPreview('---\n')).toBeUndefined();
+        expect(relayPreview(undefined)).toBeUndefined();
+    });
+
     it('reads a delegated result: title, summary, outcome and thread link', () => {
         const parsed = parseDelegatedResultJson(review(JSON.stringify({
             title: 'Fix Safari export', outcome: 'failed', summary: 'Tests failed.',
@@ -69,6 +91,38 @@ describe('relay model', () => {
         expect(parseDelegatedResultJson('ordinary')).toBeNull();
         const item = relayItemFromTurn({ role: 'user', content: review(JSON.stringify({ title: 'T', outcome: 'failed' })) });
         expect(item).toMatchObject({ kind: 'result', error: 'Failed', target: { title: 'T' } });
+    });
+
+    it('reads a project thread result: title, outcome, failure reason and the thread link from its links', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Fix login', outcome: 'failed', summary: 'Partial work', reason: 'Usage limit reached',
+            thread: { serverIdentity: 'remote-identity', workspaceId: 'sandbox-sb1', processId: 'queue_thread', threadId: 'rc1' },
+            links: ['#chat-references/remote-identity/sandbox-sb1/queue_thread', 'https://github.com/acme/app/pull/12'],
+        })}`;
+        expect(parseDelegatedResultJson(content)).toEqual({
+            title: 'Fix login', summary: 'Usage limit reached', outcome: 'failed', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread',
+            serverIdentity: 'remote-identity',
+        });
+        expect(relayItemFromTurn({ role: 'user', content, turnIndex: 3 })).toMatchObject({
+            kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread' },
+            content: 'Usage limit reached', error: 'Failed', fileServerIdentity: 'remote-identity',
+        });
+        // A completed run shows its summary; a thread on a server of unknown identity has no link to guess.
+        const done = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title: 'T', outcome: 'completed', summary: 'Opened PR #12', links: ['https://github.com/acme/app/pull/12'] })}`;
+        expect(parseDelegatedResultJson(done)).toEqual({ title: 'T', summary: 'Opened PR #12', outcome: 'completed' });
+    });
+
+    it('marks a thread result body with its thread server so file links route there', () => {
+        const content = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Cleanup', outcome: 'completed',
+            summary: 'Report: [cleanup](/home/u/.coc/repos/group-coc/files/reports/cleanup.md)',
+            thread: { serverIdentity: 'id-arm', workspaceId: 'sandbox-sb1', threadId: 'rc1' }, links: [],
+        })}`;
+        const item = relayItemFromTurn({ role: 'user', content, turnIndex: 1 })!;
+        const { container } = render(<RelayRow items={[item]} wsId="group-coc" defaultOpen />);
+        const body = container.querySelector('[data-file-link-server]');
+        expect(body?.getAttribute('data-file-link-server')).toBe('id-arm');
+        expect(body?.textContent).toContain('cleanup');
     });
 
     it('keeps relay calls out of the whisper summary', () => {
@@ -115,13 +169,79 @@ describe('RelayRow', () => {
         expect(links[0].getAttribute('href')).toBe('#repos/w/chats/c');
         expect(links[0].textContent).toBe('View thread');
     });
+
+    it('shows a lone message with a one-line preview, and does not repeat its label when opened', () => {
+        render(<RelayRow items={[items[2]]} />);
+        expect(screen.getByTestId('relay-row-preview').textContent).toBe('· Yes, open it now.');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
+        expect(screen.queryByTestId('relay-row-preview')).toBeNull();
+        expect(screen.queryByTestId('relay-item-label')).toBeNull();
+        expect(screen.getByTestId('relay-row').textContent!.match(/From orchestrator/g)).toHaveLength(1);
+        expect(screen.getByTestId('relay-item').textContent).toContain('Yes, open it now.');
+    });
+
+    it('lets a long thread title shrink with an ellipsis instead of being clipped to "Sent to …"', () => {
+        render(<RelayRow items={[items[1]]} />);
+        const chip = screen.getByTestId('relay-thread-chip');
+        // The chip shrinks inside a flex label; an atomic inline chip in a truncating span vanished whole.
+        expect(chip.className).toContain('min-w-0');
+        expect(chip.parentElement!.className).toContain('inline-flex');
+        expect(chip.parentElement!.parentElement!.className).toContain('flex');
+    });
+
+    it('hangs opened messages off a thin accent rail instead of boxing each one', () => {
+        render(<RelayRow items={[items[0], items[2]]} defaultOpen />);
+        expect(screen.getByTestId('relay-row-items').className).toContain('border-l-2');
+        for (const item of screen.getAllByTestId('relay-item')) {
+            expect(item.className).not.toContain('border');
+            expect(item.className).not.toContain('rounded');
+        }
+    });
+
+    it('opens a lone thread result by default with a done or failed dot; other messages start folded', () => {
+        const result = { key: 'r', kind: 'result' as const, target: { orchestrator: false, title: 'Fix Safari export' }, content: 'Merged PR 12.' };
+        const { unmount } = render(<RelayRow items={[result]} />);
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByTestId('relay-item').textContent).toContain('Merged PR 12.');
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('done');
+        unmount();
+        render(<RelayRow items={[{ ...result, error: 'Failed' }]} />);
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('failed');
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· Failed');
+        cleanup();
+        render(<RelayRow items={[items[1]]} />);
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('sent');
+    });
+
+    it('clamps a long message and lets the user show all of it', () => {
+        const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return 200; } });
+        try {
+            render(<RelayRow items={[items[0]]} defaultOpen />);
+            const text = screen.getByTestId('relay-item-text');
+            expect(text.className).toContain('line-clamp-4');
+            fireEvent.click(screen.getByTestId('relay-show-more'));
+            expect(text.className).not.toContain('line-clamp');
+            expect(screen.getByTestId('relay-show-more').textContent).toBe('Show less');
+        } finally {
+            if (height) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', height);
+        }
+    });
+
+    it('keeps a lone message\'s failure visible in its label, open or folded', () => {
+        render(<RelayRow items={[{ ...items[0], error: 'No slot' }]} defaultOpen />);
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· No slot');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· No slot');
+    });
 });
 
 describe('ConversationTurnBubble with relay turns', () => {
     it('shows a message from another chat as a From row, not a user bubble', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content: 'Yes, open it now.', timeline: [],
             turnSource: { source: 'chat', chatId: 'queue_o', role: 'orchestrator' } } as any} />);
-        expect(screen.getByTestId('relay-row-summary').textContent).toBe('From orchestrator');
+        expect(screen.getByTestId('relay-row-summary').textContent).toBe('From orchestrator· Yes, open it now.');
         expect(document.querySelector('.turn-bubble')).toBeNull();
     });
 
@@ -130,8 +250,176 @@ describe('ConversationTurnBubble with relay turns', () => {
         expect(screen.getByTestId('relay-row-summary').textContent).toBe('Result from Fix Safari export');
     });
 
+    it('lets a reply that is only tool calls sit close to the next row', () => {
+        const toolOnly = { role: 'assistant', content: '', timeline: [
+            { type: 'tool-start', timestamp: '2026-12-14T00:00:00Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'running' } },
+            { type: 'tool-complete', timestamp: '2026-12-14T00:00:01Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'completed', result: 'x' } },
+        ] };
+        const { unmount } = render(<ConversationTurnBubble turn={toolOnly as any} />);
+        expect(document.querySelector('.turn-body')?.className).not.toContain('pb-6');
+        unmount();
+        render(<ConversationTurnBubble turn={{ ...toolOnly, content: 'Done.', timeline: [...toolOnly.timeline,
+            { type: 'content', timestamp: '2026-12-14T00:00:02Z', content: 'Done.' }] } as any} />);
+        expect(document.querySelector('.turn-body')?.className).toContain('pb-6');
+    });
+
     it('leaves assistant turns alone', () => {
         render(<ConversationTurnBubble turn={{ role: 'assistant', content: review('{}'), timeline: [] } as any} />);
         expect(screen.queryByTestId('relay-row')).toBeNull();
+    });
+});
+
+describe('thread results posted together', () => {
+    const batch = (results: object[]) => `${THREAD_RESULTS_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+        title: 'Fix Safari export and Speed up chat list', summary: 'x', results })}`;
+    const turn = {
+        role: 'user', turnIndex: 7, timeline: [],
+        content: batch([
+            { title: 'Fix Safari export', outcome: 'completed', summary: 'Fixed the Blob download.', receipt: 'r1',
+                links: ['#chat-references/s/w/q1', 'https://github.com/a/b/pull/1631'],
+                pullRequests: [{ name: 'app', url: 'https://github.com/a/b/pull/1631', state: 'merged' }] },
+            { title: 'Speed up chat list', outcome: 'failed', summary: 'partial', reason: 'Host unreachable.', receipt: 'r2',
+                links: ['#chat-references/s/w/q2'] },
+        ]),
+    };
+
+    it('reads one relay item per thread, with its outcome, link and pull request', () => {
+        const items = relayItemsFromTurn(turn);
+        expect(items).toEqual([
+            expect.objectContaining({ key: 'turn-7-0', kind: 'result', content: 'Fixed the Blob download.', pullRequest: 'PR 1631 merged',
+                target: { orchestrator: false, title: 'Fix Safari export', href: '#chat-references/s/w/q1' } }),
+            expect.objectContaining({ key: 'turn-7-1', error: 'Failed', content: 'Host unreachable.',
+                target: { orchestrator: false, title: 'Speed up chat list', href: '#chat-references/s/w/q2' } }),
+        ]);
+        // A single result and a typed turn keep their old shape.
+        expect(relayItemsFromTurn({ role: 'user', content: 'hi' })).toEqual([]);
+        expect(relayItemsFromTurn({ role: 'user', content: `${THREAD_RESULT_PREFIX}\n{"title":"One"}` })).toHaveLength(1);
+    });
+
+    it('shows a "Results from N threads" row whose chip lists the threads and opens each one', () => {
+        render(<ConversationTurnBubble turn={turn as any} />);
+        expect(document.querySelector('.turn-bubble')).toBeNull();
+        const row = screen.getByTestId('thread-batch-row');
+        expect(row.textContent).toContain('Results from');
+        expect(row.querySelectorAll('[data-mark="done"]').length).toBe(1);
+        expect(row.querySelectorAll('[data-mark="failed"]').length).toBe(1);
+        fireEvent.click(screen.getByTestId('threads-chip'));
+        const links = screen.getAllByTestId('threads-chip-item');
+        expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+            ['Fix Safari exportPR 1631 merged', '#chat-references/s/w/q1'],
+            ['Speed up chat listFailed', '#chat-references/s/w/q2'],
+        ]);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('threads-chip-menu')).toBeNull();
+    });
+
+    it('opens every result on the accent rail from the chevron', () => {
+        render(<ConversationTurnBubble turn={turn as any} />);
+        expect(screen.queryByTestId('relay-row-items')).toBeNull();
+        fireEvent.click(screen.getByTestId('thread-batch-toggle'));
+        expect(screen.queryByTestId('relay-row-summary')).toBeNull();
+        expect(screen.getAllByTestId('relay-item')).toHaveLength(2);
+        expect(screen.getAllByTestId('relay-view-link').map(link => link.getAttribute('href')))
+            .toEqual(['#chat-references/s/w/q1', '#chat-references/s/w/q2']);
+    });
+});
+
+describe('results steered into a reply', () => {
+    const result = (title: string, turnIndex: number, steered = false) => ({ role: 'user', turnIndex, timeline: [], ...(steered ? { steered: true } : {}),
+        content: `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title, outcome: 'completed', summary: 'Done.', links: [`#t/${turnIndex}`] })}` });
+
+    it('counts steered results with the turn that started the reply, until the next turn starts one', () => {
+        const turns = [result('A', 0), { role: 'assistant', turnIndex: 1 }, result('B', 2, true), { role: 'assistant', turnIndex: 3 },
+            { role: 'user', turnIndex: 4, content: 'hi' }, result('C', 5, true), result('D', 6)];
+        const extra = steeredThreadResults(turns as never);
+        expect(extra.map(items => items.map(item => item.target.title))).toEqual([['B'], [], [], [], [], [], []]);
+    });
+
+    it('shows a single result with steered ones as a "N threads" row', () => {
+        const steered = relayItemsFromTurn(result('Add dark mode', 2, true));
+        render(<ConversationTurnBubble turn={result('Fix Safari export', 0) as any} steeredResults={steered} />);
+        fireEvent.click(screen.getByTestId('threads-chip'));
+        expect(screen.getByTestId('threads-chip').textContent).toContain('2 threads');
+        expect(screen.getAllByTestId('threads-chip-item').map(item => item.textContent)).toEqual(['Fix Safari export', 'Add dark mode']);
+        fireEvent.click(screen.getByTestId('thread-batch-toggle'));
+        expect(screen.getAllByTestId('relay-item')).toHaveLength(1);
+    });
+});
+
+describe('a thread waiting on the user', () => {
+    it('shows an orange dot and "Needs your answer" with the thread\'s question', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Pick a DB', outcome: 'waiting', summary: 'Postgres or SQLite?', reason: 'Waiting for the user\'s answer.', links: ['#t/1'] })}`;
+        render(<ConversationTurnBubble turn={{ role: 'user', content, timeline: [] } as any} />);
+        expect(document.querySelector('[data-mark="waiting"]')).not.toBeNull();
+        expect(screen.getByTestId('relay-row-waiting').textContent).toContain('Needs your answer');
+        expect(screen.getByTestId('relay-item-text').textContent).toContain('Postgres or SQLite?');
+        expect(screen.queryByTestId('relay-row-error')).toBeNull();
+    });
+});
+
+describe('thread chips', () => {
+    it('keeps the addressed thread id when a send failed, so the chip can still be named', () => {
+        const item = relayItemFromToolCall({ id: 'f', toolName: 'send_message', status: 'completed',
+            args: { thread: 'queue_remote', workspaceId: 'remote:box/ws', content: 'Limit two threads.' },
+            result: JSON.stringify({ error: 'Remote follow-up failed. HTTP 404' }) });
+        expect(item?.target).toEqual({ orchestrator: false, chatId: 'queue_remote' });
+    });
+
+    it('names an untitled thread from the project view, and opens it there without toggling the row', () => {
+        const opened: unknown[] = [];
+        const host: RelayThreadHost = {
+            titleFor: ({ chatId }) => (chatId === 'q1' ? 'Fix remote follow-ups' : undefined),
+            open: thread => { opened.push(thread); return true; },
+        };
+        render(
+            <RelayThreadProvider value={host}>
+                <RelayRow items={[
+                    { key: 'a', kind: 'sent', target: { orchestrator: false, chatId: 'q1' }, content: 'Go.' },
+                    { key: 'b', kind: 'sent', target: { orchestrator: false, chatId: 'q9' }, content: 'Go.' },
+                ]} />
+            </RelayThreadProvider>,
+        );
+        expect(screen.getAllByTestId('relay-thread-name').map(el => el.textContent)).toEqual(['Fix remote follow-ups', 'a thread']);
+        const summary = screen.getByTestId('relay-row-summary');
+        expect(summary.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(screen.getAllByTestId('relay-thread-chip')[0]);
+        expect(opened).toEqual([{ orchestrator: false, chatId: 'q1' }]);
+        expect(summary.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.keyDown(screen.getAllByTestId('relay-thread-chip')[1], { key: 'Enter' });
+        expect(opened).toHaveLength(2);
+    });
+
+    it('prefers the title the message carried', () => {
+        const titleFor = vi.fn(() => 'Listed title');
+        render(
+            <RelayThreadProvider value={{ titleFor, open: () => true }}>
+                <RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, title: 'Sent title', chatId: 'q1' } }]} />
+            </RelayThreadProvider>,
+        );
+        expect(screen.getByTestId('relay-thread-name').textContent).toBe('Sent title');
+        expect(titleFor).not.toHaveBeenCalled();
+    });
+
+    it('follows the link outside a project, or when the view cannot open the thread', () => {
+        window.location.hash = '';
+        render(<RelayRow items={[{ key: 'a', kind: 'result', target: { orchestrator: false, title: 'T', href: '#repos/w/chats/c' } }]} defaultOpen={false} />);
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/w/chats/c');
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+        cleanup();
+        window.location.hash = '';
+        render(
+            <RelayThreadProvider value={{ titleFor: () => undefined, open: () => false }}>
+                <RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, title: 'T', href: '#repos/w/chats/d' } }]} />
+            </RelayThreadProvider>,
+        );
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/w/chats/d');
+    });
+
+    it('is not a link when there is nothing to open', () => {
+        render(<RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, chatId: 'q1' } }]} />);
+        expect(screen.getByTestId('relay-thread-chip').getAttribute('role')).toBeNull();
     });
 });

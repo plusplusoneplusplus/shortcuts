@@ -9,11 +9,13 @@ import React, { createRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
+import { parseDocumentId } from '@plusplusoneplusplus/coc-api';
+import { recordDoc, recordRequest, recordsClient, type RecordFields } from '../helpers/canvas-rpc';
+
+type Canvas = RecordFields;
 
 const mocks = vi.hoisted(() => ({
     get: vi.fn(),
-    invokeCapability: vi.fn(),
     client: null as unknown,
 }));
 
@@ -41,12 +43,7 @@ import { ConversationArea } from '../../src/react/features/chat/ConversationArea
 import { CANVAS_HOST_VERSION } from '../../src/react/features/canvas/canvas-host-contract';
 import { readCachedCanvas, rememberCanvas } from '../../src/react/features/canvas/canvasRecordCache';
 
-mocks.client = {
-    canvases: {
-        get: mocks.get,
-        invokeCapability: mocks.invokeCapability,
-    },
-};
+mocks.client = recordsClient({ getFile: (req: unknown) => mocks.get(req) });
 
 const SCENE = JSON.stringify({
     elements: [
@@ -68,8 +65,8 @@ describe('inline canvas:// embed', () => {
     });
 
     it('shows a copy this page already loaded at once, then the server copy, and remembers it', async () => {
-        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: '# Cached plan' } as Canvas;
-        rememberCanvas('ws-1', doc);
+        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: '# Cached plan' };
+        rememberCanvas('ws-1', recordDoc(doc));
         let resolve!: (canvas: Canvas) => void;
         mocks.get.mockReturnValue(new Promise<Canvas>(r => { resolve = r; }));
 
@@ -79,7 +76,7 @@ describe('inline canvas:// embed', () => {
         expect(screen.queryByTestId('canvas-embed-loading')).toBeNull();
         await act(async () => { resolve({ ...doc, revision: 2, content: '# Fresh plan' }); });
         expect(screen.getByText('# Fresh plan')).toBeTruthy();
-        expect(readCachedCanvas('ws-1', 'plan')?.revision).toBe(2);
+        expect(readCachedCanvas('ws-1', 'plan')?.revision).toBe('2');
     });
 
     it('shows a message for Copilot extensions without rendering their persisted JSON or opening a guest', async () => {
@@ -116,7 +113,7 @@ describe('inline canvas:// embed', () => {
 
         render(<MarkdownView html={html} />);
 
-        await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('ws-1', 'arch'));
+        await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(recordRequest('ws-1', 'arch')));
         const viewer = await screen.findByTestId('mock-excalidraw');
         expect(viewer.getAttribute('data-element-count')).toBe('2');
     });
@@ -146,7 +143,7 @@ describe('inline canvas:// embed', () => {
         render(<MarkdownView html={html} />);
 
         const embed = await screen.findByTestId('canvas-embed-kusto');
-        expect(mocks.get).toHaveBeenCalledWith('ws-1', 'expl-canvas');
+        expect(mocks.get).toHaveBeenCalledWith(recordRequest('ws-1', 'expl-canvas'));
         expect(embed.querySelector('[data-testid="kusto-query"]')).toBeTruthy();
         expect(screen.getByText('Texas')).toBeInTheDocument();
         expect(screen.queryByTestId('mock-excalidraw')).toBeNull();
@@ -240,7 +237,7 @@ describe('inline canvas:// embed', () => {
     });
 
     it('keeps every Sentinel Kusto closed as group members arrive, honoring manual expansion', async () => {
-        mocks.get.mockImplementation((_ws: string, id: string) => Promise.resolve(kustoCanvas(id)));
+        mocks.get.mockImplementation((req: { path: string }) => Promise.resolve(kustoCanvas(parseDocumentId(req.path)!.artifactId)));
         const fixture = (ids: string[]) => (
             <ChatRenderContextProvider value={{ conversationMode: 'sentinel', chatId: 'chat-1' }}>
                 <KustoEmbedGroupProvider>
@@ -270,7 +267,7 @@ describe('inline canvas:// embed', () => {
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
         view.rerender(fixture(true));
         await waitFor(() => expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false'));
-        expect(mocks.get).toHaveBeenLastCalledWith(scope === 'workspace' ? 'remote:owner:ws-1' : 'ws-1', scope === 'canvas' ? 'other' : 'artifact');
+        expect(mocks.get).toHaveBeenLastCalledWith(recordRequest(scope === 'workspace' ? 'remote:owner:ws-1' : 'ws-1', scope === 'canvas' ? 'other' : 'artifact'));
     });
 
     it('retains separate Sentinel choices for repeated references after HTML replacement', async () => {
@@ -295,7 +292,7 @@ describe('inline canvas:// embed', () => {
         const view = render(fixture('sentinel'));
         expect(screen.getByTestId('canvas-embed-loading')).not.toBeVisible();
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
-        await act(async () => { resolveLoad({ ...kustoCanvas('loading'), type: 'markdown' } as Canvas); });
+        await act(async () => { resolveLoad({ ...kustoCanvas('loading'), type: 'markdown' }); });
         expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'true');
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
         view.rerender(fixture('ask'));
@@ -331,7 +328,7 @@ describe('inline canvas:// embed', () => {
     });
 
     function renderGroupedKustoEmbeds() {
-        mocks.get.mockImplementation((_ws: string, id: string) => Promise.resolve(kustoCanvas(id)));
+        mocks.get.mockImplementation((req: { path: string }) => Promise.resolve(kustoCanvas(parseDocumentId(req.path)!.artifactId)));
         const html = chatMarkdownToHtml('canvas://k1\n\ncanvas://k2', 'ws-1', { canvasEmbedEnabled: true });
         return render(
             <KustoEmbedGroupProvider>

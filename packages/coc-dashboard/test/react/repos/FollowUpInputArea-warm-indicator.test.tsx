@@ -8,6 +8,7 @@
  * the send button.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -54,7 +55,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 });
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
@@ -63,7 +63,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ preferences: { getLlmToolsConfig: vi.fn().mockResolvedValue({ tools: [], disabledLlmTools: [] }) } }),
+    getSpaCocClient: () => ({ options: llmToolsOptions(async () => ({})) }),
 }));
 
 // Partial mock: keep the real cloneRegistry surface (used by sibling chat hooks)

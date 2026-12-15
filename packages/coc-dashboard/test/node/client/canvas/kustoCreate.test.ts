@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import type { CanvasSummary } from '@plusplusoneplusplus/coc-client';
+import { recordFileMessage, type RecordFields } from '../../../helpers/canvas-rpc';
+import { canvasIdOf } from '../../../../src/react/features/canvas/canvasRecords';
 import {
     buildBlankKustoContent,
     extractKustoSeed,
     pickLatestKustoCanvas,
 } from '../../../../src/react/features/canvas/kustoCreate';
 
-function summary(overrides: Partial<CanvasSummary>): CanvasSummary {
-    return {
+function summary(overrides: Partial<RecordFields>) {
+    return recordFileMessage({
         id: 'c1',
         workspaceId: 'ws',
         title: 'X',
@@ -17,7 +18,7 @@ function summary(overrides: Partial<CanvasSummary>): CanvasSummary {
         updatedAt: '2026-07-18T00:00:00.000Z',
         lastEditor: 'ai',
         ...overrides,
-    };
+    });
 }
 
 describe('pickLatestKustoCanvas', () => {
@@ -31,7 +32,7 @@ describe('pickLatestKustoCanvas', () => {
             summary({ id: 'md', type: 'markdown', updatedAt: '2026-07-18T09:00:00.000Z' }),
             summary({ id: 'e-new', type: 'kusto', updatedAt: '2026-07-18T05:00:00.000Z' }),
         ]);
-        expect(latest?.id).toBe('e-new');
+        expect(latest && canvasIdOf(latest)).toBe('e-new');
     });
 
     it('ignores non-Kusto canvases even when newer', () => {
@@ -39,7 +40,7 @@ describe('pickLatestKustoCanvas', () => {
             summary({ id: 'e1', type: 'kusto', updatedAt: '2026-07-18T02:00:00.000Z' }),
             summary({ id: 'md', type: 'markdown', updatedAt: '2026-07-18T20:00:00.000Z' }),
         ]);
-        expect(latest?.id).toBe('e1');
+        expect(latest && canvasIdOf(latest)).toBe('e1');
     });
 });
 

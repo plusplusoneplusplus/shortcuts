@@ -39,8 +39,11 @@ import { createSendMessageTools } from '../llm-tools/send-message-tool';
 import { type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
-import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
+import { createUpdateRemoteServerTool } from '../llm-tools/update-remote-server-tool';
+import { createManageSandboxTool } from '../llm-tools/manage-sandbox-tool';
+import { createListProjectsTool } from '../llm-tools/project-messages';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createGetConversationTool } from '../llm-tools/get-conversation-tool';
@@ -55,7 +58,7 @@ import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../ll
 import { ChatPadStore } from '../pad/pad-store';
 import { createPadSetTool } from '../llm-tools/pad-tools';
 import { tagBlock, tagGuidanceSuffix } from './prompt-tags';
-import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, RunScriptPayload } from '../tasks/task-types';
 import {
     hasCommitChatContext,
     hasPullRequestChatContext,
@@ -63,7 +66,6 @@ import {
     hasTaskGenerationContext,
     isChatPayload,
     isDreamRunPayload,
-    isPrClassificationPayload,
     isRunScriptPayload,
     normalizeChatMode,
     resolveInstructionMode,
@@ -179,10 +181,6 @@ export function extractPrompt(task: QueuedTask): string {
     if (isRunScriptPayload(task.payload)) {
         const payload = task.payload as unknown as RunScriptPayload;
         return `Run script: \`${payload.script}\``;
-    }
-
-    if (isPrClassificationPayload(task.payload)) {
-        return (task.payload as unknown as PrClassificationPayload).prompt;
     }
 
     if (isDreamRunPayload(task.payload)) {
@@ -410,7 +408,7 @@ export function buildSearchConversationsAddon(
  * Builds the tools array for the dual-mode `send_message` tool and its
  * read-only companion `list_workspaces` (repo discovery). `send_message`
  * lets an agent either spawn a brand-new chat (fire-and-forget, through the same
- * in-process queue path `POST /api/queue` uses) or post a message into an
+ * in-process queue path ChatService.CreateChat (`task`) uses) or post a message into an
  * existing conversation (through the same delivery path
  * `POST /api/processes/:id/message` uses).
  *
@@ -452,11 +450,17 @@ export function buildSendToConversationAddon(
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
     });
 
-    const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+    const projectRunOn = runtime?.projectRunOn;
+    const serverTools: Tool<any>[] = runtime?.listServers
+        ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
+    if (runtime?.updateServer) {serverTools.push(createUpdateRemoteServerTool(runtime.updateServer).tool);}
+    // Not for chats inside a sandbox: they would be closing or deleting their own checkout.
+    if (runtime?.manageSandbox && !(workspaceId && isSandboxWorkspaceId(workspaceId))) {serverTools.push(createManageSandboxTool(runtime.manageSandbox).tool);}
     const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
+    const listProjects = createListProjectsTool({ directory, projects: runtime?.projectMessages, workspaceId });
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [sendMessageTool, cancelThread, listTool, ...serverTools, ...sandboxTools], suffix: '' };
+    return { tools: [sendMessageTool, cancelThread, listTool, listProjects, ...serverTools, ...sandboxTools], suffix: '' };
 }
 
 /** `add_sandbox_repo`, for a chat in a sandbox that still has repos to add. */

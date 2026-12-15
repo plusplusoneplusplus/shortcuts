@@ -37,3 +37,15 @@ export function isRepoGroupWorkspaceId(id: string | null | undefined): boolean {
     if (typeof id !== 'string') return false;
     return REPO_GROUP_ID_PATTERN.test(parseRemoteCloneKey(id)?.workspaceId ?? id);
 }
+
+/** The server mints `sandbox-<id>` for a sandbox's hidden workspace (local or on a remote server). */
+export const SANDBOX_WORKSPACE_ID_PREFIX = 'sandbox-';
+
+/**
+ * True when the id names a sandbox's hidden workspace. Those are never in the
+ * dashboard's workspace list, so their root is only known to the server.
+ */
+export function isSandboxWorkspaceId(id: string | null | undefined): boolean {
+    if (typeof id !== 'string') return false;
+    return (parseRemoteCloneKey(id)?.workspaceId ?? id).startsWith(SANDBOX_WORKSPACE_ID_PREFIX);
+}

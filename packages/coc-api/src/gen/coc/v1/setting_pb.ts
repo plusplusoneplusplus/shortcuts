@@ -4,6 +4,8 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { CreateAccountRequestSchema, CreateAccountResponseSchema, DeleteAccountRequestSchema, DeleteAccountResponseSchema, DeleteAccountSignInRequestSchema, DeleteAccountSignInResponseSchema, GetAccountSignInRequestSchema, GetAccountSignInResponseSchema, ListAccountsRequestSchema, ListAccountsResponseSchema, UpdateAccountRequestSchema, UpdateAccountResponseSchema } from "./account_pb";
+import { file_coc_v1_account } from "./account_pb";
 import type { Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/setting.proto.
  */
 export const file_coc_v1_setting: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAki1wIKEVNldHRpbmdEZWZpbml0aW9uEgsKA2tleRgBIAEoCRIoCgZzY29wZXMYAiADKA4yGC5jb2MudjEuU2V0dGluZ1Njb3BlS2luZBIhCgR0eXBlGAMgASgOMhMuY29jLnYxLlNldHRpbmdUeXBlEhMKC2VudW1fdmFsdWVzGAQgAygJEhAKCG51bGxhYmxlGAUgASgIEi0KDWRlZmF1bHRfdmFsdWUYBiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSJwoHcnVudGltZRgHIAEoDjIWLmNvYy52MS5TZXR0aW5nUnVudGltZRINCgVsYWJlbBgIIAEoCRIMCgRoaW50GAkgASgJEgsKA3RhYhgKIAEoCRINCgVncm91cBgLIAEoCRINCgVvcmRlchgMIAEoARINCgViYWRnZRgNIAEoCRISCgpkZXBlbmRzX29uGA4gASgJIlUKHUxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXF1ZXN0EicKBXNjb3BlGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCwoDdGFiGAIgASgJIlAKHkxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXNwb25zZRIuCgtkZWZpbml0aW9ucxgBIAMoCzIZLmNvYy52MS5TZXR0aW5nRGVmaW5pdGlvbiJHChJHZXRTZXR0aW5nc1JlcXVlc3QSIwoFc2NvcGUYASABKAsyFC5jb2MudjEuU2V0dGluZ1Njb3BlEgwKBGtleXMYAiADKAkirwMKE0dldFNldHRpbmdzUmVzcG9uc2USNwoGdmFsdWVzGAEgAygLMicuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuVmFsdWVzRW50cnkSOwoIZGVmYXVsdHMYAiADKAsyKS5jb2MudjEuR2V0U2V0dGluZ3NSZXNwb25zZS5EZWZhdWx0c0VudHJ5EjkKB3NvdXJjZXMYAyADKAsyKC5jb2MudjEuR2V0U2V0dGluZ3NSZXNwb25zZS5Tb3VyY2VzRW50cnkSEAoIcmV2aXNpb24YBCABKAMaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASLTAQoVVXBkYXRlU2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRI5CgZ2YWx1ZXMYAiADKAsyKS5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0LlZhbHVlc0VudHJ5EhMKC3JlbW92ZV9rZXlzGAMgAygJGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEi1QMKFlVwZGF0ZVNldHRpbmdzUmVzcG9uc2USOgoGdmFsdWVzGAEgAygLMiouY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuVmFsdWVzRW50cnkSPgoIZGVmYXVsdHMYAiADKAsyLC5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXNwb25zZS5EZWZhdWx0c0VudHJ5EjwKB3NvdXJjZXMYAyADKAsyKy5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXNwb25zZS5Tb3VyY2VzRW50cnkSEAoIcmV2aXNpb24YBCABKAMSGAoQcmVzdGFydF9yZXF1aXJlZBgFIAEoCBpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkcKDURlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpFCgxTb3VyY2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgOMhUuY29jLnYxLlNldHRpbmdTb3VyY2U6AjgBKtEBChBTZXR0aW5nU2NvcGVLaW5kEiIKHlNFVFRJTkdfU0NPUEVfS0lORF9VTlNQRUNJRklFRBAAEh0KGVNFVFRJTkdfU0NPUEVfS0lORF9TRVJWRVIQARIbChdTRVRUSU5HX1NDT1BFX0tJTkRfVVNFUhACEiAKHFNFVFRJTkdfU0NPUEVfS0lORF9XT1JLU1BBQ0UQAxIeChpTRVRUSU5HX1NDT1BFX0tJTkRfUFJPSkVDVBAEEhsKF1NFVFRJTkdfU0NPUEVfS0lORF9DSEFUEAUqgAEKDVNldHRpbmdTb3VyY2USHgoaU0VUVElOR19TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZTRVRUSU5HX1NPVVJDRV9ERUZBVUxUEAESFwoTU0VUVElOR19TT1VSQ0VfRklMRRACEhoKFlNFVFRJTkdfU09VUkNFX1JVTlRJTUUQAyqRAQoOU2V0dGluZ1J1bnRpbWUSHwobU0VUVElOR19SVU5USU1FX1VOU1BFQ0lGSUVEEAASGAoUU0VUVElOR19SVU5USU1FX0xJVkUQARIeChpTRVRUSU5HX1JVTlRJTUVfUkVMT0FEQUJMRRACEiQKIFNFVFRJTkdfUlVOVElNRV9SRVNUQVJUX1JFUVVJUkVEEAMqpgEKC1NldHRpbmdUeXBlEhwKGFNFVFRJTkdfVFlQRV9VTlNQRUNJRklFRBAAEhgKFFNFVFRJTkdfVFlQRV9CT09MRUFOEAESFwoTU0VUVElOR19UWVBFX1NUUklORxACEhcKE1NFVFRJTkdfVFlQRV9OVU1CRVIQAxIVChFTRVRUSU5HX1RZUEVfRU5VTRAEEhYKElNFVFRJTkdfVFlQRV9PVEhFUhAFMpICCg5TZXR0aW5nU2VydmljZRJnChZMaXN0U2V0dGluZ0RlZmluaXRpb25zEiUuY29jLnYxLkxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXF1ZXN0GiYuY29jLnYxLkxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXNwb25zZRJGCgtHZXRTZXR0aW5ncxIaLmNvYy52MS5HZXRTZXR0aW5nc1JlcXVlc3QaGy5jb2MudjEuR2V0U2V0dGluZ3NSZXNwb25zZRJPCg5VcGRhdGVTZXR0aW5ncxIdLmNvYy52MS5VcGRhdGVTZXR0aW5nc1JlcXVlc3QaHi5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAkiRwoSR2V0U2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRIMCgRrZXlzGAIgAygJIq8DChNHZXRTZXR0aW5nc1Jlc3BvbnNlEjcKBnZhbHVlcxgBIAMoCzInLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5EjsKCGRlZmF1bHRzGAIgAygLMikuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI5Cgdzb3VyY2VzGAMgAygLMiguY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkUKDFNvdXJjZXNFbnRyeRILCgNrZXkYASABKAkSJAoFdmFsdWUYAiABKA4yFS5jb2MudjEuU2V0dGluZ1NvdXJjZToCOAEi0wEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIjCgVzY29wZRgBIAEoCzIULmNvYy52MS5TZXR0aW5nU2NvcGUSOQoGdmFsdWVzGAIgAygLMikuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdC5WYWx1ZXNFbnRyeRITCgtyZW1vdmVfa2V5cxgDIAMoCRpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBItUDChZVcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEjoKBnZhbHVlcxgBIAMoCzIqLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5Ej4KCGRlZmF1bHRzGAIgAygLMiwuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI8Cgdzb3VyY2VzGAMgAygLMisuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDEhgKEHJlc3RhcnRfcmVxdWlyZWQYBSABKAgaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASrRAQoQU2V0dGluZ1Njb3BlS2luZBIiCh5TRVRUSU5HX1NDT1BFX0tJTkRfVU5TUEVDSUZJRUQQABIdChlTRVRUSU5HX1NDT1BFX0tJTkRfU0VSVkVSEAESGwoXU0VUVElOR19TQ09QRV9LSU5EX1VTRVIQAhIgChxTRVRUSU5HX1NDT1BFX0tJTkRfV09SS1NQQUNFEAMSHgoaU0VUVElOR19TQ09QRV9LSU5EX1BST0pFQ1QQBBIbChdTRVRUSU5HX1NDT1BFX0tJTkRfQ0hBVBAFKoABCg1TZXR0aW5nU291cmNlEh4KGlNFVFRJTkdfU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWU0VUVElOR19TT1VSQ0VfREVGQVVMVBABEhcKE1NFVFRJTkdfU09VUkNFX0ZJTEUQAhIaChZTRVRUSU5HX1NPVVJDRV9SVU5USU1FEAMylQUKDlNldHRpbmdTZXJ2aWNlEkYKC0dldFNldHRpbmdzEhouY29jLnYxLkdldFNldHRpbmdzUmVxdWVzdBobLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlEk8KDlVwZGF0ZVNldHRpbmdzEh0uY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdBoeLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEkkKDExpc3RBY2NvdW50cxIbLmNvYy52MS5MaXN0QWNjb3VudHNSZXF1ZXN0GhwuY29jLnYxLkxpc3RBY2NvdW50c1Jlc3BvbnNlEkwKDUNyZWF0ZUFjY291bnQSHC5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlc3BvbnNlEkwKDVVwZGF0ZUFjY291bnQSHC5jb2MudjEuVXBkYXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuVXBkYXRlQWNjb3VudFJlc3BvbnNlEkwKDURlbGV0ZUFjY291bnQSHC5jb2MudjEuRGVsZXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlQWNjb3VudFJlc3BvbnNlElUKEEdldEFjY291bnRTaWduSW4SHy5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlcXVlc3QaIC5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEl4KE0RlbGV0ZUFjY291bnRTaWduSW4SIi5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlcXVlc3QaIy5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_account, file_google_protobuf_struct]);
 
 /**
  * @generated from message coc.v1.SettingScope
@@ -39,145 +41,6 @@ export const SettingScopeSchema: GenMessage<SettingScope> = /*@__PURE__*/
   messageDesc(file_coc_v1_setting, 0);
 
 /**
- * @generated from message coc.v1.SettingDefinition
- */
-export type SettingDefinition = Message<"coc.v1.SettingDefinition"> & {
-  /**
-   * Dot-separated, for example "sandboxes.hostEnabled".
-   *
-   * @generated from field: string key = 1;
-   */
-  key: string;
-
-  /**
-   * @generated from field: repeated coc.v1.SettingScopeKind scopes = 2;
-   */
-  scopes: SettingScopeKind[];
-
-  /**
-   * @generated from field: coc.v1.SettingType type = 3;
-   */
-  type: SettingType;
-
-  /**
-   * @generated from field: repeated string enum_values = 4;
-   */
-  enumValues: string[];
-
-  /**
-   * Accepts null, which clears it back to the default.
-   *
-   * @generated from field: bool nullable = 5;
-   */
-  nullable: boolean;
-
-  /**
-   * @generated from field: google.protobuf.Value default_value = 6;
-   */
-  defaultValue?: Value | undefined;
-
-  /**
-   * @generated from field: coc.v1.SettingRuntime runtime = 7;
-   */
-  runtime: SettingRuntime;
-
-  /**
-   * Display; empty when the setting has a page of its own in the dashboard.
-   *
-   * @generated from field: string label = 8;
-   */
-  label: string;
-
-  /**
-   * @generated from field: string hint = 9;
-   */
-  hint: string;
-
-  /**
-   * Settings tab it shows on, for example "chat" or "sandboxes".
-   *
-   * @generated from field: string tab = 10;
-   */
-  tab: string;
-
-  /**
-   * @generated from field: string group = 11;
-   */
-  group: string;
-
-  /**
-   * Sort key within the group; can be fractional.
-   *
-   * @generated from field: double order = 12;
-   */
-  order: number;
-
-  /**
-   * "restart", "experimental" or "preview", or empty.
-   *
-   * @generated from field: string badge = 13;
-   */
-  badge: string;
-
-  /**
-   * Shown only while this other boolean setting is on.
-   *
-   * @generated from field: string depends_on = 14;
-   */
-  dependsOn: string;
-};
-
-/**
- * Describes the message coc.v1.SettingDefinition.
- * Use `create(SettingDefinitionSchema)` to create a new message.
- */
-export const SettingDefinitionSchema: GenMessage<SettingDefinition> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 1);
-
-/**
- * @generated from message coc.v1.ListSettingDefinitionsRequest
- */
-export type ListSettingDefinitionsRequest = Message<"coc.v1.ListSettingDefinitionsRequest"> & {
-  /**
-   * Only definitions for this scope; unspecified for all.
-   *
-   * @generated from field: coc.v1.SettingScopeKind scope = 1;
-   */
-  scope: SettingScopeKind;
-
-  /**
-   * Only definitions on this Settings tab; empty for all.
-   *
-   * @generated from field: string tab = 2;
-   */
-  tab: string;
-};
-
-/**
- * Describes the message coc.v1.ListSettingDefinitionsRequest.
- * Use `create(ListSettingDefinitionsRequestSchema)` to create a new message.
- */
-export const ListSettingDefinitionsRequestSchema: GenMessage<ListSettingDefinitionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 2);
-
-/**
- * @generated from message coc.v1.ListSettingDefinitionsResponse
- */
-export type ListSettingDefinitionsResponse = Message<"coc.v1.ListSettingDefinitionsResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.SettingDefinition definitions = 1;
-   */
-  definitions: SettingDefinition[];
-};
-
-/**
- * Describes the message coc.v1.ListSettingDefinitionsResponse.
- * Use `create(ListSettingDefinitionsResponseSchema)` to create a new message.
- */
-export const ListSettingDefinitionsResponseSchema: GenMessage<ListSettingDefinitionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 3);
-
-/**
  * @generated from message coc.v1.GetSettingsRequest
  */
 export type GetSettingsRequest = Message<"coc.v1.GetSettingsRequest"> & {
@@ -199,7 +62,7 @@ export type GetSettingsRequest = Message<"coc.v1.GetSettingsRequest"> & {
  * Use `create(GetSettingsRequestSchema)` to create a new message.
  */
 export const GetSettingsRequestSchema: GenMessage<GetSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 4);
+  messageDesc(file_coc_v1_setting, 1);
 
 /**
  * @generated from message coc.v1.GetSettingsResponse
@@ -237,7 +100,7 @@ export type GetSettingsResponse = Message<"coc.v1.GetSettingsResponse"> & {
  * Use `create(GetSettingsResponseSchema)` to create a new message.
  */
 export const GetSettingsResponseSchema: GenMessage<GetSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 5);
+  messageDesc(file_coc_v1_setting, 2);
 
 /**
  * @generated from message coc.v1.UpdateSettingsRequest
@@ -264,7 +127,7 @@ export type UpdateSettingsRequest = Message<"coc.v1.UpdateSettingsRequest"> & {
  * Use `create(UpdateSettingsRequestSchema)` to create a new message.
  */
 export const UpdateSettingsRequestSchema: GenMessage<UpdateSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 6);
+  messageDesc(file_coc_v1_setting, 3);
 
 /**
  * @generated from message coc.v1.UpdateSettingsResponse
@@ -303,7 +166,7 @@ export type UpdateSettingsResponse = Message<"coc.v1.UpdateSettingsResponse"> & 
  * Use `create(UpdateSettingsResponseSchema)` to create a new message.
  */
 export const UpdateSettingsResponseSchema: GenMessage<UpdateSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 7);
+  messageDesc(file_coc_v1_setting, 4);
 
 /**
  * @generated from enum coc.v1.SettingScopeKind
@@ -380,88 +243,9 @@ export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
   enumDesc(file_coc_v1_setting, 1);
 
 /**
- * @generated from enum coc.v1.SettingRuntime
- */
-export enum SettingRuntime {
-  /**
-   * @generated from enum value: SETTING_RUNTIME_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * Takes effect at once.
-   *
-   * @generated from enum value: SETTING_RUNTIME_LIVE = 1;
-   */
-  LIVE = 1,
-
-  /**
-   * Takes effect when the part that reads it reloads.
-   *
-   * @generated from enum value: SETTING_RUNTIME_RELOADABLE = 2;
-   */
-  RELOADABLE = 2,
-
-  /**
-   * @generated from enum value: SETTING_RUNTIME_RESTART_REQUIRED = 3;
-   */
-  RESTART_REQUIRED = 3,
-}
-
-/**
- * Describes the enum coc.v1.SettingRuntime.
- */
-export const SettingRuntimeSchema: GenEnum<SettingRuntime> = /*@__PURE__*/
-  enumDesc(file_coc_v1_setting, 2);
-
-/**
- * @generated from enum coc.v1.SettingType
- */
-export enum SettingType {
-  /**
-   * @generated from enum value: SETTING_TYPE_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_BOOLEAN = 1;
-   */
-  BOOLEAN = 1,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_STRING = 2;
-   */
-  STRING = 2,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_NUMBER = 3;
-   */
-  NUMBER = 3,
-
-  /**
-   * One of enum_values.
-   *
-   * @generated from enum value: SETTING_TYPE_ENUM = 4;
-   */
-  ENUM = 4,
-
-  /**
-   * Any JSON the server validates itself.
-   *
-   * @generated from enum value: SETTING_TYPE_OTHER = 5;
-   */
-  OTHER = 5,
-}
-
-/**
- * Describes the enum coc.v1.SettingType.
- */
-export const SettingTypeSchema: GenEnum<SettingType> = /*@__PURE__*/
-  enumDesc(file_coc_v1_setting, 3);
-
-/**
  * SettingService is every setting the server keeps, at every scope, behind
- * one read and one write. Values are JSON (google.protobuf.Value).
+ * one read and one write, plus the connected accounts (a child list with
+ * sign-ins). Values are JSON (google.protobuf.Value).
  *
  * Keys:
  * - SERVER: the server's config file. Dot paths into the resolved config,
@@ -473,20 +257,33 @@ export const SettingTypeSchema: GenEnum<SettingType> = /*@__PURE__*/
  *   same way; scope.id is the workspace or project id.
  * - CHAT: reserved; no chat-scoped settings yet (Unimplemented).
  *
+ * Typed keys kept outside those files, read only when named and written
+ * like any other key (remove_keys clears them):
+ * - SERVER "integrations.adoOrgUrl" (string): the Azure DevOps organization
+ *   URL, for example "https://dev.azure.com/org".
+ * - SERVER "integrations.tavilyApiKey" (string, write-only) and
+ *   "integrations.hasTavilyApiKey" (bool, read-only): the Tavily web search
+ *   key; secrets are never read back.
+ * - SERVER "browser.approvedSites" (list of strings): sites the browser tool
+ *   may open without asking ("Always allow"). Entries may be URLs or host
+ *   names; they are stored as lower-case host names (InvalidArgument when one
+ *   isn't an http(s) site). Removing the key restores the default list.
+ * - SERVER "accounts.rules" (list of {pattern, login}): repos whose remote
+ *   URL matches `pattern` (a glob such as "github.com/acme/*") use the
+ *   account `login`. Removing the key clears the rules.
+ * - WORKSPACE, PROJECT "accounts.bindings.<host>" (string): the login this
+ *   repo or project uses on <host>; removing it clears the binding.
+ * - WORKSPACE "instructions.base", "instructions.ask",
+ *   "instructions.autopilot" (string): the repo's custom instructions, the
+ *   .github/coc/instructions*.md files in its checkout, appended to every
+ *   chat's system prompt (base) or to turns in one chat mode. Removing a key
+ *   deletes its file. An unknown repo is NotFound.
+ * - WORKSPACE "tasks.folderPaths" (list, writable), "tasks.hasDefaultFolderPaths"
+ *   and "tasks.rootPath" (read-only): the repo's task folders.
+ *
  * @generated from service coc.v1.SettingService
  */
 export const SettingService: GenService<{
-  /**
-   * ListSettingDefinitions describes the settings that have a known type,
-   * default and place in the dashboard's Settings page.
-   *
-   * @generated from rpc coc.v1.SettingService.ListSettingDefinitions
-   */
-  listSettingDefinitions: {
-    methodKind: "unary";
-    input: typeof ListSettingDefinitionsRequestSchema;
-    output: typeof ListSettingDefinitionsResponseSchema;
-  },
   /**
    * GetSettings reads one scope's values.
    *
@@ -499,9 +296,10 @@ export const SettingService: GenService<{
   },
   /**
    * UpdateSettings merges `values` into one scope and removes `remove_keys`,
-   * then answers like GetSettings with no keys. At SERVER scope a removed key
-   * is written as null, which clears a nullable setting back to its default;
-   * keys must be ListSettingDefinitions keys.
+   * then answers like GetSettings with no keys, plus the typed keys it wrote.
+   * At SERVER scope a removed key is written as null, which clears a
+   * nullable setting back to its default; keys must be the server's known
+   * settings (ADMIN_SETTING_DEFINITIONS) or the typed keys above.
    *
    * @generated from rpc coc.v1.SettingService.UpdateSettings
    */
@@ -509,6 +307,69 @@ export const SettingService: GenService<{
     methodKind: "unary";
     input: typeof UpdateSettingsRequestSchema;
     output: typeof UpdateSettingsResponseSchema;
+  },
+  /**
+   * Connected GitHub / Azure DevOps accounts (account.proto). Bad input is
+   * InvalidArgument; an unknown id is NotFound; a GitHub token GitHub refuses
+   * is InvalidArgument, GitHub not answering is Unavailable. Rules and
+   * bindings are written as settings ("accounts.rules",
+   * "accounts.bindings.<host>"); ListAccounts reports them all.
+   *
+   * @generated from rpc coc.v1.SettingService.ListAccounts
+   */
+  listAccounts: {
+    methodKind: "unary";
+    input: typeof ListAccountsRequestSchema;
+    output: typeof ListAccountsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.SettingService.CreateAccount
+   */
+  createAccount: {
+    methodKind: "unary";
+    input: typeof CreateAccountRequestSchema;
+    output: typeof CreateAccountResponseSchema;
+  },
+  /**
+   * update_mask "is_default" (with account.is_default true) makes the
+   * account its host's default.
+   *
+   * @generated from rpc coc.v1.SettingService.UpdateAccount
+   */
+  updateAccount: {
+    methodKind: "unary";
+    input: typeof UpdateAccountRequestSchema;
+    output: typeof UpdateAccountResponseSchema;
+  },
+  /**
+   * Removes the account and its token.
+   *
+   * @generated from rpc coc.v1.SettingService.DeleteAccount
+   */
+  deleteAccount: {
+    methodKind: "unary";
+    input: typeof DeleteAccountRequestSchema;
+    output: typeof DeleteAccountResponseSchema;
+  },
+  /**
+   * A device-code sign-in started by CreateAccount.
+   *
+   * @generated from rpc coc.v1.SettingService.GetAccountSignIn
+   */
+  getAccountSignIn: {
+    methodKind: "unary";
+    input: typeof GetAccountSignInRequestSchema;
+    output: typeof GetAccountSignInResponseSchema;
+  },
+  /**
+   * Cancels a sign-in in progress.
+   *
+   * @generated from rpc coc.v1.SettingService.DeleteAccountSignIn
+   */
+  deleteAccountSignIn: {
+    methodKind: "unary";
+    input: typeof DeleteAccountSignInRequestSchema;
+    output: typeof DeleteAccountSignInResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_setting, 0);

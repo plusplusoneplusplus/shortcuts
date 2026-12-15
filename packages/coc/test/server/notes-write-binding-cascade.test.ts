@@ -21,11 +21,14 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { NoteChatBindingStore } from '../../src/server/notes/note-chat-binding-store';
+import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    // The notes file routes are gone: run the old wire over FileService.
+    if (isNotesFileUrl(url)) {return notesRequest(url, options).then(r => ({ headers: {}, rawBody: Buffer.from(r.body), ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
@@ -111,18 +114,15 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
 
         const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'old.md', newPath: 'new.md' });
         expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.bindingsMoved).toBe(1);
 
         expect(bindings.get(wsId, 'old.md')).toBeUndefined();
         expect(bindings.get(wsId, 'new.md')?.taskId).toBe('task-1');
     });
 
-    it('file rename with no binding returns bindingsMoved=0', async () => {
+    it('file rename with no binding succeeds', async () => {
         writeNote('plain.md');
         const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'plain.md', newPath: 'renamed.md' });
         expect(res.status).toBe(200);
-        expect(JSON.parse(res.body).bindingsMoved).toBe(0);
     });
 
     it('file rename without .md moves the binding row to the effective markdown path', async () => {
@@ -131,9 +131,7 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
 
         const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'old.md', newPath: 'new' });
         expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.newPath).toBe('new.md');
-        expect(body.bindingsMoved).toBe(1);
+        expect(JSON.parse(res.body).newPath).toBe('new.md');
 
         expect(bindings.get(wsId, 'old.md')).toBeUndefined();
         expect(bindings.get(wsId, 'new.md')?.taskId).toBe('task-1');
@@ -154,7 +152,6 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
 
         const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'OldFolder', newPath: 'NewFolder' });
         expect(res.status).toBe(200);
-        expect(JSON.parse(res.body).bindingsMoved).toBe(2);
 
         expect(bindings.get(wsId, 'NewFolder/a.md')?.taskId).toBe('task-a');
         expect(bindings.get(wsId, 'NewFolder/sub/b.md')?.taskId).toBe('task-b');
@@ -172,7 +169,6 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
 
         const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'old', newPath: 'renamed' });
         expect(res.status).toBe(200);
-        expect(JSON.parse(res.body).bindingsMoved).toBe(1);
 
         expect(bindings.get(wsId, 'renamed/a.md')?.taskId).toBe('task-move');
         expect(bindings.get(wsId, 'oldfolder/keep.md')?.taskId).toBe('task-keep');

@@ -30,6 +30,14 @@ export type { NativeAddon, NativeAddonStatus } from './types';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
+export { AcpConnection, AcpConnectionClosedError, AcpRpcError, loadNativeAcp, nativeAcpStatus } from './acp';
+export type {
+    AcpNotificationHandler,
+    AcpRequestHandler,
+    AcpSpawnOptions,
+    NativeAcpAddon,
+    NativeAcpWireEvent,
+} from './acp';
 export { AdoRequestError, loadNativeAdo, NativeAdoRestClient } from './ado';
 export type {
     AdoRawResponse,
@@ -39,7 +47,14 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
-export { GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
+export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export type {
+    CodexAppServerLogger,
+    CodexAppServerSpawnSpec,
+    NativeCodexAppServerAddon,
+    NativeCodexAppServerWireEvent,
+} from './codex-app-server';
+export { GitHubGraphqlResponseError, GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,
     GitHubRestResponse,
@@ -66,6 +81,15 @@ export type {
     NativePtyProcess,
     NativePtySpawnOptions,
 } from './pty';
+export { loadNativeDevTunnel, nativeDevTunnelStatus } from './devtunnel';
+export type {
+    NativeDevTunnelAddon,
+    NativeDevTunnelCliResult,
+    NativeDevTunnelConfigParse,
+    NativeDevTunnelConfigureResult,
+    NativeDevTunnelHostEvent,
+    NativeDevTunnelPublicUrlParts,
+} from './devtunnel';
 export { loadNativeWatch, nativeWatchStatus } from './watch';
 export type {
     NativeWatchAddon,
@@ -98,6 +122,34 @@ export {
     symbolsLspStatus,
     SymbolsLspBinaryError,
 } from './symbols-lsp';
+
+export {
+    chunkWhatsAppText,
+    formatMessagingHelp,
+    formatMessagingHelpCommands,
+    formatWhatsAppOutbound,
+    formatWhatsAppQuestion,
+    isMessagingControlCommand,
+    loadNativeConnector,
+    messagingCommandSpecs,
+    messagingModeSpecs,
+    nativeConnectorStatus,
+    parseMessagingCommand,
+    stripWhatsAppGlobalPrefix,
+} from './connector';
+export type {
+    MessagingChatMode,
+    MessagingCommand,
+    MessagingCommandSpec,
+    MessagingControlCommand,
+    MessagingHelpCommandSpec,
+    MessagingHelpFormat,
+    MessagingModeSpec,
+    MessagingPlatform,
+    NativeConnectorAddon,
+    WhatsAppOutbound,
+    WhatsAppQuestion,
+} from './connector';
 
 export {
     describeCron,
@@ -157,6 +209,15 @@ export type {
     NativeMcpServerHeader,
 } from './mcp-oauth';
 
+export {
+    loadNativeSkills,
+    nativeSkillsStatus,
+    parseSkillMd,
+    readSkillDirectory,
+    readSkillFolder,
+} from './skills';
+export type { NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
+
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
     NativeNotesIndex,
@@ -174,6 +235,19 @@ export {
     NotesFsError,
     toNotesFsError,
 } from './notes-fs';
+
+export { loadNativeNotesSync, nativeNotesSyncStatus, planSyncMirror, planSyncUnionMerge } from './notes-sync';
+export type {
+    NativeNotesSyncAddon,
+    NativeSyncMergeEntry,
+    NativeSyncMergeOutcome,
+    NativeSyncMergePlan,
+    NativeSyncMirrorOp,
+    NativeSyncMirrorPlanInput,
+    NativeSyncNameFolding,
+    NativeSyncTreeEntry,
+    NativeSyncTreeFile,
+} from './notes-sync';
 
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
@@ -204,6 +278,24 @@ export type {
     NativeRelayProjection,
     NativeStorageCounts,
 } from './process-store';
+export { loadNativeQueueState, NativeTaskQueueState, nativeQueueStateStatus } from './queue-state';
+export type {
+    NativeQueueDelayScope,
+    NativeQueueHistoryAdd,
+    NativeQueueHistoryItem,
+    NativeQueueHistoryStatus,
+    NativeQueueItemKind,
+    NativeQueueOrderAdmission,
+    NativeQueueOrderItem,
+    NativeQueueOrderSlot,
+    NativeQueueOrderSweep,
+    NativeQueueSchedulerEntry,
+    NativeQueueStateAddon,
+    NativeQueueStateReservation,
+    NativeQueueStateSnapshot,
+    NativeRepoGate,
+    NativeRepoGateUpdate,
+} from './queue-state';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
 export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';

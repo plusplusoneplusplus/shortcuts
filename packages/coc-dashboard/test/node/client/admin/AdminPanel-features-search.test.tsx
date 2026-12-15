@@ -20,7 +20,6 @@ const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => routing.apiBase,
     isRalphEnabled: () => false,
     isServersEnabled: () => false,
@@ -114,10 +113,7 @@ beforeEach(() => {
 import { AdminPanel } from '../../../../src/react/admin/AdminPanel';
 import { getCocClientFor } from '../../../../src/react/api/cocClient';
 import { resolveFeatureBadge } from '../../../../src/react/admin/FeatureSettingsCard';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    getFeatureSettingTab,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, getFeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -219,6 +215,22 @@ describe('AdminPanel — Workspace Features search', () => {
             );
             expect(putCalls.length).toBe(1);
             expect(JSON.parse(putCalls[0][1].body)['features.teamsMessageReaction']).toBe(true);
+        });
+    });
+
+    it('shows the Messages on/off card above the Teams connection and saves it', async () => {
+        render(<AdminPanel />);
+        await gotoTeamsPage();
+        const card = await screen.findByTestId('admin-teams-messages-card');
+        const teamsFeatures = screen.getByTestId('settings-tab-features-teams');
+        expect(card.compareDocumentPosition(teamsFeatures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const toggle = within(card).getByTestId('toggle-teams-messages-enabled') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        fireEvent.click(toggle);
+        fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+        await waitFor(() => {
+            expect(putPayloads()).toHaveLength(1);
+            expect(putPayloads()[0]['features.teamsMessages']).toBe(false);
         });
     });
 

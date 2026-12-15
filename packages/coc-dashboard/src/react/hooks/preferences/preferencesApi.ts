@@ -1,5 +1,6 @@
-import { CocApiError, type CocClient, type PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
-import type { NotesGitConfig } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '../../api/coc-client';
+import { type PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
+import type { NotesGitConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';

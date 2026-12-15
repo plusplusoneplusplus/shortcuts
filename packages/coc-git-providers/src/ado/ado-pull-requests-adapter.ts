@@ -25,11 +25,20 @@ import type {
     PullRequestCommit,
     PullRequestStatus,
     Reviewer,
-    ReviewedPullRequest,
     ReviewVote,
     SearchCriteria,
     UpdatePullRequestInput,
+    CheckLog,
+    CreateReviewThreadInput,
+    MergePullRequestInput,
+    MergePullRequestResult,
+    ReviewCommentPosition,
+    ReviewEvent,
+    CommentThreadStatus,
+    SubmitReviewInput,
+    SubmittedReview,
 } from '../providers/types';
+import { PullRequestPreconditionError } from '../providers/types';
 import type { AdoPullRequestsService } from './pull-requests-service';
 import { GitStatusState, VersionControlChangeType } from './pull-requests-service';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
@@ -101,12 +110,6 @@ function stripBranchPrefix(ref: string | undefined): string {
 
 function firstLine(message: string | undefined): string {
     return (message ?? '').split(/\r?\n/, 1)[0] ?? '';
-}
-
-function reviewedAtFromAdoPullRequest(pr: GitPullRequest): Date {
-    // ADO reviewer list payloads do not include per-vote timestamps; closedDate
-    // is the closest stable approximation for historical completed/abandoned PRs.
-    return pr.closedDate ? new Date(pr.closedDate) : pr.creationDate ? new Date(pr.creationDate) : new Date(0);
 }
 
 function mapAdoMergeMethod(options: GitPullRequestCompletionOptions | undefined): string | undefined {
@@ -307,6 +310,69 @@ function mapAdoCheck(
     };
 }
 
+/** `PolicyTypes` id of the Build (build validation) policy. */
+const ADO_BUILD_POLICY_TYPE = '0609b952-1397-4640-95ec-e00a01b2c241';
+
+const POLICY_STATUS: Record<string, CheckStatus> = {
+    queued: 'pending', running: 'running', approved: 'success', rejected: 'failure', broken: 'failure',
+};
+const POLICY_STATUS_BY_NUMBER = ['queued', 'running', 'approved', 'rejected', 'notApplicable', 'broken'];
+
+interface AdoPolicyEvaluation {
+    evaluationId?: string;
+    status?: string | number;
+    startedDate?: string | Date;
+    completedDate?: string | Date;
+    configuration?: {
+        id?: number;
+        isEnabled?: boolean;
+        isBlocking?: boolean;
+        type?: { id?: string; displayName?: string };
+        settings?: { displayName?: string | null; buildDefinitionId?: number };
+    };
+    context?: { buildId?: number; isExpired?: boolean; buildDefinitionName?: string } | null;
+}
+
+/** `https://dev.azure.com/org/project` from the PR's repository web URL. */
+function adoProjectWebUrl(pr: GitPullRequest): string | undefined {
+    const web = pr.repository?.webUrl;
+    const at = web?.indexOf('/_git/') ?? -1;
+    return web && at > 0 ? web.slice(0, at) : undefined;
+}
+
+/**
+ * A build validation policy evaluation as a check, or null for other policy
+ * types (reviewers, work items, comments, status policies, which post their own
+ * PR statuses) and for disabled or not-applicable ones. Build validation runs
+ * show only here: Azure Pipelines does not post them as PR statuses.
+ */
+export function mapAdoPolicyCheck(evaluation: AdoPolicyEvaluation, projectWebUrl?: string): PullRequestCheck | null {
+    const config = evaluation.configuration;
+    const isBuild = config?.type?.id === ADO_BUILD_POLICY_TYPE || config?.settings?.buildDefinitionId !== undefined;
+    if (!config || !isBuild || config.isEnabled === false) return null;
+    const statusName = typeof evaluation.status === 'number' ? POLICY_STATUS_BY_NUMBER[evaluation.status] : evaluation.status;
+    if (!statusName || statusName === 'notApplicable') return null;
+    const expired = evaluation.context?.isExpired === true;
+    const status: CheckStatus = expired ? 'warning' : POLICY_STATUS[statusName] ?? 'unknown';
+    const startedAt = evaluation.startedDate ? new Date(evaluation.startedDate) : undefined;
+    const completedAt = evaluation.completedDate ? new Date(evaluation.completedDate) : undefined;
+    const buildId = evaluation.context?.buildId;
+    const notes = [expired ? 'Expired, queue it again' : '', config.isBlocking === false ? 'Optional' : ''].filter(Boolean);
+    return {
+        id: `policy-${evaluation.evaluationId ?? config.id ?? 0}`,
+        name: config.settings?.displayName || evaluation.context?.buildDefinitionName || config.type?.displayName || 'Build',
+        group: 'Build validation',
+        status,
+        source: 'check',
+        ...(notes.length ? { description: notes.join(' · ') } : {}),
+        ...(buildId && projectWebUrl ? { detailsUrl: `${projectWebUrl}/_build/results?buildId=${buildId}` } : {}),
+        startedAt,
+        completedAt,
+        durationMs: startedAt && completedAt ? Math.max(0, completedAt.getTime() - startedAt.getTime()) : undefined,
+        raw: evaluation,
+    };
+}
+
 function dedupeChecks(checks: PullRequestCheck[]): PullRequestCheck[] {
     // Keep the most recently updated entry per (source, name) — ADO can post
     // multiple status records per context across retries.
@@ -325,27 +391,28 @@ function dedupeChecks(checks: PullRequestCheck[]): PullRequestCheck[] {
     return Array.from(byKey.values());
 }
 
-function uniqueChangedFilePaths(entries: Array<{ item?: { path?: string } | null }>): string[] {
-    const paths = new Set<string>();
-    for (const entry of entries) {
-        const filePath = entry.item?.path;
-        if (filePath) paths.add(filePath);
-    }
-    return [...paths];
-}
-
 function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
     const statusMap: Record<number, CommentThread['status']> = {
         1: 'active',
         2: 'resolved',
+        3: 'wont-fix',
         4: 'closed',
+        5: 'by-design',
+        6: 'pending',
     };
+    // CommentType 3 = system: votes, policy and push notes ADO writes itself.
+    const comments = t.comments ?? [];
+    const system = comments.length > 0 && comments.every(c => (c as { commentType?: unknown }).commentType === 3
+        || (c as { commentType?: unknown }).commentType === 'system');
     return {
         id: t.id ?? 0,
-        comments: (t.comments ?? []).map((c: Parameters<typeof mapAdoComment>[0]) => mapAdoComment(c)),
+        comments: comments.map((c: Parameters<typeof mapAdoComment>[0]) => mapAdoComment(c)),
         status: statusMap[t.status ?? 0] ?? 'unknown',
         createdAt: t.publishedDate ? new Date(t.publishedDate) : new Date(0),
         threadContext: mapAdoThreadContext(t),
+        kind: system ? 'system' : 'discussion',
+        canReply: !system,
+        canResolve: !system,
     };
 }
 
@@ -358,8 +425,146 @@ function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
  */
 const PR_READ_SHARE_MS = 5_000;
 
+// ── review writes, check logs, merge ─────────────────────────
+
+/** ADO `threadContext` for a position: `/path` and 1-based lines on one side. */
+function adoThreadContext(position: ReviewCommentPosition): AdoThreadContextShape {
+    const end = position.endLine;
+    const start = position.startLine && position.startLine > 0 ? position.startLine : end;
+    const filePath = `/${position.filePath.replace(/^\/+/, '')}`;
+    return position.side === 'left'
+        ? { filePath, leftFileStart: { line: start, offset: 1 }, leftFileEnd: { line: end, offset: 1 } }
+        : { filePath, rightFileStart: { line: start, offset: 1 }, rightFileEnd: { line: end, offset: 1 } };
+}
+
+/** A new active thread with one text comment. */
+function adoNewThread(body: string, position?: ReviewCommentPosition): GitPullRequestCommentThread {
+    return {
+        comments: [{ content: body, commentType: 1 }],
+        // CommentThreadStatus.Active
+        status: 1,
+        ...(position ? { threadContext: adoThreadContext(position) } : {}),
+    } as unknown as GitPullRequestCommentThread;
+}
+
+const REVIEW_VOTE: Record<ReviewEvent, number | undefined> = {
+    'approve': 10,
+    'approve-with-suggestions': 5,
+    'request-changes': -5,
+    'reject': -10,
+    'reset-vote': 0,
+    'comment': undefined,
+};
+
+/** ADO CommentThreadStatus numbers. */
+const ADO_THREAD_STATUS: Record<CommentThreadStatus, number> = {
+    'active': 1, 'resolved': 2, 'wont-fix': 3, 'closed': 4, 'by-design': 5, 'pending': 6,
+};
+
+/** `buildId` from an Azure Pipelines results URL (`..._build/results?buildId=42`). */
+export function adoBuildIdFromUrl(url: string | undefined): number | undefined {
+    if (!url) return undefined;
+    const match = /[?&]buildId=(\d+)/i.exec(url) ?? /\/_build\/results\/(\d+)/i.exec(url) ?? /\/builds\/(\d+)(?:[/?#]|$)/i.exec(url);
+    return match ? Number(match[1]) : undefined;
+}
+
+/** `2026-12-15T02:01:33.1234567Z ` at the start of an Azure Pipelines log line. */
+const LOG_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/;
+
+interface AdoTimelineRecord {
+    name?: string;
+    type?: string;
+    result?: string | number | null;
+    log?: { id?: number } | null;
+    order?: number;
+    finishTime?: string | Date | null;
+}
+
+/** TaskResult: failed (2), or its JSON name. */
+const isFailed = (r: AdoTimelineRecord) => r.result === 2 || String(r.result ?? '').toLowerCase() === 'failed';
+
+/** The record whose log explains the failure: the last failed task with a log, else any failed record, else the last log. */
+export function pickAdoFailedLogRecord(records: AdoTimelineRecord[]): AdoTimelineRecord | undefined {
+    const withLog = records.filter(r => r.log?.id != null);
+    const byFinish = (a: AdoTimelineRecord, b: AdoTimelineRecord) =>
+        (a.finishTime ? new Date(a.finishTime).getTime() : 0) - (b.finishTime ? new Date(b.finishTime).getTime() : 0);
+    const failedTasks = withLog.filter(r => isFailed(r) && (r.type ?? '').toLowerCase() === 'task').sort(byFinish);
+    if (failedTasks.length) return failedTasks.at(-1);
+    const failed = withLog.filter(isFailed).sort(byFinish);
+    if (failed.length) return failed.at(-1);
+    return withLog.sort(byFinish).at(-1);
+}
+
+/** The HTTP status and message of a provider error, through AdoPullRequestError's cause. */
+function adoErrorStatus(err: unknown): { status?: number; message: string } {
+    const cause = (err as { cause?: unknown })?.cause ?? err;
+    const status = (cause as { statusCode?: number })?.statusCode;
+    const result = (cause as { result?: { message?: string } })?.result;
+    const message = result?.message ?? (cause instanceof Error ? cause.message : String(cause));
+    return { status, message };
+}
+
 /** The current user's ADO identity id, given up front or resolved on first use. */
 export type AdoCurrentUserId = string | (() => Promise<string | undefined | null>);
+
+/** Change entries per iteration-changes page (ADO's own maximum is 2000). */
+const ITERATION_CHANGES_PAGE = 1000;
+/** Stop paging past this many pages (100k files): a server that never ends the list. */
+const MAX_CHANGE_PAGES = 100;
+/** File reads in flight at once while building a PR diff. */
+const DIFF_READ_CONCURRENCY = 8;
+/** Attempts per ADO read before getDiff fails. */
+const DIFF_READ_ATTEMPTS = 3;
+
+/** Run `work`, retrying a failed attempt after a short backoff; the last failure is thrown. */
+async function withRetry<T>(work: () => Promise<T>, attempts = DIFF_READ_ATTEMPTS, delayMs = 250): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await work();
+        } catch (err) {
+            const status = (err as { statusCode?: unknown; status?: unknown } | null);
+            const code = Number(status?.statusCode ?? status?.status);
+            // Not found / forbidden won't change on a retry.
+            if (attempt >= attempts || code === 401 || code === 403 || code === 404) throw err;
+            await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
+        }
+    }
+}
+
+/** `work` over `items` with at most `limit` in flight; results in input order, first failure rejects. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let next = 0;
+    let failed = false;
+    const worker = async () => {
+        while (!failed && next < items.length) {
+            const index = next++;
+            try {
+                results[index] = await work(items[index]);
+            } catch (err) {
+                failed = true;
+                throw err;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+
+/**
+ * ADO lists a rename twice: the rename itself (with `originalPath`) and a
+ * delete of the old path flagged SourceRename. Keep only the rename.
+ */
+function dropRenameSources<E extends { changeType?: number; item?: { path?: string }; originalPath?: string }>(entries: E[]): E[] {
+    const renamedFrom = new Set(entries
+        .map(e => e.originalPath ?? (e.item as Record<string, unknown> | undefined)?.originalPath as string | undefined)
+        .filter((p): p is string => !!p));
+    return entries.filter(e => {
+        const type = e.changeType ?? 0;
+        const sourceOnly = (type & VersionControlChangeType.SourceRename) !== 0 && (type & VersionControlChangeType.Delete) !== 0;
+        return !(sourceOnly && renamedFrom.has(e.item?.path ?? ''));
+    });
+}
 
 export class AdoPullRequestsAdapter implements IPullRequestsService {
     private readonly prReads = new Map<number, { at: number; read: Promise<GitPullRequest> }>();
@@ -393,6 +598,12 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
             if (this.prReads.get(pullRequestId)?.read === read) this.prReads.delete(pullRequestId);
         });
         return read;
+    }
+
+    /** The signed-in ADO identity, when it can be resolved. */
+    async getViewer(): Promise<{ id?: string } | undefined> {
+        const id = await this.getCurrentUserId();
+        return id ? { id } : undefined;
     }
 
     /** Drop the shared read after a write so the next read sees it. */
@@ -619,6 +830,19 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         })();
         commitStatusesRead.catch(() => undefined);
 
+        // Build validation policies (best-effort, unpinned reads only: an
+        // evaluation is not tied to a head commit the monitor can verify).
+        const policyChecksRead = expectedHeadSha ? undefined : (async () => {
+            const pr = await this.readPullRequest(id);
+            const projectId = pr.repository?.project?.id;
+            if (!projectId) return [];
+            const evaluations = await this.service.getPolicyEvaluations(projectId, id, this.project, signal);
+            const projectWebUrl = adoProjectWebUrl(pr);
+            return evaluations
+                .map(e => mapAdoPolicyCheck(e as AdoPolicyEvaluation, projectWebUrl))
+                .filter((c): c is PullRequestCheck => c !== null);
+        })().catch(() => [] as PullRequestCheck[]);
+
         // Per-PR statuses (e.g. build/CI postings against the PR itself).
         for (const status of await prStatusesRead) {
             // Unqualified PR statuses can remain green across pushes. Only the
@@ -641,142 +865,75 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
             );
         }
 
+        if (policyChecksRead) out.push(...await policyChecksRead);
+
         signal?.throwIfAborted();
         return dedupeChecks(out);
-    }
-
-    async getReviewedPullRequests(repositoryId: string, top: number = 50): Promise<ReviewedPullRequest[]> {
-        const currentUserId = await this.getCurrentUserId();
-        if (!currentUserId) {
-            return [];
-        }
-
-        const logger = getLogger();
-        const effectiveRepo = this.repo ?? repositoryId;
-        logger.info(
-            LogCategory.ADO,
-            `getReviewedPullRequests: repo=${effectiveRepo} project=${this.project ?? '(default)'} top=${top}`,
-        );
-
-        const candidates = await this.service.listReviewedPullRequestCandidates(
-            effectiveRepo,
-            currentUserId,
-            this.project,
-            top,
-        );
-
-        const reviews = await Promise.all(candidates.map(async ({ pullRequest }) => {
-            const pullRequestId = pullRequest.pullRequestId ?? 0;
-            return {
-                number: pullRequestId,
-                title: pullRequest.title ?? '',
-                author: mapAdoIdentity(pullRequest.createdBy),
-                filesChanged: await this.getChangedFilesForReviewHistory(effectiveRepo, pullRequestId),
-                labels: (pullRequest.labels ?? []).map((l: { name?: string }) => l.name ?? '').filter(Boolean),
-                reviewedAt: reviewedAtFromAdoPullRequest(pullRequest),
-                targetBranch: stripBranchPrefix(pullRequest.targetRefName),
-                url: resolveWebUrl(pullRequest),
-            };
-        }));
-
-        logger.info(LogCategory.ADO, `getReviewedPullRequests: mapped ${reviews.length} reviewed PR(s) for repo=${effectiveRepo}`);
-        return reviews;
-    }
-
-    private async getChangedFilesForReviewHistory(repositoryId: string, pullRequestId: number): Promise<string[]> {
-        const logger = getLogger();
-        try {
-            const iterations = await this.service.getPullRequestIterations(
-                repositoryId,
-                pullRequestId,
-                this.project,
-            );
-            const latestIteration = [...iterations]
-                .filter(iteration => iteration.id != null)
-                .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
-            if (!latestIteration?.id) {
-                return [];
-            }
-
-            const changes = await this.service.getPullRequestIterationChanges(
-                repositoryId,
-                pullRequestId,
-                latestIteration.id,
-                this.project,
-            );
-            return uniqueChangedFilePaths(changes.changeEntries ?? []);
-        } catch (err) {
-            logger.warn(
-                LogCategory.ADO,
-                `getReviewedPullRequests: changed-file fetch failed for PR #${pullRequestId}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-            return [];
-        }
     }
 
     async getDiff(repositoryId: string, pullRequestId: number | string): Promise<string> {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
+        const prId = Number(pullRequestId);
         logger.info(LogCategory.ADO, `getDiff: repo=${effectiveRepo} PR #${pullRequestId} project=${this.project ?? '(default)'}`);
         const native = loadNativeGit();
         try {
             // Step 1: get iterations, pick last one
-            const iterations = await this.service.getPullRequestIterations(
-                effectiveRepo,
-                Number(pullRequestId),
-                this.project,
-            );
-            if (!iterations.length) return '';
+            const iterations = await withRetry(() => this.service.getPullRequestIterations(effectiveRepo, prId, this.project, true));
+            if (!iterations.length) throw new Error('the PR has no iterations');
 
             const lastIteration = iterations[iterations.length - 1];
             const headSha = lastIteration.sourceRefCommit?.commitId;
             const baseSha = lastIteration.commonRefCommit?.commitId;
-            if (!headSha || !baseSha) return '';
+            if (!headSha || !baseSha) throw new Error(`iteration ${lastIteration.id} has no ${headSha ? 'base' : 'head'} commit`);
 
-            // Step 2: get changed files for that iteration
-            const iterationId = lastIteration.id!;
-            const changes = await this.service.getPullRequestIterationChanges(
-                effectiveRepo,
-                Number(pullRequestId),
-                iterationId,
-                this.project,
-            );
-            const entries = changes.changeEntries ?? [];
+            // Step 2: every changed file of that iteration, page by page
+            const entries = dropRenameSources(await this.allIterationChanges(effectiveRepo, prId, lastIteration.id!));
             if (!entries.length) return '';
 
-            // Step 3: fetch base+head content per file (parallel)
-            const fileDiffs = await Promise.all(
-                entries.map(async (entry) => {
-                    const filePath = entry.item?.path ?? '';
-                    const originalPath = entry.originalPath ?? (entry.item as Record<string, unknown> | undefined)?.originalPath as string | undefined;
-                    const changeType = entry.changeType ?? 0;
+            // Step 3: fetch base+head content per file, a few at a time, retrying each read
+            const read = (filePath: string, sha: string) =>
+                withRetry(() => this.service.getFileContent(effectiveRepo, filePath, sha, this.project, true));
+            const fileDiffs = await mapLimit(entries, DIFF_READ_CONCURRENCY, async (entry) => {
+                const filePath = entry.item?.path ?? '';
+                const originalPath = entry.originalPath ?? (entry.item as Record<string, unknown> | undefined)?.originalPath as string | undefined;
+                const changeType = entry.changeType ?? 0;
 
-                    const isAdd    = (changeType & VersionControlChangeType.Add)    !== 0;
-                    const isDelete = (changeType & VersionControlChangeType.Delete) !== 0;
+                const isAdd    = (changeType & VersionControlChangeType.Add)    !== 0;
+                const isDelete = (changeType & VersionControlChangeType.Delete) !== 0;
 
-                    const isBinary = entry.item?.contentMetadata?.isBinary;
-                    const baseContent = isAdd || isBinary
-                        ? ''
-                        : await this.service.getFileContent(effectiveRepo, originalPath ?? filePath, baseSha, this.project, true);
-                    const headContent = isDelete || isBinary
-                        ? ''
-                        : await this.service.getFileContent(effectiveRepo, filePath, headSha, this.project, true);
+                const isBinary = entry.item?.contentMetadata?.isBinary;
+                const baseContent = isAdd || isBinary ? '' : await read(originalPath ?? filePath, baseSha);
+                const headContent = isDelete || isBinary ? '' : await read(filePath, headSha);
 
-                    return {
-                        path: filePath, originalPath, before: baseContent, after: headContent,
-                        beforeExists: !isAdd, afterExists: !isDelete, isBinary,
-                    };
-                }),
-            );
+                return {
+                    path: filePath, originalPath, before: baseContent, after: headContent,
+                    beforeExists: !isAdd, afterExists: !isDelete, isBinary,
+                };
+            });
 
             return native.buildRemoteGitPatch(fileDiffs);
         } catch (err) {
-            logger.warn(
-                LogCategory.ADO,
-                `getDiff failed for PR #${pullRequestId}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-            return '';
+            const message = err instanceof Error ? err.message : String(err);
+            logger.warn(LogCategory.ADO, `getDiff failed for PR #${pullRequestId}: ${message}`);
+            throw Object.assign(new Error(`Could not load the changes of PR #${pullRequestId}: ${message}`), { cause: err });
         }
+    }
+
+    /** Every change entry of one iteration, following `nextSkip` across pages. */
+    private async allIterationChanges(repositoryId: string, pullRequestId: number, iterationId: number) {
+        const entries: NonNullable<Awaited<ReturnType<AdoPullRequestsService['getPullRequestIterationChanges']>>['changeEntries']> = [];
+        let skip = 0;
+        for (let page = 0; page < MAX_CHANGE_PAGES; page++) {
+            const changes = await withRetry(() => this.service.getPullRequestIterationChanges(
+                repositoryId, pullRequestId, iterationId, this.project, ITERATION_CHANGES_PAGE, skip));
+            const pageEntries = changes.changeEntries ?? [];
+            entries.push(...pageEntries);
+            const next = changes.nextSkip ?? 0;
+            if (!next || next <= skip || pageEntries.length === 0) return entries;
+            skip = next;
+        }
+        throw new Error(`more than ${MAX_CHANGE_PAGES * ITERATION_CHANGES_PAGE} changed files`);
     }
 
     async getFileBytes(repositoryId: string, filePath: string, commitSha: string): Promise<Uint8Array> {
@@ -804,5 +961,148 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         this.forgetPullRequest(pullRequestId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await this.service.updatePullRequest(effectiveRepo, Number(pullRequestId), update as any, this.project);
+    }
+
+    async submitReview(repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        const vote = REVIEW_VOTE[input.event];
+        // Resolve the voter first so a missing identity fails before anything is posted.
+        const userId = vote !== undefined ? await this.getCurrentUserId() : undefined;
+        if (vote !== undefined && !userId) {
+            throw new Error('Could not resolve the signed-in Azure DevOps user to cast the vote');
+        }
+        getLogger().info(LogCategory.ADO, `submitReview: repo=${effectiveRepo} PR #${id} event=${input.event} comments=${input.comments?.length ?? 0}`);
+        for (const comment of input.comments ?? []) {
+            await this.service.createThread(effectiveRepo, id, adoNewThread(comment.body, comment), this.project);
+        }
+        if (input.body?.trim()) {
+            await this.service.createThread(effectiveRepo, id, adoNewThread(input.body), this.project);
+        }
+        if (vote !== undefined && userId) {
+            await this.service.setReviewerVote(effectiveRepo, id, userId, vote, this.project);
+        }
+        this.forgetPullRequest(pullRequestId);
+        return { id: '' };
+    }
+
+    async createReviewThread(repositoryId: string, pullRequestId: number | string, input: CreateReviewThreadInput): Promise<CommentThread> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const thread = await this.service.createThread(effectiveRepo, Number(pullRequestId), adoNewThread(input.body, input.position), this.project);
+        return mapAdoThread(thread);
+    }
+
+    async replyToThread(repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const comment = await this.service.createComment(
+            effectiveRepo, Number(pullRequestId), Number(threadId),
+            { content: body, parentCommentId: 1, commentType: 1 } as never,
+            this.project,
+        );
+        return mapAdoComment(comment as Parameters<typeof mapAdoComment>[0]);
+    }
+
+    async setThreadResolved(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void> {
+        await this.setThreadStatus(repositoryId, pullRequestId, threadId, resolved ? 'resolved' : 'active');
+    }
+
+    async setThreadStatus(repositoryId: string, pullRequestId: number | string, threadId: string, status: CommentThreadStatus): Promise<void> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        await this.service.updateThread(
+            effectiveRepo, Number(pullRequestId), Number(threadId),
+            { status: ADO_THREAD_STATUS[status] } as GitPullRequestCommentThread,
+            this.project,
+        );
+    }
+
+    async setReviewerRequired(repositoryId: string, pullRequestId: number | string, reviewerId: string, required: boolean): Promise<Reviewer> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        const current = await this.service.getReviewers(effectiveRepo, id, this.project);
+        const existing = current.find(r => r.id === reviewerId);
+        if (!existing) {
+            throw Object.assign(new Error(`Reviewer ${reviewerId} is not on pull request ${id}`), { status: 404 });
+        }
+        getLogger().info(LogCategory.ADO, `setReviewerRequired: repo=${effectiveRepo} PR #${id} reviewer=${reviewerId} required=${required}`);
+        const updated = await this.service.setReviewerRequired(effectiveRepo, id, reviewerId, required, existing.vote ?? 0, this.project);
+        this.forgetPullRequest(pullRequestId);
+        return mapAdoReviewer({ ...existing, ...updated, isRequired: updated.isRequired ?? required });
+    }
+
+    async getCheckLog(_repositoryId: string, _pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog> {
+        const raw = check.raw as { targetUrl?: string } | undefined;
+        const buildId = adoBuildIdFromUrl(check.detailsUrl) ?? adoBuildIdFromUrl(raw?.targetUrl);
+        if (buildId === undefined) {
+            throw new PullRequestPreconditionError('This check has no Azure Pipelines log');
+        }
+        const timeline = await this.service.getBuildTimeline(buildId, this.project);
+        const record = pickAdoFailedLogRecord((timeline?.records ?? []) as AdoTimelineRecord[]);
+        if (!record?.log?.id) {
+            throw new PullRequestPreconditionError(`Build ${buildId} has no logs yet`);
+        }
+        const all = (await this.service.getBuildLogLines(buildId, record.log.id, this.project))
+            .map(line => line.replace(LOG_TIMESTAMP, '').replace(/\r?\n$/, ''));
+        const tail = Math.max(1, tailLines);
+        return {
+            lines: all.slice(-tail),
+            totalLines: all.length,
+            ...(record.name ? { step: record.name } : {}),
+            ...(check.detailsUrl ? { url: check.detailsUrl } : {}),
+        };
+    }
+
+    async mergePullRequest(repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        this.forgetPullRequest(pullRequestId);
+        const pr = await this.service.getPullRequestById(id, this.project);
+        if (pr.status !== AdoPrStatus.Active) {
+            throw new PullRequestPreconditionError('Pull request is not active');
+        }
+        if (pr.isDraft) {
+            throw new PullRequestPreconditionError('Pull request is a draft; publish it before completing');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.Conflicts) {
+            throw new PullRequestPreconditionError('Pull request has merge conflicts');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.RejectedByPolicy) {
+            throw new PullRequestPreconditionError('Pull request is rejected by a branch policy');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.Failure) {
+            throw new PullRequestPreconditionError('The merge preview failed');
+        }
+        const head = pr.lastMergeSourceCommit?.commitId;
+        if (input.expectedHeadSha && head && head !== input.expectedHeadSha) {
+            throw new PullRequestPreconditionError('Pull request head changed; reload and try again');
+        }
+        const mergeStrategy = ({ merge: 1, squash: 2, rebase: 3 } as Record<string, number>)[input.mergeMethod?.toLowerCase() ?? ''];
+        const mergeCommitMessage = input.commitTitle
+            ? (input.commitMessage ? `${input.commitTitle}\n\n${input.commitMessage}` : input.commitTitle)
+            : input.commitMessage;
+        const update = {
+            status: AdoPrStatus.Completed,
+            lastMergeSourceCommit: { commitId: head },
+            completionOptions: {
+                ...(mergeStrategy ? { mergeStrategy } : {}),
+                ...(input.deleteSourceBranch !== undefined ? { deleteSourceBranch: input.deleteSourceBranch } : {}),
+                ...(mergeCommitMessage ? { mergeCommitMessage } : {}),
+            },
+        };
+        getLogger().info(LogCategory.ADO, `mergePullRequest: repo=${effectiveRepo} PR #${id} strategy=${mergeStrategy ?? 'default'}`);
+        let result: GitPullRequest;
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            result = await this.service.updatePullRequest(effectiveRepo, id, update as any, this.project);
+        } catch (err) {
+            const { status, message } = adoErrorStatus(err);
+            if (status === 400 || status === 409) throw new PullRequestPreconditionError(message);
+            throw err;
+        } finally {
+            this.forgetPullRequest(pullRequestId);
+        }
+        return {
+            merged: result.status === AdoPrStatus.Completed,
+            ...(result.lastMergeCommit?.commitId ? { mergeCommitSha: result.lastMergeCommit.commitId } : {}),
+        };
     }
 }

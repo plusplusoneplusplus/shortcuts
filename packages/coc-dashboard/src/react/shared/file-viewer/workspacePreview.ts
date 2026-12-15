@@ -1,7 +1,9 @@
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { getApiBase } from '../../utils/config';
 import { toFileBlob } from '../../features/chat/source-canvas/previewResponse';
+import { fetchFilePreview } from './fetchFilePreview';
 
 /** Workspace-authorized, read-only paths; never sent to the writable repo blob API. */
 export const WORKSPACE_PREVIEW_PREFIX = '__workspace_preview__:';
@@ -13,7 +15,7 @@ export function workspacePreviewClient(workspaceId: string, routingRef?: string 
 }
 
 export function workspacePreviewUrl(workspaceId: string, path: string, routingRef?: string | null): string {
-    return `${workspaceFileApiBase(workspaceId, routingRef)}/workspaces/${encodeURIComponent(workspaceId)}/files/preview?path=${encodeURIComponent(path)}&download=true`;
+    return `${workspaceFileApiBase(workspaceId, routingRef)}${rawFilePath({ root: 'repo', id: workspaceId, download: true, path })}`;
 }
 
 export function workspaceFileApiBase(workspaceId: string, routingRef?: string | null): string {
@@ -26,12 +28,7 @@ export function workspaceFileApiBase(workspaceId: string, routingRef?: string | 
 export async function readWorkspacePreview(
     workspaceId: string, path: string, routingRef: string | null | undefined, signal: AbortSignal,
 ) {
-    const result = await workspacePreviewClient(workspaceId, routingRef).request(
-        `/workspaces/${encodeURIComponent(workspaceId)}/files/preview`,
-        { query: { path, lines: 0 }, signal },
-    );
-    if (!result || typeof result !== 'object') throw new Error('Invalid file preview.');
-    return toFileBlob(result);
+    return toFileBlob(await fetchFilePreview(workspacePreviewClient(workspaceId, routingRef), workspaceId, path, { lines: 0, signal }));
 }
 
 /** The path a document's relative image reference points at, `/`-separated. */
@@ -60,7 +57,7 @@ export function workspaceImageResolver(workspaceId: string, documentPath: string
         try {
             const base = workspaceFileApiBase(workspaceId, routingRef);
             const path = resolveDocumentImagePath(documentPath, src);
-            return `${base}/workspaces/${encodeURIComponent(workspaceId)}/files/image?path=${encodeURIComponent(path)}`;
+            return `${base}${rawFilePath({ root: 'repo', id: workspaceId, path })}`;
         } catch {
             return null;
         }

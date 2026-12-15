@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { fetchSeenMap, patchSeenState, deleteSeenEntry, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../../hooks/preferences/seenStateApi';
+import { fetchSeenMap, patchSeenState, deleteSeenEntry, onFinishedChatUpdates, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../../hooks/preferences/seenStateApi';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 
 const STORAGE_PREFIX = 'coc-unseen-';
@@ -167,6 +167,23 @@ export function useUnseenChat(
         };
         window.addEventListener(SEEN_STATE_CHANGED_EVENT, onChanged);
         return () => window.removeEventListener(SEEN_STATE_CHANGED_EVENT, onChanged);
+    }, [workspaceId, baseUrl]);
+
+    // Read marks made on another device (the iOS app, another tab) arrive as
+    // chat updates: reload the server map, keeping marks not yet sent.
+    useEffect(() => {
+        let live = true;
+        const stop = onFinishedChatUpdates(new Set([workspaceId]), baseUrl, () => {
+            if (!initializedRef.current) return;
+            fetchSeenMap(workspaceId, { baseUrl }).then(serverMap => {
+                if (!live) return;
+                const updated = { ...serverMap };
+                for (const entry of pendingEntriesRef.current) updated[entry.processId] = entry.seenAt;
+                seenMapRef.current = updated;
+                setSeenMap(updated);
+            }).catch(() => { /* keep the current map */ });
+        });
+        return () => { live = false; stop(); };
     }, [workspaceId, baseUrl]);
 
     // First-visit seeding: when server map is empty and no localStorage key exists,

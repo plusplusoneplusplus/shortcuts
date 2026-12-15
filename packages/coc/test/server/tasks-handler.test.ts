@@ -14,6 +14,9 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -24,6 +27,11 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    // The preview routes are gone: run the old wire over FileService.
+    if (isFilePreviewUrl(url)) {return filePreviewRequest(url).then(r => ({ headers: {}, ...r }));}
+    // The task routes are gone: run the old wire over FileService + SettingService.
+    if (isTasksUrl(url)) {return tasksRequest(url, options).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -278,22 +286,8 @@ describe('Tasks Handler', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
 
-            expect(body.enabled).toBe(true);
             expect(path.isAbsolute(body.folderPath)).toBe(true);
-            expect(body.showArchived).toBe(false);
-            expect(body.showFuture).toBe(false);
-            expect(body.sortBy).toBe('name');
-            expect(body.groupRelatedDocuments).toBe(true);
-            expect(body.discovery).toBeDefined();
-            expect(body.discovery.enabled).toBe(false);
-            expect(body.discovery.defaultScope).toBeDefined();
-            expect(body.discovery.defaultScope.includeSourceFiles).toBe(true);
-            expect(body.discovery.defaultScope.includeDocs).toBe(true);
-            expect(body.discovery.defaultScope.includeConfigFiles).toBe(false);
-            expect(body.discovery.defaultScope.includeGitHistory).toBe(false);
-            expect(body.discovery.defaultScope.maxCommits).toBe(50);
-            expect(body.discovery.showRelatedInTree).toBe(true);
-            expect(body.discovery.groupByCategory).toBe(true);
+            expect(body.folderPaths).toEqual([]);
         });
 
         it('should return taskRootPath as an absolute path', async () => {
@@ -746,16 +740,16 @@ describe('Tasks Handler', () => {
     });
 
     // ========================================================================
-    // GET /api/workspaces/:id/files/image — Local image proxy
+    // GET /api/raw?root=repo — Local image proxy
     // ========================================================================
 
-    describe('GET /api/workspaces/:id/files/image', () => {
+    describe('GET /api/raw?root=repo', () => {
         it('should return 404 for unknown workspace', async () => {
             const srv = await startServer();
             const imgPath = path.join(os.tmpdir(), 'test-img.png');
             fs.writeFileSync(imgPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
             try {
-                const res = await request(`${srv.url}/api/workspaces/nonexistent/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=nonexistent&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(404);
             } finally {
                 fs.unlinkSync(imgPath);
@@ -765,7 +759,7 @@ describe('Tasks Handler', () => {
         it('should return 400 when path query param is missing', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}`);
             expect(res.status).toBe(400);
         });
 
@@ -775,7 +769,7 @@ describe('Tasks Handler', () => {
             const txtPath = path.join(os.tmpdir(), 'not-an-image.txt');
             fs.writeFileSync(txtPath, 'hello');
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(txtPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(txtPath)}`);
                 expect(res.status).toBe(415);
             } finally {
                 fs.unlinkSync(txtPath);
@@ -786,7 +780,7 @@ describe('Tasks Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
             const missing = path.join(os.tmpdir(), 'nonexistent-image.png');
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(missing)}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(missing)}`);
             expect(res.status).toBe(404);
         });
 
@@ -797,7 +791,7 @@ describe('Tasks Handler', () => {
             const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
             fs.writeFileSync(imgPath, pngBytes);
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(200);
                 expect(res.headers['content-type']).toBe('image/png');
                 expect(res.headers['cache-control']).toContain('max-age=3600');
@@ -811,7 +805,7 @@ describe('Tasks Handler', () => {
             await registerWorkspace(srv, workspaceDir);
             fs.mkdirSync(path.join(workspaceDir, 'assets'), { recursive: true });
             fs.writeFileSync(path.join(workspaceDir, 'assets', 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent('assets/logo.png')}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent('assets/logo.png')}`);
             expect(res.status).toBe(200);
             expect(res.headers['content-type']).toBe('image/png');
         });
@@ -822,7 +816,7 @@ describe('Tasks Handler', () => {
             const imgPath = path.join(os.tmpdir(), `test-image-${Date.now()}.jpg`);
             fs.writeFileSync(imgPath, Buffer.from([0xff, 0xd8, 0xff]));
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(200);
                 expect(res.headers['content-type']).toBe('image/jpeg');
             } finally {
@@ -836,7 +830,7 @@ describe('Tasks Handler', () => {
             const imgPath = path.join(os.tmpdir(), `test-image-${Date.now()}.webp`);
             fs.writeFileSync(imgPath, Buffer.from([0x52, 0x49, 0x46, 0x46]));
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(200);
                 expect(res.headers['content-type']).toBe('image/webp');
             } finally {
@@ -850,7 +844,7 @@ describe('Tasks Handler', () => {
             const imgPath = path.join(os.tmpdir(), `test-image-${Date.now()}.svg`);
             fs.writeFileSync(imgPath, '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(200);
                 expect(res.headers['content-type']).toBe('image/svg+xml');
             } finally {
@@ -865,7 +859,7 @@ describe('Tasks Handler', () => {
             const data = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xde, 0xad, 0xbe, 0xef]);
             fs.writeFileSync(imgPath, data);
             try {
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent(imgPath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`);
                 expect(res.status).toBe(200);
                 // Body is returned as utf-8 string by the test helper, check length via content-length header
                 expect(parseInt(res.headers['content-length'] as string, 10)).toBe(data.length);

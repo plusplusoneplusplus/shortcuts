@@ -31,36 +31,26 @@ import { useRepoPreferences } from '../../hooks/preferences/useRepoPreferences';
 import { patchRepoPreferences } from '../../api/repoPreferences';
 import { useSlashCommands } from './hooks/useSlashCommands';
 import { useModelCommand, selectPickableModels } from './hooks/useModelCommand';
-import { SlashCommandMenu, getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
+import { getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
 import { BrowserModePill } from './BrowserModePill';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
-import { useRepoMentions } from './hooks/useRepoMentions';
-import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { FileMentionMenu } from './FileMentionMenu';
-import { useFileMentions } from './hooks/useFileMentions';
-import { useFileMentionRepos } from './hooks/useFileMentionRepos';
-import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
+import { ComposerMenus, handleComposerKeys, routeComposerInput, useComposerGhost, useComposerMentions, type ComposerMenuState } from './composerCore';
 import { ModePillSelector, getVisibleModePillOptions } from './ModePillSelector';
 import { EffortPillSelector, buildEffortOptionsForModel } from './EffortPillSelector';
 import type { EffortLevel } from './EffortPillSelector';
 import { useOnboardingPreferences } from '../../hooks/useOnboardingPreferences';
-import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
-import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
-import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
-import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
 import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { getDraft, setDraft, clearDraft, newChatDraftKey } from './hooks/useDraftStore';
@@ -91,7 +81,7 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import { RalphLaunchDialog } from '../../shared/RalphLaunchDialog';
 import type { ResolvedModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-shared/coc';
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from './hooks/useAttachedContext';
 import { useCommitContextOwner } from './gitCommitContext';
@@ -127,6 +117,9 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import { skillsApi } from '../../api/skills';
+import { enqueueTask } from '../../queue/queueRpc';
+import { useNewChatFocus } from './newChatFocus';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -193,6 +186,8 @@ export interface InitialChatComposerProps {
     onBack?: () => void;
     onSubmit: (submission: InitialChatComposerSubmission) => Promise<string | null | void>;
     onSubmitted?: (taskId: string | null, workspaceId?: string, selectionId?: string) => Promise<void> | void;
+    /** Focus on entry to New chat, except at phone width. */
+    focusOnMount?: boolean;
     heroTitle?: string;
     heroDescription?: string;
     /**
@@ -259,6 +254,8 @@ export interface InitialChatComposerProps {
     interceptSubmit?: (rawInput: string) => boolean;
     /** Preselected AI pick (a project's default) until the user picks a provider. */
     defaultAiSelection?: ResolvedComposerAiSelection;
+    /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
+    fixedEffortNote?: string;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -309,7 +306,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
         if (resolveCloneRoute(routeId).kind === 'unresolved-remote') {
             throw new Error('The chat workspace is unavailable.');
         }
-        const result = await cloneClient.queue.enqueue({
+        const result = await enqueueTask(cloneClient, {
             type: 'chat',
             priority: 'normal',
             payload: {
@@ -364,6 +361,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             onBack={onBack}
             onSubmit={handleSubmit}
             onSubmitted={handleSubmitted}
+            focusOnMount
             settingsLayout="responsive"
             hero={hero}
             defaultAiSelection={defaultAiSelection}
@@ -373,6 +371,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
+                fixedEffortNote: ORCHESTRATOR_EFFORT_NOTE,
             } : {})}
         />
     );
@@ -387,6 +386,7 @@ export function InitialChatComposer({
     onBack,
     onSubmit,
     onSubmitted,
+    focusOnMount = false,
     heroTitle = 'Start a new conversation',
     heroDescription = 'Type a message below to begin',
     heroIcon = '💬',
@@ -405,6 +405,7 @@ export function InitialChatComposer({
     browserAnnotationOwner,
     interceptSubmit,
     defaultAiSelection,
+    fixedEffortNote,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -445,6 +446,7 @@ export function InitialChatComposer({
     const [settingsEditorOpen, setSettingsEditorOpen] = useState(false);
     const composerRootRef = useRef<HTMLDivElement>(null);
     const richTextRef = useRef<RichTextInputHandle>(null);
+    useNewChatFocus(richTextRef, focusOnMount);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const settingsEditorRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
@@ -523,17 +525,7 @@ export function InitialChatComposer({
     );
     const slashCommands = useSlashCommands(augmentedSkills, slashCommandFeatures);
     const modelCommand = useModelCommand(pickableModels);
-    // `#repo_name` mentions: only in a repo-group chat, and only once the
-    // group's membership has resolved. Elsewhere `#` is ordinary text.
-    const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
-    const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', cloneBaseUrl, repoMentionsEnabled);
-    // Remote servers' repos follow the members, inserted as `#repo@server`.
-    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, workspaceId);
-    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
-    // File-path mentions search every repo the chat can see — the group's live
-    // members, or the single repo of a plain chat.
-    const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
-    const fileMentions = useFileMentions(fileMentionRepos, !sending);
+    const { repoMentions, fileMentions } = useComposerMentions(workspaceId, cloneBaseUrl, !sending);
     const { effectiveModel: defaultModelId, effectiveModelName: defaultModelLabel } = useDefaultModelForMode(workspaceId, selectedMode, availableModels, selectedProviderForClientHooks, cloneBaseUrl);
     const validModelOverride = useMemo(() => {
         const override = modelCommand.modelOverride;
@@ -732,19 +724,23 @@ export function InitialChatComposer({
 
     // Persist draft to localStorage on input/mode/model changes (debounced)
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // A page reload can land inside the debounce window, so pagehide saves at once.
     useEffect(() => {
+        const save = () => setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => {
-            setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
-        }, 300);
-        return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
+        saveTimerRef.current = setTimeout(save, 300);
+        window.addEventListener('pagehide', save);
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            window.removeEventListener('pagehide', save);
+        };
     }, [draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride]);
 
     // Fetch skills when workspaceId changes
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        cloneClient.skills.listAllWorkspace(workspaceId)
+        skillsApi(cloneClient).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -803,7 +799,7 @@ export function InitialChatComposer({
             : (effectiveModelInfo?.name || effectiveModelId || undefined);
     const effortOptions = buildEffortOptionsForModel(effectiveModelInfo?.supportedReasoningEfforts);
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
-    const effortPickerDisabled = Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
+    const effortPickerDisabled = !!fixedEffortNote || Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
 
     // Auto-derive the effort override whenever the provider, effective model, or the
     // stored preferences change.  Stable string keys are used in deps so the effect
@@ -960,32 +956,18 @@ export function InitialChatComposer({
         return activeCustomModelEffort ? { customModelEffort: true } : undefined;
     }
 
-    // Inline ghost-text autocomplete (matches FollowUpInputArea + EnqueueDialog).
-    const promptAutocompleteEnabled = usePromptAutocompleteEnabled();
-    const autocomplete = usePromptAutocomplete({
+    const ghost = useComposerGhost({
         text: input,
         cursorPos,
-        enabled:
-            promptAutocompleteEnabled
-            && !sending
-            && !slashCommands.menuVisible
-            && !modelCommand.modelMenuVisible,
+        enabled: !sending && !slashCommands.menuVisible && !modelCommand.modelMenuVisible,
         workspaceId,
         surface: 'queue',
         baseUrl: cloneBaseUrl,
     });
-    // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
-    const wordHint = useWordHint({
-        text: input,
-        cursorPos,
-        enabled:
-            composerWordHintEnabled
-            && !sending
-            && !slashCommands.menuVisible
-            && !modelCommand.modelMenuVisible,
-    });
-    const ghost = mergeGhostSources(input, autocomplete, wordHint);
+    const menuState: ComposerMenuState = {
+        value: input, setValue: setInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+        ghost, setCursorPos,
+    };
 
     // Bash-style up/down history navigation through past initial prompts.
     const promptHistory = useChatPromptHistory({
@@ -1421,7 +1403,7 @@ export function InitialChatComposer({
                 <button
                     type="button"
                     className={cn(
-                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 min-w-0 transition-colors',
+                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 transition-colors',
                         expanded ? 'w-full max-w-none justify-between' : 'max-w-[40vw] sm:max-w-[180px]',
                     )}
                     onClick={() => {
@@ -1507,8 +1489,9 @@ export function InitialChatComposer({
                     selectedTier={selectedEffortTier}
                     onChange={handleEffortTierChange}
                     custom={activeCustomModelEffort}
-                    onCustomChange={setCustomModelEffort}
+                    onCustomChange={fixedEffortNote ? undefined : setCustomModelEffort}
                     models={pickableModels}
+                    fixedEffortNote={fixedEffortNote}
                     disabled={sending}
                     data-testid="effort-tier-selector"
                     className={className}
@@ -1523,7 +1506,7 @@ export function InitialChatComposer({
                 onChange={handleEffortChange}
                 options={effortOptions}
                 disabled={effortPickerDisabled}
-                disabledTitle="This model does not support reasoning effort selection"
+                disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
                 className={className}
             />
         );
@@ -1626,7 +1609,7 @@ export function InitialChatComposer({
                     onClick={() => setSettingsEditorOpen(open => !open)}
                     className={cn(
                         'ctool inline-flex h-[24px] max-w-[52vw] items-center gap-1 rounded-md border border-[#d0d7de] bg-white px-2 text-[11px] text-[#1e1e1e] shadow-sm transition-colors dark:border-[#3c3c3c] dark:bg-[#1f1f1f] dark:text-[#cccccc]',
-                        'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                        'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                         'disabled:cursor-not-allowed disabled:opacity-50',
                     )}
                     title={`${compactSettingsLabel} (click to edit AI settings)`}
@@ -1635,7 +1618,7 @@ export function InitialChatComposer({
                     aria-expanded={settingsEditorOpen}
                     data-testid="compact-ai-settings-chip"
                 >
-                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-[#0078d4] dark:text-[#3794ff]">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
                         <path d="M3 4h10M5 8h6M7 12h2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                     </svg>
                     <span data-testid="compact-ai-settings-label" className="truncate font-mono text-[10.5px] font-medium text-[#5a5a5a] dark:text-[#cccccc]">
@@ -1660,7 +1643,7 @@ export function InitialChatComposer({
         return (
             <button
                 type="button"
-                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                 onClick={focusInputAndInsertSlash}
                 aria-label="Insert slash command"
                 title="Insert slash command (/)"
@@ -1680,7 +1663,7 @@ export function InitialChatComposer({
                 type="button"
                 disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
-                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 data-testid={`${testIdPrefix}-attach-btn`}
                 aria-label="Attach file"
                 title="Attach files"
@@ -1744,7 +1727,7 @@ export function InitialChatComposer({
                         onClick={onBack}
                         data-testid={`${testIdPrefix}-back-btn`}
                         aria-label="Back to list"
-                        className="inline-flex items-center gap-1 text-sm text-[#0078d4] hover:text-[#005a9e] dark:text-[#3794ff] dark:hover:text-[#60aeff]"
+                        className="inline-flex items-center gap-1 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8]"
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -1811,12 +1794,12 @@ export function InitialChatComposer({
                         'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                         MODE_BORDER_COLORS[selectedMode].border,
                         MODE_BORDER_COLORS[selectedMode].ring,
-                        sessionContextDragActive && 'border-[#0078d4] ring-2 ring-[#0078d4]/60 shadow-sm',
+                        sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
                     )}
                 >
                     {sessionContextDragActive && (
                         <div
-                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#0078d4]/70 bg-[#eaf4ff]/80 text-xs font-medium text-[#005a9e] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                             data-testid="session-context-drop-hint"
                         >
                             Drop to copy context
@@ -1848,85 +1831,11 @@ export function InitialChatComposer({
                             setInput(val);
                             setCursorPos(pos);
                             cursorTouchedRef.current = true;
-                            if (modelCommand.modelMenuVisible) {
-                                modelCommand.setModelFilter(val);
-                            } else {
-                                slashCommands.handleInputChange(val, pos);
-                                repoMentions.handleInputChange(val, pos);
-                                fileMentions.handleInputChange(val, pos);
-                            }
+                            routeComposerInput(menuState, val, pos);
                         }}
                         onKeyDown={(e) => {
-                            // Priority 1: model command menu
-                            if (modelCommand.handleModelKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const model = modelCommand.filteredModels[modelCommand.modelHighlightIndex];
-                                    if (model) {
-                                        modelCommand.handleModelSelect(model.id);
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2: slash command menu
-                            if (slashCommands.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const skill = slashCommands.filteredSkills[slashCommands.highlightIndex];
-                                    if (skill?.name === 'model') {
-                                        setInput('');
-                                        richTextRef.current?.setValue('');
-                                        slashCommands.dismissMenu();
-                                        modelCommand.showModelMenu();
-                                    } else if (skill) {
-                                        slashCommands.selectSkill(skill.name, input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2b: repo-mention menu. Slots in after the
-                            // slash menu so the existing handlers keep their
-                            // relative order; it only consumes keys while open.
-                            if (repoMentions.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
-                                    if (member?.name) {
-                                        repoMentions.selectMember(repoMentionText(member), input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2c: file-mention menu. Last of the popups,
-                            // so it can never take a key from the `/`, model, or
-                            // `#repo` menus; it consumes Tab/Enter only while open.
-                            if (fileMentions.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const result = fileMentions.results[fileMentions.highlightIndex];
-                                    if (result) {
-                                        fileMentions.selectResult(result, input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 3: inline ghost-text accept (Tab, no modifiers).
-                            if (
-                                e.key === 'Tab'
-                                && !e.shiftKey
-                                && !e.ctrlKey && !e.metaKey && !e.altKey
-                                && ghost.completion
-                            ) {
-                                e.preventDefault();
-                                const next = ghost.accept();
-                                setInput(next);
-                                richTextRef.current?.setValue(next, next.length);
-                                setCursorPos(next.length);
-                                ghost.dismiss();
-                                return;
-                            }
-                            if (e.key === 'Escape' && ghost.completion) {
-                                e.preventDefault();
-                                ghost.dismiss();
+                            // Priority 1-3: model, `/`, `#repo` and file popups, then ghost text.
+                            if (handleComposerKeys(menuState, e)) {
                                 return;
                             }
                             // Priority 4: modified-arrow composer shortcuts.
@@ -2074,7 +1983,7 @@ export function InitialChatComposer({
                                     </button>
                                     <button
                                         type="button"
-                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                         onClick={handleOpenRalphDirectGoalDialog}
                                         data-testid={`${testIdPrefix}-ralph-start-from-goal-btn`}
                                         title="Review pasted goal text and start Ralph execution"
@@ -2123,45 +2032,7 @@ export function InitialChatComposer({
                             </button>
                         )}
                     </div>
-                    <SlashCommandMenu
-                        skills={augmentedSkills}
-                        filter={slashCommands.menuFilter}
-                        onSelect={(name) => {
-                            if (name === 'model') {
-                                setInput('');
-                                richTextRef.current?.setValue('');
-                                slashCommands.dismissMenu();
-                                modelCommand.showModelMenu();
-                                richTextRef.current?.focus();
-                            } else {
-                                slashCommands.selectSkill(name, input, setInput, richTextRef);
-                                richTextRef.current?.focus();
-                            }
-                        }}
-                        onDismiss={slashCommands.dismissMenu}
-                        visible={slashCommands.menuVisible}
-                        highlightIndex={slashCommands.highlightIndex}
-                    />
-                    <RepoMentionMenu
-                        members={repoMentions.filteredMembers}
-                        onSelect={(name) => {
-                            repoMentions.selectMember(name, input, setInput, richTextRef);
-                            richTextRef.current?.focus();
-                        }}
-                        onDismiss={repoMentions.dismissMenu}
-                        visible={repoMentions.menuVisible}
-                        highlightIndex={repoMentions.highlightIndex}
-                    />
-                    <FileMentionMenu
-                        results={fileMentions.results}
-                        onSelect={(result) => {
-                            fileMentions.selectResult(result, input, setInput, richTextRef);
-                            richTextRef.current?.focus();
-                        }}
-                        onDismiss={fileMentions.dismissMenu}
-                        visible={fileMentions.menuVisible}
-                        highlightIndex={fileMentions.highlightIndex}
-                    />
+                    <ComposerMenus state={menuState} skills={augmentedSkills} />
                 </div>
                 </div>
             </div>

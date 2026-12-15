@@ -156,7 +156,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                         readOnly={generating}
                         onChange={(e) => { setMessage(e.target.value); setCommitError(null); }}
                         rows={10}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-[var(--vscode-input-border,#555)] bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none focus:border-[#0078d4] resize-y font-mono"
+                        className="w-full px-2 py-1.5 text-sm rounded border border-[var(--vscode-input-border,#555)] bg-[var(--vscode-input-background,#3c3c3c)] text-[var(--vscode-input-foreground,#ccc)] outline-none focus:border-[#5b4bdb] resize-y font-mono"
                         placeholder={generating ? '' : 'type(scope): subject\n\nWhat changed and why.'}
                     />
                     {generateError && (
@@ -194,7 +194,7 @@ export function CommitMessageModal({ initialScope, generate, commit, onCancel }:
                             onClick={() => void handleCommit()}
                             disabled={!canCommit}
                             title="Commit (Ctrl+Enter)"
-                            className="px-3 py-1.5 text-xs rounded bg-[#0078d4] hover:bg-[#1a8ad4] text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                            className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] hover:bg-[#1a8ad4] text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                         >
                             {committing && <Spinner size="sm" />}
                             {committing ? 'Committing…' : 'Commit'}

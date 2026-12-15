@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useDiffFilePickerEnabled } from '../../../hooks/feature-flags/useDiffFilePickerEnabled';
 import { splitPath } from './fileBannerModel';
 
 interface DiffFilePickerProps {
@@ -19,8 +18,7 @@ export function DiffFilePicker({
 }: DiffFilePickerProps) {
     const [open, setOpen] = useState(false);
     const trigger = useRef<HTMLButtonElement>(null);
-    const pickerEnabled = useDiffFilePickerEnabled();
-    const canPick = pickerEnabled && files.length > 1 && !!onSelect;
+    const canPick = files.length > 1 && !!onSelect;
     useEffect(() => { setOpen(false); }, [files, filePath, canPick]);
     if (!canPick) {
         return <span className={className} title={title} onClick={onClick} data-testid={testId}>{children}</span>;
@@ -43,7 +41,7 @@ export function DiffFilePicker({
                 }}
             >
                 <span className="min-w-0">{children}</span>
-                <svg aria-hidden="true" className="shrink-0 text-[#0078d4] dark:text-[#3794ff]" width="12" height="12" viewBox="0 0 12 12"><path d="m3 4 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+                <svg aria-hidden="true" className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]" width="12" height="12" viewBox="0 0 12 12"><path d="m3 4 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
             </button>
             {open && (
                 <DiffFilePickerPopover
@@ -154,7 +152,7 @@ function DiffFilePickerPopover({
                     aria-controls={`${id}-list`}
                     aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
                     aria-autocomplete="list"
-                    className="w-full rounded border border-[#a9ccef] bg-transparent px-2 py-1.5 outline-none focus:border-[#0078d4]"
+                    className="w-full rounded border border-[#a9ccef] bg-transparent px-2 py-1.5 outline-none focus:border-[#5b4bdb]"
                     placeholder="Search file name or path..."
                     value={query}
                     onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
@@ -187,7 +185,7 @@ function DiffFilePickerPopover({
                             onClick={() => select(path)}
                         >
                             <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{base}</span><span className="block truncate text-[10px] text-[#848484]">{dir}</span></span>
-                            {path === filePath && <span className="text-[10px] text-[#0078d4]">Current</span>}
+                            {path === filePath && <span className="text-[10px] text-[#5b4bdb]">Current</span>}
                         </button>
                     );
                 })}

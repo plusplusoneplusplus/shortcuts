@@ -63,6 +63,8 @@ export interface GitHubReview {
     state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
     submitted_at: string | null;
     html_url: string;
+    /** The review's own text; empty for reviews that only carry line comments. */
+    body?: string | null;
 }
 
 export interface GitHubComment {
@@ -78,6 +80,8 @@ export interface GitHubComment {
     start_line?: number | null;
     original_start_line?: number | null;
     side?: 'RIGHT' | 'LEFT' | null;
+    /** Set on replies: the id of the thread's first comment. */
+    in_reply_to_id?: number | null;
 }
 
 /**

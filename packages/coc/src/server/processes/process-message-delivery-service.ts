@@ -25,7 +25,7 @@ import type {
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {
@@ -34,7 +34,7 @@ import {
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import {
@@ -45,9 +45,11 @@ import { pendingMessageTask } from './queued-pending-message';
 import { truncateDisplayName } from '../shared/queue-utils';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
+import { isAgentIdleOnBackgroundTasks as agentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
+import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */
 const NONTERMINAL_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'created']);
@@ -228,8 +230,8 @@ export function isIdleForProviderSwitch(
     if (taskStatus === 'running' || taskStatus === 'queued') return false;
     if (!taskStatus && NONTERMINAL_STATUSES.has(proc.status)) return false;
     // A waiting ask_user batch means the provider owns an open turn even though
-    // nothing is streaming.
-    if (Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0) return false;
+    // nothing is streaming. A detached batch has no open turn behind it.
+    if (Array.isArray(proc.pendingAskUser) && hasLiveAskUser(proc.pendingAskUser)) return false;
     return true;
 }
 
@@ -336,6 +338,9 @@ export function emitDeliveryEvents(store: ProcessStore, processId: string, event
 
 /** A permanent routing/admission rejection; transient storage errors remain retryable. */
 export class ReviewDeliveryRejectedError extends Error {}
+
+/** The parent chat was stopped; server-owned messages never resume it. */
+export class ReviewParentStoppedError extends ReviewDeliveryRejectedError {}
 
 /** Definitive rejection before a tracked remote follow-up enters durable delivery. */
 export class RemoteFollowUpRejectedError extends ReviewDeliveryRejectedError {}
@@ -460,7 +465,8 @@ export class ProcessMessageDeliveryService {
                 provider: binding.provider as ChatProvider,
                 ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
                 relayRequestId: receiptId, requestReceiptId: receiptId,
-                deliveryMode: 'enqueue', pasteExternalized: false,
+                // A cross-chat follow-up steers into the running turn, like a local one.
+                deliveryMode: 'immediate', pasteExternalized: false,
             }, receiptId, { respectQueueBarriers: true }, validate);
         });
     }
@@ -501,7 +507,11 @@ export class ProcessMessageDeliveryService {
         workspaceId: string,
         processId: string,
         receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & {
+            respectQueueBarriers?: boolean;
+            /** Join the chat's running turn when it can take a steer; otherwise queue as usual. */
+            steer?: boolean;
+        },
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
         return this.deliverReceipt(workspaceId, processId, receiptId, input, 'review', validateAdmission);
@@ -517,7 +527,7 @@ export class ProcessMessageDeliveryService {
 
     private async deliverReceipt(
         workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean; steer?: boolean },
         kind: 'review' | 'pr-repair',
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
@@ -567,7 +577,7 @@ export class ProcessMessageDeliveryService {
                 };
             }
             if (proc.status === 'cancelled' || proc.status === 'cancelling') {
-                throw new ReviewDeliveryRejectedError('Review parent has been stopped');
+                throw new ReviewParentStoppedError('Review parent has been stopped');
             }
             const mode = prRepair ? 'autopilot' : await resolveFollowUpMode(this.store, processId);
             if (validateAdmission) {
@@ -576,7 +586,7 @@ export class ProcessMessageDeliveryService {
                 if (!proc) throw new ReviewDeliveryRejectedError('Review parent is unavailable');
             }
             return this.deliverAdmitted(proc, {
-                ...input, relayRequestId: receiptId, deliveryMode: 'enqueue', pasteExternalized: false,
+                ...input, relayRequestId: receiptId, deliveryMode: input.steer && !prRepair ? 'immediate' : 'enqueue', pasteExternalized: false,
                 mode,
             }, receiptId, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
                 : input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);
@@ -705,7 +715,14 @@ export class ProcessMessageDeliveryService {
                 const parentTask = this.bridge.findTaskByProcessId?.(id);
                 if (compactionPending) {
                     await bufferAsPendingMessage();
-                } else if (parentTask && parentTask.status === 'running' && input.deliveryMode === 'immediate' && !input.browserDemo && this.bridge.steerProcess) {
+                } else if (parentTask && parentTask.status === 'running' && !input.browserDemo && this.bridge.steerProcess
+                    && (input.deliveryMode === 'immediate' || (!reviewReceiptId && !input.images?.length && !input.attachments?.length
+                        && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
+                        && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
+                        && agentIdleOnBackgroundTasks(id)))) {
+                    // A queued (not steered) message also goes in now when the
+                    // agent's reply is done and only background tasks keep the
+                    // turn open: the agent is idle, so waiting gains nothing.
                     // A steer joins the running turn and carries no style block;
                     // the selection rides metadataUpdate, so the next real turn
                     // applies it.
@@ -722,7 +739,7 @@ export class ProcessMessageDeliveryService {
                     }
                 } else if (
                     (parentTask && (parentTask.status === 'running' || parentTask.status === 'queued')) ||
-                    (reviewReceiptId && (proc.pendingAskUser?.length || proc.pendingMessages?.length)) ||
+                    (reviewReceiptId && (hasLiveAskUser(proc.pendingAskUser) || proc.pendingMessages?.length)) ||
                     (!parentTask && NONTERMINAL_STATUSES.has(priorStatus))
                 ) {
                     // Task running/queued, or task not found but process was non-terminal:

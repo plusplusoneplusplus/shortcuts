@@ -37,18 +37,14 @@ vi.mock('../../../src/react/hooks/useApi', () => ({
     fetchApi: () => Promise.resolve(DIFF_BODY),
 }));
 
-// AC-07: the diff-viewing layer now routes through getCocClientForWorkspace /
-// requestForWorkspace (cloneRegistry), which call getCocClientFor + the stub's
-// generic .request(). Provide a single stub for both getSpaCocClient and
+// The diff-viewing layer routes through getCocClientForWorkspace (cloneRegistry)
+// and gitService(client), which the git-service test shim answers from this stub's .git. Provide a single stub for both getSpaCocClient and
 // getCocClientFor so a default-origin (local) workspace resolves here.
 const cocStub = {
     git: {
-        commitDiffPath: (workspaceId: string, hash: string) =>
-            `/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${hash}/diff`,
-        commitFileDiffPath: (workspaceId: string, hash: string, filePath: string) =>
-            `/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${hash}/files/${encodeURIComponent(filePath)}/diff`,
-        branchRangeFileDiffPath: (workspaceId: string, filePath: string) =>
-            `/workspaces/${encodeURIComponent(workspaceId)}/git/branch-range/files/${encodeURIComponent(filePath)}/diff`,
+        getCommitFileDiff: () => Promise.resolve(DIFF_BODY),
+        getCommitDiff: () => Promise.resolve(DIFF_BODY),
+        getBranchRangeFileDiff: () => Promise.resolve(DIFF_BODY),
         getWorkingTreeFileDiff: () => Promise.resolve(DIFF_BODY),
         // Commit review navigates per file from metadata, never a combined patch.
         listCommitFiles: () => Promise.resolve({ files: [{ path: 'src/app.ts', status: 'modified' }] }),
@@ -64,8 +60,6 @@ const cocStub = {
         getReasoningEfforts: vi.fn().mockResolvedValue({ reasoningEfforts: {} }),
         getEffortTiers: vi.fn().mockResolvedValue({ effortTiers: {}, defaults: {} }),
     },
-    // Generic transport used by requestForWorkspace (diff fetches).
-    request: () => Promise.resolve(DIFF_BODY),
 };
 
 vi.mock('../../../src/react/api/cocClient', () => ({
@@ -164,8 +158,7 @@ const makeCommit = (overrides: Partial<GitCommitItem> = {}): GitCommitItem => ({
 
 const branchSource = {
     label: 'Branch diff',
-    fileDiffUrl: (fp: string) => `/workspaces/ws1/git/branch-range/files/${encodeURIComponent(fp)}/diff`,
-    fullDiffUrl: () => null,
+    fetchFileDiff: vi.fn(async () => ({ diff: DIFF_BODY.diff, truncated: false, totalLines: 0 })),
     commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'branch-base', newRef: 'branch-head' }),
     files: [],
     chat: null,

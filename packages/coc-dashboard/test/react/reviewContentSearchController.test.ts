@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ReviewContentSearchController } from '../../src/react/features/git/diff/reviewContentSearchController';
 import { DEFAULT_CONTENT_SEARCH_MODES as modes } from '../../src/react/features/repo-detail/explorer/types';
 

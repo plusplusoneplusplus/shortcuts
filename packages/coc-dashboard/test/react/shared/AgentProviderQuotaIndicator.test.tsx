@@ -1,55 +1,37 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import { quotaList, quotaOptions, snapshot, type QuotaProviderInit } from '../../helpers/provider-quota';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentProviderQuotaIndicator as AgentProviderQuotaIndicator } from '../../../src/react/shared/AgentProviderQuotaIndicator';
 
 const mocks = vi.hoisted(() => ({
-    getAgentProvidersQuota: vi.fn(),
+    listQuota: vi.fn(),
     queueList: vi.fn(),
     queueHistory: vi.fn(),
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
-        admin: {
-            getAgentProvidersQuota: mocks.getAgentProvidersQuota,
-        },
+        options: quotaOptions(refresh => mocks.listQuota(refresh)),
         queue: {
             list: mocks.queueList,
             history: mocks.queueHistory,
         },
     }),
-    getSpaCocClientErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
+    getSpaCocClientErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? (error as { rawMessage?: string }).rawMessage ?? error.message : fallback,
 }));
 
-function quotaType(overrides: Partial<ProviderQuotaType> & { type: string }): ProviderQuotaType {
-    return {
-        type: overrides.type,
-        isUnlimitedEntitlement: overrides.isUnlimitedEntitlement ?? false,
-        usedRequests: overrides.usedRequests ?? 0,
-        entitlementRequests: overrides.entitlementRequests ?? 100,
-        remainingPercentage: overrides.remainingPercentage ?? 1,
-        usageAllowedWithExhaustedQuota: overrides.usageAllowedWithExhaustedQuota ?? false,
-        overage: overrides.overage ?? 0,
-        resetDate: overrides.resetDate,
-    };
-}
-
-function quotaResponse(overrides: Partial<AgentProvidersQuotaResponse> = {}): AgentProvidersQuotaResponse {
-    return {
-        lastUpdated: '2026-06-06T10:00:00.000Z',
-        providers: [
-            { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.8, usedRequests: 20, entitlementRequests: 100 })] },
-        ],
-        ...overrides,
-    };
+function quotaResponse(overrides: { providers?: QuotaProviderInit[]; lastUpdated?: string } = {}) {
+    return quotaList(
+        overrides.providers ?? [{ id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.8, usedRequests: 20, entitlementRequests: 100 })] }],
+        overrides.lastUpdated ?? '2026-06-06T10:00:00.000Z',
+    );
 }
 
 describe('AgentProviderQuotaIndicator', () => {
     beforeEach(() => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         vi.setSystemTime(new Date('2026-06-06T10:02:00.000Z'));
-        mocks.getAgentProvidersQuota.mockReset();
+        mocks.listQuota.mockReset();
         mocks.queueList.mockReset();
         mocks.queueHistory.mockReset();
         mocks.queueList.mockResolvedValue({ queued: [], running: [], stats: {} });
@@ -61,10 +43,10 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('fills the top-bar gauge from the most constrained provider used percentage', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse({
+        mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
-                { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.8 })] },
-                { id: 'codex', quotaTypes: [quotaType({ type: 'five_hour', remainingPercentage: 0.25 })] },
+                { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.8 })] },
+                { id: 'codex', snapshots: [snapshot({ type: 'five_hour', remainingPercentage: 0.25 })] },
             ],
         }));
 
@@ -77,11 +59,11 @@ describe('AgentProviderQuotaIndicator', () => {
         const gauge = screen.getByTestId('agent-provider-quota-gauge');
         expect(gauge.getAttribute('data-used-percent')).toBe('75');
         expect(gauge.getAttribute('data-gauge-background')).toContain('75%');
-        expect(mocks.getAgentProvidersQuota).toHaveBeenCalledWith(undefined);
+        expect(mocks.listQuota).toHaveBeenCalledWith(false);
     });
 
     it('is desktop-only through responsive visibility classes', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse());
+        mocks.listQuota.mockResolvedValue(quotaResponse());
 
         render(<AgentProviderQuotaIndicator />);
 
@@ -91,7 +73,7 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('reflects placement on the portaled panel (down by default, up when requested)', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse());
+        mocks.listQuota.mockResolvedValue(quotaResponse());
 
         const { unmount } = render(<AgentProviderQuotaIndicator />);
         fireEvent.click(await screen.findByTestId('agent-provider-quota-indicator'));
@@ -113,11 +95,11 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('renders one dropdown row per enabled provider with every finite quota window', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse({
+        mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
                 {
                     id: 'copilot',
-                    quotaTypes: [quotaType({
+                    snapshots: [snapshot({
                         type: 'chat',
                         remainingPercentage: 0.85,
                         usedRequests: 15,
@@ -129,14 +111,14 @@ describe('AgentProviderQuotaIndicator', () => {
                 },
                 {
                     id: 'codex',
-                    quotaTypes: [
-                        quotaType({ type: 'seven_day', remainingPercentage: 0.9, usedRequests: 10, entitlementRequests: 100, resetDate: '2026-06-13T00:00:30.000Z' }),
-                        quotaType({ type: 'five_hour', remainingPercentage: 0.2, usedRequests: 80, entitlementRequests: 100, resetDate: '2026-06-06T15:00:30.000Z' }),
+                    snapshots: [
+                        snapshot({ type: 'seven_day', remainingPercentage: 0.9, usedRequests: 10, entitlementRequests: 100, resetDate: '2026-06-13T00:00:30.000Z' }),
+                        snapshot({ type: 'five_hour', remainingPercentage: 0.2, usedRequests: 80, entitlementRequests: 100, resetDate: '2026-06-06T15:00:30.000Z' }),
                     ],
                 },
                 {
                     id: 'claude',
-                    quotaTypes: [quotaType({ type: 'messages', isUnlimitedEntitlement: true })],
+                    snapshots: [snapshot({ type: 'messages', unlimited: true })],
                 },
             ],
         }));
@@ -184,9 +166,9 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('keeps the dropdown scoped to provider quota instead of Dreams activity', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse({
+        mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
-                { id: 'claude', quotaTypes: [quotaType({ type: 'messages', remainingPercentage: 0.9 })] },
+                { id: 'claude', snapshots: [snapshot({ type: 'messages', remainingPercentage: 0.9 })] },
             ],
         }));
 
@@ -198,21 +180,21 @@ describe('AgentProviderQuotaIndicator', () => {
         expect(screen.queryByTestId('agent-provider-dream-activity')).toBeNull();
 
         fireEvent.click(screen.getByTestId('agent-provider-quota-refresh'));
-        await waitFor(() => expect(mocks.getAgentProvidersQuota).toHaveBeenCalledWith({ force: true }));
+        await waitFor(() => expect(mocks.listQuota).toHaveBeenCalledWith(true));
         expect(mocks.queueList).not.toHaveBeenCalled();
         expect(mocks.queueHistory).not.toHaveBeenCalled();
     });
 
     it('marks an elapsed reset as due and handles a missing reset date', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse({
+        mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
                 {
                     id: 'codex',
-                    quotaTypes: [
+                    snapshots: [
                         // Reset already in the past relative to the mocked clock.
-                        quotaType({ type: 'five_hour', remainingPercentage: 0.2, usedRequests: 80, entitlementRequests: 100, resetDate: '2026-06-06T09:00:00.000Z' }),
+                        snapshot({ type: 'five_hour', remainingPercentage: 0.2, usedRequests: 80, entitlementRequests: 100, resetDate: '2026-06-06T09:00:00.000Z' }),
                         // No reset date reported.
-                        quotaType({ type: 'seven_day', remainingPercentage: 0.5, usedRequests: 50, entitlementRequests: 100 }),
+                        snapshot({ type: 'seven_day', remainingPercentage: 0.5, usedRequests: 50, entitlementRequests: 100 }),
                     ],
                 },
             ],
@@ -230,15 +212,15 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('forces a live refresh from the dropdown and updates the gauge', async () => {
-        mocks.getAgentProvidersQuota
+        mocks.listQuota
             .mockResolvedValueOnce(quotaResponse({
                 providers: [
-                    { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.9 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.9 })] },
                 ],
             }))
             .mockResolvedValueOnce(quotaResponse({
                 providers: [
-                    { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.1 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.1 })] },
                 ],
             }));
 
@@ -250,20 +232,20 @@ describe('AgentProviderQuotaIndicator', () => {
         fireEvent.click(button);
         fireEvent.click(screen.getByTestId('agent-provider-quota-refresh'));
 
-        await waitFor(() => expect(mocks.getAgentProvidersQuota).toHaveBeenCalledWith({ force: true }));
+        await waitFor(() => expect(mocks.listQuota).toHaveBeenCalledWith(true));
         await waitFor(() => expect(button.getAttribute('data-used-percent')).toBe('90'));
     });
 
     it('polls the cached endpoint and re-renders when the server cache updates', async () => {
-        mocks.getAgentProvidersQuota
+        mocks.listQuota
             .mockResolvedValueOnce(quotaResponse({
                 providers: [
-                    { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.7 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.7 })] },
                 ],
             }))
             .mockResolvedValueOnce(quotaResponse({
                 providers: [
-                    { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', remainingPercentage: 0.4 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', remainingPercentage: 0.4 })] },
                 ],
             }));
 
@@ -275,12 +257,12 @@ describe('AgentProviderQuotaIndicator', () => {
         vi.advanceTimersByTime(5 * 60 * 1000);
 
         await waitFor(() => expect(button.getAttribute('data-used-percent')).toBe('60'));
-        expect(mocks.getAgentProvidersQuota).toHaveBeenLastCalledWith(undefined);
+        expect(mocks.listQuota).toHaveBeenLastCalledWith(false);
     });
 
     it('shows loading and top-level error states in the dropdown', async () => {
         let rejectInitial!: (error: Error) => void;
-        mocks.getAgentProvidersQuota.mockReturnValue(new Promise((_resolve, reject) => {
+        mocks.listQuota.mockReturnValue(new Promise((_resolve, reject) => {
             rejectInitial = reject;
         }));
 
@@ -295,10 +277,10 @@ describe('AgentProviderQuotaIndicator', () => {
     });
 
     it('uses a neutral top-bar state when every enabled provider is unlimited', async () => {
-        mocks.getAgentProvidersQuota.mockResolvedValue(quotaResponse({
+        mocks.listQuota.mockResolvedValue(quotaResponse({
             providers: [
-                { id: 'copilot', quotaTypes: [quotaType({ type: 'chat', isUnlimitedEntitlement: true })] },
-                { id: 'codex', quotaTypes: [quotaType({ type: 'five_hour', isUnlimitedEntitlement: true })] },
+                { id: 'copilot', snapshots: [snapshot({ type: 'chat', unlimited: true })] },
+                { id: 'codex', snapshots: [snapshot({ type: 'five_hour', unlimited: true })] },
             ],
         }));
 

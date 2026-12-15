@@ -1,0 +1,31 @@
+import { AdminClient, SchedulesClient, TasksClient, WorkspacesClient } from './domains';
+import { HttpTransport, normalizeOptions } from './http';
+import { EventsClient } from './realtime';
+import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
+
+export class CocClient {
+  readonly options: NormalizedCocClientOptions;
+  readonly admin: AdminClient;
+  readonly schedules: SchedulesClient;
+  readonly tasks: TasksClient;
+  readonly workspaces: WorkspacesClient;
+  readonly repos: WorkspacesClient;
+  readonly events: EventsClient;
+
+  private readonly transport: HttpTransport;
+
+  constructor(options: CocClientOptions = {}) {
+    this.options = normalizeOptions(options);
+    this.transport = new HttpTransport(this.options);
+    this.admin = new AdminClient(this.transport, this.options);
+    this.schedules = new SchedulesClient(this.transport);
+    this.tasks = new TasksClient(this.transport);
+    this.workspaces = new WorkspacesClient();
+    this.repos = this.workspaces;
+    this.events = new EventsClient(this.options);
+  }
+
+  request<T = unknown>(path: string, options?: CocRequestOptions): Promise<T> {
+    return this.transport.request<T>(path, options);
+  }
+}

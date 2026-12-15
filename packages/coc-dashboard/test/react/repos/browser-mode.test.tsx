@@ -5,6 +5,7 @@ import { BrowserModePill } from '../../../src/react/features/chat/BrowserModePil
 import { getActiveMetaCommands, parseSlashCommands } from '../../../src/react/features/chat/slash-command-parser';
 import { getMetaSkillItems, mergeSkillsWithMeta } from '../../../src/react/features/chat/SlashCommandMenu';
 import { useBrowserToolEnabled } from '../../../src/react/features/chat/hooks/useBrowserMode';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 
 const mocks = vi.hoisted(() => ({
     desktop: false, enabled: false, baseUrl: undefined as string | undefined,
@@ -17,13 +18,15 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/shared/file-path/browser-bridge', () => ({
     desktopBrowserBridge: () => mocks.desktop ? {} : undefined,
 }));
-vi.mock('../../../src/react/repos/cloneRouting', () => {
-    const client = { preferences: { getLlmToolsConfig: mocks.getConfig } };
+vi.mock('../../../src/react/repos/cloneRouting', async () => {
+    const { llmToolsOptions } = await import('../../helpers/rpc-fetch');
+    const client = { options: llmToolsOptions(ws => mocks.getConfig(ws)) };
     return { useCocClient: (route?: string) => { mocks.routes(route); return client; }, useCloneBaseUrl: () => mocks.baseUrl };
 });
-vi.mock('../../../src/react/api/cocClient', () => {
-    const client = { preferences: { getLlmToolsConfig: mocks.localGetConfig } };
-    return { getSpaCocClient: () => client };
+vi.mock('../../../src/react/api/cocClient', async () => {
+    const { llmToolsOptions } = await import('../../helpers/rpc-fetch');
+    const client = { options: llmToolsOptions(ws => mocks.localGetConfig(ws)) };
+    return { getSpaCocClient: () => client, getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl } }) };
 });
 
 describe('browser mode composer', () => {
@@ -32,8 +35,8 @@ describe('browser mode composer', () => {
         mocks.enabled = false;
         mocks.baseUrl = undefined;
         mocks.routes.mockReset();
-        mocks.getConfig.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
-        mocks.localGetConfig.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+        mocks.getConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
+        mocks.localGetConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
     });
     it.each([false, true])('recognizes /browser only under its gate: %s', browserEnabled => {
         const flags = { cronEnabled: false, canvasEnabled: false, browserEnabled };
@@ -60,7 +63,7 @@ describe('browser mode composer', () => {
         const { result, rerender } = renderHook(({ workspace }) => useBrowserToolEnabled(workspace), { initialProps: { workspace: 'ws-one' } });
         await waitFor(() => expect(result.current).toBe(true));
         expect(mocks.getConfig).toHaveBeenCalledWith('ws-one');
-        mocks.getConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
+        mocks.getConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
         rerender({ workspace: 'ws-two' });
         await waitFor(() => expect(result.current).toBe(false));
         mocks.enabled = false;
@@ -93,10 +96,10 @@ describe('browser mode composer', () => {
         mocks.enabled = mocks.desktop = true;
         let finish: (value: unknown) => void = () => {};
         mocks.getConfig.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-            .mockResolvedValue({ tools: [], disabledLlmTools: [] });
+            .mockResolvedValue({ extensions: [], llmToolPolicy: { disabled: [] } });
         const { result, rerender } = renderHook(({ workspace }) => useBrowserToolEnabled(workspace), { initialProps: { workspace: 'ws-old' } });
         rerender({ workspace: 'ws-new' });
-        await act(async () => { finish({ tools: [{ name: 'browser' }], disabledLlmTools: [] }); });
+        await act(async () => { finish({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } }); });
         expect(result.current).toBe(false);
     });
     it('routes clone settings through their owner while requesting the raw workspace', async () => {
@@ -124,18 +127,16 @@ describe('browser mode composer', () => {
         mocks.baseUrl = 'https://owner.example.test';
         const { result } = renderHook(() => useBrowserToolEnabled('ws-browser', 'remote:server:ws-browser'));
         await waitFor(() => expect(result.current).toBe(true));
-        const notify = (type: string, baseUrl: string, messageType = 'config-changed') => act(() => {
-            window.dispatchEvent(new CustomEvent(type, { detail: { baseUrl, message: { type: messageType } } }));
-        });
-        notify('coc-remote-ws-message', 'https://other.example.test');
-        notify('coc-remote-ws-message', mocks.baseUrl, 'process-updated');
+        const owner = mocks.baseUrl;
+        act(() => { emitServerChange('config', [], [], 'https://other.example.test'); });
+        act(() => { emitServerChange('chats', [], [], owner); });
         expect(mocks.getConfig).toHaveBeenCalledTimes(1);
-        mocks.getConfig.mockResolvedValue({ tools: [], disabledLlmTools: [] });
-        notify('coc-remote-ws-message', mocks.baseUrl);
+        mocks.getConfig.mockResolvedValue({ extensions: [], llmToolPolicy: { disabled: [] } });
+        act(() => { emitServerChange('config', [], [], owner); });
         await waitFor(() => expect(result.current).toBe(false));
         expect(mocks.getConfig).toHaveBeenCalledTimes(2);
-        mocks.getConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
-        notify('coc-remote-ws-connect', mocks.baseUrl);
+        mocks.getConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
+        act(() => { emitServerConnected(owner); });
         await waitFor(() => expect(result.current).toBe(true));
         expect(mocks.getConfig).toHaveBeenCalledTimes(3);
     });

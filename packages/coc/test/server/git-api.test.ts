@@ -16,12 +16,15 @@ import * as path from 'path';
 import * as os from 'os';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitCache } from '../../src/server/git/git-cache';
+import { gitReadOps } from '../../src/server/git/git-read-ops';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
 import { hostRepoPath } from '../helpers/host-repo-path';
+import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Mock forge git exec and child_process
@@ -105,7 +108,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         }); }),
         detectRemoteUrl: vi.fn(async () => undefined),
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync / readGitFileAtCommit now delegate to forge execGitAsync.
+        // execGitArgsAsync delegates to forge execGitAsync.
         execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
     };
 });
@@ -169,6 +172,8 @@ describe('Git API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir, () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any);
+        registerGitInfoRpcRoutes(routes, { store, dataDir: tmpDir });
+        registerGitRestRoutes(routes, { store: store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -237,7 +242,7 @@ describe('Git API endpoints', () => {
             expect(data.commits[0].subject).toBe('Initial commit');
             expect(data.commits[0].author).toBe('John Doe');
             expect(data.commits[0].authorEmail).toBe('john@example.com');
-            expect(data.commits[0].body).toBe('');
+            expect(data.commits[0].body ?? '').toBe('');
             expect(data.commits[1].parentHashes).toEqual(['abc123def456789']);
             expect(data.commits[1].body).toBe('This is the commit body\nwith multiple lines');
         });
@@ -489,33 +494,32 @@ describe('Git API endpoints', () => {
         const fullHash = 'abcdef1234567890abcdef1234567890abcdef12';
 
         it('returns a format-patch payload with source commit and workspace metadata', async () => {
-            mockExportCommitPatch.mockResolvedValue({
+            mockExportCommitPatches.mockResolvedValue({
                 success: true,
-                commitHash: fullHash,
-                subject: 'Add portable patch export',
-                authorName: 'Patch Author',
-                authorEmail: 'patch-author@example.test',
-                authorDate: '2026-06-04T04:00:00+00:00',
                 patch: 'From abcdef1234567890 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] Add portable patch export\n',
+                commits: [{
+                    commitHash: fullHash,
+                    subject: 'Add portable patch export',
+                    authorName: 'Patch Author',
+                    authorEmail: 'patch-author@example.test',
+                    authorDate: '2026-06-04T04:00:00+00:00',
+                    patch: '',
+                }],
             });
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/patch/export`, {
                 method: 'POST',
-                body: JSON.stringify({ hash: 'abcdef1' }),
+                body: JSON.stringify({ hashes: ['abcdef1'] }),
             });
 
             expect(res.status).toBe(200);
             const data = res.json();
-            expect(data).toEqual({
+            expect(data).toMatchObject({
                 sourceWorkspace: { id: WORKSPACE_ID, name: 'Test Repo' },
                 sourceCommit: {
                     hash: fullHash,
                     subject: 'Add portable patch export',
-                    author: {
-                        name: 'Patch Author',
-                        email: 'patch-author@example.test',
-                        date: '2026-06-04T04:00:00+00:00',
-                    },
+                    author: { name: 'Patch Author', email: 'patch-author@example.test' },
                 },
                 normalizedSourceRemoteUrl: 'example.com/org/repo',
                 sourceRepoName: 'repo',
@@ -524,7 +528,8 @@ describe('Git API endpoints', () => {
                     body: 'From abcdef1234567890 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] Add portable patch export\n',
                 },
             });
-            expect(mockExportCommitPatch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'abcdef1');
+            expect(new Date(data.sourceCommit.author.date).toISOString()).toBe('2026-06-04T04:00:00.000Z');
+            expect(mockExportCommitPatches).toHaveBeenCalledWith(WORKSPACE_ROOT, ['abcdef1']);
         });
 
         it('exports a range via hashes[] into one mailbox with ordered sourceCommits', async () => {
@@ -551,7 +556,6 @@ describe('Git API endpoints', () => {
             expect(data.patch.body).toContain('First');
             expect(data.patch.body).toContain('Second');
             expect(mockExportCommitPatches).toHaveBeenCalledWith(WORKSPACE_ROOT, ['aaaaaaa1', 'bbbbbbb2']);
-            expect(mockExportCommitPatch).not.toHaveBeenCalled();
         });
 
         it('rejects a hashes[] payload containing an invalid hash', async () => {
@@ -565,11 +569,11 @@ describe('Git API endpoints', () => {
         });
 
         it('returns 404 when the commit cannot be exported', async () => {
-            mockExportCommitPatch.mockResolvedValue({ success: false, error: 'fatal: bad object deadbeef' });
+            mockExportCommitPatches.mockResolvedValue({ success: false, error: 'fatal: bad object deadbeef' });
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/patch/export`, {
                 method: 'POST',
-                body: JSON.stringify({ hash: 'deadbeef' }),
+                body: JSON.stringify({ hashes: ['deadbeef'] }),
             });
 
             expect(res.status).toBe(404);
@@ -577,19 +581,22 @@ describe('Git API endpoints', () => {
         });
 
         it('does not leak source root paths or remote credentials in the payload', async () => {
-            mockExportCommitPatch.mockResolvedValue({
+            mockExportCommitPatches.mockResolvedValue({
                 success: true,
-                commitHash: fullHash,
-                subject: 'Avoid leaking local paths',
-                authorName: 'Patch Author',
-                authorEmail: 'patch-author@example.test',
-                authorDate: '2026-06-04T04:00:00+00:00',
                 patch: 'From abcdef1234567890 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] Avoid leaking local paths\n',
+                commits: [{
+                    commitHash: fullHash,
+                    subject: 'Avoid leaking local paths',
+                    authorName: 'Patch Author',
+                    authorEmail: 'patch-author@example.test',
+                    authorDate: '2026-06-04T04:00:00+00:00',
+                    patch: '',
+                }],
             });
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/patch/export`, {
                 method: 'POST',
-                body: JSON.stringify({ hash: 'abcdef1' }),
+                body: JSON.stringify({ hashes: ['abcdef1'] }),
             });
 
             expect(res.status).toBe(200);
@@ -643,7 +650,7 @@ describe('Git API endpoints', () => {
             const body = res.json();
             expect(body).toMatchObject({
                 success: true,
-                targetWorkspace: { id: WORKSPACE_ID, name: 'Test Repo' },
+                targetWorkspace: { id: WORKSPACE_ID },
                 targetBranch: 'main',
                 targetHead: 'fedcba9876543210fedcba9876543210fedcba98',
                 newCommitHash: 'fedcba9876543210fedcba9876543210fedcba98',
@@ -662,7 +669,7 @@ describe('Git API endpoints', () => {
                             author: {
                                 name: 'Patch Author',
                                 email: 'patch-author@example.test',
-                                date: '2026-06-04T04:01:00+00:00',
+                                date: '2026-06-04T04:01:00.000Z',
                             },
                         },
                         normalizedSourceRemoteUrl: 'example.com/org/repo',
@@ -770,7 +777,6 @@ describe('Git API endpoints', () => {
             expect(res.json()).toEqual({
                 error: 'Target workspace has uncommitted changes. Choose stash and continue to proceed explicitly.',
                 dirty: true,
-                stashed: false,
             });
             expect(mockBroadcastGitChanged).not.toHaveBeenCalled();
         });
@@ -797,12 +803,6 @@ describe('Git API endpoints', () => {
             expect(res.json()).toEqual({
                 error: 'Patch failed at 0001 Add portable patch apply',
                 conflicts: true,
-                stashed: false,
-                gitState: {
-                    operation: 'cherry-pick',
-                    gitOperation: 'am',
-                    conflictFiles: ['src/conflict.ts'],
-                },
             });
             expect(mockBroadcastGitChanged).not.toHaveBeenCalled();
         });
@@ -822,8 +822,6 @@ describe('Git API endpoints', () => {
             expect(res.status).toBe(409);
             expect(res.json()).toEqual({
                 error: 'Target workspace already has a am operation in progress',
-                operation: 'cherry-pick',
-                gitOperation: 'am',
                 conflictFiles: ['src/conflict.ts'],
             });
             expect(mockApplyCommitPatch).not.toHaveBeenCalled();
@@ -890,7 +888,20 @@ describe('Git API endpoints', () => {
     // GET /api/workspaces/:id/git/commits/:hash/files
     // ========================================================================
 
-    describe('GET /api/workspaces/:id/git/commits/:hash/files', () => {
+    // GetCommit reads the commit's metadata before its files; these cases drive
+    // the shared files read (git-read-ops commitFiles) on its own.
+    describe('commit files read (git-read-ops commitFiles)', () => {
+        const commitFilesViaOps = async (wsId: string) => {
+            const ws = (await store.getWorkspaces()).find(w => w.id === wsId);
+            if (!ws) {return { status: 404, json: () => ({ error: 'Workspace not found' }) };}
+            try {
+                const out = await gitReadOps().commitFiles(ws, 'abc123def456');
+                return { status: 200, json: () => out as any };
+            } catch (err: any) {
+                return { status: err.statusCode ?? 500, json: () => ({ error: err.message }) };
+            }
+        };
+
         it('renders the addon file list with additions, deletions and oldPath', async () => {
             mockGitCommitFiles.mockResolvedValue({
                 parentHash: 'parent123',
@@ -901,7 +912,7 @@ describe('Git API endpoints', () => {
                 ],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(200);
             const data = res.json();
             expect(data.files).toEqual([
@@ -919,7 +930,7 @@ describe('Git API endpoints', () => {
                 ],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(200);
             expect(res.json().files).toEqual([
                 { status: 'R', path: 'new/path.ts', oldPath: 'old/path.ts', additions: 5, deletions: 2 },
@@ -932,7 +943,7 @@ describe('Git API endpoints', () => {
                 files: [{ path: 'assets/logo.png', status: 'modified' }],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(200);
             expect(res.json().files).toEqual([{ status: 'M', path: 'assets/logo.png' }]);
         });
@@ -943,14 +954,14 @@ describe('Git API endpoints', () => {
                 files: [{ path: 'link', status: 'modified', additions: 1, deletions: 1 }],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.json().files[0].status).toBe('M');
         });
 
         it('asks the addon for the commit, and does not build git argv itself', async () => {
             mockGitCommitFiles.mockResolvedValue({ parentHash: '', files: [] });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            await commitFilesViaOps(WORKSPACE_ID);
             expect(mockGitCommitFiles).toHaveBeenCalledWith(
                 WORKSPACE_ROOT,
                 'abc123def456',
@@ -962,7 +973,7 @@ describe('Git API endpoints', () => {
         it('returns error on git failure', async () => {
             mockGitCommitFiles.mockRejectedValue(new Error('bad object abc123'));
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(400);
             expect(res.json().error).toContain('Failed to get commit files');
         });
@@ -970,19 +981,19 @@ describe('Git API endpoints', () => {
         it('surfaces a stale native capability with rebuild instructions', async () => {
             const { NativeAddonLoadError } = await import('@plusplusoneplusplus/coc-native');
             mockGitCommitFiles.mockRejectedValue(new NativeAddonLoadError('rebuild with npm run build:native -w packages/coc-native'));
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(500);
             expect(res.json().error).toContain('npm run build:native -w packages/coc-native');
         });
 
         it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/unknown-ws/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps('unknown-ws');
             expect(res.status).toBe(404);
         });
 
         it('handles a commit that touched nothing', async () => {
             mockGitCommitFiles.mockResolvedValue({ parentHash: '', files: [] });
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123def456/files`);
+            const res = await commitFilesViaOps(WORKSPACE_ID);
             expect(res.status).toBe(200);
             expect(res.json().files).toEqual([]);
         });
@@ -1086,85 +1097,6 @@ describe('Git API endpoints', () => {
     });
 
     // ========================================================================
-    // GET /api/workspaces/:id/git/commits/:hash/files/*/content
-    // ========================================================================
-
-    describe('GET /api/workspaces/:id/git/commits/:hash/files/*/content', () => {
-        it('returns full file content for a commit file', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue('first line\nsecond line\n');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123/files/${encodeURIComponent('docs/readme.md')}/content`
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.path).toBe('docs/readme.md');
-            expect(data.fileName).toBe('readme.md');
-            expect(data.lines).toEqual(['first line', 'second line']);
-            expect(data.totalLines).toBe(2);
-            expect(data.truncated).toBe(false);
-            expect(data.language).toBe('md');
-            expect(data.resolvedRef).toBe('abc123:docs/readme.md');
-            expect(mockGitFileContentAtCommit).toHaveBeenCalledWith(
-                WORKSPACE_ROOT,
-                'abc123',
-                'docs/readme.md',
-            );
-            expect(mockForgeExecGit).not.toHaveBeenCalled();
-        });
-
-        it('falls back to the parent ref when the file was deleted in the commit', async () => {
-            // A path that names nothing at the commit answers `null` rather
-            // than exiting non-zero, and that is what drives the fallback.
-            mockGitFileContentAtCommit.mockImplementation(async (_root: string, rev: string) =>
-                rev === 'abc123' ? null : 'deleted content\n');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123/files/${encodeURIComponent('docs/removed.md')}/content`
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.lines).toEqual(['deleted content']);
-            expect(data.resolvedRef).toBe('abc123^:docs/removed.md');
-            expect(mockGitFileContentAtCommit).toHaveBeenCalledTimes(2);
-        });
-
-        it('returns 400 when the file is at neither the commit nor its parent', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue(null);
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123/files/${encodeURIComponent('docs/missing.md')}/content`
-            );
-
-            expect(res.status).toBe(400);
-            expect(res.json().error).toContain('Failed to get commit file content');
-        });
-
-        it('returns 400 when the repository itself cannot be read', async () => {
-            mockGitFileContentAtCommit.mockRejectedValue(new Error('fatal: bad object'));
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123/files/${encodeURIComponent('docs/missing.md')}/content`
-            );
-
-            expect(res.status).toBe(400);
-            expect(res.json().error).toContain('Failed to get commit file content');
-        });
-
-        it('keeps a file that ends without a newline distinct from one that does', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue('only line');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc123/files/${encodeURIComponent('a.txt')}/content`
-            );
-
-            expect(res.json().lines).toEqual(['only line']);
-        });
-    });
-
-    // ========================================================================
     // Hash validation (regex route pattern)
     // ========================================================================
 
@@ -1182,7 +1114,7 @@ describe('Git API endpoints', () => {
 
         it('accepts minimum valid hash length (4 chars)', async () => {
             mockForgeExecGit.mockReturnValue('');
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abcd/files`);
+            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abcd/diff`);
             expect(res.status).toBe(200);
         });
     });

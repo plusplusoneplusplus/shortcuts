@@ -6,7 +6,8 @@
  * module so the Settings tab does not have to import the view that renders it.
  */
 import { useEffect, useState } from 'react';
-import { getRepoGroup, type RepoGroupDetails, type RepoGroupMember } from './repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
+import { getRepoGroup } from './repoGroupService';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
 
 /**
@@ -21,9 +22,9 @@ export function useRepoGroupMembers(
     workspaceId: string,
     baseUrl: string | undefined,
     enabled: boolean,
-): RepoGroupMember[] | undefined {
+): Repo[] | undefined {
     const client = useWorkspaceOwner(workspaceId)?.client;
-    const [members, setMembers] = useState<RepoGroupMember[] | undefined>(undefined);
+    const [members, setMembers] = useState<Repo[] | undefined>(undefined);
     useEffect(() => {
         if (!enabled) {
             setMembers(undefined);
@@ -35,9 +36,9 @@ export function useRepoGroupMembers(
         // no client for this base URL yet), which would otherwise escape the
         // effect and tear down whichever view mounted us.
         try {
-            (client ? client.request<RepoGroupDetails>(`/repo-groups/${encodeURIComponent(workspaceId)}`) : getRepoGroup(workspaceId, baseUrl))
-                .then(group => {
-                    if (!cancelled) setMembers(group.members ?? []);
+            getRepoGroup(workspaceId, baseUrl, client)
+                .then(project => {
+                    if (!cancelled) setMembers(project.repos);
                 })
                 .catch(() => {
                     if (!cancelled) setMembers(undefined);

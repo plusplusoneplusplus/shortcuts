@@ -1,5 +1,5 @@
 /**
- * Verifies that GET /api/processes/:id and GET /api/processes/:id/output
+ * Verifies that GET /api/processes/:id
  * return synthetic responses for queued tasks that don't yet have a process record,
  * rather than returning 404.
  */
@@ -14,6 +14,7 @@ import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Helpers
@@ -46,6 +47,7 @@ describe('Queued process synthetic response', () => {
     async function startWithBridge(bridge: QueueExecutorBridge): Promise<void> {
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);
@@ -181,48 +183,6 @@ describe('Queued process synthetic response', () => {
 
             const body = JSON.parse(res.body);
             expect(body.process.metadata.mode).toBeUndefined();
-        });
-    });
-
-    describe('GET /api/processes/:id/output', () => {
-        it('should return 200 with empty content for a queued task', async () => {
-            const mockBridge = createMockBridge({
-                getTask: vi.fn().mockReturnValue({
-                    id: 'task-out',
-                    type: 'chat',
-                    status: 'queued',
-                    priority: 'normal',
-                    createdAt: 1700000000000,
-                    payload: {},
-                    config: {},
-                }),
-            });
-            await startWithBridge(mockBridge);
-
-            const res = await getJSON(`${baseUrl}/api/processes/queue_task-out/output`);
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe('');
-            expect(body.format).toBe('markdown');
-        });
-
-        it('should return 404 for queue_ prefixed ID with no matching task', async () => {
-            const mockBridge = createMockBridge({
-                getTask: vi.fn().mockReturnValue(undefined),
-            });
-            await startWithBridge(mockBridge);
-
-            const res = await getJSON(`${baseUrl}/api/processes/queue_nonexistent/output`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for non-queue process ID that does not exist', async () => {
-            const mockBridge = createMockBridge();
-            await startWithBridge(mockBridge);
-
-            const res = await getJSON(`${baseUrl}/api/processes/unknown-id/output`);
-            expect(res.status).toBe(404);
         });
     });
 });

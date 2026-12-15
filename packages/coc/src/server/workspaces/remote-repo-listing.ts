@@ -4,7 +4,7 @@
  * Azure CLI token for the account (CoC stores no ADO token).
  */
 
-import { githubApiBase, resolveAdoAccessTokenValue, type AccountsFetch, type AdoCliAccount } from '@plusplusoneplusplus/coc-git-providers';
+import { githubApiBase, resolveAdoAccessTokenValue, type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount } from '@plusplusoneplusplus/coc-git-providers';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
 export interface RemoteRepoSummary {
@@ -26,11 +26,24 @@ export interface RemoteRepoListingDeps {
 const ADO_API = 'api-version=7.1';
 const MAX_GITHUB_REPOS = 100;
 
-async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string): Promise<unknown> {
-    const res = await fetchImpl(url, {
-        headers: { Authorization: authorization, Accept: 'application/json', 'User-Agent': 'coc' },
-        signal: AbortSignal.timeout(15_000),
-    });
+const DEFAULT_TIMEOUT_MS = 15_000;
+/** Listing every repo of a very large Azure DevOps project can take a while. */
+const ADO_REPOS_TIMEOUT_MS = 90_000;
+
+async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
+    let res: AccountsFetchResponse;
+    try {
+        res = await fetchImpl(url, {
+            headers: { Authorization: authorization, Accept: 'application/json', 'User-Agent': 'coc' },
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+    } catch (err) {
+        const name = (err as { name?: string })?.name;
+        if (name === 'TimeoutError' || name === 'AbortError') {
+            throw new RemoteRepoListingError(`${new URL(url).host} did not answer within ${Math.round(timeoutMs / 1000)}s`, 504);
+        }
+        throw err;
+    }
     if (!res.ok) {
         const detail = (await res.text().catch(() => '')).slice(0, 200);
         throw new RemoteRepoListingError(`${res.status} from ${new URL(url).host}${detail ? `: ${detail}` : ''}`, res.status);
@@ -148,18 +161,23 @@ export async function listAdoProjects(dataDir: string, input: { login?: string; 
     return values(json).map(p => p.name).filter((n): n is string => typeof n === 'string').sort((a, b) => a.localeCompare(b));
 }
 
-/** Repos in an Azure DevOps project, by name; disabled repos are left out. */
-export async function listAdoRepos(
-    dataDir: string,
-    input: { login?: string; org?: string; project?: string; query?: string },
-    deps: RemoteRepoListingDeps = {},
-): Promise<RemoteRepoSummary[]> {
-    const org = checkAdoName('org', input.org);
-    const project = checkAdoName('project', input.project);
-    const fetchImpl = deps.fetch ?? (fetch as unknown as AccountsFetch);
-    const auth = await adoAuth(dataDir, org, input.login, deps);
-    const json = await getJson(fetchImpl, `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_apis/git/repositories?${ADO_API}`, auth);
-    const query = input.query?.trim().toLowerCase() ?? '';
+interface AdoRepoCacheEntry {
+    at: number;
+    repos: Promise<RemoteRepoSummary[]>;
+}
+
+/** Full repo lists per account+org+project: big projects take seconds to list, and paging/search re-ask often. */
+const adoRepoCache = new Map<string, AdoRepoCacheEntry>();
+const ADO_REPO_CACHE_TTL_MS = 5 * 60_000;
+const ADO_REPO_CACHE_MAX = 50;
+
+/** Test hook. */
+export function clearAdoRepoCache(): void {
+    adoRepoCache.clear();
+}
+
+async function fetchAdoRepos(fetchImpl: AccountsFetch, org: string, project: string, auth: string): Promise<RemoteRepoSummary[]> {
+    const json = await getJson(fetchImpl, `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_apis/git/repositories?${ADO_API}`, auth, ADO_REPOS_TIMEOUT_MS);
     return values(json)
         .filter(r => r.isDisabled !== true && typeof r.name === 'string' && typeof r.remoteUrl === 'string')
         .map(r => ({
@@ -169,6 +187,69 @@ export async function listAdoRepos(
             ...(typeof r.webUrl === 'string' ? { webUrl: r.webUrl } : {}),
             ...(typeof r.defaultBranch === 'string' ? { defaultBranch: (r.defaultBranch as string).replace(/^refs\/heads\//, '') } : {}),
         }))
-        .filter(r => !query || r.name.toLowerCase().includes(query))
         .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Exact match first, then prefix, then the rest; alphabetical within each. */
+function rankByQuery(repos: RemoteRepoSummary[], query: string): RemoteRepoSummary[] {
+    if (!query) return repos;
+    const rank = (name: string) => (name === query ? 0 : name.startsWith(query) ? 1 : 2);
+    return repos
+        .filter(r => r.name.toLowerCase().includes(query))
+        .map(r => ({ r, k: rank(r.name.toLowerCase()) }))
+        .sort((a, b) => a.k - b.k || a.r.name.localeCompare(b.r.name))
+        .map(x => x.r);
+}
+
+export interface AdoRepoPage {
+    repos: RemoteRepoSummary[];
+    /** Every repo matching the query. */
+    total: number;
+    /** Offset token for the next page; undefined on the last page. */
+    nextPageToken?: string;
+}
+
+/**
+ * One page of the repos in an Azure DevOps project, filtered by `query`
+ * (case-insensitive substring, exact and prefix matches first). The REST API
+ * has no paging or server-side filter for repos, so the full list is fetched
+ * once and cached for a few minutes per account, org and project.
+ */
+export async function pageAdoRepos(
+    dataDir: string,
+    input: { login?: string; org?: string; project?: string; query?: string; pageSize?: number; pageToken?: string; refresh?: boolean },
+    deps: RemoteRepoListingDeps = {},
+): Promise<AdoRepoPage> {
+    const org = checkAdoName('org', input.org);
+    const project = checkAdoName('project', input.project);
+    const offset = input.pageToken ? Number(input.pageToken) : 0;
+    if (!Number.isInteger(offset) || offset < 0) throw new RemoteRepoListingError('page_token is not valid', 400);
+    const fetchImpl = deps.fetch ?? (fetch as unknown as AccountsFetch);
+    const auth = await adoAuth(dataDir, org, input.login, deps);
+    // Key on the token's tail too, so another account never sees this one's list.
+    const key = [auth.slice(-24), org.toLowerCase(), project.toLowerCase()].join('\n');
+    const now = Date.now();
+    let cached = adoRepoCache.get(key);
+    if (!cached || input.refresh || now - cached.at > ADO_REPO_CACHE_TTL_MS) {
+        const repos = fetchAdoRepos(fetchImpl, org, project, auth);
+        cached = { at: now, repos };
+        adoRepoCache.set(key, cached);
+        // A failed listing is not cached.
+        repos.catch(() => { if (adoRepoCache.get(key) === cached) adoRepoCache.delete(key); });
+        while (adoRepoCache.size > ADO_REPO_CACHE_MAX) adoRepoCache.delete(adoRepoCache.keys().next().value as string);
+    }
+    const matches = rankByQuery(await cached.repos, input.query?.trim().toLowerCase() ?? '');
+    const size = input.pageSize && input.pageSize > 0 ? input.pageSize : matches.length;
+    const repos = matches.slice(offset, offset + size);
+    const end = offset + repos.length;
+    return { repos, total: matches.length, ...(end < matches.length ? { nextPageToken: String(end) } : {}) };
+}
+
+/** Repos in an Azure DevOps project, by name; disabled repos are left out. */
+export async function listAdoRepos(
+    dataDir: string,
+    input: { login?: string; org?: string; project?: string; query?: string },
+    deps: RemoteRepoListingDeps = {},
+): Promise<RemoteRepoSummary[]> {
+    return (await pageAdoRepos(dataDir, input, deps)).repos;
 }

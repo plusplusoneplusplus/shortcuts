@@ -6,7 +6,8 @@
  * the server is sorted into urgency buckets for display only. Keeping this
  * module free of React and of the client transport keeps it directly testable.
  */
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { WorkItem } from '@plusplusoneplusplus/coc-api';
+import { addedDay, isDone } from './myWorkItems';
 
 /** Items younger than this stay unlabelled — a badge on everything is noise. */
 export const AGE_BADGE_MIN_DAYS = 2;
@@ -92,12 +93,12 @@ export function formatDue(due: string | undefined, now: Date): DueLabel | null {
  * future date keeps the item out of the bucket no matter how long it has been
  * sitting there. Age only decides for items with no due date.
  */
-export function needsAttention(task: MyWorkTask, now: Date): boolean {
+export function needsAttention(task: WorkItem, now: Date): boolean {
     // A checked item is done — it is never what you need to look at today.
-    if (task.checked) return false;
+    if (isDone(task)) return false;
     const dueIn = daysUntilDue(task.due, now);
     if (dueIn !== null) return dueIn <= 0;
-    const age = ageInDays(task.addedAt, now);
+    const age = ageInDays(addedDay(task), now);
     // Undated items were hand-added (quick-add, or typed straight into the
     // note) rather than synced, so they are the user's own picks. Surfacing
     // them beats burying a just-added item in the collapsed bucket.
@@ -107,17 +108,17 @@ export function needsAttention(task: MyWorkTask, now: Date): boolean {
 
 /** Action items split into the urgent bucket and the collapsed remainder. */
 export interface ActionBuckets {
-    needsYou: MyWorkTask[];
-    everythingElse: MyWorkTask[];
+    needsYou: WorkItem[];
+    everythingElse: WorkItem[];
 }
 
 /**
  * Split action items into "Needs you today" and "Everything else", preserving
  * file order within each bucket.
  */
-export function bucketActionItems(actionItems: MyWorkTask[], now: Date): ActionBuckets {
-    const needsYou: MyWorkTask[] = [];
-    const everythingElse: MyWorkTask[] = [];
+export function bucketActionItems(actionItems: WorkItem[], now: Date): ActionBuckets {
+    const needsYou: WorkItem[] = [];
+    const everythingElse: WorkItem[] = [];
     for (const task of actionItems) {
         (needsAttention(task, now) ? needsYou : everythingElse).push(task);
     }
@@ -128,14 +129,14 @@ export function bucketActionItems(actionItems: MyWorkTask[], now: Date): ActionB
  * Sort key for age-descending order. Undated items rank below every dated one
  * so they settle at the young end of the list rather than the old end.
  */
-function ageRank(task: MyWorkTask, now: Date): number {
-    return ageInDays(task.addedAt, now) ?? -1;
+function ageRank(task: WorkItem, now: Date): number {
+    return ageInDays(addedDay(task), now) ?? -1;
 }
 
 /** Follow-ups under one person heading. */
 export interface PersonGroup {
     person: string;
-    items: MyWorkTask[];
+    items: WorkItem[];
 }
 
 /**
@@ -144,9 +145,9 @@ export interface PersonGroup {
  * its oldest item). Ties keep first-seen file order, since `Array#sort` is
  * stable, so equal-age items still read in the order the note lists them.
  */
-export function groupFollowUpsByAge(followUps: MyWorkTask[], now: Date): PersonGroup[] {
+export function groupFollowUpsByAge(followUps: WorkItem[], now: Date): PersonGroup[] {
     const order: string[] = [];
-    const byPerson = new Map<string, MyWorkTask[]>();
+    const byPerson = new Map<string, WorkItem[]>();
     for (const item of followUps) {
         const person = item.person ?? '';
         if (!byPerson.has(person)) {
@@ -164,7 +165,7 @@ export function groupFollowUpsByAge(followUps: MyWorkTask[], now: Date): PersonG
 }
 
 /** The age rank of the oldest item in a group — the group's own sort key. */
-function oldest(items: MyWorkTask[], now: Date): number {
+function oldest(items: WorkItem[], now: Date): number {
     return items.reduce((max, item) => Math.max(max, ageRank(item, now)), -1);
 }
 
@@ -187,7 +188,7 @@ export interface PersonGroupStats {
 export function personGroupStats(group: PersonGroup, now: Date): PersonGroupStats {
     let oldestDays: number | null = null;
     for (const item of group.items) {
-        const age = ageInDays(item.addedAt, now);
+        const age = ageInDays(addedDay(item), now);
         if (age !== null && (oldestDays === null || age > oldestDays)) oldestDays = age;
     }
     return { count: group.items.length, oldestDays };
@@ -221,10 +222,10 @@ export function formatPersonSummary(group: PersonGroup, now: Date): string {
 export function buildNudgeDraft(group: PersonGroup, now: Date): string {
     const person = group.person || 'them';
     const lines = group.items.map(item => {
-        const age = ageInDays(item.addedAt, now);
+        const age = ageInDays(addedDay(item), now);
         const waited = age === null ? '' : ` (waiting ${age}d)`;
-        const source = item.sourceUrl ? ` — ${item.sourceUrl}` : '';
-        return `- ${item.text}${waited}${source}`;
+        const source = item.externalUrl ? ` — ${item.externalUrl}` : '';
+        return `- ${item.title}${waited}${source}`;
     });
     return [
         `Draft a short, friendly follow-up message to ${person}.`,
@@ -247,17 +248,17 @@ export function buildNudgeDraft(group: PersonGroup, now: Date): string {
  * narrow the list the way you would expect them to. An empty query matches
  * everything.
  */
-export function matchesFilter(task: MyWorkTask, query: string): boolean {
+export function matchesFilter(task: WorkItem, query: string): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;
     const needle = q.startsWith('#') ? q.slice(1) : q;
-    if (task.text.toLowerCase().includes(needle)) return true;
+    if (task.title.toLowerCase().includes(needle)) return true;
     if (task.person?.toLowerCase().includes(needle)) return true;
     return (task.tags ?? []).some(tag => tag.toLowerCase().includes(needle));
 }
 
 /** `matchesFilter` over a list. Returns the input untouched for an empty query. */
-export function filterTasks(tasks: MyWorkTask[], query: string): MyWorkTask[] {
+export function filterTasks(tasks: WorkItem[], query: string): WorkItem[] {
     if (!query.trim()) return tasks;
     return tasks.filter(task => matchesFilter(task, query));
 }
@@ -333,21 +334,21 @@ export interface TriageSummary {
  * yourself is not a thing.
  */
 export function triageSummary(
-    actionItems: MyWorkTask[],
-    followUps: MyWorkTask[],
+    actionItems: WorkItem[],
+    followUps: WorkItem[],
     now: Date,
 ): TriageSummary {
     let overdue = 0;
     let dueToday = 0;
     for (const task of [...actionItems, ...followUps]) {
-        if (task.checked) continue;
+        if (isDone(task)) continue;
         const dueIn = daysUntilDue(task.due, now);
         if (dueIn === null) continue;
         if (dueIn < 0) overdue++;
         else if (dueIn === 0) dueToday++;
     }
     const waitingLong = followUps.filter(
-        task => !task.checked && (ageInDays(task.addedAt, now) ?? 0) >= WAITING_LONG_DAYS,
+        task => !isDone(task) && (ageInDays(addedDay(task), now) ?? 0) >= WAITING_LONG_DAYS,
     ).length;
     return { overdue, dueToday, waitingLong };
 }

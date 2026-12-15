@@ -1,5 +1,5 @@
 /**
- * Desktop Admin machine switch (`features.adminMachineSwitch`).
+ * Desktop Admin machine switch.
  *
  * Drives the real AdminTargetProvider / AdminTargetGate / selector against
  * distinct mock servers routed by URL, so every assertion is about which
@@ -28,6 +28,17 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config'
 import { renderWithProviders } from '../test-utils';
 import { getServerConfig, updateServerConfig } from '../../../src/react/api/settings';
 
+/** Log streams LogsView opened (ServerService.WatchLogs, faked): the server each targets and whether it was closed. */
+const logStreams = vi.hoisted(() => [] as { apiBase: string; closed: boolean }[]);
+vi.mock('../../../src/react/api/logs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/api/logs')>()),
+    openLogStream: (target: { apiBase: string }) => {
+        const stream = { apiBase: target.apiBase, closed: false };
+        logStreams.push(stream);
+        return () => { stream.closed = true; };
+    },
+}));
+
 const A = 'http://127.0.0.1:5001';
 const B = 'http://127.0.0.1:5002';
 
@@ -41,6 +52,21 @@ function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
+const LIST_SERVERS = '/rpc/coc.v1.ServerService/ListRemoteServers';
+const GET_SERVER = '/rpc/coc.v1.ServerService/GetServer';
+const KIND: Record<string, string> = { url: 'REMOTE_SERVER_KIND_URL', devtunnel: 'REMOTE_SERVER_KIND_DEV_TUNNEL', ssh: 'REMOTE_SERVER_KIND_SSH' };
+
+/** A registry entry as ServerService's RemoteServer (Connect JSON). */
+function remoteServer(s: any) {
+    return {
+        id: s.id, label: s.label, kind: KIND[s.kind], address: s.kind === 'url' ? s.url : s.kind === 'devtunnel' ? s.tunnelId : s.host,
+        ...(s.localPort ? { localPort: s.localPort } : {}),
+        status: `REMOTE_SERVER_STATUS_${String(s.status ?? 'idle').toUpperCase()}`,
+        ...(s.effectiveUrl ? { effectiveUrl: s.effectiveUrl } : {}),
+        ...(s.serverIdentity ? { serverIdentity: s.serverIdentity } : {}),
+    };
+}
+
 function server(id: string, label: string, url: string, extra: Record<string, unknown> = {}) {
     return { id, label, kind: 'url', url, effectiveUrl: url, status: 'online', addedAt: 0, updatedAt: 0, serverIdentity: `identity-${id}`, ...extra };
 }
@@ -50,9 +76,9 @@ beforeEach(() => {
     calls = [];
     registry = [server('a', 'build-box', A), server('b', 'build-box', B), server('c', 'laptop', 'http://127.0.0.1:5003', { kind: 'ssh', host: 'laptop', status: 'offline', effectiveUrl: undefined, localPort: 5003 })];
     routes = {
-        'GET /api/servers': () => registry,
-        [`GET ${A}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-a', uptime: 1, processCount: 0 }),
-        [`GET ${B}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-b', uptime: 1, processCount: 0 }),
+        [`POST ${LIST_SERVERS}`]: () => ({ servers: registry.map(remoteServer) }),
+        [`POST ${A}${GET_SERVER}`]: () => ({ server: { identity: 'identity-a' } }),
+        [`POST ${B}${GET_SERVER}`]: () => ({ server: { identity: 'identity-b' } }),
         [`GET ${A}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: true } }),
         [`GET ${B}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: false } }),
         'GET /api/admin/config': () => ({ resolved: { serve: { serverName: 'local' } } }),
@@ -71,7 +97,6 @@ beforeEach(() => {
         const result = await handler(url, init);
         return result instanceof Response ? result : json(result);
     }));
-    // No adminMachineSwitchEnabled: the suite runs on the shipped default (on).
     (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', hostname: 'desk' };
     (window as any).cocDesktop = { isDesktop: true };
     resetSpaCocClientForTests();
@@ -206,29 +231,10 @@ describe('AC-01 selection and lifecycle', () => {
         expect(window.location.hash).toBe(hash);
     });
 
-    it('is on by default when the connected server omits the flag', async () => {
+    it('shows the machine selector in the desktop shell', async () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByTestId('admin-machine-selector')).toBeTruthy();
-        await waitFor(() => expect(calls.some(c => c.url === '/api/servers')).toBe(true));
-    });
-
-    it.each([
-        ['flat', { adminMachineSwitchEnabled: false }],
-        ['runtime features', { features: { adminMachineSwitchEnabled: false } }],
-    ])('is inert with an explicit false (%s): no selector and page-origin transport', async (_shape, flag) => {
-        Object.assign((window as any).__DASHBOARD_CONFIG__, flag);
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(await screen.findByText('local|local')).toBeTruthy();
-        expect(screen.queryByTestId('admin-machine-selector')).toBeNull();
-        expect(calls.some(c => c.url === '/api/servers')).toBe(false);
-    });
-
-    it('stays off when the connected server is a container', async () => {
-        (window as any).__DASHBOARD_CONFIG__.containerMode = true;
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(await screen.findByText('local|local')).toBeTruthy();
-        expect(screen.queryByTestId('admin-machine-selector')).toBeNull();
-        expect(calls.some(c => c.url === '/api/servers')).toBe(false);
+        await waitFor(() => expect(calls.some(c => c.url === LIST_SERVERS)).toBe(true));
     });
 
     it('stays off outside the desktop shell', async () => {
@@ -277,25 +283,17 @@ describe('AC-02 routing and ownership', () => {
     });
 
     it('closes the previous target log stream and opens the new one on switch', async () => {
-        const opened: { url: string; closed: boolean }[] = [];
-        class FakeEventSource extends EventTarget {
-            onerror: (() => void) | null = null;
-            onopen: (() => void) | null = null;
-            entry: { url: string; closed: boolean };
-            constructor(url: string) { super(); this.entry = { url, closed: false }; opened.push(this.entry); }
-            close() { this.entry.closed = true; }
-        }
-        vi.stubGlobal('EventSource', FakeEventSource);
+        logStreams.length = 0;
         vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0));
         render(<Shell><LogsView /></Shell>);
-        await waitFor(() => expect(opened.map(e => e.url)).toContain('/api/logs/stream'));
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain('/api'));
         await selectMachine('server:a');
-        await waitFor(() => expect(opened.map(e => e.url)).toContain(`${A}/api/logs/stream`));
-        expect(opened.find(e => e.url === '/api/logs/stream')!.closed).toBe(true);
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain(`${A}/api`));
+        expect(logStreams.find(e => e.apiBase === '/api')!.closed).toBe(true);
     });
 
     it('shows an identity mismatch as unavailable without mounting content', async () => {
-        routes[`GET ${A}/api/health`] = () => ({ status: 'ok', serverIdentity: 'someone-else', uptime: 1, processCount: 0 });
+        routes[`POST ${A}${GET_SERVER}`] = () => ({ server: { identity: 'someone-else' } });
         render(<Shell><ConfigProbe /></Shell>);
         await selectMachine('server:a');
         expect(await screen.findByTestId('admin-target-unavailable')).toBeTruthy();
@@ -384,7 +382,7 @@ describe('AC-03 dirty edits and unavailable targets', () => {
         expect(screen.queryByTestId('probe')).toBeNull();
         const before = calls.filter(c => c.url === '/api/admin/config').length;
         registry[2] = { ...registry[2], status: 'online', effectiveUrl: 'http://127.0.0.1:5003', serverIdentity: undefined };
-        routes['GET http://127.0.0.1:5003/api/health'] = () => ({ status: 'ok', uptime: 1, processCount: 0 });
+        routes[`POST http://127.0.0.1:5003${GET_SERVER}`] = () => ({ server: {} });
         routes['GET http://127.0.0.1:5003/api/admin/config'] = () => ({ resolved: { serve: { serverName: 'laptop-cfg' } } });
         fireEvent.click(screen.getByTestId('admin-target-retry'));
         expect(await screen.findByText('laptop-cfg|remote')).toBeTruthy();
@@ -420,7 +418,7 @@ describe('AC-03 dirty edits and unavailable targets', () => {
         expect(await screen.findByTestId('admin-machine-degraded')).toBeTruthy();
         await act(async () => { await expectBlocked(save!(), /no longer registered/); });
         fireEvent.click(screen.getByTestId('admin-machine-retry'));
-        await waitFor(() => expect(calls.filter(c => c.url === '/api/servers').length).toBeGreaterThan(2));
+        await waitFor(() => expect(calls.filter(c => c.url === LIST_SERVERS).length).toBeGreaterThan(2));
         expect(screen.getByTestId('admin-machine-degraded')).toBeTruthy();
         expect(calls.some(c => c.method === 'PUT')).toBe(false);
     });
@@ -430,7 +428,7 @@ describe('Admin shell integration', () => {
     it('loads the real Admin panel from the selected machine and labels it', async () => {
         renderWithProviders(<AdminDialog open onClose={vi.fn()} />);
         await waitFor(() => expect(calls.some(c => c.url === '/api/admin/config')).toBe(true));
-        routes[`GET ${A}/api/admin/version`] = () => ({ version: '9.9.9', commit: 'abc' });
+        routes[`POST ${A}${GET_SERVER}`] = () => ({ server: { identity: 'identity-a', version: '9.9.9', commit: 'abc' } });
         const localReads = calls.filter(c => c.url.startsWith('/api/admin/')).length;
         await selectMachine('server:a');
         await waitFor(() => expect(calls.some(c => c.url === `${A}/api/admin/config`)).toBe(true));
@@ -457,14 +455,13 @@ describe('Admin shell integration', () => {
     });
 });
 
-
 describe('owner-scoped Configure tiers entry', () => {
     it('mounts configuration only on the exact registered owner and performs no writes', async () => {
         window.location.hash = `#admin/agents?section=effort-tiers&owner=${encodeURIComponent(B)}`;
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByText('remote-b|remote')).toBeTruthy();
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
-        expect(calls.every(call => call.method === 'GET')).toBe(true);
+        expect(calls.every(call => call.method === 'GET' || call.url === LIST_SERVERS || call.url.endsWith(GET_SERVER))).toBe(true);
         expect(screen.getByTestId('admin-machine-select')).toHaveValue('server:b');
     });
 
@@ -476,16 +473,7 @@ describe('owner-scoped Configure tiers entry', () => {
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
     });
 
-    it('does not bypass the remote Admin feature gate', () => {
-        (window as any).__DASHBOARD_CONFIG__.adminMachineSwitchEnabled = false;
-        window.location.hash = `#admin/agents?section=effort-tiers&owner=${encodeURIComponent(B)}`;
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(screen.getByRole('alert')).toHaveTextContent('Remote Admin is unavailable');
-        expect(screen.queryByTestId('probe')).toBeNull();
-        expect(calls).toEqual([]);
-    });
 });
-
 
 it('closing tier configuration with Escape keeps the underlying modal and draft', () => {
     const outerClose = vi.fn();
@@ -506,13 +494,20 @@ it('closing tier configuration with Escape keeps the underlying modal and draft'
 
 describe('browser approved sites exact machine ownership', () => {
     it('routes list, add and removal only to the selected server with duplicate machine labels', async () => {
-        routes['GET /api/admin/browser-approved-sites'] = () => ({ sites: [] });
-        routes[`GET ${B}/api/admin/browser-approved-sites`] = () => ({ sites: [] });
-        routes[`POST ${B}/api/admin/browser-approved-sites`] = (_url, init) => {
-            expect(JSON.parse(String(init?.body))).toEqual({ url: 'https://docs.example.com/path' });
-            return { site: 'example.com', added: true, sites: ['example.com'] };
+        // `browser.approvedSites` over SettingService, one list per server.
+        const KEY = 'browser.approvedSites';
+        const GET = '/rpc/coc.v1.SettingService/GetSettings';
+        const UPDATE = '/rpc/coc.v1.SettingService/UpdateSettings';
+        const bodyOf = (init?: RequestInit) => JSON.parse(typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array));
+        let remoteSites: string[] = [];
+        const writes: string[][] = [];
+        routes[`POST ${GET}`] = () => ({ values: { [KEY]: [] } });
+        routes[`POST ${B}${GET}`] = () => ({ values: { [KEY]: remoteSites } });
+        routes[`POST ${B}${UPDATE}`] = (_url, init) => {
+            remoteSites = bodyOf(init).values[KEY];
+            writes.push(remoteSites);
+            return { values: { [KEY]: remoteSites } };
         };
-        routes[`DELETE ${B}/api/admin/browser-approved-sites/example.com`] = () => ({ removed: true, sites: [] });
         render(<Shell><BrowserApprovedSites /></Shell>);
         await screen.findByTestId('browser-approved-sites-empty');
         await selectMachine('server:b');
@@ -522,11 +517,8 @@ describe('browser approved sites exact machine ownership', () => {
         expect(await screen.findByText('Added example.com.')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Remove example.com' }));
         await screen.findByTestId('browser-approved-sites-empty');
-        const writes = calls.filter(c => c.method !== 'GET');
-        expect(writes.map(c => `${c.method} ${c.url}`)).toEqual([
-            `POST ${B}/api/admin/browser-approved-sites`,
-            `DELETE ${B}/api/admin/browser-approved-sites/example.com`,
-        ]);
-        expect(calls.some(c => c.url.startsWith(`${A}/api/admin/browser-approved-sites`))).toBe(false);
+        expect(writes).toEqual([['example.com'], []]);
+        expect(calls.filter(c => c.url.endsWith(UPDATE)).map(c => c.url)).toEqual([`${B}${UPDATE}`, `${B}${UPDATE}`]);
+        expect(calls.some(c => c.url.startsWith(`${A}/rpc/coc.v1.SettingService`))).toBe(false);
     });
 });

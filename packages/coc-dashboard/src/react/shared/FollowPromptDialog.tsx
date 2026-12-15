@@ -14,6 +14,10 @@ import { toNativePath } from '@plusplusoneplusplus/coc-core/platform/path-utils'
 import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../tasks/tasksRpc';
+import { recordSkillUsage } from '../api/skillUsage';
+import { enqueueTask } from '../queue/queueRpc';
 
 export interface FollowPromptDialogProps {
     wsId: string;
@@ -26,7 +30,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;
@@ -54,7 +58,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
         let cancelled = false;
         (async () => {
             try {
-                const skills = await getSpaCocClient().skills.listWorkspace(selectedWsId);
+                const skills = await skillsApi(getSpaCocClient()).listWorkspace(selectedWsId);
                 if (cancelled) return;
                 setSkills(skills);
             } catch {
@@ -88,7 +92,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
             for (const name of skillNames) {
                 trackUsage(name);
                 if (selectedWsId) {
-                    getSpaCocClient().skills.recordUsage(selectedWsId, name).catch(() => { /* ignore */ });
+                    recordSkillUsage(getSpaCocClient(), selectedWsId, name).catch(() => { /* ignore */ });
                 }
             }
 
@@ -133,7 +137,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
             };
             if (model) body.config = { model };
 
-            await getSpaCocClient().queue.enqueue(body);
+            await enqueueTask(getSpaCocClient(), body);
             setSelectedSkills([]);
             setSkill('task', skillNames);
             addToast('Queued successfully', 'success');

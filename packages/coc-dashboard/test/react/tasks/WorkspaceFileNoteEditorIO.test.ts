@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
         writeContent: vi.fn(),
     },
     notes: {
-        uploadImage: vi.fn(),
+        uploadAttachment: vi.fn(),
     },
 }));
 
@@ -22,7 +22,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 }));
 
 import { createWorkspaceFileNoteEditorIO } from '../../../src/react/tasks/WorkspaceFileNoteEditorIO';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -113,13 +113,13 @@ describe('WorkspaceFileNoteEditorIO', () => {
     });
 
     describe('uploadImage', () => {
-        it('delegates to the notes image endpoint', async () => {
-            mocks.notes.uploadImage.mockResolvedValueOnce({ path: '.attachments/img.png' });
+        it('stores the image as a notes attachment', async () => {
+            mocks.notes.uploadAttachment.mockResolvedValueOnce({ path: '.attachments/img.png' });
             const io = createWorkspaceFileNoteEditorIO();
 
             const result = await io.uploadImage('ws1', 'img.png', 'data:image/png;base64,AAA');
-            expect(mocks.notes.uploadImage)
-                .toHaveBeenCalledWith('ws1', 'img.png', 'data:image/png;base64,AAA');
+            expect(mocks.notes.uploadAttachment)
+                .toHaveBeenCalledWith('ws1', 'data:image/png;base64,AAA');
             expect(result).toEqual({ path: '.attachments/img.png' });
         });
     });
@@ -129,14 +129,14 @@ describe('WorkspaceFileNoteEditorIO', () => {
             const io = createWorkspaceFileNoteEditorIO();
             const url = io.imageApiUrl('ws/with space', '.attachments/foo bar.png');
             expect(url).toBe(
-                '/api/workspaces/ws%2Fwith%20space/notes/image?path=.attachments%2Ffoo%20bar.png',
+                '/api/raw?root=notes&id=ws%2Fwith%20space&path=.attachments%2Ffoo%20bar.png',
             );
         });
 
         it('localImageApiUrl encodes both workspace id and absolute path', () => {
             const io = createWorkspaceFileNoteEditorIO();
             const url = io.localImageApiUrl('ws1', 'C:\\Users\\me\\img.png');
-            expect(url).toBe('/api/workspaces/ws1/notes/local-image?path=C%3A%5CUsers%5Cme%5Cimg.png');
+            expect(url).toBe('/api/raw?root=repo&id=ws1&path=C%3A%5CUsers%5Cme%5Cimg.png');
         });
     });
 });

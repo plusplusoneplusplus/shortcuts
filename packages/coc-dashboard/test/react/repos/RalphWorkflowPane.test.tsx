@@ -34,19 +34,12 @@ import {
     RalphWorkflowPane,
     type RalphSessionView,
 } from '../../../src/react/features/chat/RalphWorkflowPane';
-import type {
-    ParsedProgressSection,
-    RalphFinalCheckRecord,
-    RalphIterationRecord,
-    RalphLoopRecord,
-    RalphSessionRecord,
-} from '@plusplusoneplusplus/coc-client';
+import type { ParsedProgressSection, RalphFinalCheckRecord, RalphIterationRecord, RalphLoopRecord, RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 // Default feature flags: RALPH_MULTI_LOOP off so existing tests are unaffected.
 vi.mock('../../../src/react/featureFlags', () => ({
     RALPH_MULTI_LOOP: false,
     SHOW_WELCOME_TUTORIAL: true,
-    SHOW_FOCUSED_DIFF: true,
     SHOW_EXCALIDRAW_DIAGRAMS: true,
 }));
 
@@ -1170,7 +1163,6 @@ describe('RalphWorkflowPane — new-loop UI (RALPH_MULTI_LOOP enabled)', () => {
         vi.doMock('../../../src/react/featureFlags', () => ({
             RALPH_MULTI_LOOP: true,
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
         }));
     });

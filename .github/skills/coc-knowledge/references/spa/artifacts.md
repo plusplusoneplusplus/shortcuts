@@ -1,8 +1,8 @@
 # Dashboard SPA — Artifacts
 
 Artifacts are the file-like records a chat produces: Markdown, code, SVG, Excalidraw,
-HTML pages and images. Storage, the `/artifacts` routes and the raw route are in
-[REST API](../rest-api.md#canvases-and-artifacts); the `write_artifact`,
+HTML pages and images. Storage, DocumentService and the raw route are in
+[REST API](../rest-api.md#services); the `write_artifact`,
 `save_artifact_file` and `read_artifact` tools are in [LLM tools](../llm-tools.md#canvas-tools).
 They open as `coc://artifact/<id>` pages in the strip's own Artifacts block and render
 through the same `CanvasPanel` shell as canvases ([canvas.md](canvas.md#canvaspanel)).
@@ -33,6 +33,20 @@ the `coc://artifact/<id>` tab through `canvasEmbedTabInput` when the panel shows
 (`useUnifiedPanelHostForChat`). Otherwise turn cards are informational, and the header menu
 opens the artifact in a `Dialog` with `CanvasPanel` (Projects view, pop-outs, side-panel
 chats). No API call.
+
+## Project threads' artifacts
+
+A project thread runs in a sandbox whose hidden workspace (`sandbox-<id>`) owns its artifacts.
+The project's Artifacts page (`ArtifactsView`) and the strip above its Threads list list them
+from the one project thread listing (`listSandboxThreads`, one call per project, run by the
+project's own server): each thread and `sandboxChats` entry carries `artifacts` (id, title,
+kind, `updatedAt`) read from the sandbox's workspace files, so closed sandboxes still list.
+`threadArtifacts.ts` turns them into Files for both views, newest first; the card shows the
+thread title, search matches it, and the viewer's "Open chat" goes to that thread. An offline
+host adds the "Could not read ..." line and never delays the other sources (the thread read is
+its own timed job). Deleting a thread drops its link, so its cards disappear; files stay with
+the sandbox and go when the sandbox is purged.
+Opening one from the page reads it from the server in the link's `remote:<server>:sandbox-<id>` key: the clone registry routes an unregistered workspace key to its server, and `CanvasPanel` waits (then "can't be reached") while that server is unknown, so a read never falls back to this machine.
 
 ## Kinds
 

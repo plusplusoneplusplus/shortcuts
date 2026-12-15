@@ -15,11 +15,16 @@
  * resolve to the default page-origin client, unchanged.
  */
 
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
+import { notesFiles } from '../features/notes/notesFiles';
+import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
 import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
+import { fetchFilePreview } from '../shared/file-viewer/fetchFilePreview';
+import { extractContent } from '../features/chat/source-canvas/previewResponse';
+import { tasksFiles } from './tasksRpc';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {
@@ -45,23 +50,6 @@ async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
 }
 
 /**
- * Reconstruct the full text content from a `previewWorkspaceFile` response.
- *
- * Prefers the explicit `content` field (returned when `lines: 0` is requested)
- * to preserve trailing newlines exactly. Falls back to joining `lines` for
- * older server responses that omit `content`.
- */
-function extractContent(res: { content?: unknown; lines?: unknown }): string {
-    if (typeof res.content === 'string') return res.content;
-    if (Array.isArray(res.lines)) {
-        return (res.lines as unknown[])
-            .map((line) => (typeof line === 'string' ? line : ''))
-            .join('\n');
-    }
-    return '';
-}
-
-/**
  * REST base for an image URL: the clone's absolute base for a remote workspace,
  * else the relative `/api` the local flow has always used.
  */
@@ -80,19 +68,13 @@ export function createWorkspaceFileNoteEditorIO(routingRef?: string | null): Not
         ? imageApiBase(workspaceId) : workspaceFileApiBase(workspaceId, routingRef);
     return {
         async loadContent(workspaceId, path) {
-            const res = await withSpaErrors(
-                client(workspaceId).tasks.previewWorkspaceFile(workspaceId, path, { lines: 0 }),
-            );
-            const content = extractContent(res as { content?: unknown; lines?: unknown });
-            const mtime = typeof (res as { mtime?: unknown }).mtime === 'number'
-                ? ((res as { mtime: number }).mtime)
-                : 0;
-            return { content, path, mtime };
+            const res = await withSpaErrors(fetchFilePreview(client(workspaceId), workspaceId, path, { lines: 0 }));
+            return { content: extractContent(res), path, mtime: res.mtimeMs };
         },
 
         async saveContent(workspaceId, path, markdown, expectedMtime?) {
             const res = await withConflictError(
-                client(workspaceId).tasks.writeContent(workspaceId, {
+                tasksFiles(client(workspaceId)).writeContent(workspaceId, {
                     path,
                     content: markdown,
                     expectedMtime,
@@ -101,19 +83,19 @@ export function createWorkspaceFileNoteEditorIO(routingRef?: string | null): Not
             return { path: res.path, updated: res.updated, mtime: res.mtime };
         },
 
-        async uploadImage(workspaceId, fileName, dataUrl) {
+        async uploadImage(workspaceId, _fileName, dataUrl) {
             const res = await withSpaErrors(
-                client(workspaceId).notes.uploadImage(workspaceId, fileName, dataUrl),
+                notesFiles(client(workspaceId)).uploadAttachment(workspaceId, dataUrl),
             );
             return { path: res.path };
         },
 
         imageApiUrl(workspaceId, relativePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/image?path=${encodeURIComponent(relativePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'notes', id: workspaceId, path: relativePath })}`;
         },
 
         localImageApiUrl(workspaceId, absolutePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/local-image?path=${encodeURIComponent(absolutePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'repo', id: workspaceId, path: absolutePath })}`;
         },
     };
 }

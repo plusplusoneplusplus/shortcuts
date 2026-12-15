@@ -15,17 +15,9 @@ vi.mock('../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d,
 }));
 
-vi.mock('../../src/react/features/schedules/CreateScheduleForm', () => ({
-    CreateScheduleForm: ({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) => (
-        <div data-testid="mock-form">
-            <button data-testid="mock-save" onClick={() => onCreated()}>Save</button>
-            <button data-testid="mock-cancel" onClick={() => onCancel()}>Cancel</button>
-        </div>
-    ),
-}));
-
-vi.mock('../../src/react/features/schedules/PromptScheduleForm', () => ({
-    PromptScheduleForm: ({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) => (
+vi.mock('../../src/react/features/schedules/ScheduleForm', () => ({
+    scheduleFormValues: (s: unknown) => s,
+    ScheduleForm: ({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) => (
         <div data-testid="mock-form">
             <button data-testid="mock-save" onClick={() => onCreated()}>Save</button>
             <button data-testid="mock-cancel" onClick={() => onCancel()}>Cancel</button>

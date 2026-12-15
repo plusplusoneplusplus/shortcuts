@@ -27,6 +27,7 @@
 
 import { useEffect, useState } from 'react';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { agentProvidersApi } from '../../api/agentProviders';
 import { useCocClient, type CloneRef } from '../../repos/cloneRouting';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
@@ -35,6 +36,11 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
+import { getCanvas, recordErrorMessage } from '../canvas/canvasRecords';
+import { chatRpc } from '../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
+import { enqueueTask } from '../../queue/queueRpc';
+import { serverFiles } from '../repo-detail/explorer/repoFiles';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -209,7 +215,7 @@ export function ImplementPlanLaunchDialog({
         const client = getCocClientFor(baseUrl);
         (async () => {
             try {
-                const providersResult = await (client as any).agentProviders.list() as { providers?: any[] };
+                const providersResult = await agentProvidersApi(client).list() as { providers?: any[] };
                 const rawProviders = providersResult?.providers ?? [];
                 const providers = getAgentSelectorProviders(rawProviders);
 
@@ -217,7 +223,7 @@ export function ImplementPlanLaunchDialog({
                     (rawProviders as Array<{ id: string; enabled?: boolean }>)
                         .filter(p => p.enabled !== false)
                         .map(async (p) => {
-                            const result = await (client as any).agentProviders.getEffortTiers(p.id) as { effortTiers?: any };
+                            const result = await agentProvidersApi(client).getEffortTiers(p.id) as { effortTiers?: any };
                             return [p.id, normalizeTiersFromServer(result?.effortTiers)] as [string, LocalEffortTiersMap];
                         }),
                 );
@@ -326,8 +332,8 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourcePlanContent(path: string): Promise<string> {
         try {
-            const blob = await sourceClient.explorer.readTrustedBlob(path);
-            if (blob.encoding === 'base64') {
+            const blob = await serverFiles(sourceClient).readFile(path);
+            if (blob.binary) {
                 try {
                     return typeof atob === 'function' ? atob(blob.content) : blob.content;
                 } catch {
@@ -344,11 +350,11 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourceCanvasContent(canvasId: string): Promise<string> {
         try {
-            const canvas = await sourceClient.canvases.get(workspaceId ?? '', canvasId);
+            const canvas = await getCanvas(sourceClient, workspaceId ?? '', canvasId);
             return canvas.content;
         } catch (err) {
             throw new Error(
-                `Could not read the plan canvas on the source server: ${getSpaCocClientErrorMessage(err, 'read failed')}`,
+                `Could not read the plan canvas on the source server: ${recordErrorMessage(err, 'read failed')}`,
             );
         }
     }
@@ -394,7 +400,7 @@ export function ImplementPlanLaunchDialog({
                 }
                 : undefined;
 
-            const result = await targetClient.queue.enqueue({
+            const result = await enqueueTask(targetClient, {
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -441,8 +447,9 @@ export function ImplementPlanLaunchDialog({
                     : [];
                 const implementations = [...prevImpls, record];
                 try {
-                    await sourceClient.processes.patchMetadata(sourceProcessId, {
-                        set: { implementations },
+                    await chatRpc(sourceClient).updateChat({
+                        chat: { id: sourceProcessId, metadata: { implementations } as unknown as JsonObject },
+                        updateMask: { paths: ['metadata'] },
                     });
                     onRecordPersisted?.(record);
                 } catch (persistErr) {

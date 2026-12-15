@@ -1,0 +1,442 @@
+{
+  "basic": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}}\n"
+      },
+      {
+        "await": 2
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "request": "initialize",
+        "tag": "init",
+        "params": {
+          "protocolVersion": 1,
+          "clientCapabilities": {
+            "fs": {
+              "readTextFile": false
+            }
+          },
+          "clientInfo": {
+            "name": "coc",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "session/cancel",
+        "params": {
+          "sessionId": "s-1"
+        }
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "framing": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"meth"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "out": "od\":\"session/update\",\"params\":{\"n\":1}}\n{\"jsonrpc\":"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "out": "\"2.0\",\"method\":\"session/update\",\"params\":{\"n\":2}}\r\n\n  \t\n"
+      },
+      {
+        "out": "not json at all\n[1,2]\nnull\n\"str\"\n42\n{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"wrong\":true}}\n"
+      },
+      {
+        "out": "   {\"jsonrpc\":\"2.0\",\"method\":\"n/params\",\"params\":null}   \n{\"jsonrpc\":\"2.0\",\"method\":\"n/params\",\"params\":[1,\"a\"]}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/params\",\"params\":\"x\"}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/params\"}\n{\"method\":\"n/dup\",\"params\":{\"a\":1},\"params\":{\"b\":2,\"a\":{\"z\":1,\"y\":[1.5,100]}}}\n{\"jsonrpc\":\"2.0\",\"method\":5,\"id\":7}\n﻿{\"jsonrpc\":\"2.0\",\"method\":\"n/bom\",\"params\":{\"k\":\"v\"}}\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1.0,\"result\":null}\n"
+      },
+      {
+        "await": 2
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":2}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":false}\n{\"jsonrpc\":\"2.0\",\"method\":\"tail/no-newline\"}"
+      },
+      {
+        "sleep": 20
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "request": "r1",
+        "tag": "r1",
+        "params": {}
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r2",
+        "tag": "r2"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r3",
+        "tag": "r3",
+        "params": {
+          "s": "quote \" backslash \\ nl \n tab \t ctl \u0001 é"
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "errors": {
+    "agent": [
+      {
+        "await": 5
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"second\":true}}\n{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\"}}}\n{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"field\":\"cwd\"}}}\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-1,\"message\":null,\"data\":null}}\n{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":null,\"result\":{\"ok\":1}}\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":\"text error\"}\n{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":0,\"result\":[1]}\n"
+      },
+      {
+        "await": 7
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "request": "m1",
+        "tag": "m1",
+        "params": {
+          "i": 1
+        }
+      },
+      {
+        "request": "m2",
+        "tag": "m2",
+        "params": {
+          "i": 2
+        }
+      },
+      {
+        "request": "m3",
+        "tag": "m3",
+        "params": {
+          "i": 3
+        }
+      },
+      {
+        "request": "m4",
+        "tag": "m4",
+        "params": {
+          "i": 4
+        }
+      },
+      {
+        "request": "m5",
+        "tag": "m5",
+        "params": {
+          "i": 5
+        }
+      },
+      {
+        "request": "m6",
+        "tag": "m6",
+        "params": {
+          "i": 6
+        }
+      },
+      {
+        "request": "m7",
+        "tag": "m7",
+        "params": {
+          "i": 7
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "agent-requests": {
+    "agent": [
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"client/ok\",\"params\":{\"path\":\"/tmp/a\",\"line\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":\"req-α\",\"method\":\"client/undefined\"}\n{\"jsonrpc\":\"2.0\",\"id\":5.0,\"method\":\"client/rpcError\",\"params\":null}\n{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"client/throw\",\"params\":[1]}\n{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"client/slow\",\"params\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"fs/write_text_file\",\"params\":{\"path\":\"x\"}}\n{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"n/null-id\"}\n"
+      },
+      {
+        "await": 6
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "exit": true
+      }
+    ]
+  },
+  "exit-stderr": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "err": "warning: noisy\n"
+      },
+      {
+        "err": "  fatal: boom\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"last\":true}}\n"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 3
+      }
+    ],
+    "client": [
+      {
+        "request": "session/prompt",
+        "tag": "prompt",
+        "params": {
+          "sessionId": "s"
+        }
+      },
+      {
+        "exit": true
+      },
+      {
+        "closed": true
+      },
+      {
+        "request": "after",
+        "tag": "after",
+        "params": {}
+      },
+      {
+        "settle": true
+      }
+    ]
+  },
+  "stderr-tail": {
+    "agent": [
+      {
+        "errRepeat": [
+          "e",
+          5000
+        ]
+      },
+      {
+        "err": "END é\n"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 1
+      }
+    ],
+    "client": [
+      {
+        "exit": true
+      }
+    ]
+  },
+  "signal": {
+    "platforms": [
+      "unix"
+    ],
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "sleep": 20
+      },
+      {
+        "signal": "SIGKILL"
+      }
+    ],
+    "client": [
+      {
+        "request": "session/prompt",
+        "tag": "prompt",
+        "params": {}
+      },
+      {
+        "exit": true
+      },
+      {
+        "settle": true
+      }
+    ]
+  },
+  "dispose": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "hang": true
+      }
+    ],
+    "client": [
+      {
+        "request": "session/prompt",
+        "tag": "prompt",
+        "params": {}
+      },
+      {
+        "sleep": 200
+      },
+      {
+        "dispose": true
+      },
+      {
+        "closed": true
+      },
+      {
+        "request": "later",
+        "tag": "later",
+        "params": {}
+      },
+      {
+        "notify": "session/cancel",
+        "params": {}
+      },
+      {
+        "settle": true
+      },
+      {
+        "dispose": true
+      }
+    ]
+  },
+  "spawn-failure": {
+    "command": "acp-fake-no-such-agent",
+    "agent": [],
+    "client": [
+      {
+        "request": "initialize",
+        "tag": "init",
+        "params": {}
+      },
+      {
+        "settle": true
+      },
+      {
+        "exit": true
+      },
+      {
+        "closed": true
+      }
+    ]
+  },
+  "big-and-utf8": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "outFill": [
+          "{\"jsonrpc\":\"2.0\",\"method\":\"n/big\",\"params\":{\"text\":\"",
+          "x",
+          70000,
+          "\"}}\n"
+        ]
+      },
+      {
+        "outHex": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226e2f75746638222c22706172616d73223a7b2274223a2268c3a96c6c6f20e4b896e7958c20f09f"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "outHex": "8e89227d7d0a7b226a736f6e727063223a22322e30222c226d6574686f64223a226e2f626164222c22706172616d73223a7b2274223a2261ffc362227d7d0a"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"done\":true}}\n"
+      },
+      {
+        "await": 2
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "request": "go",
+        "tag": "go",
+        "params": {
+          "text": {
+            "$repeat": [
+              "y",
+              70000
+            ]
+          }
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "bye",
+        "params": {
+          "emoji": "🎉"
+        }
+      },
+      {
+        "exit": true
+      }
+    ]
+  }
+}

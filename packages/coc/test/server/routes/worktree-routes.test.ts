@@ -20,7 +20,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerWorktreeRoutes } from '../../../src/server/routes/worktree-routes';
+import { registerGitRestRoutes } from '../helpers/git-rest-routes';
 import { GitWorktreeService } from '../../../src/server/worktree/worktree-service';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import type { Route } from '../../../src/server/types';
@@ -127,7 +127,7 @@ describe('Git worktree management routes (AC-06)', () => {
         flagEnabled = true;
 
         const routes: Route[] = [];
-        registerWorktreeRoutes(routes, {
+        registerGitRestRoutes(routes, {
             store,
             dataDir,
             getGitWorktreeExecutionEnabled: () => flagEnabled,

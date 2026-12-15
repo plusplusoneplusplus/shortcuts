@@ -11,7 +11,8 @@ vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => ({ processes: { summaries } }),
 }));
 
-import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
+import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
+import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS, PROJECT_CHATS_SIGNALLED_REFRESH_MS, PROJECT_CHATS_SIGNAL_GAP_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
 import { taskWorkspaceId, buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const own = [
@@ -31,7 +32,7 @@ describe('useProjectChats', () => {
         await waitFor(() => expect(result.current.chats.map(c => c.summary.id)).toEqual(['g1', 'm1']));
         expect(result.current.chats[1].threads.map(t => t.summary.id)).toEqual(['m1t']);
         expect(summaries).toHaveBeenCalledTimes(1);
-        expect(summaries.mock.calls[0][0]).toEqual({ workspace: 'group-a', archived: false, limit: PROJECT_CHATS_LIMIT });
+        expect(summaries.mock.calls[0][0]).toEqual({ workspace: 'group-a', limit: PROJECT_CHATS_LIMIT });
         expect(result.current.truncated).toBe(false);
     });
 
@@ -100,6 +101,56 @@ describe('useProjectChats on a slow server', () => {
         expect(reads[0].signal.aborted).toBe(false);
     });
 
+    it('is not loaded until the first read lands, then loaded even when empty', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 2); });
+        expect(result.current.loaded).toBe(false);
+        expect(result.current.chats).toEqual([]);
+
+        await act(async () => { reads[0].resolve({ summaries: [], total: 0 }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.chats).toEqual([]);
+    });
+
+    it('stays not loaded after a failed first read, and loads on retry', async () => {
+        const reads: Array<{ resolve: (value: unknown) => void; reject: (err: Error) => void }> = [];
+        summaries.mockImplementation(() => new Promise((resolve, reject) => { reads.push({ resolve, reject }); }));
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { reads[0].reject(new Error('timed out')); });
+        expect(result.current.loaded).toBe(false);
+        expect(result.current.error).toBe('timed out');
+
+        act(() => { result.current.refresh(); });
+        await act(async () => { reads[1].resolve({ summaries: own, total: own.length }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.error).toBeNull();
+        expect(result.current.chats.map(c => c.summary.id)).toEqual(['g1', 'm1']);
+    });
+
+    it('never shows the previous project\'s list or error after a switch', async () => {
+        const reads = slowReads();
+        const seen: Array<{ id: string; loaded: boolean; chats: string[] }> = [];
+        const { result, rerender } = renderHook(({ id }) => {
+            const state = useProjectChats(id, id);
+            seen.push({ id, loaded: state.loaded, chats: state.chats.map(c => c.summary.id) });
+            return state;
+        }, { initialProps: { id: 'group-a' } });
+        await act(async () => { reads[0].resolve({ summaries: own, total: own.length }); });
+        expect(result.current.loaded).toBe(true);
+
+        seen.length = 0;
+        rerender({ id: 'ws-1' });
+        // Every render for the new project, the very first included, is unloaded and empty.
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every(s => s.id === 'ws-1' && !s.loaded && s.chats.length === 0)).toBe(true);
+        expect(result.current.error).toBeNull();
+
+        await act(async () => { reads[1].resolve({ summaries: [], total: 0 }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.chats).toEqual([]);
+    });
+
     it('aborts the read when the project changes', async () => {
         const reads = slowReads();
         const { rerender } = renderHook(({ id }) => useProjectChats(id, id), { initialProps: { id: 'group-a' } });
@@ -117,5 +168,81 @@ describe('taskWorkspaceId', () => {
         expect(taskWorkspaceId(chats, 'm1t', 'group-a')).toBe('group-a');
         expect(taskWorkspaceId(chats, 'missing', 'group-a')).toBe('group-a');
         expect(taskWorkspaceId(chats, null, 'group-a')).toBe('group-a');
+    });
+});
+
+describe('useProjectChats behind the Admin dialog', () => {
+    beforeEach(() => {
+        summaries.mockReset();
+        summaries.mockResolvedValue({ summaries: own, total: own.length });
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        window.location.hash = '';
+        vi.useRealTimers();
+    });
+
+    it('skips refresh ticks while Admin is open and resumes after it closes', async () => {
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        window.location.hash = '#admin';
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 3); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        window.location.hash = '#repos/group-a/project';
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('useProjectChats with server change signals', () => {
+    beforeEach(() => {
+        summaries.mockReset();
+        summaries.mockResolvedValue({ summaries: own, total: own.length });
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        serverChangesFake.reset();
+        vi.useRealTimers();
+    });
+
+    it('re-reads on a chats signal and skips the short poll while signals are live', async () => {
+        serverChangesFake.live = true;
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 3); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        await act(async () => { emitServerChange('chats'); await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+        // Another workspace's chats are not this list's business.
+        await act(async () => { emitServerChange('chats', ['group-b']); await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+        // Its own workspace is; a burst right after a read waits for the gap and reads once.
+        await act(async () => {
+            emitServerChange('chats', ['group-a']);
+            emitServerChange('chats', ['group-a', 'group-b']);
+            await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS);
+        });
+        expect(summaries).toHaveBeenCalledTimes(3);
+        // A projects signal is not this list's business.
+        await act(async () => { emitServerChange('projects'); await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS); });
+        expect(summaries).toHaveBeenCalledTimes(3);
+        // The slow safety refresh still runs.
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNALLED_REFRESH_MS); });
+        expect(summaries).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps polling on the short interval while signals are not live', async () => {
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 2); });
+        expect(summaries).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops listening when unmounted', async () => {
+        const { unmount } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        expect(serverChangesFake.listeners.get('chats')?.size).toBe(1);
+        unmount();
+        expect(serverChangesFake.listeners.get('chats')?.size).toBe(0);
     });
 });

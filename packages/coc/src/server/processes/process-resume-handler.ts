@@ -1,12 +1,10 @@
 /**
- * Adds the endpoint that launches a fresh interactive agent CLI session
- * in a terminal.
+ * Launches a fresh interactive agent CLI session in a terminal
+ * (ChatService.LaunchTerminal).
  */
 
 import { spawn, type SpawnOptions } from 'child_process';
 import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { sendError, sendJSON, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
 
 export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 
@@ -181,43 +179,28 @@ export async function launchFreshChatInTerminal(input: LaunchFreshChatInput): Pr
     return tryLinuxTerminalLaunchers(posixCommand);
 }
 
-/**
- * POST /api/chat/launch-terminal
- * Spawn a fresh Copilot CLI session in an interactive terminal.
- * Body: { workingDirectory?: string }
- */
-export function registerFreshChatTerminalRoutes(
-    routes: Route[],
+/** What ChatService.LaunchTerminal answers. */
+export interface ChatTerminalLaunch {
+    workingDirectory: string;
+    provider: ResumeProvider;
+    launched: boolean;
+    terminal?: string;
+    reason?: string;
+    command: string;
+}
+
+/** Launches a fresh CLI session of the default provider in a terminal (ChatService.LaunchTerminal). */
+export type LaunchChatTerminal = (input: { workingDirectory?: string }) => Promise<ChatTerminalLaunch>;
+
+export function createChatTerminalLauncher(
     launcher: FreshChatTerminalLauncher = launchFreshChatInTerminal,
-    options?: { getProvider?: () => MaybePromise<ResumeProvider> }
-): void {
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/chat\/launch-terminal$/,
-        handler: async (req, res) => {
-            let body: { workingDirectory?: unknown } = {};
-            try {
-                body = (await parseBody(req)) as { workingDirectory?: unknown };
-            } catch {
-                // Empty body is fine — workingDirectory falls back to cwd
-            }
-            const workingDirectory = toNonEmptyString(body?.workingDirectory) ?? process.cwd();
-            try {
-                const rawProvider = await options?.getProvider?.();
-                const provider = normalizeResumeProvider(rawProvider);
-                const result = await launcher({ workingDirectory, provider });
-                process.stderr.write(`[Chat] launch-terminal workingDirectory=${workingDirectory} provider=${provider} launched=${result.launched}\n`);
-                return sendJSON(res, 200, {
-                    workingDirectory,
-                    provider,
-                    launched: result.launched,
-                    terminal: result.terminal,
-                    reason: result.reason,
-                    command: result.command,
-                });
-            } catch (error: any) {
-                return sendError(res, 500, error?.message || 'Failed to launch chat terminal');
-            }
-        },
-    });
+    options?: { getProvider?: () => MaybePromise<ResumeProvider> },
+): LaunchChatTerminal {
+    return async (input) => {
+        const workingDirectory = toNonEmptyString(input.workingDirectory) ?? process.cwd();
+        const provider = normalizeResumeProvider(await options?.getProvider?.());
+        const result = await launcher({ workingDirectory, provider });
+        process.stderr.write(`[Chat] launch-terminal workingDirectory=${workingDirectory} provider=${provider} launched=${result.launched}\n`);
+        return { workingDirectory, provider, launched: result.launched, terminal: result.terminal, reason: result.reason, command: result.command };
+    };
 }

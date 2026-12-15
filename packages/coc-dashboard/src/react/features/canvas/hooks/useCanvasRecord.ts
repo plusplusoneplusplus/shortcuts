@@ -16,11 +16,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
-import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import type { CocClient } from '../../../api/coc-client';
 import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
 import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';
+import { getCanvas, isRecordConflict, isRecordGone, revisionOf, saveCanvas, type CanvasDoc } from '../canvasRecords';
 
 export interface UseCanvasRecordOptions {
     client: CocClient;
@@ -33,9 +34,9 @@ export interface UseCanvasRecordOptions {
 }
 
 export interface CanvasRecord {
-    canvas: Canvas | null;
+    canvas: CanvasDoc | null;
     /** Always-current canvas, safe to read from timers and async callbacks. */
-    canvasRef: React.MutableRefObject<Canvas | null>;
+    canvasRef: React.MutableRefObject<CanvasDoc | null>;
     loading: boolean;
     loadError: string | null;
     draft: string;
@@ -54,7 +55,7 @@ export interface CanvasRecord {
     /** Record a user edit: updates the draft, marks it dirty, and arms autosave. */
     editDraft: (next: string) => void;
     /** Adopt a canvas saved elsewhere (interactive views, version restore) as the clean state. */
-    adoptSaved: (saved: Canvas) => void;
+    adoptSaved: (saved: CanvasDoc) => void;
     /**
      * Write the current draft immediately, skipping the autosave debounce, and
      * report whether the canvas ended up clean. A clean canvas saves nothing and
@@ -65,22 +66,16 @@ export interface CanvasRecord {
     saveNow: () => Promise<boolean>;
 }
 
-/** True when the server says the canvas is gone or off-limits, not merely unreachable. */
-function isDefinitiveLoadError(err: unknown): boolean {
-    return err instanceof CocApiError && (err.status === 404 || err.status === 401 || err.status === 403);
-}
-
 /** A load failure the user can act on: a missing or forbidden canvas says so. */
 function canvasLoadErrorMessage(err: unknown): string {
-    if (err instanceof CocApiError) {
-        if (err.status === 404) return 'Canvas not found in this workspace';
-        if (err.status === 401 || err.status === 403) return 'You do not have access to this canvas';
-    }
-    return 'Failed to load canvas';
+    if (!isRecordGone(err)) return 'Failed to load canvas';
+    return err instanceof ConnectError && err.code === Code.NotFound
+        ? 'Canvas not found in this workspace'
+        : 'You do not have access to this canvas';
 }
 
 export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, reloadNonce }: UseCanvasRecordOptions): CanvasRecord {
-    const [canvas, setCanvas] = useState<Canvas | null>(null);
+    const [canvas, setCanvas] = useState<CanvasDoc | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [draft, setDraft] = useState('');
@@ -90,7 +85,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
     const [loadNonce, setLoadNonce] = useState(0);
 
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const canvasRef = useRef<Canvas | null>(null);
+    const canvasRef = useRef<CanvasDoc | null>(null);
     canvasRef.current = canvas;
     const dirtyRef = useRef(false);
     dirtyRef.current = dirty;
@@ -98,7 +93,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
     draftRef.current = draft;
 
     /** Take a server copy as the clean current state. */
-    const applyLoaded = useCallback((loaded: Canvas) => {
+    const applyLoaded = useCallback((loaded: CanvasDoc) => {
         setCanvas(loaded);
         setDraft(loaded.content);
         setDirty(false);
@@ -110,9 +105,9 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
 
     const reload = useCallback(async () => {
         try {
-            applyLoaded(await client.canvases.get(workspaceId, canvasId));
+            applyLoaded(await getCanvas(client, workspaceId, canvasId));
         } catch (err) {
-            if (isDefinitiveLoadError(err)) forgetCanvas(workspaceId, canvasId);
+            if (isRecordGone(err)) forgetCanvas(workspaceId, canvasId);
             setLoadError(canvasLoadErrorMessage(err));
         } finally {
             setLoading(false);
@@ -138,15 +133,15 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         }
         setLoading(false);
         let cancelled = false;
-        client.canvases.get(workspaceId, canvasId)
+        getCanvas(client, workspaceId, canvasId)
             .then(loaded => {
                 if (cancelled) return;
                 if (!dirtyRef.current) applyLoaded(loaded);
-                else if (loaded.revision > cached.revision) setRemoteUpdatePending(true);
+                else if (revisionOf(loaded) > revisionOf(cached)) setRemoteUpdatePending(true);
             })
             .catch(err => {
                 // Unreachable: keep showing the cached copy. Gone: say so.
-                if (cancelled || !isDefinitiveLoadError(err)) return;
+                if (cancelled || !isRecordGone(err)) return;
                 forgetCanvas(workspaceId, canvasId);
                 setLoadError(canvasLoadErrorMessage(err));
             });
@@ -172,7 +167,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
     useEffect(() => {
         if (!liveEvent || liveEvent.canvasId !== canvasId) return;
         const current = canvasRef.current;
-        if (current && liveEvent.revision <= current.revision) return;
+        if (current && liveEvent.revision <= revisionOf(current)) return;
         if (dirtyRef.current) {
             setRemoteUpdatePending(true);
         } else {
@@ -189,8 +184,8 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         const savedDraft = draftRef.current;
         setSaveState('saving');
         try {
-            const saved = await client.canvases.save(
-                workspaceId, canvasId, { content: savedDraft, expectedRevision: current.revision },
+            const saved = await saveCanvas(
+                client, workspaceId, canvasId, { content: savedDraft, baseRevision: revisionOf(current) },
             );
             setCanvas({ ...saved, content: savedDraft });
             // Keep the dirty mark if the user typed while the save was in flight
@@ -199,7 +194,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
             setSaveState('saved');
             return true;
         } catch (err) {
-            if (err instanceof CocApiError && err.status === 409) {
+            if (isRecordConflict(err)) {
                 setSaveState('conflict');
             } else {
                 setSaveState('error');
@@ -237,7 +232,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         setSaveState('idle');
     }, []);
 
-    const adoptSaved = useCallback((saved: Canvas) => {
+    const adoptSaved = useCallback((saved: CanvasDoc) => {
         setCanvas(saved);
         setDraft(saved.content);
         setDirty(false);

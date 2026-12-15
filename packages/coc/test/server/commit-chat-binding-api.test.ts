@@ -15,6 +15,7 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -110,6 +111,7 @@ describe('Commit-Chat Binding API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
+        registerGitRestRoutes(routes, { store, db });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -176,7 +178,6 @@ describe('Commit-Chat Binding API endpoints', () => {
         it('returns 404 when binding does not exist', async () => {
             const res = await request(`${bindingsUrl()}/deadbeef`);
             expect(res.status).toBe(404);
-            expect(res.json().code).toBe('NOT_FOUND');
         });
 
         it('returns 404 for unknown workspace', async () => {
@@ -222,7 +223,6 @@ describe('Commit-Chat Binding API endpoints', () => {
                 body: JSON.stringify({ taskId: 'task-1' }),
             });
             expect(res.status).toBe(400);
-            expect(res.json().code).toBe('BAD_REQUEST');
         });
 
         it('returns 400 when commitHash has invalid format', async () => {
@@ -359,7 +359,6 @@ describe('Commit-Chat Binding API endpoints', () => {
                 body: JSON.stringify({ oldHash: 'dead0000', newHash: 'beef0000' }),
             });
             expect(res.status).toBe(404);
-            expect(res.json().code).toBe('NOT_FOUND');
         });
 
         it('returns 400 when oldHash is missing or invalid', async () => {

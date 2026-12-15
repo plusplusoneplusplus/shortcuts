@@ -2,12 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CocClient, GitCommit, GitInfoResponse, GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import type { GitCommit, GitInfoResponse, GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { SplitWorkspacePanel, splitWorkspaceGitCollapsedStorageKey } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { GroupRailGit, RepoRailGit, RepoRailGitView } from '../../../src/react/features/repo-detail/RailGitSummary';
 import { useRepoRailGit } from '../../../src/react/features/repo-detail/useRailGitSummary';
-import type { RepoGroupMember } from '../../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 import { clearExplorerDirty, setExplorerInstanceDirty } from '../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -37,7 +38,7 @@ const changes: GitWorkingTreeChangesResponse = {
 
 const outgoing: GitCommit[] = [3, 2, 1].map(n => ({
     hash: String(n).repeat(40), shortHash: String(n).repeat(7), subject: `Outgoing change ${n}`,
-    author: 'Example', date: '2026-10-01T12:00:00Z', parentHashes: [],
+    author: 'Example', date: '2026-10-01T12:00:00.000Z', parentHashes: [],
 }));
 
 function fakeClient(baseUrl?: string) {
@@ -164,7 +165,7 @@ describe('collapsed rail Git summary · repository', () => {
         fireEvent.click(rows[2]);
         expect(gitPage('ws-alpha')).toEqual({ url: `coc://git/${outgoing[2].hash}`, routingRef: baseUrl ? routingRef : null });
         // The already-read commit rides along, so the detail needs no refetch.
-        expect(knownCommitFor('ws-alpha', outgoing[2].hash)).toBe(outgoing[2]);
+        expect(knownCommitFor('ws-alpha', outgoing[2].hash)).toEqual(outgoing[2]);
         expect(dispatch).not.toHaveBeenCalled();
         expect(localStorage.getItem(splitWorkspaceLeftCollapsedStorageKey('ws-alpha'))).toBe('1');
         expect(screen.getByTestId('split-workspace-left')).toHaveClass('hidden');
@@ -457,19 +458,19 @@ describe('collapsed rail Git summary · repository', () => {
 });
 
 describe('collapsed rail Git summary · repo group', () => {
-    const members: RepoGroupMember[] = [
-        { workspaceId: 'ws-harbor', name: 'Harbor', stale: false },
-        { workspaceId: 'ws-beacon', name: 'Beacon', stale: false },
-        { workspaceId: 'ws-gone', stale: true, staleReason: 'workspace-removed' },
-    ] as RepoGroupMember[];
+    const members: Repo[] = [
+        { id: 'ws-harbor', name: 'Harbor', missing: false },
+        { id: 'ws-beacon', name: 'Beacon', missing: false },
+        { id: 'ws-gone', missing: true, missingReason: 'workspace-removed' },
+    ] as Repo[];
 
     it.each(['changes', 'sync'])('keeps every member in compact %s cards with wrapping identity and a same-row Git action', async preview => {
         const client = fakeClient();
         const longName = 'repository-'.repeat(20);
         const longBranch = 'feature/'.repeat(30);
         const groupMembers = Array.from({ length: 9 }, (_, i) => ({
-            workspaceId: `ws-${i}`, name: i === 0 ? longName : `Repo ${i}`, stale: i === 8,
-        })) as RepoGroupMember[];
+            id: `ws-${i}`, name: i === 0 ? longName : `Repo ${i}`, missing: i === 8,
+        })) as Repo[];
         client.workspaces.gitInfoBatch.mockResolvedValue({ results: {
             'ws-0': info({ branch: longBranch }),
             'ws-1': info({ dirty: false, ahead: 0, behind: 0 }),
@@ -477,7 +478,7 @@ describe('collapsed rail Git summary · repo group', () => {
             'ws-3': info({ detached: true }),
             'ws-4': info({ isGitRepo: false }),
             'ws-5': null,
-            'ws-6': info({ upstream: undefined }),
+            'ws-6': info({ upstream: null }),
             'ws-7': info(),
         } });
         render(panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={groupMembers} scopeLabel="Local / Group" />, 'group-product'));
@@ -486,7 +487,7 @@ describe('collapsed rail Git summary · repo group', () => {
         await act(async () => trigger.focus());
         const popup = screen.getByRole('dialog');
         const rows = within(popup).getAllByTestId('rail-git-member');
-        expect(rows.map(row => row.dataset.member)).toEqual(groupMembers.map(member => member.workspaceId));
+        expect(rows.map(row => row.dataset.member)).toEqual(groupMembers.map(member => member.id));
         const name = within(rows[0]).getByText(longName);
         const branch = within(rows[0]).getByText(longBranch);
         expect(name.parentElement).toBe(branch.parentElement);
@@ -505,11 +506,11 @@ describe('collapsed rail Git summary · repo group', () => {
         expect(rows[2]).toHaveTextContent('No upstream');
         expect(rows[3]).toHaveTextContent('Detached HEAD');
         expect(rows[3]).toHaveTextContent('No upstream comparison');
-        expect(rows[6]).toHaveTextContent('Sync unknown');
+        expect(rows[6]).toHaveTextContent('No upstream');
         if (preview === 'sync') {
             expect(within(rows[1]).queryByTestId('rail-outgoing')).toBeNull();
             expect(client.git.listCommits).not.toHaveBeenCalledWith('ws-1', expect.anything());
-            expect(within(rows[6]).getByRole('status')).toHaveTextContent('Outgoing commits unavailable');
+            expect(rows[6]).toHaveTextContent('No upstream; outgoing commits cannot be compared.');
             expect(await within(rows[0]).findAllByRole('button', { name: /^Open commit/ })).toHaveLength(3);
         }
         for (const index of [4, 5, 8]) {
@@ -604,7 +605,7 @@ describe('collapsed rail Git summary · repo group', () => {
         expect(screen.getByText('No upstream; outgoing commits cannot be compared.')).toBeInTheDocument();
         fireEvent.click(row);
         expect(gitPage('group-product')).toEqual({ url: `coc://git/member/ws-harbor/${outgoing[0].hash}`, routingRef: baseUrl ? selectionId : null });
-        expect(knownCommitFor('ws-harbor', outgoing[0].hash)).toBe(outgoing[0]);
+        expect(knownCommitFor('ws-harbor', outgoing[0].hash)).toEqual(outgoing[0]);
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
@@ -615,12 +616,12 @@ describe('collapsed rail Git summary · repo group', () => {
         client.git.listCommits.mockImplementation(id => id === 'ws-harbor'
             ? new Promise(resolve => { resolveHistory = resolve; })
             : Promise.resolve({ commits: [], unpushedCount: 0 }));
-        const body = (live: RepoGroupMember[]) => panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={live} scopeLabel="Group" />, 'group-product');
+        const body = (live: Repo[]) => panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={live} scopeLabel="Group" />, 'group-product');
         const view = render(body(members));
         await waitFor(() => expect(screen.getByTestId('split-workspace-left-git-sync')).not.toHaveTextContent('…'));
         act(() => screen.getByTestId('split-workspace-left-git-sync').focus());
         await waitFor(() => expect(client.git.listCommits).toHaveBeenCalledWith('ws-harbor', expect.any(Object)));
-        view.rerender(body(members.filter(member => member.workspaceId !== 'ws-harbor')));
+        view.rerender(body(members.filter(member => member.id !== 'ws-harbor')));
         await act(async () => resolveHistory({ commits: outgoing, unpushedCount: 3 }));
         expect(screen.queryByText('Outgoing change 3')).toBeNull();
         expect(screen.queryByText('Harbor')).toBeNull();

@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { rpcFetch, rpcRequestBody } from '../../helpers/rpc-fetch';
 
 vi.mock('../../../src/react/features/git/hooks/useCommitReviewFiles', () => ({
     useCommitReviewFiles: () => ({ files: [], loading: false, retry: vi.fn() }),
@@ -63,22 +64,6 @@ vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     parseDiffFileList: () => [],
 }));
 
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: { status: 'idle', activeFilters: new Set(), error: undefined, result: undefined },
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        isFileDimmed: () => false,
-        getFileBadge: () => undefined,
-        getHunkClassification: () => null,
-        provider: 'copilot',
-        setProvider: vi.fn(),
-        model: undefined,
-        setModel: vi.fn(),
-    }),
-}));
-
 vi.mock('../../../src/react/hooks/useAgentProviders', () => ({
     useAgentProviders: () => ({
         providers: [{ id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true }],
@@ -118,17 +103,22 @@ const lookedUp = {
     author: 'B', date: '2026-10-01T00:00:00Z', parentHashes: ['p'], body: 'body',
 };
 
-/** Answers the single-commit route with `lookedUp`; every other request gets an empty body. */
+/** Answers GitService.GetCommit with `lookedUp`; every other request gets an empty body. */
 function stubFetch() {
-    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
-        const url = String(input instanceof Request ? input.url : input);
-        const body = /\/git\/commits\/[0-9a-f]+$/.test(url) ? lookedUp : {};
-        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    });
+    const getCommit = rpcFetch({
+        'GitService/GetCommit': () => ({ commit: {
+            sha: lookedUp.hash, shortSha: lookedUp.shortHash, subject: lookedUp.subject, author: lookedUp.author,
+            committedAt: lookedUp.date, parentShas: lookedUp.parentHashes, body: lookedUp.body,
+        } }),
+    }, async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    return vi.spyOn(globalThis, 'fetch').mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+        getCommit(String(input instanceof Request ? input.url : input), init));
 }
+/** The GetCommit calls for sha `feedface`, by URL. */
 const commitRequests = (fetchSpy: ReturnType<typeof stubFetch>) => fetchSpy.mock.calls
-    .map(([input]) => String(input instanceof Request ? input.url : input))
-    .filter(url => url.includes('/git/commits/feedface'));
+    .filter(([input, init]) => String(input instanceof Request ? input.url : input).endsWith('.GitService/GetCommit')
+        && rpcRequestBody(init as RequestInit).sha === 'feedface')
+    .map(([input]) => String(input instanceof Request ? input.url : input));
 
 describe('CommitDetail — commit hash switcher', () => {
     afterAll(() => _resetRuntimeConfig());
@@ -175,7 +165,7 @@ describe('CommitDetail — commit hash switcher', () => {
         await submitSha('FEEDFACE');
         const requests = commitRequests(fetchSpy);
         expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatch(/^https:\/\/one\.example\/api\/workspaces\/member\/git\/commits\/feedface$/);
+        expect(requests[0]).toMatch(/^https:\/\/one\.example\/rpc\/coc\.v1\.GitService\/GetCommit$/);
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ hash: lookedUp.hash, subject: 'older commit', body: 'body' }));
     });
 
@@ -187,7 +177,7 @@ describe('CommitDetail — commit hash switcher', () => {
         const requests = commitRequests(fetchSpy);
         expect(requests).toHaveLength(1);
         expect(requests[0]).not.toContain('one.example');
-        expect(requests[0]).toMatch(/\/api\/workspaces\/member\/git\/commits\/feedface$/);
+        expect(requests[0]).toMatch(/\/rpc\/coc\.v1\.GitService\/GetCommit$/);
         expect(onSelect).toHaveBeenCalledOnce();
     });
 

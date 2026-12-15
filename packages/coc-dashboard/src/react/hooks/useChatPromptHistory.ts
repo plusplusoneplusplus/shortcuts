@@ -19,9 +19,10 @@
  *     this hook is invoked at lower priority
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useCallback, useRef } from 'react';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { promptHistoryApi } from '../api/chatGroups';
 
 export interface UseChatPromptHistoryOptions {
     /** Workspace whose prompt history is browsed. Empty/undefined disables the hook. */
@@ -98,7 +99,7 @@ async function fetchItems(client: CocClient, workspaceId: string, cacheKey: stri
 
     const promise = (async () => {
         try {
-            const res = await client.promptHistory.list({
+            const res = await promptHistoryApi(client).list({
                 workspaceId,
                 limit: FETCH_LIMIT,
             });

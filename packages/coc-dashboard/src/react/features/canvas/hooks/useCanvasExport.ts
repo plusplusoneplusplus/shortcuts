@@ -8,10 +8,12 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
+import { canvasLanguageOf, canvasTypeOf, type CanvasDoc } from '../canvasRecords';
 import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canvas-panel-model';
-import { exportCanvasAsHtml } from '../html-export/exportCanvasAsHtml';
+import { exportCanvasAsHtml, type ExportableCanvas } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
+import { notesFiles } from '../../notes/notesFiles';
 
 const EXPORT_STATUS_MS = 2500;
 
@@ -40,7 +42,7 @@ export function browserDownloadBlob(blob: Blob, filename: string): void {
 export interface UseCanvasExportOptions {
     client: CocClient;
     workspaceId: string;
-    canvasRef: React.MutableRefObject<Canvas | null>;
+    canvasRef: React.MutableRefObject<CanvasDoc | null>;
     notify: (message: string, kind: 'error' | 'info') => void;
     /** Test seam for the browser-only primitives. */
     deps?: Partial<Omit<CanvasExportDeps, 'notify'>>;
@@ -71,7 +73,7 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
 
     const copyContent = useCallback(async () => {
         const current = canvasRef.current;
-        if (!current || current.type === 'copilot-extension' || current.type === 'image') return;
+        if (!current || canvasTypeOf(current) === 'copilot-extension' || canvasTypeOf(current) === 'image') return;
         try {
             await copyText(current.content);
             flashExportStatus('Copied');
@@ -82,7 +84,7 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
 
     const download = useCallback(() => {
         const current = canvasRef.current;
-        if (!current || current.type === 'copilot-extension') return;
+        if (!current || canvasTypeOf(current) === 'copilot-extension') return;
         try {
             const { data, type } = downloadBlobPartsFor(current);
             const blob = new Blob([data], { type });
@@ -95,9 +97,9 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
 
     const saveToNotes = useCallback(async () => {
         const current = canvasRef.current;
-        if (!current || current.type !== 'markdown') return;
+        if (!current || canvasTypeOf(current) !== 'markdown') return;
         try {
-            await client.notes.saveContent(workspaceId, notesPathFor(current), current.content);
+            await notesFiles(client).saveContent(workspaceId, notesPathFor(current), current.content);
             flashExportStatus('Saved to Notes');
         } catch {
             flashExportStatus('Save to Notes failed');
@@ -115,16 +117,16 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         // have no meaningful static-HTML snapshot — not HTML-exportable.
         // HTML pages are already HTML (Download file), and images have no
         // document body to export.
-        if (current.type === 'kusto' || current.type === 'copilot-extension'
-            || current.type === 'html' || current.type === 'image') return;
+        const type = canvasTypeOf(current);
+        if (type === 'kusto' || type === 'copilot-extension' || type === 'html' || type === 'image') return;
         setExportOpen(false);
         try {
             const result = await exportCanvasAsHtml(
                 {
-                    title: current.title,
-                    type: current.type,
+                    title: current.name,
+                    type: type as ExportableCanvas['type'],
                     content: current.content,
-                    language: current.language,
+                    language: canvasLanguageOf(current),
                     workspaceId,
                 },
                 createHtmlExportDeps(),

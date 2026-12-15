@@ -170,12 +170,10 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
         scheduleManager: makeScheduleManager(),
         dataDir: '/tmp/coc-test',
         configPath: undefined,
-        tokenTtlMs: undefined,
         globalWorkspaceRootPath: '/tmp/global',
         resolvedAiService: {} as any,
         getWsServer: () => wsServer,
         queuePersistence: makeQueuePersistence(),
-        notesSearchService: { search: vi.fn() } as any,
         runtimeConfigService: {
             onChange: vi.fn().mockReturnValue(() => {}),
             config: {
@@ -350,7 +348,6 @@ describe('registerAllRoutes', () => {
                 config: opts.runtimeConfigService, teams: composition!.teamsMessagingManager,
                 store: opts.store, dataDir: tmpDir, execution, onResult: expect.any(Function),
                 decisionService: opts.decisionService,
-                routes: expect.any(Array),
             });
             expect(getConfig().features?.teamsReactionDelegation).toBeUndefined();
             expect(opts.runtimeConfigService!.config.defaultProvider).toBe('copilot');
@@ -609,28 +606,27 @@ describe('registerAllRoutes', () => {
         }
     });
 
-    it('populates the routes array with a large set of routes', () => {
+    it('registers only the routes that must stay HTTP', () => {
         const routes: Route[] = [];
         registerAllRoutes(routes, makeOpts());
-        // There should be many routes registered (well over 30)
-        expect(routes.length).toBeGreaterThan(30);
+        // Everything else is RPC: file bytes, admin export/import and the schedule webhook.
+        expect(routes.map(r => `${r.method} ${String(r.pattern)}`)).toEqual(expect.arrayContaining([
+            'GET /api/raw', 'GET /api/admin/export', 'POST /api/admin/import',
+        ]));
+        expect(routes.some(r => r.method === 'POST' && String(r.pattern).includes('fire'))).toBe(true);
     });
 
     it.each([
-        [undefined, 'ENTRY_NOT_FOUND'],
-        [true, 'ENTRY_NOT_FOUND'],
-        [false, 'EXPLORER_DELETE_DISABLED'],
-    ] as const)('gates Explorer deletion on live features.explorerDelete (%s)', async (explorerDelete, code) => {
+        [undefined, true],
+        [true, true],
+        [false, false],
+    ] as const)('gates Explorer deletion on live features.explorerDelete (%s)', (explorerDelete, enabled) => {
         const routes: Route[] = [];
         const opts = makeOpts();
         if (explorerDelete !== undefined) Object.assign(opts.runtimeConfigService!.config.features, { explorerDelete });
-        registerAllRoutes(routes, opts);
-        const found = findRoute(routes, 'DELETE', '/api/repos/missing-workspace/entry')!;
-        const res = fakeRes();
-        await found.route.handler({ url: '/api/repos/missing-workspace/entry?path=a.txt' } as any, res, found.match);
-        // An unknown workspace never reaches deletion; only the gate decides the code.
-        expect(res.statusCode).toBe(404);
-        expect(JSON.parse(res.body)).toMatchObject({ code, partial: false, removedEntries: 0 });
+        const { rpc } = registerAllRoutes(routes, opts);
+        expect(rpc.repoFiles.isDeleteEnabled()).toBe(enabled);
+        expect(findRoute(routes, 'DELETE', '/api/repos/missing-workspace/entry')).toBeUndefined();
     });
 
     it('subscribes messaging workers to queue lifecycle events', async () => {
@@ -681,43 +677,12 @@ describe('registerAllRoutes', () => {
         expect(notices).toHaveBeenCalledOnce();
     });
 
-    it('routes authorized Notes searches through the required scoped service', async () => {
+    it('registers no notes file routes (FileService serves notes)', () => {
         const routes: Route[] = [];
-        const store = makeStore();
-        vi.mocked(store.getWorkspaces).mockResolvedValue([{
-            id: 'workspace-1',
-            name: 'Workspace One',
-            rootPath: '/tmp/workspace-1',
-        }]);
-        const search = vi.fn().mockResolvedValue({
-            results: [{ path: 'note.md', matches: [{ line: 1, text: 'needle' }] }],
-            truncated: false,
-        });
-        registerAllRoutes(routes, makeOpts({
-            store,
-            dataDir: tmpDir,
-            notesSearchService: { search } as any,
-        }));
-        const found = findRoute(routes, 'GET', '/api/workspaces/workspace-1/notes/search');
-        expect(found).toBeDefined();
-
-        const res = fakeRes();
-        await found!.route.handler({
-            url: '/api/workspaces/workspace-1/notes/search?q=needle',
-        } as any, res, found!.match);
-
-        expect(search).toHaveBeenCalledWith({
-            workspaceId: 'workspace-1',
-            rootId: 'default',
-            absolutePath: path.join(tmpDir, 'repos', 'workspace-1', 'notes'),
-            isDefault: true,
-            isTaskDerived: false,
-        }, 'needle');
-        expect(res.statusCode).toBe(200);
-        expect(JSON.parse(res.body)).toEqual({
-            results: [{ path: 'note.md', matches: [{ line: 1, text: 'needle' }] }],
-            truncated: false,
-        });
+        registerAllRoutes(routes, makeOpts());
+        for (const p of ['tree', 'content', 'page', 'path', 'order', 'search']) {
+            expect(findRoute(routes, 'GET', `/api/workspaces/workspace-1/notes/${p}`), p).toBeUndefined();
+        }
     });
 
     it('registers no wiki API routes', () => {
@@ -761,28 +726,24 @@ describe('registerAllRoutes', () => {
 
         const patterns = routes.map(r => (typeof r.pattern === 'string' ? r.pattern : r.pattern.toString()));
 
-        // Processes
-        expect(patterns.some(p => p.includes('/api/processes'))).toBe(true);
-        // Queue
-        expect(patterns.some(p => p.includes('/api/queue'))).toBe(true);
+        // Processes are RPC-only (ChatService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/processes'))).toBe(false);
         // Schedules (nested under /api/workspaces/:id/schedules)
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
-        // Tasks (nested under /api/workspaces/:id/tasks)
-        expect(patterns.some(p => p.includes('tasks'))).toBe(true);
-        // Workflows (nested under /api/workspaces/:id/workflows or /summary)
-        expect(patterns.some(p => p.includes('summary'))).toBe(true);
+        // Task files and task generation are RPC-only (FileService, ChatService.CreateChat).
+        expect(patterns.some(p => /\/tasks\/(generate|discover)/.test(p))).toBe(false);
         // Admin
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
-        // Agent providers
-        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(true);
-        // Logs
-        expect(patterns.some(p => p.includes('/api/logs'))).toBe(true);
-        // Remote servers
-        expect(patterns.some(p => p.includes('/api/servers'))).toBe(true);
-        // Terminal status
-        expect(patterns.some(p => p.includes('/api/terminal/status'))).toBe(true);
-        // Memory
-        expect(patterns.some(p => p.includes('/api/memory'))).toBe(true);
+        // Agent providers are RPC-only (ExtensionService providers); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
+        // Logs are RPC-only (ServerService.WatchLogs).
+        expect(patterns.some(p => p.includes('/api/logs'))).toBe(false);
+        // Remote servers are RPC-only (ServerService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);
+        // Terminals are RPC-only (ServerService); the WebSocket stays.
+        expect(patterns.some(p => p.includes('/terminals'))).toBe(false);
+        // Memory config was removed.
+        expect(patterns.some(p => p.includes('/api/memory'))).toBe(false);
     });
 
     it('does not mutate the opts object', () => {
@@ -836,12 +797,8 @@ describe('registerAllRoutes', () => {
         }));
 
         expect(result.dreamIdleScheduler).toBeDefined();
-        const found = findRoute(routes, 'POST', '/api/workspaces/ws-dream/dreams/run');
-        expect(found).toBeDefined();
-        const res = fakeRes();
-        await found!.route.handler(fakeJsonReq('POST', {}), res, found!.match);
+        await result.rpc.dreams.run('ws-dream');
 
-        expect(res.statusCode).toBe(202);
         expect(bridge.enqueue).toHaveBeenCalledOnce();
         const input = bridge.enqueue.mock.calls[0][0];
         expect(input).toMatchObject({

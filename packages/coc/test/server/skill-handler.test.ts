@@ -17,7 +17,8 @@ vi.mock('os', async (importOriginal) => {
     };
 });
 
-import { registerSkillRoutes, sortSkillsByUsage, skillCache, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace, readConfiguredGlobalExtraFolders } from '../../src/server/skills/skill-handler';
+import { registerSkillRoutes } from './helpers/skill-rpc-routes';
+import { sortSkillsByUsage, skillCache, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace, readConfiguredGlobalExtraFolders } from '../../src/server/skills/skill-handler';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
 import { getRepoDataPath, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -310,17 +311,6 @@ describe('registerSkillRoutes', () => {
         expect(fs.existsSync(skillDir)).toBe(false);
     });
 
-    it('DELETE /api/workspaces/:id/skills/bundled returns 400 (reserved name)', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'DELETE', `/api/workspaces/${workspaceId}/skills/bundled`
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills (enriched response)
-    // -----------------------------------------------------------------------
-
     it('GET /api/workspaces/:id/skills returns enriched fields with frontmatter', async () => {
         const skillsDir = path.join(workspaceDir, '.github', 'skills');
         const skillDir = path.join(skillsDir, 'test-skill');
@@ -467,20 +457,6 @@ describe('registerSkillRoutes', () => {
         expect(statusCode).toBe(404);
     });
 
-    it('GET /api/workspaces/:id/skills/:name returns 400 for reserved names', async () => {
-        // 'scan' and 'install' are POST-only routes, so GET would hit the detail endpoint
-        for (const reserved of ['scan', 'install']) {
-            const { statusCode } = await dispatchRoute(
-                routes, 'GET', `/api/workspaces/${workspaceId}/skills/${reserved}`
-            );
-            expect(statusCode).toBe(400);
-        }
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills/:name/file (file content endpoint)
-    // -----------------------------------------------------------------------
-
     function makeFileSkill(): string {
         const skillsDir = path.join(workspaceDir, '.github', 'skills');
         const skillDir = path.join(skillsDir, 'file-skill');
@@ -582,18 +558,6 @@ describe('registerSkillRoutes', () => {
         );
         expect(statusCode).toBe(400);
     });
-
-    it('GET /api/workspaces/:id/skills/:name/file rejects reserved skill names', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/bundled/file?path=${encodeURIComponent('SKILL.md')}`,
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills (sorted by usage)
-    // -----------------------------------------------------------------------
 
     it('GET /api/workspaces/:id/skills returns skills sorted by usage when dataDir provided', async () => {
         // Create three skills
@@ -968,14 +932,6 @@ describe('registerSkillRoutes', () => {
         skillCache.set(workspaceId, { skills: [{ name: 'stale-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
 
         await dispatchRoute(routes, 'POST', `/api/workspaces/${workspaceId}/skills/install`, { source: 'bundled', skills: [] });
-        expect(skillCache.has(workspaceId)).toBe(false);
-    });
-
-    it('POST /api/workspaces/:id/skills/scan clears the skill cache for that workspace', async () => {
-        // Populate cache
-        skillCache.set(workspaceId, { skills: [{ name: 'stale-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
-
-        await dispatchRoute(routes, 'POST', `/api/workspaces/${workspaceId}/skills/scan`, { url: 'https://github.com/x' });
         expect(skillCache.has(workspaceId)).toBe(false);
     });
 

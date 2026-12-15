@@ -7,6 +7,7 @@ import { GitFileReview, NAV_WIDTH_STORAGE_KEY } from '../../../src/react/feature
 import { commonReviewDirectory, filterReviewFiles, groupReviewFiles, reviewFileKind } from '../../../src/react/features/git/diff/gitReviewFiles';
 import type { DiffSource } from '../../../src/react/features/git/diff/diffSource';
 import { gitReviewFileControl, openGitReviewFileMenu } from '../../helpers/gitReviewFileMenu';
+import { panelFraction } from '../../helpers/panelSize';
 
 const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
 
@@ -374,23 +375,20 @@ describe('single-row review toolbar', () => {
         expect(screen.getByTestId('git-review-file-index').textContent).toBe('4 files');
         expect(screen.queryByTestId('git-review-change-stats')).toBeNull();
     });
-    it('renders context identity, classify, actions, overflow-only items and below content', () => {
+    it('renders context identity, actions, overflow-only items and below content', () => {
         const action = vi.fn(); const menuOnly = vi.fn();
         const title = 'feat: '.padEnd(400, 'very long commit subject ');
         render(<GitFileReview {...props} header={{
             identity: <button type="button" className="git-review-title" title={title}>{title}</button>,
-            classify: <button type="button">Classify</button>,
             actions: [{ id: 'chat', label: 'Toggle AI chat', icon: <svg aria-hidden="true" />, onClick: action, pressed: false, count: 3, testId: 'chat' }],
             menuActions: [{ id: 'copy', label: 'Copy full SHA', icon: null, onClick: menuOnly, testId: 'copy' }],
             below: <div data-testid="below">details</div>,
         }} />);
         expect(toolbar().contains(screen.getByRole('button', { name: title }))).toBe(true);
         expect(toolbar().firstElementChild!.className).toBe('git-review-identity');
-        const classify = screen.getByRole('button', { name: 'Classify', exact: true });
         const fileTrigger = screen.getByTestId('git-review-file-menu-trigger');
         const chat = screen.getByRole('button', { name: 'Toggle AI chat' });
-        expect(fileTrigger.compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(classify.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(fileTrigger.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Toggle AI chat' }).textContent).toBe('3');
         expect(toolbar().contains(screen.getByTestId('below'))).toBe(false);
         const more = screen.getByRole('button', { name: 'More review actions' });
@@ -528,7 +526,7 @@ describe('resizable changed-files separator', () => {
         expect(navWidth()).toBe('180px');
         fireEvent.keyDown(separator(), { key: 'End' });
         expect(navWidth()).toBe('560px');
-        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe('560');
+        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe(panelFraction(560, window.innerWidth));
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
         expect(panel.mock.calls.slice(mounts).every(([p]) => p.filePath === 'src/z.ts')).toBe(true);
         fireEvent.doubleClick(separator());
@@ -541,7 +539,7 @@ describe('resizable changed-files separator', () => {
         fireEvent.mouseMove(document, { clientX: 362 });
         fireEvent.mouseUp(document);
         expect(navWidth()).toBe('362px');
-        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe('362');
+        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe(panelFraction(362, window.innerWidth));
     });
     it('caps the list so the diff keeps room, and restores the preference when the container widens', () => {
         localStorage.setItem(NAV_WIDTH_STORAGE_KEY, '500');
@@ -554,7 +552,8 @@ describe('resizable changed-files separator', () => {
         expect(navWidth()).toBe('400px');
         resizeObservers.forEach(fire => fire(300));
         expect(navWidth()).toBe('180px');
-        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe('500');
+        // The legacy px preference was migrated to a share of the window.
+        expect(localStorage.getItem(NAV_WIDTH_STORAGE_KEY)).toBe(panelFraction(500, window.innerWidth));
         resizeObservers.forEach(fire => fire(1400));
         expect(navWidth()).toBe('500px');
     });

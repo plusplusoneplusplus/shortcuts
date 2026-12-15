@@ -97,10 +97,18 @@ describe('AppContext reducer', () => {
             expect(result.processes[0].name).toBe('test');
         });
 
-        it('is a no-op for unknown process id', () => {
+        it('drops a cached error the new snapshot no longer carries', () => {
+            const state = makeState({ processes: [{ id: 'p1', status: 'failed', error: 'Interrupted by server restart' }] });
+            const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p1', status: 'completed' } });
+            expect(result.processes[0]).not.toHaveProperty('error');
+            const failed = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p1', status: 'failed', error: 'boom' } });
+            expect(failed.processes[0].error).toBe('boom');
+        });
+
+        it('adds an unknown process id (the page-load index holds recent and active chats only)', () => {
             const state = makeState({ processes: [{ id: 'p1' }] });
             const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p999', status: 'failed' } });
-            expect(result).toBe(state);
+            expect(result.processes).toEqual([{ id: 'p1' }, { id: 'p999', status: 'failed' }]);
         });
 
         it('leaves other processes unchanged', () => {

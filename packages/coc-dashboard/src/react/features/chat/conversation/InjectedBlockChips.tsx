@@ -11,12 +11,14 @@ export interface InjectedBlockChipsProps {
     selectedSkills?: string;
     /** Skill names parsed out of `selectedSkills`; drives one chip each. */
     skillNames?: string[];
+    /** Server instructions that delivered a late ask_user answer. */
+    askUserResume?: string;
 }
 
 /** Skills shown before the `+N` chip takes over. */
 const SKILL_CHIP_LIMIT = 4;
 
-type ChipKind = 'mode' | 'style' | 'skill';
+type ChipKind = 'mode' | 'style' | 'skill' | 'resume';
 
 interface Chip {
     /** Stable identity for the open/closed panel state. */
@@ -67,13 +69,20 @@ const CHIP_KIND_CLASSES: Record<ChipKind, string> = {
         'dark:border-[#5a4a2a] dark:bg-[#3a2f1a] dark:text-[#fbbf24]',
     ),
     skill: cn(
-        'border-[#b3d7ff] bg-[#dceeff] text-[#005a9e]',
-        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-[#7bbef3]',
+        'border-[#cdc7f8] bg-[#e5e2fb] text-[#4a3bcc]',
+        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-[#8577f5]',
+    ),
+    resume: cn(
+        'border-[#d0d7de] bg-[#f6f8fa] text-[#57606a]',
+        'dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#9aa0a6]',
     ),
 };
 
-function buildChips({ chatMode, chatStyle, selectedSkills, skillNames }: InjectedBlockChipsProps): Chip[] {
+function buildChips({ chatMode, chatStyle, selectedSkills, skillNames, askUserResume }: InjectedBlockChipsProps): Chip[] {
     const chips: Chip[] = [];
+    if (askUserResume) {
+        chips.push({ id: 'ask-user-resume', kind: 'resume', label: 'Late answer', block: askUserResume });
+    }
     if (chatMode) {
         chips.push({ id: 'chat-mode', kind: 'mode', label: chatModeLabel(chatMode), block: chatMode });
     }

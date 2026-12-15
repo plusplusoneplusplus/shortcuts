@@ -1,7 +1,7 @@
 /**
  * In-process ring buffer + EventEmitter for live server log streaming.
- * All coc-server log calls are captured here so the /api/logs endpoints
- * can serve real-time SSE streams and history without requiring a log file.
+ * All coc-server log calls are captured here so ServerService.WatchLogs
+ * can serve live entries and history without requiring a log file.
  */
 
 import { EventEmitter } from 'events';

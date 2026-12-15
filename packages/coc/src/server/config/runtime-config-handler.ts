@@ -1,16 +1,15 @@
 /**
- * Exposes GET /api/config/runtime so the SPA can fetch current feature
- * flags from the RuntimeConfigService instead of relying on stale
- * HTML-embedded window.__DASHBOARD_CONFIG__.
+ * The dashboard's runtime config: feature flags from the live
+ * RuntimeConfigService, embedded in the served HTML and answered fresh by
+ * ServerService.GetServer (Server.features) so admin changes apply without a
+ * reload.
  */
 
-import type { Route } from '../types';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import { sendJson } from '../shared/router';
-import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
+import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { shortenHostname } from '../core/hostname-utils';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /**
@@ -36,12 +35,6 @@ export function buildRuntimeFeatures(config: Partial<ResolvedCLIConfig>): Runtim
     } as RuntimeDashboardConfig['features'];
 }
 
-export interface RuntimeConfigRouteOptions {
-    runtimeConfigService: RuntimeConfigService;
-    hostname: string;
-    bindAddress: string;
-}
-
 export function buildRuntimeDashboardConfig(
     runtimeConfigService: RuntimeConfigService,
     hostname: string,
@@ -54,24 +47,4 @@ export function buildRuntimeDashboardConfig(
         hostname: config.serve?.serverName || shortenHostname(hostname),
         bindAddress,
     };
-}
-
-export function registerRuntimeConfigRoutes(
-    routes: Route[],
-    options: RuntimeConfigRouteOptions,
-): void {
-    const { runtimeConfigService, hostname, bindAddress } = options;
-
-    routes.push({
-        method: 'GET',
-        pattern: '/api/config/runtime',
-        handler: (_req, res) => {
-            const response = buildRuntimeDashboardConfig(
-                runtimeConfigService,
-                hostname,
-                bindAddress,
-            );
-            sendJson(res, response);
-        },
-    });
 }

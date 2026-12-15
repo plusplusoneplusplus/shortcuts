@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CocClient, GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';
 import { useRepoGitSelection } from '../../../src/react/features/git/repoGitTab/useRepoGitSelection';
@@ -35,7 +36,7 @@ const commits: GitCommit[] = Array.from({ length: 51 }, (_, index) => ({
     hash: (51 - index).toString(16).padStart(40, '0'),
     shortHash: (51 - index).toString(16).padStart(7, '0'),
     subject: `Outgoing change ${index}`,
-    author: 'Example', date: '2026-10-01T12:00:00Z',
+    author: 'Example', date: '2026-10-01T12:00:00.000Z',
     parentHashes: ['a'.repeat(40)], body: `Full metadata ${index}`,
 }));
 const selected = commits[50];
@@ -99,8 +100,8 @@ function Harness({ group, remote }: { group: boolean; remote: boolean }) {
             detail={<div>Chat detail</div>}
             railGit={group
                 ? <GroupRailGit selectionId={routingRef} routingRef={routingRef} client={client} scopeLabel="Group" members={[
-                    { workspaceId: 'repo-first', name: 'First', stale: false, readOnly: false },
-                    { workspaceId: 'repo-member', name: 'Member', stale: false, readOnly: false },
+                    { id: 'repo-first', name: 'First', missing: false, readOnly: false },
+                    { id: 'repo-member', name: 'Member', missing: false, readOnly: false },
                 ]} />
                 : <RepoRailGit workspaceId={scope} routingRef={routingRef} client={client} scopeLabel="Repo" onRevealGitView={panel.revealView} />} />
         <div data-testid="right-panel" data-open={String(panel.detailOpen)}>
@@ -186,7 +187,7 @@ describe('Sync preview detail-only navigation', () => {
         }
         const assertSelection = () => {
             expect(selection.view).toEqual({ type: 'commit', commit: selected });
-            expect(selection.selectedCommit).toBe(selected);
+            expect(selection.selectedCommit).toEqual(selected);
             expect(selection.selectedHashes.has(selected.hash)).toBe(true);
             expect(screen.getByTestId('right-panel')).toHaveAttribute('data-open', 'true');
             expect(screen.getByTestId('unified-git-tab')).toContainElement(screen.getByTestId('commit-detail'));

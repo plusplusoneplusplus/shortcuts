@@ -4,8 +4,9 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { CocNetworkError } from '../../api/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
+import { chatReads } from '../../api/chatReads';
 
 export interface ProcessSearchResult {
     processId: string;
@@ -88,7 +89,7 @@ export function useProcessSearch(
     const client = useCocClient(workspace);
 
     const executeSearch = useCallback(async (q: string, signal: AbortSignal, offset = 0) => {
-        return client.processes.search({
+        return chatReads(client).search({
             q,
             ...(workspace && workspace !== '__all' ? { workspace } : {}),
             ...(statusFilter && statusFilter !== '__all' ? { status: statusFilter } : {}),

@@ -76,7 +76,8 @@ function stubClient(baseUrl?: string) {
     const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
     const get = vi.spyOn(client.processes, 'get').mockResolvedValue({ process: { id: 'queue_chat', status: 'completed' } } as never);
     const send = vi.spyOn(client.processes, 'sendMessage').mockResolvedValue({} as never);
-    const queue = vi.spyOn(client.queue, 'getTask').mockResolvedValue({ task: { id: 'chat', processId: 'queue_chat', status: 'completed' } } as never);
+    const queue = vi.fn().mockResolvedValue({ task: { id: 'chat', processId: 'queue_chat', status: 'completed' } });
+    Object.assign(client, { queue: { getTask: queue } });
     return { client, get, send, queue };
 }
 

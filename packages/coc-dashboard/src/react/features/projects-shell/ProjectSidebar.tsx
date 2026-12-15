@@ -1,3 +1,4 @@
+import { requestNewChatFocus } from '../chat/newChatFocus';
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
  * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
@@ -10,15 +11,16 @@
  * remembered in localStorage. Double-click the edge to reset it.
  */
 
-import { useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useState, type DragEvent, type ReactNode, type KeyboardEvent } from 'react';
 import { cn } from '../../ui';
-import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { openQuickSwitcher } from '../../layout/quick-switcher/quickSwitcherEvents';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ThreadStateDot } from './ThreadStateDot';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { RemoteSectionError } from './RemoteSectionError';
+import { useProjectChats } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -31,6 +33,7 @@ import {
     chatHash,
     pinKey,
     projectHash,
+    reorderIds,
     resolvePinned,
     type ProjectSection,
     type ShellChat,
@@ -39,6 +42,12 @@ import {
 } from './projectsModel';
 
 export const REPOS_OPEN_KEY = 'coc-projects-shell-repos-open';
+/** Selection ids of repos whose chats show nested under their row. */
+export const REPOS_EXPANDED_KEY = 'coc-projects-shell-repos-expanded';
+/** Chats shown under an expanded repo before "Show more". */
+export const REPO_SIDEBAR_CHATS = 5;
+/** Summaries read per expanded repo (chats plus their threads). */
+export const REPO_SIDEBAR_READ_LIMIT = 30;
 export const ARCHIVED_OPEN_KEY = 'coc-projects-shell-archived-open';
 export const SIDEBAR_WIDTH_KEY = 'coc-projects-shell-sidebar-width';
 export const SIDEBAR_DEFAULT_WIDTH = 264;
@@ -64,7 +73,15 @@ export interface ProjectSidebarProps {
     /** Selection ids of projects with chats running or queued. */
     runningProjects?: ReadonlySet<string>;
     onTogglePin: (key: string) => void;
+    /**
+     * A project was dragged (or moved with Alt+Up/Down) within its list: the
+     * list's projects and their new order, by selection id. Only projects whose
+     * server keeps an order (`sortOrder` set) can move. Without it, rows don't drag.
+     */
+    onReorderProjects?: (projects: ShellProject[], newOrder: string[]) => void;
     onNewProject: () => void;
+    /** Reload the project lists (Retry on a remote server whose list failed to load). */
+    onRetryProjects?: () => void | Promise<void>;
     /** Archived projects, listed under a collapsed Archived section. */
     archived?: ShellProject[];
     /**
@@ -140,13 +157,77 @@ function readOpen(key: string): boolean {
     try { return window.localStorage.getItem(key) === '1'; } catch { return false; }
 }
 
+function readExpandedRepos(): string[] {
+    try {
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(REPOS_EXPANDED_KEY) ?? '[]');
+        return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch { return []; }
+}
+
+/**
+ * A repo under Repos: the row opens the repo page, the chevron shows or hides
+ * its newest chats nested below (read only while shown, re-read on server
+ * change signals), then "Show more" to the repo page's full list.
+ */
+function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
+    repo: ShellProject; active: boolean; expanded: boolean; taskId: string | null; onToggle: () => void; onOpen: () => void;
+}) {
+    return (
+        <div data-testid="projects-repo" data-repo-id={repo.selectionId}>
+            <div className="group relative">
+                <a href={projectHash(repo.selectionId)} data-testid="projects-repo-row" onClick={onOpen}
+                    className={cn(ROW, 'py-1 pr-8', active && ACTIVE, repo.offline && 'opacity-60')}>
+                    <Icon name="repo" />
+                    <span className="truncate">{repo.name}</span>
+                    {repo.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{repo.serverLabel}</span>}
+                </a>
+                <button type="button" onClick={onToggle} aria-expanded={expanded}
+                    aria-label={`${expanded ? 'Hide' : 'Show'} ${repo.name} chats`} title={expanded ? 'Hide chats' : 'Show chats'}
+                    data-testid="projects-repo-expand"
+                    className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:opacity-100 group-hover:opacity-100 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                        expanded ? 'opacity-100' : 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
+                    <Chevron open={expanded} />
+                </button>
+            </div>
+            {expanded && <RepoChats repo={repo} taskId={taskId} />}
+        </div>
+    );
+}
+
+function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null }) {
+    // Summaries include threads (child chats), so read a few pages' worth more than shown.
+    const { chats, truncated, loaded, error } = useProjectChats(repo.selectionId, repo.workspaceId, REPO_SIDEBAR_READ_LIMIT);
+    const shown = chats.slice(0, REPO_SIDEBAR_CHATS);
+    const NOTE = 'py-1 pl-[34px] pr-2 text-[12px] text-[#8a8a8a]';
+    return (
+        <div data-testid="projects-repo-chats">
+            {!loaded && !error && <div className={NOTE}>Loading…</div>}
+            {error && !loaded && <div className={NOTE} title={error}>Couldn't load chats</div>}
+            {loaded && chats.length === 0 && <div className={NOTE}>No chats yet</div>}
+            {shown.map(chat => (
+                <a key={chat.summary.id} href={chatHash(repo.selectionId, chat.summary.id)} data-testid="projects-repo-chat-row"
+                    className={cn(ROW, 'py-1 pl-[34px]', taskId === chat.summary.id && ACTIVE)}>
+                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                    {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
+                </a>
+            ))}
+            {(chats.length > REPO_SIDEBAR_CHATS || truncated) && (
+                <a href={projectHash(repo.selectionId)} data-testid="projects-repo-show-more"
+                    className="flex w-full items-center rounded-md py-1 pl-[34px] pr-2 text-left text-[12px] text-[#616161] no-underline hover:bg-[#e8e8e8] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                    Show more
+                </a>
+            )}
+        </div>
+    );
+}
+
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin,
-    onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
+    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
+    onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
-    const quickSwitcherEnabled = useQuickSwitcherEnabled();
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
     const [archivedOpen, setArchivedOpen] = useState(() => readOpen(ARCHIVED_OPEN_KEY));
+    const [expandedRepos, setExpandedRepos] = useState<string[]>(readExpandedRepos);
     const [renamingId, setRenamingId] = useState<string | null>(null);
     const [recentsOpen, setRecentsOpen] = useState(true);
     const resizable = className === undefined;
@@ -178,7 +259,68 @@ export function ProjectSidebar({
             return !open;
         });
     };
+    // Drag to reorder: a row moves only within its own list (Pinned per server, or one server's section).
+    const [dragging, setDragging] = useState<{ list: string; id: string } | null>(null);
+    const [dropAt, setDropAt] = useState<{ id: string; position: 'above' | 'below' } | null>(null);
+    const endDrag = () => { setDragging(null); setDropAt(null); };
+    /** Props that make a row draggable within `list` (the projects of one list, in order). */
+    const reorderProps = (listKey: string, list: ShellProject[], project: ShellProject) => {
+        if (!onReorderProjects || project.sortOrder === undefined || list.length < 2) {return {};}
+        const ids = list.map(p => p.selectionId);
+        const move = (next: string[] | null) => { if (next) {onReorderProjects(list, next);} };
+        return {
+            draggable: true,
+            'data-reorderable': 'true',
+            onDragStart: (e: DragEvent<HTMLDivElement>) => {
+                e.dataTransfer.effectAllowed = 'move';
+                setDragging({ list: listKey, id: project.selectionId });
+            },
+            onDragOver: (e: DragEvent<HTMLDivElement>) => {
+                if (!dragging || dragging.list !== listKey) {return;}
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const rect = e.currentTarget.getBoundingClientRect();
+                const position = e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+                if (dropAt?.id !== project.selectionId || dropAt.position !== position) {setDropAt({ id: project.selectionId, position });}
+            },
+            onDrop: (e: DragEvent<HTMLDivElement>) => {
+                if (!dragging || dragging.list !== listKey) {return;}
+                e.preventDefault();
+                const rect = e.currentTarget.getBoundingClientRect();
+                move(reorderIds(ids, dragging.id, project.selectionId, e.clientY < rect.top + rect.height / 2 ? 'above' : 'below'));
+                endDrag();
+            },
+            onDragEnd: endDrag,
+            onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) {return;}
+                const at = ids.indexOf(project.selectionId);
+                const target = ids[e.key === 'ArrowUp' ? at - 1 : at + 1];
+                if (!target) {return;}
+                e.preventDefault();
+                move(reorderIds(ids, project.selectionId, target, e.key === 'ArrowUp' ? 'above' : 'below'));
+            },
+        };
+    };
+    /** The line that shows where a dragged row will land. */
+    const dropLine = (project: ShellProject) => dropAt?.id === project.selectionId && dragging && dragging.id !== project.selectionId ? (
+        <span aria-hidden="true" data-testid="projects-drop-line"
+            className={cn('pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]', dropAt.position === 'above' ? '-top-px' : '-bottom-px')} />
+    ) : null;
+    const draggingClass = (project: ShellProject) => dragging?.id === project.selectionId && 'opacity-50';
+    // Pinned projects, one list per server.
+    const pinnedProjectLists = new Map<string, ShellProject[]>();
+    for (const entry of pinnedEntries) {
+        if (entry.kind !== 'project' || entry.project.pinned !== true) {continue;}
+        const listKey = `pinned:${entry.project.baseUrl ?? ''}`;
+        pinnedProjectLists.set(listKey, [...(pinnedProjectLists.get(listKey) ?? []), entry.project]);
+    }
+
     const toggleRepos = persistToggle(REPOS_OPEN_KEY, setReposOpen);
+    const toggleRepo = (selectionId: string) => setExpandedRepos(list => {
+        const next = list.includes(selectionId) ? list.filter(id => id !== selectionId) : [...list, selectionId];
+        try { window.localStorage.setItem(REPOS_EXPANDED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+        return next;
+    });
     const toggleArchived = persistToggle(ARCHIVED_OPEN_KEY, setArchivedOpen);
 
     /** A project row: inline rename field, or the link with its ⋯ menu (or plain pin button when there is no menu). */
@@ -199,7 +341,7 @@ export function ProjectSidebar({
                     <span className="truncate">{project.name}</span>
                     {runningProjects?.has(project.selectionId) && (
                         <span className="ml-auto flex flex-none items-center gap-1 text-[11px] text-[#8a8a8a] group-hover:invisible" data-testid="projects-project-running">
-                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#0078d4] border-t-transparent" />
+                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />
                             Running
                         </span>
                     )}
@@ -233,10 +375,10 @@ export function ProjectSidebar({
                 </div>
             )}
             <div className="flex flex-col gap-0.5 px-2 pt-1">
-                <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
+                <a href={NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
                 </a>
-                <a href={SEARCH_HASH} onClick={event => { if (quickSwitcherEnabled && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openQuickSwitcher(); } }} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
+                <a href={SEARCH_HASH} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openQuickSwitcher(); } }} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
                     <Icon name="search" /><span>Search</span>
                 </a>
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>
@@ -255,7 +397,7 @@ export function ProjectSidebar({
                 {messagesUnread !== null && (
                     <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>
                         <Icon name="messages" /><span className="flex-1">Messages</span>
-                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#0078d4] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
+                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#5b4bdb] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
                     </a>
                 )}
             </div>
@@ -264,8 +406,13 @@ export function ProjectSidebar({
                 {pinnedEntries.length > 0 && (
                     <div data-testid="projects-pinned">
                         <div className={HEADING}><span>Pinned</span></div>
-                        {pinnedEntries.map(entry => (
-                            <div key={entry.key} className="group relative">
+                        {pinnedEntries.map(entry => {
+                            const listKey = entry.kind === 'project' ? `pinned:${entry.project.baseUrl ?? ''}` : '';
+                            const list = pinnedProjectLists.get(listKey);
+                            return (
+                            <div key={entry.key} className={cn('group relative', entry.kind === 'project' && draggingClass(entry.project))}
+                                {...(entry.kind === 'project' && list ? reorderProps(listKey, list, entry.project) : {})}>
+                                {entry.kind === 'project' && dropLine(entry.project)}
                                 {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
                                     <>
                                         <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
@@ -277,7 +424,8 @@ export function ProjectSidebar({
                                     </>
                                 )}
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
                 <div className={HEADING}>
@@ -288,22 +436,25 @@ export function ProjectSidebar({
                     </button>
                 </div>
                 {projectCount === 0 && (
-                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#0078d4] hover:underline dark:text-[#3794ff]">
+                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
                         Create your first project
                     </button>
                 )}
                 {unpinnedSections.map(section => (
-                    section.projects.length === 0 ? null : (
+                    section.projects.length === 0 && !section.error ? null : (
                         <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
-                            {showServerLabels && (
+                            {(showServerLabels || section.error) && (
                                 <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
                                     {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
                                         fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
                                     <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
+                            {section.error && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
                             {section.projects.map(project => (
-                                <div key={project.selectionId} className="group relative">
+                                <div key={project.selectionId} className={cn('group relative', draggingClass(project))}
+                                    {...reorderProps(`section:${section.label}`, section.projects, project)}>
+                                    {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
                                         project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
                                 </div>
@@ -368,12 +519,11 @@ export function ProjectSidebar({
                         {reposOpen && (
                             <div data-testid="projects-repos">
                                 {repos.map(repo => (
-                                    <a key={repo.selectionId} href={projectHash(repo.selectionId)} data-testid="projects-repo-row"
-                                        className={cn(ROW, 'py-1', activeSelectionId === repo.selectionId && ACTIVE, repo.offline && 'opacity-60')}>
-                                        <Icon name="repo" />
-                                        <span className="truncate">{repo.name}</span>
-                                        {repo.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{repo.serverLabel}</span>}
-                                    </a>
+                                    <RepoRow key={repo.selectionId} repo={repo} taskId={taskId}
+                                        active={activeSelectionId === repo.selectionId}
+                                        expanded={expandedRepos.includes(repo.selectionId)}
+                                        onToggle={() => toggleRepo(repo.selectionId)}
+                                        onOpen={() => { if (!expandedRepos.includes(repo.selectionId)) {toggleRepo(repo.selectionId);} }} />
                                 ))}
                             </div>
                         )}
@@ -389,8 +539,8 @@ export function ProjectSidebar({
                     data-testid="projects-sidebar-resize-handle"
                     onMouseDown={handleMouseDown} onTouchStart={handleTouchStart}
                     onDoubleClick={resetWidth} onKeyDown={onHandleKeyDown}
-                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#007acc]/30 focus-visible:bg-[#007acc]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
-                        isDragging && 'bg-[#007acc]/50')} />
+                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#5b4bdb]/30 focus-visible:bg-[#5b4bdb]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
+                        isDragging && 'bg-[#5b4bdb]/50')} />
             )}
         </nav>
     );

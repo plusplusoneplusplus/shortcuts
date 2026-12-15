@@ -4,8 +4,7 @@ import { StatusBadge, failureLabel } from './ScheduleStatusBadge';
 import { RunHistoryList } from '../chat/RunHistoryList';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
-import { CreateScheduleForm } from './CreateScheduleForm';
-import { PromptScheduleForm } from './PromptScheduleForm';
+import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import { ScheduleTriggersCard } from './ScheduleTriggersCard';
 import { useState, useCallback, useMemo } from 'react';
 
@@ -28,35 +27,12 @@ export interface ScheduleDetailProps {
      */
     showDuplicate?: boolean;
     /**
-     * When `true`, the "Edit" action is disabled (with a tooltip hint) for
-     * non-prompt schedules (script / workflow / pipeline). Defaults to `false`.
-     * The Scheduled-slide main pane sets this because it only hosts the common
-     * Prompt form this pass; editing advanced types continues via the classic
-     * Schedules tab (which leaves this `false` and keeps `CreateScheduleForm`).
-     */
-    disableNonPromptEdit?: boolean;
-    /**
-     * Forwarded to the inline edit `PromptScheduleForm`'s `onDirtyChange`, so a
+     * Forwarded to the inline edit `ScheduleForm`'s `onDirtyChange`, so a
      * host can guard navigate-away while editing. Optional — the classic Repo ▸
      * Schedules tab leaves it unset (no guard).
      */
     onEditDirtyChange?: (dirty: boolean) => void;
 }
-
-/**
- * Whether a schedule can be edited with the common Prompt form. Non-prompt
- * schedules — script / workflow (a `pipeline` param) types — need the advanced
- * `CreateScheduleForm`, which is not brought into the Scheduled-slide main pane
- * this pass. Hosts that only mount the Prompt form pass `disableNonPromptEdit`
- * to grey out Edit for these.
- */
-export function isPromptEditableSchedule(schedule: Schedule): boolean {
-    return (!schedule.targetType || schedule.targetType === 'prompt')
-        && !Object.keys(schedule.params ?? {}).some(k => k === 'pipeline');
-}
-
-/** Hint shown when Edit is disabled for a non-prompt schedule in a prompt-only host. */
-export const NON_PROMPT_EDIT_HINT = 'Edit workflow/script schedules from the Schedules tab';
 
 function computeSuccessRate(history: RunRecord[]): number | null {
     if (!history.length) return null;
@@ -133,7 +109,7 @@ function typeLabel(schedule: Schedule): TypeLabelInfo {
     if (schedule.source === 'repo') {
         return {
             text: 'Repo',
-            pillClass: 'bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7] border-[#b6e3ff] dark:border-[#316dca]',
+            pillClass: 'bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border-[#cdc7f8] dark:border-[#316dca]',
             testId: 'type-label-repo',
         };
     }
@@ -158,13 +134,10 @@ function HeaderIcon({ schedule }: { schedule: Schedule }) {
     return <PromptIcon className={className} />;
 }
 
-export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, disableNonPromptEdit = false, onEditDirtyChange }: ScheduleDetailProps) {
+export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
     const targetBasename = schedule.target.split(/[/\\]/).pop() ?? schedule.target;
     const paramEntries = Object.entries(schedule.params ?? {});
     const [showCommitReminder, setShowCommitReminder] = useState(false);
-    // Non-prompt schedules can't be edited with the Prompt form; a prompt-only
-    // host (the Scheduled-slide main pane) disables their Edit with a hint.
-    const editDisabledForType = disableNonPromptEdit && !isPromptEditableSchedule(schedule);
 
     const handleSaved = useCallback(() => {
         if (schedule.source === 'repo') {
@@ -182,46 +155,15 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
     return (
         <div className="flex flex-col gap-0" data-testid="schedule-detail">
             {editingId === schedule.id ? (
-                isPromptEditableSchedule(schedule) ? (
-                    <PromptScheduleForm
-                        workspaceId={workspaceId}
-                        mode="edit"
-                        scheduleId={schedule.id}
-                        initialValues={{
-                            name: schedule.name,
-                            target: schedule.target,
-                            cron: schedule.cron ?? undefined,
-                            model: schedule.model,
-                            provider: schedule.provider,
-                            chatMode: normalizePromptScheduleMode(schedule.mode, 'ask'),
-                            outputFolder: schedule.outputFolder,
-                            onFailure: schedule.onFailure,
-                        }}
-                        onCreated={handleSaved}
-                        onCancel={onCancelEdit}
-                        onDirtyChange={onEditDirtyChange}
-                    />
-                ) : (
-                    <CreateScheduleForm
-                        workspaceId={workspaceId}
-                        mode="edit"
-                        scheduleId={schedule.id}
-                        initialValues={{
-                            name: schedule.name,
-                            target: schedule.target,
-                            targetType: schedule.targetType,
-                            cron: schedule.cron ?? undefined,
-                            params: { ...schedule.params },
-                            onFailure: schedule.onFailure,
-                            outputFolder: schedule.outputFolder,
-                            model: schedule.model,
-                            provider: schedule.provider,
-                            chatMode: promptMode,
-                        }}
-                        onCreated={handleSaved}
-                        onCancel={onCancelEdit}
-                    />
-                )
+                <ScheduleForm
+                    workspaceId={workspaceId}
+                    mode="edit"
+                    scheduleId={schedule.id}
+                    initialValues={scheduleFormValues(schedule)}
+                    onCreated={handleSaved}
+                    onCancel={onCancelEdit}
+                    onDirtyChange={onEditDirtyChange}
+                />
             ) : (
                 <>
                     {/* ── Header zone ─────────────────────────────────────── */}
@@ -239,7 +181,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             <span>{schedule.name}</span>
                             {schedule.isRunning && (
                                 <span
-                                    className="w-3 h-3 border-2 border-[#0969da] border-t-transparent rounded-full animate-spin flex-shrink-0"
+                                    className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin flex-shrink-0"
                                     aria-label="Running"
                                     data-testid="running-spinner"
                                 />
@@ -319,8 +261,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                         <Button
                             variant="secondary"
                             size="sm"
-                            disabled={schedule.isRunning || editDisabledForType}
-                            title={editDisabledForType ? NON_PROMPT_EDIT_HINT : undefined}
+                            disabled={schedule.isRunning}
                             onClick={() => onEdit(schedule.id)}
                             aria-label="Edit schedule"
                             data-testid="edit-btn"

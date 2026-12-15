@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const {
     richTextProps,
@@ -148,6 +148,10 @@ vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
 }));
 
+vi.mock('../../src/react/admin/plugins/pluginsApi', () => ({
+    pluginsApi: () => ({ list: vi.fn().mockResolvedValue(null) }),
+}));
+
 vi.mock('../../src/react/contexts/QueueContext', () => ({
     useQueue: () => ({ state: {}, dispatch: mockQueueDispatch }),
 }));
@@ -157,9 +161,7 @@ vi.mock('../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockConfig.ralphEnabled,

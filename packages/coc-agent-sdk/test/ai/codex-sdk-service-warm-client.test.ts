@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexSDKService } from '../../src/codex-sdk-service';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
+import { makeWarmKey } from '../../src/warm-client-registry';
 
 const WD = '/test/project';
 const PROCESS_A = 'process-a';
@@ -103,6 +104,47 @@ describe('CodexSDKService — warm-client reuse (AC-02)', () => {
         expect(defaultSdk.startThread).not.toHaveBeenCalled();
         // Exactly one warm client parked for this key.
         expect(registrySize(svc)).toBe(1);
+    });
+
+    it('compaction stops the warm client that holds the thread, so its resume is not refused', async () => {
+        const { ctor } = makeRecordingCtor(() => makeThread('thread-1'));
+        svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });
+        await svc.sendMessage({ prompt: 'hello', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD });
+        await svc.sendMessage({ prompt: 'other', keepWarm: true, warmKey: PROCESS_B, workingDirectory: WD });
+        expect(registrySize(svc)).toBe(2);
+
+        let sizeWhenCompacting = -1;
+        (svc as unknown as { runAppServerRpc: unknown }).runAppServerRpc = vi.fn(async () => {
+            sizeWhenCompacting = registrySize(svc!);
+            return { success: true, tokensRemoved: 0, messagesRemoved: 0 };
+        });
+        await svc.compactSession('thread-1');
+
+        // Both chats ran thread-1 here; the last one to run it (B) is released
+        // before the compaction app-server resumes the thread.
+        expect(sizeWhenCompacting).toBe(1);
+        expect((svc as unknown as { warmRegistry: { has(k: string): boolean } }).warmRegistry.has(makeWarmKey('codex', PROCESS_B))).toBe(false);
+
+        // An unknown thread leaves the pool alone.
+        await svc.compactSession('thread-unknown');
+        expect(registrySize(svc)).toBe(1);
+    });
+
+    it('loads warm threads with codexThreadConfig, and clears it for a turn without it', async () => {
+        const clients: Array<{ setThreadConfig: ReturnType<typeof vi.fn> }> = [];
+        const ctor = vi.fn(function () {
+            const client = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn(() => makeThread()), setThreadConfig: vi.fn() };
+            clients.push(client);
+            return client;
+        }) as unknown as new () => unknown;
+        svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });
+        const codexThreadConfig = { features: { async_compaction: true } };
+
+        await svc.sendMessage({ prompt: 'hello', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD, codexThreadConfig });
+        await svc.sendMessage({ prompt: 'again', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD });
+
+        expect(clients).toHaveLength(1);
+        expect(clients[0].setThreadConfig.mock.calls).toEqual([[codexThreadConfig], [undefined]]);
     });
 
     it('keeps separate warm clients for different process warm keys in the same cwd', async () => {

@@ -17,11 +17,12 @@
 import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem, GoalCheckEvent } from '@plusplusoneplusplus/forge';
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
-import { currentChecklistStep, isChecklistToolName } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
+import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
+import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';
 import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-performance-tracker';
@@ -121,6 +122,20 @@ export abstract class BaseExecutor {
 
     protected async clearPendingAskUser(processId: string): Promise<void> {
         await this.store.updateProcess(processId, { pendingAskUser: undefined });
+    }
+
+    /**
+     * Settle the persisted questions when a turn ends: keep this turn's
+     * still-open ask_user questions as detached when `keepOpen`, otherwise
+     * clear them. Questions an earlier turn left detached stay until answered.
+     * Tells open pages when the card should go away.
+     */
+    protected async settlePendingAskUserAtTurnEnd(processId: string, keepOpen: boolean): Promise<void> {
+        const pending = (await getProcessInfo(this.store, processId))?.pendingAskUser;
+        if (!hasLiveAskUser(pending)) return;
+        const kept = keepOpen ? detachOpenAskUserQuestions(pending) : [];
+        await this.store.updateProcess(processId, { pendingAskUser: kept.length > 0 ? kept : undefined });
+        if (kept.length === 0) this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
     }
 
     /**
@@ -255,7 +270,7 @@ export abstract class BaseExecutor {
         if (!content) return;
         void (async () => {
             try {
-                const proc = await this.store.getProcess(processId);
+                const proc = await getProcessInfo(this.store, processId);
                 if (!proc) return;
                 const metadata: GenericProcessMetadata = {
                     type: proc.metadata?.type ?? taskType,
@@ -272,8 +287,15 @@ export abstract class BaseExecutor {
         })();
     }
 
+    private async readTurnsForChecklist(processId: string): Promise<ConversationTurn[]> {
+        if (typeof this.store.getConversationTurns === 'function') return this.store.getConversationTurns(processId);
+        return (await this.store.getProcess(processId))?.conversationTurns ?? [];
+    }
+
     /** Live-status writes per process run one after another, newest last. */
     private readonly liveStatusWrites = new Map<string, Promise<void>>();
+    /** Processes whose live status currently shows residual background tasks. */
+    private readonly residualStatusProcesses = new Set<string>();
 
     /**
      * Keep `metadata.liveStatus` (what a running chat is doing now, shown as
@@ -290,10 +312,13 @@ export abstract class BaseExecutor {
         const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
         const next = previous.then(async () => {
             try {
-                const proc = await this.store.getProcess(processId);
+                // Header only: a report_intent needs no turns, and a todo
+                // update reads just the turns (task-style checklists build up
+                // across the whole transcript).
+                const proc = await getProcessInfo(this.store, processId);
                 if (!proc) return;
                 const text = intent ?? currentChecklistStep([
-                    ...(proc.conversationTurns ?? []),
+                    ...(await this.readTurnsForChecklist(processId)),
                     { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
                 ] as Parameters<typeof currentChecklistStep>[0]);
                 const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
@@ -318,6 +343,23 @@ export abstract class BaseExecutor {
     // ========================================================================
     // Streaming / throttling
     // ========================================================================
+
+    /**
+     * A tool event's arguments. Some providers (Copilot) send them only on
+     * `tool-start`, so a finished call keeps the arguments it started with:
+     * readers keep a call's latest timeline row, and an empty one would lose
+     * them (the to-do checklist and the live status read them).
+     */
+    private toolCallArgs(processId: string, event: ToolEvent): Record<string, unknown> {
+        const given = event.parameters;
+        if (event.type === 'tool-start' || (given && Object.keys(given).length > 0)) return given || {};
+        const buffer = this.sessions.getStreamingIfPresent(processId)?.timelineBuffer ?? [];
+        for (let i = buffer.length - 1; i >= 0; i--) {
+            const call = buffer[i].toolCall;
+            if (call?.id === event.toolCallId && call.args && Object.keys(call.args).length > 0) return call.args;
+        }
+        return given || {};
+    }
 
     /** Append a timeline item to the in-memory buffer for a process. */
     protected appendTimelineItem(processId: string, item: TimelineItem): void {
@@ -526,6 +568,7 @@ export abstract class BaseExecutor {
                 : event.type === 'tool-complete' ? 'tool-complete'
                     : 'tool-failed';
             const now = new Date();
+            const args = this.toolCallArgs(processId, event);
             this.appendTimelineItem(processId, {
                 type: timelineType,
                 timestamp: now,
@@ -536,7 +579,7 @@ export abstract class BaseExecutor {
                         : event.type === 'tool-complete' ? 'completed' : 'failed',
                     startTime: now,
                     ...(event.type !== 'tool-start' ? { endTime: now } : {}),
-                    args: event.parameters || {},
+                    args,
                     result: event.result,
                     error: event.error,
                     ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
@@ -549,7 +592,7 @@ export abstract class BaseExecutor {
                     toolCallId: event.toolCallId,
                     toolName: event.toolName,
                     ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-                    parameters: event.parameters,
+                    parameters: args,
                     result: event.result,
                     error: event.error,
                     ...(approvalOutcome ? { approvalOutcome } : {}),
@@ -667,6 +710,7 @@ export abstract class BaseExecutor {
         processId: string,
     ): (tasks: BackgroundTasksInfo) => void {
         return (tasks: BackgroundTasksInfo) => {
+            const agentIdle = tasks.agentIdle === true && tasks.backgroundTotalActive > 0;
             try {
                 this.backgroundTasks.record(processId, tasks);
                 this.store.emitProcessEvent(processId, {
@@ -675,11 +719,59 @@ export abstract class BaseExecutor {
                     backgroundShells: tasks.backgroundShells,
                     backgroundTotalActive: tasks.backgroundTotalActive,
                     backgroundWaitingForDrain: tasks.backgroundWaitingForDrain,
+                    ...(agentIdle ? { backgroundAgentIdle: true } : {}),
                 });
             } catch {
                 // Non-fatal
             }
+            // Lists show "reply finished, still running" instead of Working.
+            this.writeResidualLiveStatus(processId, agentIdle
+                ? formatResidualTasksStatus([...tasks.backgroundShells, ...tasks.backgroundAgents])
+                : undefined);
+            if (agentIdle) this.onBackgroundAgentIdle(processId);
         };
+    }
+
+    /**
+     * The agent's reply is done and only background tasks keep the turn open.
+     * Chat executors deliver messages queued for the chat now, since the
+     * agent is idle (see `ChatBaseExecutor`).
+     */
+    protected onBackgroundAgentIdle(_processId: string): void { /* no-op by default */ }
+
+    /**
+     * Set (`text`) or clear (`undefined`) the residual-tasks live status. A
+     * clear only removes a residual line, never a real intent or todo step.
+     * A clear skips the read unless this executor set the line, or `force`
+     * (a turn start, which also covers a line left by a server restart).
+     */
+    protected writeResidualLiveStatus(processId: string, text: string | undefined, force = false): void {
+        if (text === undefined && !force && !this.residualStatusProcesses.has(processId)) return;
+        if (text === undefined) this.residualStatusProcesses.delete(processId);
+        else this.residualStatusProcesses.add(processId);
+        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
+        const next = previous.then(async () => {
+            try {
+                const proc = await getProcessInfo(this.store, processId);
+                if (!proc) return;
+                const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+                if (text === undefined ? !isResidualTasksStatus(current) : text === current) return;
+                const { liveStatus: _cleared, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
+                const metadata: GenericProcessMetadata = {
+                    ...rest,
+                    type: proc.metadata?.type ?? 'chat',
+                    ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
+                };
+                await this.store.updateProcess(processId, { metadata });
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to update the residual-tasks status for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+            }
+        });
+        this.liveStatusWrites.set(processId, next);
+        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
     }
 
     /**

@@ -72,7 +72,9 @@ function trackPageErrors(page: import('@playwright/test').Page): Error[] {
 function isSeededPdfUrl(rawUrl: string): boolean {
     try {
         const parsed = new URL(rawUrl);
-        return parsed.pathname === `/api/workspaces/${encodeURIComponent(WS_ID)}/notes/image`
+        return parsed.pathname === '/api/raw'
+            && parsed.searchParams.get('root') === 'notes'
+            && parsed.searchParams.get('id') === WS_ID
             && parsed.searchParams.get('path') === '.attachments/sample.pdf';
     } catch {
         return false;
@@ -143,7 +145,7 @@ test.describe('Notes page — inline PDF embed', () => {
             const iframe = page.locator('[data-testid="pdf-node-view-frame"]');
             await expect(iframe).toHaveAttribute(
                 'src',
-                /\/api\/workspaces\/[^/]+\/notes\/image\?path=\.attachments%2Fsample\.pdf/,
+                /\/api\/raw\?root=notes&id=[^&]+&path=\.attachments%2Fsample\.pdf/,
             );
 
             // The iframe fetched the attachment through the mocked image-get route.
@@ -209,8 +211,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // (`data-pdf-collapsed=\"true\"`); match the quote-free substring.
             const collapsePut = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes('data-pdf-collapsed'),
                 { timeout: 20_000 },
             );
@@ -249,8 +250,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // appears in the expanded `![…](…)` form (not the collapsed raw div).
             const expandPut = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes('Survey.pdf](.attachments/sample.pdf)'),
                 { timeout: 20_000 },
             );
@@ -296,8 +296,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // embed pointing at the deterministic uploaded attachment path.
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes(MOCK_UPLOADED_PDF_PATH),
                 { timeout: 20_000 },
             );

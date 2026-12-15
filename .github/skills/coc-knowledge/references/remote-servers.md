@@ -123,40 +123,41 @@ running server and returned by the API:
 | `lastChecked` | Last runtime state or health check timestamp |
 | `lastError` | Last connector error, if any |
 
-Health checks call `GET /api/health`, `GET /api/admin/version`, and `GET /api/admin/config`
-(optional display hostname). With no effective local endpoint, health is offline and the error
+Health checks call `ServerService.GetServer` (name, version, commit, identity, chat count,
+start time for uptime); restart is `ServerService.RestartServer`. With no effective local endpoint, health is offline and the error
 surfaces the underlying connector failure (auth, missing CLI, readiness timeout).
 
 Direct URL servers have no managed connector, so their `status` is the last health-probe result
 against the configured `url`, cached per server id by `RemoteServerRuntimeService`: `online`
 when reachable, `offline` when not, `idle` before the first probe. The probe runs on create,
-edit, and `GET /api/servers/:id/health`; `GET /api/servers` also refreshes reachability in the
+edit, and `GetRemoteServerHealth`; `ListRemoteServers` also refreshes reachability in the
 background (stale-while-revalidate) so a reachable direct-URL server converges to `online` and
 contributes its clones to the dashboard.
 
-## API routes
+## API
 
-| Route | Description |
+Clients use `ServerService` remote-server methods (Connect RPC, `packages/coc-api/proto/coc/v1/server.proto`, messages in `remote_server.proto`);
+there are no `/api/servers` REST routes.
+
+| RPC | Description |
 | --- | --- |
-| `GET /api/servers` | List direct URL and DevTunnel servers with runtime state |
-| `POST /api/servers` | Add a server; DevTunnel entries attempt connection immediately |
-| `PATCH /api/servers/:id` | Edit a server; unused tunnel connections are disconnected |
-| `DELETE /api/servers/:id` | Remove a server; unused tunnel connections are disconnected |
-| `POST /api/servers/test` | Test a direct URL or DevTunnel input before saving |
-| `POST /api/servers/:id/connect` | Connect a DevTunnel or SSH server |
-| `POST /api/servers/:id/disconnect` | Disconnect a DevTunnel or SSH server |
-| `POST /api/servers/:id/reconnect` | Kill and recreate the managed `devtunnel connect` / `ssh -N` process |
-| `GET /api/servers/:id/health` | Connect if needed, then probe health |
-| `GET /api/servers/:id/connection` | Current runtime connection state |
-| `POST /api/servers/cherry-pick-transfer` | Initiating-server orchestration for patch-transfer cherry-picks between the current CoC and/or registered online remote CoC servers |
+| `ListRemoteServers` | Direct URL, DevTunnel and SSH servers with runtime state |
+| `AddRemoteServer` | Add a server; DevTunnel entries attempt connection immediately |
+| `UpdateRemoteServer` | Edit label, address or local port (field mask) |
+| `RemoveRemoteServer` | Remove a server; unused tunnel connections are disconnected |
+| `TestRemoteServer` | Test an input before saving |
+| `ReconnectRemoteServer` | Kill and recreate the managed `devtunnel connect` / `ssh -N` process |
+| `RestartRemoteServer` | Ask the remote CoC to restart |
+| `GetRemoteServerHealth` | Connect if needed, then probe health |
+| `TransferCommits` | Export commits from a repo on one server (this one or a remote) and apply them on another, server to server |
 
-Direct URL servers do not support connect/disconnect/reconnect — there is no managed process.
+Direct URL servers do not support reconnect — there is no managed process.
 
-`cherry-pick-transfer` names source/target `workspaceId` plus optional `serverId` (`local` or
-omitted means the current CoC) and either `source.commitHash` (single) or
-`source.commitHashes` (oldest-first range). The route composes each server's existing git patch
-export/apply APIs into one export + one apply round-trip regardless of range size, without
-returning effective URLs or local paths.
+`TransferCommits` names the source and target repo ids plus server ids (empty means the current
+CoC) and the commits, oldest first. It does one ExportPatch on the source and one
+Run{apply_patch} on the target regardless of range size; a target refusal (dirty tree,
+conflicts, repo-mismatch) comes back in `result` with `success` false, and nothing returns
+effective URLs or local paths.
 
 ## Reconnect behavior
 
@@ -191,8 +192,8 @@ unexpected SSH exits retain their exponential-backoff recovery.
 
 ## Implementation map
 
-Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`, shared by
-`coc` and `coccontainer`; coc server files re-export from forge.
+Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`;
+coc server files re-export from forge.
 
 - `scripts/config-devtunnel.ps1` — tunnel and HTTP port binding.
 - `scripts/coc-serve-loop.ps1` — hosts the tunnel and runs `coc serve`.
@@ -208,9 +209,8 @@ Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`
 - `packages/coc/src/server/servers/remote-server-health.ts` — probes remote CoC health and metadata.
 - `packages/coc/src/server/servers/remote-server-runtime-service.ts` — runtime decoration,
   direct-URL health caching, connector lifecycle, health checks, restart proxying.
-- `packages/coc/src/server/servers/cherry-pick-transfer-service.ts` — cross-server transfer orchestration.
+- `packages/coc/src/server/servers/commit-transfer.ts` — `TransferCommits`: GitService.ExportPatch on the source, Run{apply_patch} on the target.
 - `packages/coc/src/server/servers/workspace-directory.ts` — local + remote repo listing, remote chat start, and remote recent-chat listing (`listRemoteChats`) for the `list_workspaces` / `send_message` LLM tools (see [llm-tools.md](llm-tools.md)) and messaging `list remotes` / `list topics <n.m|name@server>`.
-- `packages/coc/src/server/servers/remote-server-routes.ts` — thin HTTP adapter over those services.
-- `packages/coc-client/src/domains/servers.ts` — typed client methods.
+- `packages/coc/src/server/servers/remote-servers.ts` — builds the runtime and transfer; `rpc/remote-server-service.ts` serves them.
+- `packages/coc-api/src/remote-server-compat.ts` — `cherryPickTransfer` in the old REST response shape for the dashboard.
 - `packages/coc-dashboard/src/react/features/servers/` — dashboard UI.
-- `packages/coccontainer/src/proxy/ssh-bridge.ts` — container SSH bridge over forge's `SshConnector`.

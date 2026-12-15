@@ -84,6 +84,15 @@ export interface RepoGroupFile {
     /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
     usageLimitAutoRetry?: boolean;
     /**
+     * When the project was paused (ISO time); absent = running. While paused
+     * its chats' queues hold every new turn; see `project-pause.ts`.
+     */
+    pausedAt?: string;
+    /** Chats whose turn the pause stopped mid-run; Resume tells each to continue. */
+    pausedChats?: string[];
+    /** Notification switches that were set; a missing one keeps its default (see `project-notifications.ts`). */
+    notifications?: ProjectNotificationSwitches;
+    /**
      * True keeps member repos' chats in their repos. Absent: chats of a repo
      * that is in this project only belong to the project (see
      * `project-chat-ownership.ts`), and turning this on moves them back.
@@ -194,6 +203,24 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
     };
 }
 
+/** A project's notification switches. */
+export interface ProjectNotificationSwitches {
+    needsInput?: boolean;
+    projectChat?: boolean;
+    threads?: boolean;
+}
+
+function parseNotificationSwitches(raw: unknown): ProjectNotificationSwitches | undefined {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const r = raw as Record<string, unknown>;
+    const out: ProjectNotificationSwitches = {
+        ...(typeof r.needsInput === 'boolean' ? { needsInput: r.needsInput } : {}),
+        ...(typeof r.projectChat === 'boolean' ? { projectChat: r.projectChat } : {}),
+        ...(typeof r.threads === 'boolean' ? { threads: r.threads } : {}),
+    };
+    return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** Project settings fields for the single-project API responses. */
 export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'> {
     return {
@@ -214,9 +241,14 @@ export interface RepoGroupThreadMark {
     resolved: boolean;
     /** ISO time of the mark: a resolved thread with later activity shows as open again. */
     at: string;
+    /**
+     * ISO time a set-aside thread comes back. Until then it shows under
+     * "Reminder set"; activity after `at` cancels it, and the due sweep clears it.
+     */
+    remindAt?: string;
 }
 
-/** See `ProjectSandboxSetup` in coc-client. */
+/** See `ProjectSandboxSetup` in coc-shared. */
 export interface RepoGroupSandboxSetup {
     command?: string;
     copy?: string[];
@@ -278,12 +310,19 @@ function groupFilePath(dataDir: string, groupId: string): string {
     return path.join(groupRootPath(dataDir, groupId), REPO_GROUP_FILE_NAME);
 }
 
+/** Longest project name accepted; longer names are refused, not cut. */
+export const MAX_PROJECT_NAME_LENGTH = 100;
+/** The id slug stays short: it is a folder name under the data dir. */
+const MAX_SLUG_LENGTH = 48;
+
 function slugify(name: string): string {
     const slug = name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
-        .replace(/-{2,}/g, '-');
+        .replace(/-{2,}/g, '-')
+        .slice(0, MAX_SLUG_LENGTH)
+        .replace(/-+$/, '');
     return slug || 'repo-group';
 }
 
@@ -397,6 +436,9 @@ function normalizeName(name: string): string {
     if (!trimmed) {
         throw new RepoGroupValidationError('Project name must not be empty');
     }
+    if ([...trimmed].length > MAX_PROJECT_NAME_LENGTH) {
+        throw new RepoGroupValidationError(`Project name must be at most ${MAX_PROJECT_NAME_LENGTH} characters`);
+    }
     return trimmed;
 }
 
@@ -426,6 +468,9 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.pausedAt ? { pausedAt: file.pausedAt } : {}),
+        ...(file.pausedAt && file.pausedChats?.length ? { pausedChats: file.pausedChats } : {}),
+        ...(parseNotificationSwitches(file.notifications) ? { notifications: parseNotificationSwitches(file.notifications) } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(file.environmentId ? { environmentId: file.environmentId } : {}),
         ...(remoteRepos ? { remoteRepos } : {}),
@@ -457,8 +502,10 @@ function parseThreadMarks(value: unknown): Record<string, RepoGroupThreadMark> |
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
     const parsed: Record<string, RepoGroupThreadMark> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        const mark = entry as { resolved?: unknown; at?: unknown } | null;
-        if (mark && typeof mark.resolved === 'boolean' && typeof mark.at === 'string') parsed[key] = { resolved: mark.resolved, at: mark.at };
+        const mark = entry as { resolved?: unknown; at?: unknown; remindAt?: unknown } | null;
+        if (mark && typeof mark.resolved === 'boolean' && typeof mark.at === 'string') {
+            parsed[key] = { resolved: mark.resolved, at: mark.at, ...(typeof mark.remindAt === 'string' && !mark.resolved ? { remindAt: mark.remindAt } : {}) };
+        }
     }
     return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
@@ -633,6 +680,11 @@ export function readRepoGroup(
         const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
         const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
         const repoPins = parseRepoPins((parsed as { repoPins?: unknown }).repoPins);
+        const pausedAt = parseArchivedAt((parsed as { pausedAt?: unknown }).pausedAt);
+        const rawPausedChats = (parsed as { pausedChats?: unknown }).pausedChats;
+        const pausedChats = pausedAt && Array.isArray(rawPausedChats)
+            ? rawPausedChats.filter((id): id is string => typeof id === 'string' && id.length > 0)
+            : [];
         scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
@@ -652,6 +704,9 @@ export function readRepoGroup(
             ...(pinnedFiles ? { pinnedFiles } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
+            ...(pausedAt ? { pausedAt } : {}),
+            ...(pausedChats.length ? { pausedChats } : {}),
+            ...(parseNotificationSwitches(parsed.notifications) ? { notifications: parseNotificationSwitches(parsed.notifications) } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
             ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
             ...(remoteRepos ? { remoteRepos } : {}),
@@ -748,6 +803,8 @@ export interface RepoGroupSettingsUpdate {
     memberChatsInRepos?: boolean;
     /** `null` (or empty) detaches the environment. */
     environmentId?: string | null;
+    /** All three switches at once; `null` restores the defaults. */
+    notifications?: ProjectNotificationSwitches | null;
 }
 
 /** Environment ids are `env_` + hex (see `environments/environment-store.ts`). */
@@ -832,6 +889,9 @@ async function updateRepoGroupUnlocked(
         memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
             : updates.memberChatsInRepos || undefined,
         environmentId: updates.environmentId === undefined ? current.environmentId : checkEnvironmentId(updates.environmentId),
+        pausedAt: current.pausedAt,
+        pausedChats: current.pausedChats,
+        notifications: updates.notifications === undefined ? current.notifications : parseNotificationSwitches(updates.notifications),
         remoteRepos: current.remoteRepos,
         repoPins: current.repoPins,
     };
@@ -981,7 +1041,7 @@ export async function updateRepoGroupPinnedFiles(
 export async function updateRepoGroupThreads(
     dataDir: string,
     groupId: string,
-    input: { adopt?: boolean; mark?: { threadId: string; resolved: boolean } },
+    input: { adopt?: boolean; mark?: { threadId: string; resolved: boolean; remindAt?: string } },
     now: () => Date = () => new Date(),
 ): Promise<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined> {
     return withRepoGroupMutation(dataDir, async () => {
@@ -990,7 +1050,11 @@ export async function updateRepoGroupThreads(
         const stamp = now().toISOString();
         const adoptedAt = current.adoptedAt ?? (input.adopt || input.mark ? stamp : undefined);
         const threadMarks = input.mark
-            ? { ...current.threadMarks, [input.mark.threadId]: { resolved: input.mark.resolved, at: stamp } }
+            ? { ...current.threadMarks, [input.mark.threadId]: {
+                resolved: input.mark.resolved, at: stamp,
+                // A reminder only sets an open thread aside; resolving drops it.
+                ...(input.mark.remindAt && !input.mark.resolved ? { remindAt: input.mark.remindAt } : {}),
+            } }
             : current.threadMarks;
         if (adoptedAt !== current.adoptedAt || threadMarks !== current.threadMarks) {
             writeGroupFile(dataDir, groupId, { ...current, adoptedAt, threadMarks });
@@ -1039,4 +1103,52 @@ export async function resolveRepoGroupMembers(
 export async function deleteRepoGroup(store: ProcessStore, groupId: string): Promise<boolean> {
     if (!isRepoGroupWorkspaceId(groupId)) return false;
     return store.removeWorkspace(groupId);
+}
+
+/**
+ * Clear every reminder in the group that is due at `now`: the thread comes
+ * back to its normal group. Returns the thread ids that came back.
+ */
+export async function clearDueThreadReminders(dataDir: string, groupId: string, now: Date = new Date()): Promise<string[]> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current?.threadMarks) return [];
+        const due: string[] = [];
+        const threadMarks: Record<string, RepoGroupThreadMark> = {};
+        for (const [threadId, mark] of Object.entries(current.threadMarks)) {
+            if (mark.remindAt && Date.parse(mark.remindAt) <= now.getTime()) {
+                due.push(threadId);
+                threadMarks[threadId] = { resolved: false, at: mark.at };
+            } else {
+                threadMarks[threadId] = mark;
+            }
+        }
+        if (due.length > 0) writeGroupFile(dataDir, groupId, { ...current, threadMarks });
+        return due;
+    });
+}
+
+/**
+ * Pause or resume a project: `pausedAt` set pauses it (keeping the first
+ * pause time) and records `pausedChats`; null resumes it and clears both.
+ * Returns the group's state before the change, or `undefined` when the group
+ * does not exist.
+ */
+export async function setRepoGroupPaused(
+    dataDir: string,
+    groupId: string,
+    input: { pausedAt: string; pausedChats: string[] } | null,
+): Promise<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const before = { ...(current.pausedAt ? { pausedAt: current.pausedAt } : {}), ...(current.pausedChats ? { pausedChats: current.pausedChats } : {}) };
+        if (input) {
+            const pausedChats = [...new Set([...(current.pausedChats ?? []), ...input.pausedChats])];
+            writeGroupFile(dataDir, groupId, { ...current, pausedAt: current.pausedAt ?? input.pausedAt, pausedChats });
+        } else if (current.pausedAt) {
+            writeGroupFile(dataDir, groupId, { ...current, pausedAt: undefined, pausedChats: undefined });
+        }
+        return before;
+    });
 }

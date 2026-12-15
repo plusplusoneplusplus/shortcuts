@@ -18,9 +18,8 @@ import type { SettingsSection } from '../../../src/react/types/dashboard';
 const mockGetRepoGroup = vi.fn();
 const mockUpdateRepoGroup = vi.fn();
 
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
-    updateRepoGroup: (...args: unknown[]) => mockUpdateRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a), update: (...a: unknown[]) => mockUpdateRepoGroup(...a) })),
     REPO_GROUP_DESCRIPTION_MAX_LENGTH: 280,
 }));
 

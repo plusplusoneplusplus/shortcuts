@@ -1,6 +1,6 @@
 /**
  * Field changes on a chat (process) that ChatService.UpdateChat applies:
- * pinned, archived, resolved, folder and moving to another workspace.
+ * pinned, archived, unread, resolved, folder and moving to another workspace.
  *
  * These used to be one REST route each (`/api/processes/:id/pin`, `/archive`,
  * `/resolve`, `/folder`, `/move` and the batch forms); UpdateChat is now the
@@ -13,7 +13,7 @@ import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { processOperationAdmission } from './process-operation-admission';
 import { CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/forge';
-import { applyFolder, processWorkspaceId, type ChatFolderGroupStore } from './chat-folder-handler';
+import { applyFolder, processWorkspaceId, type ChatFolderGroupStore } from './chat-folders';
 
 /** A refused change: 400 bad input, 404 unknown chat/folder/workspace, 409 busy. */
 export class ChatUpdateError extends Error {
@@ -23,16 +23,24 @@ export class ChatUpdateError extends Error {
     }
 }
 
-export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess'>> {
+export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess' | 'onProcessChange'>> {
     pinProcess(id: string, pinnedAt: string): void;
     unpinProcess(id: string): void;
     archiveProcess(id: string): void;
     unarchiveProcess(id: string): void;
+    markSeen(id: string, seenAt: string): void;
+    markUnseen(id: string): void;
 }
 
 export interface ChatUpdates {
     setPinned(id: string, pinned: boolean): Promise<void>;
     setArchived(id: string, archived: boolean): Promise<void>;
+    /**
+     * Mark the chat unread, or read. Read stores the chat's end time as its seen
+     * stamp (the rule every unread check uses), or now while it has not ended.
+     * Either way the chat's change is announced so other devices update.
+     */
+    setUnread(id: string, unread: boolean): Promise<void>;
     /** Projects look: resolve a finished chat, or reopen it. */
     setResolved(id: string, resolved: boolean): Promise<void>;
     /** File the chat into a folder of its workspace; null takes it out. */
@@ -75,6 +83,18 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
         async setArchived(id, archived) {
             const { id: processId } = await find(id);
             if (archived) {store.archiveProcess(processId);} else {store.unarchiveProcess(processId);}
+        },
+
+        async setUnread(id, unread) {
+            const process = await find(id);
+            if (unread) {
+                store.markUnseen(process.id);
+            } else {
+                const ended = process.endTime ? new Date(process.endTime) : undefined;
+                store.markSeen(process.id, (ended && !Number.isNaN(ended.getTime()) ? ended : new Date()).toISOString());
+            }
+            // Read state lives beside the process, so no process write announces it.
+            store.onProcessChange?.({ type: 'process-updated', process });
         },
 
         async setResolved(id, resolved) {

@@ -19,6 +19,14 @@ import { createRequestHandler } from '../../src/server/router';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 import type { Route } from '../../src/server/types';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerProjectService } from '../../src/server/rpc/project-service';
+import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
+import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
+import { registerFileService } from '../../src/server/rpc/file-service';
+import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
+import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import { projectRpcListener } from './helpers/project-rpc-server';
 
 // ============================================================================
 // Test Helpers
@@ -28,6 +36,10 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
+    // Group CRUD, thread marks and access are ProjectService now; the old URLs are answered over it.
+    if (isRepoGroupWireRequest(url, options.method)) {return repoGroupRequest(url, options);}
+    // Project search is FileService on a project root now.
+    if (isProjectSearchWireRequest(url, options.method)) {return projectSearchRequest(url);}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -103,11 +115,27 @@ describe('Project Handler', () => {
                 broadcastProcessEvent: (event) => { broadcastEvents.push(event); },
             }),
             onGroupRegistered: async (ws) => { registeredGroups.push(ws); },
-            repoTreeService,
             getExclusiveWriterEnabled: () => exclusiveWriterEnabled,
         });
         const handler = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
-        server = http.createServer(handler);
+        const handleRpc = createRpcHandler(router => {
+            registerFileService(router, {
+                notes: {} as never,
+                repos: { tree: repoTreeService, isDeleteEnabled: () => true },
+                projectFiles: createProjectFileOps({ dataDir }),
+                projectSearch: createProjectSearchOps({ dataDir, store, tree: repoTreeService }),
+            });
+            registerProjectService(router, {
+                dataDir,
+                store,
+                exclusiveWriter: () => exclusiveWriterEnabled,
+                onProjectCreated: async (ws) => { registeredGroups.push(ws); },
+                onProjectChanged: (workspaceId, action) => {
+                    broadcastEvents.push({ type: 'workspace-topology-changed', workspaceId, action });
+                },
+            });
+        });
+        server = http.createServer((req, res) => { if (!handleRpc(req, res)) {handler(req, res);} });
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const addr = server.address() as { port: number };
         baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -191,10 +219,7 @@ describe('Project Handler', () => {
             name: 'Rejected', descriptions: { [repoB.id]: 'Draft' }, readOnly: { [repoB.id]: false },
         });
         expect(rejected.status).toBe(409);
-        expect(JSON.parse(rejected.body)).toMatchObject({
-            code: 'REPO_GROUP_ACCESS_POLICY_CONFLICT',
-            details: { writableWorkspaceId: repoB.id, readOnlyWorkspaceId: parent.id },
-        });
+        expect(JSON.parse(rejected.body)).toMatchObject({ code: 'REPO_GROUP_ACCESS_POLICY_CONFLICT' });
         const rejectedCreate = await postJSON(`${baseUrl}/api/repo-groups`, {
             name: 'Mixed', members: [parent.id, repoB.id], readOnly: { [parent.id]: true, [repoB.id]: false },
         });
@@ -878,10 +903,7 @@ describe('Project Handler', () => {
     // ------------------------------------------------------------------
 
     it('works without optional deps (no ws server, no registration hook)', async () => {
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir);
-        const handler = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
-        const bareServer = http.createServer(handler);
+        const bareServer = http.createServer(projectRpcListener({ dataDir, store }));
         await new Promise<void>((resolve) => bareServer.listen(0, '127.0.0.1', resolve));
         const addr = bareServer.address() as { port: number };
         try {

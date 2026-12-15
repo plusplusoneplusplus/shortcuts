@@ -5,14 +5,13 @@ Top bar and the per-repo detail view. Classic tab order. Workspace accepts `acti
 ## Repo tabs
 
 - `repoTabModel.ts` — pure overflow, visibility, labels, drag helpers.
-- `useRepoTabSelection.ts` — the only `selectRepo(wsId, agentId?)`. Falsy `agentId` means no agent. `onRefresh` runs only when the same workspace id is re-selected under a different agent.
 - `useRepoTabOrdering.ts` — persisted order. Pass the flat id list via `allRepoIdsRef`. Order math is `../../repos/repoOrder`.
 - `RepoTabStrip.tsx` re-exports the symbols tests and TopBar import.
 - Skills UI shares `useWorkspaceSkillsController` with settings. Do not copy it into the tab.
 
 ## Clone routing
 
-Queue reads go through `useWorkspaceQueueSeed`, `useCocClient(sourceSelectionId)`, and `api/workspaceReads.ts`. Cache keys include server and API owner. Reconnect reads supersede pending ones. Task selection is `selectedTaskIdByRepo[sourceSelectionId]`. Remote selections never mirror into bare workspace keys. Unresolved remote owners skip local probes. `/chat/launch-terminal` stays on page-origin `fetchApi`. Remote queue events cannot replace page-origin queue state. Work-item reviews pass the concrete selection as `attachmentDestinationId`. Diff payloads keep the plain workspace id.
+Queue reads go through `useWorkspaceQueueSeed`, `useCocClient(sourceSelectionId)`, and `api/workspaceReads.ts`. Cache keys include server and API owner. Reconnect reads supersede pending ones. Task selection is `selectedTaskIdByRepo[sourceSelectionId]`. Remote selections never mirror into bare workspace keys. Unresolved remote owners skip local probes. ChatService.LaunchTerminal (Launch CLI) stays on the page-origin server. Remote queue events cannot replace page-origin queue state. Work-item reviews pass the concrete selection as `attachmentDestinationId`. Diff payloads keep the plain workspace id.
 
 ## Dock
 
@@ -24,8 +23,8 @@ Call `useWorkspaceDock` once per workspace view. `workspaceId` is panel scope (s
 - Target switches call `confirmDiscardExplorerEditsOnSwitch`. A declined `setTarget()` leaves storage and Quick Open untouched. Only an explicit `setTarget` persists. Fallback is first enabled non-deprioritized target, then first enabled, then scope.
 - One control cycles hidden, docked, expanded, hidden. Expansion is in-memory, so reload restores docked. Expanded layout keeps chats mounted with `display:none`. Escape restores docked size unless an editor, terminal, dialog, or menu owns it. Mobile clears expansion. Ctrl/Cmd+\\ toggles visibility and does not advance the cycle.
 - Widths persist through temporary clamps. The dock maximum subtracts live left width, both 8px handles, and a 360px middle reserve.
-- Collapsed rail: owner-verified modes, unknown modes omitted, Ralph identity kept. Refresh (`features.railManualRefresh`, default on) reads queue, pins, and Git and never fetch, pull, or mutate. Groups read live members, never the virtual root. Hover never mutates Git. Missing upstream stays visible. Commit navigation uses `openPanelGitCommit` and does not touch the URL hash.
-- `features.railStatusActions` (default on) portals the footer's Admin gear and quota ring. The rail has no quota hook of its own.
+- Collapsed rail: owner-verified modes, unknown modes omitted, Ralph identity kept. Refresh reads queue, pins, and Git and never fetch, pull, or mutate. Groups read live members, never the virtual root. Hover never mutates Git. Missing upstream stays visible. Commit navigation uses `openPanelGitCommit` and does not touch the URL hash.
+- The collapsed rail portals the footer's Admin gear and quota ring. The rail has no quota hook of its own.
 - Aggregated group chats keep the raw member workspace apart from its clone route via `WorkspaceOwnerContext`.
 
 ## Explorer

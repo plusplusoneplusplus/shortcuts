@@ -66,15 +66,6 @@ vi.mock('../../src/react/features/git/hooks/useAllCommitComments', () => ({
     }),
 }));
 
-vi.mock('../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: { status: 'idle', activeFilters: new Set(), error: undefined, result: undefined },
-        classify: vi.fn(), toggleFilter: vi.fn(), setFilters: vi.fn(),
-        isFileDimmed: () => false, getFileBadge: () => undefined, getHunkClassification: () => null,
-        provider: 'copilot', setProvider: vi.fn(), model: undefined, setModel: vi.fn(),
-    }),
-}));
-
 vi.mock('../../src/react/hooks/useAgentProviders', () => ({
     useAgentProviders: () => ({
         providers: [], loading: false, error: null, reload: vi.fn(),
@@ -127,9 +118,9 @@ function findMarks(container: HTMLElement) {
 async function renderDetail() {
     let utils: ReturnType<typeof render>;
     await act(async () => {
-        utils = render(<div><div data-testid="commit-classify-bar" /><FileDiffPanel workspaceId="ws1" filePath="one.ts" source={{
+        utils = render(<div><div data-testid="commit-review-toolbar" /><FileDiffPanel workspaceId="ws1" filePath="one.ts" source={{
             label: 'Commit abc123', cacheKey: 'commit:abc123', files: ['one.ts'], chat: null,
-            fileDiffUrl: () => '/diff', commentContext: () => ({ repositoryId: 'ws1', filePath: 'one.ts', oldRef: 'abc^', newRef: 'abc' }),
+            fetchFileDiff: vi.fn(), commentContext: () => ({ repositoryId: 'ws1', filePath: 'one.ts', oldRef: 'abc^', newRef: 'abc' }),
         } as DiffSource} /></div>);
     });
     return utils!;
@@ -175,8 +166,8 @@ describe('CommitDetail — Ctrl+F find widget', () => {
         const section = screen.getByTestId('file-diff-section');
         makeVisible(section);
 
-        // The classification toolbar lives outside the diff scroll container.
-        const outside = screen.getByTestId('commit-classify-bar');
+        // The review toolbar lives outside the diff scroll container.
+        const outside = screen.getByTestId('commit-review-toolbar');
         expect(pressCtrlF(outside)).toBe(false);
         expect(screen.queryByTestId('diff-find-widget')).toBeNull();
     });

@@ -13,17 +13,17 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../../helpers/provider-quota';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../../src/react/contexts/NotificationContext';
 import { TaskProvider } from '../../../src/react/contexts/TaskContext';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 import { attachSelectionToChat, hasActiveChatAttachSubscriber, resetActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
 import { createFileSelectionContextPayload } from '../../../src/react/features/chat/sessionContextDrag';
@@ -48,6 +48,8 @@ const { mockState } = vi.hoisted(() => ({
         modelLookups: vi.fn(),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
+        pendingSend: null as { text: string; slow: boolean } | null,
+        onQueuedMessagesRestored: vi.fn(),
         stopStreaming: vi.fn(),
         handlePopOut: vi.fn(),
         handleFloat: vi.fn(),
@@ -81,13 +83,10 @@ const { mockState } = vi.hoisted(() => ({
 
 // Config
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
     getFeatureValue: () => undefined,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',
@@ -104,7 +103,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => false,
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -170,6 +168,8 @@ vi.mock('../../../src/react/features/chat/hooks/useSendMessage', () => ({
             sendFollowUp: mockState.sendFollowUp,
             closeFollowUpStream: mockState.closeFollowUpStream,
             onSendComplete: mockState.onSendComplete,
+            pendingSend: mockState.pendingSend,
+            onQueuedMessagesRestored: mockState.onQueuedMessagesRestored,
         };
     },
 }));
@@ -410,7 +410,17 @@ vi.mock('../../../src/react/features/chat/ImplementPlanCard', () => ({
 import { ChatDetail } from '../../../src/react/features/chat/ChatDetail';
 import { registerCloneBaseUrls, resetCloneRegistryForTests, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
+
+/** The chat changed on `server` ('' = this server): its change signal and re-read summary. */
+function chatChanged(server: string, process: { id: string; workspaceId: string } & Record<string, unknown>) {
+    emitServerChange('chats', [process.workspaceId], [process.id], server);
+    emitChatChange(process, server);
+}
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
+
+const bodyText = (init?: RequestInit) => { const raw = init?.body as unknown; return raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array); };
 
 // ── Provider wrapper ───────────────────────────────────────────────────────
 
@@ -499,6 +509,26 @@ function makeProcess(overrides?: Partial<any>): any {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+/** A Connect request body as JSON. */
+function bodyOf(init?: RequestInit): any {
+    const raw = init?.body;
+    if (raw === undefined || raw === null) return undefined;
+    return JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+}
+
+/** A ChatService.UpdateMessage call to `origin` changing `path` on message `id`. */
+function isUpdateMessage(url: string, init: RequestInit | undefined, origin: string, id: string, path: string): boolean {
+    const body = bodyOf(init);
+    return url === `${origin}/rpc/coc.v1.ChatService/UpdateMessage` && body?.message?.id === id && body?.updateMask === path;
+}
+
+/** Answers UpdateMessage with the message as changed. */
+function updateMessageEcho(_url: string, init?: RequestInit): Response {
+    const { message, updateMask } = bodyOf(init);
+    const answer = { ...message, ...(updateMask === 'pinned' && message.pinned ? { pinnedAt: '2026-06-23T19:01:00Z' } : {}) };
+    return new Response(JSON.stringify({ message: answer }), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
 function setupFetch(handlers: Record<string, any>) {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         const urlStr = typeof url === 'string' ? url : '';
@@ -547,6 +577,8 @@ beforeEach(() => {
     mockState.modelLookups.mockReset();
     mockState.closeFollowUpStream.mockReset();
     mockState.onSendComplete.mockReset();
+    mockState.pendingSend = null;
+    mockState.onQueuedMessagesRestored.mockReset();
     mockState.stopStreaming.mockReset();
     mockState.handlePopOut.mockReset();
     mockState.handleFloat.mockReset();
@@ -576,6 +608,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
     delete (globalThis as any).__useSendMessage_opts;
@@ -808,7 +841,8 @@ describe('ChatDetail shared paged hydration', () => {
         pagedFetch();
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-member" sourceSelectionId="remote:missing:ws-member" /></Wrap>);
         await act(async () => {});
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/'))).toBe(false);
+        // Side-notes load through their own workspace-owner routing.
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/') && !String(url).includes('/sidenotes'))).toBe(false);
     });
     it('starts at the bottom, keeps older pages on reconnect and resets to latest/bottom on a changed revision', async () => {
         pagedFetch();
@@ -972,10 +1006,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             '/processes/': { body: data('initial history') },
         });
         const notify = (type = 'process-updated', id = processId, workspace = workspaceId, endpoint = baseUrl) => {
-            const message = { type, process: { id, workspaceId: workspace } };
-            window.dispatchEvent(new CustomEvent(endpoint ? 'coc-remote-ws-message' : 'coc-local-ws-message', {
-                detail: endpoint ? { baseUrl: endpoint, message } : message,
-            }));
+            void type;
+            chatChanged(endpoint ?? '', { id, workspaceId: workspace });
         };
         const reads = () => fetchMock.mock.calls.filter(([url]) => url === detailUrl).length;
         const tree = (selection = owner, extra: Partial<React.ComponentProps<typeof ChatDetail>> = {}) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
@@ -1009,7 +1041,7 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(initialReads + 2);
     });
 
-    it('ignores other owners, workspaces, processes and event types without scheduling reads', async () => {
+    it('ignores other owners, workspaces and chats without scheduling reads', async () => {
         const fixture = ownerFixture('https://owner.example.test');
         render(fixture.tree());
         await screen.findByText('initial history');
@@ -1019,7 +1051,6 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fixture.notify('process-updated', processId, workspaceId, '');
             fixture.notify('process-updated', 'queue_other');
             fixture.notify('process-updated', processId, 'ws-other');
-            fixture.notify('process-removed');
         });
         expect(fixture.reads()).toBe(initialReads);
     });
@@ -1111,7 +1142,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(beforeRetry + 1);
         expect(screen.getByTestId('retry-btn')).toBeDisabled();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
         await act(async () => resolveRead(new Response(JSON.stringify(fixture.data('recovered history')), {
             headers: { 'content-type': 'application/json' },
         })));
@@ -1173,7 +1205,21 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect((globalThis as any).__useSendMessage_opts.followUpInputRef.current).toBe('Unsent draft');
         expect(screen.queryByTestId('retry-btn')).toBeNull();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
+    });
+
+    it('saves the unsent follow-up draft on pagehide so a page reload keeps it', async () => {
+        const fixture = ownerFixture();
+        render(fixture.tree());
+        await screen.findByText('initial history');
+        const options = (globalThis as any).__useSendMessage_opts;
+        act(() => options.setFollowUpInput('Unsent draft'));
+        mockState.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockState.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockState.setDraft.mock.calls[0][1]).toBe('Unsent draft');
+        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
     });
 
     it('does not offer message retry for an unrelated error after a failed submission', async () => {
@@ -1397,8 +1443,8 @@ describe('ChatDetail', () => {
 
         await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockState.modelLookups.mock.calls.slice(-2)).toEqual([
-            ['copilot', undefined],
-            ['copilot', undefined],
+            ['copilot', undefined, true],
+            ['copilot', undefined, true],
         ]);
         expect((globalThis as any).__useSendMessage_opts.activeProvider).toBe('copilot');
         expect(process.metadata.provider).toBe('codex');
@@ -1412,12 +1458,10 @@ describe('ChatDetail', () => {
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-remote" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: 'Bot-managed \u00b7 Teams' })).toBeTruthy());
         const message = { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-remote' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl, message } })));
+        act(() => chatChanged(baseUrl, message.process));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
         expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(`${baseUrl}/api/processes/`))).toBe(true);
     });
@@ -1457,14 +1501,10 @@ describe('ChatDetail', () => {
             String(url) === 'https://owner.example.test/api/processes/queue_chat?workspace=ws-member').length;
         const initialReads = reads();
         const message = { type: 'process-updated', process: { id: 'queue_chat', workspaceId: 'ws-member' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(reads()).toBe(initialReads);
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: owner.baseUrl, message },
-        })));
+        act(() => chatChanged(owner.baseUrl, message.process));
         await waitFor(() => expect(reads()).toBe(initialReads + 1));
         view.unmount();
         expect(mockState.setDraft).toHaveBeenCalledWith('remote:server-a:ws-member|queue_chat', expect.any(String), expect.any(String));
@@ -1476,13 +1516,9 @@ describe('ChatDetail', () => {
         setupStandardFetch(makeTask(), makeProcess({ botControl }));
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: `Bot-managed \u00b7 ${sourceLabel}` })).toBeTruthy());
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-other' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-other' }));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
     });
 
@@ -1497,11 +1533,9 @@ describe('ChatDetail', () => {
 
         fireEvent.click(screen.getByTestId('ask-user-skip-all-btn'));
         await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/ask-user'))).toBe(true);
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/rpc/coc.v1.ChatService/AnswerQuestion'))).toBe(true);
 
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('ask-user-inline')).toBeNull();
     });
 
@@ -1600,6 +1634,15 @@ describe('ChatDetail', () => {
             await waitFor(() => {
                 expect(screen.getByText('Loading conversation...')).toBeTruthy();
             });
+        });
+
+        it('says the chat is loading in the composer, not that the session expired', async () => {
+            fetchMock.mockImplementation(() => new Promise(() => {})); // never resolves
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Loading conversation...');
+            });
+            expect(screen.getByTestId('activity-chat-input').getAttribute('contenteditable')).toBe('false');
         });
 
         it('shows conversation turns after load completes', async () => {
@@ -1824,6 +1867,144 @@ describe('ChatDetail', () => {
         });
     });
 
+    describe('conversation archive and delete (header overflow)', () => {
+        function setupCleanupFetch(proc: any, extra: Record<string, any> = {}) {
+            setupFetch({
+                ...extra,
+                'ChatService/UpdateChat': { body: { chat: { id: 'proc-1' } } },
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task: makeTask({ status: proc.status }) } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+        }
+
+        async function openMenu() {
+            await waitFor(() => expect(screen.getByText('Hello')).toBeTruthy());
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            return waitFor(() => screen.getByTestId('overflow-item-archive-conversation'));
+        }
+
+        function rpcCalls(path: string) {
+            return fetchMock.mock.calls.filter(([url, init]: [string, RequestInit | undefined]) =>
+                String(url).endsWith(path) && init?.method === 'POST');
+        }
+
+        function deleteCalls() {
+            return fetchMock.mock.calls.filter(([url]: [string, RequestInit | undefined]) =>
+                String(url).includes('.ChatService/DeleteChat'));
+        }
+
+        function rpcBody(call: any[]) {
+            const raw = call[1].body;
+            return JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+        }
+
+        it('archives directly from the menu on the owning remote clone, then offers Unarchive', async () => {
+            const remote = 'http://remote-archive.example';
+            registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: remote }]);
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="remote-ws" /></Wrap>);
+
+            const item = await openMenu();
+            expect(item.textContent).toBe('Archive');
+            await act(async () => { fireEvent.click(item); });
+
+            await waitFor(() => {
+                const call = fetchMock.mock.calls.find(([url, init]: [string, RequestInit | undefined]) =>
+                    String(url) === `${remote}/rpc/coc.v1.ChatService/UpdateChat` && init?.method === 'POST');
+                expect(call).toBeTruthy();
+                expect(rpcBody(call!)).toEqual({ chat: { id: 'proc-1', archived: true }, updateMask: 'archived' });
+            });
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            await waitFor(() => expect(screen.getByTestId('overflow-item-archive-conversation').textContent).toBe('Unarchive'));
+        });
+
+        it('hides Delete when the host gives no place to go after it', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+            await openMenu();
+            expect(screen.queryByTestId('overflow-item-delete-conversation')).toBeNull();
+        });
+
+        it('hides Archive and Delete for read-only chats', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" readOnly onChatDeleted={vi.fn()} /></Wrap>);
+            await waitFor(() => expect(screen.getByText('Hello')).toBeTruthy());
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            await waitFor(() => expect(screen.getByTestId('overflow-item-copy-html')).toBeTruthy());
+            expect(screen.queryByTestId('overflow-item-archive-conversation')).toBeNull();
+            expect(screen.queryByTestId('overflow-item-delete-conversation')).toBeNull();
+        });
+
+        it('disables Archive and Delete while the chat is running', async () => {
+            setupCleanupFetch(makeProcess({ status: 'running' }));
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={vi.fn()} /></Wrap>);
+            const archive = await openMenu();
+            expect(archive).toBeDisabled();
+            expect(screen.getByTestId('overflow-item-delete-conversation')).toBeDisabled();
+        });
+
+        it('Cancel closes the confirmation without deleting', async () => {
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            expect(screen.getByTestId('delete-chat-confirm-body').textContent).toMatch(/any chats it started/);
+            expect(screen.getByTestId('delete-chat-confirm-body').textContent).toMatch(/pull requests are not touched/);
+            fireEvent.click(screen.getByText('Cancel'));
+            await waitFor(() => expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull());
+            expect(deleteCalls()).toHaveLength(0);
+            expect(onChatDeleted).not.toHaveBeenCalled();
+        });
+
+        it('Delete removes the chat on the owning remote clone and then leaves the chat', async () => {
+            const remote = 'http://remote-delete.example';
+            registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: remote }]);
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess(), { 'ChatService/DeleteChat': { body: {} } });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="remote-ws" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Delete')); });
+
+            await waitFor(() => expect(onChatDeleted).toHaveBeenCalledWith('task-1'));
+            const calls = deleteCalls();
+            expect(calls).toHaveLength(1);
+            expect(String(calls[0][0])).toBe(`${remote}/rpc/coc.v1.ChatService/DeleteChat`);
+            expect(rpcBody(calls[0])).toEqual({ id: 'proc-1' });
+            expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull();
+        });
+
+        it('keeps the dialog open with the server error when Delete is refused', async () => {
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess(), {
+                'ChatService/DeleteChat': { status: 400, body: { code: 'failed_precondition', message: 'the chat is still running or queued' } },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Delete')); });
+
+            await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/still running or queued|Could not delete/));
+            expect(screen.getByTestId('delete-chat-confirm-body')).toBeTruthy();
+            expect(onChatDeleted).not.toHaveBeenCalled();
+        });
+
+        it('Archive instead archives and closes the dialog without deleting', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={vi.fn()} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Archive instead')); });
+            await waitFor(() => expect(rpcCalls('ChatService/UpdateChat')).toHaveLength(1));
+            expect(rpcBody(rpcCalls('ChatService/UpdateChat')[0])).toEqual({ chat: { id: 'proc-1', archived: true }, updateMask: 'archived' });
+            expect(deleteCalls()).toHaveLength(0);
+            expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull();
+        });
+    });
+
     describe('turn action routing', () => {
         it('routes pin and archive turn actions through the latest remote clone client', async () => {
             const remoteA = 'http://remote-a.example';
@@ -1837,8 +2018,7 @@ describe('ChatDetail', () => {
                 ],
             });
             setupFetch({
-                '/turns/0/pin': { body: { id: 'proc-1', turnIndex: 0, pinnedAt: '2026-06-23T19:01:00.000Z', archived: false } },
-                '/turns/1/archive': { body: { id: 'proc-1', turnIndex: 1, archived: true } },
+                '/rpc/coc.v1.ChatService/UpdateMessage': updateMessageEcho,
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -1860,17 +2040,17 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('pin-turn-0'));
             });
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/0/pin'),
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    isUpdateMessage(url, init, remoteB, 't0', 'pinned'),
                 )).toBe(true);
             });
-            expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                url.startsWith(remoteA) && url.includes('/api/processes/proc-1/turns/0/pin'),
+            expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteA, 't0', 'pinned'),
             )).toBe(false);
-            const pinCall = fetchMock.mock.calls.find(([url]: [string]) =>
-                url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/0/pin'),
+            const pinCall = fetchMock.mock.calls.find(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteB, 't0', 'pinned'),
             );
-            expect(JSON.parse(String((pinCall?.[1] as RequestInit | undefined)?.body))).toEqual({ pinned: true });
+            expect(bodyOf(pinCall?.[1] as RequestInit | undefined)).toEqual({ message: { id: 't0', chatId: 'proc-1', pinned: true }, updateMask: 'pinned' });
             await waitFor(() => {
                 expect(screen.getAllByTestId('turn-user').some(el => el.getAttribute('data-pinned') === 'true')).toBe(true);
             });
@@ -1879,21 +2059,21 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('archive-turn-1'));
             });
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/1/archive'),
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    isUpdateMessage(url, init, remoteB, 't1', 'archived'),
                 )).toBe(true);
             });
-            const archiveCall = fetchMock.mock.calls.find(([url]: [string]) =>
-                url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/1/archive'),
+            const archiveCall = fetchMock.mock.calls.find(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteB, 't1', 'archived'),
             );
-            expect(JSON.parse(String((archiveCall?.[1] as RequestInit | undefined)?.body))).toEqual({ archived: true });
+            expect(bodyOf(archiveCall?.[1] as RequestInit | undefined)).toEqual({ message: { id: 't1', chatId: 'proc-1', archived: true }, updateMask: 'archived' });
         });
 
         it('keeps local turn actions on the default SPA client', async () => {
             const task = makeTask();
             const proc = makeProcess();
             setupFetch({
-                '/turns/0/pin': { body: { id: 'proc-1', turnIndex: 0, pinnedAt: '2026-06-23T19:02:00.000Z', archived: false } },
+                '/rpc/coc.v1.ChatService/UpdateMessage': updateMessageEcho,
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -1910,8 +2090,8 @@ describe('ChatDetail', () => {
             });
 
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url === '/api/processes/proc-1/turns/0/pin',
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    url === '/rpc/coc.v1.ChatService/UpdateMessage' && bodyOf(init)?.updateMask === 'pinned',
                 )).toBe(true);
             });
         });
@@ -1980,10 +2160,15 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('move-to-top-btn'));
             });
             await waitFor(() => {
+                // Move to top = ChatService.UpdateChat queue.position 0 + priority high.
                 const moveToTopCalls = fetchMock.mock.calls.filter(
-                    ([url]: [string, RequestInit?]) => typeof url === 'string' && url.includes('/queue/task-1/move-to-top'),
+                    ([url, init]: [string, RequestInit?]) => typeof url === 'string' && url.includes('.ChatService/UpdateChat')
+                        && bodyText(init).includes('queue.position'),
                 );
                 expect(moveToTopCalls.length).toBe(1);
+                expect(JSON.parse(bodyText(moveToTopCalls[0][1]))).toEqual({
+                    chat: { id: 'queue_task-1', queue: { priority: 'high' } }, updateMask: 'queue.position,queue.priority',
+                });
             });
         });
     });
@@ -2505,7 +2690,7 @@ describe('ChatDetail', () => {
             });
         });
 
-        it('shows a Restart button for a failed task with no session and restarts on the same provider after confirm', async () => {
+        it.each([false, true])('restarts a failed chat with host navigation %s', async hostNavigation => {
             const task = makeTask({ status: 'failed', processId: 'proc-1' });
             const proc = makeProcess({ status: 'failed', metadata: { mode: 'autopilot' } });
             setupFetch({
@@ -2525,7 +2710,9 @@ describe('ChatDetail', () => {
                 '/processes/': { body: { process: proc } },
                 '/models': { body: [] },
             });
-            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+            const onOpenProcess = hostNavigation ? vi.fn() : undefined;
+            const originalHash = location.hash;
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onOpenProcess={onOpenProcess} /></Wrap>);
 
             const btn = await screen.findByTestId('restart-with-provider-primary');
             expect(btn.textContent).toBe('Restart on Copilot');
@@ -2540,7 +2727,10 @@ describe('ChatDetail', () => {
                 expect(JSON.parse(String(retryCalls[0][1]?.body))).toEqual({ provider: 'copilot' });
             });
             await waitFor(() => {
-                expect(location.hash).toBe('#repos/ws-1/activity/queue_task-2');
+                if (onOpenProcess) {
+                    expect(onOpenProcess).toHaveBeenCalledWith('queue_task-2');
+                    expect(location.hash).toBe(originalHash);
+                } else expect(location.hash).toBe('#repos/ws-1/activity/queue_task-2');
             });
         });
 
@@ -2559,14 +2749,11 @@ describe('ChatDetail', () => {
             });
             setupFetch({
                 '/skills/all': { body: { merged: [] } },
-                '/agent-providers/quota': { body: {
-                    lastUpdated: null,
-                    providers: [
-                        { id: 'codex', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate: '2026-10-01T00:00:00Z' }] },
-                        { id: 'claude', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                        { id: 'copilot', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                    ],
-                } },
+                'ExtensionService/ListExtensions': { body: toJson(ListExtensionsResponseSchema, quotaList([
+                    { id: 'codex', snapshots: [snapshot({ type: 'chat', usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, resetDate: '2026-10-01T00:00:00Z' })] },
+                    { id: 'claude', snapshots: [snapshot({ type: 'chat', usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3 })] },
+                ])) },
                 '/agent-providers': { body: { providers: [
                     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
                     { id: 'codex', label: 'Codex', enabled: true, available: true },
@@ -3102,6 +3289,46 @@ describe('ChatDetail', () => {
             });
         });
 
+        it('shows only a short slow-send line above the composer', async () => {
+            mockState.pendingSend = { text: 'Keep my pending message visible', slow: true };
+            setupStandardFetch();
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const notice = await screen.findByText(/Send is not confirmed yet/);
+            expect(screen.queryByText('Keep my pending message visible')).toBeNull();
+            expect(notice.nextElementSibling?.querySelector('[data-testid="activity-chat-input"]')).toBeTruthy();
+        });
+
+        it('warns about a slow Stop, ignores repeat clicks and restores its late result once', async () => {
+            let resolve!: (response: Response) => void;
+            const stop = vi.fn(() => new Promise<Response>(done => { resolve = done; }));
+            const task = makeTask({ status: 'running', processId: 'proc-1' });
+            const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const button = await screen.findByTestId('activity-chat-stop-btn');
+            vi.useFakeTimers();
+            fireEvent.click(button);
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(screen.getByText(/Stop is not confirmed yet/)).toBeTruthy();
+            fireEvent.click(button);
+            expect(stop).toHaveBeenCalledTimes(1);
+            await act(async () => {
+                resolve(new Response(JSON.stringify({ restoredMessages: ['restored draft'] }), {
+                    headers: { 'content-type': 'application/json' },
+                }));
+            });
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            expect(mockState.onQueuedMessagesRestored).toHaveBeenCalledExactlyOnceWith(['restored draft']);
+            expect(mockState.richTextSetValueCalls).toContainEqual(['restored draft', 14]);
+        });
+
         it('passes active generation state from running task status', async () => {
             const task = makeTask({ status: 'running', processId: 'proc-1' });
             const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
@@ -3453,12 +3680,12 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
-            // DeleteQueuedMessage names the chat itself, on the server that owns it.
-            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteQueuedMessage');
+            // DeleteMessage names the chat itself, on the server that owns it.
+            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteMessage');
             await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => isDelete(url))).toBe(true));
             const [url, init] = fetchMock.mock.calls.find(([u]) => isDelete(u))!;
             const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array);
-            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', id: 'pm-owner' });
+            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', messageId: 'pm-owner' });
             expect(owner).toBeTruthy();
             if (baseUrl) expect(String(url).startsWith(baseUrl)).toBe(true);
         });
@@ -3480,7 +3707,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-remote')).toBeTruthy());
             resetCloneRegistryForTests();
             fireEvent.click(screen.getByTestId('remove-pending-pm-remote'));
-            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('DeleteQueuedMessage'))).toBe(false);
+            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('.ChatService/DeleteMessage'))).toBe(false);
         });
 
         // Regression: queued-message-survives-chat-switch.
@@ -3599,6 +3826,42 @@ describe('ChatDetail', () => {
 
             await waitFor(() => {
                 expect(screen.getByText('AI Generated Title')).toBeTruthy();
+            });
+        });
+
+        it('shows the visible prompt for a stopped untitled chat, then the generated title', async () => {
+            const styled = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\nWhy is the build red';
+            const proc = makeProcess({
+                title: undefined,
+                status: 'cancelled',
+                promptPreview: 'Why is the build red',
+                fullPrompt: styled,
+                conversationTurns: [{ role: 'user', content: styled, turnIndex: 0, timeline: [] }],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/queue_proc-1': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            const appRef: { current: ((process: any) => void) | null } = { current: null };
+
+            render(
+                <Wrap>
+                    <ChatDetail taskId="queue_proc-1" />
+                    <AppDispatcher dispatchRef={appRef} />
+                </Wrap>,
+            );
+
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Why is the build red')).toBeTruthy();
+            });
+            expect(within(screen.getByTestId('chat-header')).queryByText(/Selected style|chat-style/)).toBeNull();
+
+            await act(async () => {
+                appRef.current?.({ id: 'queue_proc-1', title: 'Red build cause' });
+            });
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Red build cause')).toBeTruthy();
             });
         });
 
@@ -3886,13 +4149,9 @@ describe('ChatDetail — per-conversation after effort tier', () => {
         // UI updates immediately (optimistic).
         await waitFor(() => expect(selectorTier()).toBe('low'));
 
-        // Persisted per conversation via PATCH /api/processes/proc-1.
+        // Persisted per conversation via ChatService.UpdateChat (mask metadata).
         await waitFor(() => {
-            const patchCall = fetchMock.mock.calls.find(([url, init]: any) =>
-                typeof url === 'string' && url.includes('/processes/proc-1') && init?.method === 'PATCH');
-            expect(patchCall).toBeTruthy();
-            const body = JSON.parse((patchCall as any[])[1].body);
-            expect(body.metadataPatch.set.afterEffortTier).toBe('low');
+            expect(findPatchBodies().some(b => b.metadataPatch.set.afterEffortTier === 'low')).toBe(true);
         });
 
         // The workspace-global key is NOT written from ChatDetail anymore — the
@@ -3900,10 +4159,20 @@ describe('ChatDetail — per-conversation after effort tier', () => {
         expect(localStorage.getItem('coc:effort-tier:ws-1')).toBeNull();
     });
 
+    /** UpdateChat metadata patches on proc-1, as { metadataPatch: { set, unset } } (null = unset). */
     function findPatchBodies(): any[] {
         return fetchMock.mock.calls
-            .filter(([url, init]: any) => typeof url === 'string' && url.includes('/processes/proc-1') && init?.method === 'PATCH')
-            .map(([, init]: any) => JSON.parse(init.body));
+            .filter(([url]: any) => String(url).includes('.ChatService/UpdateChat'))
+            .map(([, init]: any) => bodyOf(init))
+            .filter(b => b?.chat?.id === 'proc-1' && String(b.updateMask) === 'metadata')
+            .map(b => {
+                const set: Record<string, unknown> = {};
+                const unset: string[] = [];
+                for (const [k, v] of Object.entries(b.chat.metadata ?? {})) {
+                    if (v === null) {unset.push(k);} else {set[k] = v;}
+                }
+                return { metadataPatch: { set, unset } };
+            });
     }
 
     it('restores a custom model from metadata.afterCustomModelEffort and shows it in the chip', async () => {
@@ -4197,3 +4466,27 @@ describe('ChatDetail context-popover manual compaction', () => {
 });
 
 
+
+describe('ChatDetail failed compaction note', () => {
+    const failed = {
+        state: 'failed', error: 'Codex thread/resume failed: already has an active writer',
+        startedAt: '2026-12-15T01:33:50.000Z', completedAt: '2026-12-15T01:34:00.000Z',
+    };
+    it.each([
+        { name: 'nothing newer', endTime: '2026-12-15T01:20:00.000Z', visible: true },
+        { name: 'a newer completed turn', endTime: '2026-12-15T02:00:00.000Z', visible: false },
+    ])('loaded from the process record with $name', async ({ endTime, visible }) => {
+        localStorage.clear();
+        setupStandardFetch(makeTask(), makeProcess({
+            status: 'completed', endTime,
+            metadata: { mode: 'ask', sessionId: 'session', provider: 'codex', compaction: failed },
+        }));
+        render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+        await waitFor(() => expect(screen.getAllByRole('button', { name: /Context window/ }).length).toBeGreaterThan(0));
+        if (visible) {
+            expect((await screen.findByTestId('compaction-error')).textContent).toContain('already has an active writer');
+        } else {
+            expect(screen.queryByTestId('compaction-error')).toBeNull();
+        }
+    });
+});

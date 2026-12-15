@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { AIProcess, ChatProvider, ChatStyle, EffortTierKey, ReasoningEffort } from '@plusplusoneplusplus/coc-client';
+import type { AIProcess, ChatProvider, ChatStyle, EffortTierKey, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { notesFiles } from '../notesFiles';
+import { createNoteChat } from '../noteChats';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { isCommitChatLensEnabled } from '../../../utils/config';
 import { isQueueProcessId, toQueueProcessId } from '../../../utils/queue-process-id';
+import { chatMessages } from '../../../api/chatMessages';
 
 const INHERITED_LENS_CHAT_MODE = {
     inherited: true,
@@ -24,7 +27,7 @@ export type ChatScope = 'per-note' | 'per-section' | 'per-workspace';
  *
  * Nearest parent, not top-level: `MultiModal/sub/note.md` is a note of section
  * `MultiModal/sub`. Mirrors `noteSectionPath` in the server's
- * note-chat-bindings handler; the two must agree or a chat binds to one key and
+ * note-chat-binding-ops; the two must agree or a chat binds to one key and
  * resolves from another.
  */
 export function noteSectionOf(notePath: string | null | undefined): string | null {
@@ -250,7 +253,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
         if (seededWorkspaceRef.current === workspaceId) return;
         seededWorkspaceRef.current = workspaceId;
         let cancelled = false;
-        void cloneClient.notes.listChatBindings(workspaceId).then(res => {
+        void notesFiles(cloneClient).listChatBindings(workspaceId).then(res => {
             if (cancelled) return;
             const next: Record<string, string> = {};
             for (const [path, binding] of Object.entries(res.bindings ?? {})) {
@@ -332,7 +335,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
 
     const createChat = useCallback(async (prompt: string, model?: string | null, mode: 'ask' | 'autopilot' = 'ask', skills?: string[], attachments?: AttachmentPayload[], aiSelection?: NotesChatAiSelection): Promise<string | null> => {
         try {
-            const res = await cloneClient.notes.createChat(workspaceId, {
+            const res = await createNoteChat(cloneClient, workspaceId, {
                 prompt: formatNoteAttachmentPrompt(prompt, workspaceId, notePath),
                 notePath,
                 noteTitle,
@@ -402,7 +405,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
                 return next;
             });
             // Best-effort server cleanup; failures are tolerated.
-            void cloneClient.notes.deleteChatBindingByPath(workspaceId, bindKey).catch(() => undefined);
+            void notesFiles(cloneClient).deleteChatBindingByPath(workspaceId, bindKey).catch(() => undefined);
         }
         if (taskId) {
             setNoteContextsByTaskId(prev => {
@@ -435,7 +438,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
                 setPerNoteMap(prev => (prev[section] ? prev : { ...prev, [section]: taskId }));
                 // Best-effort server write; the local mirror already moved, so a
                 // failure costs the binding on next reload, not this session.
-                void cloneClient.notes
+                void notesFiles(cloneClient)
                     .setChatBindingByPath(workspaceId, section, taskId)
                     .catch(() => undefined);
             }
@@ -464,7 +467,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
         // the process ID, exactly as ChatDetail resolves it.
         const processId = isQueueProcessId(activeTaskId) ? activeTaskId : toQueueProcessId(activeTaskId);
         try {
-            await cloneClient.notes.setChatNote(processId, {
+            await chatMessages(cloneClient).setChatNote(processId, {
                 notePath: nextNotePath,
                 noteTitle: title,
             });

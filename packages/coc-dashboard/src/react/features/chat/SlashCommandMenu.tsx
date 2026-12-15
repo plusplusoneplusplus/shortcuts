@@ -8,7 +8,7 @@
  * to select, Escape to dismiss).
  */
 
-import { useEffect, useRef } from 'react';
+import { ComposerPopup } from './ComposerPopup';
 import type { SlashCommandFeatureState } from './slash-command-parser';
 
 export interface SkillItem {
@@ -192,46 +192,26 @@ export function SlashCommandMenu({
     position,
     highlightIndex,
 }: SlashCommandMenuProps) {
-    const menuRef = useRef<HTMLDivElement>(null);
-
     // Must match useSlashCommands' ordering so the highlighted row lines up
     // with the item Enter/Tab inserts.
     const filtered = filterAndOrderSkillItems(skills, filter);
 
-    // Dismiss on outside click
-    useEffect(() => {
-        if (!visible) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                onDismiss();
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [visible, onDismiss]);
-
-    // Scroll highlighted item into view
-    useEffect(() => {
-        if (!visible || !menuRef.current) return;
-        const items = menuRef.current.querySelectorAll('[data-menu-item]');
-        const item = items[highlightIndex] as HTMLElement | undefined;
-        item?.scrollIntoView({ block: 'nearest' });
-    }, [highlightIndex, visible]);
-
     if (!visible || filtered.length === 0) return null;
 
     return (
-        <div
-            ref={menuRef}
+        <ComposerPopup
+            visible={visible}
+            onDismiss={onDismiss}
+            highlightIndex={highlightIndex}
+            minWidth={320}
+            maxWidth={560}
             className="absolute z-50 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg overflow-hidden text-sm"
             style={{
                 bottom: position ? `calc(100% - ${position.top}px + 4px)` : '100%',
                 left: position?.left ?? 0,
                 marginBottom: 6,
-                minWidth: 320,
-                maxWidth: 560,
             }}
-            data-testid="slash-command-menu"
+            testId="slash-command-menu"
         >
             <div
                 className="px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-[10px] font-semibold tracking-wider uppercase text-[#848484]"
@@ -282,6 +262,6 @@ export function SlashCommandMenu({
                     );
                 })}
             </div>
-        </div>
+        </ComposerPopup>
     );
 }

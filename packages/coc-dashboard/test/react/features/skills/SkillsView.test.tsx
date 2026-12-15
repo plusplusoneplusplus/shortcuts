@@ -66,6 +66,6 @@ describe('SkillsView', () => {
         (useApp as ReturnType<typeof vi.fn>).mockReturnValue(makeAppState('gallery'));
         render(<SkillsView />);
         const galleryBtn = screen.getAllByRole('button').find(b => b.textContent === 'Gallery')!;
-        expect(galleryBtn.className).toContain('border-[#0078d4]');
+        expect(galleryBtn.className).toContain('border-[#5b4bdb]');
     });
 });

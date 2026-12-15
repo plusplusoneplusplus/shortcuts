@@ -1,25 +1,25 @@
 /**
- * Work item wiring for the route composition root: the work item route
- * family, the GitHub / Azure Boards pull pollers, and the queue hook that
- * records task results on their work items.
+ * Work item wiring for the route composition root: the work item ops, the
+ * GitHub / Azure Boards pull pollers, and the queue hook that records task
+ * results on their work items.
  *
- * Extracted from `routes/index.ts`; registration order is unchanged (the
- * AI-draft and hierarchy routes still register before the generic
- * `/:workItemId` routes).
+ * Work items are served only by the Connect `WorkItemService`
+ * (`rpc/work-item-service.ts`), which calls the ops built here directly.
  */
 
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { Route } from '../types';
 import type { RegisterRoutesOptions } from './index';
-import { registerWorkItemRoutes } from './work-item-routes';
-import { registerWorkItemHierarchyRoutes } from './work-item-hierarchy-routes';
-import { registerWorkItemSyncRoutes } from './work-item-sync-routes';
-import { registerWorkItemPlanRoutes } from './work-item-plan-routes';
-import { registerWorkItemExecutionRoutes } from './work-item-execution-routes';
-import { registerWorkItemChangesRoutes } from './work-item-changes-routes';
-import { registerWorkItemAiRoutes } from './work-item-ai-routes';
+import { createWorkItemCrudOps } from '../work-items/work-item-crud-ops';
+import { createWorkItemTreeOps } from '../work-items/work-item-tree-ops';
+import { createWorkItemSyncOps } from '../work-items/work-item-sync-ops';
+import { createWorkItemPlanOps } from '../work-items/work-item-plan-ops';
+import { createWorkItemExecutionOps } from '../work-items/work-item-execution-ops';
+import { createWorkItemChangesOps } from '../work-items/work-item-changes-ops';
+import { createWorkItemAiOps } from '../work-items/work-item-ai-ops';
+import { createWorkItemChatBindingOps } from '../work-items/work-item-chat-binding-ops';
+import type { WorkItemOps } from '../work-items/work-item-ops';
 import { createWorkItemAiGenerators } from '../work-items/work-item-ai-generator';
 import { createAzureBoardsWorkItemSyncProviderAdapter } from '../work-items/work-item-sync-azure-boards-provider';
 import { createGitHubWorkItemSyncProviderAdapter } from '../work-items/work-item-sync-github-provider';
@@ -31,6 +31,8 @@ import { upsertWorkItemTaskFile, toTaskFileStatus } from '../work-items/work-ite
 import { clearWorkItemResponseCacheForWorkspace } from '../work-items/work-item-response-cache';
 import type { WorkItemChangeCommit, WorkItemStore } from '../work-items/types';
 
+export type { WorkItemOps };
+
 /** Live config readers; work item flags follow the runtime config when present. */
 export interface WorkItemConfigSource {
     runtimeConfigService?: RegisterRoutesOptions['runtimeConfigService'];
@@ -38,7 +40,6 @@ export interface WorkItemConfigSource {
 }
 
 export interface WorkItemAreaDeps {
-    routes: Route[];
     config: WorkItemConfigSource;
     store: ProcessStore;
     bridge: RegisterRoutesOptions['bridge'];
@@ -50,7 +51,7 @@ export interface WorkItemAreaDeps {
     getGitWorktreeExecutionEnabled: () => boolean;
 }
 
-export function registerWorkItemArea({ routes, config, store, bridge, dataDir, workItemStore, getWsServer, aiService, prepareEnqueueTask, getGitWorktreeExecutionEnabled }: WorkItemAreaDeps) {
+export function registerWorkItemArea({ config, store, bridge, dataDir, workItemStore, getWsServer, aiService, prepareEnqueueTask, getGitWorktreeExecutionEnabled }: WorkItemAreaDeps) {
     const enqueueForWorkItems = (async (input: Parameters<EnqueueFunction>[0]) => {
         await prepareEnqueueTask(input as CreateTaskInput);
         return bridge.enqueue(input as CreateTaskInput);
@@ -90,10 +91,8 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         : () => config.resolvedConfig?.workItems?.workflow?.enabled ?? false;
     // getGitWorktreeExecutionEnabled comes from the caller; it is shared with
     // the Ralph launch/start routes.
-    // AI-draft route must be registered before generic /:workItemId routes to prevent "ai-draft" from matching as an ID
     const workItemAiGenerators = createWorkItemAiGenerators({ aiService });
-    registerWorkItemAiRoutes({
-        routes,
+    const aiOps = createWorkItemAiOps({
         workItemStore,
         processStore: store,
         getAiAuthoringEnabled: getWorkItemsAiAuthoringEnabled,
@@ -103,9 +102,7 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         generateNewItemDraft: workItemAiGenerators.generateNewItemDraft,
         generateImproveItemDraft: workItemAiGenerators.generateImproveItemDraft,
     });
-    // Hierarchy tree route must be registered before generic /:workItemId to win the match
-    registerWorkItemHierarchyRoutes({
-        routes,
+    const treeOps = createWorkItemTreeOps({
         workItemStore,
         processStore: store,
         getHierarchyEnabled: getWorkItemsHierarchyEnabled,
@@ -114,8 +111,7 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         createGitHubWorkItemSyncProviderAdapter({ dataDir }),
         createAzureBoardsWorkItemSyncProviderAdapter({ dataDir }),
     ];
-    registerWorkItemSyncRoutes({
-        routes,
+    const syncOps = createWorkItemSyncOps({
         workItemStore,
         processStore: store,
         dataDir,
@@ -125,8 +121,7 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         onGitHubBackedEpicTreeChanged: (workspaceId) => workItemGitHubPullPoller?.configureWorkspace(workspaceId),
         onAzureBoardsBackedEpicTreeChanged: (workspaceId) => workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
     });
-    registerWorkItemRoutes({
-        routes,
+    const crudOps = createWorkItemCrudOps({
         workItemStore,
         processStore: store,
         enqueue: enqueueForWorkItems,
@@ -135,11 +130,19 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         getSyncEnabled: getWorkItemsSyncEnabled,
         dataDir,
     });
-    registerWorkItemPlanRoutes({ routes, workItemStore, processStore: store, getWsServer, getWorkflowEnabled: getWorkItemsWorkflowEnabled });
-    registerWorkItemExecutionRoutes({ routes, workItemStore, processStore: store, enqueue: enqueueForWorkItems, getWsServer, dataDir, getWorkflowEnabled: getWorkItemsWorkflowEnabled, getGitWorktreeExecutionEnabled });
-    registerWorkItemChangesRoutes({ routes, workItemStore, processStore: store, getWsServer });
+    const ops: WorkItemOps = {
+        ...crudOps,
+        ...treeOps,
+        ...syncOps,
+        ...createWorkItemPlanOps({ workItemStore, processStore: store, getWsServer, getWorkflowEnabled: getWorkItemsWorkflowEnabled }),
+        ...createWorkItemExecutionOps({ workItemStore, processStore: store, enqueue: enqueueForWorkItems, getWsServer, dataDir, getWorkflowEnabled: getWorkItemsWorkflowEnabled, getGitWorktreeExecutionEnabled }),
+        ...createWorkItemChangesOps({ workItemStore, processStore: store, getWsServer }),
+        ...aiOps,
+        ...createWorkItemChatBindingOps({ store, db: store.getDatabase() }),
+    };
 
     return {
+        ops,
         gitHubPullPoller: workItemGitHubPullPoller,
         azureBoardsPullPoller: workItemAzureBoardsPullPoller,
         getHierarchyEnabled: getWorkItemsHierarchyEnabled,

@@ -1,6 +1,4 @@
-import type {
-    ExplorerContentSearchOptions, ExplorerSearchResponse, RepoInfo as ClientRepoInfo,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentSearchOptions, ExplorerSearchResponse, RepoInfo as ClientRepoInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type {
     NativeContentMatch,
     NativeContentSearchResult,

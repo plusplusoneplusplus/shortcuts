@@ -15,12 +15,14 @@
  * workspace has no CoC-created worktrees.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { isGitWorktreeExecutionEnabled } from '../../../utils/config';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { WorktreeChip } from '../../../shared/WorktreeChip';
 import { useWorktreeCleanup } from '../../../shared/useWorktreeCleanup';
+import { gitService } from '../gitService';
+import { worktreeOf } from '../gitModels';
 
 interface WorktreeListProps {
     workspaceId: string;
@@ -47,10 +49,10 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
     const { cleanup, cleaningId, errors } = useWorktreeCleanup(workspaceId);
 
     const fetchList = useCallback(() => {
-        return cocClient.git
-            .listWorktrees(workspaceId)
+        return gitService(cocClient)
+            .listWorktrees({ repoId: workspaceId })
             .then(data => {
-                setRecords(data.worktrees ?? []);
+                setRecords(data.worktrees.map(w => worktreeOf(workspaceId, w)));
                 setError(null);
             })
             .catch(err => setError(getSpaCocClientErrorMessage(err, 'Failed to load worktrees')));

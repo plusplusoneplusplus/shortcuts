@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { publishDashboardTopology, getDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { createDashboardDiscoverySocketRelay } from '../../../src/react/shared/dashboard-discovery/socket-relay';
 import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';

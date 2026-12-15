@@ -4,7 +4,10 @@
  */
 
 import type React from 'react';
-import type { ProcessGroupPinType, QueueFreezeDurationHours } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
+
+/** Preset hold durations offered for a timed freeze. */
+export type QueueFreezeDurationHours = 1 | 2 | 4 | 8 | 24;
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import type { RalphSession } from './ralph-session-grouping';
 import type { GroupFolderTarget } from './group-folder-key';

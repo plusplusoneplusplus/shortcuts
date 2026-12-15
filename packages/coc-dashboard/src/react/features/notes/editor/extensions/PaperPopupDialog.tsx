@@ -5,12 +5,11 @@
  * Mirrors the PdfBlock ⛶ full-window flow: RichEditorCore holds a `popupPaper`
  * state, the decoration's ⛶ Popout button (via the extension's
  * `onRequestPopout` option) sets it, and this component resolves the paper to a
- * pdf.js-loadable target (arXiv → ingest → cached `.papers/<id>.pdf`; direct
- * `.pdf` → the href) and then delegates to the existing {@link PdfPopupDialog}
+ * pdf.js-loadable target (the `.pdf` href) and then delegates to the existing {@link PdfPopupDialog}
  * so the maximized modal, pdf.js text layer, Quick Ask, and annotation layers
  * are all reused, not rebuilt.
  *
- * While the paper is being resolved (arXiv ingest is a network round-trip) a
+ * While the paper is being resolved a
  * loading modal is shown at the same maximized size; a resolution failure shows
  * an error with an "open in a new tab" escape hatch. Rendering is fully gated on
  * `paper`: when it is `null` the component returns `null`, so closing unmounts
@@ -34,10 +33,6 @@ export interface PaperPopupDialogProps {
     onClose: () => void;
     /** Goal 1: workspace the Quick Ask answer endpoint runs against. */
     workspaceId?: string;
-    /** Goal 2: current note path — persistence target for answered annotations. */
-    notePath?: string | null;
-    /** Goal 2: current notes root id, if any. */
-    noteRoot?: string;
 }
 
 export function PaperPopupDialog({
@@ -45,8 +40,6 @@ export function PaperPopupDialog({
     resolveSource,
     onClose,
     workspaceId,
-    notePath,
-    noteRoot,
 }: PaperPopupDialogProps) {
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
     const [target, setTarget] = useState<PdfPopupTarget | null>(null);
@@ -74,15 +67,13 @@ export function PaperPopupDialog({
     if (!paper) return null;
 
     // Resolved → delegate to the shared full-window PDF reader (pdf.js + iframe
-    // fallback + Quick Ask / annotation layers, all reused).
+    // fallback + Quick Ask layers, all reused).
     if (status === 'ready' && target) {
         return (
             <PdfPopupDialog
                 pdf={target}
                 onClose={onClose}
                 workspaceId={workspaceId}
-                notePath={notePath}
-                noteRoot={noteRoot}
             />
         );
     }
@@ -91,7 +82,7 @@ export function PaperPopupDialog({
         <Dialog
             open
             onClose={onClose}
-            title={paper.arxiv?.arxivId ?? 'Paper'}
+            title={paper.href}
             className="max-w-[96vw] h-[90vh]"
         >
             {status === 'error' ? (

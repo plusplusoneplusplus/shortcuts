@@ -56,19 +56,13 @@ async function eventually(assertion: () => void): Promise<void> {
 
 async function startRemoteCoc(serverIdentity?: unknown): Promise<StartedServer> {
     const server = http.createServer((req, res) => {
-        if (req.url === '/api/health') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ok', uptime: 12, processCount: 3, serverIdentity }));
-            return;
-        }
-        if (req.url === '/api/admin/version') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ version: '1.2.3', commit: 'abc123' }));
-            return;
-        }
         if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ server: { name: 'remote-box' } }));
+            res.end(JSON.stringify({ server: {
+                name: 'remote-box', version: '1.2.3', commit: 'abc123', chatCount: '3',
+                startedAt: new Date(Date.now() - 12_000).toISOString(),
+                ...(typeof serverIdentity === 'string' ? { identity: serverIdentity } : {}),
+            } }));
             return;
         }
         res.writeHead(404);
@@ -146,6 +140,43 @@ describe('RemoteServerRuntimeService', () => {
         });
     });
 
+    it('starts at most one background health probe per server per refresh window, however often it is listed', async () => {
+        let probes = 0;
+        const remote = await start(http.createServer((req, res) => {
+            probes += 1;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ server: { name: 'remote-box', version: '1.2.3', startedAt: new Date().toISOString() } }));
+        }));
+        remoteServer = remote.server;
+        const { store, service } = createService();
+        const server = store.create({ kind: 'url', label: 'Remote', url: remote.baseUrl });
+
+        service.list();
+        await eventually(() => expect(service.runtimeById(server.id)?.status).toBe('online'));
+        for (let i = 0; i < 20; i += 1) service.list();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(probes).toBe(1);
+    });
+
+    it('probes again on list once the refresh window has passed', async () => {
+        let probes = 0;
+        const remote = await start(http.createServer((req, res) => {
+            probes += 1;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ server: { name: 'remote-box', version: '1.2.3', startedAt: new Date().toISOString() } }));
+        }));
+        remoteServer = remote.server;
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
+        const service = new RemoteServerRuntimeService({ store, connector: new DevTunnelConnector(), listHealthRefreshMs: 0 });
+        store.create({ kind: 'url', label: 'Remote', url: remote.baseUrl });
+
+        service.list();
+        await eventually(() => expect(probes).toBe(1));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        service.list();
+        await eventually(() => expect(probes).toBe(2));
+    });
+
     it('disconnects a DevTunnel only after the last server using that tunnel is removed', () => {
         const { store, service, connector } = createService();
         const disconnectSpy = vi.spyOn(connector, 'disconnect');
@@ -212,13 +243,12 @@ describe('RemoteServerRuntimeService', () => {
         });
         const { store, service } = createService({ connector });
         const healthResponses: boolean[] = [];
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
             const ok = healthResponses.length ? healthResponses.shift()! : true;
             if (!ok) {
                 throw new Error('connect ECONNREFUSED');
             }
-            const url = String(input);
-            const body = url.endsWith('/api/admin/version') ? { version: '1.2.3' } : { status: 'ok' };
+            const body = { server: { version: '1.2.3' } };
             return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
         });
         try {
@@ -226,14 +256,14 @@ describe('RemoteServerRuntimeService', () => {
             await service.connect(server.id);
             expect(children).toHaveLength(1);
 
-            // One failed probe (both fetches) is tolerated: the tunnel may just be busy.
-            healthResponses.push(false, false);
+            // One failed probe is tolerated: the tunnel may just be busy.
+            healthResponses.push(false);
             expect((await service.healthById(server.id))?.status).toBe('offline');
             expect(children).toHaveLength(1);
             expect(children[0].killed).toBe(false);
 
             // The second failure in a row replaces the stale `devtunnel connect` child.
-            healthResponses.push(false, false);
+            healthResponses.push(false);
             expect((await service.healthById(server.id))?.status).toBe('offline');
             await eventually(() => expect(children).toHaveLength(2));
             expect(children[0].killed).toBe(true);
@@ -258,22 +288,22 @@ describe('RemoteServerRuntimeService', () => {
         const reconnect = vi.spyOn(connector, 'reconnect');
         const { store, service } = createService({ connector });
         const healthResponses: boolean[] = [];
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
             const ok = healthResponses.length ? healthResponses.shift()! : true;
             if (!ok) {
                 throw new Error('connect ECONNREFUSED');
             }
-            const body = String(input).endsWith('/api/admin/version') ? { version: '1.2.3' } : { status: 'ok' };
+            const body = { server: { version: '1.2.3' } };
             return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
         });
         try {
             const server = store.create({ kind: 'devtunnel', label: 'Remote', tunnelId: 'healthy-tunnel' });
             await service.connect(server.id);
             // fail, ok, fail: never two misses in a row.
-            healthResponses.push(false, false);
+            healthResponses.push(false);
             await service.healthById(server.id);
             await service.healthById(server.id);
-            healthResponses.push(false, false);
+            healthResponses.push(false);
             await service.healthById(server.id);
             expect(reconnect).not.toHaveBeenCalled();
             expect(children).toHaveLength(1);

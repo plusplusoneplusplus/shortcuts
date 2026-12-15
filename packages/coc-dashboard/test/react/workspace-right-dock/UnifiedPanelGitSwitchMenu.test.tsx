@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelTabStrip } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
 import {
     EMPTY_UNIFIED_PANEL, openTab, visibleTabs, type UnifiedPanelTab,
@@ -43,10 +43,10 @@ vi.mock('../../../src/react/repos/useRepoGroupMemberGitInfo', () => ({
 const GROUP = 'group-example';
 
 const members: RepoGroupMember[] = [
-    { workspaceId: 'repo-a', name: 'Alpha', rootPath: '/src/a', readOnly: false, stale: false },
-    { workspaceId: 'repo-gone', name: 'Gone', rootPath: '/src/gone', readOnly: false, stale: true, staleReason: 'path-missing' },
-    { workspaceId: 'repo-b', name: 'Beta', rootPath: '/src/b', readOnly: false, stale: false },
-    { workspaceId: 'repo-removed', name: 'Removed', rootPath: '', readOnly: false, stale: true, staleReason: 'workspace-removed' },
+    { id: 'repo-a', name: 'Alpha', rootPath: '/src/a', readOnly: false, missing: false },
+    { id: 'repo-gone', name: 'Gone', rootPath: '/src/gone', readOnly: false, missing: true, missingReason: 'path-missing' },
+    { id: 'repo-b', name: 'Beta', rootPath: '/src/b', readOnly: false, missing: false },
+    { id: 'repo-removed', name: 'Removed', rootPath: '', readOnly: false, missing: true, missingReason: 'workspace-removed' },
 ];
 
 afterEach(() => cleanup());

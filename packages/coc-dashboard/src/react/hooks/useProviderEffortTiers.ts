@@ -17,8 +17,9 @@
  * always exist for known providers).
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { agentProvidersApi } from '../api/agentProviders';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 import type { AgentProvider } from './useProviderModels';
 
@@ -96,7 +97,7 @@ function configEntriesEqual(a: LocalEffortTiersMap, b: LocalEffortTiersMap): boo
  * @param client Optional client carrying the requests for that server (Desktop
  *   Admin's target-scoped client); defaults to the client for `baseUrl`.
  */
-export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string, client?: CocClient): UseProviderEffortTiersResult {
+export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string, client?: CocClient, enabled = true): UseProviderEffortTiersResult {
     /** Latest server snapshot (merged defaults + config). Baseline for dirty/cancel. */
     const [remote, setRemote] = useState<LocalEffortTiersMap>({});
     const [local, setLocal] = useState<LocalEffortTiersMap>({});
@@ -121,10 +122,11 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
             setSaveError(null);
             return;
         }
+        if (!enabled) return;
         setLoading(true);
         setError(null);
         setSaveError(null);
-        getOrFetchConfig(key, () => (client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).agentProviders.getEffortTiers(provider))
+        getOrFetchConfig(key, () => agentProvidersApi(client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).getEffortTiers(provider))
             .then((data) => {
                 const normalized = normalizeFromServer(data.effortTiers as ServerTierMap);
                 setRemote(normalized);
@@ -135,7 +137,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                 setError(getSpaCocClientErrorMessage(e, 'Failed to load effort tiers'));
             })
             .finally(() => setLoading(false));
-    }, [provider, baseUrl, client]);
+    }, [provider, baseUrl, client, enabled]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -181,7 +183,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                     map[tier] = { model: entry.model, reasoningEffort: entry.reasoningEffort || null };
                 }
             }
-            const response = await (client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).agentProviders.replaceEffortTiers(provider, map);
+            const response = await agentProvidersApi(client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).replaceEffortTiers(provider, map);
             // Settings mutation — drop the cached tiers so other mounts refetch (AC-05).
             invalidateConfig(configCacheKey.effortTiers(provider, baseUrl));
             const normalized = normalizeFromServer(response.effortTiers as ServerTierMap);

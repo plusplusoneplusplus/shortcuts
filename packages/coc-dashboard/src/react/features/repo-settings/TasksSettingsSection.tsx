@@ -4,8 +4,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type { TaskSettings } from '@plusplusoneplusplus/coc-client';
+import type { TaskSettings } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
+import { tasksFiles } from '../../tasks/tasksRpc';
 
 interface TasksSettingsSectionProps {
     workspaceId: string;
@@ -23,7 +24,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
 
     const loadSettings = useCallback(async () => {
         try {
-            const data: TaskSettings = await client.preferences.getTaskSettings(workspaceId);
+            const data: TaskSettings = await tasksFiles(client).getSettings(workspaceId);
             setPrimaryPath(data.taskRootPath || '');
             setFolderPaths(data.folderPaths || []);
             setDefaultPaths(data.hasDefaultFolderPaths ? (data.folderPaths || []) : []);
@@ -42,7 +43,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
         setError(null);
         setDefaultPaths([]);
         try {
-            const data = await client.preferences.updateTaskSettings(
+            const data = await tasksFiles(client).updateSettings(
                 workspaceId,
                 { folderPaths: paths },
             );
@@ -147,7 +148,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                 <button
                     className={`text-xs px-2 py-1 rounded border ${
                         canAdd && !saving
-                            ? 'border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white cursor-pointer'
+                            ? 'border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white cursor-pointer'
                             : 'border-[#e0e0e0] text-[#999] cursor-not-allowed'
                     }`}
                     disabled={!canAdd || saving}

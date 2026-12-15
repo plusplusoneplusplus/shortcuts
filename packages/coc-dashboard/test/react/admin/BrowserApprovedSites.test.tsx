@@ -2,73 +2,79 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { BrowserApprovedSites } from '../../../src/react/admin/BrowserApprovedSites';
+import { rpcError, rpcFetch } from '../../helpers/rpc-fetch';
 
-function json(status: number, body: unknown) {
-    return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) };
-}
+const KEY = 'browser.approvedSites';
+
+/**
+ * The server's `browser.approvedSites` setting over SettingService: `read()`
+ * answers each GetSettings with the stored list, `write(sites)` each
+ * UpdateSettings (default: store and echo the list).
+ */
+const read = vi.fn<() => Promise<string[]>>();
+const write = vi.fn<(sites: string[]) => Promise<string[]>>();
+const fetchMock = rpcFetch({
+    'SettingService/GetSettings': async () => ({ values: { [KEY]: await read() } }),
+    'SettingService/UpdateSettings': async req => ({ values: { [KEY]: await write(req.values?.[KEY] ?? []) } }),
+});
+const updates = () => fetchMock.calls.filter(c => c.method === 'SettingService/UpdateSettings');
 
 describe('BrowserApprovedSites', () => {
-    const fetchMock = vi.fn();
-
     beforeEach(() => {
-        fetchMock.mockReset();
+        read.mockReset();
+        write.mockReset().mockImplementation(async sites => sites);
+        fetchMock.calls.length = 0;
         global.fetch = fetchMock as unknown as typeof fetch;
     });
     afterEach(() => cleanup());
 
-    it('lists the always-allowed sites from the admin API', async () => {
-        fetchMock.mockResolvedValueOnce(json(200, { sites: ['bbc.co.uk', 'google.com'] }));
+    it('lists the always-allowed sites from the server setting', async () => {
+        read.mockResolvedValueOnce(['bbc.co.uk', 'google.com']);
         render(<BrowserApprovedSites />);
         expect(await screen.findByTestId('browser-approved-site-bbc.co.uk')).toBeDefined();
         expect(screen.getByTestId('browser-approved-site-google.com')).toBeDefined();
-        expect(fetchMock).toHaveBeenCalledWith('/api/admin/browser-approved-sites');
+        expect(fetchMock.calls[0]).toMatchObject({ url: '/rpc/coc.v1.SettingService/GetSettings', body: { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, keys: [KEY] } });
     });
 
     it('shows an empty state when no site is saved', async () => {
-        fetchMock.mockResolvedValueOnce(json(200, { sites: [] }));
+        read.mockResolvedValueOnce([]);
         render(<BrowserApprovedSites />);
         expect(await screen.findByTestId('browser-approved-sites-empty')).toBeDefined();
     });
 
     it('removes a site and shows the remaining list', async () => {
-        fetchMock
-            .mockResolvedValueOnce(json(200, { sites: ['bbc.co.uk', 'google.com'] }))
-            .mockResolvedValueOnce(json(200, { site: 'google.com', removed: true, sites: ['bbc.co.uk'] }));
+        read.mockResolvedValue(['bbc.co.uk', 'google.com']);
         render(<BrowserApprovedSites />);
         fireEvent.click(await screen.findByRole('button', { name: 'Remove google.com' }));
         await vi.waitFor(() => expect(screen.queryByTestId('browser-approved-site-google.com')).toBeNull());
         expect(screen.getByTestId('browser-approved-site-bbc.co.uk')).toBeDefined();
-        expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/browser-approved-sites/google.com', { method: 'DELETE' });
+        expect(write).toHaveBeenLastCalledWith(['bbc.co.uk']);
     });
 
     it('reloads the list when the site was already removed elsewhere', async () => {
-        fetchMock
-            .mockResolvedValueOnce(json(200, { sites: ['google.com'] }))
-            .mockResolvedValueOnce(json(404, { error: 'not found' }))
-            .mockResolvedValueOnce(json(200, { sites: [] }));
+        read.mockResolvedValueOnce(['google.com']).mockResolvedValue([]);
         render(<BrowserApprovedSites />);
         fireEvent.click(await screen.findByRole('button', { name: 'Remove google.com' }));
         expect(await screen.findByTestId('browser-approved-sites-empty')).toBeDefined();
         expect(screen.queryByRole('alert')).toBeNull();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('reports load and remove failures', async () => {
-        fetchMock.mockResolvedValueOnce(json(500, {}));
+        read.mockRejectedValueOnce(rpcError('internal', 'disk full'));
         render(<BrowserApprovedSites />);
-        expect((await screen.findByRole('alert')).textContent).toContain('Could not load always-allowed sites: HTTP 500');
+        expect((await screen.findByRole('alert')).textContent).toContain('Could not load always-allowed sites: disk full');
         cleanup();
 
-        fetchMock
-            .mockResolvedValueOnce(json(200, { sites: ['google.com'] }))
-            .mockResolvedValueOnce(json(500, {}));
+        read.mockResolvedValue(['google.com']);
+        write.mockRejectedValueOnce(rpcError('internal', 'disk full'));
         render(<BrowserApprovedSites />);
         fireEvent.click(await screen.findByRole('button', { name: 'Remove google.com' }));
-        expect((await screen.findByRole('alert')).textContent).toContain('Could not remove google.com: HTTP 500');
+        expect((await screen.findByRole('alert')).textContent).toContain('Could not remove google.com: disk full');
         expect(screen.getByTestId('browser-approved-site-google.com')).toBeDefined();
     });
     it('previews canonical scope and submits with Enter through the form', async () => {
-        fetchMock.mockResolvedValueOnce(json(200, { sites: [] }))
-            .mockResolvedValueOnce(json(200, { site: 'google.com', added: true, sites: ['google.com'] }));
+        read.mockResolvedValue([]);
         render(<BrowserApprovedSites />);
         await screen.findByTestId('browser-approved-sites-empty');
         const input = screen.getByLabelText('URL to always allow') as HTMLInputElement;
@@ -78,14 +84,12 @@ describe('BrowserApprovedSites', () => {
         expect(await screen.findByText('Added google.com.')).toBeDefined();
         expect(screen.getByTestId('browser-approved-site-google.com')).toBeDefined();
         expect(input.value).toBe('');
-        expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/browser-approved-sites', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: 'https://mail.google.com/inbox' }),
-        });
+        // The site is stored, not the URL.
+        expect(write).toHaveBeenLastCalledWith(['google.com']);
     });
 
     it('validates unsafe URLs and explains canonical duplicates without writing', async () => {
-        fetchMock.mockResolvedValueOnce(json(200, { sites: ['example.com'] }));
+        read.mockResolvedValueOnce(['example.com']);
         render(<BrowserApprovedSites />);
         await screen.findByTestId('browser-approved-site-example.com');
         const input = screen.getByLabelText('URL to always allow');
@@ -98,13 +102,14 @@ describe('BrowserApprovedSites', () => {
         fireEvent.change(input, { target: { value: 'http://sub.EXAMPLE.com:8080/path' } });
         expect(screen.getByText('example.com is already always allowed.')).toBeDefined();
         expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.calls).toHaveLength(1);
     });
 
     it.each(['write', 'network', 'response'])('keeps the input and does not claim success on %s failure', async failure => {
-        fetchMock.mockResolvedValueOnce(json(200, { sites: [] }));
-        if (failure === 'network') fetchMock.mockRejectedValueOnce(new Error('offline'));
-        else fetchMock.mockResolvedValueOnce(json(failure === 'write' ? 500 : 200, {}));
+        read.mockResolvedValue([]);
+        if (failure === 'write') write.mockRejectedValueOnce(rpcError('internal', 'disk full'));
+        else if (failure === 'network') write.mockRejectedValueOnce(rpcError('unavailable', 'offline'));
+        else write.mockRejectedValueOnce(rpcError('invalid_argument', 'bad value'));
         render(<BrowserApprovedSites />);
         await screen.findByTestId('browser-approved-sites-empty');
         const input = screen.getByLabelText('URL to always allow') as HTMLInputElement;
@@ -116,9 +121,9 @@ describe('BrowserApprovedSites', () => {
         expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it('serializes writes and reports a duplicate returned by the server', async () => {
-        let finish!: (value: unknown) => void;
-        fetchMock.mockResolvedValueOnce(json(200, { sites: ['other.com'] }))
+    it('serializes writes and reports a site the server already holds', async () => {
+        let finish!: (value: string[]) => void;
+        read.mockResolvedValueOnce(['other.com'])
             .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
         render(<BrowserApprovedSites />);
         await screen.findByTestId('browser-approved-site-other.com');
@@ -128,21 +133,22 @@ describe('BrowserApprovedSites', () => {
         fireEvent.submit(input.closest('form')!);
         expect(screen.getByText('Saving site...')).toBeDefined();
         expect((screen.getByRole('button', { name: 'Remove other.com' }) as HTMLButtonElement).disabled).toBe(true);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        finish(json(200, { site: 'example.com', added: false, sites: ['example.com', 'other.com'] }));
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+        // Added elsewhere meanwhile: nothing is written.
+        finish(['example.com', 'other.com']);
         expect(await screen.findByText('example.com is already always allowed.')).toBeDefined();
         await waitFor(() => expect((input as HTMLInputElement).disabled).toBe(false));
+        expect(updates()).toHaveLength(0);
     });
 
     it('keeps the saved list when an earlier list read completes late', async () => {
-        let finishLoad!: (value: unknown) => void;
-        fetchMock.mockReturnValueOnce(new Promise(resolve => { finishLoad = resolve; }))
-            .mockResolvedValueOnce(json(200, { site: 'example.com', added: true, sites: ['example.com'] }));
+        let finishLoad!: (value: string[]) => void;
+        read.mockReturnValueOnce(new Promise(resolve => { finishLoad = resolve; })).mockResolvedValue([]);
         render(<BrowserApprovedSites />);
         fireEvent.change(screen.getByLabelText('URL to always allow'), { target: { value: 'https://example.com' } });
         fireEvent.click(screen.getByRole('button', { name: 'Add' }));
         await screen.findByText('Added example.com.');
-        await act(async () => { finishLoad(json(200, { sites: [] })); });
+        await act(async () => { finishLoad([]); });
         await waitFor(() => expect(screen.getByTestId('browser-approved-site-example.com')).toBeDefined());
         expect(screen.queryByTestId('browser-approved-sites-empty')).toBeNull();
     });

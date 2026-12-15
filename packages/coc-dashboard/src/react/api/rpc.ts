@@ -11,6 +11,7 @@ import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { getApiBase } from '../utils/config';
 import { getCocClientFor } from './cocClient';
+import { dedupeRpcReads } from './rpcReadDedupe';
 
 /** `/api` → `''`, `https://m.test/api` → `https://m.test`, `/api/agent/a1` stays. */
 export function rpcBaseFromApiBase(apiBase: string): string {
@@ -24,10 +25,12 @@ export function createRpcClient<T extends DescService>(
     target: { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } = { apiBase: getApiBase() },
 ): Client<T> {
     const fetchImpl = target.fetch;
+    // Identical concurrent Get*/List* calls share one request (page load fires many).
+    const reads = dedupeRpcReads(fetchImpl);
     return createCocClient(service, createCocTransport({
         baseUrl: rpcBaseFromApiBase(target.apiBase),
         // Connect passes a URL string; bind so the scoped admin fetch keeps its selection.
-        fetch: fetchImpl ? ((input, init) => fetchImpl(String(input), init)) as typeof fetch : undefined,
+        fetch: ((input, init) => reads(String(input), init)) as typeof fetch,
     }));
 }
 
@@ -35,4 +38,10 @@ export function createRpcClient<T extends DescService>(
 export function rpcTargetForBaseUrl(baseUrl?: string): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
     const { baseUrl: base, apiBasePath, fetch } = getCocClientFor(baseUrl).options;
     return { apiBase: `${base ?? ''}${apiBasePath ?? '/api'}`, fetch };
+}
+
+/** The RPC target behind a CocClient: its REST base and its fetch. */
+export function rpcTargetOf(client: { options?: { baseUrl?: string; apiBasePath?: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } }): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
+    const { baseUrl, apiBasePath, fetch } = client.options ?? {};
+    return { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch };
 }

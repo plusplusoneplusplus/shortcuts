@@ -13,7 +13,7 @@ import { SkillContextDialog } from '../../chat/SkillContextDialog';
 import { BranchPickerModal, type BranchPickerAnchor } from '../branches/BranchPickerModal';
 import { AmendMessageModal } from '../working-tree/AmendMessageModal';
 import { CrossCloneCherryPickModal } from '../CrossCloneCherryPickModal';
-import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-client';
+import type { RunResponse } from '@plusplusoneplusplus/coc-api';
 import type { ResolvedModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import type { GitCommitItem } from '../commits/CommitList';
 import type { GitContextMenuState } from './types';
@@ -63,7 +63,7 @@ export interface RepoGitOverlaysProps {
     crossCloneCommits: GitCommitItem[];
     sourceWorkspace: any;
     onCloseCrossClone: () => void;
-    onCrossCloneApplied: (response: GitPatchApplyResponse) => void;
+    onCrossCloneApplied: (response: RunResponse, targetName: string) => void;
 }
 
 export function RepoGitOverlays(props: RepoGitOverlaysProps) {
@@ -79,7 +79,7 @@ export function RepoGitOverlays(props: RepoGitOverlaysProps) {
             )}
             {props.toast && (
                 <div
-                    className="fixed bottom-4 right-4 z-[10010] px-4 py-2.5 rounded-md shadow-lg text-xs text-white bg-[#0078d4] dark:bg-[#1a6bbf] max-w-xs flex items-center gap-2"
+                    className="fixed bottom-4 right-4 z-[10010] px-4 py-2.5 rounded-md shadow-lg text-xs text-white bg-[#5b4bdb] dark:bg-[#1a6bbf] max-w-xs flex items-center gap-2"
                     data-testid="enqueue-toast"
                 >
                     <span className="flex-1">{props.toast}</span>

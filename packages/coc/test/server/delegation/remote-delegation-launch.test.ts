@@ -16,7 +16,7 @@ import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from '../.
 import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
 import { createRemoteDelegationLaunch } from '../../../src/server/delegation/remote-delegation-launch';
 import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
-    registerRemoteDelegationRoutes } from '../../../src/server/delegation/remote-delegation-routes';
+    registerRemoteDelegationRoutes } from '../helpers/remote-delegation-routes';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
 import { createRouter, type Route } from '../../../src/server/shared/router';

@@ -25,6 +25,8 @@ import { test, expect } from './fixtures/server-fixture';
 import { openWorkspacePanel } from './fixtures/remote-shell';
 import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+import { getMcpEnabledServers, routeMcpConfig } from './fixtures/mcp-rpc';
+import { getLlmTools } from './fixtures/llm-tools-rpc';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -72,9 +74,9 @@ async function seedGroup(serverUrl: string): Promise<string> {
     return JSON.parse(res.body).workspace.id as string;
 }
 
-/** Stub GET mcp-config for one workspace; let PUT/POST hit the real server. */
+/** Stub the MCP config read for one workspace; let writes hit the real server. */
 async function mockMcpConfigGet(page: Page, workspaceId: string, config: McpConfigResponse): Promise<void> {
-    await page.route(`**/api/workspaces/${workspaceId}/mcp-config`, async (route, req) => {
+    await routeMcpConfig(page, workspaceId, async (route, req) => {
         if (req.method() === 'GET') {
             return route.fulfill({
                 status: 200,
@@ -94,17 +96,6 @@ async function openGroupSettings(page: Page, serverUrl: string, groupId: string,
     if (section) await page.getByTestId(`nav-item-${section}`).click();
 }
 
-/** GET a JSON API and parse it. */
-async function getJson(serverUrl: string, path: string): Promise<any> {
-    const res = await request(`${serverUrl}${path}`);
-    return JSON.parse(res.body);
-}
-
-/** Read one workspace record back out of the registry listing. */
-async function getWorkspaceRecord(serverUrl: string, id: string): Promise<any> {
-    const { workspaces } = await getJson(serverUrl, '/api/workspaces');
-    return workspaces.find((ws: { id: string }) => ws.id === id);
-}
 
 /**
  * The MCP toggle checkbox is `sr-only`, so the visible slider swallows clicks —
@@ -216,13 +207,12 @@ test.describe('Project Settings — MCP Servers (AC-02)', () => {
 
         // The write landed on the group's workspace record...
         await expect.poll(
-            async () => (await getWorkspaceRecord(serverUrl, groupId))?.enabledMcpServers,
+            async () => getMcpEnabledServers(serverUrl, groupId),
             { timeout: 10_000 },
         ).toEqual(['web-search']);
 
         // ...and nowhere near the member repo.
-        const member = await getWorkspaceRecord(serverUrl, MEMBER_ID);
-        expect(member.enabledMcpServers ?? null).toBeNull();
+        expect(await getMcpEnabledServers(serverUrl, MEMBER_ID)).toBeNull();
     });
 
     test('GS.7 the workspace-scope add-server affordances are absent for a group', async ({ page, serverUrl }) => {
@@ -265,10 +255,11 @@ test.describe('Project Settings — LLM Tools (AC-04)', () => {
         const groupId = await seedGroup(serverUrl);
 
         // Pick a tool that is on by default so the toggle has somewhere to go.
-        const config = await getJson(serverUrl, `/api/workspaces/${encodeURIComponent(groupId)}/llm-tools-config`);
-        const disabled: string[] = config.disabledLlmTools ?? [];
-        const tool = config.tools.find((t: { name: string }) => !disabled.includes(t.name));
-        expect(tool, 'expected at least one enabled LLM tool').toBeTruthy();
+        const config = await getLlmTools(serverUrl, groupId);
+        const disabled = config.disabledLlmTools;
+        const name = config.tools.find(t => !disabled.includes(t));
+        expect(name, 'expected at least one enabled LLM tool').toBeTruthy();
+        const tool = { name: name! };
 
         await openGroupSettings(page, serverUrl, groupId, 'llm-tools');
         const toggle = page.locator(`[data-testid="llm-tool-toggle-${tool.name}"]`);
@@ -282,7 +273,7 @@ test.describe('Project Settings — LLM Tools (AC-04)', () => {
         await expect(page.locator(`[data-testid="llm-tool-toggle-${tool.name}"]`)).not.toBeChecked({ timeout: 15_000 });
 
         // The member repo keeps the tool.
-        const memberConfig = await getJson(serverUrl, `/api/workspaces/${MEMBER_ID}/llm-tools-config`);
-        expect(memberConfig.disabledLlmTools ?? []).not.toContain(tool.name);
+        const memberConfig = await getLlmTools(serverUrl, MEMBER_ID);
+        expect(memberConfig.disabledLlmTools).not.toContain(tool.name);
     });
 });

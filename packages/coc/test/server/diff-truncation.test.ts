@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -112,7 +113,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
         },
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync / readGitFileAtCommit now delegate to forge execGitAsync.
+        // execGitArgsAsync delegates to forge execGitAsync.
         execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: mockGetBranchStatus,
@@ -186,6 +187,7 @@ describe('Diff truncation endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store as any);
+        registerGitRestRoutes(routes, { store: store as any });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

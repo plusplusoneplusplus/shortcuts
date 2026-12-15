@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
+import type { ProviderQuotaList } from './quotaUtils';
 import {
     resolveCloneRoute,
     subscribeCloneBaseUrl,
@@ -11,7 +13,7 @@ import {
 export const AGENT_PROVIDER_QUOTA_POLL_MS = 5 * 60 * 1000;
 
 export interface UseAgentProvidersQuotaResult {
-    quotaData: AgentProvidersQuotaResponse | null;
+    quotaData: ProviderQuotaList | null;
     loading: boolean;
     refreshing: boolean;
     error: string | null;
@@ -22,10 +24,16 @@ export type AgentProvidersQuotaRoutingTarget = string | CloneRegistryLookup | nu
 
 interface QuotaLoadState {
     ownerKey: string;
-    quotaData: AgentProvidersQuotaResponse | null;
+    quotaData: ProviderQuotaList | null;
     loading: boolean;
     refreshing: boolean;
     error: string | null;
+}
+
+/** Every provider's quota from the server's quota cache; `refresh` reads it again first. */
+export function fetchProviderQuota(client: Parameters<typeof rpcTargetOf>[0], refresh = false, signal?: AbortSignal): Promise<ProviderQuotaList> {
+    return createRpcClient(ExtensionService, rpcTargetOf(client))
+        .listExtensions({ kinds: [ExtensionKind.PROVIDER], providerQuota: true, refresh }, signal ? { signal } : undefined);
 }
 
 const UNRESOLVED_REMOTE_ERROR = 'Remote server route is unavailable';
@@ -80,7 +88,7 @@ export function useAgentProvidersQuota(
         });
         try {
             const client = route.kind === 'remote' ? getCocClientFor(route.baseUrl) : getSpaCocClient();
-            const data = await client.admin.getAgentProvidersQuota(options.force ? { force: true } : undefined);
+            const data = await fetchProviderQuota(client, options.force === true);
             if (
                 !mountedRef.current
                 || requestGeneration !== requestGenerationRef.current

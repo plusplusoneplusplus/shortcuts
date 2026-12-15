@@ -45,7 +45,7 @@ vi.mock('@plusplusoneplusplus/tiptap-embeds/pdf', async (importOriginal) => ({
 
 import { PdfPopupDialog } from '../../../src/react/features/notes/editor/extensions/PdfPopupDialog';
 
-const PDF = { url: 'https://app.example/api/workspaces/ws1/notes/image?path=x.pdf', label: 'sample.pdf' };
+const PDF = { url: 'https://app.example/api/raw?root=notes&id=ws1&path=x.pdf', label: 'sample.pdf' };
 
 beforeEach(() => {
     pdfjsStub.shouldError = false;

@@ -290,7 +290,7 @@ describe('truncatePath', () => {
 
 describe('RepoCard', () => {
     const repo = makeRepo({
-        workspace: { id: 'ws-1', name: 'My Repo', rootPath: '/path/to/repo', color: '#0078d4' },
+        workspace: { id: 'ws-1', name: 'My Repo', rootPath: '/path/to/repo', color: '#5b4bdb' },
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
         stats: { success: 5, failed: 1, running: 2 },
         taskCount: 3,
@@ -539,7 +539,7 @@ describe('AddRepoDialog', () => {
     });
 
     it('renders edit mode title', () => {
-        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' } })];
+        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' } })];
         render(<Wrap><AddRepoDialog open onClose={() => {}} editId="ws-1" repos={repos} onSuccess={() => {}} /></Wrap>);
         expect(screen.getByText('Edit Repository')).toBeDefined();
     });
@@ -564,7 +564,7 @@ describe('AddRepoDialog', () => {
     });
 
     it('does not render browse button in edit mode', () => {
-        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' } })];
+        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' } })];
         render(<Wrap><AddRepoDialog open onClose={() => {}} editId="ws-1" repos={repos} onSuccess={() => {}} /></Wrap>);
         expect(screen.queryByText('Browse')).toBeNull();
     });
@@ -770,7 +770,7 @@ describe('RepoDetail', () => {
         });
         {
             render(<Wrap><RepoDetail repo={repo} repos={[repo]} onRefresh={() => {}} /></Wrap>);
-            // The badge with task count is the bg-[#0078d4] rounded-full span
+            // The badge with task count is the bg-[#5b4bdb] rounded-full span
             const badges = document.querySelectorAll('span.rounded-full');
             const taskBadge = Array.from(badges).find(b => b.textContent === '5');
             expect(taskBadge).not.toBeUndefined();
@@ -911,18 +911,16 @@ describe('ReposContext — process events update in-memory (no throttled refetch
         );
     });
 
-    it('dispatches process lifecycle events to AppContext instead of refetching repos', () => {
-        const onMessageBlock = source.substring(
-            source.indexOf('onMessage: useCallback'),
-            source.indexOf('onConnect: useCallback'),
+    it('feeds chat changes to AppContext instead of refetching repos', () => {
+        const block = source.substring(
+            source.indexOf('subscribeChatChanges(client'),
+            source.indexOf("subscribeServerChanges(client, 'chats'"),
         );
-        // Process events feed the in-memory AppContext process index; they must
-        // NOT trigger a workspace rediscovery (fetchRepos) anymore.
-        const processBlock = onMessageBlock.substring(onMessageBlock.indexOf('process-added'));
-        expect(processBlock).toContain("dispatch({ type: 'PROCESS_ADDED'");
-        expect(processBlock).toContain("dispatch({ type: 'PROCESS_UPDATED'");
-        expect(processBlock).toContain("dispatch({ type: 'PROCESS_REMOVED'");
-        expect(processBlock).not.toContain('fetchRepos(');
+        // Chat changes feed the in-memory AppContext process index; they must
+        // NOT trigger a workspace rediscovery (fetchRepos).
+        expect(block).toContain("dispatch({ type: 'PROCESS_UPDATED'");
+        expect(block).toContain("dispatch({ type: 'PROCESS_REMOVED'");
+        expect(block).not.toContain('fetchRepos(');
     });
 
     it('derives per-repo card stats from appState.processes in a useEffect', () => {
@@ -1014,9 +1012,8 @@ describe('ReposContext — async git-info', () => {
     it('fetches git-info via batch endpoint in phase 2', () => {
         const phase2Idx = source.indexOf('Phase 2');
         expect(phase2Idx).toBeGreaterThan(-1);
-        // Window widened so container-mode branching (added in a0bc2fb40) and the
-        // git-info batch `trigger` argument don't push the non-container batch call
-        // out of range.
+        // Window wide enough that the git-info batch `trigger` argument doesn't
+        // push the batch call out of range.
         const phase2Body = source.substring(phase2Idx, phase2Idx + 3000);
         expect(phase2Body).toContain('getWorkspaceGitInfoBatch');
     });
@@ -1027,8 +1024,8 @@ describe('ReposContext — async git-info', () => {
         expect(source).toContain('getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger)');
     });
 
-    it('handles git-changed WebSocket events', () => {
-        expect(source).toContain("msg.type === 'git-changed'");
+    it('refreshes git info on git change signals', () => {
+        expect(source).toContain("subscribeServerChanges(client, 'git'");
         expect(source).toContain('refreshGitInfoForWorkspace');
     });
 

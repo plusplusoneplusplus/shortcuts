@@ -36,11 +36,11 @@ describe('RepoGitTab', () => {
 
     describe('API integration', () => {
         it('fetches commits through typed git client', () => {
-            expect(source).toContain('listCommits(workspaceId');
+            expect(source).toContain('gitService(cloneClient).listCommits({');
         });
 
         it('passes limit=50 query parameter', () => {
-            expect(source).toContain('limit: COMMIT_PAGE_SIZE');
+            expect(source).toContain('pageSize: COMMIT_PAGE_SIZE');
         });
 
         it('imports typed CoC client', () => {
@@ -50,7 +50,7 @@ describe('RepoGitTab', () => {
         });
 
         it('fetches branch-range data', () => {
-            expect(source).toContain('getBranchRange(workspaceId');
+            expect(source).toContain('compare({ repoId: workspaceId');
         });
 
         it('defines fetchCommits callback', () => {
@@ -243,37 +243,37 @@ describe('RepoGitTab', () => {
         it('handleFetch calls typed fetch operation', () => {
             const fetchBlock = source.match(/const fetch = useCallback[\s\S]*?(?=const pull)/);
             expect(fetchBlock).toBeTruthy();
-            expect(fetchBlock![0]).toContain('gitRun(cloneClient).fetch(workspaceId, { currentBranchOnly: true })');
+            expect(fetchBlock![0]).toContain("op: { case: 'fetch', value: { currentBranchOnly: true } }");
         });
 
         it('handlePull calls typed pull operation', () => {
             const pullBlock = source.match(/const pull = useCallback[\s\S]*?(?=const push)/);
             expect(pullBlock).toBeTruthy();
-            expect(pullBlock![0]).toContain('gitRun(cloneClient).pull(workspaceId');
+            expect(pullBlock![0]).toContain("op: { case: 'pull'");
         });
 
         it('handlePush calls typed push operation', () => {
             const pushBlock = source.match(/const push = useCallback[\s\S]*?(?=const pushToCommit)/);
             expect(pushBlock).toBeTruthy();
-            expect(pushBlock![0]).toContain('gitRun(cloneClient).push(workspaceId)');
+            expect(pushBlock![0]).toContain("op: { case: 'push', value: {} }");
         });
 
         it('Git tab fetch and pull request current-branch-only operations', () => {
-            expect(source).toContain('gitRun(cloneClient).fetch(workspaceId, { currentBranchOnly: true })');
+            expect(source).toContain("op: { case: 'fetch', value: { currentBranchOnly: true } }");
             expect(source).toContain('{ rebase: true, currentBranchOnly: true }');
         });
 
         it('delegates Content-Type handling to typed client', () => {
-            expect(source).toContain('gitRun(cloneClient).pull');
+            expect(source).toContain("case: 'pull'");
         });
 
         it('all action handlers use typed git methods', () => {
             const fetchBlock = source.match(/const fetch = useCallback[\s\S]*?(?=const pull)/);
             const pullBlock = source.match(/const pull = useCallback[\s\S]*?(?=const push)/);
             const pushBlock = source.match(/const push = useCallback[\s\S]*?(?=const pushToCommit)/);
-            expect(fetchBlock![0]).toContain('gitRun(cloneClient).fetch');
-            expect(pullBlock![0]).toContain('gitRun(cloneClient).pull');
-            expect(pushBlock![0]).toContain('gitRun(cloneClient).push');
+            expect(fetchBlock![0]).toContain("case: 'fetch'");
+            expect(pullBlock![0]).toContain("case: 'pull'");
+            expect(pushBlock![0]).toContain("case: 'push'");
         });
 
         it('handleFetch guards against concurrent calls', () => {
@@ -330,22 +330,22 @@ describe('RepoGitTab', () => {
         it('handleFetch checks result.success and throws on false', () => {
             const fetchBlock = source.match(/const fetch = useCallback[\s\S]*?(?=const pull)/);
             expect(fetchBlock).toBeTruthy();
-            expect(fetchBlock![0]).toContain('result.success === false');
-            expect(fetchBlock![0]).toContain('result.error');
+            expect(fetchBlock![0]).toContain('!result.success');
+            expect(fetchBlock![0]).toContain('result.message');
         });
 
         it('handlePull checks result.success and throws on false', () => {
             const pullBlock = source.match(/const pull = useCallback[\s\S]*?(?=const push)/);
             expect(pullBlock).toBeTruthy();
-            expect(pullBlock![0]).toContain('result.success === false');
-            expect(pullBlock![0]).toContain('result.error');
+            expect(pullBlock![0]).toContain('!result.success');
+            expect(pullBlock![0]).toContain('result.message');
         });
 
         it('handlePush checks result.success and throws on false', () => {
             const pushBlock = source.match(/const push = useCallback[\s\S]*?(?=const pushToCommit)/);
             expect(pushBlock).toBeTruthy();
-            expect(pushBlock![0]).toContain('result.success === false');
-            expect(pushBlock![0]).toContain('result.error');
+            expect(pushBlock![0]).toContain('!result.success');
+            expect(pushBlock![0]).toContain('result.message');
         });
 
         it('defines pushToCommit callback', () => {
@@ -355,7 +355,7 @@ describe('RepoGitTab', () => {
         it('pushToCommit calls typed pushTo operation', () => {
             const block = source.match(/const pushToCommit = useCallback[\s\S]*?(?=const rebaseAutosquash)/);
             expect(block).toBeTruthy();
-            expect(block![0]).toContain('gitRun(cloneClient).pushTo(workspaceId, commit.hash)');
+            expect(block![0]).toContain("op: { case: 'push', value: { upToSha: commit.hash } }");
         });
 
         it('pushToCommit sends commit hash through typed client', () => {
@@ -402,7 +402,7 @@ describe('RepoGitTab', () => {
             expect(orderBlock![0]).toContain('return rightIndex - leftIndex');
             expect(applyBlock![0]).toContain('hashes');
             expect(applyBlock![0]).toContain('targetBranch');
-            expect(applyBlock![0]).toContain('gitRun(cloneClient).cherryPick(workspaceId, primaryHash');
+            expect(applyBlock![0]).toContain("op: { case: 'cherryPick', value: { shas: hashes, targetBranch } }");
         });
 
         it('surfaces dirty/conflict cherry-pick errors without continue instructions', () => {
@@ -424,7 +424,7 @@ describe('RepoGitTab', () => {
         it('handleDropCommit polls async jobs via the shared poller before refreshing', () => {
             const block = source.match(/const dropCommit = useCallback[\s\S]*?(?=const cherryPickToBranch)/);
             expect(block).toBeTruthy();
-            expect(block![0]).toContain('gitRun(cloneClient).dropCommit(workspaceId, commit.hash)');
+            expect(block![0]).toContain("op: { case: 'dropCommit', value: commit.hash }");
             expect(block![0]).toContain('if (result.jobId)');
             expect(block![0]).toContain('dropPoller.start(result.jobId');
             expect(block![0]).toContain("refreshAll({ selectFallbackToHead: true })");
@@ -500,7 +500,7 @@ describe('RepoGitTab', () => {
         });
 
         it('reads the server-owned schedule instead of computing one', () => {
-            expect(source).toContain('cloneClient.git.getAutoPullStatus(workspaceId)');
+            expect(source).toContain('gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })');
             expect(source).toContain('const refreshStatus = useCallback');
         });
 
@@ -514,7 +514,7 @@ describe('RepoGitTab', () => {
 
         it('never issues a pull from the auto-pull controller', () => {
             const controller = readRepoGitTabModuleSource('useGitAutoPullController.ts');
-            expect(controller).not.toContain('gitRun(cloneClient).pull(');
+            expect(controller).not.toContain("case: 'pull'");
         });
 
         it('notifies the auto-pull controller on a manual pull', () => {
@@ -1030,9 +1030,8 @@ describe('RepoGitTab', () => {
             expect(source).toContain('useMemo');
         });
 
-        it('fetches skills from /workspaces/:id/skills endpoint', () => {
-            expect(source).toContain('/skills');
-            expect(source).toContain('data.skills');
+        it('lists the workspace skills over the skills API', () => {
+            expect(source).toContain('skillsApi(cloneClient).listWorkspace(workspaceId)');
         });
 
         it('tracks skills state', () => {
@@ -1194,8 +1193,8 @@ describe('RepoGitTab', () => {
             expect(block![0]).toContain('config');
         });
 
-        it('handleConfirmSkillRun enqueues through typed queue client', () => {
-            expect(source).toContain('cloneClient.queue.enqueue');
+        it('handleConfirmSkillRun enqueues through the queue RPC helper', () => {
+            expect(source).toContain('enqueueTask(cloneClient, ');
         });
 
         it('handleConfirmSkillRun appends user context to prompt when non-empty', () => {
@@ -1693,7 +1692,7 @@ describe('RepoGitTab', () => {
         });
 
         it('tracks hasMore state', () => {
-            expect(source).toContain('const [hasMore, setHasMore] = useState(true)');
+            expect(source).toContain('const [hasMore, setHasMore] = useState(() => initialCache?.commits.hasMore ?? true)');
         });
 
         it('tracks isLoadingMore state', () => {
@@ -1717,7 +1716,7 @@ describe('RepoGitTab', () => {
         });
 
         it('fetchCommits passes skip option when skipOffset > 0', () => {
-            expect(source).toContain('skip: skipOffset > 0 ? skipOffset : undefined');
+            expect(source).toContain('pageToken: skipOffset > 0 ? String(skipOffset) : \'\'');
         });
 
         it('defines handleLoadMore callback', () => {
@@ -2006,7 +2005,7 @@ describe('RepoGitTab', () => {
             const m = source.match(/data-testid="git-search-bar"[\s\S]{0,400}/);
             expect(m).toBeTruthy();
             expect(m![0]).toContain('rounded-md');
-            expect(m![0]).toContain('focus-within:border-[#0078d4]');
+            expect(m![0]).toContain('focus-within:border-[#5b4bdb]');
             expect(m![0]).toContain('focus-within:ring-2');
         });
     });
@@ -2045,7 +2044,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const lookupCommit = useCallback[\s\S]*?\}, \[/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('openCommitBySha(normalizedSha');
-            expect(source).toContain('getCommit(workspaceId');
+            expect(source).toContain('readCommitItem(cloneClient, workspaceId, sha)');
         });
 
         it('handleCommitLookup opens the detail view on success', () => {
@@ -2100,7 +2099,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const withCommit = \(hash: string[\s\S]*?\};/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('loadedCommit(hash)');
-            expect(block![0]).toContain('cloneClient.git.getCommit(workspaceId, hash)');
+            expect(block![0]).toContain('readCommitItem(cloneClient, workspaceId, hash)');
             expect(block![0]).toContain('setRestoreNotFound(');
         });
 

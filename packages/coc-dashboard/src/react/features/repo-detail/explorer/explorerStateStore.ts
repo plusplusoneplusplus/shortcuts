@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     EMPTY_EXPLORER_TABS,
     closeTabs,

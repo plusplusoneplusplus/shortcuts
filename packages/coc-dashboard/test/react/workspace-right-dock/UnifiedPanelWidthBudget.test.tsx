@@ -13,6 +13,7 @@ import {
     setWorkspaceLeftWidth,
 } from '../../../src/react/features/repo-detail/WorkspaceLeftWidth';
 import { LEFT_RAIL_WIDTH } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
+import { panelFraction } from '../../helpers/panelSize';
 
 const WORKSPACE_ID = 'ws-width-budget';
 
@@ -74,7 +75,8 @@ describe('Unified panel width budget', () => {
 
         expect(result.current.maxWidth).toBe(584);
         expect(result.current.width).toBe(584);
-        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('700');
+        // Legacy px migrated once to a share of the window; clamping never rewrites it.
+        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe(panelFraction(700, 1600));
     });
 
     it('floors the cap at the dock minimum on a very narrow viewport', () => {
@@ -107,11 +109,11 @@ describe('Unified panel width budget', () => {
 
         resizeViewport(1000);
         expect(result.current.width).toBe(DOCK_MIN_WIDTH);
-        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('700');
+        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe(panelFraction(700, 1600));
 
         resizeViewport(1600);
         expect(result.current.width).toBe(700);
-        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('700');
+        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe(panelFraction(700, 1600));
     });
 
     it('budgets against a measured row when the host passes one (Projects view)', () => {
@@ -127,6 +129,7 @@ describe('Unified panel width budget', () => {
 
         rerender({ row: 500 });
         expect(result.current.maxWidth).toBe(DOCK_MIN_WIDTH);
-        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('900');
+        // Migrated against the measured row, not the window.
+        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe(panelFraction(900, 1100));
     });
 });

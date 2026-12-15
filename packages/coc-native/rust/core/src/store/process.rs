@@ -202,6 +202,11 @@ pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
 }
 
 /// The process row alone.
+/// The process row without `process_results` and with `full_prompt` NULL. Rows
+/// are maps, so the trailing NULL columns replace the row's own copies.
+const LIGHT_PROCESS_BY_ID: &str =
+    "SELECT processes.*, NULL AS full_prompt, NULL AS result, NULL AS structured_result FROM processes WHERE processes.id = ?";
+
 pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
 }
@@ -276,15 +281,24 @@ pub fn get_pending_ask_user_counts(
 /// A page of history: up to `limit` turns before `before_turn_index` (or the
 /// newest), extended by one user turn when the page would otherwise start
 /// with its answer. `None` for a missing process or another workspace's.
+/// `light` leaves out the process's stored result and full prompt (NULL), which
+/// can be megabytes and which chat views never show.
 pub fn get_process_history(
     database: &Database,
     id: &str,
     workspace_id: Option<&str>,
     limit: i64,
     before_turn_index: Option<i64>,
+    light: bool,
 ) -> Result<Option<HistoryPage>> {
-    database.transaction(|| {
-        let Some(process) = get_process_row(database, id)? else { return Ok(None) };
+    // Chat views read this every second; never wait behind a streaming write.
+    database.read_transaction(|| {
+        let process = if light {
+            database.prepare(LIGHT_PROCESS_BY_ID).get(&positional(vec![text(id)]))?
+        } else {
+            get_process_row(database, id)?
+        };
+        let Some(process) = process else { return Ok(None) };
         if workspace_id.is_some_and(|workspace| text_column(&process, "workspace_id") != Some(workspace)) {
             return Ok(None);
         }

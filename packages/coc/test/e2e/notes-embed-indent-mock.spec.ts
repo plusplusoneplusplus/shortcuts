@@ -51,8 +51,8 @@ function seedTree(): NoteTreeNode[] {
  * Playwright matches it first; non-GET image requests fall back to the mock.
  */
 async function serveImagesAsPng(page: import('@playwright/test').Page): Promise<void> {
-    await page.route('**/api/workspaces/*/notes/image**', async (route) => {
-        if (route.request().method() === 'GET') {
+    await page.route('**/api/raw?*', async (route) => {
+        if (route.request().method() === 'GET' && new URL(route.request().url()).searchParams.get('root') === 'notes') {
             return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1x1 });
         }
         return route.fallback();

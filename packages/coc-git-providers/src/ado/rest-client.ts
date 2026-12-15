@@ -2,23 +2,34 @@ import { Readable } from 'stream';
 import { NativeAdoRestClient } from '@plusplusoneplusplus/coc-native';
 import type { IGitApi } from 'azure-devops-node-api/GitApi';
 import type { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
+import type { IBuildApi } from 'azure-devops-node-api/BuildApi';
+import type { IPolicyApi } from 'azure-devops-node-api/PolicyApi';
 import { formatResponse, type ContractType } from './contract-serializer';
 import { TypeInfo } from './contracts';
 
-/** `GitApi.RESOURCE_AREA_ID` and `WorkItemTrackingApi.RESOURCE_AREA_ID`. */
+/** `GitApi`, `WorkItemTrackingApi`, `BuildApi` and `PolicyApi` `RESOURCE_AREA_ID`s. */
 const GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
 const WIT_AREA_ID = '5264459e-e5e0-4bd8-b118-0985e68a4ec5';
+const BUILD_AREA_ID = '965220d5-5bb9-42cf-8d67-9b146df2a5a4';
+const POLICY_AREA_ID = 'fb13a388-40dd-4a04-b530-013a739c72ef';
 
 /** The slice of `IGitApi` CoC calls, with the SDK's signatures and results. */
 export type AdoGitApi = Pick<IGitApi,
-    | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
-    | 'createThread' | 'getThreads' | 'createPullRequestReviewers' | 'getPullRequestReviewers'
+    | 'getRepository' | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
+    | 'createThread' | 'getThreads' | 'updateThread' | 'createComment'
+    | 'createPullRequestReviewers' | 'createPullRequestReviewer' | 'getPullRequestReviewers'
     | 'getPullRequestIterations' | 'getPullRequestIterationChanges' | 'getRefs' | 'getPullRequestCommits'
     | 'getPullRequestStatuses' | 'getStatuses' | 'getItemText' | 'getItemContent'>;
 
 /** The slice of `IWorkItemTrackingApi` CoC calls. */
 export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
     'getWorkItem' | 'getWorkItems' | 'createWorkItem' | 'updateWorkItem' | 'queryByWiql' | 'getComments' | 'addComment'>;
+
+/** The slice of `IBuildApi` CoC calls (failed check logs). */
+export type AdoBuildApi = Pick<IBuildApi, 'getBuildTimeline' | 'getBuildLogLines'>;
+
+/** The slice of `IPolicyApi` CoC calls (a PR's branch policy evaluations, e.g. build validation). */
+export type AdoPolicyApi = Pick<IPolicyApi, 'getPolicyEvaluations'>;
 
 /**
  * The slice of the SDK's `WebApi` CoC uses. Production uses
@@ -28,6 +39,10 @@ export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
 export interface AdoConnection {
     getGitApi(): Promise<AdoGitApi>;
     getWorkItemTrackingApi(): Promise<AdoWorkItemTrackingApi>;
+    /** Optional so older stubs keep compiling; check logs need it. */
+    getBuildApi?(): Promise<AdoBuildApi>;
+    /** Optional like `getBuildApi`; build-validation policy checks need it. */
+    getPolicyApi?(): Promise<AdoPolicyApi>;
 }
 
 type Params = Record<string, unknown>;
@@ -43,8 +58,20 @@ function json<T>(client: NativeAdoRestClient, method: string, type: ContractType
     };
 }
 
+/** An ADO read that answered with an error status; `statusCode` says which. */
+export class AdoHttpError extends Error {
+    constructor(readonly statusCode: number, method: string, detail: string) {
+        super(`${method} failed with HTTP ${statusCode}${detail ? `: ${detail}` : ''}`);
+        this.name = 'AdoHttpError';
+    }
+}
+
 async function stream(client: NativeAdoRestClient, method: string, params: Params): Promise<NodeJS.ReadableStream> {
-    const { body } = await client.requestRaw(method, params);
+    const { statusCode, body } = await client.requestRaw(method, params);
+    // An error body (401, 404, 429...) is not file content.
+    if (statusCode < 200 || statusCode >= 300) {
+        throw new AdoHttpError(statusCode, method, body.toString('utf8', 0, Math.min(body.byteLength, 300)).trim());
+    }
     return Readable.from(body.byteLength ? [body] : []);
 }
 
@@ -63,12 +90,17 @@ function itemParams(
 function gitApi(client: NativeAdoRestClient): AdoGitApi {
     const call = <T>(method: string, type: ContractType | null, isCollection: boolean) =>
         json<T>(client, `git.${method}`, type, isCollection);
+    const getRepository = call<any>('getRepository', TypeInfo.GitRepository, false);
     const getPullRequests = call<any>('getPullRequests', TypeInfo.GitPullRequest, true);
     const getPullRequestById = call<any>('getPullRequestById', TypeInfo.GitPullRequest, false);
     const createPullRequest = call<any>('createPullRequest', TypeInfo.GitPullRequest, false);
     const updatePullRequest = call<any>('updatePullRequest', TypeInfo.GitPullRequest, false);
     const createThread = call<any>('createThread', TypeInfo.GitPullRequestCommentThread, false);
     const getThreads = call<any>('getThreads', TypeInfo.GitPullRequestCommentThread, true);
+    const updateThread = call<any>('updateThread', TypeInfo.GitPullRequestCommentThread, false);
+    // `TypeInfo.Comment` only revives dates; callers parse them.
+    const createComment = call<any>('createComment', null, false);
+    const createPullRequestReviewer = call<any>('createPullRequestReviewer', null, false);
     const createPullRequestReviewers = call<any>('createPullRequestReviewers', null, true);
     const getPullRequestReviewers = call<any>('getPullRequestReviewers', null, true);
     const getPullRequestIterations = call<any>('getPullRequestIterations', TypeInfo.GitPullRequestIteration, true);
@@ -78,6 +110,7 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
     const getPullRequestStatuses = call<any>('getPullRequestStatuses', TypeInfo.GitPullRequestStatus, true);
     const getStatuses = call<any>('getStatuses', TypeInfo.GitStatus, true);
     return {
+        getRepository: (repositoryId, project) => getRepository({ project, repositoryId }),
         async getPullRequests(repositoryId, searchCriteria, project, maxCommentLength, skip, top) {
             if (searchCriteria == null) throw new TypeError('searchCriteria can not be null or undefined');
             return getPullRequests({ project, repositoryId, searchCriteria, maxCommentLength, $skip: skip, $top: top });
@@ -91,6 +124,12 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
             createThread({ project, repositoryId, pullRequestId }, thread),
         getThreads: (repositoryId, pullRequestId, project, iteration, baseIteration) =>
             getThreads({ project, repositoryId, pullRequestId, $iteration: iteration, $baseIteration: baseIteration }),
+        updateThread: (thread, repositoryId, pullRequestId, threadId, project) =>
+            updateThread({ project, repositoryId, pullRequestId, threadId }, thread),
+        createComment: (comment, repositoryId, pullRequestId, threadId, project) =>
+            createComment({ project, repositoryId, pullRequestId, threadId }, comment),
+        createPullRequestReviewer: (reviewer, repositoryId, pullRequestId, reviewerId, project) =>
+            createPullRequestReviewer({ project, repositoryId, pullRequestId, reviewerId }, reviewer),
         createPullRequestReviewers: (reviewers, repositoryId, pullRequestId, project) =>
             createPullRequestReviewers({ project, repositoryId, pullRequestId }, reviewers),
         getPullRequestReviewers: (repositoryId, pullRequestId, project) =>
@@ -116,6 +155,29 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
             stream(client, 'git.getItemText', itemParams(repositoryId, path, project, rest)),
         getItemContent: async (repositoryId, path, project, ...rest) =>
             stream(client, 'git.getItemContent', itemParams(repositoryId, path, project, rest)),
+    };
+}
+
+function buildApi(client: NativeAdoRestClient): AdoBuildApi {
+    // `TypeInfo.Timeline` only revives dates and enums; records keep the JSON strings.
+    const getBuildTimeline = json<any>(client, 'build.getBuildTimeline', null, false);
+    const getBuildLogLines = json<any>(client, 'build.getBuildLogLines', null, true);
+    return {
+        getBuildTimeline: (project, buildId, timelineId, changeId, planId) =>
+            getBuildTimeline({ project, buildId, timelineId, changeId, planId }),
+        getBuildLogLines: (project, buildId, logId, startLine, endLine) =>
+            getBuildLogLines({ project, buildId, logId, startLine, endLine }),
+    };
+}
+
+function policyApi(client: NativeAdoRestClient): AdoPolicyApi {
+    // `TypeInfo.PolicyEvaluationRecord` only revives dates and the status enum, which arrives as a number.
+    const getPolicyEvaluations = json<any>(client, 'policy.getPolicyEvaluations', null, true);
+    return {
+        async getPolicyEvaluations(project, artifactId, includeNotApplicable, top, skip) {
+            if (artifactId == null) throw new TypeError('artifactId can not be null or undefined');
+            return getPolicyEvaluations({ project, artifactId, includeNotApplicable, $top: top, $skip: skip });
+        },
     };
 }
 
@@ -170,5 +232,7 @@ export function createAdoConnection(options: { orgUrl: string; token: string }):
     return {
         getGitApi: async () => gitApi(await areaClient(GIT_AREA_ID)),
         getWorkItemTrackingApi: async () => workItemTrackingApi(await areaClient(WIT_AREA_ID)),
+        getBuildApi: async () => buildApi(await areaClient(BUILD_AREA_ID)),
+        getPolicyApi: async () => policyApi(await areaClient(POLICY_AREA_ID)),
     };
 }

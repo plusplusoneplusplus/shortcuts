@@ -10,9 +10,10 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { GitWorkingTreeChange } from '@plusplusoneplusplus/coc-client';
+import type { GitWorkingTreeChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { normalizeStatus, STATUS_LABELS } from '../../git/diff/FileTree';
+import { readWorkingTree } from '../../git/gitModels';
 
 export type GitDecorationTone = 'conflict' | 'modified' | 'deleted' | 'added' | 'untracked' | 'renamed';
 
@@ -114,7 +115,7 @@ export function useExplorerGitDecorations(
         if (!enabled || resolveCloneRoute(owner).kind === 'unresolved-remote') return;
         const run = ++generation.current;
         const timer = setTimeout(() => {
-            getCocClientForWorkspace(owner).git.getWorkingTreeChanges(workspaceId)
+            readWorkingTree(getCocClientForWorkspace(owner), workspaceId)
                 .then(response => {
                     if (run === generation.current) setDecorations(buildGitDecorations(response.changes ?? []));
                 })

@@ -11,10 +11,11 @@
  * These are the PRIMITIVES; wiring them into individual tabs is AC-07.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { cloneWsUrl } from '../api/wsUrl';
+import { parseRemoteCloneKey } from './cloneIdentity';
 import { lookupCloneBaseUrl, subscribeCloneBaseUrl } from './cloneRegistry';
 import { isRemoteWorkspace } from './remoteWorkspaceAggregation';
 import type { RepoData } from './repoGrouping';
@@ -92,6 +93,18 @@ export function useCloneBaseUrl(ref?: CloneRef): string | undefined {
     const getSnapshot = () => resolveCloneBaseUrlForHook(ref);
     const registryBaseUrl = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     return owner ? owner.baseUrl : registryBaseUrl;
+}
+
+/**
+ * The server a `remote:<server>:<workspace>` reference names while no endpoint
+ * is registered for it, else `null`. A caller that must never read from this
+ * machine waits on it instead of using `useCocClient`, which falls back to the
+ * local client. Re-renders when the server registers.
+ */
+export function useUnresolvedRemoteServer(ref?: string | null): string | null {
+    const baseUrl = useCloneBaseUrl(ref ?? undefined);
+    if (baseUrl) return null;
+    return parseRemoteCloneKey(ref)?.serverId ?? null;
 }
 
 /**

@@ -1,9 +1,10 @@
-import type { CocClient, PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
+import type { PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
 import { configCacheKey, getOrFetchConfig, invalidateConfig, peekConfig } from './staticConfigCache';
 
 /** The client whose server holds the preferences (SettingService, WORKSPACE scope). */
-type PreferencesOwner = Pick<CocClient, 'options'>;
+export type PreferencesOwner = Pick<CocClient, 'options'>;
 
 export const REPO_PREFERENCES_TTL_MS = 30_000;
 
@@ -11,7 +12,7 @@ const ownerIds = new WeakMap<object, number>();
 let nextOwnerId = 0;
 
 function preferencesKey(client: PreferencesOwner, workspaceId: string): string {
-    // Include the API prefix: container agents can share an origin but own different preferences.
+    // Include the API prefix: servers sharing an origin own different preferences.
     let owner: string;
     if (typeof client.options?.baseUrl === 'string' && typeof client.options?.apiBasePath === 'string') {
         owner = JSON.stringify([client.options.baseUrl.replace(/\/+$/, ''), client.options.apiBasePath]);

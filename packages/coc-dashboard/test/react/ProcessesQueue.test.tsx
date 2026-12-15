@@ -771,6 +771,7 @@ describe('ChatDetail follow-up input', () => {
         expect((screen.getByRole('button', { name: /Send|Steer/ }) as HTMLButtonElement).disabled).toBe(true);
         const expiredInput = screen.getByTestId('activity-chat-input');
         expect(expiredInput.getAttribute('contenteditable')).toBe('false');
+        expect(expiredInput.getAttribute('data-placeholder')).toBe('Session expired.');
     });
 });
 
@@ -1032,10 +1033,14 @@ describe('ChatDetail semantic hooks', () => {
         await screen.findByText('There');
         const conv = container.querySelector('.overflow-y-auto.space-y-3');
         expect(conv).toBeDefined();
-        // The scrollable container itself should NOT have 'relative'
-        expect(conv!.classList.contains('relative')).toBe(false);
-        // Its parent wrapper should have 'relative' for positioning the scroll-to-bottom button
+        // The scroller is the containing block for absolute content inside it (sr-only
+        // labels), so nothing anchors to the wrapper and makes it scroll past the end.
+        expect(conv!.classList.contains('relative')).toBe(true);
+        // Its parent wrapper stays 'relative' for the scroll-to-bottom button, and clips
+        // instead of scrolling (overflow-x-hidden would make it a second scroller).
         expect(conv!.parentElement!.classList.contains('relative')).toBe(true);
+        expect(conv!.parentElement!.classList.contains('overflow-clip')).toBe(true);
+        expect(conv!.parentElement!.classList.contains('overflow-x-hidden')).toBe(false);
     });
 
     it('shows streaming placeholder when task is running with non-streaming turns', async () => {

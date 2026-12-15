@@ -12,7 +12,7 @@
 
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 
@@ -20,7 +20,8 @@ export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 export interface ProjectThreadsCapability {
     /**
      * Start a thread in a fresh project sandbox. Resolves `undefined` when the
-     * project runs its chats in the project folder instead.
+     * project runs its chats in the project folder instead, or when
+     * `mainWorkspaceId` is not one of its repos with a remote URL.
      */
     start(input: {
         projectId: string;
@@ -37,9 +38,21 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
+        imageIds?: string[];
+        /**
+         * A repo the caller named (workspace id). A project repo with a remote
+         * URL is checked out first; any other folder resolves `undefined`.
+         */
+        mainWorkspaceId?: string;
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;
+    /**
+     * The thread id when a remote chat is a project thread that reports each
+     * finished run back to `parentProcessId`; undefined otherwise.
+     */
+    reportingThread?(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined;
 }
 
 export interface ProjectThreadRow {
@@ -51,16 +64,23 @@ export interface ProjectThreadRow {
     /** The chat that started this one, when another chat did. */
     startedBy?: string;
     where: 'project folder' | 'sandbox';
+    /** Sandbox threads: the server it runs on (`local` or a remote id) and its sandbox id, for manage_sandbox. */
+    server?: string;
+    sandbox?: string;
     status: string;
     resolved: boolean;
     pullRequests?: RemoteProjectChat['pullRequests'];
     error?: string;
+    /** Whether its finished runs are handed back to the chat that started it. */
+    report?: RemoteProjectChat['report'];
 }
 
 /** The project's Projects-look bookkeeping: when it was adopted and per-thread Resolve / Reopen marks. */
 export interface ProjectThreadMarks {
     adoptedAt?: string;
     threadMarks?: Record<string, { resolved: boolean; at: string }>;
+    /** Chats a project pause stopped mid-turn: listed as paused, not as resolved. */
+    pausedChats?: string[];
 }
 
 export interface ProjectThreadsDeps {
@@ -70,9 +90,13 @@ export interface ProjectThreadsDeps {
     threads: Pick<ProjectThreadsCapability, 'list'>;
     /** The project's adoptedAt and thread marks; absent counts only explicit Resolve marks. */
     readMarks?: () => ProjectThreadMarks | undefined;
+    /** Another local project, for `project`: undefined when it is not a project on this server. */
+    otherProject?: (projectId: string) => Promise<{ orchestratorProcessId?: string; readMarks?: () => ProjectThreadMarks | undefined } | undefined>;
 }
 
 export interface ProjectThreadsArgs {
+    /** Another project on this server (id from list_projects); read-only. */
+    project?: string;
     include_resolved?: boolean;
     offset?: number;
     limit?: number;
@@ -94,12 +118,13 @@ const MAX_RESOLVED_PAGE = 200;
 export function createProjectThreadsTool(deps: ProjectThreadsDeps): Tool<ProjectThreadsArgs> {
     return defineTool<ProjectThreadsArgs>(PROJECT_THREADS_TOOL_NAME, {
         description: 'List this project\'s threads, the same list as its Threads tab: every chat in the project (whoever started it) and its sandbox threads, '
-            + 'with state, resolved flag, processId, who started it and pull requests. Open threads are listed in full; resolved ones are counted, '
+            + 'with state, resolved flag, processId, who started it, pull requests and, for sandbox threads, `server` and `sandbox` (for manage_sandbox). Open threads are listed in full; resolved ones are counted, '
             + 'and listed newest first when include_resolved is true (paged with offset/limit). Archived threads are only counted (archivedCount); '
-            + 'find them with search_conversations include_archived and read them with get_conversation. Read-only.',
+            + 'find them with search_conversations include_archived and read them with get_conversation. `project` lists another project on this server instead. Read-only.',
         parameters: {
             type: 'object',
             properties: {
+                project: { type: 'string', description: 'Another project on this server to list (an id from list_projects). Default: this project.' },
                 include_resolved: { type: 'boolean', description: 'Also list resolved threads (paged).' },
                 offset: { type: 'number', description: `Resolved threads to skip (default 0).` },
                 limit: { type: 'number', description: `Resolved threads to return (default ${DEFAULT_RESOLVED_PAGE}, max ${MAX_RESOLVED_PAGE}).` },
@@ -107,11 +132,17 @@ export function createProjectThreadsTool(deps: ProjectThreadsDeps): Tool<Project
         },
         handler: async (args): Promise<ProjectThreadsResult | { error: string }> => {
             try {
-                const rows = await listProjectThreads(deps);
+                let target: ProjectThreadsDeps = deps;
+                if (args?.project !== undefined && args.project !== deps.projectId) {
+                    const other = typeof args.project === 'string' && args.project ? await deps.otherProject?.(args.project) : undefined;
+                    if (!other) return { error: `'${String(args.project)}' is not a project on this server. Use an id from list_projects; remote projects cannot be listed here.` };
+                    target = { ...deps, projectId: args.project, orchestratorProcessId: other.orchestratorProcessId ?? '', readMarks: other.readMarks };
+                }
+                const rows = await listProjectThreads(target);
                 const open = rows.filter(row => !row.resolved);
                 const resolved = rows.filter(row => row.resolved);
                 const result: ProjectThreadsResult = { threads: open, resolvedCount: resolved.length };
-                const archivedCount = await countArchivedChats(deps);
+                const archivedCount = await countArchivedChats(target);
                 if (archivedCount) result.archivedCount = archivedCount;
                 if (args?.include_resolved) {
                     const offset = Math.max(0, Math.floor(args.offset ?? 0));
@@ -186,6 +217,8 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
     const marks = deps.readMarks?.() ?? {};
     const rows: ProjectThreadRow[] = [];
     const chats = (await projectChats(deps)).filter(entry => entry.id !== deps.orchestratorProcessId);
+    const paused = new Set(marks.pausedChats ?? []);
+    const isPaused = (processId: string | undefined, status: string | undefined) => !!processId && status === 'cancelled' && paused.has(processId);
     const titles = new Map(chats.map(entry => [entry.id, chatTitle(entry)]));
     for (const entry of chats) {
         const parent = entry.parentProcessId;
@@ -198,23 +231,32 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             processId: entry.id,
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
-            status: (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
-            resolved: isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
+            status: isPaused(entry.id, entry.status) ? 'paused (continues when the project resumes)'
+                : ((entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0) || (entry.openDecisionCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+            resolved: !isPaused(entry.id, entry.status) && isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
-        const status = link.pendingAskUserCount ? 'waiting for the user' : link.chatStatus ?? link.state;
-        const mark = marks.threadMarks?.[`sandbox:${link.id}`];
+        // Nothing runs in a closed or deleted sandbox: a started thread there with no listed chat is finished.
+        const closed = link.state === 'started' && !link.chatStatus && (link.sandboxStatus === 'parked' || link.sandboxStatus === 'removed');
+        const chatStatus = link.chatStatus ?? (closed ? 'completed' : link.state);
+        const linkPaused = isPaused(link.processId, chatStatus);
+        const status = linkPaused ? 'paused (continues when the project resumes)'
+            : (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
+        // The thread's own mark (its chat's, or its sandbox's removal) and the project's: the later one wins.
+        const mark = latestMark(link.resolvedAt ? { resolved: true, at: link.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}`]);
         rows.push({
             title: link.title,
             threadId: link.id,
             ...(link.processId ? { processId: link.processId } : {}),
             ...(link.parentProcessId === deps.orchestratorProcessId ? { startedBy: 'the orchestrator' } : {}),
             where: 'sandbox',
+            ...(link.sandboxId ? { server: link.serverId, sandbox: link.sandboxId } : {}),
             status,
-            resolved: isResolvedThread({ status: link.chatStatus ?? link.state, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
+            resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
-            ...(link.error ? { error: link.error } : {}),
+            ...(link.error && !link.chatStatus ? { error: link.error } : {}),
+            ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.
         for (const chat of link.sandboxChats ?? []) {
@@ -224,10 +266,20 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                 processId: chat.processId,
                 startedBy: link.title,
                 where: 'sandbox',
-                status: chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
-                resolved: isResolvedThread({ status: chat.status, activityAt: chat.activityAt, mark: marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`] }, marks.adoptedAt),
+                status: (chat.status === 'running' || chat.status === 'cancelling') && chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
+                resolved: isResolvedThread({
+                    status: chat.status,
+                    activityAt: chat.activityAt,
+                    mark: latestMark(chat.resolvedAt ? { resolved: true, at: chat.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`]),
+                }, marks.adoptedAt),
             });
         }
     }
     return rows;
+}
+
+/** The later of two Resolve / Reopen marks, so a Reopen in the project outlasts an older Resolve on the thread. */
+function latestMark(a: { resolved: boolean; at: string } | undefined, b: { resolved: boolean; at: string } | undefined): { resolved: boolean; at: string } | undefined {
+    if (!a || !b) return a ?? b;
+    return Date.parse(b.at) > Date.parse(a.at) ? b : a;
 }

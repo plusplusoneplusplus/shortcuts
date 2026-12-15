@@ -16,11 +16,16 @@ afterEach(() => { vi.restoreAllMocks(); resetSpaCocClientForTests(); });
 describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
-        const cancelQueue = vi.spyOn(client.queue, 'cancel').mockResolvedValue({});
-        const cancelProcess = vi.spyOn(client.processes, 'cancel').mockImplementation(async (_id, query) => {
-            if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
-            return {} as never;
+        // Every cancel is a StopChat: queue tasks by their `queue_<task id>`
+        // chat, process-only jobs by their chat id. StopChat carries no owner:
+        // chat ids are unique per server, so the ws-b row (the second
+        // queue_waiting call) is the one that fails.
+        let waitingCalls = 0;
+        const stopChat = vi.fn(async (req: { id: string }) => {
+            if (req.id === 'queue_waiting' && ++waitingCalls === 2) {throw new Error('Owner B denied');}
+            return {};
         });
+        Object.assign(client, { chatRpc: { stopChat } });
         const model = buildRepoGroupChatFeedModel({
             groupId: 'grp', membershipKey: 'm1', sources, running: [], history: [], hasMore: false,
             counts: { total: 4, running: 0, queued: 4, history: 0, byOwner: {}, partial: false },
@@ -32,17 +37,16 @@ describe('concrete owner actions', () => {
             ],
         }, 'server');
         const result = await applyRepoGroupChatAction(model.queued, 'cancel', sources, 'https://owner.test');
-        expect(cancelQueue.mock.calls).toEqual([['initial'], ['follow']]);
-        expect(cancelProcess.mock.calls).toEqual([
-            ['queue_waiting', { workspace: 'ws-a' }], ['queue_waiting', { workspace: 'ws-b' }],
+        expect(stopChat.mock.calls).toEqual([
+            [{ id: 'queue_initial', reason: '' }], [{ id: 'queue_follow', reason: '' }], [{ id: 'queue_waiting' }], [{ id: 'queue_waiting' }],
         ]);
         expect(result.succeededByOwner).toEqual({ 'ws-a': 3 });
         expect(result.failed).toEqual([{ key: 'server|ws-b|queue_waiting', ownerWorkspaceId: 'ws-b', error: 'Owner B denied' }]);
-        cancelProcess.mockResolvedValue({} as never);
         const retry = await applyRepoGroupChatAction(model.queued.filter(row => result.failed.some(failure => failure.key === row.key)),
             'cancel', sources, 'https://owner.test');
         expect(retry.succeeded).toEqual(['server|ws-b|queue_waiting']);
-        expect(cancelQueue).toHaveBeenCalledTimes(2);
+        expect(stopChat).toHaveBeenCalledTimes(5);
+        expect(stopChat).toHaveBeenLastCalledWith({ id: 'queue_waiting' });
     });
 
     it.each(['pin', 'unpin', 'archive', 'unarchive', 'delete', 'cancel'] as const)('routes %s separately for colliding ids and retains partial failures', async action => {
@@ -51,21 +55,20 @@ describe('concrete owner actions', () => {
             if (options?.query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
         });
-        const remove = vi.spyOn(client.processes, 'delete').mockImplementation(async (_id, query) => {
-            if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
-        });
-        const cancel = vi.spyOn(client.processes, 'cancel').mockImplementation(async (_id, query) => {
-            if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
-            return {} as never;
-        });
+        // DeleteChat/StopChat carry no owner (chat ids are unique per server):
+        // the ws-b row is applied second and fails.
+        const remove = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Owner B denied'));
+        const cancel = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Owner B denied'));
+        Object.assign(client, { chatRpc: { deleteChat: remove, stopChat: cancel } });
         const result = await applyRepoGroupChatAction([row('ws-a', action), row('ws-b', action)], action, sources, 'https://owner.test');
         expect(result.succeeded).toEqual(['server|ws-a|same']);
         expect(result.succeededByOwner).toEqual({ 'ws-a': 1 });
         expect(result.failed).toEqual([{ key: 'server|ws-b|same', ownerWorkspaceId: 'ws-b', error: 'Owner B denied' }]);
-        const owners = action === 'delete' ? remove.mock.calls.map(call => call[1]?.workspace)
-            : action === 'cancel' ? cancel.mock.calls.map(call => call[1]?.workspace)
-            : request.mock.calls.map(call => call[1]?.query?.workspace);
-        expect(owners).toEqual(['ws-a', 'ws-b']);
+        if (action === 'delete' || action === 'cancel') {
+            expect((action === 'delete' ? remove : cancel).mock.calls).toEqual([[{ id: 'same' }], [{ id: 'same' }]]);
+        } else {
+            expect(request.mock.calls.map(call => call[1]?.query?.workspace)).toEqual(['ws-a', 'ws-b']);
+        }
         expect(request.mock.calls.every(call => !String(call[0]).includes('group-ai'))).toBe(true);
     });
 
@@ -79,12 +82,14 @@ describe('concrete owner actions', () => {
     });
 
     it.each(['pause', 'resume', 'delay'] as const)('targets exactly one owner queue for %s', async action => {
-        const queue = getCocClientFor('https://owner.test').queue;
-        const pause = vi.spyOn(queue, 'pause').mockResolvedValue({} as never);
-        const resume = vi.spyOn(queue, 'resume').mockResolvedValue({} as never);
-        const delay = vi.spyOn(queue, 'setTaskDelay').mockResolvedValue({} as never);
+        // Queue controls are ChatService.UpdateQueue on the owner's repo queue.
+        const client = getCocClientFor('https://owner.test');
+        const updateQueue = vi.fn().mockResolvedValue({});
+        Object.assign(client, { chatRpc: { updateQueue } });
         await applyRepoGroupQueueControl(sources[1], action, 'server', 'https://owner.test', 1);
-        if (action === 'delay') expect(delay).toHaveBeenCalledWith({ scope: 'all', delayMinutes: 1 }, { workspace: 'ws-b' });
-        else expect(action === 'pause' ? pause : resume).toHaveBeenCalledWith({ workspace: 'ws-b' });
+        expect(updateQueue).toHaveBeenCalledTimes(1);
+        expect(updateQueue).toHaveBeenCalledWith(action === 'delay'
+            ? { repoId: 'ws-b', controls: { taskDelayMinutes: 1 }, updateMask: { paths: ['task_delay_minutes'] } }
+            : { repoId: 'ws-b', controls: { paused: action === 'pause', pausedUntil: undefined }, updateMask: { paths: ['paused'] } });
     });
 });

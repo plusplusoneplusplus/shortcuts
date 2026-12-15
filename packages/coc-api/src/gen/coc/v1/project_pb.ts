@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { ModelChoice } from "./common_pb";
 import { file_coc_v1_common } from "./common_pb";
+import type { TokenUsage } from "./server_pb";
+import { file_coc_v1_server } from "./server_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudCK7AgoLQ29udGV4dEl0ZW0SCgoCaWQYASABKAkSIQoEa2luZBgCIAEoDjITLmNvYy52MS5Db250ZXh0S2luZBIMCgRuYW1lGAMgASgJEgsKA3VybBgEIAEoCRIPCgd3ZWJfdXJsGAUgASgJEg4KBmJyYW5jaBgGIAEoCRIUCgx3b3Jrc3BhY2VfaWQYByABKAkSEQoJcm9vdF9wYXRoGAggASgJEhEKCXJlYWRfb25seRgJIAEoCBIMCgRub3RlGAogASgJEicKCGNoZWNrb3V0GAsgASgOMhUuY29jLnYxLkNoZWNrb3V0U3RhdGUSFgoOY2hlY2tvdXRfZXJyb3IYDCABKAkSDwoHbWlzc2luZxgNIAEoCBIPCgdtYWNoaW5lGA4gASgJEhQKDHBpbm5lZF9maWxlcxgPIAMoCSItChdMaXN0Q29udGV4dEl0ZW1zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIj4KGExpc3RDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSJOCg5OZXdDb250ZXh0UmVwbxILCgN1cmwYASABKAkSDgoGYnJhbmNoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCBIMCgRub3RlGAQgASgJIlYKGUNyZWF0ZUNvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgVyZXBvcxgCIAMoCzIWLmNvYy52MS5OZXdDb250ZXh0UmVwbyJAChpDcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSKRAQoYVXBkYXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSIQoEaXRlbRgDIAEoCzITLmNvYy52MS5Db250ZXh0SXRlbRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2tKBAgCEANSB2l0ZW1faWQiPwoZVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSI/ChhEZWxldGVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj8KGURlbGV0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPgoXQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj4KGENsb25lQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSLdAQoWTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBINCgVsb2dpbhgBIAEoCRIpCgZnaXRodWIYAiABKAsyFy5jb2MudjEuR2l0SHViUmVwb1F1ZXJ5SAASIwoDYWRvGAMgASgLMhQuY29jLnYxLkFkb1JlcG9RdWVyeUgAEigKCGFkb19vcmdzGAQgASgLMhQuY29jLnYxLkFkb09yZ3NRdWVyeUgAEjAKDGFkb19wcm9qZWN0cxgFIAEoCzIYLmNvYy52MS5BZG9Qcm9qZWN0c1F1ZXJ5SABCCAoGc291cmNlIi4KD0dpdEh1YlJlcG9RdWVyeRIMCgRob3N0GAEgASgJEg0KBXF1ZXJ5GAIgASgJIjsKDEFkb1JlcG9RdWVyeRILCgNvcmcYASABKAkSDwoHcHJvamVjdBgCIAEoCRINCgVxdWVyeRgDIAEoCSIOCgxBZG9PcmdzUXVlcnkiHwoQQWRvUHJvamVjdHNRdWVyeRILCgNvcmcYASABKAkihQEKC1JlbW90ZUVudHJ5EiEKBGtpbmQYASABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSDwoHd2ViX3VybBgEIAEoCRIWCg5kZWZhdWx0X2JyYW5jaBgFIAEoCRIPCgdwcml2YXRlGAYgASgIIj8KF0xpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlEiQKB2VudHJpZXMYASADKAsyEy5jb2MudjEuUmVtb3RlRW50cnkqiQEKC0NvbnRleHRLaW5kEhwKGENPTlRFWFRfS0lORF9VTlNQRUNJRklFRBAAEhcKE0NPTlRFWFRfS0lORF9GT0xERVIQARIXChNDT05URVhUX0tJTkRfR0lUSFVCEAISFAoQQ09OVEVYVF9LSU5EX0FETxADEhQKEENPTlRFWFRfS0lORF9HSVQQBCqzAQoNQ2hlY2tvdXRTdGF0ZRIeChpDSEVDS09VVF9TVEFURV9VTlNQRUNJRklFRBAAEhYKEkNIRUNLT1VUX1NUQVRFX09XThABEhoKFkNIRUNLT1VUX1NUQVRFX01BTkFHRUQQAhIXChNDSEVDS09VVF9TVEFURV9OT05FEAMSGgoWQ0hFQ0tPVVRfU1RBVEVfQ0xPTklORxAEEhkKFUNIRUNLT1VUX1NUQVRFX0ZBSUxFRBAFMoYJCg5Qcm9qZWN0U2VydmljZRJJCgxMaXN0UHJvamVjdHMSGy5jb2MudjEuTGlzdFByb2plY3RzUmVxdWVzdBocLmNvYy52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJDCgpHZXRQcm9qZWN0EhkuY29jLnYxLkdldFByb2plY3RSZXF1ZXN0GhouY29jLnYxLkdldFByb2plY3RSZXNwb25zZRJMCg1DcmVhdGVQcm9qZWN0EhwuY29jLnYxLkNyZWF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZVByb2plY3RSZXNwb25zZRJMCg1VcGRhdGVQcm9qZWN0EhwuY29jLnYxLlVwZGF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZVByb2plY3RSZXNwb25zZRJMCg1EZWxldGVQcm9qZWN0EhwuY29jLnYxLkRlbGV0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZVByb2plY3RSZXNwb25zZRJACglMaXN0UmVwb3MSGC5jb2MudjEuTGlzdFJlcG9zUmVxdWVzdBoZLmNvYy52MS5MaXN0UmVwb3NSZXNwb25zZRJVChBMaXN0RW52aXJvbm1lbnRzEh8uY29jLnYxLkxpc3RFbnZpcm9ubWVudHNSZXF1ZXN0GiAuY29jLnYxLkxpc3RFbnZpcm9ubWVudHNSZXNwb25zZRJOCg1XYXRjaFByb2plY3RzEhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0Gh0uY29jLnYxLldhdGNoUHJvamVjdHNSZXNwb25zZTABElUKEExpc3RDb250ZXh0SXRlbXMSHy5jb2MudjEuTGlzdENvbnRleHRJdGVtc1JlcXVlc3QaIC5jb2MudjEuTGlzdENvbnRleHRJdGVtc1Jlc3BvbnNlElsKEkNyZWF0ZUNvbnRleHRJdGVtcxIhLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0GiIuY29jLnYxLkNyZWF0ZUNvbnRleHRJdGVtc1Jlc3BvbnNlElgKEVVwZGF0ZUNvbnRleHRJdGVtEiAuY29jLnYxLlVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlc3BvbnNlElgKEURlbGV0ZUNvbnRleHRJdGVtEiAuY29jLnYxLkRlbGV0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlElUKEENsb25lQ29udGV4dEl0ZW0SHy5jb2MudjEuQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QaIC5jb2MudjEuQ2xvbmVDb250ZXh0SXRlbVJlc3BvbnNlElIKD0xpc3RSZW1vdGVSZXBvcxIeLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXF1ZXN0Gh8uY29jLnYxLkxpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIu0HCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFQoNcnVuX3NlcnZlcl9pZBgPIAEoCRIcChRzYXZlZF9lbnZpcm9ubWVudF9pZBgQIAEoCRISCgpzb3J0X29yZGVyGBEgASgFEi4KCmFkb3B0ZWRfYXQYEiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjYKDHRocmVhZF9tYXJrcxgTIAMoCzIgLmNvYy52MS5Qcm9qZWN0LlRocmVhZE1hcmtzRW50cnkSOAoNc2FuZGJveF9zZXR1cBgUIAMoCzIhLmNvYy52MS5Qcm9qZWN0LlNhbmRib3hTZXR1cEVudHJ5Eh0KFW1lbWJlcl9jaGF0c19pbl9yZXBvcxgVIAEoCBIUCgxwaW5uZWRfZmlsZXMYFiADKAkSLQoJcGF1c2VkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9wYXVzZWRfY2hhdF9pZHMYGCADKAkSOgoNbm90aWZpY2F0aW9ucxgZIAEoCzIjLmNvYy52MS5Qcm9qZWN0Tm90aWZpY2F0aW9uU2V0dGluZ3MaRgoQVGhyZWFkTWFya3NFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuVGhyZWFkTWFyazoCOAEaTQoRU2FuZGJveFNldHVwRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgLMhguY29jLnYxLlJlcG9TYW5kYm94U2V0dXA6AjgBQhkKF191c2FnZV9saW1pdF9hdXRvX3JldHJ5InwKClRocmVhZE1hcmsSEAoIcmVzb2x2ZWQYASABKAgSLQoJbWFya2VkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglyZW1pbmRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjEKEFJlcG9TYW5kYm94U2V0dXASDwoHY29tbWFuZBgBIAEoCRIMCgRjb3B5GAIgAygJIvYECgRSZXBvEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcm9vdF9wYXRoGAMgASgJEhIKCnJlbW90ZV91cmwYBCABKAkSGAoLZGVzY3JpcHRpb24YBSABKAlIAIgBARIWCglyZWFkX29ubHkYBiABKAhIAYgBARIPCgdtaXNzaW5nGAcgASgIEhwKA2dpdBgIIAEoCzIPLmNvYy52MS5SZXBvR2l0Eg0KBWNvbG9yGAkgASgJEhEKCWNvcHlfcGF0aBgKIAEoCRIcCgN3c2wYCyABKAsyDy5jb2MudjEuUmVwb1dzbBIPCgd2aXJ0dWFsGAwgASgIEhMKC2lzX2dpdF9yZXBvGA0gASgIEhQKDHByb2plY3RfaWNvbhgOIAEoCRIVCg1wcm9qZWN0X2NvbG9yGA8gASgJEi8KC2FyY2hpdmVkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIbCg5wcm9qZWN0X3Bpbm5lZBgRIAEoCEgCiAEBEh8KEnByb2plY3Rfc29ydF9vcmRlchgSIAEoBUgDiAEBEhYKDm1pc3NpbmdfcmVhc29uGBMgASgJEiIKBmFjY2VzcxgUIAEoCzISLmNvYy52MS5SZXBvQWNjZXNzEhQKDHVucmVhZF9jb3VudBgVIAEoBRIcChRyYWxwaF9hd2FpdGluZ19pbnB1dBgWIAEoBRISCgp0YXNrX2NvdW50GBcgASgFQg4KDF9kZXNjcmlwdGlvbkIMCgpfcmVhZF9vbmx5QhEKD19wcm9qZWN0X3Bpbm5lZEIVChNfcHJvamVjdF9zb3J0X29yZGVyIhkKB1JlcG9Xc2wSDgoGZGlzdHJvGAEgASgJIqMBCgdSZXBvR2l0EhMKC2lzX2dpdF9yZXBvGAEgASgIEg4KBmJyYW5jaBgCIAEoCRIQCghkZXRhY2hlZBgDIAEoCBINCgVkaXJ0eRgEIAEoCBIQCgh1cHN0cmVhbRgFIAEoCRINCgVhaGVhZBgGIAEoBRIOCgZiZWhpbmQYByABKAUSEgoKcmVtb3RlX3VybBgIIAEoCRINCgVlcnJvchgJIAEoCCIfChFHZXRQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJHZXRQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IocBChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkSGwoFcmVwb3MYBSADKAsyDC5jb2MudjEuUmVwbxIVCg1ydW5fc2VydmVyX2lkGAYgASgJIjkKFUNyZWF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiaQoUVXBkYXRlUHJvamVjdFJlcXVlc3QSIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IiIKFERlbGV0ZVByb2plY3RSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZVByb2plY3RSZXNwb25zZSIwChRXYXRjaFByb2plY3RzUmVxdWVzdBIYChBpbmNsdWRlX2FyY2hpdmVkGAEgASgIIokBChVXYXRjaFByb2plY3RzUmVzcG9uc2USIgoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAIgASgJSAASEAoGc3luY2VkGAMgASgISAASEwoJaGVhcnRiZWF0GAQgASgISABCBwoFZXZlbnQivAEKEExpc3RSZXBvc1JlcXVlc3QSCwoDaWRzGAEgAygJEgsKA2dpdBgCIAEoCBIPCgdyZWZyZXNoGAMgASgIEg8KB3RyaWdnZXIYBCABKAkSCwoDYWxsGAUgASgIEhUKDWRpc2NvdmVyX3BhdGgYBiABKAkSDgoGYWNjZXNzGAcgASgIEhkKEWFjY2Vzc19wcm9qZWN0X2lkGAggASgJEg4KBmJhZGdlcxgJIAEoCBINCgV0YXNrcxgKIAEoCCJKChFMaXN0UmVwb3NSZXNwb25zZRIbCgVyZXBvcxgBIAMoCzIMLmNvYy52MS5SZXBvEhgKEGV4Y2x1c2l2ZV93cml0ZXIYAiABKAgiYwoRQ3JlYXRlUmVwb1JlcXVlc3QSEQoJcm9vdF9wYXRoGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFY29sb3IYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRIKCgJpZBgFIAEoCSIwChJDcmVhdGVSZXBvUmVzcG9uc2USGgoEcmVwbxgBIAEoCzIMLmNvYy52MS5SZXBvImAKEVVwZGF0ZVJlcG9SZXF1ZXN0EhoKBHJlcG8YASABKAsyDC5jb2MudjEuUmVwbxIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siMAoSVXBkYXRlUmVwb1Jlc3BvbnNlEhoKBHJlcG8YASABKAsyDC5jb2MudjEuUmVwbyI9ChdSZXBvcnRBY3RpdmVSZXBvUmVxdWVzdBIRCgljbGllbnRfaWQYASABKAkSDwoHcmVwb19pZBgCIAEoCSIzChhSZXBvcnRBY3RpdmVSZXBvUmVzcG9uc2USFwoPYWN0aXZlX3JlcG9faWRzGAEgAygJIh8KEURlbGV0ZVJlcG9SZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJlcG9SZXNwb25zZSI8CglSZXBvU2V0dXASEAoIcmVwb191cmwYASABKAkSDwoHY29tbWFuZBgCIAEoCRIMCgRjb3B5GAMgAygJIscCChBTYXZlZEVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIAoFcmVwb3MYAyADKAsyES5jb2MudjEuUmVwb1NldHVwEjoKCXZhcmlhYmxlcxgEIAMoCzInLmNvYy52MS5TYXZlZEVudmlyb25tZW50LlZhcmlhYmxlc0VudHJ5EhQKDHNlY3JldF9uYW1lcxgFIAMoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtwcm9qZWN0X2lkcxgIIAMoCRowCg5WYXJpYWJsZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIh4KHExpc3RTYXZlZEVudmlyb25tZW50c1JlcXVlc3QiTwodTGlzdFNhdmVkRW52aXJvbm1lbnRzUmVzcG9uc2USLgoMZW52aXJvbm1lbnRzGAEgAygLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQiwwEKHUNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSQwoHc2VjcmV0cxgCIAMoCzIyLmNvYy52MS5DcmVhdGVTYXZlZEVudmlyb25tZW50UmVxdWVzdC5TZWNyZXRzRW50cnkaLgoMU2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTwoeQ3JlYXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEi0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQilgIKHVVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEkoKC3NldF9zZWNyZXRzGAMgAygLMjUuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0LlNldFNlY3JldHNFbnRyeRIWCg5yZW1vdmVfc2VjcmV0cxgEIAMoCRoxCg9TZXRTZWNyZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJPCh5VcGRhdGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2USLQoLZW52aXJvbm1lbnQYASABKAsyGC5jb2MudjEuU2F2ZWRFbnZpcm9ubWVudCIrCh1EZWxldGVTYXZlZEVudmlyb25tZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIgCh5EZWxldGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2UiuwIKC0NvbnRleHRJdGVtEgoKAmlkGAEgASgJEiEKBGtpbmQYAiABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgDIAEoCRILCgN1cmwYBCABKAkSDwoHd2ViX3VybBgFIAEoCRIOCgZicmFuY2gYBiABKAkSFAoMd29ya3NwYWNlX2lkGAcgASgJEhEKCXJvb3RfcGF0aBgIIAEoCRIRCglyZWFkX29ubHkYCSABKAgSDAoEbm90ZRgKIAEoCRInCghjaGVja291dBgLIAEoDjIVLmNvYy52MS5DaGVja291dFN0YXRlEhYKDmNoZWNrb3V0X2Vycm9yGAwgASgJEg8KB21pc3NpbmcYDSABKAgSDwoHbWFjaGluZRgOIAEoCRIUCgxwaW5uZWRfZmlsZXMYDyADKAkiLQoXTGlzdENvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSI+ChhMaXN0Q29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iTgoOTmV3Q29udGV4dFJlcG8SCwoDdXJsGAEgASgJEg4KBmJyYW5jaBgCIAEoCRIRCglyZWFkX29ubHkYAyABKAgSDAoEbm90ZRgEIAEoCSJWChlDcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSJQoFcmVwb3MYAiADKAsyFi5jb2MudjEuTmV3Q29udGV4dFJlcG8iQAoaQ3JlYXRlQ29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0ikQEKGFVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEiEKBGl0ZW0YAyABKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0SLwoLdXBkYXRlX21hc2sYBCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrSgQIAhADUgdpdGVtX2lkIj8KGVVwZGF0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPwoYRGVsZXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCSI/ChlEZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlEiIKBWl0ZW1zGAEgAygLMhMuY29jLnYxLkNvbnRleHRJdGVtIt0BChZMaXN0UmVtb3RlUmVwb3NSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEikKBmdpdGh1YhgCIAEoCzIXLmNvYy52MS5HaXRIdWJSZXBvUXVlcnlIABIjCgNhZG8YAyABKAsyFC5jb2MudjEuQWRvUmVwb1F1ZXJ5SAASKAoIYWRvX29yZ3MYBCABKAsyFC5jb2MudjEuQWRvT3Jnc1F1ZXJ5SAASMAoMYWRvX3Byb2plY3RzGAUgASgLMhguY29jLnYxLkFkb1Byb2plY3RzUXVlcnlIAEIICgZzb3VyY2UiLgoPR2l0SHViUmVwb1F1ZXJ5EgwKBGhvc3QYASABKAkSDQoFcXVlcnkYAiABKAkiYgoMQWRvUmVwb1F1ZXJ5EgsKA29yZxgBIAEoCRIPCgdwcm9qZWN0GAIgASgJEg0KBXF1ZXJ5GAMgASgJEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJIg4KDEFkb09yZ3NRdWVyeSIfChBBZG9Qcm9qZWN0c1F1ZXJ5EgsKA29yZxgBIAEoCSKFAQoLUmVtb3RlRW50cnkSIQoEa2luZBgBIAEoDjITLmNvYy52MS5Db250ZXh0S2luZBIMCgRuYW1lGAIgASgJEgsKA3VybBgDIAEoCRIPCgd3ZWJfdXJsGAQgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAUgASgJEg8KB3ByaXZhdGUYBiABKAgibQoXTGlzdFJlbW90ZVJlcG9zUmVzcG9uc2USJAoHZW50cmllcxgBIAMoCzITLmNvYy52MS5SZW1vdGVFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUiqQEKCkNoYXRGb2xkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVjb2xvchgDIAEoCRISCgpzb3J0X2luZGV4GAQgASgBEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIioKFkxpc3RDaGF0Rm9sZGVyc1JlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkiPgoXTGlzdENoYXRGb2xkZXJzUmVzcG9uc2USIwoHZm9sZGVycxgBIAMoCzISLmNvYy52MS5DaGF0Rm9sZGVyIk8KF0NyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiIKBmZvbGRlchgCIAEoCzISLmNvYy52MS5DaGF0Rm9sZGVyIj4KGENyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciKAAQoXVXBkYXRlQ2hhdEZvbGRlclJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSIgoGZm9sZGVyGAIgASgLMhIuY29jLnYxLkNoYXRGb2xkZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIj4KGFVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciI3ChdEZWxldGVDaGF0Rm9sZGVyUmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCRIKCgJpZBgCIAEoCSJoChhEZWxldGVDaGF0Rm9sZGVyUmVzcG9uc2USGAoQdW5maWxlZF9jaGF0X2lkcxgBIAMoCRIyCg51bmZpbGVkX2dyb3VwcxgCIAMoCzIaLmNvYy52MS5DaGF0R3JvdXBQbGFjZW1lbnQicAoSQ2hhdEdyb3VwUGxhY2VtZW50EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSLQoJcGlubmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglmb2xkZXJfaWQYBCABKAkiMgoeTGlzdENoYXRHcm91cFBsYWNlbWVudHNSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJIk0KH0xpc3RDaGF0R3JvdXBQbGFjZW1lbnRzUmVzcG9uc2USKgoGZ3JvdXBzGAEgAygLMhouY29jLnYxLkNoYXRHcm91cFBsYWNlbWVudCKPAQofVXBkYXRlQ2hhdEdyb3VwUGxhY2VtZW50UmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCRIpCgVncm91cBgCIAEoCzIaLmNvYy52MS5DaGF0R3JvdXBQbGFjZW1lbnQSLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIk0KIFVwZGF0ZUNoYXRHcm91cFBsYWNlbWVudFJlc3BvbnNlEikKBWdyb3VwGAEgASgLMhouY29jLnYxLkNoYXRHcm91cFBsYWNlbWVudCKDAQoKUGlubmVkSXRlbRIRCgdjaGF0X2lkGAEgASgJSAASKwoFZ3JvdXAYAiABKAsyGi5jb2MudjEuQ2hhdEdyb3VwUGxhY2VtZW50SAASLQoJcGlubmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGCgRpdGVtIqwBCghDaGF0TGlzdBIQCghzY29wZV9pZBgBIAEoCRItCgdyZWFkX2F0GAIgAygLMhwuY29jLnYxLkNoYXRMaXN0LlJlYWRBdEVudHJ5EhQKDHVucmVhZF9jb3VudBgDIAEoBRpJCgtSZWFkQXRFbnRyeRILCgNrZXkYASABKAkSKQoFdmFsdWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wOgI4ASI/ChJHZXRDaGF0TGlzdFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAlKBAgCEANSEXVucmVhZF9jb3VudF9vbmx5IjoKE0dldENoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0IogCChVVcGRhdGVDaGF0TGlzdFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEiUKCXBpbl9vcmRlchgDIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtEjoKB3JlYWRfYXQYBCADKAsyKS5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXF1ZXN0LlJlYWRBdEVudHJ5GkkKC1JlYWRBdEVudHJ5EgsKA2tleRgBIAEoCRIpCgV2YWx1ZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXA6AjgBImEKFlVwZGF0ZUNoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0EiIKBnBpbm5lZBgCIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtImYKClJlcG9BY2Nlc3MSDwoHcmVwb19pZBgBIAEoCRIOCgZzaGFyZWQYAiABKAgSEgoKdW5yZXNvbHZlZBgDIAEoCBIjCgd3cml0ZXJzGAQgAygLMhIuY29jLnYxLlJlcG9Xcml0ZXIiVwoKUmVwb1dyaXRlchIPCgdyZXBvX2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSFAoMcHJvamVjdF9uYW1lGAMgASgJEg4KBnJlYXNvbhgEIAEoCSIvChlSZXN0YXJ0UHJvamVjdENoYXRSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiHAoaUmVzdGFydFByb2plY3RDaGF0UmVzcG9uc2UiTAoWR2V0UHJvamVjdFVzYWdlUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBGRheXMYAiABKAUSEAoIY2hhdF9pZHMYAyADKAkiRQoRUHJvamVjdFVzYWdlTW9kZWwSDQoFbW9kZWwYASABKAkSIQoFdXNhZ2UYAiABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZSLwAgoSUHJvamVjdFVzYWdlVGhyZWFkEg8KB2NoYXRfaWQYASABKAkSDQoFdGl0bGUYAiABKAkSFAoMd29ya3NwYWNlX2lkGAMgASgJEhEKCXNlcnZlcl9pZBgEIAEoCRIUCgxzZXJ2ZXJfbGFiZWwYBSABKAkSFAoMcHJvamVjdF9jaGF0GAYgASgIEg0KBW1vZGVsGAcgASgJEiEKBXVzYWdlGAggASgLMhIuY29jLnYxLlRva2VuVXNhZ2USFQoNcHVsbF9yZXF1ZXN0cxgJIAEoBRIuCgpzdGFydGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdsaW5rX2lkGAsgASgJEhwKFG1lcmdlZF9wdWxsX3JlcXVlc3RzGAwgASgFEhMKC2xpbmVzX2FkZGVkGA0gASgFEhUKDWxpbmVzX3JlbW92ZWQYDiABKAUSEQoJYXJ0aWZhY3RzGA8gASgFIpMDChdHZXRQcm9qZWN0VXNhZ2VSZXNwb25zZRIhCgV0b3RhbBgBIAEoCzISLmNvYy52MS5Ub2tlblVzYWdlEikKBm1vZGVscxgCIAMoCzIZLmNvYy52MS5Qcm9qZWN0VXNhZ2VNb2RlbBIrCgd0aHJlYWRzGAMgAygLMhouY29jLnYxLlByb2plY3RVc2FnZVRocmVhZBIUCgx0aHJlYWRfY291bnQYBCABKAUSFQoNcHVsbF9yZXF1ZXN0cxgFIAEoBRIZChF1bmNvdW50ZWRfc2VydmVycxgGIAMoCRISCgpmaWxlX2NvdW50GAcgASgFEhIKCmZpbGVfYnl0ZXMYCCABKAMSMAoMZ2VuZXJhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIcChRtZXJnZWRfcHVsbF9yZXF1ZXN0cxgKIAEoBRITCgtsaW5lc19hZGRlZBgLIAEoBRIVCg1saW5lc19yZW1vdmVkGAwgASgFEhEKCWFydGlmYWN0cxgNIAEoBSKVAQobUHJvamVjdE5vdGlmaWNhdGlvblNldHRpbmdzEhgKC25lZWRzX2lucHV0GAEgASgISACIAQESGQoMcHJvamVjdF9jaGF0GAIgASgISAGIAQESFAoHdGhyZWFkcxgDIAEoCEgCiAEBQg4KDF9uZWVkc19pbnB1dEIPCg1fcHJvamVjdF9jaGF0QgoKCF90aHJlYWRzIh0KG1Byb2plY3ROb3RpZmljYXRpb25zUmVxdWVzdCLMAQoTUHJvamVjdE5vdGlmaWNhdGlvbhISCgpwcm9qZWN0X2lkGAEgASgJEhQKDHByb2plY3RfbmFtZRgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEgwKBGtpbmQYBCABKAkSDQoFdGl0bGUYBSABKAkSDAoEYm9keRgGIAEoCRIUCgxwcm9qZWN0X2NoYXQYByABKAgSEQoJdGhyZWFkX2lkGAggASgJEiYKAmF0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCqJAQoLQ29udGV4dEtpbmQSHAoYQ09OVEVYVF9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTQ09OVEVYVF9LSU5EX0ZPTERFUhABEhcKE0NPTlRFWFRfS0lORF9HSVRIVUIQAhIUChBDT05URVhUX0tJTkRfQURPEAMSFAoQQ09OVEVYVF9LSU5EX0dJVBAEKrMBCg1DaGVja291dFN0YXRlEh4KGkNIRUNLT1VUX1NUQVRFX1VOU1BFQ0lGSUVEEAASFgoSQ0hFQ0tPVVRfU1RBVEVfT1dOEAESGgoWQ0hFQ0tPVVRfU1RBVEVfTUFOQUdFRBACEhcKE0NIRUNLT1VUX1NUQVRFX05PTkUQAxIaChZDSEVDS09VVF9TVEFURV9DTE9OSU5HEAQSGQoVQ0hFQ0tPVVRfU1RBVEVfRkFJTEVEEAUyghMKDlByb2plY3RTZXJ2aWNlEkMKCkdldFByb2plY3QSGS5jb2MudjEuR2V0UHJvamVjdFJlcXVlc3QaGi5jb2MudjEuR2V0UHJvamVjdFJlc3BvbnNlEkwKDUNyZWF0ZVByb2plY3QSHC5jb2MudjEuQ3JlYXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuQ3JlYXRlUHJvamVjdFJlc3BvbnNlEkwKDVVwZGF0ZVByb2plY3QSHC5jb2MudjEuVXBkYXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuVXBkYXRlUHJvamVjdFJlc3BvbnNlEkwKDURlbGV0ZVByb2plY3QSHC5jb2MudjEuRGVsZXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlUHJvamVjdFJlc3BvbnNlEkAKCUxpc3RSZXBvcxIYLmNvYy52MS5MaXN0UmVwb3NSZXF1ZXN0GhkuY29jLnYxLkxpc3RSZXBvc1Jlc3BvbnNlEkMKCkNyZWF0ZVJlcG8SGS5jb2MudjEuQ3JlYXRlUmVwb1JlcXVlc3QaGi5jb2MudjEuQ3JlYXRlUmVwb1Jlc3BvbnNlEkMKClVwZGF0ZVJlcG8SGS5jb2MudjEuVXBkYXRlUmVwb1JlcXVlc3QaGi5jb2MudjEuVXBkYXRlUmVwb1Jlc3BvbnNlEkMKCkRlbGV0ZVJlcG8SGS5jb2MudjEuRGVsZXRlUmVwb1JlcXVlc3QaGi5jb2MudjEuRGVsZXRlUmVwb1Jlc3BvbnNlElUKEFJlcG9ydEFjdGl2ZVJlcG8SHy5jb2MudjEuUmVwb3J0QWN0aXZlUmVwb1JlcXVlc3QaIC5jb2MudjEuUmVwb3J0QWN0aXZlUmVwb1Jlc3BvbnNlEmQKFUxpc3RTYXZlZEVudmlyb25tZW50cxIkLmNvYy52MS5MaXN0U2F2ZWRFbnZpcm9ubWVudHNSZXF1ZXN0GiUuY29jLnYxLkxpc3RTYXZlZEVudmlyb25tZW50c1Jlc3BvbnNlEmcKFkNyZWF0ZVNhdmVkRW52aXJvbm1lbnQSJS5jb2MudjEuQ3JlYXRlU2F2ZWRFbnZpcm9ubWVudFJlcXVlc3QaJi5jb2MudjEuQ3JlYXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEmcKFlVwZGF0ZVNhdmVkRW52aXJvbm1lbnQSJS5jb2MudjEuVXBkYXRlU2F2ZWRFbnZpcm9ubWVudFJlcXVlc3QaJi5jb2MudjEuVXBkYXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEmcKFkRlbGV0ZVNhdmVkRW52aXJvbm1lbnQSJS5jb2MudjEuRGVsZXRlU2F2ZWRFbnZpcm9ubWVudFJlcXVlc3QaJi5jb2MudjEuRGVsZXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlElUKEExpc3RDb250ZXh0SXRlbXMSHy5jb2MudjEuTGlzdENvbnRleHRJdGVtc1JlcXVlc3QaIC5jb2MudjEuTGlzdENvbnRleHRJdGVtc1Jlc3BvbnNlElsKEkNyZWF0ZUNvbnRleHRJdGVtcxIhLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0GiIuY29jLnYxLkNyZWF0ZUNvbnRleHRJdGVtc1Jlc3BvbnNlElgKEVVwZGF0ZUNvbnRleHRJdGVtEiAuY29jLnYxLlVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlc3BvbnNlElgKEURlbGV0ZUNvbnRleHRJdGVtEiAuY29jLnYxLkRlbGV0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlElIKD0xpc3RSZW1vdGVSZXBvcxIeLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXF1ZXN0Gh8uY29jLnYxLkxpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlElIKD0xpc3RDaGF0Rm9sZGVycxIeLmNvYy52MS5MaXN0Q2hhdEZvbGRlcnNSZXF1ZXN0Gh8uY29jLnYxLkxpc3RDaGF0Rm9sZGVyc1Jlc3BvbnNlElUKEENyZWF0ZUNoYXRGb2xkZXISHy5jb2MudjEuQ3JlYXRlQ2hhdEZvbGRlclJlcXVlc3QaIC5jb2MudjEuQ3JlYXRlQ2hhdEZvbGRlclJlc3BvbnNlElUKEFVwZGF0ZUNoYXRGb2xkZXISHy5jb2MudjEuVXBkYXRlQ2hhdEZvbGRlclJlcXVlc3QaIC5jb2MudjEuVXBkYXRlQ2hhdEZvbGRlclJlc3BvbnNlElUKEERlbGV0ZUNoYXRGb2xkZXISHy5jb2MudjEuRGVsZXRlQ2hhdEZvbGRlclJlcXVlc3QaIC5jb2MudjEuRGVsZXRlQ2hhdEZvbGRlclJlc3BvbnNlEmoKF0xpc3RDaGF0R3JvdXBQbGFjZW1lbnRzEiYuY29jLnYxLkxpc3RDaGF0R3JvdXBQbGFjZW1lbnRzUmVxdWVzdBonLmNvYy52MS5MaXN0Q2hhdEdyb3VwUGxhY2VtZW50c1Jlc3BvbnNlEm0KGFVwZGF0ZUNoYXRHcm91cFBsYWNlbWVudBInLmNvYy52MS5VcGRhdGVDaGF0R3JvdXBQbGFjZW1lbnRSZXF1ZXN0GiguY29jLnYxLlVwZGF0ZUNoYXRHcm91cFBsYWNlbWVudFJlc3BvbnNlEkYKC0dldENoYXRMaXN0EhouY29jLnYxLkdldENoYXRMaXN0UmVxdWVzdBobLmNvYy52MS5HZXRDaGF0TGlzdFJlc3BvbnNlEk8KDlVwZGF0ZUNoYXRMaXN0Eh0uY29jLnYxLlVwZGF0ZUNoYXRMaXN0UmVxdWVzdBoeLmNvYy52MS5VcGRhdGVDaGF0TGlzdFJlc3BvbnNlElsKElJlc3RhcnRQcm9qZWN0Q2hhdBIhLmNvYy52MS5SZXN0YXJ0UHJvamVjdENoYXRSZXF1ZXN0GiIuY29jLnYxLlJlc3RhcnRQcm9qZWN0Q2hhdFJlc3BvbnNlElIKD0dldFByb2plY3RVc2FnZRIeLmNvYy52MS5HZXRQcm9qZWN0VXNhZ2VSZXF1ZXN0Gh8uY29jLnYxLkdldFByb2plY3RVc2FnZVJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_coc_v1_server, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -112,20 +114,98 @@ export type Project = Message<"coc.v1.Project"> & {
   /**
    * Where new chats run: empty = in the project's own folders on this
    * server, "local" = a fresh sandbox on this server, otherwise the id of a
-   * remote server from ListEnvironments.
+   * remote server (ServerService.ListRemoteServers).
    *
-   * @generated from field: string environment_id = 15;
+   * @generated from field: string run_server_id = 15;
    */
-  environmentId: string;
+  runServerId: string;
 
   /**
-   * Saved environment (EnvironmentService) every chat in the project uses:
+   * Saved environment (ListSavedEnvironments) every chat in the project uses:
    * its setup prepares this server's sandboxes and its variables and secrets
    * reach the agent. Empty = none.
    *
    * @generated from field: string saved_environment_id = 16;
    */
   savedEnvironmentId: string;
+
+  /**
+   * Place in the user's project order, from 0: project lists sort by it.
+   * Pinned projects come before the rest. Projects created since the last
+   * reorder come first, by name. Counts archived projects too, so values can
+   * skip numbers. UpdateProject with "sort_order" in the mask moves the
+   * project to that place in the whole order (drag and drop); the projects
+   * between shift by one. Pinned projects always list first: moving doesn't
+   * pin or unpin.
+   *
+   * @generated from field: int32 sort_order = 17;
+   */
+  sortOrder: number;
+
+  /**
+   * When the project was first shown in the Projects look: chats that
+   * finished before it count as resolved threads. UpdateProject with
+   * "adopted_at" in the mask stamps it once (the value sent is ignored).
+   *
+   * @generated from field: google.protobuf.Timestamp adopted_at = 18;
+   */
+  adoptedAt?: Timestamp | undefined;
+
+  /**
+   * Per-thread Resolve / Reopen, keyed by thread (chat) id. UpdateProject
+   * with "thread_marks" merges the given marks; the server stamps marked_at.
+   *
+   * @generated from field: map<string, coc.v1.ThreadMark> thread_marks = 19;
+   */
+  threadMarks: { [key: string]: ThreadMark };
+
+  /**
+   * How each repo's fresh sandbox is prepared, keyed by repo id.
+   * UpdateProject with "sandbox_setup" merges the given entries; an entry
+   * with no command and no copy patterns removes that repo's setup.
+   *
+   * @generated from field: map<string, coc.v1.RepoSandboxSetup> sandbox_setup = 20;
+   */
+  sandboxSetup: { [key: string]: RepoSandboxSetup };
+
+  /**
+   * Keep member repos' chats in their repos instead of the project.
+   *
+   * @generated from field: bool member_chats_in_repos = 21;
+   */
+  memberChatsInRepos: boolean;
+
+  /**
+   * Project files (relative to its files folder) named in every chat's context.
+   *
+   * @generated from field: repeated string pinned_files = 22;
+   */
+  pinnedFiles: string[];
+
+  /**
+   * When the project was paused; unset = running. While paused, new turns in
+   * the project chat and its local threads wait in their queues. UpdateProject
+   * with "paused_at" in the mask pauses (any value; the server stamps it, and
+   * stops every running turn) or, with paused_at unset, resumes.
+   *
+   * @generated from field: google.protobuf.Timestamp paused_at = 23;
+   */
+  pausedAt?: Timestamp | undefined;
+
+  /**
+   * Chats the pause stopped mid-turn; Resume tells each to continue.
+   *
+   * @generated from field: repeated string paused_chat_ids = 24;
+   */
+  pausedChatIds: string[];
+
+  /**
+   * Which of this project's events notify the user; "notifications" in the
+   * UpdateProject mask writes all three. Unset switches keep their defaults.
+   *
+   * @generated from field: coc.v1.ProjectNotificationSettings notifications = 25;
+   */
+  notifications?: ProjectNotificationSettings | undefined;
 };
 
 /**
@@ -134,6 +214,70 @@ export type Project = Message<"coc.v1.Project"> & {
  */
 export const ProjectSchema: GenMessage<Project> = /*@__PURE__*/
   messageDesc(file_coc_v1_project, 0);
+
+/**
+ * A thread's Resolve / Reopen mark, or a reminder that sets it aside.
+ *
+ * @generated from message coc.v1.ThreadMark
+ */
+export type ThreadMark = Message<"coc.v1.ThreadMark"> & {
+  /**
+   * @generated from field: bool resolved = 1;
+   */
+  resolved: boolean;
+
+  /**
+   * Later activity in a resolved thread opens it again.
+   *
+   * @generated from field: google.protobuf.Timestamp marked_at = 2;
+   */
+  markedAt?: Timestamp | undefined;
+
+  /**
+   * When a set-aside (open) thread comes back; unset = no reminder. Activity
+   * after marked_at cancels it; the server clears it when it is due and marks
+   * the thread unread.
+   *
+   * @generated from field: google.protobuf.Timestamp remind_at = 3;
+   */
+  remindAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ThreadMark.
+ * Use `create(ThreadMarkSchema)` to create a new message.
+ */
+export const ThreadMarkSchema: GenMessage<ThreadMark> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 1);
+
+/**
+ * How one repo's fresh sandbox is prepared.
+ *
+ * @generated from message coc.v1.RepoSandboxSetup
+ */
+export type RepoSandboxSetup = Message<"coc.v1.RepoSandboxSetup"> & {
+  /**
+   * Run in the sandbox before the first turn.
+   *
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * Git-ignored files or folders to copy from the project's own folder,
+   * for example ".env*". Local sandboxes only.
+   *
+   * @generated from field: repeated string copy = 2;
+   */
+  copy: string[];
+};
+
+/**
+ * Describes the message coc.v1.RepoSandboxSetup.
+ * Use `create(RepoSandboxSetupSchema)` to create a new message.
+ */
+export const RepoSandboxSetupSchema: GenMessage<RepoSandboxSetup> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 2);
 
 /**
  * A repo or folder attached to a project.
@@ -166,16 +310,22 @@ export type Repo = Message<"coc.v1.Repo"> & {
   remoteUrl: string;
 
   /**
-   * This project's note about the repo.
+   * This project's note about the repo. In UpdateProject (repos), unset
+   * keeps the saved note and "" clears it.
    *
-   * @generated from field: string description = 5;
+   * @generated from field: optional string description = 5;
    */
-  description: string;
+  description?: string | undefined;
 
   /**
-   * @generated from field: bool read_only = 6;
+   * Agent tools may read but not write the repo's folder. In UpdateProject
+   * and CreateProject (repos), unset keeps the saved flag, or for a new
+   * member lets the server choose (read-only when another project already
+   * writes the same folder and the exclusive-writer setting is on).
+   *
+   * @generated from field: optional bool read_only = 6;
    */
-  readOnly: boolean;
+  readOnly?: boolean | undefined;
 
   /**
    * True when the folder no longer exists on the server.
@@ -183,6 +333,117 @@ export type Repo = Message<"coc.v1.Repo"> & {
    * @generated from field: bool missing = 7;
    */
   missing: boolean;
+
+  /**
+   * Only when ListReposRequest.git is set.
+   *
+   * @generated from field: coc.v1.RepoGit git = 8;
+   */
+  git?: RepoGit | undefined;
+
+  /**
+   * The fields below are filled when ListReposRequest.all is set.
+   * UI color for the repo, for example "#0078d4".
+   *
+   * @generated from field: string color = 9;
+   */
+  color: string;
+
+  /**
+   * root_path in the form the user's OS can paste (a Windows UNC path for a
+   * folder inside WSL on a WSL server); otherwise root_path.
+   *
+   * @generated from field: string copy_path = 10;
+   */
+  copyPath: string;
+
+  /**
+   * Set when the checkout lives inside WSL.
+   *
+   * @generated from field: coc.v1.RepoWsl wsl = 11;
+   */
+  wsl?: RepoWsl | undefined;
+
+  /**
+   * A built-in workspace (Global, My Work) rather than a folder.
+   *
+   * @generated from field: bool virtual = 12;
+   */
+  virtual: boolean;
+
+  /**
+   * The folder has a .git directory.
+   *
+   * @generated from field: bool is_git_repo = 13;
+   */
+  isGitRepo: boolean;
+
+  /**
+   * For a project's own workspace: the project's icon, color and archive time.
+   *
+   * @generated from field: string project_icon = 14;
+   */
+  projectIcon: string;
+
+  /**
+   * @generated from field: string project_color = 15;
+   */
+  projectColor: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp archived_at = 16;
+   */
+  archivedAt?: Timestamp | undefined;
+
+  /**
+   * ListRepos `all`, project rows only: pinned in the sidebar, and the place
+   * in the user's project order (Project.sort_order). Unset on repo rows.
+   *
+   * @generated from field: optional bool project_pinned = 17;
+   */
+  projectPinned?: boolean | undefined;
+
+  /**
+   * @generated from field: optional int32 project_sort_order = 18;
+   */
+  projectSortOrder?: number | undefined;
+
+  /**
+   * Why a project repo is missing: "workspace-removed" (no longer registered)
+   * or "path-missing" (its folder is gone). Empty otherwise.
+   *
+   * @generated from field: string missing_reason = 19;
+   */
+  missingReason: string;
+
+  /**
+   * Only when ListReposRequest.access is set and the exclusive-writer
+   * setting is on: which other projects already write this folder.
+   *
+   * @generated from field: coc.v1.RepoAccess access = 20;
+   */
+  access?: RepoAccess | undefined;
+
+  /**
+   * Only when ListReposRequest.badges is set: chats with activity after they
+   * were last read (as GetChatList), and Ralph sessions waiting for input.
+   *
+   * @generated from field: int32 unread_count = 21;
+   */
+  unreadCount: number;
+
+  /**
+   * @generated from field: int32 ralph_awaiting_input = 22;
+   */
+  ralphAwaitingInput: number;
+
+  /**
+   * Only when ListReposRequest.tasks is set: the repo's plans (task
+   * documents and document groups), archive folders left out.
+   *
+   * @generated from field: int32 task_count = 23;
+   */
+  taskCount: number;
 };
 
 /**
@@ -190,58 +451,97 @@ export type Repo = Message<"coc.v1.Repo"> & {
  * Use `create(RepoSchema)` to create a new message.
  */
 export const RepoSchema: GenMessage<Repo> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 1);
-
-/**
- * @generated from message coc.v1.ListProjectsRequest
- */
-export type ListProjectsRequest = Message<"coc.v1.ListProjectsRequest"> & {
-  /**
-   * @generated from field: bool include_archived = 1;
-   */
-  includeArchived: boolean;
-
-  /**
-   * @generated from field: int32 page_size = 2;
-   */
-  pageSize: number;
-
-  /**
-   * @generated from field: string page_token = 3;
-   */
-  pageToken: string;
-};
-
-/**
- * Describes the message coc.v1.ListProjectsRequest.
- * Use `create(ListProjectsRequestSchema)` to create a new message.
- */
-export const ListProjectsRequestSchema: GenMessage<ListProjectsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 2);
-
-/**
- * @generated from message coc.v1.ListProjectsResponse
- */
-export type ListProjectsResponse = Message<"coc.v1.ListProjectsResponse"> & {
-  /**
-   * Pinned first, then most recently active.
-   *
-   * @generated from field: repeated coc.v1.Project projects = 1;
-   */
-  projects: Project[];
-
-  /**
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken: string;
-};
-
-/**
- * Describes the message coc.v1.ListProjectsResponse.
- * Use `create(ListProjectsResponseSchema)` to create a new message.
- */
-export const ListProjectsResponseSchema: GenMessage<ListProjectsResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_project, 3);
+
+/**
+ * @generated from message coc.v1.RepoWsl
+ */
+export type RepoWsl = Message<"coc.v1.RepoWsl"> & {
+  /**
+   * Empty when the server couldn't tell.
+   *
+   * @generated from field: string distro = 1;
+   */
+  distro: string;
+};
+
+/**
+ * Describes the message coc.v1.RepoWsl.
+ * Use `create(RepoWslSchema)` to create a new message.
+ */
+export const RepoWslSchema: GenMessage<RepoWsl> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 4);
+
+/**
+ * A repo's git summary, from a short-lived server cache.
+ *
+ * @generated from message coc.v1.RepoGit
+ */
+export type RepoGit = Message<"coc.v1.RepoGit"> & {
+  /**
+   * False for a plain folder; the other fields are then empty.
+   *
+   * @generated from field: bool is_git_repo = 1;
+   */
+  isGitRepo: boolean;
+
+  /**
+   * Empty when detached.
+   *
+   * @generated from field: string branch = 2;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: bool detached = 3;
+   */
+  detached: boolean;
+
+  /**
+   * Uncommitted changes.
+   *
+   * @generated from field: bool dirty = 4;
+   */
+  dirty: boolean;
+
+  /**
+   * The branch it tracks, for example origin/main; empty when none.
+   *
+   * @generated from field: string upstream = 5;
+   */
+  upstream: string;
+
+  /**
+   * @generated from field: int32 ahead = 6;
+   */
+  ahead: number;
+
+  /**
+   * @generated from field: int32 behind = 7;
+   */
+  behind: number;
+
+  /**
+   * The origin remote URL; empty when none.
+   *
+   * @generated from field: string remote_url = 8;
+   */
+  remoteUrl: string;
+
+  /**
+   * The git read failed (the summary is empty); a later list retries.
+   *
+   * @generated from field: bool error = 9;
+   */
+  error: boolean;
+};
+
+/**
+ * Describes the message coc.v1.RepoGit.
+ * Use `create(RepoGitSchema)` to create a new message.
+ */
+export const RepoGitSchema: GenMessage<RepoGit> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 5);
 
 /**
  * @generated from message coc.v1.GetProjectRequest
@@ -258,7 +558,7 @@ export type GetProjectRequest = Message<"coc.v1.GetProjectRequest"> & {
  * Use `create(GetProjectRequestSchema)` to create a new message.
  */
 export const GetProjectRequestSchema: GenMessage<GetProjectRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 4);
+  messageDesc(file_coc_v1_project, 6);
 
 /**
  * @generated from message coc.v1.GetProjectResponse
@@ -275,7 +575,7 @@ export type GetProjectResponse = Message<"coc.v1.GetProjectResponse"> & {
  * Use `create(GetProjectResponseSchema)` to create a new message.
  */
 export const GetProjectResponseSchema: GenMessage<GetProjectResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 5);
+  messageDesc(file_coc_v1_project, 7);
 
 /**
  * @generated from message coc.v1.CreateProjectRequest
@@ -302,6 +602,22 @@ export type CreateProjectRequest = Message<"coc.v1.CreateProjectRequest"> & {
    * @generated from field: string color = 4;
    */
   color: string;
+
+  /**
+   * Per-repo note and read-only flag, by repo id (id plus description and
+   * read_only; unset read_only lets the server choose). Each id must be in
+   * repo_ids.
+   *
+   * @generated from field: repeated coc.v1.Repo repos = 5;
+   */
+  repos: Repo[];
+
+  /**
+   * Where new chats run, as Project.run_server_id.
+   *
+   * @generated from field: string run_server_id = 6;
+   */
+  runServerId: string;
 };
 
 /**
@@ -309,7 +625,7 @@ export type CreateProjectRequest = Message<"coc.v1.CreateProjectRequest"> & {
  * Use `create(CreateProjectRequestSchema)` to create a new message.
  */
 export const CreateProjectRequestSchema: GenMessage<CreateProjectRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 6);
+  messageDesc(file_coc_v1_project, 8);
 
 /**
  * @generated from message coc.v1.CreateProjectResponse
@@ -326,7 +642,7 @@ export type CreateProjectResponse = Message<"coc.v1.CreateProjectResponse"> & {
  * Use `create(CreateProjectResponseSchema)` to create a new message.
  */
 export const CreateProjectResponseSchema: GenMessage<CreateProjectResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 7);
+  messageDesc(file_coc_v1_project, 9);
 
 /**
  * @generated from message coc.v1.UpdateProjectRequest
@@ -341,7 +657,9 @@ export type UpdateProjectRequest = Message<"coc.v1.UpdateProjectRequest"> & {
 
   /**
    * Fields of project to write, for example "name" or "pinned". repos takes
-   * the full list of repo ids in project.repos.
+   * the full list of repo ids in project.repos, with each repo's description
+   * and read_only applied when set. adopted_at, thread_marks and
+   * sandbox_setup work as their field comments say.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 2;
    */
@@ -353,7 +671,7 @@ export type UpdateProjectRequest = Message<"coc.v1.UpdateProjectRequest"> & {
  * Use `create(UpdateProjectRequestSchema)` to create a new message.
  */
 export const UpdateProjectRequestSchema: GenMessage<UpdateProjectRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 8);
+  messageDesc(file_coc_v1_project, 10);
 
 /**
  * @generated from message coc.v1.UpdateProjectResponse
@@ -370,7 +688,7 @@ export type UpdateProjectResponse = Message<"coc.v1.UpdateProjectResponse"> & {
  * Use `create(UpdateProjectResponseSchema)` to create a new message.
  */
 export const UpdateProjectResponseSchema: GenMessage<UpdateProjectResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 9);
+  messageDesc(file_coc_v1_project, 11);
 
 /**
  * @generated from message coc.v1.DeleteProjectRequest
@@ -387,7 +705,7 @@ export type DeleteProjectRequest = Message<"coc.v1.DeleteProjectRequest"> & {
  * Use `create(DeleteProjectRequestSchema)` to create a new message.
  */
 export const DeleteProjectRequestSchema: GenMessage<DeleteProjectRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 10);
+  messageDesc(file_coc_v1_project, 12);
 
 /**
  * @generated from message coc.v1.DeleteProjectResponse
@@ -400,7 +718,7 @@ export type DeleteProjectResponse = Message<"coc.v1.DeleteProjectResponse"> & {
  * Use `create(DeleteProjectResponseSchema)` to create a new message.
  */
 export const DeleteProjectResponseSchema: GenMessage<DeleteProjectResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 11);
+  messageDesc(file_coc_v1_project, 13);
 
 /**
  * @generated from message coc.v1.WatchProjectsRequest
@@ -417,7 +735,7 @@ export type WatchProjectsRequest = Message<"coc.v1.WatchProjectsRequest"> & {
  * Use `create(WatchProjectsRequestSchema)` to create a new message.
  */
 export const WatchProjectsRequestSchema: GenMessage<WatchProjectsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 12);
+  messageDesc(file_coc_v1_project, 14);
 
 /**
  * @generated from message coc.v1.WatchProjectsResponse
@@ -467,12 +785,88 @@ export type WatchProjectsResponse = Message<"coc.v1.WatchProjectsResponse"> & {
  * Use `create(WatchProjectsResponseSchema)` to create a new message.
  */
 export const WatchProjectsResponseSchema: GenMessage<WatchProjectsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 13);
+  messageDesc(file_coc_v1_project, 15);
 
 /**
  * @generated from message coc.v1.ListReposRequest
  */
 export type ListReposRequest = Message<"coc.v1.ListReposRequest"> & {
+  /**
+   * Only these ids (any known workspace id, repo groups included), in this
+   * order; unknown ids are left out. Empty = every repo.
+   *
+   * @generated from field: repeated string ids = 1;
+   */
+  ids: string[];
+
+  /**
+   * Fill Repo.git.
+   *
+   * @generated from field: bool git = 2;
+   */
+  git: boolean;
+
+  /**
+   * Read git now instead of from the cache.
+   *
+   * @generated from field: bool refresh = 3;
+   */
+  refresh: boolean;
+
+  /**
+   * Why the client asks (for server logs), for example "manual-refresh".
+   *
+   * @generated from field: string trigger = 4;
+   */
+  trigger: string;
+
+  /**
+   * Every workspace this server knows (projects' own workspaces, Global and
+   * the built-in ones too), with the display fields filled.
+   *
+   * @generated from field: bool all = 5;
+   */
+  all: boolean;
+
+  /**
+   * Instead of the known repos: the git repos in this absolute server folder
+   * (the folder itself and its direct children) that aren't known repos yet,
+   * for bulk adding. Those repos have no id, only name and root_path.
+   * INVALID_ARGUMENT when the path is blank, missing or not a folder.
+   *
+   * @generated from field: string discover_path = 6;
+   */
+  discoverPath: string;
+
+  /**
+   * Fill Repo.access (advisory: CreateProject and UpdateProject check again
+   * when they save). With access_project_id, that project's members are
+   * listed too (even with ids set), and it doesn't count as sharing them.
+   * NOT_FOUND for an unknown project.
+   *
+   * @generated from field: bool access = 7;
+   */
+  access: boolean;
+
+  /**
+   * @generated from field: string access_project_id = 8;
+   */
+  accessProjectId: string;
+
+  /**
+   * Fill Repo.unread_count and Repo.ralph_awaiting_input. ids may name
+   * projects too (their own workspaces); at most 500 ids.
+   *
+   * @generated from field: bool badges = 9;
+   */
+  badges: boolean;
+
+  /**
+   * Fill Repo.task_count (one call instead of a ListFiles tree per repo).
+   *
+   * @generated from field: bool tasks = 10;
+   */
+  tasks: boolean;
 };
 
 /**
@@ -480,18 +874,26 @@ export type ListReposRequest = Message<"coc.v1.ListReposRequest"> & {
  * Use `create(ListReposRequestSchema)` to create a new message.
  */
 export const ListReposRequestSchema: GenMessage<ListReposRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 14);
+  messageDesc(file_coc_v1_project, 16);
 
 /**
  * @generated from message coc.v1.ListReposResponse
  */
 export type ListReposResponse = Message<"coc.v1.ListReposResponse"> & {
   /**
-   * By name.
+   * By name (or in the order of ids).
    *
    * @generated from field: repeated coc.v1.Repo repos = 1;
    */
   repos: Repo[];
+
+  /**
+   * With access: whether the exclusive-writer setting is on. When off, no
+   * repo has access filled.
+   *
+   * @generated from field: bool exclusive_writer = 2;
+   */
+  exclusiveWriter: boolean;
 };
 
 /**
@@ -499,14 +901,224 @@ export type ListReposResponse = Message<"coc.v1.ListReposResponse"> & {
  * Use `create(ListReposResponseSchema)` to create a new message.
  */
 export const ListReposResponseSchema: GenMessage<ListReposResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 15);
+  messageDesc(file_coc_v1_project, 17);
 
 /**
- * @generated from message coc.v1.Environment
+ * @generated from message coc.v1.CreateRepoRequest
  */
-export type Environment = Message<"coc.v1.Environment"> & {
+export type CreateRepoRequest = Message<"coc.v1.CreateRepoRequest"> & {
   /**
-   * Value for Project.environment_id.
+   * Absolute path of the folder on the server.
+   *
+   * @generated from field: string root_path = 1;
+   */
+  rootPath: string;
+
+  /**
+   * Display name; empty = the folder's name.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string color = 3;
+   */
+  color: string;
+
+  /**
+   * @generated from field: string remote_url = 4;
+   */
+  remoteUrl: string;
+
+  /**
+   * A fixed id for a built-in or imported workspace; empty = the server picks
+   * one from this machine and the path.
+   *
+   * @generated from field: string id = 5;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.CreateRepoRequest.
+ * Use `create(CreateRepoRequestSchema)` to create a new message.
+ */
+export const CreateRepoRequestSchema: GenMessage<CreateRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 18);
+
+/**
+ * @generated from message coc.v1.CreateRepoResponse
+ */
+export type CreateRepoResponse = Message<"coc.v1.CreateRepoResponse"> & {
+  /**
+   * @generated from field: coc.v1.Repo repo = 1;
+   */
+  repo?: Repo | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateRepoResponse.
+ * Use `create(CreateRepoResponseSchema)` to create a new message.
+ */
+export const CreateRepoResponseSchema: GenMessage<CreateRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 19);
+
+/**
+ * @generated from message coc.v1.UpdateRepoRequest
+ */
+export type UpdateRepoRequest = Message<"coc.v1.UpdateRepoRequest"> & {
+  /**
+   * @generated from field: coc.v1.Repo repo = 1;
+   */
+  repo?: Repo | undefined;
+
+  /**
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateRepoRequest.
+ * Use `create(UpdateRepoRequestSchema)` to create a new message.
+ */
+export const UpdateRepoRequestSchema: GenMessage<UpdateRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 20);
+
+/**
+ * @generated from message coc.v1.UpdateRepoResponse
+ */
+export type UpdateRepoResponse = Message<"coc.v1.UpdateRepoResponse"> & {
+  /**
+   * @generated from field: coc.v1.Repo repo = 1;
+   */
+  repo?: Repo | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateRepoResponse.
+ * Use `create(UpdateRepoResponseSchema)` to create a new message.
+ */
+export const UpdateRepoResponseSchema: GenMessage<UpdateRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 21);
+
+/**
+ * @generated from message coc.v1.ReportActiveRepoRequest
+ */
+export type ReportActiveRepoRequest = Message<"coc.v1.ReportActiveRepoRequest"> & {
+  /**
+   * The dashboard tab's id.
+   *
+   * @generated from field: string client_id = 1;
+   */
+  clientId: string;
+
+  /**
+   * Empty = the client has no repo open.
+   *
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.ReportActiveRepoRequest.
+ * Use `create(ReportActiveRepoRequestSchema)` to create a new message.
+ */
+export const ReportActiveRepoRequestSchema: GenMessage<ReportActiveRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 22);
+
+/**
+ * @generated from message coc.v1.ReportActiveRepoResponse
+ */
+export type ReportActiveRepoResponse = Message<"coc.v1.ReportActiveRepoResponse"> & {
+  /**
+   * Repos some client has open now.
+   *
+   * @generated from field: repeated string active_repo_ids = 1;
+   */
+  activeRepoIds: string[];
+};
+
+/**
+ * Describes the message coc.v1.ReportActiveRepoResponse.
+ * Use `create(ReportActiveRepoResponseSchema)` to create a new message.
+ */
+export const ReportActiveRepoResponseSchema: GenMessage<ReportActiveRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 23);
+
+/**
+ * @generated from message coc.v1.DeleteRepoRequest
+ */
+export type DeleteRepoRequest = Message<"coc.v1.DeleteRepoRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteRepoRequest.
+ * Use `create(DeleteRepoRequestSchema)` to create a new message.
+ */
+export const DeleteRepoRequestSchema: GenMessage<DeleteRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 24);
+
+/**
+ * @generated from message coc.v1.DeleteRepoResponse
+ */
+export type DeleteRepoResponse = Message<"coc.v1.DeleteRepoResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteRepoResponse.
+ * Use `create(DeleteRepoResponseSchema)` to create a new message.
+ */
+export const DeleteRepoResponseSchema: GenMessage<DeleteRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 25);
+
+/**
+ * How a fresh checkout of one repo is prepared.
+ *
+ * @generated from message coc.v1.RepoSetup
+ */
+export type RepoSetup = Message<"coc.v1.RepoSetup"> & {
+  /**
+   * Repo URL; stored by host/owner/repo, so any clone URL form matches.
+   *
+   * @generated from field: string repo_url = 1;
+   */
+  repoUrl: string;
+
+  /**
+   * Run in the checkout once it exists, e.g. `npm ci`.
+   *
+   * @generated from field: string command = 2;
+   */
+  command: string;
+
+  /**
+   * Ignored files to copy from the project's own folder (local sandboxes only).
+   *
+   * @generated from field: repeated string copy = 3;
+   */
+  copy: string[];
+};
+
+/**
+ * Describes the message coc.v1.RepoSetup.
+ * Use `create(RepoSetupSchema)` to create a new message.
+ */
+export const RepoSetupSchema: GenMessage<RepoSetup> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 26);
+
+/**
+ * @generated from message coc.v1.SavedEnvironment
+ */
+export type SavedEnvironment = Message<"coc.v1.SavedEnvironment"> & {
+  /**
+   * `env_` + hex.
    *
    * @generated from field: string id = 1;
    */
@@ -518,52 +1130,212 @@ export type Environment = Message<"coc.v1.Environment"> & {
   name: string;
 
   /**
-   * False when a remote server can't be reached right now.
-   *
-   * @generated from field: bool available = 3;
+   * @generated from field: repeated coc.v1.RepoSetup repos = 3;
    */
-  available: boolean;
-};
+  repos: RepoSetup[];
 
-/**
- * Describes the message coc.v1.Environment.
- * Use `create(EnvironmentSchema)` to create a new message.
- */
-export const EnvironmentSchema: GenMessage<Environment> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 16);
-
-/**
- * @generated from message coc.v1.ListEnvironmentsRequest
- */
-export type ListEnvironmentsRequest = Message<"coc.v1.ListEnvironmentsRequest"> & {
-};
-
-/**
- * Describes the message coc.v1.ListEnvironmentsRequest.
- * Use `create(ListEnvironmentsRequestSchema)` to create a new message.
- */
-export const ListEnvironmentsRequestSchema: GenMessage<ListEnvironmentsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 17);
-
-/**
- * @generated from message coc.v1.ListEnvironmentsResponse
- */
-export type ListEnvironmentsResponse = Message<"coc.v1.ListEnvironmentsResponse"> & {
   /**
-   * "This server's folders" (empty id) first, then a local sandbox ("local"),
-   * then remote servers.
+   * Plain variables.
    *
-   * @generated from field: repeated coc.v1.Environment environments = 1;
+   * @generated from field: map<string, string> variables = 4;
    */
-  environments: Environment[];
+  variables: { [key: string]: string };
+
+  /**
+   * Names of the secrets; values are never returned.
+   *
+   * @generated from field: repeated string secret_names = 5;
+   */
+  secretNames: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 7;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * Projects that use it, by id.
+   *
+   * @generated from field: repeated string project_ids = 8;
+   */
+  projectIds: string[];
 };
 
 /**
- * Describes the message coc.v1.ListEnvironmentsResponse.
- * Use `create(ListEnvironmentsResponseSchema)` to create a new message.
+ * Describes the message coc.v1.SavedEnvironment.
+ * Use `create(SavedEnvironmentSchema)` to create a new message.
  */
-export const ListEnvironmentsResponseSchema: GenMessage<ListEnvironmentsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 18);
+export const SavedEnvironmentSchema: GenMessage<SavedEnvironment> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 27);
+
+/**
+ * @generated from message coc.v1.ListSavedEnvironmentsRequest
+ */
+export type ListSavedEnvironmentsRequest = Message<"coc.v1.ListSavedEnvironmentsRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.ListSavedEnvironmentsRequest.
+ * Use `create(ListSavedEnvironmentsRequestSchema)` to create a new message.
+ */
+export const ListSavedEnvironmentsRequestSchema: GenMessage<ListSavedEnvironmentsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 28);
+
+/**
+ * @generated from message coc.v1.ListSavedEnvironmentsResponse
+ */
+export type ListSavedEnvironmentsResponse = Message<"coc.v1.ListSavedEnvironmentsResponse"> & {
+  /**
+   * By name.
+   *
+   * @generated from field: repeated coc.v1.SavedEnvironment environments = 1;
+   */
+  environments: SavedEnvironment[];
+};
+
+/**
+ * Describes the message coc.v1.ListSavedEnvironmentsResponse.
+ * Use `create(ListSavedEnvironmentsResponseSchema)` to create a new message.
+ */
+export const ListSavedEnvironmentsResponseSchema: GenMessage<ListSavedEnvironmentsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 29);
+
+/**
+ * @generated from message coc.v1.CreateSavedEnvironmentRequest
+ */
+export type CreateSavedEnvironmentRequest = Message<"coc.v1.CreateSavedEnvironmentRequest"> & {
+  /**
+   * name is required; repos and variables are optional. id, secret_names and
+   * the times are ignored.
+   *
+   * @generated from field: coc.v1.SavedEnvironment environment = 1;
+   */
+  environment?: SavedEnvironment | undefined;
+
+  /**
+   * Secret values by name.
+   *
+   * @generated from field: map<string, string> secrets = 2;
+   */
+  secrets: { [key: string]: string };
+};
+
+/**
+ * Describes the message coc.v1.CreateSavedEnvironmentRequest.
+ * Use `create(CreateSavedEnvironmentRequestSchema)` to create a new message.
+ */
+export const CreateSavedEnvironmentRequestSchema: GenMessage<CreateSavedEnvironmentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 30);
+
+/**
+ * @generated from message coc.v1.CreateSavedEnvironmentResponse
+ */
+export type CreateSavedEnvironmentResponse = Message<"coc.v1.CreateSavedEnvironmentResponse"> & {
+  /**
+   * @generated from field: coc.v1.SavedEnvironment environment = 1;
+   */
+  environment?: SavedEnvironment | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateSavedEnvironmentResponse.
+ * Use `create(CreateSavedEnvironmentResponseSchema)` to create a new message.
+ */
+export const CreateSavedEnvironmentResponseSchema: GenMessage<CreateSavedEnvironmentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 31);
+
+/**
+ * @generated from message coc.v1.UpdateSavedEnvironmentRequest
+ */
+export type UpdateSavedEnvironmentRequest = Message<"coc.v1.UpdateSavedEnvironmentRequest"> & {
+  /**
+   * id plus the fields named in update_mask: name, repos (replaces the whole
+   * list), variables (replaces the whole map).
+   *
+   * @generated from field: coc.v1.SavedEnvironment environment = 1;
+   */
+  environment?: SavedEnvironment | undefined;
+
+  /**
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
+   */
+  updateMask?: FieldMask | undefined;
+
+  /**
+   * Secrets to set, by name. Not covered by update_mask.
+   *
+   * @generated from field: map<string, string> set_secrets = 3;
+   */
+  setSecrets: { [key: string]: string };
+
+  /**
+   * Secret names to remove.
+   *
+   * @generated from field: repeated string remove_secrets = 4;
+   */
+  removeSecrets: string[];
+};
+
+/**
+ * Describes the message coc.v1.UpdateSavedEnvironmentRequest.
+ * Use `create(UpdateSavedEnvironmentRequestSchema)` to create a new message.
+ */
+export const UpdateSavedEnvironmentRequestSchema: GenMessage<UpdateSavedEnvironmentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 32);
+
+/**
+ * @generated from message coc.v1.UpdateSavedEnvironmentResponse
+ */
+export type UpdateSavedEnvironmentResponse = Message<"coc.v1.UpdateSavedEnvironmentResponse"> & {
+  /**
+   * @generated from field: coc.v1.SavedEnvironment environment = 1;
+   */
+  environment?: SavedEnvironment | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateSavedEnvironmentResponse.
+ * Use `create(UpdateSavedEnvironmentResponseSchema)` to create a new message.
+ */
+export const UpdateSavedEnvironmentResponseSchema: GenMessage<UpdateSavedEnvironmentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 33);
+
+/**
+ * @generated from message coc.v1.DeleteSavedEnvironmentRequest
+ */
+export type DeleteSavedEnvironmentRequest = Message<"coc.v1.DeleteSavedEnvironmentRequest"> & {
+  /**
+   * Projects that use it are detached.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteSavedEnvironmentRequest.
+ * Use `create(DeleteSavedEnvironmentRequestSchema)` to create a new message.
+ */
+export const DeleteSavedEnvironmentRequestSchema: GenMessage<DeleteSavedEnvironmentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 34);
+
+/**
+ * @generated from message coc.v1.DeleteSavedEnvironmentResponse
+ */
+export type DeleteSavedEnvironmentResponse = Message<"coc.v1.DeleteSavedEnvironmentResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteSavedEnvironmentResponse.
+ * Use `create(DeleteSavedEnvironmentResponseSchema)` to create a new message.
+ */
+export const DeleteSavedEnvironmentResponseSchema: GenMessage<DeleteSavedEnvironmentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 35);
 
 /**
  * @generated from message coc.v1.ContextItem
@@ -668,7 +1440,7 @@ export type ContextItem = Message<"coc.v1.ContextItem"> & {
  * Use `create(ContextItemSchema)` to create a new message.
  */
 export const ContextItemSchema: GenMessage<ContextItem> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 19);
+  messageDesc(file_coc_v1_project, 36);
 
 /**
  * @generated from message coc.v1.ListContextItemsRequest
@@ -685,7 +1457,7 @@ export type ListContextItemsRequest = Message<"coc.v1.ListContextItemsRequest"> 
  * Use `create(ListContextItemsRequestSchema)` to create a new message.
  */
 export const ListContextItemsRequestSchema: GenMessage<ListContextItemsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 20);
+  messageDesc(file_coc_v1_project, 37);
 
 /**
  * @generated from message coc.v1.ListContextItemsResponse
@@ -702,7 +1474,7 @@ export type ListContextItemsResponse = Message<"coc.v1.ListContextItemsResponse"
  * Use `create(ListContextItemsResponseSchema)` to create a new message.
  */
 export const ListContextItemsResponseSchema: GenMessage<ListContextItemsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 21);
+  messageDesc(file_coc_v1_project, 38);
 
 /**
  * @generated from message coc.v1.NewContextRepo
@@ -736,7 +1508,7 @@ export type NewContextRepo = Message<"coc.v1.NewContextRepo"> & {
  * Use `create(NewContextRepoSchema)` to create a new message.
  */
 export const NewContextRepoSchema: GenMessage<NewContextRepo> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 22);
+  messageDesc(file_coc_v1_project, 39);
 
 /**
  * @generated from message coc.v1.CreateContextItemsRequest
@@ -760,7 +1532,7 @@ export type CreateContextItemsRequest = Message<"coc.v1.CreateContextItemsReques
  * Use `create(CreateContextItemsRequestSchema)` to create a new message.
  */
 export const CreateContextItemsRequestSchema: GenMessage<CreateContextItemsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 23);
+  messageDesc(file_coc_v1_project, 40);
 
 /**
  * @generated from message coc.v1.CreateContextItemsResponse
@@ -777,7 +1549,7 @@ export type CreateContextItemsResponse = Message<"coc.v1.CreateContextItemsRespo
  * Use `create(CreateContextItemsResponseSchema)` to create a new message.
  */
 export const CreateContextItemsResponseSchema: GenMessage<CreateContextItemsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 24);
+  messageDesc(file_coc_v1_project, 41);
 
 /**
  * @generated from message coc.v1.UpdateContextItemRequest
@@ -796,8 +1568,9 @@ export type UpdateContextItemRequest = Message<"coc.v1.UpdateContextItemRequest"
   item?: ContextItem | undefined;
 
   /**
-   * "branch", "read_only", "note" or "pinned_files" (the whole list; a file
-   * in a checkout here must exist).
+   * "branch", "read_only", "note", "pinned_files" (the whole list; a file
+   * in a checkout here must exist) or "checkout" (only CHECKOUT_STATE_CLONING:
+   * start the clone).
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 4;
    */
@@ -809,7 +1582,7 @@ export type UpdateContextItemRequest = Message<"coc.v1.UpdateContextItemRequest"
  * Use `create(UpdateContextItemRequestSchema)` to create a new message.
  */
 export const UpdateContextItemRequestSchema: GenMessage<UpdateContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 25);
+  messageDesc(file_coc_v1_project, 42);
 
 /**
  * @generated from message coc.v1.UpdateContextItemResponse
@@ -826,7 +1599,7 @@ export type UpdateContextItemResponse = Message<"coc.v1.UpdateContextItemRespons
  * Use `create(UpdateContextItemResponseSchema)` to create a new message.
  */
 export const UpdateContextItemResponseSchema: GenMessage<UpdateContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 26);
+  messageDesc(file_coc_v1_project, 43);
 
 /**
  * @generated from message coc.v1.DeleteContextItemRequest
@@ -848,7 +1621,7 @@ export type DeleteContextItemRequest = Message<"coc.v1.DeleteContextItemRequest"
  * Use `create(DeleteContextItemRequestSchema)` to create a new message.
  */
 export const DeleteContextItemRequestSchema: GenMessage<DeleteContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 27);
+  messageDesc(file_coc_v1_project, 44);
 
 /**
  * @generated from message coc.v1.DeleteContextItemResponse
@@ -865,46 +1638,7 @@ export type DeleteContextItemResponse = Message<"coc.v1.DeleteContextItemRespons
  * Use `create(DeleteContextItemResponseSchema)` to create a new message.
  */
 export const DeleteContextItemResponseSchema: GenMessage<DeleteContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 28);
-
-/**
- * @generated from message coc.v1.CloneContextItemRequest
- */
-export type CloneContextItemRequest = Message<"coc.v1.CloneContextItemRequest"> & {
-  /**
-   * @generated from field: string project_id = 1;
-   */
-  projectId: string;
-
-  /**
-   * @generated from field: string item_id = 2;
-   */
-  itemId: string;
-};
-
-/**
- * Describes the message coc.v1.CloneContextItemRequest.
- * Use `create(CloneContextItemRequestSchema)` to create a new message.
- */
-export const CloneContextItemRequestSchema: GenMessage<CloneContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 29);
-
-/**
- * @generated from message coc.v1.CloneContextItemResponse
- */
-export type CloneContextItemResponse = Message<"coc.v1.CloneContextItemResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.ContextItem items = 1;
-   */
-  items: ContextItem[];
-};
-
-/**
- * Describes the message coc.v1.CloneContextItemResponse.
- * Use `create(CloneContextItemResponseSchema)` to create a new message.
- */
-export const CloneContextItemResponseSchema: GenMessage<CloneContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 30);
+  messageDesc(file_coc_v1_project, 45);
 
 /**
  * @generated from message coc.v1.ListRemoteReposRequest
@@ -952,7 +1686,7 @@ export type ListRemoteReposRequest = Message<"coc.v1.ListRemoteReposRequest"> & 
  * Use `create(ListRemoteReposRequestSchema)` to create a new message.
  */
 export const ListRemoteReposRequestSchema: GenMessage<ListRemoteReposRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 31);
+  messageDesc(file_coc_v1_project, 46);
 
 /**
  * @generated from message coc.v1.GitHubRepoQuery
@@ -979,7 +1713,7 @@ export type GitHubRepoQuery = Message<"coc.v1.GitHubRepoQuery"> & {
  * Use `create(GitHubRepoQuerySchema)` to create a new message.
  */
 export const GitHubRepoQuerySchema: GenMessage<GitHubRepoQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 32);
+  messageDesc(file_coc_v1_project, 47);
 
 /**
  * @generated from message coc.v1.AdoRepoQuery
@@ -996,9 +1730,26 @@ export type AdoRepoQuery = Message<"coc.v1.AdoRepoQuery"> & {
   project: string;
 
   /**
+   * Substring of the repo name; exact and prefix matches come first.
+   *
    * @generated from field: string query = 3;
    */
   query: string;
+
+  /**
+   * Most repos to return; 0 returns every match. A project can hold
+   * thousands of repos, so pickers should page.
+   *
+   * @generated from field: int32 page_size = 4;
+   */
+  pageSize: number;
+
+  /**
+   * next_page_token from the previous page; empty for the first page.
+   *
+   * @generated from field: string page_token = 5;
+   */
+  pageToken: string;
 };
 
 /**
@@ -1006,7 +1757,7 @@ export type AdoRepoQuery = Message<"coc.v1.AdoRepoQuery"> & {
  * Use `create(AdoRepoQuerySchema)` to create a new message.
  */
 export const AdoRepoQuerySchema: GenMessage<AdoRepoQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 33);
+  messageDesc(file_coc_v1_project, 48);
 
 /**
  * @generated from message coc.v1.AdoOrgsQuery
@@ -1019,7 +1770,7 @@ export type AdoOrgsQuery = Message<"coc.v1.AdoOrgsQuery"> & {
  * Use `create(AdoOrgsQuerySchema)` to create a new message.
  */
 export const AdoOrgsQuerySchema: GenMessage<AdoOrgsQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 34);
+  messageDesc(file_coc_v1_project, 49);
 
 /**
  * @generated from message coc.v1.AdoProjectsQuery
@@ -1036,7 +1787,7 @@ export type AdoProjectsQuery = Message<"coc.v1.AdoProjectsQuery"> & {
  * Use `create(AdoProjectsQuerySchema)` to create a new message.
  */
 export const AdoProjectsQuerySchema: GenMessage<AdoProjectsQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 35);
+  messageDesc(file_coc_v1_project, 50);
 
 /**
  * @generated from message coc.v1.RemoteEntry
@@ -1082,7 +1833,7 @@ export type RemoteEntry = Message<"coc.v1.RemoteEntry"> & {
  * Use `create(RemoteEntrySchema)` to create a new message.
  */
 export const RemoteEntrySchema: GenMessage<RemoteEntry> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 36);
+  messageDesc(file_coc_v1_project, 51);
 
 /**
  * @generated from message coc.v1.ListRemoteReposResponse
@@ -1092,6 +1843,20 @@ export type ListRemoteReposResponse = Message<"coc.v1.ListRemoteReposResponse"> 
    * @generated from field: repeated coc.v1.RemoteEntry entries = 1;
    */
   entries: RemoteEntry[];
+
+  /**
+   * Set when more entries match (Azure DevOps repos with a page_size).
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+
+  /**
+   * Every entry that matches the query, across pages; 0 when not counted.
+   *
+   * @generated from field: int32 total_count = 3;
+   */
+  totalCount: number;
 };
 
 /**
@@ -1099,7 +1864,998 @@ export type ListRemoteReposResponse = Message<"coc.v1.ListRemoteReposResponse"> 
  * Use `create(ListRemoteReposResponseSchema)` to create a new message.
  */
 export const ListRemoteReposResponseSchema: GenMessage<ListRemoteReposResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 37);
+  messageDesc(file_coc_v1_project, 52);
+
+/**
+ * A user-made folder in a repo's or project's chat list.
+ *
+ * @generated from message coc.v1.ChatFolder
+ */
+export type ChatFolder = Message<"coc.v1.ChatFolder"> & {
+  /**
+   * Opaque id, unique within the scope.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * One of the preset color names: "purple", "green", "amber", "blue", "red",
+   * "pink". Empty on create = "blue".
+   *
+   * @generated from field: string color = 3;
+   */
+  color: string;
+
+  /**
+   * Manual order, ascending; ties put the newer folder first.
+   *
+   * @generated from field: double sort_index = 4;
+   */
+  sortIndex: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 5;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 6;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ChatFolder.
+ * Use `create(ChatFolderSchema)` to create a new message.
+ */
+export const ChatFolderSchema: GenMessage<ChatFolder> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 53);
+
+/**
+ * @generated from message coc.v1.ListChatFoldersRequest
+ */
+export type ListChatFoldersRequest = Message<"coc.v1.ListChatFoldersRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChatFoldersRequest.
+ * Use `create(ListChatFoldersRequestSchema)` to create a new message.
+ */
+export const ListChatFoldersRequestSchema: GenMessage<ListChatFoldersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 54);
+
+/**
+ * @generated from message coc.v1.ListChatFoldersResponse
+ */
+export type ListChatFoldersResponse = Message<"coc.v1.ListChatFoldersResponse"> & {
+  /**
+   * In display order.
+   *
+   * @generated from field: repeated coc.v1.ChatFolder folders = 1;
+   */
+  folders: ChatFolder[];
+};
+
+/**
+ * Describes the message coc.v1.ListChatFoldersResponse.
+ * Use `create(ListChatFoldersResponseSchema)` to create a new message.
+ */
+export const ListChatFoldersResponseSchema: GenMessage<ListChatFoldersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 55);
+
+/**
+ * @generated from message coc.v1.CreateChatFolderRequest
+ */
+export type CreateChatFolderRequest = Message<"coc.v1.CreateChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * name and, optionally, color.
+   *
+   * @generated from field: coc.v1.ChatFolder folder = 2;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateChatFolderRequest.
+ * Use `create(CreateChatFolderRequestSchema)` to create a new message.
+ */
+export const CreateChatFolderRequestSchema: GenMessage<CreateChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 56);
+
+/**
+ * @generated from message coc.v1.CreateChatFolderResponse
+ */
+export type CreateChatFolderResponse = Message<"coc.v1.CreateChatFolderResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatFolder folder = 1;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateChatFolderResponse.
+ * Use `create(CreateChatFolderResponseSchema)` to create a new message.
+ */
+export const CreateChatFolderResponseSchema: GenMessage<CreateChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 57);
+
+/**
+ * @generated from message coc.v1.UpdateChatFolderRequest
+ */
+export type UpdateChatFolderRequest = Message<"coc.v1.UpdateChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * id plus the fields to change.
+   *
+   * @generated from field: coc.v1.ChatFolder folder = 2;
+   */
+  folder?: ChatFolder | undefined;
+
+  /**
+   * "name", "color" or "sort_index".
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 3;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatFolderRequest.
+ * Use `create(UpdateChatFolderRequestSchema)` to create a new message.
+ */
+export const UpdateChatFolderRequestSchema: GenMessage<UpdateChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 58);
+
+/**
+ * @generated from message coc.v1.UpdateChatFolderResponse
+ */
+export type UpdateChatFolderResponse = Message<"coc.v1.UpdateChatFolderResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatFolder folder = 1;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatFolderResponse.
+ * Use `create(UpdateChatFolderResponseSchema)` to create a new message.
+ */
+export const UpdateChatFolderResponseSchema: GenMessage<UpdateChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 59);
+
+/**
+ * @generated from message coc.v1.DeleteChatFolderRequest
+ */
+export type DeleteChatFolderRequest = Message<"coc.v1.DeleteChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteChatFolderRequest.
+ * Use `create(DeleteChatFolderRequestSchema)` to create a new message.
+ */
+export const DeleteChatFolderRequestSchema: GenMessage<DeleteChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 60);
+
+/**
+ * @generated from message coc.v1.DeleteChatFolderResponse
+ */
+export type DeleteChatFolderResponse = Message<"coc.v1.DeleteChatFolderResponse"> & {
+  /**
+   * Chats that were in the folder.
+   *
+   * @generated from field: repeated string unfiled_chat_ids = 1;
+   */
+  unfiledChatIds: string[];
+
+  /**
+   * Chat groups that were in the folder.
+   *
+   * @generated from field: repeated coc.v1.ChatGroupPlacement unfiled_groups = 2;
+   */
+  unfiledGroups: ChatGroupPlacement[];
+};
+
+/**
+ * Describes the message coc.v1.DeleteChatFolderResponse.
+ * Use `create(DeleteChatFolderResponseSchema)` to create a new message.
+ */
+export const DeleteChatFolderResponseSchema: GenMessage<DeleteChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 61);
+
+/**
+ * A group of chats shown as one row: a Ralph session ("ralph-session") or a
+ * chat with the chats it spawned ("spawned-tree").
+ *
+ * @generated from message coc.v1.ChatGroupPlacement
+ */
+export type ChatGroupPlacement = Message<"coc.v1.ChatGroupPlacement"> & {
+  /**
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * Set while pinned; the Pinned section sorts newest first.
+   *
+   * @generated from field: google.protobuf.Timestamp pinned_at = 3;
+   */
+  pinnedAt?: Timestamp | undefined;
+
+  /**
+   * The folder it is filed in; empty when in none.
+   *
+   * @generated from field: string folder_id = 4;
+   */
+  folderId: string;
+};
+
+/**
+ * Describes the message coc.v1.ChatGroupPlacement.
+ * Use `create(ChatGroupPlacementSchema)` to create a new message.
+ */
+export const ChatGroupPlacementSchema: GenMessage<ChatGroupPlacement> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 62);
+
+/**
+ * @generated from message coc.v1.ListChatGroupPlacementsRequest
+ */
+export type ListChatGroupPlacementsRequest = Message<"coc.v1.ListChatGroupPlacementsRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChatGroupPlacementsRequest.
+ * Use `create(ListChatGroupPlacementsRequestSchema)` to create a new message.
+ */
+export const ListChatGroupPlacementsRequestSchema: GenMessage<ListChatGroupPlacementsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 63);
+
+/**
+ * @generated from message coc.v1.ListChatGroupPlacementsResponse
+ */
+export type ListChatGroupPlacementsResponse = Message<"coc.v1.ListChatGroupPlacementsResponse"> & {
+  /**
+   * Groups that are pinned or filed.
+   *
+   * @generated from field: repeated coc.v1.ChatGroupPlacement groups = 1;
+   */
+  groups: ChatGroupPlacement[];
+};
+
+/**
+ * Describes the message coc.v1.ListChatGroupPlacementsResponse.
+ * Use `create(ListChatGroupPlacementsResponseSchema)` to create a new message.
+ */
+export const ListChatGroupPlacementsResponseSchema: GenMessage<ListChatGroupPlacementsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 64);
+
+/**
+ * @generated from message coc.v1.UpdateChatGroupPlacementRequest
+ */
+export type UpdateChatGroupPlacementRequest = Message<"coc.v1.UpdateChatGroupPlacementRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * type and id plus the fields to change.
+   *
+   * @generated from field: coc.v1.ChatGroupPlacement group = 2;
+   */
+  group?: ChatGroupPlacement | undefined;
+
+  /**
+   * "pinned" (pins when group.pinned_at is set, unpins when not) or
+   * "folder_id" (empty takes it out of its folder; only "ralph-session" and
+   * "spawned-tree" groups can be filed).
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 3;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatGroupPlacementRequest.
+ * Use `create(UpdateChatGroupPlacementRequestSchema)` to create a new message.
+ */
+export const UpdateChatGroupPlacementRequestSchema: GenMessage<UpdateChatGroupPlacementRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 65);
+
+/**
+ * @generated from message coc.v1.UpdateChatGroupPlacementResponse
+ */
+export type UpdateChatGroupPlacementResponse = Message<"coc.v1.UpdateChatGroupPlacementResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatGroupPlacement group = 1;
+   */
+  group?: ChatGroupPlacement | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatGroupPlacementResponse.
+ * Use `create(UpdateChatGroupPlacementResponseSchema)` to create a new message.
+ */
+export const UpdateChatGroupPlacementResponseSchema: GenMessage<UpdateChatGroupPlacementResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 66);
+
+/**
+ * One row of the Pinned section: a chat or a chat group.
+ *
+ * @generated from message coc.v1.PinnedItem
+ */
+export type PinnedItem = Message<"coc.v1.PinnedItem"> & {
+  /**
+   * @generated from oneof coc.v1.PinnedItem.item
+   */
+  item: {
+    /**
+     * @generated from field: string chat_id = 1;
+     */
+    value: string;
+    case: "chatId";
+  } | {
+    /**
+     * @generated from field: coc.v1.ChatGroupPlacement group = 2;
+     */
+    value: ChatGroupPlacement;
+    case: "group";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * @generated from field: google.protobuf.Timestamp pinned_at = 3;
+   */
+  pinnedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.PinnedItem.
+ * Use `create(PinnedItemSchema)` to create a new message.
+ */
+export const PinnedItemSchema: GenMessage<PinnedItem> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 67);
+
+/**
+ * @generated from message coc.v1.ChatList
+ */
+export type ChatList = Message<"coc.v1.ChatList"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * Chat id -> when the user last read it. Chats missing here were never read.
+   *
+   * @generated from field: map<string, google.protobuf.Timestamp> read_at = 2;
+   */
+  readAt: { [key: string]: Timestamp };
+
+  /**
+   * Chats with activity after they were last read.
+   *
+   * @generated from field: int32 unread_count = 3;
+   */
+  unreadCount: number;
+};
+
+/**
+ * Describes the message coc.v1.ChatList.
+ * Use `create(ChatListSchema)` to create a new message.
+ */
+export const ChatListSchema: GenMessage<ChatList> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 68);
+
+/**
+ * @generated from message coc.v1.GetChatListRequest
+ */
+export type GetChatListRequest = Message<"coc.v1.GetChatListRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+};
+
+/**
+ * Describes the message coc.v1.GetChatListRequest.
+ * Use `create(GetChatListRequestSchema)` to create a new message.
+ */
+export const GetChatListRequestSchema: GenMessage<GetChatListRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 69);
+
+/**
+ * @generated from message coc.v1.GetChatListResponse
+ */
+export type GetChatListResponse = Message<"coc.v1.GetChatListResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatList chat_list = 1;
+   */
+  chatList?: ChatList | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetChatListResponse.
+ * Use `create(GetChatListResponseSchema)` to create a new message.
+ */
+export const GetChatListResponseSchema: GenMessage<GetChatListResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 70);
+
+/**
+ * @generated from message coc.v1.UpdateChatListRequest
+ */
+export type UpdateChatListRequest = Message<"coc.v1.UpdateChatListRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * "pin_order": restamp pins so the Pinned section shows pin_order top
+   * first (items that are not pinned are skipped; at most 500).
+   * "read_at": record the given chats as read at the given times; other
+   * chats keep theirs. To mark one chat unread, UpdateChat its unread field.
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
+   */
+  updateMask?: FieldMask | undefined;
+
+  /**
+   * @generated from field: repeated coc.v1.PinnedItem pin_order = 3;
+   */
+  pinOrder: PinnedItem[];
+
+  /**
+   * @generated from field: map<string, google.protobuf.Timestamp> read_at = 4;
+   */
+  readAt: { [key: string]: Timestamp };
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatListRequest.
+ * Use `create(UpdateChatListRequestSchema)` to create a new message.
+ */
+export const UpdateChatListRequestSchema: GenMessage<UpdateChatListRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 71);
+
+/**
+ * @generated from message coc.v1.UpdateChatListResponse
+ */
+export type UpdateChatListResponse = Message<"coc.v1.UpdateChatListResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatList chat_list = 1;
+   */
+  chatList?: ChatList | undefined;
+
+  /**
+   * After "pin_order": the chats it restamped, then every pinned group,
+   * newest pin first.
+   *
+   * @generated from field: repeated coc.v1.PinnedItem pinned = 2;
+   */
+  pinned: PinnedItem[];
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatListResponse.
+ * Use `create(UpdateChatListResponseSchema)` to create a new message.
+ */
+export const UpdateChatListResponseSchema: GenMessage<UpdateChatListResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 72);
+
+/**
+ * A repo's exclusive-writer sharing, and the error detail on a CreateProject
+ * or UpdateProject that would add a second writer.
+ *
+ * @generated from message coc.v1.RepoAccess
+ */
+export type RepoAccess = Message<"coc.v1.RepoAccess"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Another project's membership shares this folder.
+   *
+   * @generated from field: bool shared = 2;
+   */
+  shared: boolean;
+
+  /**
+   * The folder couldn't be resolved, so sharing is assumed.
+   *
+   * @generated from field: bool unresolved = 3;
+   */
+  unresolved: boolean;
+
+  /**
+   * Projects that already write this folder.
+   *
+   * @generated from field: repeated coc.v1.RepoWriter writers = 4;
+   */
+  writers: RepoWriter[];
+};
+
+/**
+ * Describes the message coc.v1.RepoAccess.
+ * Use `create(RepoAccessSchema)` to create a new message.
+ */
+export const RepoAccessSchema: GenMessage<RepoAccess> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 73);
+
+/**
+ * @generated from message coc.v1.RepoWriter
+ */
+export type RepoWriter = Message<"coc.v1.RepoWriter"> & {
+  /**
+   * The member repo that writes the folder (may differ from repo_id when
+   * two registrations share a folder).
+   *
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string project_id = 2;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string project_name = 3;
+   */
+  projectName: string;
+
+  /**
+   * "writer-exists" or "unresolved-membership".
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message coc.v1.RepoWriter.
+ * Use `create(RepoWriterSchema)` to create a new message.
+ */
+export const RepoWriterSchema: GenMessage<RepoWriter> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 74);
+
+/**
+ * @generated from message coc.v1.RestartProjectChatRequest
+ */
+export type RestartProjectChatRequest = Message<"coc.v1.RestartProjectChatRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+};
+
+/**
+ * Describes the message coc.v1.RestartProjectChatRequest.
+ * Use `create(RestartProjectChatRequestSchema)` to create a new message.
+ */
+export const RestartProjectChatRequestSchema: GenMessage<RestartProjectChatRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 75);
+
+/**
+ * @generated from message coc.v1.RestartProjectChatResponse
+ */
+export type RestartProjectChatResponse = Message<"coc.v1.RestartProjectChatResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.RestartProjectChatResponse.
+ * Use `create(RestartProjectChatResponseSchema)` to create a new message.
+ */
+export const RestartProjectChatResponseSchema: GenMessage<RestartProjectChatResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 76);
+
+/**
+ * @generated from message coc.v1.GetProjectUsageRequest
+ */
+export type GetProjectUsageRequest = Message<"coc.v1.GetProjectUsageRequest"> & {
+  /**
+   * The project; empty with chat_ids to count only those chats on this
+   * server (how a project's home server asks a remote one).
+   *
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * Only chats active in the last n days; 0 = all time.
+   *
+   * @generated from field: int32 days = 2;
+   */
+  days: number;
+
+  /**
+   * At most 500 chat ids, used when project_id is empty.
+   *
+   * @generated from field: repeated string chat_ids = 3;
+   */
+  chatIds: string[];
+};
+
+/**
+ * Describes the message coc.v1.GetProjectUsageRequest.
+ * Use `create(GetProjectUsageRequestSchema)` to create a new message.
+ */
+export const GetProjectUsageRequestSchema: GenMessage<GetProjectUsageRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 77);
+
+/**
+ * @generated from message coc.v1.ProjectUsageModel
+ */
+export type ProjectUsageModel = Message<"coc.v1.ProjectUsageModel"> & {
+  /**
+   * @generated from field: string model = 1;
+   */
+  model: string;
+
+  /**
+   * @generated from field: coc.v1.TokenUsage usage = 2;
+   */
+  usage?: TokenUsage | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ProjectUsageModel.
+ * Use `create(ProjectUsageModelSchema)` to create a new message.
+ */
+export const ProjectUsageModelSchema: GenMessage<ProjectUsageModel> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 78);
+
+/**
+ * @generated from message coc.v1.ProjectUsageThread
+ */
+export type ProjectUsageThread = Message<"coc.v1.ProjectUsageThread"> & {
+  /**
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * Where the chat lives: a workspace on server_id ("" = this server).
+   *
+   * @generated from field: string workspace_id = 3;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string server_id = 4;
+   */
+  serverId: string;
+
+  /**
+   * @generated from field: string server_label = 5;
+   */
+  serverLabel: string;
+
+  /**
+   * The project chat itself (the coordinator), not a thread run in the
+   * project folder.
+   *
+   * @generated from field: bool project_chat = 6;
+   */
+  projectChat: boolean;
+
+  /**
+   * @generated from field: string model = 7;
+   */
+  model: string;
+
+  /**
+   * @generated from field: coc.v1.TokenUsage usage = 8;
+   */
+  usage?: TokenUsage | undefined;
+
+  /**
+   * PRs the chat opened.
+   *
+   * @generated from field: int32 pull_requests = 9;
+   */
+  pullRequests: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 10;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * The sandbox thread link the chat belongs to; empty for chats in the
+   * project folder.
+   *
+   * @generated from field: string link_id = 11;
+   */
+  linkId: string;
+
+  /**
+   * Of pull_requests, the ones merged (as far as this server last read).
+   *
+   * @generated from field: int32 merged_pull_requests = 12;
+   */
+  mergedPullRequests: number;
+
+  /**
+   * Lines added and removed by the chat's PRs (GitHub only; 0 when unknown).
+   *
+   * @generated from field: int32 lines_added = 13;
+   */
+  linesAdded: number;
+
+  /**
+   * @generated from field: int32 lines_removed = 14;
+   */
+  linesRemoved: number;
+
+  /**
+   * Artifacts the chat published.
+   *
+   * @generated from field: int32 artifacts = 15;
+   */
+  artifacts: number;
+};
+
+/**
+ * Describes the message coc.v1.ProjectUsageThread.
+ * Use `create(ProjectUsageThreadSchema)` to create a new message.
+ */
+export const ProjectUsageThreadSchema: GenMessage<ProjectUsageThread> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 79);
+
+/**
+ * @generated from message coc.v1.GetProjectUsageResponse
+ */
+export type GetProjectUsageResponse = Message<"coc.v1.GetProjectUsageResponse"> & {
+  /**
+   * @generated from field: coc.v1.TokenUsage total = 1;
+   */
+  total?: TokenUsage | undefined;
+
+  /**
+   * Most tokens first.
+   *
+   * @generated from field: repeated coc.v1.ProjectUsageModel models = 2;
+   */
+  models: ProjectUsageModel[];
+
+  /**
+   * Every counted chat, most tokens first.
+   *
+   * @generated from field: repeated coc.v1.ProjectUsageThread threads = 3;
+   */
+  threads: ProjectUsageThread[];
+
+  /**
+   * Threads listed in `threads`, less the project chat.
+   *
+   * @generated from field: int32 thread_count = 4;
+   */
+  threadCount: number;
+
+  /**
+   * PRs the counted chats opened.
+   *
+   * @generated from field: int32 pull_requests = 5;
+   */
+  pullRequests: number;
+
+  /**
+   * Labels of remote servers that could not be asked.
+   *
+   * @generated from field: repeated string uncounted_servers = 6;
+   */
+  uncountedServers: string[];
+
+  /**
+   * The project files folder.
+   *
+   * @generated from field: int32 file_count = 7;
+   */
+  fileCount: number;
+
+  /**
+   * @generated from field: int64 file_bytes = 8;
+   */
+  fileBytes: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp generated_at = 9;
+   */
+  generatedAt?: Timestamp | undefined;
+
+  /**
+   * Sums over threads.
+   *
+   * @generated from field: int32 merged_pull_requests = 10;
+   */
+  mergedPullRequests: number;
+
+  /**
+   * @generated from field: int32 lines_added = 11;
+   */
+  linesAdded: number;
+
+  /**
+   * @generated from field: int32 lines_removed = 12;
+   */
+  linesRemoved: number;
+
+  /**
+   * @generated from field: int32 artifacts = 13;
+   */
+  artifacts: number;
+};
+
+/**
+ * Describes the message coc.v1.GetProjectUsageResponse.
+ * Use `create(GetProjectUsageResponseSchema)` to create a new message.
+ */
+export const GetProjectUsageResponseSchema: GenMessage<GetProjectUsageResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 80);
+
+/**
+ * @generated from message coc.v1.ProjectNotificationSettings
+ */
+export type ProjectNotificationSettings = Message<"coc.v1.ProjectNotificationSettings"> & {
+  /**
+   * A thread or the project chat waits for the user (a question, a decision
+   * card), fails, or comes back from a reminder. Default on.
+   *
+   * @generated from field: optional bool needs_input = 1;
+   */
+  needsInput?: boolean | undefined;
+
+  /**
+   * The project chat finishes a turn. Default on.
+   *
+   * @generated from field: optional bool project_chat = 2;
+   */
+  projectChat?: boolean | undefined;
+
+  /**
+   * Any thread finishes a turn. Default off.
+   *
+   * @generated from field: optional bool threads = 3;
+   */
+  threads?: boolean | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ProjectNotificationSettings.
+ * Use `create(ProjectNotificationSettingsSchema)` to create a new message.
+ */
+export const ProjectNotificationSettingsSchema: GenMessage<ProjectNotificationSettings> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 81);
+
+/**
+ * EventService "notifications" subscription: this server's project
+ * notifications, already filtered by each project's switches.
+ *
+ * @generated from message coc.v1.ProjectNotificationsRequest
+ */
+export type ProjectNotificationsRequest = Message<"coc.v1.ProjectNotificationsRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.ProjectNotificationsRequest.
+ * Use `create(ProjectNotificationsRequestSchema)` to create a new message.
+ */
+export const ProjectNotificationsRequestSchema: GenMessage<ProjectNotificationsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 82);
+
+/**
+ * @generated from message coc.v1.ProjectNotification
+ */
+export type ProjectNotification = Message<"coc.v1.ProjectNotification"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string project_name = 2;
+   */
+  projectName: string;
+
+  /**
+   * The chat to open.
+   *
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * "needs_input", "project_chat" or "thread".
+   *
+   * @generated from field: string kind = 4;
+   */
+  kind: string;
+
+  /**
+   * The chat title.
+   *
+   * @generated from field: string title = 5;
+   */
+  title: string;
+
+  /**
+   * One line: the question, the decision, the first line of the reply.
+   *
+   * @generated from field: string body = 6;
+   */
+  body: string;
+
+  /**
+   * The project chat itself (open it in the center, threads in the panel).
+   *
+   * @generated from field: bool project_chat = 7;
+   */
+  projectChat: boolean;
+
+  /**
+   * The project panel's thread id for the chat: the chat id, or
+   * "sandbox:<link>" (a sandbox thread's chat) / "sandbox:<link>:<chat>"
+   * (another chat in that sandbox).
+   *
+   * @generated from field: string thread_id = 8;
+   */
+  threadId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 9;
+   */
+  at?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ProjectNotification.
+ * Use `create(ProjectNotificationSchema)` to create a new message.
+ */
+export const ProjectNotificationSchema: GenMessage<ProjectNotification> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 83);
 
 /**
  * @generated from enum coc.v1.ContextKind
@@ -1196,14 +2952,6 @@ export const CheckoutStateSchema: GenEnum<CheckoutState> = /*@__PURE__*/
  */
 export const ProjectService: GenService<{
   /**
-   * @generated from rpc coc.v1.ProjectService.ListProjects
-   */
-  listProjects: {
-    methodKind: "unary";
-    input: typeof ListProjectsRequestSchema;
-    output: typeof ListProjectsResponseSchema;
-  },
-  /**
    * @generated from rpc coc.v1.ProjectService.GetProject
    */
   getProject: {
@@ -1239,7 +2987,10 @@ export const ProjectService: GenService<{
   },
   /**
    * ListRepos returns the repos and folders this server knows, for adding
-   * context to a project.
+   * context to a project; with git, each repo's cached git summary (branch,
+   * dirty, ahead/behind), for repo lists and switchers. Its request also
+   * finds new git repos in a server folder (discover_path), fills each
+   * repo's exclusive-writer sharing (access) and its list badges (badges).
    *
    * @generated from rpc coc.v1.ProjectService.ListRepos
    */
@@ -1249,26 +3000,86 @@ export const ProjectService: GenService<{
     output: typeof ListReposResponseSchema;
   },
   /**
-   * ListEnvironments returns where a project's chats can run.
+   * CreateRepo makes a folder on the server known as a repo; the server picks
+   * its id. A folder that is already known answers its existing repo.
+   * INVALID_ARGUMENT when root_path is blank or not absolute.
    *
-   * @generated from rpc coc.v1.ProjectService.ListEnvironments
+   * @generated from rpc coc.v1.ProjectService.CreateRepo
    */
-  listEnvironments: {
+  createRepo: {
     methodKind: "unary";
-    input: typeof ListEnvironmentsRequestSchema;
-    output: typeof ListEnvironmentsResponseSchema;
+    input: typeof CreateRepoRequestSchema;
+    output: typeof CreateRepoResponseSchema;
   },
   /**
-   * WatchProjects streams the project list: every project first, then
-   * `synced` once, then each project again whole when it changes, and
-   * removals. Idle streams get a heartbeat every 15 seconds.
+   * UpdateRepo writes name, color, root_path, remote_url or description.
    *
-   * @generated from rpc coc.v1.ProjectService.WatchProjects
+   * @generated from rpc coc.v1.ProjectService.UpdateRepo
    */
-  watchProjects: {
-    methodKind: "server_streaming";
-    input: typeof WatchProjectsRequestSchema;
-    output: typeof WatchProjectsResponseSchema;
+  updateRepo: {
+    methodKind: "unary";
+    input: typeof UpdateRepoRequestSchema;
+    output: typeof UpdateRepoResponseSchema;
+  },
+  /**
+   * DeleteRepo forgets a repo. Its folder and its chats stay.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteRepo
+   */
+  deleteRepo: {
+    methodKind: "unary";
+    input: typeof DeleteRepoRequestSchema;
+    output: typeof DeleteRepoResponseSchema;
+  },
+  /**
+   * ReportActiveRepo records which repo a dashboard client has open, so the
+   * server refreshes that repo's git state in the background.
+   *
+   * @generated from rpc coc.v1.ProjectService.ReportActiveRepo
+   */
+  reportActiveRepo: {
+    methodKind: "unary";
+    input: typeof ReportActiveRepoRequestSchema;
+    output: typeof ReportActiveRepoResponseSchema;
+  },
+  /**
+   * Saved environments: per-repo setup steps for fresh sandboxes, plus
+   * variables and secrets that setup steps and the agent's process get.
+   * Projects and sandboxes refer to one by id (Project.saved_environment_id).
+   * Secret values are write-only: they are listed by name and never returned.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListSavedEnvironments
+   */
+  listSavedEnvironments: {
+    methodKind: "unary";
+    input: typeof ListSavedEnvironmentsRequestSchema;
+    output: typeof ListSavedEnvironmentsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.CreateSavedEnvironment
+   */
+  createSavedEnvironment: {
+    methodKind: "unary";
+    input: typeof CreateSavedEnvironmentRequestSchema;
+    output: typeof CreateSavedEnvironmentResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateSavedEnvironment
+   */
+  updateSavedEnvironment: {
+    methodKind: "unary";
+    input: typeof UpdateSavedEnvironmentRequestSchema;
+    output: typeof UpdateSavedEnvironmentResponseSchema;
+  },
+  /**
+   * DeleteSavedEnvironment detaches the projects that use it.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteSavedEnvironment
+   */
+  deleteSavedEnvironment: {
+    methodKind: "unary";
+    input: typeof DeleteSavedEnvironmentRequestSchema;
+    output: typeof DeleteSavedEnvironmentResponseSchema;
   },
   /**
    * Context: the folders and GitHub / Azure DevOps / git repos a project's
@@ -1294,6 +3105,11 @@ export const ProjectService: GenService<{
     output: typeof CreateContextItemsResponseSchema;
   },
   /**
+   * UpdateContextItem with "checkout" in the mask and item.checkout
+   * CHECKOUT_STATE_CLONING starts cloning a repo with no checkout here (or
+   * one whose clone failed) and answers once the clone started; the item's
+   * checkout shows how it ends.
+   *
    * @generated from rpc coc.v1.ProjectService.UpdateContextItem
    */
   updateContextItem: {
@@ -1312,17 +3128,6 @@ export const ProjectService: GenService<{
     output: typeof DeleteContextItemResponseSchema;
   },
   /**
-   * CloneContextItem starts cloning a repo with no checkout here and answers
-   * once the clone started; the item's checkout shows how it ends.
-   *
-   * @generated from rpc coc.v1.ProjectService.CloneContextItem
-   */
-  cloneContextItem: {
-    methodKind: "unary";
-    input: typeof CloneContextItemRequestSchema;
-    output: typeof CloneContextItemResponseSchema;
-  },
-  /**
    * ListRemoteRepos lists what a connected account can reach, for the Add
    * context pickers. FAILED_PRECONDITION when no account is signed in.
    *
@@ -1332,6 +3137,109 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof ListRemoteReposRequestSchema;
     output: typeof ListRemoteReposResponseSchema;
+  },
+  /**
+   * Chat list layout of one repo or project (scope_id: a repo id or a
+   * project id). Folders are a manual organizing layer over its chats; a chat
+   * is filed with ChatService.UpdateChat folder_id.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListChatFolders
+   */
+  listChatFolders: {
+    methodKind: "unary";
+    input: typeof ListChatFoldersRequestSchema;
+    output: typeof ListChatFoldersResponseSchema;
+  },
+  /**
+   * CreateChatFolder puts the new folder at the top.
+   *
+   * @generated from rpc coc.v1.ProjectService.CreateChatFolder
+   */
+  createChatFolder: {
+    methodKind: "unary";
+    input: typeof CreateChatFolderRequestSchema;
+    output: typeof CreateChatFolderResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateChatFolder
+   */
+  updateChatFolder: {
+    methodKind: "unary";
+    input: typeof UpdateChatFolderRequestSchema;
+    output: typeof UpdateChatFolderResponseSchema;
+  },
+  /**
+   * DeleteChatFolder unfiles its chats and chat groups; they stay.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteChatFolder
+   */
+  deleteChatFolder: {
+    methodKind: "unary";
+    input: typeof DeleteChatFolderRequestSchema;
+    output: typeof DeleteChatFolderResponseSchema;
+  },
+  /**
+   * ListChatGroupPlacements returns the chat groups (Ralph sessions, spawned
+   * trees)
+   * that are pinned or filed in a folder.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListChatGroupPlacements
+   */
+  listChatGroupPlacements: {
+    methodKind: "unary";
+    input: typeof ListChatGroupPlacementsRequestSchema;
+    output: typeof ListChatGroupPlacementsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateChatGroupPlacement
+   */
+  updateChatGroupPlacement: {
+    methodKind: "unary";
+    input: typeof UpdateChatGroupPlacementRequestSchema;
+    output: typeof UpdateChatGroupPlacementResponseSchema;
+  },
+  /**
+   * GetChatList returns which chats were read, and when.
+   *
+   * @generated from rpc coc.v1.ProjectService.GetChatList
+   */
+  getChatList: {
+    methodKind: "unary";
+    input: typeof GetChatListRequestSchema;
+    output: typeof GetChatListResponseSchema;
+  },
+  /**
+   * UpdateChatList reorders the Pinned section or records chats as read.
+   *
+   * @generated from rpc coc.v1.ProjectService.UpdateChatList
+   */
+  updateChatList: {
+    methodKind: "unary";
+    input: typeof UpdateChatListRequestSchema;
+    output: typeof UpdateChatListResponseSchema;
+  },
+  /**
+   * Stop the project chat's turn and close its warm provider process: its
+   * next turn starts a new process on the same session.
+   *
+   * @generated from rpc coc.v1.ProjectService.RestartProjectChat
+   */
+  restartProjectChat: {
+    methodKind: "unary";
+    input: typeof RestartProjectChatRequestSchema;
+    output: typeof RestartProjectChatResponseSchema;
+  },
+  /**
+   * GetProjectUsage sums a project's token usage (whole-chat totals of the
+   * chats active in the period), its PRs and its files. Threads on other
+   * servers are asked with chat_ids on their own server.
+   *
+   * @generated from rpc coc.v1.ProjectService.GetProjectUsage
+   */
+  getProjectUsage: {
+    methodKind: "unary";
+    input: typeof GetProjectUsageRequestSchema;
+    output: typeof GetProjectUsageResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_project, 0);

@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DreamCard, PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
+import type { DreamCard, PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { DreamsPanel } from '../../src/react/features/dreams/DreamsPanel';
+import { dreamsOptions } from '../helpers/dreams-rpc';
 
 const mockGetRepo = vi.fn<[], Promise<PerRepoPreferences>>();
 const mockPatchRepo = vi.fn();
@@ -17,17 +18,17 @@ vi.mock('../../src/react/utils/config', () => ({
 }));
 
 const makeClient = () => ({
-    preferences: {
-        getRepo: mockGetRepo,
-        patchRepo: mockPatchRepo,
-    },
-    dreams: {
+    options: dreamsOptions({
         listCards: mockListCards,
         runNow: mockRunNow,
         approve: mockApprove,
         dismiss: mockDismiss,
         convert: mockConvert,
         markSuperseded: mockMarkSuperseded,
+    }),
+    preferences: {
+        getRepo: mockGetRepo,
+        patchRepo: mockPatchRepo,
     },
 });
 

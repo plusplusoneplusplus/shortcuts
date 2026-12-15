@@ -17,22 +17,20 @@
  */
 
 import { createHash } from 'crypto';
-import { Octokit } from '@octokit/rest';
-import * as azdev from 'azure-devops-node-api';
 import {
+    createAdoConnection,
     createAdoPullRequestsAdapter,
     createGitHubPullRequestsAdapter,
+    createGitHubRestApi,
     getOrResolveAdoUserId,
+    PullRequestAsyncStatus,
+    PullRequestStatus,
     resolveAdoAccessTokenValue,
+    type GitPullRequest,
     type ProviderCheckStatus,
     type ProviderPullRequestCheck,
     type Reviewer,
 } from '@plusplusoneplusplus/coc-git-providers';
-import {
-    PullRequestAsyncStatus,
-    PullRequestStatus,
-    type GitPullRequest,
-} from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
@@ -686,20 +684,20 @@ async function createGitHubClient(
     if (!token) {
         throw new PrQueryError('credentials-missing', 'GitHub is not signed in on this server (no token in providers.json).');
     }
-    const octokit = new Octokit({ auth: token });
+    const github = createGitHubRestApi({ token });
     const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo });
     return {
         async probeRepository() {
             throwIfAborted(signal);
             try {
-                await octokit.repos.get({ owner: identity.owner, repo: identity.repo });
+                await github.repos.get({ owner: identity.owner, repo: identity.repo });
             } catch (err) {
                 throw toPrQueryError(err, 'github', 'repository');
             }
         },
         async resolveCurrentUser() {
             throwIfAborted(signal);
-            const { data } = await octokit.users.getAuthenticated();
+            const { data } = await github.users.getAuthenticated({});
             if (!data?.login) throw new Error('no login');
             return data.login;
         },
@@ -714,7 +712,7 @@ async function createGitHubClient(
             ].join(' ');
             let response: GitHubSearchResponse;
             try {
-                response = await octokit.graphql<GitHubSearchResponse>(GITHUB_SEARCH_QUERY, {
+                response = await github.graphql<GitHubSearchResponse>(GITHUB_SEARCH_QUERY, {
                     q,
                     first: query.pageSize,
                     after: query.after ?? null,
@@ -881,7 +879,7 @@ async function createAdoClient(
         throw new PrQueryError('credentials-missing', 'Azure DevOps is not signed in on this server (no Azure CLI account).');
     }
     const orgUrl = `https://dev.azure.com/${encodeURIComponent(identity.organization)}`;
-    const connection = new azdev.WebApi(orgUrl, azdev.getBearerHandler(token));
+    const connection = createAdoConnection({ orgUrl, token });
     const webRepoUrl = `${orgUrl}/${encodeURIComponent(identity.project)}/_git/${encodeURIComponent(identity.repo)}`;
     let adapter: ReturnType<typeof createAdoPullRequestsAdapter> | undefined;
     let probed: { id?: string; projectId?: string } = {};
@@ -915,7 +913,7 @@ async function createAdoClient(
                 throw new PrQueryError('invalid-cursor', '`cursor` is malformed; pass a `nextCursor` from an earlier result.');
             }
             const skip = query.after === undefined ? 0 : Number(query.after);
-            let prs: Awaited<ReturnType<Awaited<ReturnType<typeof connection.getGitApi>>['getPullRequests']>> | null;
+            let prs: GitPullRequest[] | null;
             try {
                 const git = await connection.getGitApi();
                 throwIfAborted(signal);

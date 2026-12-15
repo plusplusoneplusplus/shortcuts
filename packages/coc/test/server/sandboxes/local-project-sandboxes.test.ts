@@ -13,14 +13,19 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRemoteProjectChatRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, matchesCopyPattern, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
+import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
+import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -41,12 +46,28 @@ function makeBareRepo(root: string, name: string): string {
     return bare;
 }
 
-async function call(baseUrl: string, urlPath: string, method = 'GET', body?: unknown) {
-    const res = await fetch(new URL(urlPath, baseUrl), {
-        method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+/**
+ * One request on its own connection (`agent: false`). fetch() reuses idle
+ * keep-alive sockets, and these steps run slow git work between requests: on
+ * Windows the server's 5 s keep-alive close could race the reuse (ECONNRESET).
+ */
+function call(baseUrl: string, urlPath: string, method = 'GET', body?: unknown): Promise<{ status: number; json: () => any }> {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    return new Promise((resolve, reject) => {
+        const req = http.request(new URL(urlPath, baseUrl), {
+            method, agent: false, headers: { 'Content-Type': 'application/json', ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) },
+        }, res => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf-8');
+                resolve({ status: res.statusCode ?? 0, json: () => JSON.parse(text) });
+            });
+            res.on('error', reject);
+        });
+        req.on('error', reject);
+        req.end(payload);
     });
-    const text = await res.text();
-    return { status: res.status, json: () => JSON.parse(text) };
 }
 
 describe('local project sandboxes', () => {
@@ -180,6 +201,57 @@ describe('local project sandboxes', () => {
         expect(listed.find((c: { id: string }) => c.id === thread.id)).toMatchObject({ parentProcessId: 'queue_orch' });
     });
 
+    it('hands a finished local sandbox thread back to the orchestrator that started it, once per run', async () => {
+        // The same pieces the server wires: this computer's sandboxes, the reporter and the real delivery service.
+        const queue = new TaskQueueManager();
+        const bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)), getTask: (id: string) => queue.getTask(id),
+            findTaskByProcessId: (id: string) => queue.getAll().find(task => task.processId === id) } as unknown as QueueExecutorBridge;
+        await store.addProcess({ id: 'queue_orch', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
+            workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat', mode: 'ask', orchestrator: true } } as never);
+        const reporting = new RemoteProjectChats({
+            dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() },
+            serverIdentity: 'local-identity', sandboxes: service, enqueueLocalChat,
+            reportRun: createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) }),
+        });
+        const thread = await reporting.start(groupId, { content: 'Fix the login bug', parentProcessId: 'queue_orch' });
+        await service.waitForPrepared(thread.sandboxId);
+        await reporting.advance();
+        await reporting.advance();
+        const sandbox = (await service.get(thread.sandboxId))!;
+        const processId = (await reporting.list(groupId)).find(link => link.id === thread.id)!.processId!;
+        await store.addProcess({ id: processId, type: 'chat', status: 'completed', startTime: new Date(), endTime: new Date('2026-12-12T01:00:00Z'),
+            promptPreview: 'Fix the login bug', workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+            conversationTurns: [
+                { role: 'user', content: 'Fix the login bug', timestamp: new Date(), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: 'Fixed it; tests pass.', timestamp: new Date(), turnIndex: 1, timeline: [] },
+            ] } as never);
+
+        await reporting.report();
+        await reporting.report();
+        const tasks = queue.getAll().filter(task => task.processId === 'queue_orch');
+        expect(tasks).toHaveLength(1);
+        const prompt = tasks[0].payload.prompt as string;
+        const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
+        expect(json).toMatchObject({
+            title: 'Fix the login bug', outcome: 'completed', summary: 'Fixed it; tests pass.', branch: sandbox.branch,
+            thread: { serverIdentity: 'local-identity', workspaceId: sandbox.workspaceId, processId, threadId: thread.id, server: LOCAL_SANDBOX_LABEL },
+            links: [`#chat-references/local-identity/${sandbox.workspaceId}/${processId}`],
+        });
+        expect((await reporting.list(groupId)).find(link => link.id === thread.id)?.report).toMatchObject({ state: 'reported' });
+    });
+
+    it("names the orchestrator as the sender of a thread's first message", async () => {
+        await store.addProcess({ id: 'queue_orch', status: 'running', title: 'Shop', metadata: { type: 'chat', workspaceId: groupId, orchestrator: true } } as any);
+        const thread = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'queue_orch' });
+        await service.waitForPrepared(thread.sandboxId);
+        await chats.advance();
+        expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+        const spec = enqueueLocalChat.mock.calls[0][0];
+        expect(spec.payload.context.relayFrom).toEqual({ source: 'chat', chatId: 'queue_orch', workspaceId: groupId, title: 'Shop', role: 'orchestrator' });
+        // Display-only: the thread is not made a child of the orchestrator.
+        expect(spec.payload.context.spawnedFromProcessId).toBeUndefined();
+    });
+
     it('keeps refusing other servers while hosting is off', async () => {
         await expect(service.create({ repos: [{ url: URL_APP }] })).rejects.toMatchObject({ status: 403 });
     });
@@ -188,6 +260,32 @@ describe('local project sandboxes', () => {
         const chat = await startChat('Go');
         const removed = await service.remove(chat.sandboxId, { force: true });
         expect(removed.status).toBe('removed');
+    });
+
+    it('lists a deleted local sandbox\'s thread as resolved, keeps it through a repeat delete, and opens it again when the sandbox comes back', async () => {
+        const chat = await startChat('Go');
+        const sandbox = (await service.get(chat.sandboxId))!;
+        const [{ processId }] = (await chats.list(groupId)).filter(link => link.id === chat.id);
+        await store.addProcess({ id: processId!, type: 'chat', status: 'completed', startTime: new Date('2026-12-11T23:00:00Z'),
+            lastEventAt: new Date('2026-12-11T23:30:00Z'), workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as never);
+        expect((await chats.list(groupId))[0].resolvedAt).toBeUndefined();
+
+        // Its branch outlives the sandbox (as if pushed), so a new message can bring the sandbox back.
+        const clone = path.resolve(sandbox.repos[0].path, git(sandbox.repos[0].path, 'rev-parse', '--git-common-dir'));
+        const head = git(sandbox.repos[0].path, 'rev-parse', 'HEAD');
+        await service.remove(chat.sandboxId, { force: true });
+        if (!git(clone, 'branch', '--list', sandbox.branch)) git(clone, 'branch', sandbox.branch, head);
+        const [removed] = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(removed).toMatchObject({ id: chat.id, state: 'started', sandboxStatus: 'removed', resolvedAt: expect.any(String) });
+        await expect(service.remove(chat.sandboxId, { force: true })).rejects.toMatchObject({ status: 404 });
+        expect((await chats.list(groupId))[0].resolvedAt).toBe(removed.resolvedAt);
+
+        // A new message brings the sandbox back: the removal mark goes, and the chat's run reopens it.
+        await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        await store.updateProcess(processId!, { status: 'running', lastEventAt: new Date('2026-12-12T02:00:00Z') } as never);
+        const [back] = await chats.list(groupId);
+        expect(back).toMatchObject({ sandboxStatus: 'ready', chatStatus: 'running' });
+        expect(back.resolvedAt).toBeUndefined();
     });
 
     it('passes the local limit error through with its status', async () => {

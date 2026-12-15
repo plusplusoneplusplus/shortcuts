@@ -7,7 +7,7 @@ import { toQueueProcessId, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsMessagingManager, TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/server/messaging/ask-user-relay';
 import { teamsQuestionChatKey } from '../../../src/server/messaging/teams-answer-relay';
 import type { MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
@@ -67,7 +67,7 @@ describe('Teams ask_user question relay', () => {
             getTask: (id: string) => tasks.get(id),
             getAll: () => [...tasks.values()],
         });
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir, store: store as any, manager, questionRelay: hub,
             relayQueue: queue as any,
             getAnswerRelayEnabled: () => relayEnabled,

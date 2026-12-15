@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
-import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
+import { normalizeApiBasePath } from '../../api/coc-client';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isChatStyleSelectorEnabled } from '../../utils/config';
+import { fetchRuntimeConfig } from '../../api/runtimeConfig';
 
 /**
  * Cache of resolved remote capability, keyed by the clone's server-root
  * `baseUrl`. A composer that remounts (or a second composer pointing at the
- * same clone) reuses the answer instead of re-fetching `/config/runtime` on
+ * same clone) reuses the answer instead of re-reading its runtime config on
  * every mount.
  */
 const remoteFlagCache = new Map<string, boolean>();
 
 /**
- * Probe URL for a remote server's runtime config, built from its server root.
- * Mirrors `cloneApiBase`: remote CoC servers are never in container mode, so
- * the plain configured `apiBasePath` (not `getApiBase()`) is appended.
+ * REST base of a remote server, built from its server root.
+ * Mirrors `cloneApiBase`: the plain configured `apiBasePath` is appended.
  */
-function remoteRuntimeConfigUrl(baseUrl: string): string {
+function remoteApiBase(baseUrl: string): string {
     const apiBasePath = (globalThis as { window?: { __DASHBOARD_CONFIG__?: { apiBasePath?: string } } })
         .window?.__DASHBOARD_CONFIG__?.apiBasePath;
-    return `${baseUrl.replace(/\/+$/, '')}${normalizeApiBasePath(apiBasePath)}/config/runtime`;
+    return `${baseUrl.replace(/\/+$/, '')}${normalizeApiBasePath(apiBasePath)}`;
 }
 
 /** Test seam: drop the cached remote answers between cases. */
@@ -39,7 +39,7 @@ export function __resetChatStyleSelectorFlagCache(): void {
  *   as returned by `useResolveCloneBaseUrl()` / `sourceRemoteInfo` (e.g.
  *   `http://127.0.0.1:4000`, no `/api` suffix) — the same shape sibling hooks
  *   like `useAgentProviders` take. The hook appends the api base path itself
- *   and fetches `/config/runtime` from the server that owns the clone. This
+ *   and reads the runtime config (fetchRuntimeConfig) of the server that owns the clone. This
  *   keeps one server's flag from leaking into a clone owned by another. An
  *   unreachable or older server (no such flag) reads as unsupported.
  *
@@ -73,9 +73,7 @@ export function useChatStyleSelectorEnabled(baseUrl?: string): boolean {
         (async () => {
             let flag = false;
             try {
-                const resp = await fetch(remoteRuntimeConfigUrl(baseUrl));
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const data = await resp.json();
+                const data = await fetchRuntimeConfig({ apiBase: remoteApiBase(baseUrl) });
                 flag = data?.features?.chatStyleSelectorEnabled === true;
             } catch {
                 // Unreachable target / older server → unsupported, so the client

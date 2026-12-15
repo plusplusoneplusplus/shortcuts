@@ -4,9 +4,11 @@ Follow [root instructions](../../AGENTS.md) and [coc rules](../coc/AGENTS.md). L
 
 Private React dashboard served by the CoC server.
 
-- `src/` is browser code. It imports only its own folder, `@plusplusoneplusplus/coc-client`, `monaco-kit` and the tiptap packages; `npm run lint:boundaries` enforces this. Code the server also needs belongs in `coc-client`.
+- `src/` is browser code. It imports only its own folder, `@plusplusoneplusplus/coc-api`, `@plusplusoneplusplus/coc-shared`, `monaco-kit` and the tiptap packages; `npm run lint:boundaries` enforces this. Code the server also needs belongs in `coc-shared`. The few REST calls kept by design (raw bytes, admin export/import, schedule fire URL, the events WebSocket) go through `src/react/api/coc-client/`.
 - `npm run build -w packages/coc-dashboard` bundles `src/entry.tsx` with `scripts/build.mjs` into `dist/` (bundle, CSS, workers, canvas vendor). `packages/coc` builds it first and copies `dist/` into its own `dist/server/spa/client/dist`; at dev time the server serves this package's `dist/` directly (`DASHBOARD_DIST_DIR`).
 - `npm run test:run -w packages/coc-dashboard -- test/react/<test>.test.tsx`. `test/node/**` runs in Node; everything else runs in jsdom.
 - `npm run typecheck -w packages/coc-dashboard`.
 
-Global search uses `layout/quick-switcher/QuickSwitcher` in both shells. Search controls dispatch `OPEN_QUICK_SWITCHER_EVENT`; `#search` deep links use the same dialog. Keep action destinations valid for the active shell. Chat summaries/full-text search use the local server; workspace navigation retains topology selection IDs for remote owners.
+Global search uses `layout/quick-switcher/QuickSwitcher` in both shells. Search controls dispatch `OPEN_QUICK_SWITCHER_EVENT`; `#search` deep links use the same dialog. Keep action destinations valid for the active shell. Chat summaries/full-text search use the local server; workspace navigation retains topology selection IDs for remote owners. A project's own chat is found only through the project's `projectChatId`, never by title or text; it opens the project page in the Projects look.
+
+Usage-limit status lines and the retry banner share `formatUsageLimitRetryTime` (coc-shared): viewer-local clock for today, day and date otherwise. Do not format a weekly reset as a clock alone.

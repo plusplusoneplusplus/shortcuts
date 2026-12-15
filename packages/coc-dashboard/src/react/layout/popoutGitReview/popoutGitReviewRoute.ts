@@ -11,7 +11,7 @@
  */
 
 import { lookupCloneBaseUrl, registerCloneBaseUrls } from '../../repos/cloneRegistry';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface PopOutGitReviewParams {
     workspaceId: string;

@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore, createCompletedProcessWithSession } from './helpers/mock-process-store';
@@ -80,7 +80,7 @@ describe('POST /api/processes/:id/message — image persistence', () => {
         };
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);
@@ -173,15 +173,15 @@ describe('POST /api/processes/:id/message — image persistence', () => {
         );
     });
 
-    it('caps images at 5 even when more are provided', async () => {
+    it('caps images at 10 (the attachment limit) even when more are provided', async () => {
         store.processes.set('proc-img', createCompletedProcessWithSession('proc-img', 'session-1'));
 
-        const sevenImages = Array.from({ length: 7 }, (_, i) =>
+        const manyImages = Array.from({ length: 12 }, (_, i) =>
             `data:image/png;base64,img${i}payload`,
         );
         const resp = await request(`${baseUrl}/api/processes/proc-img/message`, {
             method: 'POST',
-            body: JSON.stringify({ content: 'too many images', images: sevenImages }),
+            body: JSON.stringify({ content: 'too many images', images: manyImages }),
         });
 
         expect(resp.status).toBe(202);
@@ -192,7 +192,7 @@ describe('POST /api/processes/:id/message — image persistence', () => {
             expect.anything(),
             'ask', // mode — the route always resolves and forwards one
             'enqueue',
-            sevenImages.slice(0, 5),
+            manyImages.slice(0, 10),
             undefined,
             undefined,
             undefined, // turnSource

@@ -1,6 +1,6 @@
 /**
  * ProjectMenu — the "⋯" menu on a project row in the Projects look, like the
- * Claude app's project menu: Pin/Unpin, Rename, Icon and color, Settings,
+ * Claude app's project menu: Open in new window, Pin/Unpin, Rename, Icon and color, Settings,
  * Archive and Delete. While it is open, each item's letter runs it.
  *
  * Also the dialogs it opens: Icon and color, and the Delete confirmation
@@ -15,7 +15,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { ProjectIcon, PROJECT_COLORS, PROJECT_COLOR_KEYS, PROJECT_ICONS, PROJECT_ICON_KEYS } from './projectAppearance';
 import type { ShellProject } from './projectsModel';
 
-export type ProjectMenuAction = 'pin' | 'rename' | 'appearance' | 'settings' | 'archive' | 'unarchive' | 'delete';
+export type ProjectMenuAction = 'open-window' | 'pin' | 'rename' | 'appearance' | 'settings' | 'archive' | 'unarchive' | 'delete';
 
 interface MenuItem { action: ProjectMenuAction; label: string; key: string; danger?: boolean; separatorBefore?: boolean }
 
@@ -28,7 +28,8 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
         ];
     }
     return [
-        { action: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' },
+        { action: 'open-window', label: 'Open in new window', key: 'o' },
+        { action: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p', separatorBefore: true },
         { action: 'rename', label: 'Rename', key: 'r' },
         { action: 'appearance', label: 'Icon and color', key: 'i' },
         { action: 'settings', label: 'Settings', key: 's', separatorBefore: true },
@@ -38,12 +39,24 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
 }
 
 /** `header`: an always-visible button beside a project's name (the orchestrator header) instead of a hover button on a sidebar row. */
-export function ProjectMenuButton({ project, pinned, onAction, placement = 'row' }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header' }) {
-    const items = projectMenuItems(project, pinned);
+/** Items a caller adds after Settings (the orchestrator header's Pause / Resume and Restart). */
+export interface ProjectMenuExtra {
+    items: Array<{ id: string; label: string; key: string; separatorBefore?: boolean }>;
+    onSelect: (id: string) => void;
+}
+
+export function ProjectMenuButton({ project, pinned, onAction, placement = 'row', extra }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header'; extra?: ProjectMenuExtra }) {
+    const items: Array<{ id: string; label: string; key: string; danger?: boolean; separatorBefore?: boolean }> =
+        projectMenuItems(project, pinned).map(item => ({ id: item.action, label: item.label, key: item.key, danger: item.danger, separatorBefore: item.separatorBefore }));
+    const extraIds = new Set(extra?.items.map(item => item.id));
+    if (extra?.items.length) {
+        const at = items.findIndex(item => item.id === 'settings') + 1;
+        items.splice(at > 0 ? at : items.length, 0, ...extra.items);
+    }
     return (
         <RowMenuButton
-            items={items.map(item => ({ id: item.action, label: item.label, key: item.key, danger: item.danger, separatorBefore: item.separatorBefore }))}
-            onSelect={id => onAction(id as ProjectMenuAction)}
+            items={items}
+            onSelect={id => (extraIds.has(id) ? extra?.onSelect(id) : onAction(id as ProjectMenuAction))}
             name={project.name}
             placement={placement}
             buttonTestId={placement === 'header' ? 'projects-header-menu-btn' : 'projects-project-menu-btn'}
@@ -73,7 +86,7 @@ export function ProjectRenameInput({ project, onSubmit, onCancel }: { project: S
     };
     return (
         <div className="flex flex-col gap-0.5 px-1 py-0.5">
-            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-[#0078d4] dark:bg-[#1e1e1e]">
+            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-[#5b4bdb] dark:bg-[#1e1e1e]">
                 <ProjectIcon icon={project.icon} color={project.color} />
                 <input ref={ref} value={value} disabled={busy} onChange={e => setValue(e.target.value)} aria-label="Project name" data-testid="projects-rename-input"
                     onKeyDown={e => {
@@ -154,7 +167,7 @@ export function AppearancePicker({ icon, color, onIcon, onColor }: {
                         <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} title={key}
                             onClick={() => onIcon(icon === key ? null : key)} data-testid="projects-icon-option" data-key={key}
                             className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
-                                icon === key ? 'border-[#0078d4] bg-[#eaf3fc] dark:border-[#3794ff] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
+                                icon === key ? 'border-[#5b4bdb] bg-[#eaf3fc] dark:border-[#8577f5] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
                             style={icon === key && color ? { color: PROJECT_COLORS[color]?.fg } : undefined}>
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{PROJECT_ICONS[key]}</svg>
                         </button>

@@ -1,0 +1,164 @@
+/**
+ * The prompts CoC sends to a PR's owner thread when CI fails or the PR has a
+ * merge conflict. One copy serves the server's auto-fix monitor and the
+ * dashboard's "Fix now" button, so both read the same.
+ *
+ * A repair turn must end soon after it pushes: CoC watches the PR and wakes the
+ * thread again when a check fails, so the turn never waits for CI itself.
+ */
+
+/** Minimal shape of a failing check needed to render the fix prompt. */
+export interface CiFixCheck {
+    /** Display name of the check (e.g. `build`, `lint`). */
+    name: string;
+    /** Web URL with full check details/logs, when the provider exposes it. */
+    detailsUrl?: string;
+}
+
+/**
+ * After the push, a repair turn checks once that the push arrived and ends.
+ * Shared by the CI and conflict prompts.
+ */
+export function buildPushThenStopRules(): string[] {
+    return [
+        'After you push: check once that the push arrived (the PR head is your new commit), then end the turn.',
+        'Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails.',
+    ];
+}
+
+/**
+ * Render the fixed "how to deliver the fix" contract. The agent must stay on the
+ * PR's existing branch and push there; it must not create new PRs, switch
+ * branches, hard-reset, or commit to `main`. When the branch name is known it is
+ * named explicitly; otherwise the contract still binds the agent to "the PR's
+ * existing branch".
+ */
+export function buildBranchDeliveryContract(branch?: string): string[] {
+    const branchRef = branch?.trim();
+    const target = branchRef ? `the PR's existing branch \`${branchRef}\`` : "the PR's existing branch";
+    return [
+        'How to deliver the fix (follow exactly):',
+        `- Work ONLY on ${target} in an isolated PR worktree; verify the PR identity and head before editing and pushing.`,
+        '- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.',
+        '- Do NOT create a new pull request.',
+        '- Do NOT switch branches: no `git checkout`, no `git switch`.',
+        '- Do NOT run `git reset --hard`.',
+        '- Do NOT commit to `main`.',
+        '- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.',
+        ...buildPushThenStopRules().map(rule => `- ${rule}`),
+    ];
+}
+
+/**
+ * Rules for which failures this turn may act on: only the newest commit's run,
+ * and only a failure this PR caused.
+ */
+export function buildFailureScopeRules(): string[] {
+    return [
+        'Before you change anything:',
+        '- Check that the failing run is for the PR\'s newest commit (compare the run\'s head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.',
+        '- Never run `gh run rerun` on a run that is not for the PR\'s newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.',
+        '- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.',
+    ];
+}
+
+/**
+ * Render a truncated failure-log excerpt as a fenced block. Returns an empty
+ * array when no excerpt is available so the prompt degrades to the "fetch the
+ * logs yourself" behavior. The excerpt is fenced with a backtick run long
+ * enough to survive any triple-backtick fences inside the logs themselves.
+ */
+export function buildLogExcerptBlock(logExcerpt?: string): string[] {
+    const excerpt = logExcerpt?.replace(/\s+$/, '');
+    if (!excerpt || !excerpt.trim()) return [];
+    const fence = longestSafeFence(excerpt);
+    return [
+        'Recent failure log excerpt (truncated — fetch the full logs if you need more):',
+        `${fence}text`,
+        excerpt,
+        fence,
+    ];
+}
+
+/**
+ * Pick a backtick fence at least 3 long that does not collide with any run of
+ * backticks inside the content, so log lines containing ``` cannot break out of
+ * the fenced block.
+ */
+function longestSafeFence(content: string): string {
+    let longestRun = 0;
+    const matches = content.match(/`+/g);
+    if (matches) {
+        for (const run of matches) longestRun = Math.max(longestRun, run.length);
+    }
+    return '`'.repeat(Math.max(3, longestRun + 1));
+}
+
+/**
+ * Build the fix-CI prompt for a pull request and its failing checks.
+ *
+ * @param prNumber PR number/id (rendered as `#<n>`).
+ * @param failingChecks The currently-failing checks to name in the prompt.
+ * @param branch The PR's existing head branch, named in the delivery contract
+ *   when known.
+ * @param logExcerpt A truncated excerpt of the failing checks' logs, injected as
+ *   a fenced block when present.
+ */
+export function buildCiFixPrompt(
+    prNumber: string | number,
+    failingChecks: readonly CiFixCheck[],
+    branch?: string,
+    logExcerpt?: string,
+): string {
+    const lines: string[] = [];
+    lines.push(`The CI for PR #${prNumber} is failing. Please investigate and fix the failing CI checks.`);
+    lines.push('');
+    lines.push('Failing checks:');
+    if (failingChecks.length === 0) {
+        lines.push('- (no check details available)');
+    } else {
+        for (const check of failingChecks) {
+            const name = check.name?.trim() ? check.name.trim() : 'unnamed check';
+            lines.push(check.detailsUrl ? `- ${name} — ${check.detailsUrl}` : `- ${name}`);
+        }
+    }
+    const excerptBlock = buildLogExcerptBlock(logExcerpt);
+    if (excerptBlock.length > 0) {
+        lines.push('');
+        lines.push(...excerptBlock);
+    }
+    lines.push('');
+    lines.push(...buildFailureScopeRules());
+    lines.push('');
+    lines.push(
+        'Fetch the logs for each failing check yourself to diagnose the root cause, ' +
+            'then make the code changes needed to make CI pass.',
+    );
+    lines.push('Also read and address any unresolved review comments on the PR.');
+    lines.push('');
+    lines.push(...buildBranchDeliveryContract(branch));
+    return lines.join('\n');
+}
+
+export function buildConflictRepairPrompt(args: {
+    prNumber: string | number; prKey: string; headRef: string; headSha: string;
+    baseRef?: string; baseSha: string;
+}): string {
+    return [
+        `PR #${args.prNumber} has a confirmed merge conflict. This existing-PR repair is explicitly authorized.`,
+        `Provider-qualified PR: ${args.prKey}`,
+        `Expected source branch: ${JSON.stringify(args.headRef)}; head: ${args.headSha}.`,
+        `Expected target branch: ${JSON.stringify(args.baseRef ?? '')}; base: ${args.baseSha}.`,
+        'Re-read the PR in this owning workspace/server before editing and before pushing. Stop if identity, head, base or permissions changed.',
+        'Use an isolated PR worktree on the existing PR branch; never switch the active workspace branch or modify its unrelated work.',
+        'Check for other PR writers first. If the branch is already being repaired, wait; do not race it.',
+        'Inspect both sides and their commit history; preserve both sides\' intended behavior when merging the target into the source.',
+        'No blind ours/theirs resolution, destructive resets, force pushes, weakened coverage, or unrelated commits.',
+        'If intent is genuinely ambiguous, do not guess or push: report the exact ambiguity and request human resolution.',
+        'Validate the resolved behavior with the existing targeted tests/build, add regression coverage, then commit only the resolution and push normally to this same PR branch.',
+        'Do NOT create another PR or invoke create_pull_request or the submission workflow to resolve conflicts.',
+        'Do not bypass provider policies, approvals or permission blockers. Report them.',
+        ...buildPushThenStopRules(),
+        'Report the new head SHA; this monitor checks fresh CI on that head, not stale green checks.',
+    ].join('\n');
+}

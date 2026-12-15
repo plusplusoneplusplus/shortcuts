@@ -7,9 +7,10 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiWorkspaceRoutes } from '../../src/server/routes/api-workspace-routes';
+import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { registerMcpRpcRoutes } from './helpers/mcp-rpc-routes';
 
 // ============================================================================
 // Mock MCP config loaders
@@ -83,7 +84,7 @@ describe('MCP Config API endpoints', () => {
 
     const WORKSPACE_ID = 'ws-1';
     const createClient = vi.fn();
-    let ctx: Parameters<typeof registerApiWorkspaceRoutes>[0];
+    let ctx: ApiRouteContext;
 
     beforeAll(async () => {
         mockStore = createMockProcessStore({
@@ -98,7 +99,7 @@ describe('MCP Config API endpoints', () => {
 
         const routes: Route[] = [];
         ctx = { routes, store: mockStore, createCopilotMcpClient: createClient };
-        registerApiWorkspaceRoutes(ctx);
+        registerMcpRpcRoutes(routes, ctx);
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -435,16 +436,14 @@ describe('MCP Config API endpoints', () => {
             expect(data.code).toBe('BAD_REQUEST');
         });
 
-        it('saves enabledMcpServers array and returns 200 with updated workspace', async () => {
+        it('saves enabledMcpServers array and returns 200 with the resulting policy', async () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`, {
                 method: 'PUT',
                 body: JSON.stringify({ enabledMcpServers: ['github'] }),
             });
             expect(res.status).toBe(200);
             expect(mockStore.updateWorkspace).toHaveBeenCalledWith(WORKSPACE_ID, { enabledMcpServers: ['github'] });
-            const data = res.json();
-            expect(data.workspace).toBeDefined();
-            expect(data.workspace.enabledMcpServers).toEqual(['github']);
+            expect(res.json().enabledMcpServers).toEqual(['github']);
         });
 
         it('saves enabledMcpServers: null and returns 200', async () => {
@@ -454,8 +453,7 @@ describe('MCP Config API endpoints', () => {
             });
             expect(res.status).toBe(200);
             expect(mockStore.updateWorkspace).toHaveBeenCalledWith(WORKSPACE_ID, { enabledMcpServers: null });
-            const data = res.json();
-            expect(data.workspace).toBeDefined();
+            expect(res.json().enabledMcpServers).toBeNull();
         });
 
         it('saves enabledMcpServers: [] (empty array) and returns 200', async () => {

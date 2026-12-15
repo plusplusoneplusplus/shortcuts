@@ -12,9 +12,11 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
-import { gitRun } from '../../../api/gitRun';
+import { gitService } from '../gitService';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { Branch } from '@plusplusoneplusplus/coc-api';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -24,13 +26,6 @@ const VIEWPORT_MARGIN = 8;
 
 export type BranchPickerAnchor = Pick<DOMRect, 'left' | 'bottom'>;
 
-interface GitBranch {
-    name: string;
-    isCurrent: boolean;
-    isRemote: boolean;
-    lastCommitSubject?: string;
-    lastCommitDate?: string;
-}
 
 interface BranchPickerModalProps {
     workspaceId: string;
@@ -67,7 +62,7 @@ export function BranchPickerModal({
     anchorRect,
 }: BranchPickerModalProps) {
     const [query, setQuery] = useState('');
-    const [branches, setBranches] = useState<GitBranch[]>([]);
+    const [branches, setBranches] = useState<Branch[]>([]);
     const [offset, setOffset] = useState(0);
     const [hasMore, setHasMore] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
@@ -99,15 +94,16 @@ export function BranchPickerModal({
             }
             setError(null);
             try {
-                const data = await (client ?? getCocClientForWorkspace(workspaceId)).git.listBranches(workspaceId, {
-                    type: 'local',
-                    limit: PAGE_SIZE,
-                    offset: newOffset,
-                    search: search || undefined,
+                const data = await gitService(client ?? getCocClientForWorkspace(workspaceId)).listBranches({
+                    repoId: workspaceId,
+                    remote: false,
+                    pageSize: PAGE_SIZE,
+                    pageToken: newOffset ? String(newOffset) : '',
+                    query: search,
                 });
                 if (generation !== requestGeneration.current) return;
-                const fetched: GitBranch[] = data.local?.branches ?? [];
-                const more: boolean = data.local?.hasMore ?? false;
+                const fetched = data.branches;
+                const more = data.nextPageToken !== '';
                 if (append) {
                     setBranches(prev => [...prev, ...fetched]);
                 } else {
@@ -170,7 +166,7 @@ export function BranchPickerModal({
     const handleSwitch = useCallback(
         async (branchName: string) => {
             if (switchingRef.current || isLoading || isLoadingMore) return;
-            if (!isSelectionMode && (branchName === currentBranch || branches.find(branch => branch.name === branchName)?.isCurrent)) return;
+            if (!isSelectionMode && (branchName === currentBranch || branches.find(branch => branch.name === branchName)?.current)) return;
             switchingRef.current = true;
             const generation = requestGeneration.current;
             setIsSwitching(true);
@@ -180,9 +176,10 @@ export function BranchPickerModal({
                     await onSelected(branchName);
                 } else {
                     beforeSwitch?.();
-                    const result = await gitRun(client ?? getCocClientForWorkspace(workspaceId)).switchBranch(workspaceId, branchName);
-                    if (result.success === false) {
-                        throw new Error(result.error || 'Switch failed');
+                    const result = await gitService(client ?? getCocClientForWorkspace(workspaceId))
+                        .run({ repoId: workspaceId, op: { case: 'branchSwitch', value: branchName } });
+                    if (!result.success) {
+                        throw new Error(result.message || 'Switch failed');
                     }
                     if (generation !== requestGeneration.current) return;
                     onSwitched?.(branchName);
@@ -327,7 +324,7 @@ export function BranchPickerModal({
                         </li>
                     )}
                     {branches.map((branch, idx) => {
-                        const isCurrent = branch.isCurrent || branch.name === currentBranch;
+                        const isCurrent = branch.current || branch.name === currentBranch;
                         const isFocused = idx === focusedIndex;
                         return (
                             <li
@@ -338,7 +335,7 @@ export function BranchPickerModal({
                                 aria-disabled={(!isSelectionMode && isCurrent) || isSwitching || isLoading || isLoadingMore}
                                 className={`flex items-center gap-2 cursor-pointer select-none ${anchored ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm'} ${
                                     isFocused
-                                        ? 'bg-[#e8f0fe] dark:bg-[#2a3a5c]'
+                                        ? 'bg-[#e5e2fb] dark:bg-[#2a3a5c]'
                                         : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]'
                                 }`}
                                 onClick={() => handleSwitch(branch.name)}
@@ -364,8 +361,8 @@ export function BranchPickerModal({
                                         current
                                     </span>
                                 )}
-                                {branch.lastCommitDate && !isCurrent && (
-                                    <span className="ml-auto text-xs text-[#999] flex-shrink-0">{branch.lastCommitDate}</span>
+                                {branch.lastCommitAt && !isCurrent && (
+                                    <span className="ml-auto text-xs text-[#999] flex-shrink-0">{timestampDate(branch.lastCommitAt).toISOString()}</span>
                                 )}
                             </li>
                         );
@@ -376,7 +373,7 @@ export function BranchPickerModal({
                 {hasMore && !isLoading && (
                     <div className="px-4 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <button
-                            className="w-full text-xs text-[#0078d4] hover:underline py-1 disabled:opacity-50"
+                            className="w-full text-xs text-[#5b4bdb] hover:underline py-1 disabled:opacity-50"
                             onClick={handleLoadMore}
                             disabled={isLoadingMore || isSwitching}
                             data-testid="branch-picker-load-more"

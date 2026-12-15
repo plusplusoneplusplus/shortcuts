@@ -12,9 +12,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ConnectError } from '@connectrpc/connect';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../../api/rpc';
 import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels } from './live-dictation';
+import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -34,6 +38,8 @@ interface Recorder {
     previewInFlight: boolean;
     /** A phrase was sent during this recording. */
     sentAny: boolean;
+    /** Microphone audio before this time (performance.now) may hold the start tone: treated as silence. */
+    guardUntil: number;
 }
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
@@ -41,41 +47,36 @@ export const PREVIEW_INTERVAL_MS = 1000;
 /** Shorter than this, a phrase is not worth a preview request. */
 const MIN_PREVIEW_MS = 500;
 
+/** Dictation always talks to the local server: the machine with the microphone. */
+const localServer = () => createRpcClient(ServerService, { apiBase: getRawApiBase() });
+const getVoice = async () => (await localServer().getServer({ readMask: { paths: ['voice'] } })).server?.voice;
+
 /** Whether the server offers live previews (whisper.cpp with whisper-server). */
-export async function fetchLiveSupported(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function fetchLiveSupported(): Promise<boolean> {
     try {
-        const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
-        if (!res.ok) return false;
-        const body = await res.json().catch(() => ({})) as { live?: unknown };
-        return body.live === true;
+        return (await getVoice())?.live ?? false;
     } catch {
         return false;
     }
 }
 
-export async function transcribeWav(wav: ArrayBuffer, fetchImpl: typeof fetch = fetch): Promise<string> {
-    const res = await fetchImpl(`${getRawApiBase()}/voice/transcribe`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'audio/wav' },
-        body: wav,
-    });
-    const body = await res.json().catch(() => ({})) as { text?: string; error?: string; message?: string };
-    if (!res.ok) throw new Error(body.error ?? body.message ?? `Transcription failed (HTTP ${res.status})`);
-    return typeof body.text === 'string' ? body.text : '';
+export async function transcribeWav(wav: ArrayBuffer): Promise<string> {
+    try {
+        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav) })).text;
+    } catch (err) {
+        throw new Error(ConnectError.from(err).rawMessage || 'Transcription failed');
+    }
 }
 
 /** While a clip is transcribing, how often to check whether the model is still downloading. */
 const DOWNLOAD_POLL_MS = 1000;
 
 /** Percent of the selected model downloaded so far, or null when no download is running. */
-export async function fetchModelDownloadPercent(fetchImpl: typeof fetch = fetch): Promise<number | null> {
-    const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
-    if (!res.ok) return null;
-    const body = await res.json().catch(() => ({})) as { download?: { receivedBytes?: number; totalBytes?: number } };
-    const d = body.download;
-    if (!d || typeof d.receivedBytes !== 'number') return null;
+export async function fetchModelDownloadPercent(): Promise<number | null> {
+    const d = (await getVoice())?.download;
+    if (!d) return null;
     if (!d.totalBytes) return 0;
-    return Math.max(0, Math.min(100, Math.floor((d.receivedBytes / d.totalBytes) * 100)));
+    return Math.max(0, Math.min(100, Math.floor((Number(d.receivedBytes) / Number(d.totalBytes)) * 100)));
 }
 
 export interface VoiceDictationCallbacks {
@@ -155,6 +156,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
                 if (generation !== generationRef.current) return;
                 cbRef.current.onPartial?.('');
                 setError(err instanceof Error ? err.message : String(err));
+                playDictationCue('error');
                 abortRef.current();
             } finally {
                 polling = false;
@@ -188,7 +190,10 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         recorderRef.current = null;
         release(rec);
         if (discard) cbRef.current.onPartial?.('');
-        else commit(rec, true);
+        else {
+            playDictationCue('stop');
+            commit(rec, true);
+        }
         if (pendingRef.current > 0) {
             setState('transcribing');
             await chainRef.current;
@@ -206,7 +211,10 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         generationRef.current++;
         const rec = recorderRef.current;
         recorderRef.current = null;
-        if (rec) release(rec);
+        if (rec) {
+            release(rec);
+            playDictationCue('stop');
+        }
         setDownloadPercent(null);
         setState('idle');
     }, [release]);
@@ -216,6 +224,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         setError(null);
         if (!navigator.mediaDevices?.getUserMedia) {
             setError('Microphone access is not available here.');
+            playDictationCue('error');
             return;
         }
         let stream: MediaStream;
@@ -223,21 +232,27 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         } catch {
             setError('Microphone access was denied. Allow it in your system settings, then try again.');
+            playDictationCue('error');
             return;
         }
         const context = new AudioContext();
         const source = context.createMediaStreamSource(stream);
         const processor = context.createScriptProcessor(4096, 1, 1);
         const timer = setTimeout(() => { void stop(); }, MAX_RECORDING_MS);
+        // The mic is open: tell the user it is listening.
+        const cued = playDictationCue('start');
         const rec: Recorder = {
             stream, context, source, processor, timer,
             segmenter: new PhraseSegmenter(context.sampleRate),
             phrase: 0,
             previewInFlight: false,
             sentAny: false,
+            guardUntil: cued ? performance.now() + START_CUE_GUARD_MS : 0,
         };
         processor.onaudioprocess = (e) => {
             const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
+            // The start tone may come back through the mic: never take it for speech.
+            if (performance.now() < rec.guardUntil) chunk.fill(0);
             if (levelListenersRef.current.size) {
                 const levels = chunkLevels(chunk);
                 levelListenersRef.current.forEach(l => l(levels));

@@ -1,7 +1,11 @@
-import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-client';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
+import { chatReads } from '../../api/chatReads';
 
 const pageSize = 200;
 const unavailable = () => new Error('Dashboard chat discovery unavailable');
@@ -42,16 +46,16 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await client.health.get({ signal });
+        const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
         current();
-        if (health.serverIdentity !== target.serverIdentity) throw unavailable();
+        if (server?.identity !== target.serverIdentity) throw unavailable();
     };
     const conversations: DashboardChatSearchResult['conversations'] = [];
     const ids = new Set<string>();
     let inventoryTotal: number | undefined;
     for (let scanOffset = 0; ; scanOffset += pageSize) {
         await verify();
-        const page = await client.processes.summaries({
+        const page = await chatReads(client).summaries({
             workspace: target.workspaceId, type: 'chat', archived: false, limit: pageSize, offset: scanOffset,
         }, { signal });
         current();
@@ -68,7 +72,11 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
                 || (entry.title !== undefined && typeof entry.title !== 'string')
                 || (entry.promptPreview !== undefined && typeof entry.promptPreview !== 'string')) throw unavailable();
             ids.add(entry.id);
-            const title = entry.customTitle || entry.title || entry.promptPreview || '';
+            const title = chatDisplayTitle({
+                customTitle: entry.customTitle as string | undefined,
+                title: entry.title as string | undefined,
+                promptPreview: entry.promptPreview as string | undefined,
+            });
             if (entry.workspaceId !== target.workspaceId || entry.type !== 'chat' || entry.archived) continue;
             if (title.length > 4096) throw unavailable();
             conversations.push({ processId: entry.id, title });

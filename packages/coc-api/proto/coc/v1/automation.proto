@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/ralph.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -19,6 +20,13 @@ service AutomationService {
   rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse);
   // Past runs, newest first.
   rpc ListAutomationRuns(ListAutomationRunsRequest) returns (ListAutomationRunsResponse);
+  // Dreams: the built-in automation that reads a repo's finished chats and
+  // suggests improvements as cards. Runs by hand with RunAutomation on the
+  // response's automation_id; turned on per repo (SettingService) and for the
+  // server (dreams.enabled), else FailedPrecondition.
+  rpc ListDreamCards(ListDreamCardsRequest) returns (ListDreamCardsResponse);
+  // Reviews a card: approve, dismiss, convert or supersede it.
+  rpc UpdateDreamCard(UpdateDreamCardRequest) returns (UpdateDreamCardResponse);
 }
 
 enum AutomationState {
@@ -78,6 +86,18 @@ message PullRequestTrigger {
   string origin_id = 1;
   string pr_id = 2;
   bool fix_conflicts = 3;
+  // Read-only: the monitor's latest repair status line ("Repairing confirmed
+  // merge conflict", "Conflict repair retry budget exhausted; ...").
+  string repair_status = 4;
+  // Read-only: automatic conflict repair stopped for the PR's current
+  // head/base and needs a person (or a new commit) to go on.
+  bool gave_up = 5;
+}
+
+// A chat's one-time wake-up (the agent's scheduleWakeup tool): sends the
+// chat its prompt once at fires_at. Chat automations only; read-only.
+message OnceTrigger {
+  google.protobuf.Timestamp fires_at = 1;
 }
 
 message AutomationTrigger {
@@ -87,6 +107,7 @@ message AutomationTrigger {
     ApiTrigger api = 3;
     IntervalTrigger interval = 4;
     PullRequestTrigger pull_request = 5;
+    OnceTrigger once = 6;
   }
 }
 
@@ -165,7 +186,7 @@ message Automation {
   google.protobuf.Timestamp next_run_at = 12;
   // Read-only: the latest run, unset when it has never run.
   AutomationRun last_run = 13;
-  // Set for a chat's own automations (its loops and pull request watches):
+  // Set for a chat's own automations (its loops, wake-ups and pull request watches):
   // the chat they post into. repo_id or project_id is the chat's workspace.
   string chat_id = 14;
   // Read-only: when a chat automation stops by itself.
@@ -175,6 +196,10 @@ message Automation {
   string state_reason = 16;
   // Read-only: how many times a chat loop has run.
   int32 run_count = 17;
+  // A Ralph session (ids from ListAutomations ralph). Lists carry summary
+  // fields; GetAutomation adds the journal (record, sections, files, resume
+  // defaults). Ralph sessions take no triggers, action or state.
+  RalphSession ralph = 18;
 }
 
 message ListAutomationsRequest {
@@ -190,6 +215,10 @@ message ListAutomationsRequest {
   string chat_id = 5;
   // Also list chats' own automations (left out unless chat_id is set).
   bool include_chats = 6;
+  // List repo_id's Ralph sessions instead (repo_id required).
+  bool ralph = 7;
+  // With ralph: only sessions waiting for the user's answer.
+  bool awaiting_input_only = 8;
 }
 
 message ListAutomationsResponse {
@@ -198,10 +227,40 @@ message ListAutomationsResponse {
 
 message GetAutomationRequest {
   string id = 1;
+  // Also answer event_source and skipped_events (repo-event triggers).
+  bool include_events = 2;
 }
 
 message GetAutomationResponse {
   Automation automation = 1;
+  // With include_events: where the repo's events come from.
+  RepoEventSource event_source = 2;
+  // With include_events: events that matched but started no run, newest
+  // first, kept 7 days.
+  repeated RepoEventSkip skipped_events = 3;
+}
+
+// Where a repo's events come from, and whether polling works.
+message RepoEventSource {
+  // "idle" (nothing polled: no active automation here has event triggers),
+  // "ok", "unavailable" or "error".
+  string state = 1;
+  // owner/repo when resolved.
+  string repo = 2;
+  // Why polling is unavailable or failing.
+  string reason = 3;
+  google.protobuf.Timestamp last_polled_at = 4;
+}
+
+// A repo event that matched an automation's event kind but started no run.
+message RepoEventSkip {
+  google.protobuf.Timestamp at = 1;
+  string event = 2;
+  string action = 3;
+  string summary = 4;
+  string url = 5;
+  // "filtered", "duplicate", "loop-guard", "cap" or "queue-full".
+  string reason = 6;
 }
 
 message CreateAutomationRequest {
@@ -217,15 +276,38 @@ message CreateAutomationRequest {
   // With chat_id: send the chat one fix for the current failed checks now,
   // without keeping a watch.
   bool run_once = 5;
+  // Check the automation and answer it without saving. Not with chat_id.
+  bool validate_only = 6;
+  // With validate_only: ask a model to rewrite automation.action.prompt (rough
+  // instructions) into a clear prompt for a prompt automation, in the
+  // project's or repo's folder, with automation.action.model (empty = the
+  // default model); only the prompt is checked. UNAVAILABLE without an AI
+  // service, DEADLINE_EXCEEDED after 2 minutes.
+  bool refine_prompt = 7;
+  // How to improve the prompt (optional).
+  string refine_hint = 8;
+  // Start a Ralph session instead (launch, start from an interview, approve
+  // a cross-target Start, promote an Ask chat, or read capabilities). Then
+  // project_id, repo_id and automation are not used.
+  RalphStart ralph = 9;
 }
 
 message CreateAutomationResponse {
   Automation automation = 1;
+  // refine_prompt: the model's answer before a wrapping code fence was
+  // stripped from automation.action.prompt.
+  string raw_prompt = 2;
+  // ralph: what started.
+  RalphStartResult ralph = 3;
 }
 
 message UpdateAutomationRequest {
   // automation.id is required. Paths: name, triggers (replaces cron and repo
   // events; api is kept), action (whole action), state, on_failure_stop.
+  // "source" moves it between USER (the server's store) and REPO
+  // (.github/schedules/), which gives it a new id. "api_token" turns the API
+  // trigger on with a new token when automation.triggers holds an api
+  // trigger, else off; the token comes back once, in api_token.
   // Chat automations take only state (ACTIVE or PAUSED).
   Automation automation = 1;
   google.protobuf.FieldMask update_mask = 2;
@@ -233,6 +315,9 @@ message UpdateAutomationRequest {
 
 message UpdateAutomationResponse {
   Automation automation = 1;
+  // Set only when update_mask named api_token and turned it on: the bearer
+  // token for the API trigger. Only its hash is stored.
+  string api_token = 2;
 }
 
 message DeleteAutomationRequest {
@@ -245,11 +330,24 @@ message RunAutomationRequest {
   string id = 1;
   // Optional context for this run, passed to the agent as untrusted data.
   string text = 2;
+  // On a Ralph session: what to do (text is not used).
+  oneof ralph_action {
+    // Extend a session that hit its cap or stopped without a signal.
+    RalphContinue ralph_continue = 3;
+    RalphNewLoop ralph_new_loop = 4;
+    RalphResume ralph_resume = 5;
+    RalphInput ralph_input = 6;
+    RalphStop ralph_stop = 7;
+    RalphSubmitPr ralph_submit_pr = 8;
+    RalphSetMaxIterations ralph_set_max_iterations = 9;
+  }
 }
 
 message RunAutomationResponse {
   Automation automation = 1;
   AutomationRun run = 2;
+  // A Ralph action's result.
+  RalphActionResult ralph = 3;
 }
 
 message ListAutomationRunsRequest {
@@ -258,4 +356,78 @@ message ListAutomationRunsRequest {
 
 message ListAutomationRunsResponse {
   repeated AutomationRun runs = 1;
+}
+
+message DreamSourceRange {
+  string chat_id = 1;
+  int32 start_turn_index = 2;
+  int32 end_turn_index = 3;
+}
+
+// What a card was turned into.
+message DreamConversion {
+  // skill-hardening-task, note, memory, work-item or other.
+  string artifact_type = 1;
+  string artifact_id = 2;
+  string artifact_url = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message DreamCard {
+  string id = 1;
+  string repo_id = 2;
+  // The dream run that found it.
+  string run_id = 3;
+  // skill-or-prompt-improvement, user-workflow-suggestion or product-improvement.
+  string category = 4;
+  // candidate, visible, approved, dismissed, converted or superseded.
+  string status = 5;
+  repeated DreamSourceRange source_ranges = 6;
+  string observed_pattern = 7;
+  string why_it_matters = 8;
+  string recommendation = 9;
+  string expected_impact = 10;
+  // 0 to 1.
+  double confidence = 11;
+  string dedup_fingerprint = 12;
+  string not_already_covered_rationale = 13;
+  string critic_rationale = 14;
+  string dedup_rationale = 15;
+  string superseded_by_card_id = 16;
+  DreamConversion conversion = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Timestamp updated_at = 19;
+  google.protobuf.Timestamp visible_at = 20;
+  google.protobuf.Timestamp approved_at = 21;
+  google.protobuf.Timestamp dismissed_at = 22;
+  google.protobuf.Timestamp converted_at = 23;
+  google.protobuf.Timestamp superseded_at = 24;
+}
+
+message ListDreamCardsRequest {
+  string repo_id = 1;
+  // Also list candidate and superseded cards.
+  bool include_hidden = 2;
+  // Only these statuses. Empty = all shown ones.
+  repeated string statuses = 3;
+}
+
+message ListDreamCardsResponse {
+  repeated DreamCard cards = 1;
+  // Pass to RunAutomation to run dreams for this repo now. The run's task_id
+  // is the queued dream task.
+  string automation_id = 2;
+}
+
+message UpdateDreamCardRequest {
+  // card.id and card.repo_id are required. The only path is status, set to:
+  // approved; dismissed (dedup_rationale optional); converted (conversion
+  // with artifact_type and artifact_id); superseded (dedup_rationale required,
+  // superseded_by_card_id optional).
+  DreamCard card = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateDreamCardResponse {
+  DreamCard card = 1;
 }

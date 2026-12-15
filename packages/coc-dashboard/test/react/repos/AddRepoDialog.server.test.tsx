@@ -5,7 +5,7 @@
  * is unreachable), pre-selection from the launching remote context, clearing the
  * path and re-rooting the browser on server change, routing browse/register to
  * the selected server, remote failures naming the server while the dialog keeps
- * the user's input, and the container-agent path staying intact for Local.
+ * the user's input.
  *
  * @vitest-environment jsdom
  */
@@ -28,25 +28,6 @@ vi.mock('../../../src/react/repos/repoGroupService', () => ({
     LOCAL_REPO_GROUP_SERVER_ID: 'local',
     LOCAL_REPO_GROUP_SERVER: { id: 'local', label: 'Local' },
     listRepoGroupServerOptions: listServerOptions,
-}));
-
-const configMocks = vi.hoisted(() => ({
-    isContainerMode: vi.fn(() => false),
-    setCurrentAgentId: vi.fn(),
-    getCurrentAgentId: vi.fn(() => null as string | null),
-}));
-vi.mock('../../../src/react/utils/config', async importOriginal => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    ...configMocks,
-}));
-
-const containerAgents = vi.hoisted(() => ({ agents: [] as Array<{ id: string; name: string; address: string }> }));
-vi.mock('../../../src/react/contexts/ContainerAgentContext', () => ({
-    useContainerAgents: () => ({
-        agents: containerAgents.agents,
-        loading: false,
-        refresh: async () => {},
-    }),
 }));
 
 import { AddRepoDialog } from '../../../src/react/repos/AddRepoDialog';
@@ -73,9 +54,6 @@ function pathInput(): HTMLInputElement {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    containerAgents.agents = [];
-    configMocks.isContainerMode.mockReturnValue(false);
-    configMocks.getCurrentAgentId.mockReturnValue(null);
     listServerOptions.mockResolvedValue(REMOTE_OPTIONS);
     repositoryServiceMocks.registerWorkspace.mockResolvedValue({});
     repositoryServiceMocks.browseWorkspaceFolders.mockResolvedValue({ path: '~', parent: null, entries: [] });
@@ -120,7 +98,7 @@ describe('server dropdown', () => {
 
     it('is not rendered in edit mode', () => {
         const repos = [{
-            workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' },
+            workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' },
             gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
         }] as never;
         renderDialog({ editId: 'ws-1', repos });
@@ -218,66 +196,34 @@ describe('remote failures', () => {
     });
 });
 
-describe('container-agent mode', () => {
-    beforeEach(() => {
-        configMocks.isContainerMode.mockReturnValue(true);
-        configMocks.getCurrentAgentId.mockReturnValue('previous-agent');
-        containerAgents.agents = [{ id: 'agent-1', name: 'Agent One', address: 'https://agent-1.test' }];
-    });
-
-    describe('dialog session ownership', () => {
-        it('does not replace the new server path or auto-name with a late old-server browse', async () => {
-            let finishOldBrowse!: (data: unknown) => void;
-            repositoryServiceMocks.browseWorkspaceFolders
-                .mockImplementationOnce(() => new Promise(resolve => { finishOldBrowse = resolve; }))
-                .mockResolvedValueOnce({ path: '/remote/current', entries: [] });
-            renderDialog();
-            await waitFor(() => expect(serverSelect().options.length).toBe(2));
-            fireEvent.click(screen.getByTestId('browse-btn'));
-            fireEvent.change(serverSelect(), { target: { value: 'srv-dev' } });
-            await waitFor(() => expect(pathInput().value).toBe('/remote/current'));
-            await act(async () => { finishOldBrowse({ path: '/local/stale', entries: [] }); });
-            expect(pathInput().value).toBe('/remote/current');
-            expect(screen.getByTestId('repo-alias')).toHaveValue('current');
-        });
-
-        it('does not close or report success for a cancelled registration', async () => {
-            let finishRegister!: (data: unknown) => void;
-            repositoryServiceMocks.registerWorkspace.mockImplementationOnce(() => new Promise(resolve => { finishRegister = resolve; }));
-            const onSuccess = vi.fn();
-            const onClose = vi.fn();
-            renderDialog({ onSuccess, onClose });
-            fireEvent.change(pathInput(), { target: { value: '/projects/repo' } });
-            fireEvent.click(screen.getByText('Add Repo'));
-            fireEvent.click(screen.getByText('Cancel'));
-            await act(async () => { finishRegister({ id: 'created' }); });
-            expect(onSuccess).not.toHaveBeenCalled();
-            expect(onClose).toHaveBeenCalledTimes(1);
-            expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    it('saves and restores the agent id around a Local browse', async () => {
+describe('dialog session ownership', () => {
+    it('does not replace the new server path or auto-name with a late old-server browse', async () => {
+        let finishOldBrowse!: (data: unknown) => void;
+        repositoryServiceMocks.browseWorkspaceFolders
+            .mockImplementationOnce(() => new Promise(resolve => { finishOldBrowse = resolve; }))
+            .mockResolvedValueOnce({ path: '/remote/current', entries: [] });
         renderDialog();
         await waitFor(() => expect(serverSelect().options.length).toBe(2));
-
         fireEvent.click(screen.getByTestId('browse-btn'));
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalled());
-
-        expect(configMocks.setCurrentAgentId.mock.calls).toEqual([['agent-1'], ['previous-agent']]);
-        expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalledWith('~', undefined);
+        fireEvent.change(serverSelect(), { target: { value: 'srv-dev' } });
+        await waitFor(() => expect(pathInput().value).toBe('/remote/current'));
+        await act(async () => { finishOldBrowse({ path: '/local/stale', entries: [] }); });
+        expect(pathInput().value).toBe('/remote/current');
+        expect(screen.getByTestId('repo-alias')).toHaveValue('current');
     });
 
-    it('bypasses the agent branch and hides the agent picker when a remote is selected', async () => {
-        renderDialog({ serverId: 'srv-dev', baseUrl: REMOTE_URL });
-        await waitFor(() => expect(serverSelect().value).toBe('srv-dev'));
-
-        fireEvent.click(screen.getByTestId('browse-btn'));
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders)
-            .toHaveBeenCalledWith('~', REMOTE_URL));
-
-        // Never switched to the agent — only the no-op restore of the saved id.
-        expect(configMocks.setCurrentAgentId).not.toHaveBeenCalledWith('agent-1');
-        expect(screen.queryByText('Agent')).toBeNull();
+    it('does not close or report success for a cancelled registration', async () => {
+        let finishRegister!: (data: unknown) => void;
+        repositoryServiceMocks.registerWorkspace.mockImplementationOnce(() => new Promise(resolve => { finishRegister = resolve; }));
+        const onSuccess = vi.fn();
+        const onClose = vi.fn();
+        renderDialog({ onSuccess, onClose });
+        fireEvent.change(pathInput(), { target: { value: '/projects/repo' } });
+        fireEvent.click(screen.getByText('Add Repo'));
+        fireEvent.click(screen.getByText('Cancel'));
+        await act(async () => { finishRegister({ id: 'created' }); });
+        expect(onSuccess).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
     });
 });

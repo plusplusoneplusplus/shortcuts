@@ -1,5 +1,5 @@
 /**
- * Creates TaskWatcher, TemplateWatcher and NotesWatcher instances,
+ * Creates TaskWatcher and NotesWatcher instances,
  * bootstraps them for already-registered workspaces (server restart scenario),
  * and monkey-patches store.registerWorkspace / store.removeWorkspace so watchers
  * stay in sync as workspaces are added or removed at runtime.
@@ -8,7 +8,6 @@
  */
 
 import { TaskWatcher } from '../tasks/task-watcher';
-import { TemplateWatcher } from '../templates/template-watcher';
 import { NotesWatcher } from '../notes/notes-watcher';
 import { resolveTaskRoot } from '../tasks/task-root-resolver';
 import { taskCache } from '../tasks/task-cache';
@@ -25,7 +24,6 @@ import { getNativeWatchService, type NativeWatchServiceLike } from '../shared/na
 
 export interface WatcherInfrastructure {
     taskWatcher: TaskWatcher;
-    templateWatcher: TemplateWatcher;
     notesWatcher: NotesWatcher;
 }
 
@@ -52,9 +50,6 @@ export async function createWatcherInfrastructure(
         taskCache.invalidateWorkspace(workspaceId);
         wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() });
     }, watchService);
-    const templateWatcher = new TemplateWatcher((workspaceId) => {
-        wsServer.broadcastProcessEvent({ type: 'templates-changed', workspaceId, timestamp: Date.now() });
-    }, watchService);
     const notesWatcher = new NotesWatcher((workspaceId, changedPaths) => {
         wsServer.broadcastProcessEvent({ type: 'notes-changed', workspaceId, changedPaths, timestamp: Date.now() });
     }, watchService);
@@ -63,9 +58,6 @@ export async function createWatcherInfrastructure(
     const existingWorkspaces = await store.getWorkspaces();
     for (const ws of existingWorkspaces) {
         taskWatcher.watchWorkspace(ws.id, resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id }).absolutePath);
-        if (ws.rootPath) {
-            templateWatcher.watchWorkspace(ws.id, ws.rootPath);
-        }
         notesWatcher.watchWorkspace(ws.id, getNotesRoot(dataDir, ws.id));
         bridge.registerRepoId(ws.id, ws.rootPath);
     }
@@ -77,9 +69,6 @@ export async function createWatcherInfrastructure(
     store.registerWorkspace = async (workspace) => {
         await originalRegister(workspace);
         taskWatcher.watchWorkspace(workspace.id, resolveTaskRoot({ dataDir, rootPath: workspace.rootPath, workspaceId: workspace.id }).absolutePath);
-        if (workspace.rootPath) {
-            templateWatcher.watchWorkspace(workspace.id, workspace.rootPath);
-        }
         notesWatcher.watchWorkspace(workspace.id, getNotesRoot(dataDir, workspace.id));
         notesSearchService?.activateWorkspace(workspace.id);
         bridge.registerRepoId(workspace.id, workspace.rootPath);
@@ -87,12 +76,11 @@ export async function createWatcherInfrastructure(
 
     store.removeWorkspace = async (id) => {
         taskWatcher.unwatchWorkspace(id);
-        templateWatcher.unwatchWorkspace(id);
         notesWatcher.unwatchWorkspace(id);
         notesSearchService?.evictWorkspace(id);
         watchService.unwatchWorkspace(id);
         return originalRemove(id);
     };
 
-    return { taskWatcher, templateWatcher, notesWatcher };
+    return { taskWatcher, notesWatcher };
 }

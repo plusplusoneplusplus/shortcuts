@@ -83,6 +83,7 @@ export {
     PendingFileAttachmentMeta,
     PendingAskUserQuestion,
     PendingAskUserAnswer,
+    ProcessDecision,
     PendingAskUserAnswerEntry,
     SerializedAIProcess,
     TrackedProcessFields,
@@ -90,6 +91,7 @@ export {
     SerializedConversationTurn,
     ActiveProviderSession,
     TurnSource,
+    PrAutoFixSource,
     ChatRelaySource,
     TimelineItem,
     SerializedTimelineItem,
@@ -117,6 +119,10 @@ export {
     TokenUsageStatsEntry,
     TokenUsageStatsResponse,
     aggregateTokenUsageStats,
+    aggregateChatUsage,
+    sumTokenUsage,
+    ChatTokenUsage,
+    ChatUsageAggregate,
     TurnPerformanceEvent,
     TurnPerformanceStatus,
     AggregateTurnPerformanceOptions,
@@ -167,6 +173,8 @@ export {
     StoredProcessEntry,
     ForkProcessOptions,
 } from './process-store';
+export { getProcessInfo } from './process-store';
+export type { ProcessHead } from './process-store';
 export { HistoryAwareProcessMap } from './process-history';
 
 
@@ -178,7 +186,8 @@ export {
     type RelayRequestProjection,
 } from './relay-request-projection';
 
-export { SqliteProcessStore, SqliteProcessStoreOptions } from './sqlite-process-store';
+export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
+export { processResultText } from './tool-output-dedupe';
 export { SqliteQueueStore, SqliteQueueStoreOptions } from './sqlite-queue-store';
 export {
     SqliteTaskGroupStore,
@@ -312,12 +321,6 @@ export * from './memory';
 // ============================================================================
 
 export * from './skills';
-
-// ============================================================================
-// Templates
-// ============================================================================
-
-export * from './templates';
 
 // ============================================================================
 // Path Utilities

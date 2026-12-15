@@ -14,7 +14,6 @@ import { TaskProvider, useTaskContext } from '../../src/react/contexts/TaskConte
 import { TaskActions } from '../../src/react/tasks/TaskActions';
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));
@@ -51,7 +50,7 @@ describe('TaskActions — conditional buttons', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows "Open in editor" and "Copy path" when openFilePath is set', () => {
+    it('shows "Copy path" (and no dead "Open in editor") when openFilePath is set', () => {
         render(
             <Wrap>
                 <TaskActions
@@ -63,11 +62,11 @@ describe('TaskActions — conditional buttons', () => {
                 />
             </Wrap>
         );
-        expect(screen.getByText('Open in editor')).toBeTruthy();
+        expect(screen.queryByText('Open in editor')).toBeNull();
         expect(screen.getByText('Copy path')).toBeTruthy();
     });
 
-    it('hides "Open in editor" and "Copy path" when openFilePath is null', () => {
+    it('hides "Copy path" when openFilePath is null', () => {
         render(
             <Wrap>
                 <TaskActions
@@ -81,31 +80,6 @@ describe('TaskActions — conditional buttons', () => {
         );
         expect(screen.queryByText('Open in editor')).toBeNull();
         expect(screen.queryByText('Copy path')).toBeNull();
-    });
-
-    it('"Open in editor" calls fetch with correct endpoint and payload', async () => {
-        render(
-            <Wrap>
-                <TaskActions
-                    wsId="ws1"
-                    openFilePath="feature1/task.md"
-                    selectedFilePaths={[]}
-                    tasksFolderPath="/test/repos/abc/tasks"
-                    onClearSelection={vi.fn()}
-                />
-            </Wrap>
-        );
-        fireEvent.click(screen.getByText('Open in editor'));
-
-        await waitFor(() => {
-            expect(fetchMock).toHaveBeenCalledWith(
-                '/api/workspaces/ws1/open-file',
-                expect.objectContaining({
-                    method: 'POST',
-                    body: JSON.stringify({ path: 'feature1/task.md' }),
-                }),
-            );
-        });
     });
 
     it('"Copy path" calls navigator.clipboard.writeText with the path', () => {

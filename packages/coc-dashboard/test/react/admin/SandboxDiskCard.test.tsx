@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
+import { GetSandboxCapacityResponseSchema, SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
 import { SandboxDiskCard, formatGb } from '../../../src/react/admin/SandboxDiskCard';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), server: {} as { fetch: typeof fetch; apiBase: string } }));
@@ -8,10 +10,16 @@ vi.mock('../../../src/react/admin/adminTarget', () => ({
 }));
 
 const GB = 1024 ** 3;
-const caps = (extra: object = {}) => new Response(JSON.stringify({
-    enabled: true, maxSandboxes: 10, activeSandboxes: 2, maxPerRepo: 5,
-    location: '/data/sandboxes', freeBytes: 42 * GB, minFreeBytes: 5 * GB, ...extra,
-}));
+const CAPACITY_URL = 'https://configured.example.test/rpc/coc.v1.SandboxService/GetSandboxCapacity';
+/** A GetSandboxCapacity answer (disk fields and others overridable). */
+const caps = (disk: { freeBytes?: number; cacheBytes?: number } = {}, extra: MessageInitShape<typeof GetSandboxCapacityResponseSchema> = {}) => {
+    const freeBytes = 'freeBytes' in disk ? disk.freeBytes : 42 * GB;
+    return new Response(JSON.stringify(toJson(GetSandboxCapacityResponseSchema, create(GetSandboxCapacityResponseSchema, {
+        state: SandboxCapacityState.OK, enabled: true, max: 10, active: 2, preparing: 0, parked: 0, maxPerRepo: 5,
+        location: '/data/sandboxes', freeBytes: BigInt(freeBytes ?? 0), minFreeBytes: BigInt(5 * GB), cacheBytes: BigInt(disk.cacheBytes ?? 0),
+        ...extra,
+    }))), { headers: { 'content-type': 'application/json' } });
+};
 
 describe('SandboxDiskCard', () => {
     beforeEach(() => {
@@ -29,8 +37,7 @@ describe('SandboxDiskCard', () => {
         mocks.fetch.mockResolvedValue(caps());
         render(<SandboxDiskCard />);
         await flush();
-        expect(mocks.fetch).toHaveBeenCalledWith('https://configured.example.test/api/sandboxes/capabilities',
-            expect.objectContaining({ cache: 'no-store' }));
+        expect(String(mocks.fetch.mock.calls[0][0])).toBe(CAPACITY_URL);
         expect(screen.getByTestId('sandbox-disk-free').textContent).toBe('42.0 GB free');
         expect(screen.getByTestId('sandbox-disk-location').textContent).toContain('/data/sandboxes');
         expect(screen.getByText(/Keeps 5.0 GB free/).textContent).toContain('2 of 10, at most 5 per repo');
@@ -38,16 +45,11 @@ describe('SandboxDiskCard', () => {
     });
 
     it('shows the clone cache and sign-ins when the machine reports status', async () => {
-        mocks.fetch.mockImplementation(async (url: string) => url.endsWith('/sandboxes/status')
-            ? new Response(JSON.stringify({
-                version: 1, state: 'ok', enabled: true,
-                capacity: { max: 10, active: 2, preparing: 0, parked: 3 },
-                perRepo: { default: 5, usage: [] },
-                disk: { location: '/data/sandboxes', freeBytes: 42 * GB, minFreeBytes: 5 * GB, cacheBytes: 2 * GB },
-                cachedRepos: [{ repo: 'github.com/acme/app' }, { repo: 'dev.azure.com/org/p/_git/r' }],
-                auth: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'github.com', ok: true, how: 'gh' }],
-            }))
-            : caps());
+        mocks.fetch.mockResolvedValue(caps({ cacheBytes: 2 * GB }, {
+            parked: 3,
+            cachedRepos: [{ repo: 'github.com/acme/app' }, { repo: 'dev.azure.com/org/p/_git/r' }],
+            signIns: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'github.com', ok: true, how: 'gh' }],
+        }));
         render(<SandboxDiskCard />);
         await flush();
         await flush();
@@ -76,7 +78,7 @@ describe('SandboxDiskCard', () => {
         expect(screen.getByRole('alert').textContent).toContain('Unable to read sandbox status');
         fireEvent.click(screen.getByText('Refresh'));
         await flush();
-        expect(mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith('/sandboxes/capabilities'))).toHaveLength(2);
+        expect(mocks.fetch.mock.calls.filter(([url]) => String(url) === CAPACITY_URL)).toHaveLength(2);
         expect(screen.getByTestId('sandbox-disk-free').textContent).toBe('42.0 GB free');
     });
 });

@@ -28,6 +28,7 @@ import type {
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
+import { processResultText } from '@plusplusoneplusplus/forge';
 import type {
     Attachment,
     StoredEffortTiersMap,
@@ -46,8 +47,9 @@ import {
     mergeConsecutiveContentItems,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
+    getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     isChatStyleEligiblePayload,
     buildChatStyleBlock,
@@ -59,8 +61,9 @@ import {
     prependChatModeDirective,
     resolveFirstTurnDirectiveMode,
 } from './chat-mode-directive';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
-import type { ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChatPayload, ChatProvider } from '../tasks/task-types';
+import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import {
     extractPrompt,
@@ -71,14 +74,17 @@ import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
+import { clearStaleRestartError } from '../processes/restart-intent';
 import { turnProviderAttribution } from '../processes/active-provider-session';
-import { bindDetectedPullRequestsForProcess } from '../processes/bind-detected-pull-requests';
+import { bindDetectedSandboxPullRequests, recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
+import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-detected-pull-requests';
+import { autoArmPrRepairs, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
+import { isOrchestratorProcess } from './orchestrator-profile';
 import type { FollowUpTurnOptions } from './follow-up-executor';
 import {
     isChatFollowUp,
     isChatPayload,
     isDreamRunPayload,
-    isPrClassificationPayload,
     isRunScriptPayload,
     hasNoteChatContext,
     isRalphMode,
@@ -91,6 +97,7 @@ import {
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
 import { deriveScriptTitle } from './title-generator';
+import { buildPromptPreview } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
@@ -371,6 +378,9 @@ async function resolveExecutionProvider(
     return resolution.provider;
 }
 
+/** The tier an Auto chat runs at when it was sent without one. */
+const AUTO_DEFAULT_EFFORT_TIER = 'medium';
+
 /**
  * Resolves the launched effort tier into a model + reasoning effort now that the
  * real provider is known. Auto tasks reach execution with no model seeded (see
@@ -378,14 +388,27 @@ async function resolveExecutionProvider(
  * that already carry a model — every non-Auto task, plus dream-runs and anyone
  * who named a model explicitly — are left exactly as they are.
  */
-function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, opts: LifecycleRunnerOptions): void {
-    const rawTier = (task.config as { afterEffortTier?: unknown }).afterEffortTier;
-    if (!isEffortTierKey(rawTier)) return;
+async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, opts: LifecycleRunnerOptions): Promise<void> {
     if (typeof task.config.model === 'string' && task.config.model.length > 0) return;
+    let rawTier = (task.config as { afterEffortTier?: unknown }).afterEffortTier;
+    // An Auto chat sent without a tier would otherwise run on the CLI's own
+    // default model, which the account may not have (Copilot's failed every
+    // such chat at once). Give it the middle tier of the provider Auto chose,
+    // when that tier has a model the account can use.
+    const implicit = rawTier === undefined && isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context);
+    if (implicit) rawTier = AUTO_DEFAULT_EFFORT_TIER;
+    if (!isEffortTierKey(rawTier)) return;
 
     const tiers = mergeEffortTiersWithDefaults(provider, opts.getEffortTiersForProvider?.(provider));
-    const tier = tiers[rawTier];
-    if (!tier) return;
+    const configured = tiers[rawTier];
+    if (!configured) return;
+    let tier: Awaited<ReturnType<typeof availableEffortTier>>;
+    try {
+        tier = await availableEffortTier(provider, rawTier, configured, task.config.reasoningEffort);
+    } catch (err) {
+        if (implicit) return;
+        throw err;
+    }
 
     task.config.model = tier.model;
     if (typeof task.config.reasoningEffort !== 'string' || task.config.reasoningEffort.length === 0) {
@@ -480,9 +503,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const payload = task.payload as unknown as ChatPayload;
                 task.processId = payload.processId;
                 try {
-                    const current = await this.store.getProcess(payload.processId!);
+                    // The message never reached the agent, so the chat is
+                    // stopped, not done: `completed` would report a reply that
+                    // was never given.
+                    const current = await getProcessInfo(this.store, payload.processId!);
                     if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
-                        await this.store.updateProcess(payload.processId!, { status: 'completed' });
+                        await this.store.updateProcess(payload.processId!, { status: 'cancelled', endTime: new Date() });
                     }
                 } catch (err) {
                     logger.debug(LogCategory.AI, `[QueueExecutor] Failed to update process status for cancelled task ${task.id}: ${err instanceof Error ? err.message : String(err)}`);
@@ -613,7 +639,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const followUpProcess = await this.store.getProcess(followUpPayload.processId!);
                 if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
-                    && (await this.store.getProcess(followUpPayload.processId!))?.status === 'completed';
+                    && (await getProcessInfo(this.store, followUpPayload.processId!))?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
                 // Drain pending messages after the response boundary
                 if (opts.onDrainPendingMessages) {
@@ -681,19 +707,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         const styleBlock = buildChatStyleBlock(taskChatStyle);
         const injectChatStyle = styleBlock !== undefined;
         const prompt = injectChatStyle ? prependChatStyleBlock(rawPrompt, taskChatStyle) : rawPrompt;
-        // pr-classification tasks always run read-only ask mode (see
-        // ClassificationExecutor). Record it explicitly so UI surfaces don't
-        // fall back to labelling a mode-less classification process 'autopilot'.
         const normalizedPayloadMode = isChatPayload(task.payload)
             ? normalizeChatMode(payload?.mode)
-            : isPrClassificationPayload(task.payload)
-                ? 'ask'
-                : undefined;
+            : undefined;
         const selectedSkills = isChatPayload(task.payload)
             ? (task.payload as ChatPayload).context?.skills
-            : isPrClassificationPayload(task.payload)
-                ? (task.payload as unknown as PrClassificationPayload).skills
-                : undefined;
+            : undefined;
         // The style block stays the outermost prefix of the stored user message
         // so the chat bubble opens with it (AC-05), even when a skills directive
         // is also present.
@@ -713,7 +732,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         ));
         const workingDirectory = opts.getWorkingDirectoryFn(task);
         const taskProvider = await resolveExecutionProvider(task, opts, this.provider);
-        applyEffortTierForProvider(task, taskProvider, opts);
+        await applyEffortTierForProvider(task, taskProvider, opts);
         const providerModel = resolveModelForProvider(taskProvider, task.config.model);
         if (providerModel.coerced) {
             if (isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context)) {
@@ -760,7 +779,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         const process: AIProcess = {
             id: processId,
             type: task.type,
-            promptPreview: displayPrompt.length > 80 ? displayPrompt.substring(0, 77) + '...' : displayPrompt,
+            // The preview feeds title fallbacks, so it holds only the user's own
+            // text; `fullPrompt` keeps the style block for the transcript chips.
+            promptPreview: buildPromptPreview(displayPrompt),
             fullPrompt: displayPrompt,
             status: 'running',
             startTime: new Date(),
@@ -849,11 +870,15 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // message as "From <that chat>" rather than as typed by the user.
         const relayFrom = spawnedFromProcessId
             ? await resolveRelaySender(this.store, spawnedFromProcessId)
-            : undefined;
+            : isChatPayload(task.payload) && task.payload.context?.relayFrom?.source === 'chat'
+                ? task.payload.context.relayFrom
+                : undefined;
         const initialTurns: ConversationTurn[] = [
             {
                 role: 'user',
-                content: displayTurnContent,
+                // A message from another chat shows only what that chat wrote: the
+                // style, skills and mode blocks still go to the model, not the transcript.
+                content: relayFrom ? rawPrompt : displayTurnContent,
                 timestamp: process.startTime,
                 turnIndex: 0,
                 timeline: [],
@@ -943,6 +968,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const finalTimeline = (result as any)?.timeline
                 ?? mergeConsecutiveContentItems(this.getTimelineBuffer(processId) || []);
 
+            // A reply the user stopped is kept with a "Stopped" marker.
+            const userStopped = opts.cancelledTasks.has(task.id)
+                || (await getProcessInfo(this.store, processId))?.status === 'cancelling';
+
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
                 const appendResult = await this.appendFinalConversationTurn(
@@ -951,6 +980,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         return {
                             role: 'assistant' as const,
                             content: responseText,
+                            ...(userStopped ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                             timestamp: new Date(),
                             turnIndex,
                             toolCalls: (result as any)?.toolCalls || undefined,
@@ -1012,7 +1042,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 return {
                                     status: 'cancelled' as const,
                                     endTime: new Date(),
-                                    result: typeof result === 'string' ? result : JSON.stringify(result),
+                                    result: processResultText(result),
                                     ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                     metadata: finalMetadata,
                                     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -1034,7 +1064,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status: 'completed' as const,
                                 endTime: new Date(),
-                                result: typeof result === 'string' ? result : JSON.stringify(result),
+                                ...clearStaleRestartError(current.error),
+                                result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,
                                 ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -1127,7 +1158,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         ?? deriveScriptTitle((scriptPayload.script as string | undefined) ?? '');
                     void (async () => {
                         try {
-                            const existing = await this.store.getProcess(processId);
+                            const existing = await getProcessInfo(this.store, processId);
                             if (!existing?.title) {
                                 await this.store.updateProcess(processId, { title: titleText });
                             }
@@ -1136,7 +1167,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             logger.warn(LogCategory.AI, `Script title persistence failed for ${processId}: ${errMsg}`);
                         }
                     })();
-                } else {
+                } else if (isChatPayload(task.payload) || String(responseText).trim()) {
+                    // A chat with no reply (stopped early) is titled from the
+                    // user's text; other tasks still need a reply, since their
+                    // stored prompt is a placeholder.
                     setTimeout(() => this.onGenerateTitle(processId, combinedTurns), 0);
                 }
             } catch (err) {
@@ -1150,7 +1184,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             logger.debug(LogCategory.AI, `[QueueExecutor] Task ${task.id} failed in ${duration}ms: ${errorMsg}`);
 
             try {
-                const currentProcess = await this.store.getProcess(
+                const currentProcess = await getProcessInfo(
+                    this.store,
                     processId,
                     (task.payload as any)?.workspaceId as string | undefined,
                 );
@@ -1178,7 +1213,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 processId,
                                 (turnIndex) => ({
                                     role: 'assistant' as const,
-                                    content: partialContent || `Error: ${errorMsg}`,
+                                    content: partialContent || (wasCancelled ? '' : `Error: ${errorMsg}`),
                                     timestamp: new Date(),
                                     turnIndex,
                                     timeline: partialTimeline,
@@ -1221,6 +1256,20 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to update failed process status for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             }
 
+            // A stopped or failed chat still needs a title. The stop route may
+            // already have marked the process cancelled, so this runs whatever
+            // the status is; the title service skips titled and in-flight
+            // processes. Only real chats: other tasks store a placeholder
+            // prompt, not text the user typed.
+            if (isChatPayload(task.payload)) {
+                try {
+                    const turns = (await this.store.getProcess(processId))?.conversationTurns ?? [];
+                    setTimeout(() => this.onGenerateTitle(processId, turns), 0);
+                } catch (err) {
+                    logger.debug(LogCategory.AI, `[QueueExecutor] Failed to read turns for title of ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+                }
+            }
+
             return {
                 success: false,
                 error: error instanceof Error ? error : new Error(errorMsg),
@@ -1250,12 +1299,32 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // that opens a PR and is never opened would stay unbound. Runs on
             // every exit path — a chat that opened a PR and then crashed still
             // opened a PR. Self-swallowing; never fails the task.
-            await bindDetectedPullRequestsForProcess(
+            const prWorkspaceId = (task.payload as any)?.workspaceId as string | undefined;
+            const boundPrs = await bindDetectedPullRequestTargetsForProcess(
                 this.store,
                 processId,
-                (task.payload as any)?.workspaceId as string | undefined,
+                prWorkspaceId,
                 this.dataDir,
             );
+            // A sandbox chat's PRs also go on its sandbox, whose host tracks
+            // their state and closes the sandbox once they merge or close.
+            await recordDetectedSandboxPullRequests(
+                this.store,
+                processId,
+                prWorkspaceId,
+            );
+            // Project threads own their PRs: auto-fix CI and merge conflicts
+            // on them by default (once per PR, so turning it off sticks).
+            if (isProjectThreadWorkspace(prWorkspaceId)) {
+                const sandboxPrs = await bindDetectedSandboxPullRequests(this.store, processId, prWorkspaceId);
+                const triggerInfra = this.runtime.getTriggerInfra?.();
+                await autoArmPrRepairs({
+                    getDatabase: () => this.store.getDatabase(),
+                    createTrigger: triggerInfra?.createTrigger,
+                    enabled: () => triggerInfra?.autoRepairProjectThreads?.() ?? true,
+                    isOrchestrator: id => isOrchestratorProcess(this.store, id, prWorkspaceId),
+                }, prWorkspaceId, processId, [...boundPrs, ...sandboxPrs]);
+            }
         }
     }
 }

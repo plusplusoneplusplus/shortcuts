@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { readRestartResumeState } from '@plusplusoneplusplus/coc-client';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readRestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     RestartResumeService,
     RESTART_RESUME_DELAY_MS,
@@ -34,6 +38,32 @@ async function flush(): Promise<void> {
 }
 
 describe('RestartResumeService', () => {
+    it('persists cleanup across database reopen and reconnect reads', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'restart-recovery-'));
+        const dbPath = join(dir, 'processes.db');
+        let store = new SqliteProcessStore({ dbPath });
+        try {
+            await store.addProcess(chat({ status: 'completed', metadata: { type: 'chat', restartResume: {
+                interruptedAt: new Date(NOW).toISOString(), firesAt: new Date(NOW + RESTART_RESUME_DELAY_MS).toISOString(), attempt: 1, wakeupId: 'restart-resume_old',
+            } } }));
+            store.close();
+            store = new SqliteProcessStore({ dbPath });
+            const enqueue = vi.fn();
+            const cancel = vi.fn();
+            const recovery = new RestartResumeService({ store, getWakeups: () => ({ enqueue, cancel }), isEnabled: () => true });
+            await recovery.scheduleInterrupted([]);
+            expect(readRestartResumeState((await store.getProcess('p1'))?.metadata)).toBeUndefined();
+            expect(enqueue).not.toHaveBeenCalled();
+            expect(cancel).toHaveBeenCalledWith('restart-resume_old');
+            store.close();
+            store = new SqliteProcessStore({ dbPath });
+            expect((await store.getProcess('p1'))?.metadata?.restartResume).toBeUndefined();
+            expect((await store.getProcessSummaries()).entries[0].status).toBe('completed');
+        } finally {
+            store.close();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
     let enqueued: WakeupEnqueueOptions[];
     let cancelled: string[];
     let enabled: boolean;
@@ -52,6 +82,7 @@ describe('RestartResumeService', () => {
         const processes = new Map<string, AIProcess>([[process.id, process]]);
         const store = {
             getProcess: vi.fn(async (id: string) => processes.get(id)),
+            getAllProcesses: vi.fn(async () => [...processes.values()].filter(p => p.status === 'completed' || p.status === 'cancelled')),
             updateProcess: vi.fn(async (id: string, updates: Partial<AIProcess>) => {
                 const current = processes.get(id);
                 if (current) processes.set(id, { ...current, ...updates });
@@ -95,6 +126,15 @@ describe('RestartResumeService', () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it('resumes a chat listed twice (sweep and restart intent) once, and never an archived chat', async () => {
+        const { service } = setup(chat());
+        expect(await service.scheduleInterrupted(['p1', 'p1'])).toBe(1);
+        expect(enqueued).toHaveLength(1);
+        expect(cancelled).toEqual([]);
+        expect(await setup(chat({ archived: true } as Partial<AIProcess>)).service.scheduleInterrupted(['p1'])).toBe(0);
+        expect(enqueued).toHaveLength(1);
+    });
+
     it('skips turns idle for more than 24 hours, judged by the last turn', async () => {
         const old = chat({ startTime: new Date(NOW - 30 * HOUR), endTime: undefined });
         expect(await setup(old, [{ timestamp: new Date(NOW - 25 * HOUR) }]).service.scheduleInterrupted(['p1'])).toBe(0);
@@ -120,6 +160,37 @@ describe('RestartResumeService', () => {
         await change({ ...processes.get('p1')!, status: 'queued' });
         expect(state()).toBeUndefined();
         expect(cancelled).toEqual([enqueued[0].wakeupId]);
+    });
+
+    it.each(['completed', 'cancelled'] as const)('clears persisted stale recovery on startup for %s chats without scheduling work', async status => {
+        const first = setup(chat());
+        await first.service.scheduleInterrupted(['p1']);
+        const persisted = { ...first.processes.get('p1')!, status };
+        enqueued = [];
+        const restarted = setup(persisted);
+        await restarted.service.scheduleInterrupted([]);
+        expect(restarted.state()).toBeUndefined();
+        expect(enqueued).toEqual([]);
+        expect(cancelled).toContain(first.state()!.wakeupId);
+    });
+
+    it('does not resume a completed chat carrying an old pending marker', async () => {
+        const { service, processes, state } = setup(chat());
+        await service.scheduleInterrupted(['p1']);
+        processes.set('p1', { ...processes.get('p1')!, status: 'completed' });
+        expect(await service.resumeNow('p1')).toBe(false);
+        expect(enqueued).toHaveLength(1);
+        expect(state()).toBeUndefined();
+    });
+
+    it('does not restore recovery from a delayed running event after completion', async () => {
+        const { service, processes, state } = setup(chat());
+        await service.scheduleInterrupted(['p1']);
+        const running = { ...processes.get('p1')!, status: 'running' as const };
+        processes.set('p1', { ...running, status: 'completed' });
+        service.onProcessChanged(running);
+        await flush();
+        expect(state()).toBeUndefined();
     });
 
     it('counts up when a resume is cut off again and stops after the cap', async () => {

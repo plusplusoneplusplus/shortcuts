@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DiscoveredSkill, InstallSkillsRequest, ScanSkillsResponse } from '@plusplusoneplusplus/coc-client';
+import type { DiscoveredSkill, InstallSkillsRequest, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { SkillsNotification, WorkspaceSkillsClientResolver } from './useWorkspaceSkillsController';
+import { skillsApi } from '../../api/skills';
 
 export type InstallSource = 'bundled' | 'github';
 
@@ -69,7 +70,7 @@ export function useSkillInstallController({
         const requestScope = scopeGeneration.current;
         setLoadingBundled(true);
         setBundledError('');
-        resolveClientRef.current(workspaceId).skills.listBundledWorkspace(workspaceId)
+        skillsApi(resolveClientRef.current(workspaceId)).listBundledWorkspace(workspaceId)
             .then(skills => {
                 if (requestGeneration !== bundledGeneration.current || requestScope !== scopeGeneration.current) {return;}
                 setBundledSkills(skills);
@@ -122,7 +123,7 @@ export function useSkillInstallController({
         setSelectedGithub(new Set());
         setScanning(true);
         try {
-            const result = await resolveClientRef.current(workspaceId).skills.scanWorkspace(workspaceId, { url: githubUrl });
+            const result = await skillsApi(resolveClientRef.current(workspaceId)).scanWorkspace(workspaceId, { url: githubUrl });
             if (requestGeneration !== scanGeneration.current || requestScope !== scopeGeneration.current) {return;}
             if (!result.success) {
                 setScanError(result.error || 'Scan failed');
@@ -153,7 +154,7 @@ export function useSkillInstallController({
             };
         setInstalling(true);
         try {
-            const result = await resolveClientRef.current(workspaceId).skills.installWorkspace(workspaceId, request);
+            const result = await skillsApi(resolveClientRef.current(workspaceId)).installWorkspace(workspaceId, request);
             if (requestGeneration !== installGeneration.current || requestScope !== scopeGeneration.current) {return;}
             if (result.failed > 0) {
                 notifyRef.current?.(`${result.installed} skill(s) installed, ${result.failed} failed`, 'error');

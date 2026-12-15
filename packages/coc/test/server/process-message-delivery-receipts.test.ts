@@ -78,10 +78,15 @@ describe('durable review admission', () => {
             guard?.(await store.getProcess(processId, workspaceId));
             return bridge.enqueue!(input);
         };
+        // Set up before counting so only the delivery's own reads count; the
+        // store's internal reads (e.g. on updateProcess) must not shift them.
+        if (boundary === 'buffer') await store.updateProcess(processId, { status: 'running' });
         const getProcess = store.getProcess.bind(store);
         let reads = 0;
+        // Read 1 is the first admission check; read 2 is the re-read just
+        // before queueing (enqueue path) or buffering (running parent).
         const spy = vi.spyOn(store, 'getProcess').mockImplementation(async (...args) => {
-            if (++reads === (boundary === 'mode' ? 2 : 3)) enabled = false;
+            if (++reads === (boundary === 'waiting' ? 3 : 2)) enabled = false;
             return getProcess(...args);
         });
         let release!: () => void;
@@ -93,13 +98,14 @@ describe('durable review admission', () => {
                 return new Promise<void>(resolve => { release = resolve; });
             })
             : undefined;
-        if (boundary === 'buffer') await store.updateProcess(processId, { status: 'running' });
         try {
             if (held) await ready;
             const pending = service.deliverOnce(workspaceId, processId, wakeSource.deliveryId,
                 { ...review, turnSource: wakeSource }, validate);
             if (held) { enabled = false; release(); }
             await expect(pending).rejects.toThrow('Revoked');
+            // Waiting is revoked at the first check; mode and buffer at the admission re-read.
+            expect(validate).toHaveBeenCalledTimes(boundary === 'waiting' ? 1 : 2);
             expect(queue.getAll()).toEqual([]);
             expect((await getProcess(processId))?.conversationTurns ?? []).toEqual([]);
             expect((await getProcess(processId))?.pendingMessages ?? []).toEqual([]);
@@ -133,6 +139,18 @@ describe('durable review admission', () => {
             ...source, deliveryId: 'repair-2',
         } })).rejects.toThrow('originating workspace');
         await expect(wake()).rejects.toThrow('Sentinel wake');
+    });
+
+    it('stores the PR auto-fix marker on the repair turn and queues the exact prompt', async () => {
+        await store.updateProcess(processId, { metadata: { workspaceId, mode: 'ask', provider: 'copilot' } });
+        const prompt = 'PR #1623 has a confirmed merge conflict. This existing-PR repair is explicitly authorized.';
+        const prAutoFix = { kind: 'conflict' as const, prNumber: '1623', prUrl: 'https://github.com/o/r/pull/1623' };
+        const source = { source: 'trigger' as const, triggerId: 'repair-monitor', deliveryId: 'repair-fix', prAutoFix };
+        await service.deliverPrRepairOnce(workspaceId, processId, 'repair-fix', { content: prompt, displayContent: prompt, turnSource: source });
+        expect(queue.getTask('repair-fix')?.payload).toMatchObject({ prompt, context: source });
+        restart();
+        const turn = (await store.getProcess(processId))?.conversationTurns?.at(-1);
+        expect(turn).toMatchObject({ role: 'user', content: prompt, turnSource: source });
     });
 
     function repair(id = 'repair-1', owner = processId) {

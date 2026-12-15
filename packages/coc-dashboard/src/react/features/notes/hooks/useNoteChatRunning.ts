@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { NoteTreeNode } from '../notesApi';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { notesFiles } from '../notesFiles';
 import { useQueueOptional } from '../../../contexts/QueueContext';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../../api/workspaceReads';
 
@@ -8,7 +9,7 @@ import { workspaceReadCacheKey, workspaceReadSource } from '../../../api/workspa
  * Live "chat ongoing" signal for the notes tree (AC-01).
  *
  * A note's bound chat task (from `note_chat_bindings`, exposed via
- * `notes.listChatBindings()` → notePath → taskId) is "ongoing" when that task's
+ * `notesFiles(client).listChatBindings()` → notePath → taskId) is "ongoing" when that task's
  * live status in the existing queue store is `running` or `cancelling`. No new
  * server endpoint or persistent state is introduced — the bindings listing and
  * QueueContext are both pre-existing sources.
@@ -83,7 +84,7 @@ export function useNoteChatRunning(workspaceId: string): (node: NoteTreeNode) =>
         // Access `.notes` inside the promise chain so a client without the notes
         // domain (isolated tests) rejects into .catch instead of throwing here.
         void Promise.resolve()
-            .then(() => cloneClient.notes.listChatBindings(workspaceId))
+            .then(() => notesFiles(cloneClient).listChatBindings(workspaceId))
             .then(res => {
                 if (cancelled) return;
                 const next: Record<string, string> = {};

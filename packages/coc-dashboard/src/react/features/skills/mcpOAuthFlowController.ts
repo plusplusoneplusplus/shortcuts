@@ -12,6 +12,9 @@
  * dropped and the poller stops itself instead of refreshing the wrong panel.
  */
 
+import { ExtensionService, McpAuthStatus } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
+
 export const AUTH_POLL_INTERVAL_MS = 2_000;
 export const AUTH_POLL_TIMEOUT_MS = 10 * 60 * 1_000;
 
@@ -25,7 +28,7 @@ export interface McpOAuthPollHandlers {
 export interface McpOAuthStartOptions {
     /** Unique key for this poller (typically the server name). */
     key: string;
-    /** OAuth request id returned by `POST /mcp-oauth/start`. */
+    /** Sign-in request id returned by ExtensionService.CreateMcpAuthRequest. */
     requestId: string;
     /** API base, e.g. the result of `getApiBase()`. */
     apiBase: string;
@@ -39,11 +42,6 @@ export interface McpOAuthStartOptions {
     isStale?: () => boolean;
 }
 
-interface PendingEntry {
-    status?: string;
-    error?: string;
-}
-
 /**
  * Manages the active OAuth pollers for a panel instance. One poller per key;
  * starting a second poller for the same key replaces the first.
@@ -51,7 +49,7 @@ interface PendingEntry {
 export class McpOAuthFlowController {
     private readonly pollers = new Map<string, ReturnType<typeof setInterval>>();
 
-    /** Begin polling `mcp-oauth/pending/:requestId` until it settles or times out. */
+    /** Begin polling the sign-in request (ExtensionService.GetMcpAuthRequest) until it settles or times out. */
     startPolling(options: McpOAuthStartOptions, handlers: McpOAuthPollHandlers): void {
         const {
             key,
@@ -65,28 +63,24 @@ export class McpOAuthFlowController {
         // Replace any existing poller for this key.
         this.stop(key);
 
-        const url = `${apiBase}/mcp-oauth/pending/${encodeURIComponent(requestId)}`;
+        const rpc = createRpcClient(ExtensionService, { apiBase });
         const startedAt = Date.now();
 
         const tick = async (): Promise<void> => {
             if (isStale?.()) { this.stop(key); return; }
             try {
-                const r = await fetch(url);
+                const entry = (await rpc.getMcpAuthRequest({ id: requestId })).request;
                 // The workspace may have switched during the round-trip.
                 if (isStale?.()) { this.stop(key); return; }
-                if (r.ok) {
-                    const entry = await r.json() as PendingEntry;
-                    if (isStale?.()) { this.stop(key); return; }
-                    if (entry.status === 'completed') {
-                        this.stop(key);
-                        handlers.onCompleted();
-                        return;
-                    }
-                    if (entry.status === 'failed') {
-                        this.stop(key);
-                        handlers.onFailed(entry.error ?? 'Authorization failed');
-                        return;
-                    }
+                if (entry?.status === McpAuthStatus.COMPLETED) {
+                    this.stop(key);
+                    handlers.onCompleted();
+                    return;
+                }
+                if (entry?.status === McpAuthStatus.FAILED) {
+                    this.stop(key);
+                    handlers.onFailed(entry.error || 'Authorization failed');
+                    return;
                 }
             } catch {
                 // Transient network error — keep polling until timeout.

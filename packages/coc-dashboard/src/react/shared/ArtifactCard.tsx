@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import type { ChatArtifactRef } from '../utils/conversationScan';
-import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
@@ -27,7 +27,7 @@ export function artifactKindLabel(kind: string): string {
 
 /** A function that opens an artifact in this chat's panel tab, or null when no panel shows the chat. */
 export function useOpenChatArtifact(workspaceId: string | undefined, chatId: string | undefined): ((ref: ChatArtifactRef) => void) | null {
-    const host = useUnifiedPanelHostForChat(chatId);
+    const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
     return useMemo(() => {
         if (host === null || !workspaceId) return null;
@@ -56,14 +56,14 @@ export function ArtifactCard({ artifact, onOpen }: { artifact: ChatArtifactRef; 
                     {artifactKindLabel(artifact.kind)}{artifact.revision > 1 ? ` · rev ${artifact.revision}` : ''}
                 </span>
             </span>
-            {onOpen && <span className="shrink-0 text-[11px] text-[#0078d4] dark:text-[#3794ff]">Open ↗</span>}
+            {onOpen && <span className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">Open ↗</span>}
         </>
     );
     const className = 'flex w-full max-w-sm items-center gap-2 rounded-md border border-[#e0e0e0] bg-white px-2.5 py-1.5 text-left dark:border-[#3c3c3c] dark:bg-[#252526]';
     return onOpen ? (
         <button
             type="button"
-            className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc]`}
+            className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]`}
             onClick={() => onOpen(artifact)}
             title="Open as a tab in the right panel"
             data-testid="artifact-card"

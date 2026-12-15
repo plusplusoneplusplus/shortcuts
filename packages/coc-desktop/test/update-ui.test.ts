@@ -48,7 +48,8 @@ describe('native update dialogs', () => {
         }));
         const install = vi.fn(async () => {});
         const quit = vi.fn();
-        const fetchFn = vi.fn(async () => new Response(JSON.stringify({ running: [{}, {}] })));
+        // GetQueue answer (Connect JSON): two running tasks.
+        const fetchFn = vi.fn(async () => new Response(JSON.stringify({ queue: { stats: { running: 2 } } })));
         const coordinator = new UpdateCoordinator({
             downloadOptions: { tempDir: '/temp' }, download,
             setProgress: vi.fn(), ...dialogs,

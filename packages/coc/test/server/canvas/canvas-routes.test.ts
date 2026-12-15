@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Code } from '@connectrpc/connect';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import * as fs from 'fs';
@@ -7,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { artifactFilesRpc, artifactsRoot, recordPath, rpcCode, rpcFailure } from '../../helpers/artifact-files-rpc';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
@@ -53,6 +55,7 @@ describe('canvas routes', () => {
     let dataDir: string;
     let store: CanvasStore;
     let handler: ReturnType<typeof createRouter>;
+    let rpc: ReturnType<typeof artifactFilesRpc>;
     let broadcastProcessEvent: ReturnType<typeof vi.fn>;
 
     it('includes the persisted Kusto kind in route mutation SSE notifications', () => {
@@ -71,7 +74,7 @@ describe('canvas routes', () => {
         store = new CanvasStore(dataDir);
         broadcastProcessEvent = vi.fn();
         const routes: Route[] = [];
-        registerCanvasRoutes(routes, dataDir, () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer));
+        rpc = artifactFilesRpc(registerCanvasRoutes(routes, dataDir, () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer)));
         handler = createRouter({ routes, spaHtml: '' });
     });
 
@@ -79,48 +82,41 @@ describe('canvas routes', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    it('lists canvases, optionally filtered by processId', async () => {
+    it('lists canvases, optionally filtered by chat', async () => {
         store.createCanvas({ workspaceId: WS, title: 'A', content: 'a', processId: 'p1' });
         const b = store.createCanvas({ workspaceId: WS, title: 'B', content: 'b', processId: 'p2' });
 
-        const all = await request(handler, 'GET', `/api/workspaces/${WS}/canvases`);
-        expect(all.status).toBe(200);
-        expect(all.body.canvases).toHaveLength(2);
+        const all = await rpc.listFiles({ root: artifactsRoot(WS) });
+        expect(all.files).toHaveLength(2);
 
-        const filtered = await request(handler, 'GET', `/api/workspaces/${WS}/canvases?processId=p2`);
-        expect(filtered.status).toBe(200);
-        expect(filtered.body.canvases).toHaveLength(1);
-        expect(filtered.body.canvases[0].id).toBe(b.id);
+        const filtered = await rpc.listFiles({ root: artifactsRoot(WS, 'p2') });
+        expect(filtered.files.map(f => f.path)).toEqual([recordPath(WS, b.id)]);
+        expect(filtered.files[0].document?.chatId).toBe('p2');
     });
 
     it('returns a full canvas record', async () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: '# Body' });
-        const res = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}`);
-        expect(res.status).toBe(200);
-        expect(res.body.canvas.content).toBe('# Body');
-        expect(res.body.canvas.revision).toBe(1);
+        const got = await rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id) });
+        expect(got.content).toBe('# Body');
+        expect(got.file?.revision).toBe('1');
+        expect(got.file?.name).toBe('Doc');
     });
 
-    it('404s on a missing canvas and 400s on an invalid id', async () => {
-        const missing = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/missing-000000`);
-        expect(missing.status).toBe(404);
-
-        const invalid = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/..%2Fescape`);
-        expect(invalid.status).toBe(400);
+    it('fails NotFound on a missing canvas and InvalidArgument on an invalid id', async () => {
+        expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, 'missing-000000') }))).toBe(Code.NotFound);
+        expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, '../escape') }))).toBe(Code.InvalidArgument);
     });
 
     it('saves user content with a revision check and broadcasts canvas-updated', async () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'old', processId: 'p1' });
 
-        const res = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${c.id}`, {
-            content: 'new',
-            expectedRevision: 1,
+        const updated = await rpc.updateFile({
+            root: artifactsRoot(), path: recordPath(WS, c.id), content: 'new', updateMask: { paths: ['content'] }, baseRevision: '1',
         });
 
-        expect(res.status).toBe(200);
-        expect(res.body.canvas.content).toBe('new');
-        expect(res.body.canvas.revision).toBe(2);
-        expect(res.body.canvas.lastEditor).toBe('user');
+        expect(updated.file?.revision).toBe('2');
+        expect(updated.file?.document?.lastEditor).toBe('user');
+        expect((await rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id) })).content).toBe('new');
 
         expect(broadcastProcessEvent).toHaveBeenCalledWith(expect.objectContaining({
             type: 'canvas-updated',
@@ -132,19 +128,17 @@ describe('canvas routes', () => {
         }));
     });
 
-    it('returns 409 with the current record on a stale save', async () => {
+    it('fails Aborted with the current revision on a stale save', async () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'v1' });
         store.updateCanvas(WS, c.id, { content: 'v2', editor: 'ai' });
 
-        const res = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${c.id}`, {
-            content: 'stale write',
-            expectedRevision: 1,
-        });
+        const failure = await rpcFailure(rpc.updateFile({
+            root: artifactsRoot(), path: recordPath(WS, c.id), content: 'stale write', updateMask: { paths: ['content'] }, baseRevision: '1',
+        }));
 
-        expect(res.status).toBe(409);
-        expect(res.body.error).toBe('revision-conflict');
-        expect(res.body.currentRevision).toBe(2);
-        expect(res.body.canvas.content).toBe('v2');
+        expect(failure.code).toBe(Code.Aborted);
+        expect(failure.rawMessage).toMatch(/revision 2/);
+        expect((await rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id) })).content).toBe('v2');
         expect(broadcastProcessEvent).not.toHaveBeenCalled();
     });
 
@@ -152,17 +146,14 @@ describe('canvas routes', () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'v1' });
         store.updateCanvas(WS, c.id, { content: 'v2', editor: 'ai' });
 
-        const list = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/versions`);
-        expect(list.status).toBe(200);
-        expect(list.body.versions.map((v: any) => v.revision)).toEqual([2, 1]);
-        expect(list.body.versions[0].content).toBeUndefined();
+        const list = await rpc.listFiles({ root: artifactsRoot(), path: recordPath(WS, c.id), versions: true });
+        expect(list.files.map(f => f.revision)).toEqual(['2', '1']);
 
-        const v1 = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/versions/1`);
-        expect(v1.status).toBe(200);
-        expect(v1.body.version.content).toBe('v1');
+        const v1 = await rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id), revision: '1' });
+        expect(v1.content).toBe('v1');
+        expect(v1.file?.revision).toBe('1');
 
-        const missing = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/versions/9`);
-        expect(missing.status).toBe(404);
+        expect(await rpcCode(rpc.getFile({ root: artifactsRoot(), path: recordPath(WS, c.id), revision: '9' }))).toBe(Code.NotFound);
     });
 
     it('404s extension routes for a non-extension canvas', async () => {
@@ -174,10 +165,10 @@ describe('canvas routes', () => {
         expect(cap.status).toBe(404);
     });
 
-    it('rejects an empty save body', async () => {
+    it('rejects an empty save', async () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'v1' });
-        const res = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${c.id}`, {});
-        expect(res.status).toBe(400);
+        expect(await rpcCode(rpc.updateFile({ root: artifactsRoot(), path: recordPath(WS, c.id), updateMask: { paths: [] } })))
+            .toBe(Code.InvalidArgument);
     });
 
     describe('excalidraw canvases inherit canvas features (AC-06)', () => {
@@ -187,41 +178,34 @@ describe('canvas routes', () => {
             appState: {},
         });
 
-        it('lists an excalidraw canvas filtered by processId', async () => {
+        it('lists an excalidraw canvas filtered by chat', async () => {
             const diagram = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw', processId: 'p-diagram' });
             store.createCanvas({ workspaceId: WS, title: 'Notes', content: '# notes', processId: 'p-other' });
 
-            const res = await request(handler, 'GET', `/api/workspaces/${WS}/canvases?processId=p-diagram`);
-            expect(res.status).toBe(200);
-            expect(res.body.canvases).toHaveLength(1);
-            expect(res.body.canvases[0].id).toBe(diagram.id);
-            expect(res.body.canvases[0].type).toBe('excalidraw');
+            const listed = await rpc.listFiles({ root: artifactsRoot(WS, 'p-diagram') });
+            expect(listed.files).toHaveLength(1);
+            expect(listed.files[0].path).toBe(recordPath(WS, diagram.id));
+            expect(listed.files[0].document?.format).toBe('excalidraw');
         });
 
         it('versions and revision-checks an excalidraw canvas like any other', async () => {
             const c = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw' });
+            const path = recordPath(WS, c.id);
+            const save = (content: string) => rpc.updateFile({ root: artifactsRoot(), path, content, updateMask: { paths: ['content'] }, baseRevision: '1' });
 
-            const second = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${c.id}`, {
-                content: scene('box2'),
-                expectedRevision: 1,
-            });
-            expect(second.status).toBe(200);
-            expect(second.body.canvas.revision).toBe(2);
-            expect(second.body.canvas.type).toBe('excalidraw');
+            const second = await save(scene('box2'));
+            expect(second.file?.revision).toBe('2');
+            expect(second.file?.document?.format).toBe('excalidraw');
 
-            const versions = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/versions`);
-            expect(versions.body.versions.map((v: any) => v.revision)).toEqual([2, 1]);
+            const versions = await rpc.listFiles({ root: artifactsRoot(), path, versions: true });
+            expect(versions.files.map(f => f.revision)).toEqual(['2', '1']);
 
-            const v1 = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/versions/1`);
-            expect(JSON.parse(v1.body.version.content).elements[0].id).toBe('box1');
+            const v1 = await rpc.getFile({ root: artifactsRoot(), path, revision: '1' });
+            expect(JSON.parse(v1.content).elements[0].id).toBe('box1');
 
-            const stale = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${c.id}`, {
-                content: scene('box3'),
-                expectedRevision: 1,
-            });
-            expect(stale.status).toBe(409);
-            expect(stale.body.error).toBe('revision-conflict');
-            expect(stale.body.currentRevision).toBe(2);
+            const stale = await rpcFailure(save(scene('box3')));
+            expect(stale.code).toBe(Code.Aborted);
+            expect(stale.rawMessage).toMatch(/revision 2/);
         });
     });
 });

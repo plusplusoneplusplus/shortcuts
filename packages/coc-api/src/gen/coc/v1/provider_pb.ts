@@ -2,48 +2,42 @@
 // @generated from file coc/v1/provider.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/provider.proto.
  */
 export const file_coc_v1_provider: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKJAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJIvIBCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEh8KB2VmZm9ydHMYAyADKAsyDi5jb2MudjEuRWZmb3J0EhYKDmRlZmF1bHRfZWZmb3J0GAQgASgJEg8KB2VuYWJsZWQYBSABKAgSHQoVY29udGV4dF93aW5kb3dfdG9rZW5zGAYgASgDEhkKEW1heF9wcm9tcHRfdG9rZW5zGAcgASgDEg4KBnZpc2lvbhgIIAEoCBIaChJiaWxsaW5nX211bHRpcGxpZXIYCSABKAESHwoXbG9uZ19jb250ZXh0X21heF90b2tlbnMYCiABKAMiIgoGRWZmb3J0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiFgoUTGlzdFByb3ZpZGVyc1JlcXVlc3QiVgoVTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEiMKCXByb3ZpZGVycxgBIAMoCzIQLmNvYy52MS5Qcm92aWRlchIYChBkZWZhdWx0X3Byb3ZpZGVyGAIgASgJIiUKEUxpc3RNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIjMKEkxpc3RNb2RlbHNSZXNwb25zZRIdCgZtb2RlbHMYASADKAsyDS5jb2MudjEuTW9kZWwiPgoXU2V0RW5hYmxlZE1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSEQoJbW9kZWxfaWRzGAIgAygJIi0KGFNldEVuYWJsZWRNb2RlbHNSZXNwb25zZRIRCgltb2RlbF9pZHMYASADKAkiKwoXTGlzdE1vZGVsRWZmb3J0c1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiigEKGExpc3RNb2RlbEVmZm9ydHNSZXNwb25zZRI+CgdlZmZvcnRzGAEgAygLMi0uY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXNwb25zZS5FZmZvcnRzRW50cnkaLgoMRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiSwoVU2V0TW9kZWxFZmZvcnRSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJEg4KBmVmZm9ydBgDIAEoCSKGAQoWU2V0TW9kZWxFZmZvcnRSZXNwb25zZRI8CgdlZmZvcnRzGAEgAygLMisuY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2UuRWZmb3J0c0VudHJ5Gi4KDEVmZm9ydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBMqMDCg9Qcm92aWRlclNlcnZpY2USTAoNTGlzdFByb3ZpZGVycxIcLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USQwoKTGlzdE1vZGVscxIZLmNvYy52MS5MaXN0TW9kZWxzUmVxdWVzdBoaLmNvYy52MS5MaXN0TW9kZWxzUmVzcG9uc2USVQoQU2V0RW5hYmxlZE1vZGVscxIfLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVxdWVzdBogLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USVQoQTGlzdE1vZGVsRWZmb3J0cxIfLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVxdWVzdBogLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USTwoOU2V0TW9kZWxFZmZvcnQSHS5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXF1ZXN0Gh4uY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSLBBQoNQWdlbnRQcm92aWRlchIRCglhdmFpbGFibGUYASABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAIgASgJEh0KBm1vZGVscxgDIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAQgASgJEg4KBmxvY2tlZBgFIAEoCBIWCg5pbnN0YWxsX3N0YXR1cxgGIAEoCRIVCg1pbnN0YWxsX2Vycm9yGAcgASgJEikKBXF1b3RhGAggASgLMhUuY29jLnYxLlByb3ZpZGVyUXVvdGFIAIgBARIVCg1zZGtfYXZhaWxhYmxlGAkgASgIEhEKCXNka19lcnJvchgKIAEoCRIWCg5lbmFibGVkX21vZGVscxgLIAMoCRI+Cg1tb2RlbF9lZmZvcnRzGAwgAygLMicuY29jLnYxLkFnZW50UHJvdmlkZXIuTW9kZWxFZmZvcnRzRW50cnkSPAoMZWZmb3J0X3RpZXJzGA0gAygLMiYuY29jLnYxLkFnZW50UHJvdmlkZXIuRWZmb3J0VGllcnNFbnRyeRJLChRlZmZvcnRfdGllcl9kZWZhdWx0cxgOIAMoCzItLmNvYy52MS5BZ2VudFByb3ZpZGVyLkVmZm9ydFRpZXJEZWZhdWx0c0VudHJ5GjMKEU1vZGVsRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaRgoQRWZmb3J0VGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEaTQoXRWZmb3J0VGllckRlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBQggKBl9xdW90YSJICg1Qcm92aWRlclF1b3RhEigKCXNuYXBzaG90cxgBIAMoCzIVLmNvYy52MS5RdW90YVNuYXBzaG90Eg0KBWVycm9yGAIgASgJItQBCg1RdW90YVNuYXBzaG90EgwKBHR5cGUYASABKAkSEQoJdW5saW1pdGVkGAIgASgIEhUKDXVzZWRfcmVxdWVzdHMYAyABKAESHAoUZW50aXRsZW1lbnRfcmVxdWVzdHMYBCABKAESHAoUcmVtYWluaW5nX3BlcmNlbnRhZ2UYBSABKAESKgoidXNhZ2VfYWxsb3dlZF93aXRoX2V4aGF1c3RlZF9xdW90YRgGIAEoCBIPCgdvdmVyYWdlGAcgASgBEhIKCnJlc2V0X2RhdGUYCCABKAki8gEKBU1vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHwoHZWZmb3J0cxgDIAMoCzIOLmNvYy52MS5FZmZvcnQSFgoOZGVmYXVsdF9lZmZvcnQYBCABKAkSDwoHZW5hYmxlZBgFIAEoCBIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYBiABKAMSGQoRbWF4X3Byb21wdF90b2tlbnMYByABKAMSDgoGdmlzaW9uGAggASgIEhoKEmJpbGxpbmdfbXVsdGlwbGllchgJIAEoARIfChdsb25nX2NvbnRleHRfbWF4X3Rva2VucxgKIAEoAyIiCgZFZmZvcnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSI7CgpFZmZvcnRUaWVyEg0KBW1vZGVsGAEgASgJEg4KBmVmZm9ydBgCIAEoCRIOCgZzb3VyY2UYAyABKAkiWAoRUXVlcnlNb2RlbFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSDgoGcHJvbXB0GAIgASgJEg0KBW1vZGVsGAMgASgJEhIKCnRpbWVvdXRfbXMYBCABKAUiXgoSUXVlcnlNb2RlbFJlc3BvbnNlEhAKCHJlc3BvbnNlGAEgASgJEg0KBW1vZGVsGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSEwoLZHVyYXRpb25fbXMYBCABKANiBnByb3RvMw");
 
 /**
- * @generated from message coc.v1.Provider
+ * An agent provider's own fields on its Extension (the provider id is the
+ * key of the extension id; Extension.enabled says it is turned on).
+ *
+ * @generated from message coc.v1.AgentProvider
  */
-export type Provider = Message<"coc.v1.Provider"> & {
-  /**
-   * Id used in ModelChoice.provider, for example "claude".
-   *
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * @generated from field: string name = 2;
-   */
-  name: string;
-
+export type AgentProvider = Message<"coc.v1.AgentProvider"> & {
   /**
    * False when the provider is installed but signed out or turned off.
    *
-   * @generated from field: bool available = 3;
+   * @generated from field: bool available = 1;
    */
   available: boolean;
 
   /**
    * Why it isn't available, for display.
    *
-   * @generated from field: string unavailable_reason = 4;
+   * @generated from field: string unavailable_reason = 2;
    */
   unavailableReason: string;
 
   /**
-   * @generated from field: repeated coc.v1.Model models = 5;
+   * List with provider_models: what the pickers offer (id, name, efforts).
+   * Get: the whole catalog, each with enabled, limits and billing.
+   *
+   * @generated from field: repeated coc.v1.Model models = 3;
    */
   models: Model[];
 
@@ -51,17 +45,176 @@ export type Provider = Message<"coc.v1.Provider"> & {
    * Model a new chat gets when none is picked; empty when the provider
    * chooses its own default (the chat then reports what it ran on).
    *
-   * @generated from field: string default_model = 6;
+   * @generated from field: string default_model = 4;
    */
   defaultModel: string;
+
+  /**
+   * Can't be turned off (Copilot).
+   *
+   * @generated from field: bool locked = 5;
+   */
+  locked: boolean;
+
+  /**
+   * Optional SDK package state: "not-installed", "installing", "installed",
+   * "install-failed"; empty for providers that need no install.
+   *
+   * @generated from field: string install_status = 6;
+   */
+  installStatus: string;
+
+  /**
+   * Why the last install failed, when install_status is "install-failed".
+   *
+   * @generated from field: string install_error = 7;
+   */
+  installError: string;
+
+  /**
+   * Account quota; set only with ListExtensionsRequest.provider_quota when
+   * the server checks this provider's quota.
+   *
+   * @generated from field: optional coc.v1.ProviderQuota quota = 8;
+   */
+  quota?: ProviderQuota | undefined;
+
+  /**
+   * With ListExtensionsRequest.check_sdk: the provider's SDK answers, whether
+   * or not the provider is turned on, and why not when it doesn't.
+   *
+   * @generated from field: bool sdk_available = 9;
+   */
+  sdkAvailable: boolean;
+
+  /**
+   * @generated from field: string sdk_error = 10;
+   */
+  sdkError: string;
+
+  /**
+   * Get, and Update with "agent_provider.enabled_models": the models the
+   * pickers offer.
+   *
+   * @generated from field: repeated string enabled_models = 11;
+   */
+  enabledModels: string[];
+
+  /**
+   * Get, and Update with "agent_provider.model_efforts" (whole replace):
+   * model id -> the effort it runs at when a chat doesn't pick one.
+   *
+   * @generated from field: map<string, string> model_efforts = 12;
+   */
+  modelEfforts: { [key: string]: string };
+
+  /**
+   * Get, and Update with "agent_provider.effort_tiers" (whole replace; tiers
+   * left out fall back to the defaults): tier key ("very-low", "low",
+   * "medium", "high") -> the model and effort it runs.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> effort_tiers = 13;
+   */
+  effortTiers: { [key: string]: EffortTier };
+
+  /**
+   * Get: the provider's built-in tiers.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> effort_tier_defaults = 14;
+   */
+  effortTierDefaults: { [key: string]: EffortTier };
 };
 
 /**
- * Describes the message coc.v1.Provider.
- * Use `create(ProviderSchema)` to create a new message.
+ * Describes the message coc.v1.AgentProvider.
+ * Use `create(AgentProviderSchema)` to create a new message.
  */
-export const ProviderSchema: GenMessage<Provider> = /*@__PURE__*/
+export const AgentProviderSchema: GenMessage<AgentProvider> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 0);
+
+/**
+ * A provider account's quota, from the server's quota cache.
+ *
+ * @generated from message coc.v1.ProviderQuota
+ */
+export type ProviderQuota = Message<"coc.v1.ProviderQuota"> & {
+  /**
+   * @generated from field: repeated coc.v1.QuotaSnapshot snapshots = 1;
+   */
+  snapshots: QuotaSnapshot[];
+
+  /**
+   * Set when the quota could not be read.
+   *
+   * @generated from field: string error = 2;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.ProviderQuota.
+ * Use `create(ProviderQuotaSchema)` to create a new message.
+ */
+export const ProviderQuotaSchema: GenMessage<ProviderQuota> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 1);
+
+/**
+ * One quota category, for example "chat" or "premium_interactions".
+ *
+ * @generated from message coc.v1.QuotaSnapshot
+ */
+export type QuotaSnapshot = Message<"coc.v1.QuotaSnapshot"> & {
+  /**
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: bool unlimited = 2;
+   */
+  unlimited: boolean;
+
+  /**
+   * @generated from field: double used_requests = 3;
+   */
+  usedRequests: number;
+
+  /**
+   * @generated from field: double entitlement_requests = 4;
+   */
+  entitlementRequests: number;
+
+  /**
+   * 0.0-1.0 share of the quota left.
+   *
+   * @generated from field: double remaining_percentage = 5;
+   */
+  remainingPercentage: number;
+
+  /**
+   * @generated from field: bool usage_allowed_with_exhausted_quota = 6;
+   */
+  usageAllowedWithExhaustedQuota: boolean;
+
+  /**
+   * @generated from field: double overage = 7;
+   */
+  overage: number;
+
+  /**
+   * ISO 8601 reset time; empty when unknown.
+   *
+   * @generated from field: string reset_date = 8;
+   */
+  resetDate: string;
+};
+
+/**
+ * Describes the message coc.v1.QuotaSnapshot.
+ * Use `create(QuotaSnapshotSchema)` to create a new message.
+ */
+export const QuotaSnapshotSchema: GenMessage<QuotaSnapshot> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 2);
 
 /**
  * @generated from message coc.v1.Model
@@ -90,14 +243,14 @@ export type Model = Message<"coc.v1.Model"> & {
   defaultEffort: string;
 
   /**
-   * ListModels only: whether the model pickers offer it.
+   * Get only: whether the model pickers offer it.
    *
    * @generated from field: bool enabled = 5;
    */
   enabled: boolean;
 
   /**
-   * ListModels only; 0 when unknown.
+   * Get only; 0 when unknown.
    *
    * @generated from field: int64 context_window_tokens = 6;
    */
@@ -133,7 +286,7 @@ export type Model = Message<"coc.v1.Model"> & {
  * Use `create(ModelSchema)` to create a new message.
  */
 export const ModelSchema: GenMessage<Model> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 1);
+  messageDesc(file_coc_v1_provider, 3);
 
 /**
  * @generated from message coc.v1.Effort
@@ -155,253 +308,104 @@ export type Effort = Message<"coc.v1.Effort"> & {
  * Use `create(EffortSchema)` to create a new message.
  */
 export const EffortSchema: GenMessage<Effort> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 2);
-
-/**
- * @generated from message coc.v1.ListProvidersRequest
- */
-export type ListProvidersRequest = Message<"coc.v1.ListProvidersRequest"> & {
-};
-
-/**
- * Describes the message coc.v1.ListProvidersRequest.
- * Use `create(ListProvidersRequestSchema)` to create a new message.
- */
-export const ListProvidersRequestSchema: GenMessage<ListProvidersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 3);
-
-/**
- * @generated from message coc.v1.ListProvidersResponse
- */
-export type ListProvidersResponse = Message<"coc.v1.ListProvidersResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.Provider providers = 1;
-   */
-  providers: Provider[];
-
-  /**
-   * The server's default choice for a new chat.
-   *
-   * @generated from field: string default_provider = 2;
-   */
-  defaultProvider: string;
-};
-
-/**
- * Describes the message coc.v1.ListProvidersResponse.
- * Use `create(ListProvidersResponseSchema)` to create a new message.
- */
-export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 4);
 
 /**
- * @generated from message coc.v1.ListModelsRequest
+ * @generated from message coc.v1.EffortTier
  */
-export type ListModelsRequest = Message<"coc.v1.ListModelsRequest"> & {
+export type EffortTier = Message<"coc.v1.EffortTier"> & {
   /**
-   * @generated from field: string provider = 1;
+   * @generated from field: string model = 1;
    */
-  provider: string;
+  model: string;
+
+  /**
+   * Empty = the model's own default effort.
+   *
+   * @generated from field: string effort = 2;
+   */
+  effort: string;
+
+  /**
+   * "config" when saved by the user, "default" when the provider default.
+   *
+   * @generated from field: string source = 3;
+   */
+  source: string;
 };
 
 /**
- * Describes the message coc.v1.ListModelsRequest.
- * Use `create(ListModelsRequestSchema)` to create a new message.
+ * Describes the message coc.v1.EffortTier.
+ * Use `create(EffortTierSchema)` to create a new message.
  */
-export const ListModelsRequestSchema: GenMessage<ListModelsRequest> = /*@__PURE__*/
+export const EffortTierSchema: GenMessage<EffortTier> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 5);
 
 /**
- * @generated from message coc.v1.ListModelsResponse
+ * @generated from message coc.v1.QueryModelRequest
  */
-export type ListModelsResponse = Message<"coc.v1.ListModelsResponse"> & {
+export type QueryModelRequest = Message<"coc.v1.QueryModelRequest"> & {
   /**
-   * @generated from field: repeated coc.v1.Model models = 1;
+   * @generated from field: string provider = 1;
    */
-  models: Model[];
+  provider: string;
+
+  /**
+   * @generated from field: string prompt = 2;
+   */
+  prompt: string;
+
+  /**
+   * Empty = the provider's default model.
+   *
+   * @generated from field: string model = 3;
+   */
+  model: string;
+
+  /**
+   * 1,000-120,000; 0 = 60,000.
+   *
+   * @generated from field: int32 timeout_ms = 4;
+   */
+  timeoutMs: number;
 };
 
 /**
- * Describes the message coc.v1.ListModelsResponse.
- * Use `create(ListModelsResponseSchema)` to create a new message.
+ * Describes the message coc.v1.QueryModelRequest.
+ * Use `create(QueryModelRequestSchema)` to create a new message.
  */
-export const ListModelsResponseSchema: GenMessage<ListModelsResponse> = /*@__PURE__*/
+export const QueryModelRequestSchema: GenMessage<QueryModelRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 6);
 
 /**
- * @generated from message coc.v1.SetEnabledModelsRequest
+ * @generated from message coc.v1.QueryModelResponse
  */
-export type SetEnabledModelsRequest = Message<"coc.v1.SetEnabledModelsRequest"> & {
+export type QueryModelResponse = Message<"coc.v1.QueryModelResponse"> & {
   /**
-   * @generated from field: string provider = 1;
+   * @generated from field: string response = 1;
    */
-  provider: string;
+  response: string;
 
   /**
-   * @generated from field: repeated string model_ids = 2;
+   * @generated from field: string model = 2;
    */
-  modelIds: string[];
+  model: string;
+
+  /**
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: int64 duration_ms = 4;
+   */
+  durationMs: bigint;
 };
 
 /**
- * Describes the message coc.v1.SetEnabledModelsRequest.
- * Use `create(SetEnabledModelsRequestSchema)` to create a new message.
+ * Describes the message coc.v1.QueryModelResponse.
+ * Use `create(QueryModelResponseSchema)` to create a new message.
  */
-export const SetEnabledModelsRequestSchema: GenMessage<SetEnabledModelsRequest> = /*@__PURE__*/
+export const QueryModelResponseSchema: GenMessage<QueryModelResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 7);
-
-/**
- * @generated from message coc.v1.SetEnabledModelsResponse
- */
-export type SetEnabledModelsResponse = Message<"coc.v1.SetEnabledModelsResponse"> & {
-  /**
-   * @generated from field: repeated string model_ids = 1;
-   */
-  modelIds: string[];
-};
-
-/**
- * Describes the message coc.v1.SetEnabledModelsResponse.
- * Use `create(SetEnabledModelsResponseSchema)` to create a new message.
- */
-export const SetEnabledModelsResponseSchema: GenMessage<SetEnabledModelsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 8);
-
-/**
- * @generated from message coc.v1.ListModelEffortsRequest
- */
-export type ListModelEffortsRequest = Message<"coc.v1.ListModelEffortsRequest"> & {
-  /**
-   * @generated from field: string provider = 1;
-   */
-  provider: string;
-};
-
-/**
- * Describes the message coc.v1.ListModelEffortsRequest.
- * Use `create(ListModelEffortsRequestSchema)` to create a new message.
- */
-export const ListModelEffortsRequestSchema: GenMessage<ListModelEffortsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 9);
-
-/**
- * @generated from message coc.v1.ListModelEffortsResponse
- */
-export type ListModelEffortsResponse = Message<"coc.v1.ListModelEffortsResponse"> & {
-  /**
-   * Model id -> effort id, for models with a saved effort.
-   *
-   * @generated from field: map<string, string> efforts = 1;
-   */
-  efforts: { [key: string]: string };
-};
-
-/**
- * Describes the message coc.v1.ListModelEffortsResponse.
- * Use `create(ListModelEffortsResponseSchema)` to create a new message.
- */
-export const ListModelEffortsResponseSchema: GenMessage<ListModelEffortsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 10);
-
-/**
- * @generated from message coc.v1.SetModelEffortRequest
- */
-export type SetModelEffortRequest = Message<"coc.v1.SetModelEffortRequest"> & {
-  /**
-   * @generated from field: string provider = 1;
-   */
-  provider: string;
-
-  /**
-   * @generated from field: string model_id = 2;
-   */
-  modelId: string;
-
-  /**
-   * Empty clears the saved effort.
-   *
-   * @generated from field: string effort = 3;
-   */
-  effort: string;
-};
-
-/**
- * Describes the message coc.v1.SetModelEffortRequest.
- * Use `create(SetModelEffortRequestSchema)` to create a new message.
- */
-export const SetModelEffortRequestSchema: GenMessage<SetModelEffortRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 11);
-
-/**
- * @generated from message coc.v1.SetModelEffortResponse
- */
-export type SetModelEffortResponse = Message<"coc.v1.SetModelEffortResponse"> & {
-  /**
-   * @generated from field: map<string, string> efforts = 1;
-   */
-  efforts: { [key: string]: string };
-};
-
-/**
- * Describes the message coc.v1.SetModelEffortResponse.
- * Use `create(SetModelEffortResponseSchema)` to create a new message.
- */
-export const SetModelEffortResponseSchema: GenMessage<SetModelEffortResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 12);
-
-/**
- * ProviderService lists the AI providers a chat can use, and each
- * provider's model catalog with the user's model settings.
- *
- * @generated from service coc.v1.ProviderService
- */
-export const ProviderService: GenService<{
-  /**
-   * @generated from rpc coc.v1.ProviderService.ListProviders
-   */
-  listProviders: {
-    methodKind: "unary";
-    input: typeof ListProvidersRequestSchema;
-    output: typeof ListProvidersResponseSchema;
-  },
-  /**
-   * Every model the provider offers, turned on or not.
-   *
-   * @generated from rpc coc.v1.ProviderService.ListModels
-   */
-  listModels: {
-    methodKind: "unary";
-    input: typeof ListModelsRequestSchema;
-    output: typeof ListModelsResponseSchema;
-  },
-  /**
-   * Which models the model pickers offer.
-   *
-   * @generated from rpc coc.v1.ProviderService.SetEnabledModels
-   */
-  setEnabledModels: {
-    methodKind: "unary";
-    input: typeof SetEnabledModelsRequestSchema;
-    output: typeof SetEnabledModelsResponseSchema;
-  },
-  /**
-   * The effort each model runs at when a chat doesn't pick one.
-   *
-   * @generated from rpc coc.v1.ProviderService.ListModelEfforts
-   */
-  listModelEfforts: {
-    methodKind: "unary";
-    input: typeof ListModelEffortsRequestSchema;
-    output: typeof ListModelEffortsResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.ProviderService.SetModelEffort
-   */
-  setModelEffort: {
-    methodKind: "unary";
-    input: typeof SetModelEffortRequestSchema;
-    output: typeof SetModelEffortResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_coc_v1_provider, 0);
 

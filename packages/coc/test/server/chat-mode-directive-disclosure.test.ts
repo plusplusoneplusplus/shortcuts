@@ -26,7 +26,8 @@ import {
     MODE_SWITCHED_TO_AUTOPILOT_NOTE,
     buildChatModeDisplayBlock,
 } from '../../src/server/executors/chat-mode-directive';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -153,7 +154,7 @@ describe('mode directive disclosure on follow-up turns', () => {
         mockBridge = createMockBridge();
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
+        registerApiTestRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
             excalidrawEnabled: false,
             canvasEnabled: false,
             kustoEnabled: false,

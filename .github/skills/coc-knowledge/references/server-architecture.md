@@ -50,8 +50,7 @@ This table locates boundaries, not individual implementation classes.
 | `canvas/`, `kusto/` | Canvas persistence and query execution; [canvas](spa/canvas.md) |
 | `streaming/` | Process SSE and dashboard WebSockets; [streaming](streaming-architecture.md) |
 | `terminal/`, `language-servers/` | PTY and language-server lifecycles; [language servers](language-servers.md) |
-| `servers/`, `container-link/`, `container-sessions/` | Remote server/container connections; [remote servers](remote-servers.md) |
-| `native-copilot-sessions/` | Read-only provider transcript adapters and explicit import; file reads and parsing run in `coc-native` (`TranscriptStore`, `readCopilotSessionState`) |
+| `servers/` | Remote server connections; [remote servers](remote-servers.md) |
 | `messaging/` | Teams/WhatsApp routing and durable answer relays |
 | `storage/` | Startup migrations, snapshots, import/export and wipe |
 | `spa/` | Bundled React dashboard; [SPA shell](spa/shell.md), [clone routing](spa/clone-routing.md) |
@@ -265,13 +264,22 @@ per-turn paths on success, error and cancellation, including queued cancellation
 direct follow-up delivery. WSL image-capable providers consume these host files
 through the SDK host-path adapter, with workspace distro ownership checks and no
 workspace staging copies. `chat-image-policy.ts` preserves images while cleaning
-non-image uploads; rejected/unadmitted inputs still use immediate cleanup. This is a
-temporary local-delegation workaround, without a sweeper or durable attachment IDs.
-OS temp cleanup is environment-dependent and not guaranteed under disk pressure;
-remote paths and native delegated image forwarding remain unsolved. One exception:
-a project thread started in a remote sandbox (`sandboxes/remote-project-chats.ts`)
-reads the `<tmpdir>/coc-attach-*/<file>` uploads its first message names and sends
-them as wire attachments, with each path replaced by the file name
+non-image uploads; rejected/unadmitted inputs still use immediate cleanup. There is no
+sweeper; OS temp cleanup is environment-dependent.
+
+Delegated threads do not read these paths. Each user image has a durable id,
+`img_<10 hex of sha256(dataUrl)>` (`processes/chat-image-ids.ts`), computed from the data
+URL the user turn already stores; the turn's prompt lists them in an
+`<attached_images ids="…">` line (`decorateChatTurnPrompt`). `send_message`
+`attachments: [ids]` resolves them against the invoking chat's user turns only (unknown
+id = nothing sent, max 5) into wire attachments (`dataUrl`), which every destination
+decodes into its own `coc-attach-*` uploads like a composer upload: local create
+(`prepareEnqueueTask` runs `decodeChatPayloadAttachments` for in-process enqueues), local
+follow-up (`send-message-capability.ts`), remote create/follow-up (`POST /api/queue` /
+`/message` body; a send with images skips tracked remote admission, which carries no
+files) and sandbox threads (`imageIds` on `projectThreads.start`, resolved again when
+the first message goes out). Remote sandbox threads also still forward the
+`<tmpdir>/coc-attach-*/<file>` paths their first message names
 (`sandboxes/forward-attachments.ts`).
 
 ### Runtime capability wiring
@@ -340,8 +348,8 @@ table (`storage/document-collection.ts`: collection, workspace id, id, JSON) ins
 their own JSON files. Group pins (`group-pins`), group folder assignments (`group-folders`)
 and the machine-global remote server registry (`remote-servers`) and Teams bridge attempt
 history (`teams-attempts`, one record per attempt) use it, with workspace id `''` for global records.
-PR review progress (`review-progress`), recently opened PRs (`recent-opened-prs`, newest 10 per
-scope) and the PR Team roster (`pr-coworker-roster`) key records by PR storage id (origin id); PR
+PR review progress (`review-progress`) and recently opened PRs (`recent-opened-prs`, newest 10 per
+scope) key records by PR storage id (origin id); PR
 route handlers build these stores from the process store's database. The delegated-job ledger
 (`delegated-jobs`) keeps each parent workspace's whole ledger in one record so every read
 re-validates all rows; its legacy file is imported only when valid, otherwise reads fail closed.
@@ -362,8 +370,7 @@ memory, orchestration records, paste context and terminals. Use `getRepoDataPath
 Workspace identity selects the checkout and execution queue.
 
 Shared upstream state is keyed by origin id: work items under `repos/<originId>/`, and PR
-review state and diff classifications (`pr-classifications` / `pr-classification-pending`
-documents, pruned after 30 days by last write) in SQLite. `repos/origin-scope.ts` resolves canonical
+review state in SQLite. `repos/origin-scope.ts` resolves canonical
 origin identity across same-origin clones. Origin-scoped operations still select a
 concrete workspace for filesystem/Git/provider execution; storage identity and
 execution identity remain distinct. Repo groups are virtual workspaces whose
@@ -519,7 +526,7 @@ unknown percentages stay unknown. Collection, cache freshness and provider-selec
 thresholds belong to the quota cache and provider router. `compact` targets the quoted
 WhatsApp answer's chat or selected topic, or the bound Teams Sentinel,
 and calls `processes/compact-process.ts` `compactProcess` (shared with
-`POST /api/processes/:id/compact`). Busy compaction admits one durable queue operation
+`ChatService.CompactChat`). Busy compaction admits one durable queue operation
 through conversation admission, promoting earlier buffered messages first; later arrivals
 cannot steer across it. Idle compaction returns the provider result. Queued commands
 acknowledge admission and use the per-workspace job-notice ledger for completion,
@@ -638,7 +645,7 @@ an enqueue past the final caller check may finish. Stop ingress and drain pendin
 work. Restart does not recover pending replies. Further mentions continue the saved
 conversation; interactive questions stay in the dashboard.
 
-Read-only `GET /api/messaging/teams/ic3-own-commands/status` snapshots read health,
+The read-only IC3 own-commands status (MessagingService `GetMessagingConnection`, `ic3_own_commands`) snapshots read health,
 last-check/last-success timestamps and independent `trouter` health. Failed checks
 include a safe operation stage, failure timestamp, code and optional HTTP status.
 Completed reads publish immediately; failures stay degraded through a scan while
@@ -878,6 +885,18 @@ failed parent delivery releases one safe child fallback. Review admission and se
 reconcile held notices. Later child turns and compaction retain direct notices. Non-Sentinel
 jobs use direct notices immediately. Failures use fixed text or a recognized usage-limit reset.
 
+While a project chat waits for a usage limit (`usageLimitWaitAt`), `ThreadRunReporter`
+holds thread results in memory instead of starting turns that would fail at once. Nothing
+is persisted: the report pass re-offers unreported runs after a restart. Held results leave
+together, in order, as one steered message into the retry turn, or into the turn of a user
+message or provider switch. A cancelled retry or a limit with no known end delivers as usual.
+When the thread itself waits for a usage limit, the host's sandbox listing supplies
+`usageLimitRetryAt` and `usageLimitProvider`. The report pass posts one display-only notice
+per failed run, using the existing durable notice receipt; the link's report key avoids
+reposting after a restart. Notices use a full GMT date/time, not the host's local clock.
+They never start a parent turn or consume the real result after the retry, and the waiting
+thread still counts as running for batching. Connected hosts use the same listing/report path.
+
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at
 `repos/<workspaceId>/messaging-job-notices-native.json`: terminal turns persist as `pending`,
@@ -926,10 +945,7 @@ Automatic region discovery is not implemented; writes never guess a region, fail
 Identity-pinned credentials fail closed on mismatch.
 
 The normal manager selects `operationRoutes.chatSend: ic3` for ordinary direct sends.
-Its enabled, connected bridge's `/api/messaging/teams/direct-message` send-only endpoint
-accepts `chatId`, intended `recipientId` (object ID), current status `connectionId`,
-`content` and `contentType: text | html`. It uses `TeamsBot.sendMessage` and existing
-IC3 operation/receipt helpers, adding delegated CoC attribution. Channel sends/reads,
+Channel sends/reads,
 Likes and inbound routing retain their existing routes.
 
 Normal channel-mode 1:1 writes verify fresh Graph chat and paginated membership metadata:

@@ -1,5 +1,5 @@
 /**
- * Tests for `NotesAutoCommitTimer` and the migration helper `findAutoCommitSchedule`.
+ * Tests for `NotesAutoCommitTimer`.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -114,44 +114,6 @@ describe('notes-git-autocommit', () => {
 
             const { error } = timer.getLastResult();
             expect(error).toBeNull();
-        });
-    });
-
-    // ========================================================================
-    // findAutoCommitSchedule (migration helper)
-    // ========================================================================
-
-    describe('findAutoCommitSchedule', () => {
-        function mockScheduleManager(schedules: any[]): any {
-            return {
-                getSchedules: vi.fn().mockReturnValue(schedules),
-            };
-        }
-
-        it('returns the matching schedule when one exists', () => {
-            const schedule = {
-                id: 'sch_abc',
-                name: NOTES_AUTOCOMMIT_SCHEDULE_NAME,
-                cron: '*/30 * * * *',
-            };
-            const mgr = mockScheduleManager([schedule]);
-
-            const result = findAutoCommitSchedule(mgr, 'repo1');
-            expect(result).toBe(schedule);
-            expect(mgr.getSchedules).toHaveBeenCalledWith('repo1');
-        });
-
-        it('returns undefined when no schedule exists', () => {
-            const mgr = mockScheduleManager([]);
-            expect(findAutoCommitSchedule(mgr, 'repo1')).toBeUndefined();
-        });
-
-        it('returns undefined when only other schedules exist', () => {
-            const mgr = mockScheduleManager([
-                { id: 'sch_1', name: 'Other Schedule' },
-                { id: 'sch_2', name: 'Another one' },
-            ]);
-            expect(findAutoCommitSchedule(mgr, 'repo1')).toBeUndefined();
         });
     });
 });

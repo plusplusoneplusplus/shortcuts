@@ -70,6 +70,8 @@ const jobSchema = z.object({
     child: childSchema,
     remote: remoteSchema.optional(),
     title: z.string().min(1).max(80),
+    /** A message one project's chat sent to another project's orchestrator; its reply returns as a "Result from" row. */
+    kind: z.literal('project-message').optional(),
     messagingOrigin: z.object({
         connector: z.enum(['whatsapp', 'teams']), chatKey: id, threadId: id.optional(),
         desktopMirror: z.object({ workspaceId: id, processId: id, requestId: id, bindingId: id }).optional(),

@@ -10,28 +10,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    ADMIN_SETTING_KEYS,
-    FEATURE_CARD_GROUPS,
-    NAMESPACED_ADMIN_SETTING_KEYS,
-    getConfigValueAtPath,
-    setConfigValueAtPath,
-    getAdminSettingDefinition,
-    getFeatureCardSettings,
-    getFeatureSettingTab,
-    FEATURE_SETTING_TABS,
-    type FeatureSettingTab,
-    readAdminSettingValue,
-    buildRuntimeFeatureFlags,
-    validateAdminSettingValue,
-    applyAdminSettingValue,
-    type AdminSettingDefinition,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, ADMIN_SETTING_KEYS, FEATURE_CARD_GROUPS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath, getAdminSettingDefinition, getFeatureCardSettings, getFeatureSettingTab, FEATURE_SETTING_TABS, type FeatureSettingTab, readAdminSettingValue, buildRuntimeFeatureFlags, validateAdminSettingValue, applyAdminSettingValue, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
 import { CLIConfigSchema } from '../../src/config/schema';
 import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
 
@@ -214,34 +197,6 @@ describe('admin validate/apply round-trip', () => {
 // ── resolved config merge ─────────────────────────────────────────────────────
 
 describe('resolved config merge honors file overrides', () => {
-    describe.each([
-        'railManualRefresh', 'railStatusActions',
-    ] as const)('%s default-on contract', feature => {
-        const key = `features.${feature}`;
-        const flag = `${feature}Enabled`;
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === key)!;
-
-        it.each([{}, { features: {} }])('enables an absent setting consistently (%j)', config => {
-            const resolved = mergeConfig(DEFAULT_CONFIG, config);
-            expect(resolved.features[feature]).toBe(true);
-            expect(readAdminSettingValue(def, config)).toBe(true);
-            expect(buildRuntimeFeatureFlags(config)[flag]).toBe(true);
-            expect(buildRuntimeFeatures(resolved)[flag]).toBe(true);
-        });
-
-        it.each([false, true])('preserves an explicit saved value consistently (%s)', value => {
-            const config = nestedConfigWith(key, value);
-            const resolved = mergeConfig(DEFAULT_CONFIG, config);
-            expect(resolved.features[feature]).toBe(value);
-            expect(readAdminSettingValue(def, config)).toBe(value);
-            expect(buildRuntimeFeatureFlags(config)[flag]).toBe(value);
-            expect(buildRuntimeFeatures(resolved)[flag]).toBe(value);
-            expect(getNamespaceFieldSource(key, config)).toBe('file');
-            // An unrelated override must not erase a saved opt-out.
-            expect(getConfigValueAtPath(mergeConfig(resolved, { features: { composerWordHint: false } }), key)).toBe(value);
-        });
-    });
-
     it('keeps bot identification disabled independently of Teams relay features', () => {
         expect(DEFAULT_CONFIG.features.botManagedConversations).toBe(false);
         expect(buildRuntimeFeatureFlags({}).botManagedConversationsEnabled).toBe(false);
@@ -335,11 +290,11 @@ describe('runtime feature flags', () => {
         expect(flags.gitCommitLookupEnabled).toBe(false);
     });
 
-    it('exposes only the unified native CLI sessions runtime flag', () => {
+    it('has no native CLI sessions flags (the CLI Sessions browser was removed)', () => {
         const flags = buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>;
-        expect(flags.nativeCliSessionsEnabled).toBe(false);
+        expect(flags.nativeCliSessionsEnabled).toBeUndefined();
         expect(flags.nativeCopilotSessionsEnabled).toBeUndefined();
-        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key === 'features.nativeCopilotSessions')).toBe(false);
+        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key.startsWith('features.native'))).toBe(false);
     });
 
     it('registers browser control as live and default-off', () => {
@@ -727,17 +682,6 @@ describe('Features card UI metadata', () => {
         expect(buildRuntimeFeatureFlags({ features: { chatFolders: true } }).chatFoldersEnabled).toBe(true);
     });
 
-    it('exposes sidebar refresh as a default-on Appearance setting', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.railManualRefresh')!;
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.ui?.tab).toBe('appearance');
-        expect(def.ui?.testId).toBe('toggle-rail-manual-refresh-enabled');
-        expect(DEFAULT_CONFIG.features.railManualRefresh).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).railManualRefreshEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { railManualRefresh: true } }).railManualRefreshEnabled).toBe(true);
-    });
-
     it.each([false, true])('ignores saved rail Git flag %s across config and runtime surfaces', saved => {
         const input = { features: { railGitSummary: saved } };
         const parsed = CLIConfigSchema.parse(input);
@@ -749,38 +693,6 @@ describe('Features card UI metadata', () => {
         expect(getAdminSettingDefinition('features.railGitSummary')).toBeUndefined();
         expect(buildRuntimeFeatureFlags(input)).not.toHaveProperty('railGitSummaryEnabled');
         expect(buildRuntimeFeatures(resolved)).not.toHaveProperty('railGitSummaryEnabled');
-    });
-
-    it('enables the experimental Desktop Admin machine selector by default with an explicit false opt-out', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.adminMachineSwitch');
-        expect(def, 'features.adminMachineSwitch must be an admin setting').toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default).toBe(true);
-        expect(def!.absentFallback).toBeUndefined();
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('adminMachineSwitchEnabled');
-        expect(def!.ui!.badge).toBe('experimental');
-        expect(DEFAULT_CONFIG.features.adminMachineSwitch).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).adminMachineSwitchEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).adminMachineSwitchEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: {} }).adminMachineSwitchEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { adminMachineSwitch: true } }).adminMachineSwitchEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { adminMachineSwitch: false } }).adminMachineSwitchEnabled).toBe(false);
-    });
-
-    it('exposes the collapsed-rail Admin and quota shortcuts as a default-on Appearance setting', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.railStatusActions');
-        expect(def, 'features.railStatusActions must be an admin setting').toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default).toBe(true);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('railStatusActionsEnabled');
-        expect(def!.ui!.tab).toBe('appearance');
-        expect(def!.ui!.badge).toBe('experimental');
-        expect(def!.ui!.testId).toBe('toggle-rail-status-actions-enabled');
-        expect(DEFAULT_CONFIG.features.railStatusActions).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).railStatusActionsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { railStatusActions: true } }).railStatusActionsEnabled).toBe(true);
     });
 
     // Explorer multi-tab editor: a default-off Features toggle with a live
@@ -797,7 +709,6 @@ describe('Features card UI metadata', () => {
     it.each([
         ['features.explorerEditorTabs', 'explorerEditorTabs', 'explorerEditorTabsEnabled', 'editorFiles', 10],
         ['features.explorerDelete', 'explorerDelete', 'explorerDeleteEnabled', 'editorFiles', 60],
-        ['features.schedulerDelayHint', 'schedulerDelayHint', 'schedulerDelayHintEnabled', 'uiGeneral', 75],
     ] as const)('enables experimental %s by default with an explicit false opt-out', (key, field, flag, group, order) => {
         const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === key)!;
         expect(def.default).toBe(true);
@@ -887,24 +798,6 @@ describe('Features card UI metadata', () => {
         expect(DEFAULT_CONFIG.features).not.toHaveProperty('chatHistoryPaging');
     });
 
-    it('exposes browser tab shortcuts as a live, experimental default-on Browser page toggle', () => {
-        const def = getAdminSettingDefinition('features.browserTabShortcuts')!;
-        expect(def.value).toEqual({ kind: 'boolean' });
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('browserTabShortcutsEnabled');
-        expect(def.ui).toMatchObject({
-            tab: 'browser', group: 'browserPages', badge: 'experimental',
-            testId: 'toggle-browser-tab-shortcuts-enabled',
-        });
-        expect(DEFAULT_CONFIG.features.browserTabShortcuts).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).browserTabShortcutsEnabled).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).browserTabShortcutsEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { browserTabShortcuts: false },
-        })).browserTabShortcutsEnabled).toBe(false);
-    });
-
     it('exposes conversation browser tabs as a live, experimental default-off Browser page toggle', () => {
         const def = getAdminSettingDefinition('features.chatScopedBrowserTabs')!;
         expect(def.value).toEqual({ kind: 'boolean' });
@@ -981,45 +874,38 @@ describe('feature toggle settings-tab placement', () => {
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',
+        'codex.backgroundCompaction': 'ai',
         'features.gitWorktreeExecution': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatProviderSwitching': 'chat',
-        'features.quickAskSidenotes': 'chat',
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
         'chat.restartAutoResume': 'chat',
         'chat.resolvedThreadArchive.enabled': 'chat',
         'chat.resolvedThreadArchive.days': 'chat',
+        'chat.threadResultBatching.enabled': 'chat',
+        'chat.threadResultBatching.windowSeconds': 'chat',
+        'chat.threadResultBatching.maxWaitSeconds': 'chat',
         // Appearance — every UI-only preference and feature toggle
-        'features.composerWordHint': 'appearance',
         'features.chatFolders': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
         'features.commitChatLens': 'appearance',
         'features.commitChatLensDormantMode': 'appearance',
         'features.schedulesInScheduledSlide': 'appearance',
         'features.explorerEditorTabs': 'appearance',
-        'features.diffFilePicker': 'appearance',
         'features.diffContentSearch': 'appearance',
         'vimNavigation.enabled': 'appearance',
         'features.scopeSwitcher': 'appearance',
-        'features.pinnedScopes': 'appearance',
-        'features.railManualRefresh': 'appearance',
-        'features.railStatusActions': 'appearance',
-        'features.schedulerDelayHint': 'appearance',
-        'features.quickSwitcher': 'appearance',
         'features.projectsShell': 'appearance',
         'features.explorerDelete': 'appearance',
         'features.fileHistory': 'appearance',
         'features.fileBlame': 'appearance',
-        'features.htmlPageTab': 'browser',
-        'features.browserTabShortcuts': 'browser',
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
-        // Editors (functional editor behavior only)
-        'features.arxivPaperIngest': 'editors',
-        // Connectors → Teams
+        // Connectors → Teams (Messages on/off card first)
+        'features.teamsMessages': 'teamsMessages',
         'features.teamsBridgeObservability': 'teams',
         'features.teamsAiAnswerRelay': 'teams',
         'features.teamsMessageReaction': 'teams',
@@ -1043,8 +929,7 @@ describe('feature toggle settings-tab placement', () => {
         'myWork.todayView': 'features',
         'terminal.enabled': 'features',
         'pullRequests.enabled': 'features',
-        'pullRequests.suggestions': 'features',
-        'pullRequests.autoClassifyTeam': 'features',
+        'pullRequests.autoRepairProjectThreads': 'features',
         'servers.enabled': 'features',
         'showPlanDepTab': 'features',
         'workItems.hierarchy.enabled': 'features',
@@ -1079,21 +964,16 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.minFreeGb': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
+        'voice.sounds': 'voice',
         'voice.engine': 'voice',
-        'features.focusedDiff': 'features',
-        'features.nativeCliSessions': 'features',
-        'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
     };
 
     const uiDefs = ADMIN_SETTING_DEFINITIONS.filter(d => d.ui);
 
-    // The Editors tab keeps only functional editor behavior; editor UI
-    // toggles moved to Appearance without changing keys, defaults, live
-    // runtime or opt-in badges.
-    it('keeps only functional editor settings on the Editors tab', () => {
-        const editorDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'editors');
-        expect(editorDefs.map(d => [d.key, d.ui!.group])).toEqual([['features.arxivPaperIngest', 'editorNotes']]);
+    // Editor UI toggles live on Appearance without changing keys, defaults,
+    // live runtime or opt-in badges.
+    it('keeps editor UI toggles on Appearance', () => {
         for (const key of ['features.explorerEditorTabs']) {
             const def = getAdminSettingDefinition(key)!;
             expect(def.ui).toMatchObject({ tab: 'appearance', group: 'editorFiles', badge: 'experimental' });
@@ -1101,7 +981,6 @@ describe('feature toggle settings-tab placement', () => {
             expect(def.runtime, key).toBe('live');
             expect(buildRuntimeFeatureFlags({})[def.runtimeFlag!], key).toBe(true);
         }
-        expect(FEATURE_CARD_GROUPS.find(g => g.id === 'editorNotes')?.heading).toBe('Notes Editor');
     });
 
     // Appearance owns every UI-only toggle, grouped under three headings; each
@@ -1115,7 +994,6 @@ describe('feature toggle settings-tab placement', () => {
             expect(getFeatureCardSettings(group).every(d => getFeatureSettingTab(d) === 'appearance'), group).toBe(true);
         }
         expect(getFeatureCardSettings('uiChat').map(d => d.key)).toEqual([
-            'features.composerWordHint',
             'features.chatFolders',
             'features.repoGroupAggregatedChats',
             'features.commitChatLens',
@@ -1130,16 +1008,17 @@ describe('feature toggle settings-tab placement', () => {
     // Voice dictation has its own Admin → Voice page; the model is picked by
     // that page's download list, not a registry select.
     it('puts the voice toggles on the Voice page', () => {
-        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'voice').map(d => d.key)).toEqual(['voice.enabled', 'voice.engine']);
+        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'voice').map(d => d.key)).toEqual(['voice.enabled', 'voice.sounds', 'voice.engine']);
         expect(getAdminSettingDefinition('voice.model')?.ui).toBeUndefined();
     });
 
     // Teams-only feature settings live on Connectors → Teams; moving them must
     // not change their keys, defaults, live runtime or badges.
     it('keeps exactly the Teams-only settings on the Teams page with unchanged contracts', () => {
-        const teamsDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'teams');
+        const teamsDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'teams' || getFeatureSettingTab(d) === 'teamsMessages');
         // Order is not part of the contract: rows render by ui.order (asserted per group elsewhere).
         expect(sortRowsByKey(teamsDefs.map(d => [d.key, d.default, d.runtime, d.runtimeFlag, d.ui!.badge]))).toEqual(sortRowsByKey([
+            ['features.teamsMessages', true, 'live', undefined, undefined],
             ['features.teamsBridgeObservability', false, 'live', 'teamsBridgeObservabilityEnabled', 'experimental'],
             ['features.teamsAiAnswerRelay', true, 'live', 'teamsAiAnswerRelayEnabled', 'experimental'],
             ['features.teamsMessageReaction', false, 'live', 'teamsMessageReactionEnabled', 'experimental'],
@@ -1177,8 +1056,6 @@ describe('feature toggle settings-tab placement', () => {
             ['browserControl.cursorOverlayEnabled', 'browserAutomation', true, undefined, 'live', 'browserCursorOverlayEnabled', 'experimental', 'toggle-browser-cursor-overlay-enabled'],
             ['browserControl.demoRecordingEnabled', 'browserAutomation', false, undefined, 'live', 'browserDemoRecordingEnabled', 'experimental', 'toggle-browser-demo-recording-enabled'],
             ['browserControl.annotationEnabled', 'browserAutomation', true, undefined, 'live', 'browserAnnotationEnabled', undefined, 'toggle-browser-annotation-enabled'],
-            ['features.htmlPageTab', 'browserPages', true, undefined, 'live', 'htmlPageTabEnabled', undefined, 'toggle-html-page-tab-enabled'],
-            ['features.browserTabShortcuts', 'browserPages', true, undefined, 'live', 'browserTabShortcutsEnabled', 'experimental', 'toggle-browser-tab-shortcuts-enabled'],
             ['features.chatScopedBrowserTabs', 'browserPages', false, undefined, 'live', 'chatScopedBrowserTabsEnabled', 'experimental', 'toggle-chat-scoped-browser-tabs-enabled'],
             ['features.browserFavorites', 'browserPages', false, undefined, 'live', 'browserFavoritesEnabled', 'experimental', 'toggle-browser-favorites-enabled'],
             ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
@@ -1192,7 +1069,7 @@ describe('feature toggle settings-tab placement', () => {
         // Demo recording is human-driven, so it does not depend on AI browser control.
         expect(getAdminSettingDefinition('browserControl.demoRecordingEnabled')?.ui?.dependsOn).toBeUndefined();
         expect(getAdminSettingDefinition('browserControl.annotationEnabled')?.ui?.dependsOn).toBeUndefined();
-        expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.htmlPageTab', 'features.browserTabShortcuts', 'features.chatScopedBrowserTabs', 'features.browserFavorites', 'features.browserSearchEngine']);
+        expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.chatScopedBrowserTabs', 'features.browserFavorites', 'features.browserSearchEngine']);
         expect(buildRuntimeFeatureFlags({ features: { panelReopenClosedTab: false } } as never)).not.toHaveProperty('panelReopenClosedTabEnabled');
         expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & Previews']);
         expect(uiDefs.filter(d => getFeatureSettingTab(d) !== 'browser' && /browser/i.test(`${d.key} ${d.ui!.label}`)).map(d => d.key)).toEqual([]);

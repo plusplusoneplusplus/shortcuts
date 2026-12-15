@@ -80,7 +80,6 @@ vi.mock('../../src/react/api/cocClient', () => ({
 }));
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
     getActiveProvider: () => 'copilot' as const,
@@ -219,7 +218,7 @@ describe('Split-panel layout', () => {
 
         // Form should appear in right panel
         await waitFor(() => {
-            expect(screen.getByText('New Prompt Routine')).toBeTruthy();
+            expect(screen.getByText('New Routine')).toBeTruthy();
         });
 
         // Left list row should still have active styling (aria-selected on li)
@@ -229,7 +228,7 @@ describe('Split-panel layout', () => {
         expect(activeItem!.textContent).toContain('Test Schedule');
     });
 
-    it('duplicate action opens CreateScheduleForm pre-filled in right panel', async () => {
+    it('duplicate action opens the schedule form pre-filled in right panel', async () => {
         await renderWithSchedules();
 
         // Wait for auto-select detail
@@ -240,10 +239,10 @@ describe('Split-panel layout', () => {
         fireEvent.click(screen.getByTestId('duplicate-btn'));
 
         await waitFor(() => {
-            expect(screen.getByText('New Schedule')).toBeTruthy();
+            expect(screen.getByText('New Routine')).toBeTruthy();
         });
 
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
+        const nameInput = screen.getByTestId('prompt-name-input') as HTMLInputElement;
         expect(nameInput.value).toBe('Copy of Test Schedule');
 
         // Left row should still be selected
@@ -268,8 +267,8 @@ describe('Split-panel layout', () => {
 
         await waitFor(() => {
             const activeItem = screen.getByRole('option', { selected: true });
-            expect(activeItem.className).toContain('bg-[#ddf4ff]');
-            expect(activeItem.className).toContain('shadow-[inset_0_0_0_1px_#b6e3ff]');
+            expect(activeItem.className).toContain('bg-[#eeecfc]');
+            expect(activeItem.className).toContain('shadow-[inset_0_0_0_1px_#cdc7f8]');
         });
     });
 

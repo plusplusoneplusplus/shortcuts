@@ -12,6 +12,7 @@ import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore, createProcessFixture } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Test Helpers
@@ -89,6 +90,7 @@ describe('Process list & stats optimization', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);
@@ -144,32 +146,4 @@ describe('Process list & stats optimization', () => {
     // GET /api/stats — summaries optimization
     // ========================================================================
 
-    describe('GET /api/stats optimization', () => {
-        it('should use getProcessSummaries instead of getAllProcesses for stats', async () => {
-            (store.getProcessSummaries as ReturnType<typeof vi.fn>).mockClear();
-            (store.getAllProcesses as ReturnType<typeof vi.fn>).mockClear();
-
-            const resp = await request(`${baseUrl}/api/stats`);
-            expect(resp.status).toBe(200);
-
-            const body = resp.json();
-            expect(body.totalProcesses).toBe(5);
-            expect(body.byStatus.running).toBe(3);
-            expect(body.byStatus.completed).toBe(2);
-
-            // getProcessSummaries should be called (not getAllProcesses)
-            expect(store.getProcessSummaries).toHaveBeenCalled();
-            expect(store.getAllProcesses).not.toHaveBeenCalled();
-        });
-
-        it('should correctly aggregate workspace counts from summaries', async () => {
-            const resp = await request(`${baseUrl}/api/stats`);
-            const body = resp.json();
-
-            // Workspace counts come from summary entries' workspaceId field
-            expect(body.totalProcesses).toBe(5);
-            expect(body.byStatus.running).toBe(3);
-            expect(body.byStatus.completed).toBe(2);
-        });
-    });
 });

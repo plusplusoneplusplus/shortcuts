@@ -9,10 +9,10 @@ import {
     refreshWorkItemResponseCacheEntry,
     type WorkItemTreeCacheOptions,
 } from '../work-items/work-item-response-cache';
-import { buildWorkItemGroupedRouteResponse, buildWorkItemListRouteResponse } from './work-item-routes';
-import { buildWorkItemTreeRouteResponse } from './work-item-hierarchy-routes';
-import { buildWorkItemSyncStatusRouteResponse } from './work-item-sync-routes';
-import { resolveWorkspaceWorkItemOriginId } from './work-item-route-scope';
+import { buildWorkItemGroupedRouteResponse, buildWorkItemListRouteResponse } from '../work-items/work-item-crud-ops';
+import { buildWorkItemTreeRouteResponse } from '../work-items/work-item-tree-ops';
+import { buildWorkItemSyncStatusRouteResponse } from '../work-items/work-item-sync-ops';
+import { resolveWorkspaceWorkItemOriginId } from '../work-items/work-item-scope';
 
 const DEFAULT_WORK_ITEM_PAGE_SIZE = 20;
 
@@ -79,7 +79,6 @@ async function warmRemoteWorkItemCache(options: WarmWorkItemWorkspaceCacheOption
         workspaceId,
         'sync-status',
         () => buildWorkItemSyncStatusRouteResponse({
-            routes: [],
             workItemStore: options.workItemStore,
             processStore: options.processStore,
             dataDir: options.dataDir,

@@ -2,10 +2,11 @@
  * RepoSchedulesTab — workspace-scoped schedule management with CRUD, run history.
  */
 
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
-import { notesGit } from '../../api/notesGit';
+import { notesGit } from '../notes/notesGit';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useApp } from '../../contexts/AppContext';
@@ -13,16 +14,13 @@ import { useNotesAutoCommit } from '../notes/hooks/useNotesAutoCommit';
 import { SystemWatchersSection } from './SystemWatchersSection';
 import { ScheduleListPanel } from './ScheduleListPanel';
 import { ScheduleDetail } from './ScheduleDetail';
-import { CreateScheduleForm } from './CreateScheduleForm';
-import { PromptScheduleForm } from './PromptScheduleForm';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 
 // Re-export cron utilities that external code may reference
 export { parseCronToInterval, describeCron, CRON_EXAMPLES } from '../../utils/cron';
 // Re-export for any consumers of these named exports
-export { SCHEDULE_TEMPLATES } from './scheduleTemplates';
 export { ScheduleDetail } from './ScheduleDetail';
 export type { ScheduleDetailProps } from './ScheduleDetail';
 
@@ -38,7 +36,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     const [loading, setLoading] = useState(true);
     const [selectedId, setSelectedId] = useState<string | null>(state.selectedScheduleId);
     const [history, setHistory] = useState<RunRecord[]>([]);
-    const [showCreate, setShowCreate] = useState<false | 'prompt' | 'advanced'>(false);
+    const [showCreate, setShowCreate] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [duplicateValues, setDuplicateValues] = useState<Partial<Schedule> | null>(null);
     const { isMobile, isTablet } = useBreakpoint();
@@ -81,12 +79,8 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
         fetchSchedules();
     }, [workspaceId, fetchSchedules]);
 
-    // Listen for schedule WebSocket events
-    useEffect(() => {
-        const wsHandler = () => fetchSchedules();
-        window.addEventListener('schedule-changed', wsHandler);
-        return () => window.removeEventListener('schedule-changed', wsHandler);
-    }, [workspaceId, fetchSchedules]);
+    // Re-read when the server signals a schedule change in this workspace.
+    useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => fetchSchedules()), [workspaceId, fetchSchedules]);
 
     const handleSelect = (scheduleId: string) => {
         if (selectedId !== scheduleId) {
@@ -157,7 +151,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     };
 
     const handleMove = async (scheduleId: string, destination: 'user' | 'repo') => {
-        await client.schedules.move(workspaceId, scheduleId, destination);
+        await schedulesApi(client).move(workspaceId, scheduleId, destination);
         fetchSchedules();
     };
 
@@ -172,7 +166,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
             schedules={schedules}
             selectedId={selectedId}
             onSelect={handleSelect}
-            onNew={() => { setShowCreate('prompt'); if (isMobile) setMobileShowDetail(true); }}
+            onNew={() => { setShowCreate(true); if (isMobile) setMobileShowDetail(true); }}
             loading={loading}
             onMove={handleMove}
             onRefresh={fetchSchedules}
@@ -188,43 +182,13 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
 
     const detailContent = (
         <>
-            {showCreate === 'prompt' ? (
+            {showCreate ? (
                 <div className="px-4 py-3">
-                    <PromptScheduleForm
+                    <ScheduleForm
                         workspaceId={workspaceId}
                         onCreated={() => { setShowCreate(false); setDuplicateValues(null); fetchSchedules(); }}
                         onCancel={() => { setShowCreate(false); setDuplicateValues(null); }}
-                        onAdvanced={() => setShowCreate('advanced')}
-                        initialValues={duplicateValues ? {
-                            name: `Copy of ${duplicateValues.name}`,
-                            target: duplicateValues.target,
-                            cron: duplicateValues.cron ?? undefined,
-                            model: duplicateValues.model,
-                            provider: duplicateValues.provider,
-                            chatMode: normalizePromptScheduleMode(duplicateValues.mode, 'ask'),
-                            outputFolder: duplicateValues.outputFolder,
-                            onFailure: duplicateValues.onFailure,
-                        } : undefined}
-                    />
-                </div>
-            ) : showCreate === 'advanced' ? (
-                <div className="px-4 py-3">
-                    <CreateScheduleForm
-                        workspaceId={workspaceId}
-                        onCreated={() => { setShowCreate(false); setDuplicateValues(null); fetchSchedules(); }}
-                        onCancel={() => { setShowCreate(false); setDuplicateValues(null); }}
-                        initialValues={duplicateValues ? {
-                            name: `Copy of ${duplicateValues.name}`,
-                            target: duplicateValues.target,
-                            targetType: duplicateValues.targetType,
-                            cron: duplicateValues.cron ?? undefined,
-                            params: duplicateValues.params ? { ...duplicateValues.params } : undefined,
-                            onFailure: duplicateValues.onFailure,
-                            outputFolder: duplicateValues.outputFolder,
-                            model: duplicateValues.model,
-                            provider: duplicateValues.provider,
-                            chatMode: normalizePromptScheduleMode(duplicateValues.mode, 'autopilot'),
-                        } : undefined}
+                        initialValues={duplicateValues ? { ...scheduleFormValues(duplicateValues), name: `Copy of ${duplicateValues.name}` } : undefined}
                     />
                 </div>
             ) : selectedSchedule ? (
@@ -238,9 +202,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                     onEdit={(id) => setEditingId(id)}
                     onDuplicate={(s) => {
                         setDuplicateValues(s);
-                        // Route prompt schedules to the prompt form, others to advanced
-                        const isPrompt = (!s.targetType || s.targetType === 'prompt') && !Object.keys(s.params ?? {}).some(k => k === 'pipeline');
-                        setShowCreate(isPrompt ? 'prompt' : 'advanced');
+                        setShowCreate(true);
                     }}
                     onDelete={handleDelete}
                     onCancelEdit={() => setEditingId(null)}
@@ -263,7 +225,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                     <div className="flex-1 flex flex-col overflow-hidden" data-testid="schedules-detail-panel">
                         <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0">
                             <button
-                                className="text-xs text-[#0078d4] flex items-center gap-1 hover:underline"
+                                className="text-xs text-[#5b4bdb] flex items-center gap-1 hover:underline"
                                 onClick={() => setMobileShowDetail(false)}
                                 data-testid="schedules-back-btn"
                             >
@@ -296,7 +258,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
 
             {/* Resize handle */}
             <div
-                className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors flex-shrink-0"
+                className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="schedules-resize-handle"

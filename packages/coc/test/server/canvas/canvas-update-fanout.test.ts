@@ -12,56 +12,26 @@
  * neither a dropped channel nor a double-emitted one can come back unnoticed.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Code } from '@connectrpc/connect';
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { artifactFilesRpc, artifactsRoot, recordPath, rpcCode } from '../../helpers/artifact-files-rpc';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { parseDocumentId } from '@plusplusoneplusplus/coc-api';
 
 const WS = 'fanout-workspace';
 const PROC = 'proc-fanout';
 
-function request(handler: ReturnType<typeof createRouter>, method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const server = http.createServer(handler);
-        server.listen(0, '127.0.0.1', () => {
-            const address = server.address();
-            if (!address || typeof address === 'string') {
-                server.close(() => reject(new Error('Server did not bind')));
-                return;
-            }
-            const payload = body === undefined ? undefined : JSON.stringify(body);
-            const req = http.request({
-                hostname: '127.0.0.1',
-                port: address.port,
-                path: urlPath,
-                method,
-                headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : undefined,
-            }, res => {
-                const chunks: Buffer[] = [];
-                res.on('data', c => chunks.push(c));
-                res.on('end', () => server.close(() => {
-                    const text = Buffer.concat(chunks).toString('utf8');
-                    resolve({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
-                }));
-            });
-            req.on('error', e => server.close(() => reject(e)));
-            if (payload) req.write(payload);
-            req.end();
-        });
-    });
-}
-
 describe('canvas update fanout', () => {
     let dataDir: string;
     let store: CanvasStore;
-    let handler: ReturnType<typeof createRouter>;
+    let rpc: ReturnType<typeof artifactFilesRpc>;
     let broadcastProcessEvent: ReturnType<typeof vi.fn>;
     let emitProcessEvent: ReturnType<typeof vi.fn>;
 
@@ -77,6 +47,11 @@ describe('canvas update fanout', () => {
             .map(call => call[1])
             .filter(event => event?.type === 'canvas-updated' && event.canvasUpdate?.canvasId === canvasId);
 
+    /** A user save of content 'b'. */
+    const save = (canvasId: string, baseRevision = '') => rpc.updateFile({
+        root: artifactsRoot(), path: recordPath(WS, canvasId), content: 'b', updateMask: { paths: ['content'] }, baseRevision,
+    });
+
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-fanout-'));
         store = new CanvasStore(dataDir);
@@ -84,7 +59,7 @@ describe('canvas update fanout', () => {
         emitProcessEvent = vi.fn();
         const processStore = { emitProcessEvent } as unknown as ProcessStore;
         const routes: Route[] = [];
-        registerCanvasRoutes(
+        rpc = artifactFilesRpc(registerCanvasRoutes(
             routes,
             dataDir,
             () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer),
@@ -92,8 +67,7 @@ describe('canvas update fanout', () => {
             () => true,
             undefined,
             () => true,
-        );
-        handler = createRouter({ routes, spaHtml: '' });
+        ));
     });
 
     afterEach(() => {
@@ -125,32 +99,25 @@ describe('canvas update fanout', () => {
     it('regression: a user save emits BOTH the WebSocket and the process/SSE update', async () => {
         const canvas = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'a', processId: PROC });
 
-        const res = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${canvas.id}`, {
-            content: 'b',
-            expectedRevision: canvas.revision,
-        });
+        const saved = await save(canvas.id, String(canvas.revision));
 
-        expect(res.status).toBe(200);
         expect(wsEvents(canvas.id)).toHaveLength(1);
         expect(wsEvents(canvas.id)[0]).toMatchObject({
             workspaceId: WS,
             processId: PROC,
             editor: 'user',
-            revision: res.body.canvas.revision,
+            revision: Number(saved.file?.revision),
         });
         expect(sseEvents(canvas.id)).toHaveLength(1);
     });
 
     it('emits both channels exactly once for a manual Kusto create', async () => {
-        const res = await request(handler, 'POST', `/api/workspaces/${WS}/canvases`, {
-            type: 'kusto',
-            title: 'Q',
-            content: '{"query":"T | take 1"}',
-            processId: PROC,
+        const created = await rpc.createFile({
+            root: artifactsRoot(WS, PROC), format: 'kusto', name: 'Q', content: '{"query":"T | take 1"}',
         });
 
-        expect(res.status).toBe(201);
-        const canvasId = res.body.canvas.id;
+        expect(created.file?.document?.format).toBe('kusto');
+        const canvasId = parseDocumentId(created.file!.path)!.artifactId;
         expect(wsEvents(canvasId)).toHaveLength(1);
         expect(sseEvents(canvasId)).toHaveLength(1);
     });
@@ -158,16 +125,9 @@ describe('canvas update fanout', () => {
     it('stays silent on a failed mutation — no channel announces a change that did not happen', async () => {
         const canvas = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'a', processId: PROC });
 
-        const stale = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${canvas.id}`, {
-            content: 'b',
-            expectedRevision: canvas.revision - 1,
-        });
-        const missing = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/canvas-does-not-exist`, {
-            content: 'b',
-        });
+        expect(await rpcCode(save(canvas.id, String(canvas.revision - 1)))).toBe(Code.Aborted);
+        expect(await rpcCode(save('canvas-does-not-exist'))).toBe(Code.NotFound);
 
-        expect(stale.status).toBe(409);
-        expect(missing.status).toBe(404);
         expect(wsEvents(canvas.id)).toHaveLength(0);
         expect(emitProcessEvent).not.toHaveBeenCalled();
     });
@@ -180,12 +140,8 @@ describe('canvas update fanout', () => {
     it('skips only the process/SSE half for a canvas with no processId', async () => {
         const canvas = store.createCanvas({ workspaceId: WS, title: 'Loose', content: 'a' });
 
-        const res = await request(handler, 'PUT', `/api/workspaces/${WS}/canvases/${canvas.id}`, {
-            content: 'b',
-            expectedRevision: canvas.revision,
-        });
+        await save(canvas.id, String(canvas.revision));
 
-        expect(res.status).toBe(200);
         expect(wsEvents(canvas.id)).toHaveLength(1);
         expect(emitProcessEvent).not.toHaveBeenCalled();
     });

@@ -1,8 +1,12 @@
-import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
-import type { DashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
+import type { DashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
+import { chatReads } from '../../api/chatReads';
+import { FileView, PreviewKind, ServerService } from '@plusplusoneplusplus/coc-api';
+import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -39,13 +43,13 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await client.health.get({ signal });
+        const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
         current();
-        if (health.serverIdentity !== serverIdentity) throw unavailable();
+        if (server?.identity !== serverIdentity) throw unavailable();
     };
     try {
         await verify();
-        const result = await client.processes.get(processId, {
+        const result = await chatReads(client).get(processId, {
             workspace: workspaceId, exclude: ['conversation', 'toolCalls'],
         }, { signal });
         current();
@@ -53,13 +57,9 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
             || result.process.type !== 'chat') throw unavailable();
         if (artifactPath !== undefined) {
             // Reuse the guarded, realpath-checked file resolution route; never read arbitrary bytes here.
-            const preview = await client.request<{ type: string; path: string; resolvedWorkspaceId: string }>(
-                `/workspaces/${encodeURIComponent(workspaceId)}/files/preview`,
-                { query: { path: artifactPath, resolve: true }, signal },
-            );
+            const preview = await fetchFilePreview(client, workspaceId, artifactPath, { view: FileView.STAT, signal });
             current();
-            if (preview.type !== 'file' || preview.resolvedWorkspaceId !== workspaceId
-                || typeof preview.path !== 'string'
+            if (preview.kind !== PreviewKind.FILE || preview.resolvedRepoId !== workspaceId
                 || preview.path.replace(/\\/g, '/') !== artifactPath.replace(/\\/g, '/')) throw unavailable();
         }
         // Detect endpoint replacement during the process read, including cached offline attachments.

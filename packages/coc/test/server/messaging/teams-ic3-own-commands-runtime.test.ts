@@ -1,8 +1,6 @@
 import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { IncomingMessage, ServerResponse } from 'node:http';
-import { Socket } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
@@ -10,11 +8,10 @@ import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
 import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError, type Ic3DirectMessageOptions, type TrouterClient } from '@plusplusoneplusplus/coc-connector/teams';
 import type { TeamsIc3Chat, TeamsIc3Message, TeamsIc3Page, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_CONFIG, mergeConfig } from '../../../src/config';
-import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { CLIConfigSchema } from '../../../src/config/schema';
 import { createTeamsIc3OwnCommandsRuntime } from '../../../src/server/messaging/teams-ic3-own-commands-runtime';
 import type { ScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';
-import type { Route } from '../../../src/server/types';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { sendTeamsIc3OwnCommandReply } from '../../../src/server/messaging/teams-ic3-own-command-reply';
@@ -31,7 +28,6 @@ describe('basic IC3 own-command launcher', () => {
     const unsubscribeRegion = vi.fn();
     let service: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
     let histories: Map<string, TeamsIc3Message[]>;
-    let routes: Route[];
     let decisionService: ReturnType<typeof createDecisionService> | undefined;
     const launch = vi.fn<(...args: [string, string, string, AbortSignal, string]) => Promise<void>>();
     const reader = {
@@ -90,7 +86,7 @@ describe('basic IC3 own-command launcher', () => {
                 change = () => listener(config, 1);
                 return vi.fn();
             } },
-            store, queue, launch, createSession, createTrouter, createReactions, sendReply, routes, decisionService,
+            store, queue, launch, createSession, createTrouter, createReactions, sendReply, decisionService,
         });
     }
     async function update(patch: CLIConfig) {
@@ -113,7 +109,6 @@ describe('basic IC3 own-command launcher', () => {
         launch.mockResolvedValue(undefined);
         histories = new Map();
         decisionService = undefined;
-        routes = [];
         config = mergeConfig(DEFAULT_CONFIG, {
             features: { teamsIc3OwnCommands: true }, teamsRouting: { workspaceId },
         });
@@ -589,14 +584,7 @@ describe('basic IC3 own-command launcher', () => {
     it('exposes read-only, uncached status without authentication, bodies or account identity', async () => {
         config = DEFAULT_CONFIG;
         start();
-        const req = new IncomingMessage(new Socket());
-        const res = new ServerResponse(req);
-        const end = vi.spyOn(res, 'end').mockReturnValue(res);
-        const route = routes.find(route => route.pattern === '/api/messaging/teams/ic3-own-commands/status')!;
-        expect(route.method).toBe('GET');
-        await route.handler(req, res);
-        expect(res.getHeader('Cache-Control')).toBe('no-store');
-        expect(JSON.parse(String(end.mock.calls[0][0]))).toEqual({ state: 'disabled', trouter: { state: 'disabled', error: null } });
+        expect(JSON.parse(JSON.stringify(service.getStatus()))).toEqual({ state: 'disabled', trouter: { state: 'disabled', error: null } });
         expect(createSession).not.toHaveBeenCalled();
     });
 
@@ -692,11 +680,7 @@ describe('basic IC3 own-command launcher', () => {
             errorAt: '2026-01-01T00:00:00.000Z', errorStage: 'chatRead', errorHttpStatus: 401 });
         expect(JSON.stringify(status)).not.toContain('direct');
         expect(JSON.stringify(vi.mocked(getLogger().warn).mock.calls)).not.toContain('direct');
-        const req = new IncomingMessage(new Socket());
-        const res = new ServerResponse(req);
-        const end = vi.spyOn(res, 'end').mockReturnValue(res);
-        await routes.find(route => route.pattern === '/api/messaging/teams/ic3-own-commands/status')!.handler(req, res);
-        expect(JSON.parse(String(end.mock.calls[0][0]))).toEqual(status);
+        expect(JSON.parse(JSON.stringify(service.getStatus()))).toEqual(status);
     });
 
     it('does not expose invalid HTTP status values', async () => {

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { markGroupRowRead, markGroupUnreadRead, markNativeTaskRead, markNativeUnreadRead } from '../../../src/react/features/chat/unreadMarkAllRead';
+vi.mock('../../../src/react/features/chat/repoChatRows', async (importOriginal) =>
+    (await import('../../../test/helpers/repo-chat-list-rpc')).repoChatRowsViaClient(await importOriginal()));
+
 
 const patch = vi.hoisted(() => vi.fn());
 const groupPage = vi.hoisted(() => vi.fn());

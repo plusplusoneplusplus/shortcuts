@@ -121,11 +121,30 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'list_projects',
+        label: 'List Projects',
+        description: 'Lists local and remote projects with their project chats, for messaging another project with Send Message.',
+        enabledByDefault: true,
+        readOnly: true,
+    },
+    {
         name: 'list_remote_servers',
         label: 'List Remote Servers',
         description: 'Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.',
         enabledByDefault: true,
         readOnly: true,
+    },
+    {
+        name: 'update_remote_server',
+        label: 'Update Remote Server',
+        description: 'Runs an action on a remote CoC server\'s link from this computer; today Reconnect (SSH or Dev Tunnel) when it dropped.',
+        enabledByDefault: true,
+    },
+    {
+        name: 'manage_sandbox',
+        label: 'Manage Sandbox',
+        description: 'Lists, closes or deletes the sandboxes on this computer or a remote CoC server, e.g. to free a full server.',
+        enabledByDefault: true,
     },
     {
         name: 'add_sandbox_repo',

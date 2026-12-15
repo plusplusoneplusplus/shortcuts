@@ -21,12 +21,13 @@
  * in-flight child fetch whose root has since changed.
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
 import { useWorkspacesWithRemote } from '../../../repos/workspacesWithRemote';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
+import { repoFiles } from '../../repo-detail/explorer/repoFiles';
 import { isAbsolutePath } from '../../../utils/path-resolution';
 import {
     resolveSourceCanvasTarget,
@@ -34,6 +35,7 @@ import {
     getSourceCanvasWorkspaceRelativePath,
 } from './resolve';
 import type { SourceCanvasFileRef } from './types';
+import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
 
 export type SourceCanvasTreeStatus = 'loading' | 'success' | 'error';
 
@@ -164,16 +166,15 @@ export function useSourceCanvasTree(
                 // stat each candidate. Resolve ownership there, then route the
                 // root and every lazy child request through the owning member.
                 if (resolvedWorkspaceId.startsWith('group-') && !isAbsolutePath(resolvedPath)) {
-                    const preview = await getClient(resolvedWorkspaceId)
-                        .tasks.previewWorkspaceFile(resolvedWorkspaceId, resolvedPath);
+                    const preview = await fetchFilePreview(getClient(resolvedWorkspaceId), resolvedWorkspaceId, resolvedPath);
                     if (gen !== genRef.current) {
                         return;
                     }
-                    if (typeof preview.path !== 'string' || typeof preview.resolvedWorkspaceId !== 'string') {
+                    if (!preview.path || !preview.resolvedRepoId) {
                         throw new Error('Preview did not identify the owning workspace');
                     }
                     resolvedPath = preview.path;
-                    resolvedWorkspaceId = preview.resolvedWorkspaceId;
+                    resolvedWorkspaceId = preview.resolvedRepoId;
                 }
 
                 // `explorer.tree` is repo-relative; convert the server-resolved
@@ -194,8 +195,8 @@ export function useSourceCanvasTree(
 
                 // Route through the clone registry so a remote workspace's tree
                 // comes from its own server; local ids use the default client.
-                const res = await getClient(resolvedWorkspaceId)
-                    .explorer.tree(resolvedWorkspaceId, { path: relativePath });
+                const res = await repoFiles(getClient(resolvedWorkspaceId))
+                    .tree(resolvedWorkspaceId, { path: relativePath });
                 if (gen !== genRef.current) {
                     return;
                 }
@@ -255,8 +256,8 @@ export function useSourceCanvasTree(
             next.delete(path);
             return next;
         });
-        getClient(wsId)
-            .explorer.tree(wsId, { path })
+        repoFiles(getClient(wsId))
+            .tree(wsId, { path })
             .then((res) => {
                 if (gen !== genRef.current) {
                     return;

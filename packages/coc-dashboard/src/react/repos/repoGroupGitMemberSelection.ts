@@ -5,12 +5,13 @@
  */
 
 import { useCallback, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useAppOptional } from '../contexts/AppContext';
-import type { RepoGroupMember } from './repoGroupService';
+import type { PersistedGitView } from '../features/git/repoGitTab/types';
 
 /** Members that can actually back a git panel: registered and present on disk. */
-export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): RepoGroupMember[] {
-    return members.filter(member => !member.stale);
+export function healthyRepoGroupMembers(members: readonly Repo[]): Repo[] {
+    return members.filter(member => !member.missing);
 }
 
 /**
@@ -19,12 +20,12 @@ export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): Re
  * member wins, and `undefined` means "nothing to show".
  */
 export function resolveRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     preferred: string | null | undefined,
 ): string | undefined {
     const healthy = healthyRepoGroupMembers(members ?? []);
-    if (preferred && healthy.some(member => member.workspaceId === preferred)) return preferred;
-    return healthy[0]?.workspaceId;
+    if (preferred && healthy.some(member => member.id === preferred)) return preferred;
+    return healthy[0]?.id;
 }
 
 /**
@@ -33,12 +34,12 @@ export function resolveRepoGroupGitMember(
  * the remembered preference decides.
  */
 export function selectedRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     explicitMemberId: string | null | undefined,
     preferred: string | null | undefined,
 ): string | undefined {
     if (explicitMemberId) {
-        return healthyRepoGroupMembers(members ?? []).some(member => member.workspaceId === explicitMemberId)
+        return healthyRepoGroupMembers(members ?? []).some(member => member.id === explicitMemberId)
             ? explicitMemberId
             : undefined;
     }
@@ -47,12 +48,12 @@ export function selectedRepoGroupGitMember(
 
 /** A pick switches the Git page only when it names another healthy member. */
 export function canSwitchRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     selectedId: string | undefined,
     memberId: string,
 ): boolean {
     return memberId !== selectedId
-        && healthyRepoGroupMembers(members ?? []).some(member => member.workspaceId === memberId);
+        && healthyRepoGroupMembers(members ?? []).some(member => member.id === memberId);
 }
 
 /**
@@ -70,4 +71,32 @@ export function useRepoGroupGitMemberPreference(groupId: string): [string | null
         dispatch?.({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId, memberId });
     }, [dispatch, groupId]);
     return [app ? persisted : localPreferredId, setPreferred];
+}
+
+/**
+ * What each member's Git page last showed, per group (this session only), so
+ * switching back to a repo reopens its commit or diff instead of an empty
+ * detail. Keyed `<group workspace id>\n<member id>`.
+ */
+const rememberedMemberViews = new Map<string, PersistedGitView>();
+
+function memberViewKey(groupWorkspaceId: string, memberId: string): string {
+    return `${groupWorkspaceId}\n${memberId}`;
+}
+
+export function rememberRepoGroupGitView(groupWorkspaceId: string, memberId: string, view: PersistedGitView): void {
+    rememberedMemberViews.set(memberViewKey(groupWorkspaceId, memberId), view);
+}
+
+/**
+ * The view a switch to `memberId` lands on: what that repo last showed, or
+ * Branch changes on a first visit (the commit picker lives there).
+ */
+export function repoGroupGitLandingView(groupWorkspaceId: string, memberId: string): PersistedGitView {
+    return rememberedMemberViews.get(memberViewKey(groupWorkspaceId, memberId)) ?? { type: 'branch-range' };
+}
+
+/** Test hook: forget remembered member views. */
+export function _clearRepoGroupGitViews(): void {
+    rememberedMemberViews.clear();
 }

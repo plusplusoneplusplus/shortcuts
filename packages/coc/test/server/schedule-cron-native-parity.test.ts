@@ -1,6 +1,8 @@
 /**
  * Live parity between the server's native cron functions and the TypeScript
- * they replaced, which coc-client still ships for the browser.
+ * they replaced, which coc-shared still ships for the browser. Descriptions
+ * are the server's alone now (coc-native `describe_cron`, pinned in
+ * `rust/core/tests/cron.rs`).
  *
  * coc-native's `rust/core/tests/cron.rs` pins a fixed golden corpus; this
  * draws random expressions and instants and switches `process.env.TZ`
@@ -9,8 +11,8 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import * as ts from '@plusplusoneplusplus/coc-client';
-import { describeCron, nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
+import * as ts from '@plusplusoneplusplus/coc-shared/coc';
+import { nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
 
 const ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'America/Santiago'];
 const FIELD_PARTS = [
@@ -35,7 +37,7 @@ afterAll(() => {
     else process.env.TZ = savedTz;
 });
 
-describe('native cron parity with coc-client cron-utils', () => {
+describe('native cron parity with coc-shared cron-utils', () => {
     it.each(ZONES)('nextCronTime matches in %s', zone => {
         process.env.TZ = zone;
         const random = seeded(zone.length * 7919);
@@ -51,13 +53,12 @@ describe('native cron parity with coc-client cron-utils', () => {
         }
     });
 
-    it('describeCron and validation match', () => {
+    it('validation matches', () => {
         const random = seeded(42);
         const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
         for (let i = 0; i < 500; i++) {
             const fields = FIELD_PARTS.map(pick);
             const expr = fields.slice(0, 3 + Math.floor(random() * 4)).join(' ');
-            expect(describeCron(expr), expr).toBe(ts.describeCron(expr));
             let expected: string | null = null;
             try { ts.parseCron(expr); } catch (error) { expected = (error as Error).message; }
             let actual: string | null = null;

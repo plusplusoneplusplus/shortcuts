@@ -3,8 +3,8 @@
  * (paper-link-embed, AC-03).
  *
  * Rendered beneath a paper link's paragraph when the reader clicks ▸ Open inline.
- * It resolves the link to a renderable, pdf.js-loadable URL (for arXiv: ingest →
- * cached `.papers/<id>.pdf`; for a direct `.pdf`: the href itself) via the host's
+ * It resolves the link to a renderable, pdf.js-loadable URL (the `.pdf` href
+ * itself) via the host's
  * {@link resolveSource} callback, then renders it through {@link PdfJsRenderer}
  * so the text layer stays host-selectable. If pdf.js cannot load the document it
  * falls back to a plain `<iframe>`; if resolution itself fails it shows an error
@@ -65,7 +65,7 @@ export function PaperInlineViewer({ info, resolveSource, onClose }: PaperInlineV
         <div className="paper-embed-inline-shell" data-testid="paper-inline-viewer">
             <div className="paper-embed-inline-toolbar">
                 <span className="paper-embed-inline-title" title={info.href}>
-                    {target?.label ?? info.arxiv?.arxivId ?? 'Paper'}
+                    {target?.label ?? info.href}
                 </span>
                 <button
                     type="button"

@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import type { ConcreteAgentProvider, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ConcreteAgentProvider, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG } from '../../../src/config';
-import {
-    resolveAutoAgentProvider,
-    resolveDefaultAgentProvider,
-    type AutoProviderAvailabilityMap,
-} from '@plusplusoneplusplus/coc-client';
+import { resolveAutoAgentProvider, resolveDefaultAgentProvider, type AutoProviderAvailabilityMap } from '@plusplusoneplusplus/coc-shared/coc';
 
 function config(overrides: Partial<ResolvedCLIConfig> = {}): ResolvedCLIConfig {
     return {

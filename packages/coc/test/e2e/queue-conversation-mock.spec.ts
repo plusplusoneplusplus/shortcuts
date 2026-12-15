@@ -14,6 +14,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 import { openMoreMenuTimestamp } from './helpers/message-menu';
+import { WATCH_ROUTE, watchedChat } from './fixtures/chat-rpc';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
@@ -524,9 +525,9 @@ test.describe('Mock AI: Complete Multi-Turn Conversation', () => {
             let abortedMainStreams = 0;
             let markMainStreamAborted!: () => void;
             const mainStreamAborted = new Promise<void>(resolve => { markMainStreamAborted = resolve; });
-            await page.route('**/api/processes/**/stream**', async (route) => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('warm') === '1') {
+            await page.route(WATCH_ROUTE, async (route) => {
+                const chat = watchedChat(route);
+                if (!chat || chat.warmOnly) {
                     await route.continue();
                     return;
                 }

@@ -16,9 +16,10 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
-import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
-import { gitRun } from '../../../api/gitRun';
+import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCommitMessage } from './CommitMessageModal';
+import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
+import { readWorkingTree } from '../gitModels';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -297,7 +298,7 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                 <span className="text-xs text-[#848484] flex-shrink-0 mr-1">{count}</span>
                 {onStageAll && count > 0 && (
                     <button
-                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white dark:border-[#3794ff] dark:text-[#3794ff] dark:hover:bg-[#3794ff] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
+                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onStageAll(); }}
                         disabled={stagingAll}
                         title="Stage all"
@@ -386,7 +387,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const changesRequestRef = useRef(0);
     const fetchChanges = useCallback(() => {
         const request = ++changesRequestRef.current;
-        return cloneClient.git.getWorkingTreeChanges(workspaceId)
+        return readWorkingTree(cloneClient, workspaceId)
             .then(data => {
                 if (request !== changesRequestRef.current) return;
                 setChanges(data.changes ?? []);
@@ -444,17 +445,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setBusy(filePath, true);
         setActionError(null);
         try {
-            let result: { success: boolean; error?: string };
-            if (action === 'stage') {
-                result = await gitRun(cloneClient).stageFile(workspaceId, filePath);
-            } else if (action === 'unstage') {
-                result = await gitRun(cloneClient).unstageFile(workspaceId, filePath);
-            } else if (action === 'discard') {
-                result = await gitRun(cloneClient).discardFile(workspaceId, filePath);
-            } else {
-                result = await gitRun(cloneClient).deleteUntrackedFile(workspaceId, filePath);
-            }
-            if (result.success === false) throw new Error(result.error || `${action} failed`);
+            const op = action === 'delete' ? 'deleteUntracked' : action;
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: op, value: { paths: [filePath] } } });
+            if (!result.success) throw new Error(result.message || `${action} failed`);
             await fetchChanges();
             onRefresh?.();
         } catch (err: any) {
@@ -468,9 +461,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).stageFiles(workspaceId, files.map(f => f.filePath));
-            if (result.success === false) {
-                throw new Error(result.errors?.join(', ') || 'Stage failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'stage', value: { paths: files.map(f => f.filePath) } } });
+            if (!result.success) {
+                throw new Error(result.errors.join(', ') || result.message || 'Stage failed');
             }
             await fetchChanges();
             onRefresh?.();
@@ -485,9 +478,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).unstageFiles(workspaceId, files.map(f => f.filePath));
-            if (result.success === false) {
-                throw new Error(result.errors?.join(', ') || 'Unstage failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'unstage', value: { paths: files.map(f => f.filePath) } } });
+            if (!result.success) {
+                throw new Error(result.errors.join(', ') || result.message || 'Unstage failed');
             }
             await fetchChanges();
             onRefresh?.();
@@ -505,9 +498,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setDiscardingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).discardAllChanges(workspaceId);
-            if (result.success === false) {
-                setActionError(result.errors?.length ? result.errors.join('; ') : 'Discard all failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'discardAll', value: {} } });
+            if (!result.success) {
+                setActionError(result.errors.length ? result.errors.join('; ') : 'Discard all failed');
             }
         } catch (err: any) {
             setActionError(err.message || 'Discard all failed');
@@ -532,12 +525,16 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
             ? { mode: 'staged', fileCount: new Set(staged.map(c => c.filePath)).size }
             : { mode: 'all', fileCount: new Set(unstaged.map(c => c.filePath)).size + untrackedCount });
     };
-    const generateCommitMessage = useCallback(
-        () => cloneClient.git.generateCommitMessage(workspaceId),
-        [cloneClient, workspaceId],
-    );
+    const generateCommitMessage = useCallback(async (): Promise<GeneratedCommitMessage> => {
+        const r = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'generateMessage', value: {} } });
+        const scope = { mode: (r.commitMode || 'staged') as CommitMode, fileCount: r.fileCount };
+        // "Nothing to commit" carries the scope the server saw, for the dialog.
+        if (!r.success) throw Object.assign(new Error(r.message || 'Could not generate a commit message.'), { body: scope });
+        return { message: r.generatedMessage, ...scope };
+    }, [cloneClient, workspaceId]);
     const commitWorkingTree = useCallback(async (message: string) => {
-        await gitRun(cloneClient).commitWorkingTree(workspaceId, message);
+        const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'commit', value: { message } } });
+        if (!result.success) throw new Error(result.message || 'Commit failed');
         setCommitDialogScope(null);
         setActionError(null);
         await fetchChanges();
@@ -698,7 +695,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
                             title="Show all working changes in one view"
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#0078d4]/35 dark:hover:border-[#3794ff]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-changes-btn"
                         >
                             {compact ? '≡' : '≡ All diffs'}
@@ -708,7 +705,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllCommentsClick(); }}
                             title="Show all working-tree comments"
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#0078d4]/35 dark:hover:border-[#3794ff]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-comments-btn"
                         >
                             💬 {compact ? (allWorkingComments.length || '') : `Comments ${allWorkingComments.length > 0 ? allWorkingComments.length : ''}`}

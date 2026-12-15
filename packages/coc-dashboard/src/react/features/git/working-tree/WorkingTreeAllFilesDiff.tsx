@@ -21,6 +21,7 @@ import type { DiffEditorPosition } from '../diff/monacoDiffController';
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 import { locateWorkingTreeDefinition } from './workingTreeDefinitionTarget';
 import { ToastContext } from '../../../contexts/ToastContext';
+import { readWorkingTree, readWorkingTreeFileSides } from '../gitModels';
 
 type Stage = WorkingTreeChange['stage'];
 const STAGE_LABEL: Record<Stage, string> = { staged: 'Staged', unstaged: 'Unstaged', untracked: 'Untracked' };
@@ -92,7 +93,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
         setError(undefined);
         // A refresh or Retry reads strictly, so a failed status shows as an error, not "no changes".
         const strict = refreshKey !== mountRefreshKey || attempt > 0;
-        (strict ? client.git.getWorkingTreeChanges(workspaceId, { refresh: true }) : client.git.getWorkingTreeChanges(workspaceId))
+        readWorkingTree(client, workspaceId, strict ? { refresh: true } : {})
             .then(data => { if (!cancelled) { setChanges(data.changes ?? []); setLoaded(true); } })
             .catch(err => { if (!cancelled) setError(err.message || 'Failed to load changes'); });
         return () => { cancelled = true; };
@@ -113,7 +114,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
     const searchFiles = useMemo(() => files.map(({ id, path, label }) => ({ id, path, label })), [files]);
     const controller = useReviewContentSearchController(identity, searchFiles, file => {
         const change = byKey.get(file.id)!;
-        return client.git.getWorkingTreeFileContent(workspaceId, change.filePath, change.stage);
+        return readWorkingTreeFileSides(client, workspaceId, change.filePath, change.stage);
     }, JSON.stringify([refreshKey, attempt]));
     const [contentSearchTarget, setContentSearchTarget] = useState<ReviewContentSearchTarget>();
     useEffect(() => { setContentSearchTarget(undefined); }, [controller]);
@@ -161,7 +162,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
     const navigateDefinitionFile = useCallback(async (request: DiffEditorPosition & { path: string }, signal: AbortSignal, select: (key: string) => void, from: WorkingTreeChange, origin: DiffEditorPosition | null) => {
         const found = await locateWorkingTreeDefinition(
             retainedChanges.filter(change => workspacePath(change) === request.path),
-            change => client.git.getWorkingTreeFileContent(workspaceId, change.filePath, change.stage),
+            change => readWorkingTreeFileSides(client, workspaceId, change.filePath, change.stage),
             async () => {
                 const blob = await explorerApi.readBlob(workspaceId, request.path, { signal }, readRouting);
                 return blob.encoding === 'utf-8' ? blob.content : null;

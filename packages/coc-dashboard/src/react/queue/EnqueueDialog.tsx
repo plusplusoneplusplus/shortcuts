@@ -1,14 +1,15 @@
 /**
  * EnqueueDialog — form to enqueue a new AI task.
- * Posts to POST /api/queue with type 'follow-prompt' for both freeform and skill-based tasks.
+ * Enqueues (CreateChat task) with type 'follow-prompt' for both freeform and skill-based tasks.
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQueue } from '../contexts/QueueContext';
 import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
-import { getCocClientForWorkspace, requestForWorkspace } from '../repos/cloneRegistry';
-import { invalidateRepoPreferences } from '../api/repoPreferences';
+import { getCocClientForWorkspace } from '../repos/cloneRegistry';
+import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import { usePreferences } from '../hooks/preferences/usePreferences';
@@ -25,15 +26,14 @@ import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { SkillPicker } from './SkillPicker';
 import { RichTextInput } from '../shared/RichTextInput';
 import type { RichTextInputHandle } from '../shared/RichTextInput';
-import type { PostAction } from '@plusplusoneplusplus/coc-client';
+import type { PostAction } from '@plusplusoneplusplus/coc-shared/coc';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import { usePromptAutocomplete } from '../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../hooks/usePromptAutocompleteEnabled';
 import { mergeGhostSources, useWordHint } from '../hooks/useWordHint';
-import { useComposerWordHintEnabled } from '../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../hooks/useChatPromptHistory';
 import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAiControls';
-import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
 import { AttachedContextPreviews } from '../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from '../features/chat/hooks/useAttachedContext';
@@ -44,6 +44,8 @@ import {
     validateSessionContextAttachmentsForSend,
     validateSessionContextDrop,
 } from '../features/chat/sessionContextDrop';
+import { recordSkillUsage } from '../api/skillUsage';
+import { enqueueTask } from '../queue/queueRpc';
 
 interface HookEntry {
     id: string;
@@ -158,11 +160,10 @@ export function EnqueueDialog() {
         surface: 'queue',
     });
     // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
     const wordHint = useWordHint({
         text: prompt,
         cursorPos: promptCursorPos,
-        enabled: composerWordHintEnabled && !submitting && !slashCommands.menuVisible,
+        enabled: !submitting && !slashCommands.menuVisible,
     });
     const ghost = mergeGhostSources(prompt, autocomplete, wordHint);
 
@@ -221,9 +222,8 @@ export function EnqueueDialog() {
     useEffect(() => {
         setFolders([]);
         if (!workspaceId) return;
-        requestForWorkspace<any>(workspaceId, '/workspaces/' + encodeURIComponent(workspaceId) + '/summary')
-            .then((resp: any) => {
-                const data = resp?.tasks;
+        tasksFiles(getCocClientForWorkspace(workspaceId)).getTree(workspaceId)
+            .then((data) => {
                 if (data && typeof data === 'object') {
                     setFolders(flattenFolders(filterGitMetadataFolders(data)));
                 }
@@ -236,7 +236,7 @@ export function EnqueueDialog() {
         setSkills([]);
         setSelectedSkills([]);
         if (!workspaceId) return;
-        requestForWorkspace<any>(workspaceId, '/workspaces/' + encodeURIComponent(workspaceId) + '/skills/all')
+        skillsApi(getCocClientForWorkspace(workspaceId)).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -466,7 +466,7 @@ export function EnqueueDialog() {
                     const taskNameFromFile = file.split(/[/\\]/).pop()?.replace(/\.[^.]+$/, '') ?? '';
                     const body = buildBody([file], taskNameFromFile);
                     try {
-                        await getCocClientForWorkspace(workspaceId).queue.enqueue(body);
+                        await enqueueTask(getCocClientForWorkspace(workspaceId), body);
                         succeeded++;
                     } catch {
                         failed++;
@@ -481,7 +481,7 @@ export function EnqueueDialog() {
                 const body = buildBody(
                     contextFiles.length > 0 ? contextFiles : undefined,
                 );
-                const created = await getCocClientForWorkspace(workspaceId).queue.enqueue(body);
+                const created = await enqueueTask(getCocClientForWorkspace(workspaceId), body);
                 if (queueState.dialogLaunchMode === 'floating-chat') {
                     const createdId = created?.task?.id;
                     if (createdId) {
@@ -505,8 +505,7 @@ export function EnqueueDialog() {
             for (const sk of effectiveSkills) {
                 if (sk && workspaceId) {
                     const owner = getCocClientForWorkspace(workspaceId);
-                    owner.preferences.recordSkillUsage(workspaceId, sk)
-                        .then(() => invalidateRepoPreferences(owner, workspaceId)).catch(() => { /* ignore */ });
+                    recordSkillUsage(owner, workspaceId, sk).catch(() => { /* ignore */ });
                 }
             }
             clearAttachments();
@@ -668,7 +667,7 @@ export function EnqueueDialog() {
                             return (
                                 <span
                                     key={f}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#e8f0fe] dark:bg-[#1e3a5f] text-[#1e1e1e] dark:text-[#cccccc] border border-[#c4d7f2] dark:border-[#3c5a7f]"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#e5e2fb] dark:bg-[#2b2752] text-[#1e1e1e] dark:text-[#cccccc] border border-[#c4d7f2] dark:border-[#3c5a7f]"
                                     title={f}
                                     data-testid="context-file-chip"
                                 >
@@ -715,7 +714,7 @@ export function EnqueueDialog() {
                 <div
                     className={`relative rounded border-2 border-dashed transition-colors ${
                         isDragOver
-                            ? 'border-[#0078d4] bg-[#0078d4]/5 dark:bg-[#0078d4]/10'
+                            ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10'
                             : 'border-transparent'
                     }`}
                     onDragOver={handleDragOver}
@@ -724,8 +723,8 @@ export function EnqueueDialog() {
                     data-testid="enqueue-drop-zone"
                 >
                     {isDragOver && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-[#0078d4]/5 dark:bg-[#0078d4]/10 rounded pointer-events-none z-10" data-testid="drop-zone-overlay">
-                            <span className="text-sm font-medium text-[#0078d4]">📎 Drop files here</span>
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="drop-zone-overlay">
+                            <span className="text-sm font-medium text-[#5b4bdb]">📎 Drop files here</span>
                         </div>
                     )}
                     <div className="relative">
@@ -742,7 +741,7 @@ export function EnqueueDialog() {
                             onKeyDown={handleKeyDown}
                             disabled={submitting}
                             placeholder={isResolveMode ? 'Additional context… Type / for skills' : selectedSkills.length > 0 ? `Additional context for ${selectedSkills.join(', ')} (optional)` : 'Enter your prompt… Type / for skills'}
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4] min-h-[6rem]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] min-h-[6rem]"
                             data-testid="prompt-input"
                         />
                         <SlashCommandMenu
@@ -760,7 +759,7 @@ export function EnqueueDialog() {
                         type="button"
                         disabled={submitting}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         data-testid="enqueue-attach-btn"
                         aria-label="Attach image"
                         title="Attach images or drag & drop"
@@ -784,7 +783,7 @@ export function EnqueueDialog() {
                         onClick={() => setActiveTab(tab)}
                         className={`px-3 py-1.5 text-xs font-medium capitalize border-b-2 transition-colors ${
                             activeTab === tab
-                                ? 'border-[#0078d4] text-[#0078d4]'
+                                ? 'border-[#5b4bdb] text-[#5b4bdb]'
                                 : 'border-transparent text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
                         }`}
                     >
@@ -899,7 +898,7 @@ export function EnqueueDialog() {
                     <button
                         type="button"
                         onClick={addHook}
-                        className="self-start inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-dashed border-[#e0e0e0] dark:border-[#555] text-[#848484] hover:border-[#0078d4] hover:text-[#0078d4] transition-colors"
+                        className="self-start inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-dashed border-[#e0e0e0] dark:border-[#555] text-[#848484] hover:border-[#5b4bdb] hover:text-[#5b4bdb] transition-colors"
                         data-testid="hook-add"
                     >
                         + Add hook

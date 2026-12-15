@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 /**
  * Validates that GET /api/processes/:id (and other routes) correctly resolve
  * processes when the client sends a queue_-prefixed ID but the process was
@@ -7,12 +8,13 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
 import { estimateCopilotTokenCost } from '@plusplusoneplusplus/forge';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 // ============================================================================
 // Mocks
@@ -27,7 +29,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
 });
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),
@@ -106,12 +107,21 @@ describe('Process ID resolution: queue_ prefix fallback', () => {
         store = createMockProcessStore();
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: ApiRouteContext = {
             routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
-        });
+        };
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
+        registerChatSettingsTestRoutes(routes, ({
+            routes,
+            store,
+            dataDir: '/tmp/test-coc',
+            gitOpsStore: {} as any,
+        }) as any);
 
         const router = createRouter({ routes });
         server = http.createServer(router);

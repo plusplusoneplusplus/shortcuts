@@ -13,6 +13,7 @@ import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture
 import { seedProcess, seedQueueTask, seedWorkspace, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
+import { LIST_REPOS_ROUTE } from './fixtures/workspaces-rpc';
 
 // ================================================================
 // Helpers
@@ -74,9 +75,9 @@ test.describe('Error Handling (008)', () => {
     // ----------------------------------------------------------------
 
     test('8.12 handles network failure on init without crash', async ({ page, serverUrl }) => {
-        // Abort the processes and workspaces API calls
+        // Abort the processes and repo list calls
         await page.route('**/api/processes', route => route.abort('failed'));
-        await page.route('**/api/workspaces', route => route.abort('failed'));
+        await page.route(LIST_REPOS_ROUTE, route => route.abort('failed'));
 
         await page.goto(serverUrl);
 
@@ -104,13 +105,13 @@ test.describe('Error Handling (008)', () => {
             await gotoWorkspace(page, serverUrl, 'ws-err-enqueue', 'tasks');
             await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
 
-            // Mock only the enqueue endpoint to return error (avoid breaking /api/models)
-            await page.route('**/api/queue', (route, req) => {
-                if (req.method() === 'POST') {
+            // Fail only the enqueue (ChatService.CreateChat with a task)
+            await page.route('**/rpc/coc.v1.ChatService/CreateChat', (route, req) => {
+                if ((req.postDataJSON() as { task?: unknown }).task) {
                     return route.fulfill({
                         status: 500,
                         contentType: 'application/json',
-                        body: JSON.stringify({ error: 'Queue service unavailable' }),
+                        body: JSON.stringify({ code: 'internal', message: 'Queue service unavailable' }),
                     });
                 }
                 return route.continue();
@@ -138,7 +139,7 @@ test.describe('Error Handling (008)', () => {
             // Submit via primary footer button (label 'Enqueue' for Run Skill mode)
             await overlay.locator('button:has-text("Enqueue")').click();
 
-            // The 500 from /api/queue should propagate as an error indication —
+            // The failed enqueue should propagate as an error indication —
             // either via toast or via dialog status. We accept either signal so
             // the test stays resilient to UI-detail changes.
             const errorToast = page.locator('.toast-error');
@@ -158,44 +159,30 @@ test.describe('Error Handling (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC4: Admin wipe with invalid token shows error
+    // TC4: Admin wipe failure shows error
     // ----------------------------------------------------------------
 
-    test('8.14 wipe fails with invalid token', async ({ page, serverUrl }) => {
+    test('8.14 wipe failure shows error', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
         await page.click('#admin-toggle');
         await expect(page.locator('#view-admin')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
-        // Intercept wipe-token to return a fake token
-        await page.route('**/api/admin/data/wipe-token', route =>
+        // Make the wipe call fail
+        await page.route('**/rpc/coc.v1.ServerService/WipeData', route =>
             route.fulfill({
-                status: 200,
+                status: 500,
                 contentType: 'application/json',
-                body: JSON.stringify({ token: 'invalid-fake-token', expiresIn: 300 }),
+                body: JSON.stringify({ code: 'internal', message: 'wipe failed' }),
             }),
         );
-
-        // Intercept DELETE to simulate invalid token rejection
-        await page.route('**/api/admin/data?**', (route, req) => {
-            if (req.method() === 'DELETE') {
-                return route.fulfill({
-                    status: 403,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Invalid or expired confirmation token' }),
-                });
-            }
-            return route.continue();
-        });
 
         await page.click('[data-testid="admin-tab-data"]');
         await page.click('#admin-wipe-btn');
 
-        // Wait for token → Confirm Wipe button appears, then click it
         await expect(page.locator('#admin-wipe-confirm')).toBeVisible({ timeout: 5000 });
         await page.click('#admin-wipe-confirm');
 
-        // Status should show failure message (DELETE returns 403)
         await expect(page.locator('#admin-wipe-status')).toContainText('failed', { timeout: 5000 });
     });
 
@@ -212,8 +199,9 @@ test.describe('Error Handling (008)', () => {
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
         // Now intercept stats API for preview
-        await page.route('**/api/admin/data/stats**', route =>
-            route.fulfill({
+        await page.route('**/rpc/coc.v1.ServerService/GetServer', route => !route.request().postData()?.includes('dataStats')
+            ? route.continue()
+            : route.fulfill({
                 status: 500,
                 contentType: 'application/json',
                 body: JSON.stringify({ error: 'stats unavailable' }),
@@ -263,34 +251,6 @@ test.describe('Error Handling (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC7: Wipe token request failure
-    // ----------------------------------------------------------------
-
-    test('8.17 wipe shows error when token request fails', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-        await page.click('#admin-toggle');
-        await expect(page.locator('#view-admin')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
-
-        // Mock wipe-token to fail
-        await page.route('**/api/admin/data/wipe-token', route =>
-            route.fulfill({
-                status: 500,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Token generation failed' }),
-            }),
-        );
-
-        await page.click('[data-testid="admin-tab-data"]');
-        await page.click('#admin-wipe-btn');
-
-        // Status should show failure (no confirm dialog triggered)
-        await expect(page.locator('#admin-wipe-status')).toContainText('Failed to get wipe token', {
-            timeout: 5000,
-        });
-    });
-
-    // ----------------------------------------------------------------
     // TC8: Processes tab recovers on reload after init failure
     // ----------------------------------------------------------------
 
@@ -299,10 +259,10 @@ test.describe('Error Handling (008)', () => {
         await seedWorkspace(serverUrl, wsId, 'recover-repo');
 
         // First visit: intercept queue history API to fail. The chat list pulls
-        // the completed-tasks section from /api/workspaces/:id/history, so we
-        // fail that endpoint to simulate an init failure for the chat list.
-        await page.route('**/api/workspaces/*/history*', (route, req) => {
-            if (req.method() === 'GET') {
+        // the completed-tasks section from ChatService.ListChats, so we fail that
+        // RPC to simulate an init failure for the chat list.
+        await page.route('**/rpc/coc.v1.ChatService/ListChats', (route, req) => {
+            if (req.method() === 'POST') {
                 return route.fulfill({
                     status: 500,
                     contentType: 'application/json',
@@ -353,7 +313,7 @@ test.describe('Error Handling (008)', () => {
 
         // Return to admin — intercept to verify stats API is called again
         const statsPromise = page.waitForRequest(req =>
-            req.url().includes('/admin/data/stats'),
+            req.url().includes('/rpc/coc.v1.ServerService/GetServer') && !!req.postData()?.includes('dataStats'),
         );
 
         await page.click('#admin-toggle');

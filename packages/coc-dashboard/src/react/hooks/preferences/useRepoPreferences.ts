@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { CocClient, PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
+import type { PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoPreferences, peekRepoPreferences } from '../../api/repoPreferences';
 import { useCocClient } from '../../repos/cloneRouting';
 

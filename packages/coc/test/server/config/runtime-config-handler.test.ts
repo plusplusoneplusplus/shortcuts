@@ -7,9 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildRuntimeDashboardConfig } from '../../../src/server/config/runtime-config-handler';
 import type { RuntimeConfigService } from '../../../src/config/runtime-config-service';
 import { CLIConfigSchema } from '../../../src/config/schema';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG } from '../../../src/config';
-import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = {}, revision = 0): RuntimeConfigService {
     const config: ResolvedCLIConfig = {
@@ -35,7 +35,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
+        features: { autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -78,7 +78,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.defaultChatStyle).toBe('default');
         expect(result.features).not.toHaveProperty('workflowsEnabled');
         expect(result.features.pullRequestsEnabled).toBe(false);
-        expect(result.features.pullRequestsAutoClassifyTeamEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('pullRequestsAutoClassifyTeamEnabled');
         expect(result.features.serversEnabled).toBe(false);
         expect(result.features.ralphEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('sentinelEnabled');
@@ -89,7 +89,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.kustoEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).explorationEnabled).toBeUndefined();
         expect(result.features.mcpOauthEnabled).toBe(false);
-        expect(result.features.focusedDiffEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('focusedDiffEnabled');
         expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
         expect(result.features.commitChatLensEnabled).toBe(false);
@@ -101,7 +101,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.workItemsWorkflowEnabled).toBe(false);
         expect(result.features.gitWorktreeExecutionEnabled).toBe(false);
         expect(result.features.explorerEditorTabsEnabled).toBe(true);
-        expect(result.features.schedulerDelayHintEnabled).toBe(true);
         expect(result.features.chatFoldersEnabled).toBe(false);
         expect(result.features.repoGroupAggregatedChatsEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
@@ -111,11 +110,8 @@ describe('buildRuntimeDashboardConfig', () => {
         ]) {
             expect(result.features).not.toHaveProperty(retired);
         }
-        expect(result.features.browserTabShortcutsEnabled).toBe(true);
         expect(result.features.explorerDeleteEnabled).toBe(true);
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
-        expect(result.features.railManualRefreshEnabled).toBe(true);
-        expect(result.features.railStatusActionsEnabled).toBe(true);
     });
 
     it('exposes annotation changes live without enabling AI browser control', () => {
@@ -137,15 +133,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(features).not.toHaveProperty('binaryFileRevealEnabled');
     });
 
-    it.each([false, true])('retains explicit collapsed-sidebar settings in runtime config (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({
-            features: { railManualRefresh: enabled, railStatusActions: !enabled },
-        });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.railManualRefreshEnabled).toBe(enabled);
-        expect(result.features.railStatusActionsEnabled).toBe(!enabled);
-    });
-
     it('always advertises chat history paging, even when an old config file sets it false', () => {
         expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('chatHistoryPagingEnabled');
         const svc = createMockRuntimeConfigService({
@@ -158,30 +145,15 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             features: {
                 explorerEditorTabs: false,
-                schedulerDelayHint: false,
             },
         });
         const features = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features;
         expect(features.explorerEditorTabsEnabled).toBe(false);
-        expect(features.schedulerDelayHintEnabled).toBe(false);
-    });
-
-    it('exposes the diff file picker flag, on by default and live-toggleable off', () => {
-        expect(buildRuntimeDashboardConfig(createMockRuntimeConfigService({}), 'my-host', '127.0.0.1').features.diffFilePickerEnabled).toBe(true);
-        const svc = createMockRuntimeConfigService({ features: { diffFilePicker: false } });
-        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.diffFilePickerEnabled).toBe(false);
-    });
-
-    it('exposes the HTML page tab flag, on by default and live-toggleable off', () => {
-        expect(buildRuntimeDashboardConfig(createMockRuntimeConfigService({}), 'my-host', '127.0.0.1').features.htmlPageTabEnabled).toBe(true);
-        const svc = createMockRuntimeConfigService({ features: { htmlPageTab: false } });
-        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.htmlPageTabEnabled).toBe(false);
     });
 
     it('reflects features.gitWorktreeExecution = true from config (AC-01 capability flag)', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -195,7 +167,6 @@ describe('buildRuntimeDashboardConfig', () => {
     it('reflects features.autoAgentProviderRouting = true from config', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -206,23 +177,10 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
     });
 
-    it('reflects pullRequests.autoClassifyTeam = true from config', () => {
-        const svc = createMockRuntimeConfigService({
-            pullRequests: {
-                enabled: true,
-                suggestions: false,
-                autoClassifyTeam: true,
-            },
-        } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.pullRequestsAutoClassifyTeamEnabled).toBe(true);
-    });
-
     it('reports concrete defaultProvider while Auto routing is enabled', () => {
         const svc = createMockRuntimeConfigService({
             defaultProvider: 'claude',
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -420,34 +378,6 @@ describe('AC-01: workItems.hierarchy.enabled live enablement end-to-end', () => 
         }
     });
 
-    it('pullRequests.autoClassifyTeam update through service is reflected in runtime dashboard config', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const os = await import('os');
-        const { RuntimeConfigService } = await import('../../../src/config/runtime-config-service');
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-ac01-pr-auto-'));
-        try {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            const svc = new RuntimeConfigService({ configPath });
-
-            const before = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(before.features.pullRequestsAutoClassifyTeamEnabled).toBe(false);
-
-            const updateResult = await svc.updateConfig({ 'pullRequests.autoClassifyTeam': true });
-            expect(updateResult.config.pullRequests.autoClassifyTeam).toBe(true);
-
-            const after = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(after.features.pullRequestsAutoClassifyTeamEnabled).toBe(true);
-
-            const effect = updateResult.effects.find((e: { field: string }) => e.field === 'pullRequests.autoClassifyTeam');
-            expect(effect).toBeDefined();
-            expect(effect!.runtime).toBe('live');
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
-    });
-
     it('workItems.sync.enabled update through service is reflected in runtime dashboard config', async () => {
         const fs = await import('fs');
         const path = await import('path');
@@ -504,7 +434,6 @@ describe('AC-01: workItems.hierarchy.enabled live enablement end-to-end', () => 
         }
     });
 });
-
 
 describe('AC-01 effortLevels.enabled live opt-out end-to-end', () => {
     it('effortLevels.enabled=false update through service is reflected in runtime dashboard config', async () => {
@@ -570,7 +499,6 @@ describe('commit chat lens feature flag', () => {
     });
 });
 
-
 describe('AC-05: ralph.enabled live enablement end-to-end', () => {
     it('ralph.enabled update through service is reflected in runtime dashboard config', async () => {
         const fs = await import('fs');
@@ -619,7 +547,7 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
         // Browser 304 with old ETag will not match new ETag → fresh HTML served
     });
 
-    it('ralph backend routes are always registered (not gated by startup config)', async () => {
+    it('ralph backend ops are always created (not gated by startup config)', async () => {
         // Verify route registration files import ralph routes unconditionally
         const routesSrc = await import('fs').then(fs =>
             fs.readFileSync(
@@ -627,9 +555,9 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
                 'utf-8',
             ),
         );
-        // Ralph route registration should not be inside an if block checking config
-        expect(routesSrc).toContain('registerRalphRoutes(routes');
-        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*registerRalphRoutes/);
+        // Ralph ops (behind ChatService's Ralph RPCs) should not be inside an if block checking config
+        expect(routesSrc).toContain('const ralphSessions = createRalphSessionOps(');
+        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*const ralphSessions/);
     });
 });
 
@@ -682,25 +610,14 @@ describe('AC-08: live-classified route registration', () => {
         expect(routesSrc).not.toContain('diagrams-handler');
     });
 
-    it('focused-diff classification routes are always registered (not gated by features.focusedDiff at startup)', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        expect(routesSrc).toContain('registerGenericClassificationRoutes(routes');
-        expect(routesSrc).not.toMatch(/if\s*\(.*focusedDiff.*\)\s*\{?\s*registerGenericClassificationRoutes/);
-    });
-
     it('canvas LLM tool visibility uses live getter (not startup boolean)', async () => {
         const routesSrc = await import('fs').then(fs =>
             fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/api-workspace-routes.ts'),
+                require('path').resolve(__dirname, '../../../src/server/llm-tools/llm-tools-config-ops.ts'),
                 'utf-8',
             ),
         );
-        // Workspace routes should call getLiveFeatureFlags, not read a static flag off ctx.
+        // The LLM tools config (served by ExtensionService) should call getLiveFeatureFlags, not read a static flag off ctx.
         expect(routesSrc).toContain('getLiveFeatureFlags');
         expect(routesSrc).not.toMatch(/ctx\.excalidrawEnabled/);
     });
@@ -708,11 +625,8 @@ describe('AC-08: live-classified route registration', () => {
     it('excalidraw.enabled and git feature flags are classified as live in admin config fields', async () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
-        const focusedDiffField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.focusedDiff');
         expect(excalidrawField).toBeDefined();
         expect(excalidrawField!.runtime).toBe('live');
-        expect(focusedDiffField).toBeDefined();
-        expect(focusedDiffField!.runtime).toBe('live');
     });
 
     it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {
@@ -725,7 +639,6 @@ describe('AC-08: live-classified route registration', () => {
         expect(cronField!.runtime).toBe('restartRequired');
     });
 });
-
 
 describe('graduated layout settings', () => {
     it('accepts saved false values without publishing retired runtime switches', () => {

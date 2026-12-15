@@ -3,7 +3,7 @@ import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { approveAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext, hasClassifyDiffContext, isPrClassificationPayload, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
+import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
 import type { ChatMode } from '../tasks/task-types';
 import type { ExecutionContext } from '../task-strategies';
 import { TaskStrategyRegistry } from '../task-strategies';
@@ -16,7 +16,6 @@ import { TaskGenerationExecutor } from './task-generation-executor';
 import { ResolveCommentsExecutor } from './resolve-comments-executor';
 import { CommitChatExecutor } from './commit-chat-executor';
 import { NoteChatExecutor } from './note-chat-executor';
-import { ClassificationExecutor } from './classification-executor';
 import { DreamTaskExecutor } from './dream-task-executor';
 import { ProcessLifecycleRunner } from './process-lifecycle-runner';
 import { WrappedTaskExecutor } from './wrapped-task-executor';
@@ -86,7 +85,6 @@ export class ExecutorRegistry {
     private readonly resolveCommentsExecutor: ResolveCommentsExecutor;
     private readonly commitChatExecutor: CommitChatExecutor;
     private readonly noteChatExecutor: NoteChatExecutor;
-    private readonly classificationExecutor: ClassificationExecutor;
     private readonly dreamTaskExecutor: DreamTaskExecutor;
     private readonly strategyRegistry: TaskStrategyRegistry;
 
@@ -101,7 +99,7 @@ export class ExecutorRegistry {
         // Static executor configuration only. Every late-bound capability
         // travels in `runtime`, which is shared by identity — never copied
         // field by field — so a capability added to the contract reaches all
-        // ten executors below without touching this block.
+        // executors below without touching this block.
         const chatOpts: ChatModeExecutorOptions = {
             workingDirectory: options.defaultWorkingDirectory,
             approvePermissions: options.approvePermissions,
@@ -131,7 +129,6 @@ export class ExecutorRegistry {
         this.resolveCommentsExecutor = new ResolveCommentsExecutor(store, chatOpts, getWsServer, options.dataDir);
         this.commitChatExecutor = new CommitChatExecutor(store, chatOpts, getWsServer, options.dataDir);
         this.noteChatExecutor = new NoteChatExecutor(store, chatOpts, options.dataDir);
-        this.classificationExecutor = new ClassificationExecutor(store, chatOpts, options.dataDir);
         // Dreams gets its own narrow view of the same capability object.
         this.dreamTaskExecutor = new DreamTaskExecutor({
             getRunner: dreamRuntime.getDreamRunExecutor ?? (() => undefined),
@@ -145,7 +142,6 @@ export class ExecutorRegistry {
     /** Dispatch a task to the appropriate executor based on its type and payload. */
     async dispatch(task: QueuedTask, prompt: string): Promise<unknown> {
         if (isRunScriptPayload(task.payload)) return new ShellExecutor(this.store, this.dataDir, this.defaultWorkingDirectory).execute(task);
-        if (isPrClassificationPayload(task.payload)) return this.classificationExecutor.execute(task, task.payload.prompt);
         if (isDreamRunPayload(task.payload)) return this.dreamTaskExecutor.execute(task);
         if (isChatPayload(task.payload) && !isChatFollowUp(task.payload)) {
             const payload = task.payload as unknown as ChatPayload;
@@ -169,7 +165,6 @@ export class ExecutorRegistry {
     /** Resolve the working directory for a task. */
     getWorkingDirectory(task: QueuedTask): string | undefined {
         if (isRunScriptPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
-        if (isPrClassificationPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
         if (isDreamRunPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
         if (isChatPayload(task.payload)) return task.payload.workingDirectory || (task.payload as unknown as ChatPayload).folderPath || this.defaultWorkingDirectory;
         return this.defaultWorkingDirectory;
@@ -200,7 +195,6 @@ export class ExecutorRegistry {
         if (hasTaskGenerationContext(task.payload)) return this.taskGenerationExecutor;
         if (hasResolveCommentsContext(task.payload) || hasResolveDiffCommentsMultiContext(task.payload) || payload.tools?.includes('resolve-comments')) return { execute: (t: QueuedTask) => this.resolveCommentsExecutor.executeTask(t) };
         if (hasCommitChatContext(task.payload)) return this.commitChatExecutor;
-        if (hasClassifyDiffContext(task.payload)) return this.classificationExecutor;
         if (hasNoteChatContext(task.payload)) return this.noteChatExecutor;
         const mode = normalizeChatModeOrDefault(payload.mode);
         if (mode === 'autopilot') return this.autopilotExecutor;

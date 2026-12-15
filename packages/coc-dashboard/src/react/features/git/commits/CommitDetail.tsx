@@ -4,11 +4,10 @@
  * Shows metadata, review actions and one focused file diff with persistent navigation.
  */
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCommitReviewFiles } from '../hooks/useCommitReviewFiles';
 import { GitFileReview } from '../diff/GitFileReview';
 import { createCommitDiffSource, getGitReviewClient } from '../diff/diffSource';
-import { toCommitItem } from '../repoGitTab/useRepoGitSelection';
 import { isGitCommitLookupEnabled } from '../../../utils/config';
 import { useAllCommitComments } from '../hooks/useAllCommitComments';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
@@ -21,11 +20,7 @@ import { useGitReviewPopOut, gitReviewPopOutKey } from '../../../contexts/GitRev
 import { buildGitReviewPopOutUrl } from '../../../layout/Router';
 import { lookupCloneBaseUrl, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
-import { useClassification } from '../diff/useClassification';
-import { useModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import { usePrReviewProgress } from '../diff/usePrReviewProgress';
-import { pickPriorityFile } from '../diff/prPopoutPriority';
-import type { ClassificationKey } from '../diff/diffSource';
 import { CommitDetailIcon } from './CommitDetailIcon';
 import type { CommitPickerOptions } from './CommitHashPicker';
 import { useCommitReviewHeader } from './useCommitReviewHeader';
@@ -34,6 +29,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { AnyComment } from '../../../../comments/shared-comment-types';
 import type { GitCommitItem } from './CommitList';
 import { popOutOpened } from '../../../utils/popOutWindow';
+import { readCommitItem } from '../gitModels';
 
 export interface CommitDetailProps {
     workspaceId: string;
@@ -45,8 +41,6 @@ export interface CommitDetailProps {
     isPopOut?: boolean;
     /** When set, the viewer scrolls to the given file's diff section. */
     scrollToFilePath?: string | null;
-    /** Called when a classification result becomes available for this commit. */
-    onClassified?: () => void;
     onNavigateToFile?: (path: string, target: 'first' | 'last') => void;
     initialHunkTarget?: 'first' | 'last';
     /** Recent commits and selection for the header's hash switcher; SHA lookup is added here, scoped to the owner. */
@@ -62,13 +56,13 @@ export function CommitDetail(props: CommitDetailProps) {
     return <CommitDetailBody key={JSON.stringify([owner ?? props.workspaceId, props.workspaceId, props.hash, endpoint])} {...props} />;
 }
 
-function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, isPopOut, scrollToFilePath, onClassified, reviewChat, onNavigateToFile, initialHunkTarget, commitPicker }: CommitDetailProps) {
+function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, isPopOut, scrollToFilePath, reviewChat, onNavigateToFile, initialHunkTarget, commitPicker }: CommitDetailProps) {
     const [focusComment, setFocusComment] = useState<DiffComment | null>(null);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const localChat = useCommitChatPresentation({ workspaceId, commitHash: hash, supportsChat: !reviewChat });
     const chat = reviewChat ?? localChat;
     const { chatOpen, toggleChat } = chat;
-    // Shared selection for priority navigation, deep links and comment jumps.
+    // Shared selection for deep links and comment jumps.
     const [navFilePath, setNavFilePath] = useState<string | null>(null);
 
     const fileState = useCommitReviewFiles(workspaceId, hash, attachmentDestinationId);
@@ -77,67 +71,8 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
         commit, files: fileList.map(file => file.path), routingTarget: attachmentDestinationId === workspaceId ? null : attachmentDestinationId,
     }), [workspaceId, hash, commit, fileList, attachmentDestinationId]);
 
-    // Classification — session-scoped, mirrors commit popout
-    const classificationKey: ClassificationKey = useMemo(
-        () => ({ type: 'commit', repoId: workspaceId, identifier: hash ?? '' }),
-        [workspaceId, hash],
-    );
-    const aiSelection = useModalJobAiSelection({ workspaceId, mode: 'ask' });
-    const classification = useClassification(classificationKey, aiSelection.resolved, { workspaceId });
-
-    // Notify parent when a classification result becomes available.
-    const onClassifiedRef = useRef(onClassified);
-    onClassifiedRef.current = onClassified;
-    useEffect(() => {
-        if (classification.state.status === 'ready') {
-            onClassifiedRef.current?.();
-        }
-    }, [classification.state.status]);
-
     // Review progress — session-local only (no server persistence)
     const reviewProgress = usePrReviewProgress(JSON.stringify([attachmentDestinationId ?? workspaceId, workspaceId, hash]));
-
-    // Priority navigation (next/prev unreviewed or high-priority file)
-    const classifyStatusForNav = classification.state.status;
-    const priorityNav = useMemo(() => {
-        const ctx = {
-            getFileBadge: classifyStatusForNav === 'ready' ? classification.getFileBadge : () => undefined,
-            reviewedFiles: reviewProgress.state.reviewedFiles,
-        };
-        const filters = classifyStatusForNav === 'ready' ? classification.state.activeFilters : undefined;
-        const next = pickPriorityFile(fileList, ctx, {
-            currentPath: navFilePath,
-            direction: 'next',
-            activeFilters: filters,
-        });
-        const prev = pickPriorityFile(fileList, ctx, {
-            currentPath: navFilePath,
-            direction: 'prev',
-            activeFilters: filters,
-        });
-        return { prevPath: prev.path, nextPath: next.path };
-    }, [
-        classifyStatusForNav,
-        classification.getFileBadge,
-        classification.state.activeFilters,
-        reviewProgress.state.reviewedFiles,
-        fileList,
-        navFilePath,
-    ]);
-
-    const handleNextPriority = useCallback(() => {
-        if (priorityNav.nextPath) {
-            setNavFilePath(priorityNav.nextPath);
-            reviewProgress.markVisited(priorityNav.nextPath);
-        }
-    }, [priorityNav.nextPath, reviewProgress]);
-
-    const handlePrevPriority = useCallback(() => {
-        if (priorityNav.prevPath) {
-            setNavFilePath(priorityNav.prevPath);
-            reviewProgress.markVisited(priorityNav.prevPath);
-        }
-    }, [priorityNav.prevPath, reviewProgress]);
 
     // Every comment of this commit across all files, whichever file is selected.
     const {
@@ -198,10 +133,6 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
     useEffect(() => { setFocusComment(null); }, [workspaceId, attachmentDestinationId, hash]);
 
     const actions: GitReviewToolbarAction[] = [
-        ...(classification.state.status === 'ready' ? [
-            { id: 'prev-priority', label: 'Previous priority file', icon: <span aria-hidden="true">↑</span>, onClick: handlePrevPriority, disabled: priorityNav.prevPath === null, testId: 'commit-prev-priority-btn' },
-            { id: 'next-priority', label: 'Next priority file', icon: <span aria-hidden="true">↓</span>, onClick: handleNextPriority, disabled: priorityNav.nextPath === null, testId: 'commit-next-priority-btn' },
-        ] : []),
         { id: 'comments', label: 'All comments in this commit', icon: <CommitDetailIcon name="chat" />, onClick: () => setSidebarOpen(open => !open), pressed: sidebarOpen, count: allCommitComments.length, testId: 'toggle-comments-btn' },
         { id: 'chat', label: 'Toggle AI chat', icon: <CommitDetailIcon name="spark" />, onClick: toggleChat, pressed: chatOpen, testId: 'toggle-chat-btn' },
         ...(!isPopOut && hash ? [{ id: 'popout', label: 'Open in new window', icon: <CommitDetailIcon name="out" />, onClick: handlePopOut, testId: 'commit-popout-btn' }] : []),
@@ -211,10 +142,10 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
         commitPicker: commitPicker && {
             ...commitPicker,
             lookup: isGitCommitLookupEnabled()
-                ? sha => getGitReviewClient(workspaceId, routingTarget).git.getCommit(workspaceId, sha).then(toCommitItem)
+                ? sha => readCommitItem(getGitReviewClient(workspaceId, routingTarget), workspaceId, sha)
                 : undefined,
         },
-        commit, fileCount: fileList.length, classification, aiSelection, testIdPrefix: 'commit', actions,
+        commit, fileCount: fileList.length, actions,
         resetKey: JSON.stringify([attachmentDestinationId ?? workspaceId, workspaceId, hash]),
     });
 
@@ -230,8 +161,6 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
                     reviewChat={chat} focusComment={focusComment} reviewedFiles={reviewProgress.state.reviewedFiles}
                     onToggleReviewed={reviewProgress.toggleReviewed} header={header}
                     loading={fileState.loading} error={fileState.error} onRetry={fileState.retry}
-                    getHunkClassification={classification.getHunkClassification}
-                    hunkActiveFilters={classification.state.status === 'ready' ? classification.state.activeFilters : undefined}
                 />
 
                 {sidebarOpen && (

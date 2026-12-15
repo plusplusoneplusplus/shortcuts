@@ -15,14 +15,8 @@ import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettin
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { useAdminServer } from './adminTarget';
 import { loadEnabledAdminWorkspaceSkills } from './adminWorkspaceSkills';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    getFeatureSettingTab,
-    readAdminSettingValue,
-    type FeatureSettingTab,
-    type AdminSettingDefinition,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, getFeatureSettingTab, readAdminSettingValue, type FeatureSettingTab, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { updateServerConfig } from '../api/settings';
 
 export type FeatureValues = Record<string, boolean | string | number>;

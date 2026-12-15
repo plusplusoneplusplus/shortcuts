@@ -1,6 +1,6 @@
 /**
  * RunScriptDialog — form to enqueue a run-script task.
- * Posts to POST /api/queue with type 'run-script'.
+ * Enqueues (CreateChat task) with type 'run-script'.
  * On desktop: renders as a draggable/resizable FloatingDialog with minimize-to-tray.
  * On mobile: falls back to a full-screen modal Dialog.
  */
@@ -14,8 +14,9 @@ import { useScriptTemplates, type ScriptTemplate } from '../features/templates/h
 import { getSpaCocClient } from '../api/cocClient';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
+import { enqueueTask, readQueue } from '../queue/queueRpc';
 
 export function RunScriptDialog() {
     const { state: queueState, dispatch: queueDispatch } = useQueue();
@@ -107,7 +108,7 @@ export function RunScriptDialog() {
             if (model) config.model = model;
             if (pauseOnFailure) config.pauseOnFailure = true;
 
-            await getSpaCocClient().queue.enqueue({
+            await enqueueTask(getSpaCocClient(), {
                 type: TaskDefs.runScript.kind,
                 displayName,
                 payload,
@@ -115,7 +116,7 @@ export function RunScriptDialog() {
                 repoId: workspaceId || undefined,
             });
 
-            const data = await getSpaCocClient().queue.list();
+            const data = await readQueue(getSpaCocClient());
             queueDispatch({ type: 'QUEUE_UPDATED', queue: data });
             reset();
             if (!appState.onboardingProgress?.hasRunWorkflow) {
@@ -164,13 +165,13 @@ export function RunScriptDialog() {
             {/* Tabs */}
             <div className="flex gap-2 mb-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#0078d4] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('form')}
                 >
                     Prompt / Script
                 </button>
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#0078d4] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('templates')}
                 >
                     Templates ({templates.length})

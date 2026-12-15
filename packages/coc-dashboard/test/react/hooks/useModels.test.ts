@@ -44,6 +44,15 @@ describe('useModels', () => {
         await waitFor(() => expect(mocks.agentProviders.listModels).toHaveBeenCalledWith('copilot'));
     });
 
+    it('asks nothing while disabled, then fetches once enabled', async () => {
+        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'codex', models: [] });
+        const { rerender } = renderHook(({ enabled }) => useModels('codex', undefined, enabled), { initialProps: { enabled: false } });
+        await new Promise(r => setTimeout(r, 20));
+        expect(mocks.agentProviders.listModels).not.toHaveBeenCalled();
+        rerender({ enabled: true });
+        await waitFor(() => expect(mocks.agentProviders.listModels).toHaveBeenCalledWith('codex'));
+    });
+
     it('fetches models via agentProviders.listModels(explicitProvider) when provided', async () => {
         mocks.agentProviders.listModels.mockResolvedValue({ provider: 'codex', models: [] });
         renderHook(() => useModels('codex'));

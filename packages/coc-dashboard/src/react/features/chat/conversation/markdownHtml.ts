@@ -3,6 +3,7 @@
  * chat line breaks, compact code blocks, embeds, Windows path normalization,
  * file-path links, local image proxying and workspace-stamped canvas embeds.
  */
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseCanvasLink } from '../../../shared/canvasLink';
 import { linkifyFilePaths } from '../../../shared/file-path-utils';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
@@ -72,14 +73,14 @@ function normalizeWindowsPathsInText(text: string): string {
 
 /**
  * Rewrites `data-local-path` attributes emitted by the image() renderer into
- * proxy URLs served by /api/workspaces/:wsId/files/image?path=...
+ * proxy URLs served by /api/raw?root=repo&id=<wsId>&path=...
  * Only runs when wsId is available; local-path images remain invisible otherwise.
  */
 function rewriteLocalImagePaths(html: string, wsId: string): string {
     return html.replace(
         /(<img\b[^>]*?) data-local-path="([^"]*)"([^>]*>)/g,
         (_match, before, localPath, after) => {
-            const proxyUrl = `/api/workspaces/${encodeURIComponent(wsId)}/files/image?path=${encodeURIComponent(localPath)}`;
+            const proxyUrl = `/api${rawFilePath({ root: 'repo', id: wsId, path: localPath })}`;
             return `${before} src="${proxyUrl}" onerror="this.onerror=null;this.classList.add('chat-inline-image--error');this.removeAttribute('src');"${after}`;
         },
     );

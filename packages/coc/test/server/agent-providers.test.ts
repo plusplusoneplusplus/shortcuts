@@ -5,9 +5,9 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
     buildAgentProvidersResponse,
-    registerAgentProvidersRoutes,
 } from '../../src/server/agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
+import { registerProviderQuotaTestRoute } from './helpers/agent-provider-test-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
 
@@ -424,7 +424,7 @@ describe('AgentProvidersQuotaCache', () => {
 
 // ── Quota route registration ──────────────────────────────────────────────────
 
-describe('registerAgentProvidersRoutes — quota endpoint', () => {
+describe('provider quota (ExtensionService.ListExtensions provider_quota over the old REST wire)', () => {
     function makeRes() {
         const written: string[] = [];
         let statusCode = 200;
@@ -444,7 +444,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
     it('registers a GET /api/agent-providers/quota route', () => {
         const svc = makeService(false);
         const routes: any[] = [];
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -457,7 +457,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
     it('returns error for copilot when getCopilotSdkService is not provided', async () => {
         const svc = makeService(false);
         const routes: any[] = [];
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -489,7 +489,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
                 },
             }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -517,7 +517,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockSdkService = {
             getAccountQuota: vi.fn().mockRejectedValue(new Error('SDK unavailable')),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -537,7 +537,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockSdkService = {
             getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexAvailable,
             getClaudeAvailability: claudeUnavailable,
@@ -576,7 +576,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
                 },
             }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexAvailable,
             getClaudeAvailability: claudeUnavailable,
@@ -607,7 +607,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockCodexService = {
             getAccountQuota: vi.fn().mockRejectedValue(new Error('Codex CLI not installed')),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexAvailable,
             getClaudeAvailability: claudeUnavailable,
@@ -645,7 +645,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
                 },
             }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeAvailable,
@@ -674,7 +674,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockClaudeService = {
             getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeAvailable,
@@ -697,7 +697,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockCopilotService = {
             getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeAvailable,
@@ -722,7 +722,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockClaudeService = {
             getAccountQuota: vi.fn().mockRejectedValue(new Error('Claude SDK error')),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeAvailable,
@@ -745,7 +745,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const mockSdkService = {
             getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
         };
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -764,7 +764,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const getAccountQuota = vi.fn()
             .mockResolvedValueOnce(quotaResult('chat', 1, 0.99))
             .mockResolvedValueOnce(quotaResult('chat', 2, 0.98));
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
@@ -792,7 +792,7 @@ describe('registerAgentProvidersRoutes — quota endpoint', () => {
         const getAccountQuota = vi.fn()
             .mockResolvedValueOnce(quotaResult('chat', 1, 0.99))
             .mockResolvedValueOnce(quotaResult('chat', 2, 0.98));
-        registerAgentProvidersRoutes(routes, {
+        registerProviderQuotaTestRoute(routes, {
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,

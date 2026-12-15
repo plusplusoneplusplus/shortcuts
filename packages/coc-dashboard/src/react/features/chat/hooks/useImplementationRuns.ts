@@ -5,11 +5,14 @@
  */
 
 import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { QueueContextState } from '../../../contexts/QueueContext';
 import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard';
 import { mergeImplementationPrAnnotations, parseImplementationPrAnnotation } from '../implementation-pr-sync';
+import { chatReads } from '../../../api/chatReads';
+import { chatRpc } from '../../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 export interface UseImplementationRunsOptions {
     client: CocClient;
@@ -47,7 +50,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                         ? getCocClientForWorkspace(run.targetWorkspaceId)
                         : client;
                     try {
-                        const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
+                        const data = await chatReads(runClient).get(run.processId, { exclude: 'conversation' });
                         return parseImplementationPrAnnotation(data?.process?.metadata?.implementationPr);
                     } catch (error) {
                         console.warn(`Failed to read implementation PR state for ${run.processId}:`, error);
@@ -62,20 +65,21 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                 }));
                 if (Object.keys(byProcessId).length === 0) return;
 
-                const source = await client.processes.get(processId, { exclude: 'conversation' });
+                const source = await chatReads(client).get(processId, { exclude: 'conversation' });
                 const current = Array.isArray(source?.process?.metadata?.implementations)
                     ? source.process.metadata.implementations as ImplementationRecord[]
                     : rawImplementations;
                 const updated = mergeImplementationPrAnnotations(current, byProcessId);
                 if (updated === current || cancelled) return;
 
-                const response = await client.processes.patchMetadata(processId, {
-                    set: { implementations: updated },
+                const response = await chatRpc(client).updateChat({
+                    chat: { id: processId, metadata: { implementations: updated } as unknown as JsonObject },
+                    updateMask: { paths: ['metadata'] },
                 });
                 if (!cancelled) {
                     setTask((prev: any) => prev ? {
                         ...prev,
-                        metadata: response?.process?.metadata ?? {
+                        metadata: response.chat?.metadata ?? {
                             ...prev.metadata,
                             implementations: updated,
                         },
@@ -129,7 +133,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                     ? getCocClientForWorkspace(run.targetWorkspaceId)
                     : client;
                 try {
-                    const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
+                    const data = await chatReads(runClient).get(run.processId, { exclude: 'conversation' });
                     return { processId: run.processId, status: data?.process?.status as RunLiveStatus ?? 'unknown' };
                 } catch {
                     return { processId: run.processId, status: 'unknown' as RunLiveStatus };

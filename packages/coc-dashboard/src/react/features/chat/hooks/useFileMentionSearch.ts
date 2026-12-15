@@ -3,7 +3,7 @@
  * file-mention popup (AC-03).
  *
  * Every repo in the session's repo group is queried in parallel through the
- * existing warm file index (`GET /api/repos/:repoId/search`), and the per-repo
+ * existing warm file index (FileService `SearchFiles` on the REPO root), and the per-repo
  * result lists are merged into one ranked list labelled by repo. The debounce
  * and single-in-flight `AbortController` are lifted from `QuickOpen.tsx`: a fast
  * typist should issue one request per pause, not one per keystroke, and a
@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 
 /** Maximum results requested per repo, matching `QuickOpen`. */

@@ -13,7 +13,7 @@
 import { fireEvent, render, screen, act } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const {
     richTextProps,
@@ -59,7 +59,6 @@ const {
         },
         mockConfig: {
             effortLevelsEnabled: false,
-            composerWordHintEnabled: true,
             ralphEnabled: false,
             cronEnabled: false,
             sessionContextAttachmentsEnabled: false,
@@ -173,7 +172,6 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
@@ -186,7 +184,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => mockConfig.effortLevelsEnabled,
     isChatStyleSelectorEnabled: () => false,
-    isComposerWordHintEnabled: () => mockConfig.composerWordHintEnabled !== false,
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockConfig.sessionContextAttachmentsEnabled,
@@ -302,7 +299,7 @@ import type { RichTextInputHandle } from '../../../../src/react/shared/RichTextI
 import { splitFilePathPills } from '../../../../src/react/shared/richTextPills';
 
 function member(name: string, extra: Record<string, any> = {}) {
-    return { workspaceId: `ws-${name}`, stale: false, name, ...extra };
+    return { id: `ws-${name}`, missing: false, name, ...extra };
 }
 
 const GROUP = [member('alpha'), member('beta')];
@@ -368,7 +365,6 @@ beforeEach(() => {
     mockClient.preferences.getRepo.mockResolvedValue({});
     mockClient.preferences.patchRepo.mockResolvedValue({});
     mockConfig.effortLevelsEnabled = false;
-    mockConfig.composerWordHintEnabled = true;
     mockConfig.defaultProvider = 'copilot';
     mockAgentProviders.loading = false;
     mockModels.loading = false;
@@ -655,11 +651,4 @@ describe('FollowUpInputArea English word hint', () => {
         expect(richTextProps['activity-chat-input'].ghostText).toBe(' <args>');
     });
 
-    it('shows nothing when the feature flag is off', async () => {
-        mockConfig.composerWordHintEnabled = false;
-        renderFollowUp();
-        type('see you tomo');
-        await settle();
-        expect(richTextProps['activity-chat-input'].ghostText).toBe('');
-    });
 });

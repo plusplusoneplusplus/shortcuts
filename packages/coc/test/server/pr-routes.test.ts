@@ -1,21 +1,20 @@
 /**
- * Tests for pr-routes — HTTP handler unit tests using in-process HTTP.
+ * Tests for the pull request actions behind PullRequestService. The scenarios
+ * are written against the old `/api/origins/:originId/pull-requests` wire:
+ * `fetch` below answers those URLs from the actions (status, JSON or text body)
+ * the way the routes used to, so cache, scope and error cases read the same.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import { Socket } from 'node:net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { createRouter } from '../../src/server/shared/router';
 import { Code } from '@connectrpc/connect';
 import { toConnectError } from '../../src/server/rpc/pull-request-service';
-import { registerPrRoutes, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
-import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
-import type { Route } from '../../src/server/types';
+import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
@@ -23,7 +22,7 @@ import type { CommentThread } from '@plusplusoneplusplus/forge';
 import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-git-providers';
 import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-git-providers';
 import { safeRm } from '../helpers/safe-rm';
-import { clearPullRequestFileContentCache } from '../../src/server/git/pull-request-file-content';
+import { clearPullRequestFileContentCache, PullRequestFileContentError } from '../../src/server/git/pull-request-file-content';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
@@ -46,6 +45,7 @@ vi.mock('@plusplusoneplusplus/coc-git-providers', async function (importOriginal
 vi.mock('../../src/server/repos/tree-service', function () { return ({
     RepoTreeService: vi.fn().mockImplementation(function () { return ({
         resolveRepo: vi.fn(),
+        resolveRepoRecord: vi.fn(),
     }); }),
 }); });
 
@@ -53,7 +53,7 @@ vi.mock('../../src/server/providers/providers-config', function () { return ({
     readProvidersConfig: vi.fn().mockResolvedValue({ providers: {} }),
 }); });
 
-import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────────
@@ -188,15 +188,56 @@ async function readSub(sub: 'threads' | 'reviewers' | 'commits' | 'checks', repo
     }
 }
 
-function makeServer(
-    dir: string,
-    autoClassification?: Parameters<typeof registerPrRoutes>[5],
-    aiService?: Parameters<typeof registerPrRoutes>[4],
-): http.Server {
-    const routes: Route[] = [];
-    prActions = registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification);
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+function makeServer(dir: string): http.Server {
+    prActions = createPullRequestActions(dir, undefined, processStore);
+    return http.createServer((_req, res) => { res.writeHead(404); res.end(); });
+}
+
+const PR_WIRE = /^\/api\/origins\/([^/]+)\/pull-requests(?:\/([^/]+)(?:\/(diff|files)(?:\/(.+?))?(\/content)?)?)?$/;
+
+function wireResponse(status: number, body: unknown, text = false): Response {
+    return new Response(text ? String(body) : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': text ? 'text/plain; charset=utf-8' : 'application/json' },
+    });
+}
+
+/**
+ * Answers an old pull request route URL from `prActions` (workspaceId/repoId
+ * query = the repo id); other URLs go to the real fetch.
+ */
+async function fetch(input: string, init?: RequestInit): Promise<Response> {
+    const url = new URL(input);
+    const m = PR_WIRE.exec(url.pathname);
+    if (!m || (init?.method ?? 'GET') !== 'GET') {return globalThis.fetch(input, init);}
+    const [, , prId, kind, filePath, content] = m;
+    const q = url.searchParams;
+    const repoId = q.get('repoId') || q.get('workspaceId') || '';
+    try {
+        if (!repoId) {throw new PullRequestRouteError(400, 'workspaceId is required for provider-backed origin pull request actions');}
+        if (!prId) {
+            const num = (key: string) => (q.has(key) ? Number(q.get(key)) : undefined);
+            return wireResponse(200, await prActions.list(repoId, {
+                status: q.get('status') ?? undefined, scope: q.get('scope') === 'all' ? 'all' : 'mine',
+                top: num('top'), skip: num('skip'), force: q.get('force') === 'true',
+                author: q.get('author') ?? undefined, search: q.get('search') ?? undefined,
+            }));
+        }
+        if (!kind) {return wireResponse(200, await prActions.get(repoId, decodeURIComponent(prId), q.get('force') === 'true'));}
+        if (kind === 'diff' && !filePath) {return wireResponse(200, await prActions.diff(repoId, decodeURIComponent(prId)), true);}
+        if (kind === 'diff' && filePath?.startsWith('files/')) {
+            return wireResponse(200, await prActions.fileDiff(repoId, decodeURIComponent(prId), decodeURIComponent(filePath.slice('files/'.length)), q.get('fullContext') === 'true'));
+        }
+        if (kind === 'files' && filePath && content) {
+            return wireResponse(200, await prActions.fileContent(repoId, decodeURIComponent(prId), decodeURIComponent(filePath)));
+        }
+        return wireResponse(404, { error: 'Not found' });
+    } catch (error) {
+        if (error instanceof PullRequestFileContentError) {return wireResponse(502, { error: error.message, code: error.code });}
+        if (error instanceof PullRequestRouteError) {return wireResponse(error.statusCode, error.body ?? { error: error.message });}
+        const err = toConnectError(error);
+        return wireResponse(HTTP_STATUS[err.code] ?? 500, { error: err.rawMessage });
+    }
 }
 
 async function startServer(): Promise<void> {
@@ -214,15 +255,6 @@ async function stopServer(): Promise<void> {
     return new Promise(resolve => server.close(() => resolve()));
 }
 
-async function restartServer(
-    autoClassification?: Parameters<typeof registerPrRoutes>[5],
-    aiService?: Parameters<typeof registerPrRoutes>[4],
-): Promise<void> {
-    await stopServer();
-    server = makeServer(dataDir, autoClassification, aiService);
-    await startServer();
-}
-
 function originPullRequestsUrl(pathAndQuery = '', repoId = REPO_ID, originId = ORIGIN_ID): string {
     const separatorIndex = pathAndQuery.indexOf('?');
     const pathPart = separatorIndex === -1 ? pathAndQuery : pathAndQuery.slice(0, separatorIndex);
@@ -234,48 +266,7 @@ function originPullRequestsUrl(pathAndQuery = '', repoId = REPO_ID, originId = O
     return `${baseUrl}/api/origins/${originId}/pull-requests${pathPart}${query ? `?${query}` : ''}`;
 }
 
-function makeAutoClassificationBridge(options?: { throwOnEnqueue?: boolean }) {
-    let nextId = 1;
-    const tasks = new Map<string, any>();
-    const queue = {
-        enqueue: vi.fn((task: any) => {
-            if (options?.throwOnEnqueue) {
-                throw new Error('classification queue down');
-            }
-            const id = `auto-task-${nextId++}`;
-            tasks.set(id, { ...task, id, status: 'queued' });
-            return id;
-        }),
-    };
-    const bridge = {
-        getOrCreateBridge: vi.fn(),
-        getRepoIdForPath: vi.fn(() => REPO_ID),
-        getTask: vi.fn((id: string) => tasks.get(id)),
-        registry: {
-            getQueueForRepo: vi.fn(() => queue),
-        },
-    } as any;
-    return { bridge, queue };
-}
-
 let processStore: SqliteProcessStore;
-
-/**
- * Seed the Team roster for a workspace/repo the way a pre-SQLite install held
- * it: as a legacy file, which the server imports on first access.
- */
-function seedLegacyRoster(
-    dir: string,
-    workspaceId: string,
-    repoId: string,
-    entry: { id: string; displayName: string; login?: string; email?: string; avatarUrl?: string },
-): void {
-    const { dir: rosterDir, filePath } = legacyPullRequestCoworkerRosterPaths(dir, workspaceId, repoId);
-    const entries = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf-8')).entries : [];
-    entries.push({ ...entry, addedAt: new Date(Date.UTC(2026, 0, 1, 0, entries.length)).toISOString() });
-    fs.mkdirSync(rosterDir, { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify({ entries }), 'utf-8');
-}
 
 beforeEach(async () => {
     processStore = new SqliteProcessStore({ dbPath: ':memory:' });
@@ -304,6 +295,11 @@ beforeEach(async () => {
 
     (RepoTreeService as ReturnType<typeof vi.fn>).mockImplementation(function () { return ({
         resolveRepo: mockResolveRepo = vi.fn().mockResolvedValue(mockRepoInfo),
+        // Pull request state scopes read the registered record only; follow resolveRepo's answer.
+        resolveRepoRecord: vi.fn(async (id: string) => {
+            const repo = await mockResolveRepo(id);
+            return repo ? { id: repo.id, localPath: repo.localPath, ...(repo.remoteUrl ? { remoteUrl: repo.remoteUrl } : {}) } : undefined;
+        }),
     }); });
     (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(mockSvc);
 
@@ -351,6 +347,23 @@ describe('authoritative PR repair snapshots', () => {
         mockSvc.getPullRequest.mockRejectedValue(new Error('Permission denied'));
         await expect(fetchOriginPullRequestChecksHeadless(options())).rejects.toThrow('Permission denied');
     });
+
+    it('reads a caller-resolved sandbox repo without looking up a registered workspace', async () => {
+        const repo = { ...makeMockRepoInfo('sandbox-sb1'), localPath: path.join(tmpDir, 'sb1', 'repo') };
+        mockSvc.getPullRequest.mockResolvedValue(pr());
+        expect(await fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .toMatchObject({ prNumber: 42, headSha: 'head' });
+        expect(mockResolveRepo).not.toHaveBeenCalled();
+        expect(ProviderFactory.createPullRequestsService).toHaveBeenCalledWith(REMOTE_URL, expect.anything(), expect.anything());
+        expect(mockSvc.getPullRequest).toHaveBeenCalledWith('sandbox-sb1', '42', { freshRefs: true });
+    });
+
+    it('rejects a caller-resolved repo whose remote is another origin', async () => {
+        const repo = makeMockRepoInfo('sandbox-sb1', 'https://github.com/other/repo.git');
+        await expect(fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .rejects.toThrow(/not gh_org_repo/);
+        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
+    });
 });
 
 describe('production PR Rust scope wiring', () => {
@@ -359,17 +372,17 @@ describe('production PR Rust scope wiring', () => {
         ['/42/diff', '42'],
         ['/42/diff/files/foo.ts', '42'],
         ['/42/diff/files/foo.ts?fullContext=true', '42'],
-    ])('scopes %s by selected workspace, not origin or transport alias', async (route, sourceId) => {
+    ])('scopes %s by the selected repo, not origin or transport alias', async (route, sourceId) => {
         const open = vi.spyOn(loadNativeGit(), 'openRemoteGitPatchStore');
         try {
             const separator = route.includes('?') ? '&' : '?';
-            const res = await fetch(originPullRequestsUrl(`${route}${separator}workspaceId=selected-workspace`));
+            const res = await fetch(originPullRequestsUrl(`${route}${separator}workspaceId=selected-workspace&repoId=selected-workspace`));
             expect(res.status).toBe(200);
             expect(open).toHaveBeenCalledWith('selected-workspace', mockRepoInfo.localPath, {
                 provider: 'github', host: 'github.com', repository: 'github:org/repo', sourceId,
             }, undefined);
             expect(() => open.mock.results[0].value.beginTransport()).toThrow(/closed/i);
-            expect(mockSvc.getDiff).toHaveBeenCalledWith(REPO_ID, route === '' ? 42 : '42');
+            expect(mockSvc.getDiff).toHaveBeenCalledWith('selected-workspace', route === '' ? 42 : '42');
         } finally {
             open.mockRestore();
         }
@@ -386,37 +399,10 @@ describe('production PR Rust scope wiring', () => {
     });
 });
 
-describe('PR patch HTTP abandonment', () => {
+describe('PR patch cancellation', () => {
     it.each([
-        ['/42/diff', 'aborted'], ['/42/diff', 'destroyed'],
-        ['/42/diff/files/foo.ts', 'aborted'], ['/42/diff/files/foo.ts', 'destroyed'],
-    ])('does not resolve a workspace for an already %s %s connection', async (endpoint, state) => {
-        const routes: Route[] = [];
-        registerPrRoutes(routes, dataDir);
-        const req = new http.IncomingMessage(new Socket());
-        req.url = originPullRequestsUrl(endpoint);
-        const res = new http.ServerResponse(req);
-        const write = vi.spyOn(res, 'end');
-        if (state === 'aborted') req.aborted = true;
-        else res.destroy();
-        const pathname = new URL(req.url).pathname;
-        const route = routes.find(candidate => candidate.pattern instanceof RegExp && candidate.pattern.test(pathname))!;
-        await route.handler(req, res, pathname.match(route.pattern)!);
-        expect(mockResolveRepo).not.toHaveBeenCalled();
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-        expect(write).not.toHaveBeenCalled();
-        expect(req.listenerCount('aborted')).toBe(0);
-        expect(res.listenerCount('close')).toBe(0);
-    });
-
-    it.each([
-        ['/42/diff', false],
-        ['/42/diff', true],
-        ['/42/diff/files/foo.ts', false],
-        ['/42/diff/files/foo.ts', true],
-        ['/42/diff/files/foo.ts?fullContext=true', false],
-        ['/42/diff/files/foo.ts?fullContext=true', true],
-    ])('cancels %s before delayed transport settles (failure=%s)', async (endpoint, failure) => {
+        ['diff', false], ['diff', true], ['file', false], ['file', true], ['full-context', false], ['full-context', true],
+    ])('cancels a %s read before delayed transport settles (failure=%s)', async (kind, failure) => {
         let release!: () => void;
         let started!: () => void;
         const pending = new Promise<void>(resolve => { release = resolve; });
@@ -429,11 +415,7 @@ describe('PR patch HTTP abandonment', () => {
         });
         const addon = loadNativeGit();
         const original = addon.openRemoteGitPatchStore.bind(addon);
-        const tickets: Array<{
-            process: ReturnType<typeof vi.spyOn>;
-            cancel: ReturnType<typeof vi.spyOn>;
-            dispose: ReturnType<typeof vi.spyOn>;
-        }> = [];
+        const tickets: Array<{ process: ReturnType<typeof vi.spyOn>; cancel: ReturnType<typeof vi.spyOn>; dispose: ReturnType<typeof vi.spyOn> }> = [];
         const open = vi.spyOn(addon, 'openRemoteGitPatchStore').mockImplementation((...args) => {
             const scope = original(...args);
             const begin = scope.beginTransport.bind(scope);
@@ -445,75 +427,26 @@ describe('PR patch HTTP abandonment', () => {
             });
             return scope;
         });
-        let request!: http.IncomingMessage;
-        let response!: http.ServerResponse;
-        let write!: ReturnType<typeof vi.spyOn>;
-        server.once('request', (req, res) => {
-            request = req;
-            response = res;
-            write = vi.spyOn(res, 'end');
-        });
-        const client = http.get(originPullRequestsUrl(endpoint));
-        client.on('error', () => undefined);
+        const controller = new AbortController();
+        const read = kind === 'diff'
+            ? prActions.diff(REPO_ID, '42', controller.signal)
+            : prActions.fileDiff(REPO_ID, '42', 'foo.ts', kind === 'full-context', controller.signal);
+        read.catch(() => undefined);
         try {
             await fetching;
-            // Normal completion of a GET body must not cancel its patch.
-            request.emit('close');
-            expect(tickets[0].cancel).not.toHaveBeenCalled();
-            client.destroy();
+            controller.abort();
             await vi.waitFor(() => expect(tickets[0].cancel).toHaveBeenCalledTimes(1));
-            const live = await fetch(originPullRequestsUrl('/42/diff/files/foo.ts'));
-            expect(live.status).toBe(200);
-            expect((await live.json()).diff).toContain('diff --git');
+            // A new read does not wait for the cancelled one's provider call.
+            const live = await prActions.fileDiff(REPO_ID, '42', 'foo.ts');
+            expect(live.diff).toContain('diff --git');
             release();
-            await vi.waitFor(() => expect(request.listenerCount('aborted')).toBe(0));
-            expect(response.listenerCount('close')).toBe(0);
-            expect(write).not.toHaveBeenCalled();
+            await expect(read).rejects.toThrow();
+            await vi.waitFor(() => expect(tickets[0].dispose).toHaveBeenCalledTimes(1));
             expect(tickets[0].process).not.toHaveBeenCalled();
-            expect(tickets[0].dispose).toHaveBeenCalledTimes(1);
             expect(tickets[1].process).toHaveBeenCalledTimes(1);
-            expect(tickets[1].dispose).toHaveBeenCalledTimes(1);
         } finally {
             release();
-            client.destroy();
             open.mockRestore();
-        }
-    });
-
-    it('does not cache delayed PR detail or start fallback after abandonment', async () => {
-        let release!: (pr: ProviderPullRequest) => void;
-        let started!: () => void;
-        const pending = new Promise<ProviderPullRequest>(resolve => { release = resolve; });
-        const fetching = new Promise<void>(resolve => { started = resolve; });
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
-            started();
-            return pending;
-        });
-        let request!: http.IncomingMessage;
-        let response!: http.ServerResponse;
-        let write!: ReturnType<typeof vi.spyOn>;
-        server.once('request', (req, res) => {
-            request = req;
-            response = res;
-            write = vi.spyOn(res, 'end');
-        });
-        const client = http.get(originPullRequestsUrl('/42/diff/files/foo.ts?fullContext=true'));
-        client.on('error', () => undefined);
-        try {
-            await fetching;
-            client.destroy();
-            await new Promise<void>(resolve => response.once('close', resolve));
-            release({ ...mockPr, title: 'abandoned detail' });
-            await vi.waitFor(() => expect(request.listenerCount('aborted')).toBe(0));
-            expect(response.listenerCount('close')).toBe(0);
-            expect(write).not.toHaveBeenCalled();
-            expect(mockSvc.getDiff).not.toHaveBeenCalled();
-            const detail = await fetch(originPullRequestsUrl('/42'));
-            expect((await detail.json()).title).toBe(mockPr.title);
-            expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-        } finally {
-            release(mockPr);
-            client.destroy();
         }
     });
 });
@@ -929,7 +862,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             workspaceId: REPO_ID,
             repoId: REPO_ID,
             service: new RepoTreeService(dataDir),
-            suggestionsEnabled: true,
         });
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
 
@@ -966,263 +898,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(body.pullRequests).toHaveLength(1);
         expect(body.pullRequests[0].number).toBe(42);
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-    });
-
-    it('does not auto-enqueue Team PR classification from list loads when the auto flag is disabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => false,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-
-        expect(res.status).toBe(200);
-        expect(queue.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('auto-enqueues missing Team PR classifications from list loads when enabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-
-        expect(res.status).toBe(200);
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            priority: 'low',
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-auto',
-                skills: ['classify-diff'],
-            }),
-        }));
-    });
-
-    it('keeps PR list loading non-blocking when auto-classification enqueue fails', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge({ throwOnEnqueue: true });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-        const body = await res.json() as { pullRequests: unknown[] };
-
-        expect(res.status).toBe(200);
-        expect(body.pullRequests).toHaveLength(1);
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-    });
-
-    it('rejects manual Team auto-classification trigger when the flag is disabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => false,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`/team-auto-classification`, REPO_ID), {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-manual' }],
-            }),
-        });
-
-        expect(res.status).toBe(403);
-        expect(queue.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('manual Team auto-classification trigger reuses the bounded low-priority enqueue helper', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`/team-auto-classification`, REPO_ID), {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-manual' }],
-            }),
-        });
-        const body = await res.json() as { eligible: number; started: number; ready: number; running: number };
-
-        expect(res.status).toBe(200);
-        expect(body).toMatchObject({ eligible: 1, started: 1, ready: 0, running: 0 });
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            priority: 'low',
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-manual',
-                skills: ['classify-diff'],
-            }),
-        }));
-    });
-
-    it('manual Team auto-classification can target the canonical origin with an explicit workspace', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/team-auto-classification`, {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-origin-manual' }],
-            }),
-        });
-        const body = await res.json() as { eligible: number; started: number };
-
-        expect(res.status).toBe(200);
-        expect(body).toMatchObject({ eligible: 1, started: 1 });
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-origin-manual',
-            }),
-        }));
-    });
-
-    it('rejects origin Team auto-classification without a concrete workspace', async () => {
-        const { bridge } = makeAutoClassificationBridge();
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/team-auto-classification`, {
-            method: 'POST',
-            body: JSON.stringify({
-                pullRequests: [{ ...mockPr, headSha: 'head-origin-manual' }],
-            }),
-        });
-
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
-    });
-
-    it('background warm can request Team auto-classification only when enabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId: REPO_ID,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: false,
-        });
-        expect(queue.enqueue).not.toHaveBeenCalled();
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-
-        clearPrListCache();
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId: REPO_ID,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: true,
-        });
-
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-    });
-
-    it('background warm uses the explicit workspace id for Team roster matching and classification state', async () => {
-        const workspaceId = 'workspace-other-than-repo';
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, workspaceId, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'other-user',
-            displayName: 'Other User',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-workspace-scoped' },
-        ]);
-
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: true,
-        });
-
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            payload: expect.objectContaining({
-                workspaceId,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-workspace-scoped',
-            }),
-        }));
     });
 
     it('paginates from cache without upstream call', async () => {
@@ -1284,114 +959,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
     });
 
-    it('scope=team fetches with scope=all and filters by coworker roster', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        const prBob = { ...mockPr, id: 2, number: 2, title: 'PR by Bob', author: { id: 'user2', displayName: 'Bob' } };
-        const prCharlie = { ...mockPr, id: 3, number: 3, title: 'PR by Charlie', author: { id: 'user3', displayName: 'Charlie' } };
-        const allPrs = [prAlice, prBob, prCharlie];
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId) {
-                return Promise.resolve(allPrs.filter(pr => pr.author.id === criteria.authorId));
-            }
-            return Promise.resolve(allPrs);
-        });
-
-        // Add only Alice and Charlie to the roster
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user3', displayName: 'Charlie' });
-
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body.pullRequests).toHaveLength(2);
-        expect(body.pullRequests.map(pr => pr.title)).toEqual(['PR by Charlie', 'PR by Alice']);
-        expect(body.total).toBe(2);
-        // Internally fetches with scope=all first, then per-member
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 25, authorId: 'user1' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 25, authorId: 'user3' });
-    });
-
-    it('scope=team returns empty list when no roster entries exist', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([prAlice]);
-
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { pullRequests: unknown[]; total: number };
-        expect(body.pullRequests).toHaveLength(0);
-        expect(body.total).toBe(0);
-    });
-
-    it('scope=team reuses cached scope=all data and supplements with per-member fetches', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId === 'user1') {
-                return Promise.resolve([prAlice]);
-            }
-            return Promise.resolve([prAlice]);
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
-
-        // First call with scope=all populates cache
-        await fetch(originPullRequestsUrl(`?scope=all`, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-
-        // scope=team reuses the scope=all cache but adds per-member fetch
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        // 1 (initial all) + 1 (per-member for user1) = 2
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        const body = await res.json() as { pullRequests: Array<{ title: string }> };
-        expect(body.pullRequests).toHaveLength(1);
-        expect(body.pullRequests[0].title).toBe('PR by Alice');
-    });
-
-    it('scope=team paginates the filtered roster results', async () => {
-        // Create 5 PRs from team members
-        const teamPrs = Array.from({ length: 5 }, (_, i) => ({
-            ...mockPr,
-            id: i + 1,
-            number: i + 1,
-            title: `Team PR ${i + 1}`,
-            author: { id: 'team-user', displayName: 'TeamUser' },
-        }));
-        // Intersperse with non-team PRs
-        const otherPrs = Array.from({ length: 5 }, (_, i) => ({
-            ...mockPr,
-            id: i + 100,
-            number: i + 100,
-            title: `Other PR ${i + 1}`,
-            author: { id: 'other-user', displayName: 'OtherUser' },
-        }));
-        // Interleave: other, team, other, team, ...
-        const allPrs: any[] = [];
-        for (let i = 0; i < 5; i++) {
-            allPrs.push(otherPrs[i], teamPrs[i]);
-        }
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId === 'team-user') {
-                return Promise.resolve(teamPrs);
-            }
-            return Promise.resolve(allPrs);
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'team-user', displayName: 'TeamUser' });
-
-        // Request page of 3
-        const res = await fetch(originPullRequestsUrl(`?scope=team&top=3&skip=0`, REPO_ID));
-        const body = await res.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body.pullRequests).toHaveLength(3);
-        expect(body.total).toBe(5); // total team PRs
-        expect(body.pullRequests.map(pr => pr.title)).toEqual(['Team PR 5', 'Team PR 4', 'Team PR 3']);
-
-        // Second page
-        const res2 = await fetch(originPullRequestsUrl(`?scope=team&top=3&skip=3`, REPO_ID));
-        const body2 = await res2.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body2.pullRequests).toHaveLength(2);
-        expect(body2.total).toBe(5);
-        expect(body2.pullRequests.map(pr => pr.title)).toEqual(['Team PR 2', 'Team PR 1']);
-    });
-
     it('orders the list by createdAt descending across pages', async () => {
         // Deliberately unsorted upstream data with distinct creation times.
         const prs = [
@@ -1412,126 +979,15 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     });
 });
 
-describe('GET /api/origins/:originId/pull-requests/coworker-candidates', () => {
-    it('validates minimum query length before resolving the provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=a`));
-
-        expect(res.status).toBe(400);
-        const body = await res.json() as { error: string; minimumQueryLength: number };
-        expect(body.error).toContain('at least 2 characters');
-        expect(body.minimumQueryLength).toBe(2);
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-
-    it('dedupes matching authors, reports PR counts, and excludes existing roster entries by workspace', async () => {
-        seedLegacyRoster(dataDir, 'ws-a', REPO_ID, {
-            id: 'alice-id',
-            displayName: 'Alice Old',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            {
-                ...mockPr,
-                id: 1,
-                number: 1,
-                author: {
-                    id: 'alice-id',
-                    displayName: 'Alice Dev',
-                    email: 'alice@example.invalid',
-                    avatarUrl: 'https://avatars.example.invalid/alice',
-                },
-            },
-            { ...mockPr, id: 2, number: 2, author: { id: 'alice-id', displayName: 'Alice Dev' } },
-            { ...mockPr, id: 3, number: 3, author: { id: 'alex-id', displayName: 'Alex Dev' } },
-            { ...mockPr, id: 4, number: 4, author: { id: 'mona-id', displayName: 'Mona Dev' } },
-        ]);
-
-        const excluded = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-a&repoId=${REPO_ID}&query=al&top=10`));
-        expect(excluded.status).toBe(200);
-        const excludedBody = await excluded.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }> };
-        expect(excludedBody.candidates).toEqual([
-            { id: 'alex-id', displayName: 'Alex Dev', prCount: 1, isInRoster: false },
-        ]);
-
-        const included = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-a&repoId=${REPO_ID}&query=al&includeRoster=true`));
-        expect(included.status).toBe(200);
-        const includedBody = await included.json() as { candidates: Array<{ id: string; displayName: string; email?: string; avatarUrl?: string; prCount: number; isInRoster: boolean }> };
-        expect(includedBody.candidates).toEqual([
-            {
-                id: 'alice-id',
-                displayName: 'Alice Dev',
-                email: 'alice@example.invalid',
-                avatarUrl: 'https://avatars.example.invalid/alice',
-                prCount: 2,
-                isInRoster: true,
-            },
-            { id: 'alex-id', displayName: 'Alex Dev', prCount: 1, isInRoster: false },
-        ]);
-
-        const otherWorkspace = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-b&repoId=${REPO_ID}&query=al`));
-        expect(otherWorkspace.status).toBe(200);
-        const otherWorkspaceBody = await otherWorkspace.json() as { candidates: Array<{ id: string; isInRoster: boolean }> };
-        expect(otherWorkspaceBody.candidates.map(candidate => candidate.id)).toEqual(['alex-id']);
-        expect(otherWorkspaceBody.candidates.every(candidate => candidate.isInRoster === false)).toBe(true);
-
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, skip: 0, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-
-    it('uses provider pagination and caches repeated searches without diff enrichment', async () => {
-        const firstPage = Array.from({ length: 100 }, (_, index) => ({
-            ...mockPr,
-            id: index + 1,
-            number: index + 1,
-            author: { id: `user-${index + 1}`, displayName: `User ${index + 1}` },
-        }));
-        const secondPage = [
-            {
-                ...mockPr,
-                id: 101,
-                number: 101,
-                author: { id: 'zoe-id', displayName: 'Zoe Zebra' },
-            },
-        ];
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>)
-            .mockResolvedValueOnce(firstPage)
-            .mockResolvedValueOnce(secondPage);
-
-        const first = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=zo`));
-        expect(first.status).toBe(200);
-        const firstBody = await first.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }>; scannedPullRequests: number; truncated: boolean };
-        expect(firstBody.candidates).toEqual([
-            { id: 'zoe-id', displayName: 'Zoe Zebra', prCount: 1, isInRoster: false },
-        ]);
-        expect(firstBody.scannedPullRequests).toBe(101);
-        expect(firstBody.truncated).toBe(false);
-
-        const second = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=zo`));
-        expect(second.status).toBe(200);
-        const secondBody = await second.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }> };
-        expect(secondBody.candidates).toEqual([
-            { id: 'zoe-id', displayName: 'Zoe Zebra', prCount: 1, isInRoster: false },
-        ]);
-
-        expect(mockSvc.listPullRequests).toHaveBeenNthCalledWith(1, REPO_ID, { status: 'open', top: 100, skip: 0, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenNthCalledWith(2, REPO_ID, { status: 'open', top: 100, skip: 100, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-});
-
 describe('GET /api/origins/:originId/pull-requests', () => {
     it('does not register repo-scoped pull request aliases', async () => {
         const list = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests`);
         const detail = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42`);
         const diff = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42/diff`);
-        const candidates = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/coworker-candidates?workspaceId=ws-1&query=al`);
 
         expect(list.status).toBe(404);
         expect(detail.status).toBe(404);
         expect(diff.status).toBe(404);
-        expect(candidates.status).toBe(404);
         expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
         expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
         expect(mockSvc.getDiff).not.toHaveBeenCalled();
@@ -1551,15 +1007,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests`);
         expect(res.status).toBe(400);
         await expect(res.text()).resolves.toContain('workspaceId is required');
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-    });
-
-    it('rejects origin list requests when the workspace resolves to a different origin', async () => {
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(REPO_ID, 'https://github.com/other/repo.git'));
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('not gh_org_repo');
         expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
     });
 });
@@ -1693,6 +1140,15 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(setAutoMerge).toHaveBeenCalledWith(REPO_ID, '42', true, { mergeMethod: 'squash' });
         delete (mockSvc as Record<string, unknown>).setAutoMerge;
         await expect(prActions.setAutoMerge(REPO_ID, '42', true)).rejects.toMatchObject({ statusCode: 501 });
+    });
+
+    it('answers an auto-merge refusal with 409 and GitHub\'s reason', async () => {
+        (mockSvc as Record<string, unknown>).setAutoMerge = vi.fn().mockRejectedValue(
+            new AutoMergeRefusedError('Pull request Pull request is in clean status', 'clean', true));
+        await expect(prActions.setAutoMerge(REPO_ID, '42', true, 'squash')).rejects.toMatchObject({
+            statusCode: 409, message: 'Pull request Pull request is in clean status',
+        });
+        delete (mockSvc as Record<string, unknown>).setAutoMerge;
     });
 });
 
@@ -2979,251 +2435,5 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
-    });
-});
-
-// ── GET /api/origins/:originId/pull-requests/review-history ──────────────────────────
-
-describe('GET /api/origins/:originId/pull-requests/review-history', () => {
-    it('returns empty reviews when no cache exists', async () => {
-        const res = await fetch(originPullRequestsUrl(`/review-history`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string | null };
-        expect(body.reviews).toEqual([]);
-        expect(body.fetchedAt).toBeNull();
-    });
-
-    it('returns cached review history from legacy disk cache and migrates it to origin storage', async () => {
-        // Write a legacy workspace cache file
-        const repoDir = path.join(dataDir, 'repos', REPO_ID);
-        fs.mkdirSync(repoDir, { recursive: true });
-        const cache = {
-            fetchedAt: '2024-06-01T12:00:00.000Z',
-            reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-        };
-        fs.writeFileSync(path.join(repoDir, 'pr-review-history.json'), JSON.stringify(cache), 'utf-8');
-
-        const res = await fetch(originPullRequestsUrl(`/review-history`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toHaveLength(1);
-        expect(body.fetchedAt).toBe('2024-06-01T12:00:00.000Z');
-        const originFile = path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json');
-        expect(fs.existsSync(originFile)).toBe(true);
-    });
-
-    it('serves review history from the shared origin for a same-remote clone', async () => {
-        const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-        fs.mkdirSync(originDir, { recursive: true });
-        fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-            fetchedAt: '2024-06-02T12:00:00.000Z',
-            reviews: [{ number: 2, title: 'Clone PR', author: { id: 'u2', displayName: 'Bob' }, filesChanged: [], labels: [], reviewedAt: '2024-06-02T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/2' }],
-        }), 'utf-8');
-
-        const cloneRepoId = 'repo-clone';
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(cloneRepoId));
-        const res = await fetch(originPullRequestsUrl(`/review-history?workspaceId=${cloneRepoId}`, cloneRepoId));
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.fetchedAt).toBe('2024-06-02T12:00:00.000Z');
-        expect(body.reviews[0].number).toBe(2);
-    });
-
-    it('serves review history directly from the canonical origin route', async () => {
-        const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-        fs.mkdirSync(originDir, { recursive: true });
-        fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-            fetchedAt: '2024-06-03T12:00:00.000Z',
-            reviews: [{ number: 3, title: 'Origin PR', author: { id: 'u3', displayName: 'Cara' }, filesChanged: [], labels: [], reviewedAt: '2024-06-03T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/3' }],
-        }), 'utf-8');
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/review-history?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.fetchedAt).toBe('2024-06-03T12:00:00.000Z');
-        expect(body.reviews[0].number).toBe(3);
-    });
-
-    it('returns empty review history even when optional legacy repo metadata cannot resolve', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history`, 'unknown'));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string | null };
-        expect(body).toEqual({ reviews: [], fetchedAt: null });
-    });
-});
-
-// ── POST /api/origins/:originId/pull-requests/review-history/refresh ─────────────────
-
-describe('POST /api/origins/:originId/pull-requests/review-history/refresh', () => {
-    it('fetches review history and caches to disk', async () => {
-        const mockReviews = [
-            { number: 10, title: 'PR 10', author: { id: 'u1', displayName: 'Alice' }, filesChanged: ['a.ts'], labels: [], reviewedAt: new Date('2024-01-01'), targetBranch: 'main', url: 'https://example.com/pr/10' },
-        ];
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue(mockReviews);
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toHaveLength(1);
-        expect(body.fetchedAt).toBeTruthy();
-
-        // Verify written to origin storage
-        const cached = fs.readFileSync(path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json'), 'utf-8');
-        expect(JSON.parse(cached).reviews).toHaveLength(1);
-    });
-
-    it('refreshes review history through the canonical origin route using a concrete workspace', async () => {
-        const mockReviews = [
-            { number: 11, title: 'PR 11', author: { id: 'u1', displayName: 'Alice' }, filesChanged: ['b.ts'], labels: [], reviewedAt: new Date('2024-01-02'), targetBranch: 'main', url: 'https://example.com/pr/11' },
-        ];
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue(mockReviews);
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/review-history/refresh?workspaceId=${REPO_ID}&repoId=${REPO_ID}`, { method: 'POST' });
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.reviews[0].number).toBe(11);
-        expect(body.fetchedAt).toBeTruthy();
-
-        const cached = fs.readFileSync(path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json'), 'utf-8');
-        expect(JSON.parse(cached).reviews[0].number).toBe(11);
-    });
-
-    it('returns 501 when provider does not support review history', async () => {
-        // Ensure getReviewedPullRequests is NOT present
-        delete (mockSvc as any).getReviewedPullRequests;
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(501);
-    });
-
-    // ── GET /api/origins/:originId/pull-requests/suggestions ─────────────────────────────
-
-    describe('GET /api/origins/:originId/pull-requests/suggestions', () => {
-        it('returns empty suggestions when no cache exists', async () => {
-            const res = await fetch(originPullRequestsUrl(`/suggestions`, REPO_ID));
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: unknown[]; rankedAt: string | null };
-            expect(body.suggestions).toEqual([]);
-            expect(body.rankedAt).toBeNull();
-        });
-
-        it('returns cached suggestions from legacy disk cache and migrates them to origin storage', async () => {
-            const repoDir = path.join(dataDir, 'repos', REPO_ID);
-            fs.mkdirSync(repoDir, { recursive: true });
-            const cache = {
-                rankedAt: '2024-06-01T14:00:00.000Z',
-                suggestions: [{ prNumber: 42, score: 95 }],
-            };
-            fs.writeFileSync(path.join(repoDir, 'pr-suggestions-cache.json'), JSON.stringify(cache), 'utf-8');
-
-            const res = await fetch(originPullRequestsUrl(`/suggestions`, REPO_ID));
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number }>; rankedAt: string };
-            expect(body.rankedAt).toBe('2024-06-01T14:00:00.000Z');
-            expect(body.suggestions[0].prNumber).toBe(42);
-            const originFile = path.join(dataDir, 'repos', ORIGIN_ID, 'pr-suggestions-cache.json');
-            expect(fs.existsSync(originFile)).toBe(true);
-        });
-
-        it('serves cached suggestions directly from the canonical origin route', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-suggestions-cache.json'), JSON.stringify({
-                rankedAt: '2024-06-02T14:00:00.000Z',
-                suggestions: [{ prNumber: 7, score: 91 }],
-            }), 'utf-8');
-
-            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/suggestions?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }>; rankedAt: string };
-            expect(body.rankedAt).toBe('2024-06-02T14:00:00.000Z');
-            expect(body.suggestions).toEqual([{ prNumber: 7, score: 91 }]);
-        });
-    });
-
-    // ── POST /api/origins/:originId/pull-requests/suggestions/refresh ────────────────────
-
-    describe('POST /api/origins/:originId/pull-requests/suggestions/refresh', () => {
-        it('ranks PRs using origin-scoped review history and caches suggestions by origin', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-                fetchedAt: '2024-06-01T12:00:00.000Z',
-                reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-            }), 'utf-8');
-            const aiService = {
-                transform: vi.fn().mockResolvedValue({
-                    success: true,
-                    text: '[{"prNumber":42,"score":88}]',
-                }),
-            } as Parameters<typeof registerPrRoutes>[4];
-            await restartServer(undefined, aiService);
-
-            const res = await fetch(originPullRequestsUrl(`/suggestions/refresh`, REPO_ID), { method: 'POST' });
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }> };
-            expect(body.suggestions).toEqual([{ prNumber: 42, score: 88 }]);
-            expect(aiService?.transform).toHaveBeenCalledTimes(1);
-            const cached = fs.readFileSync(path.join(originDir, 'pr-suggestions-cache.json'), 'utf-8');
-            expect(JSON.parse(cached).suggestions).toEqual([{ prNumber: 42, score: 88 }]);
-            expect(fs.existsSync(path.join(dataDir, 'repos', REPO_ID, 'pr-suggestions-cache.json'))).toBe(false);
-        });
-
-        it('ranks PRs through the canonical origin route using a concrete workspace', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-                fetchedAt: '2024-06-01T12:00:00.000Z',
-                reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-            }), 'utf-8');
-            const aiService = {
-                transform: vi.fn().mockResolvedValue({
-                    success: true,
-                    text: '[{"prNumber":43,"score":89}]',
-                }),
-            } as Parameters<typeof registerPrRoutes>[4];
-            await restartServer(undefined, aiService);
-
-            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/suggestions/refresh?workspaceId=${REPO_ID}&repoId=${REPO_ID}`, { method: 'POST' });
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }> };
-            expect(body.suggestions).toEqual([{ prNumber: 43, score: 89 }]);
-            expect(aiService?.transform).toHaveBeenCalledTimes(1);
-            const cached = fs.readFileSync(path.join(originDir, 'pr-suggestions-cache.json'), 'utf-8');
-            expect(JSON.parse(cached).suggestions).toEqual([{ prNumber: 43, score: 89 }]);
-        });
-    });
-
-    it('returns an informational empty cache when provider has review history support but no reviews', async () => {
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue([]);
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toEqual([]);
-        expect(body.fetchedAt).toBeTruthy();
-        expect(body).not.toHaveProperty('error');
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, 'unknown'), { method: 'POST' });
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when no credentials', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(401);
     });
 });

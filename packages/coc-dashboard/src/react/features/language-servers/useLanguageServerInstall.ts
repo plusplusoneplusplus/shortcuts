@@ -7,8 +7,8 @@
  * caller retries the document's session when it succeeds.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { languageServersApi } from './languageServersApi';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { languageServersApi, languageServersFor } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 
 export interface LanguageServerInstallState {
@@ -25,7 +25,8 @@ export function useLanguageServerInstall(
     definitionId: string | null | undefined,
     unavailable: boolean,
 ): LanguageServerInstallState {
-    const api = useWorkspaceOwner(workspaceId ?? '')?.client?.languageServers ?? languageServersApi;
+    const owner = useWorkspaceOwner(workspaceId ?? '')?.client;
+    const api = useMemo(() => (owner ? languageServersFor(owner) : languageServersApi), [owner]);
     const [installable, setInstallable] = useState(false);
     const [installing, setInstalling] = useState(false);
     const [error, setError] = useState<string | null>(null);

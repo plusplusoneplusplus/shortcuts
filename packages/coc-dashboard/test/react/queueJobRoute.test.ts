@@ -3,7 +3,7 @@ import { queueJobHash } from '../../src/react/queue/queueJobRoute';
 import { parseActivityDeepLink } from '../../src/react/layout/dashboardRoutes';
 
 describe('queueJobHash', () => {
-    it.each(['chat', 'run-script', 'dream-run', 'pr-classification', 'unknown'])('opens %s on the existing conversation route with the owning clone', type => {
+    it.each(['chat', 'run-script', 'dream-run', 'unknown'])('opens %s on the existing conversation route with the owning clone', type => {
         const route = 'remote:server-a:ws-alpha';
         const hash = queueJobHash(route, { id: 'job/one', type });
         expect(hash).toBe('#repos/remote%3Aserver-a%3Aws-alpha/chats/queue_job%2Fone');

@@ -19,7 +19,9 @@ import type { FileChange } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { createGitRangeContextDragPayload, writePointerContextDragData } from '../../chat/sessionContextDrag';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
+import { gitService } from '../gitService';
+import { compareBaseOf, diffPatchOf, fileChangeOf } from '../gitModels';
 
 export interface BranchRangeInfo {
     baseSha?: string;
@@ -101,7 +103,9 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         return () => { cancelled = true; };
     }, [files, commentCounts, workspaceId]);
 
-    // Reset file-level state when workspace or range data changes
+    const rangeKey = JSON.stringify([workspaceId, baseMode, rangeInfo?.baseMode,
+        rangeInfo?.baseRef, rangeInfo?.headRef, rangeInfo?.baseSha, rangeInfo?.headSha, rangeInfo?.mergeBase]);
+    // Background reads produce new objects even when the comparison is unchanged.
     useEffect(() => {
         setFiles([]);
         setExpanded(false);
@@ -109,7 +113,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         setExpandedFile(null);
         setFileDiff(null);
         setFileDiffError(null);
-    }, [workspaceId, branchRangeData]);
+    }, [rangeKey]);
 
     useEffect(() => {
         if (!expanded || files.length > 0 || !rangeInfo) return;
@@ -123,9 +127,9 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
 
         setFilesLoading(true);
         setFilesError(null);
-        getCocClientForWorkspace(workspaceId).git.listBranchRangeFiles(workspaceId, { base: baseMode })
+        gitService(getCocClientForWorkspace(workspaceId)).compare({ repoId: workspaceId, base: compareBaseOf(baseMode) })
             .then(data => {
-                setFiles(data.files || []);
+                setFiles(data.files.map(fileChangeOf));
             })
             .catch(err => {
                 setFilesError(err.message || 'Failed to load files');
@@ -145,8 +149,8 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         setFileDiffError(null);
         setFileDiffLoading(true);
 
-        getCocClientForWorkspace(workspaceId).git.getBranchRangeFileDiff(workspaceId, filePath, { base: baseMode })
-            .then(data => setFileDiff(data.diff ?? ''))
+        gitService(getCocClientForWorkspace(workspaceId)).diff({ repoId: workspaceId, path: filePath, source: { case: 'compare', value: compareBaseOf(baseMode) } })
+            .then(data => setFileDiff(diffPatchOf(data).diff))
             .catch(err => setFileDiffError(err.message || 'Failed to load diff'))
             .finally(() => setFileDiffLoading(false));
     };
@@ -192,13 +196,13 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
     return (
         <section
             className={compact
-                ? 'branch-changes border-l-[3px] border-l-[#0078d4] dark:border-l-[#3794ff] bg-white dark:bg-[#1e1e1e] overflow-hidden'
-                : 'branch-changes rounded-md border border-[#0078d4]/30 dark:border-[#3794ff]/35 border-l-[3px] border-l-[#0078d4] dark:border-l-[#3794ff] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
+                ? 'branch-changes border-l-[3px] border-l-[#5b4bdb] dark:border-l-[#8577f5] bg-white dark:bg-[#1e1e1e] overflow-hidden'
+                : 'branch-changes rounded-md border border-[#5b4bdb]/30 dark:border-[#8577f5]/35 border-l-[3px] border-l-[#5b4bdb] dark:border-l-[#8577f5] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
             data-testid="branch-changes"
             aria-label={`Branch Changes: ${branchLabel}`}
         >
             <button
-                className={`w-full flex items-center text-left cursor-pointer transition-colors bg-[#0078d4]/[0.05] dark:bg-[#3794ff]/[0.08] hover:bg-[#0078d4]/[0.09] dark:hover:bg-[#3794ff]/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
+                className={`w-full flex items-center text-left cursor-pointer transition-colors bg-[#5b4bdb]/[0.05] dark:bg-[#8577f5]/[0.08] hover:bg-[#5b4bdb]/[0.09] dark:hover:bg-[#8577f5]/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
                 onClick={() => { setExpanded(prev => !prev); onBranchRangeSelect?.(); }}
                 onContextMenu={(e) => { if (e.shiftKey) return; e.preventDefault(); e.stopPropagation(); onBranchContextMenu?.(e); }}
                 draggable={!!sessionContextPayload}
@@ -214,7 +218,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                 </span>
                 <span className="flex-1 min-w-0 flex items-center gap-1.5">
                     <span
-                        className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#0078d4] dark:text-[#3794ff] bg-[#ddf4ff] dark:bg-[#3794ff]/15 border border-[#0078d4]/30 dark:border-[#3794ff]/35 whitespace-nowrap flex-shrink-0"
+                        className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#5b4bdb] dark:text-[#8577f5] bg-[#eeecfc] dark:bg-[#8577f5]/15 border border-[#5b4bdb]/30 dark:border-[#8577f5]/35 whitespace-nowrap flex-shrink-0"
                         data-testid="branch-changes-badge"
                     >
                         {compact ? 'Range' : 'Branch Range'}
@@ -236,7 +240,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                     </span>
                 </span>
                 <span
-                    className={`ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-[#1e1e1e] border border-[#0078d4]/35 dark:border-[#3794ff]/40 text-[#0078d4] dark:text-[#3794ff] font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 ${compact ? 'px-1.5 py-0' : 'min-w-[44px] px-1.5 py-0.5'}`}
+                    className={`ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-[#1e1e1e] border border-[#5b4bdb]/35 dark:border-[#8577f5]/40 text-[#5b4bdb] dark:text-[#8577f5] font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 ${compact ? 'px-1.5 py-0' : 'min-w-[44px] px-1.5 py-0.5'}`}
                     data-testid="branch-changes-file-count"
                     title={`${rangeInfo.fileCount} files`}
                 >

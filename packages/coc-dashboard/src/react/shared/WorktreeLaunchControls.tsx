@@ -14,7 +14,8 @@
  * and the workspace record respectively.
  */
 import { useEffect, useState } from 'react';
-import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { fetchRuntimeConfig } from '../api/runtimeConfig';
 
 export interface WorktreeLaunchState {
     /** Whether the user opted into isolated worktree execution. */
@@ -74,7 +75,7 @@ export function useWorktreeLaunchControls({ open }: { open: boolean }): Worktree
 /**
  * Fetch whether a target CoC server advertises Git worktree execution support.
  *
- * The runtime flag `gitWorktreeExecutionEnabled` (GET /api/config/runtime)
+ * The runtime flag `gitWorktreeExecutionEnabled` (Server.features, read with fetchRuntimeConfig)
  * doubles as the per-server capability signal, so this works for both the local
  * server and remote targets addressed by their own API base. The fetch only
  * fires when `enabled` (the local feature flag is on) so tests/screens with the
@@ -97,9 +98,7 @@ export function useWorktreeCapability(
         setSupported(undefined);
         (async () => {
             try {
-                const resp = await fetch(`${apiBase}/config/runtime`);
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const data = await resp.json();
+                const data = await fetchRuntimeConfig({ apiBase });
                 const flag = data?.features?.gitWorktreeExecutionEnabled === true;
                 if (!cancelled) setSupported(flag);
             } catch {
@@ -115,7 +114,7 @@ export function useWorktreeCapability(
 }
 
 export interface WorktreeLaunchControlsProps {
-    /** Feature flag on (GET /api/config/runtime `gitWorktreeExecutionEnabled`). */
+    /** Feature flag on (runtime config `gitWorktreeExecutionEnabled`). */
     available: boolean;
     /**
      * Whether the selected target advertises worktree support. `undefined`

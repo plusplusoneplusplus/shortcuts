@@ -2,16 +2,18 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { parseSkillMd } from '@plusplusoneplusplus/coc-native';
 import {
-    parseSkillMd,
-    parseYamlDescription,
-    extractDescriptionFromMarkdown,
-    listDirectoryFiles,
-    listInstalledSkills,
+    readInstalledSkills,
     getSkillDetail,
 } from '../../src/server/skills/skill-handler';
 
-describe('shared skill helpers', () => {
+/** The description parsed from frontmatter text, as the native parser reads it. */
+const parseYamlDescription = (frontmatter: string) => parseSkillMd(`---\n${frontmatter}\n---\n`).description;
+/** The description of a whole SKILL.md. */
+const extractDescriptionFromMarkdown = (content: string) => parseSkillMd(content).description;
+
+describe('native skill helpers', () => {
     let tmpDir: string;
 
     beforeEach(() => {
@@ -221,26 +223,29 @@ describe('shared skill helpers', () => {
         });
     });
 
-    // ── listDirectoryFiles ───────────────────────────────────
+    // ── references / scripts file lists ──────────────────────
 
-    describe('listDirectoryFiles', () => {
-        it('returns sorted file names', () => {
-            fs.writeFileSync(path.join(tmpDir, 'b.txt'), '');
-            fs.writeFileSync(path.join(tmpDir, 'a.txt'), '');
-            fs.mkdirSync(path.join(tmpDir, 'subdir'));
-            const files = listDirectoryFiles(tmpDir);
-            expect(files).toEqual(['a.txt', 'b.txt']);
+    describe('skill file lists', () => {
+        it('lists sorted file names and skips subfolders', async () => {
+            const refs = path.join(tmpDir, 'files-skill', 'references');
+            fs.mkdirSync(path.join(refs, 'subdir'), { recursive: true });
+            fs.writeFileSync(path.join(tmpDir, 'files-skill', 'SKILL.md'), 'x');
+            fs.writeFileSync(path.join(refs, 'b.txt'), '');
+            fs.writeFileSync(path.join(refs, 'a.txt'), '');
+            expect((await getSkillDetail(tmpDir, 'files-skill'))!.references).toEqual(['a.txt', 'b.txt']);
         });
 
-        it('returns empty array for non-existent path', () => {
-            expect(listDirectoryFiles(path.join(tmpDir, 'nope'))).toEqual([]);
+        it('lists nothing for a missing subfolder', async () => {
+            fs.mkdirSync(path.join(tmpDir, 'bare'));
+            fs.writeFileSync(path.join(tmpDir, 'bare', 'SKILL.md'), 'x');
+            expect(await getSkillDetail(tmpDir, 'bare')).toMatchObject({ references: [], scripts: [] });
         });
     });
 
-    // ── listInstalledSkills ──────────────────────────────────
+    // ── readInstalledSkills ──────────────────────────────────
 
-    describe('listInstalledSkills', () => {
-        it('lists skills with SKILL.md', () => {
+    describe('readInstalledSkills', () => {
+        it('lists skills with SKILL.md', async () => {
             const skillDir = path.join(tmpDir, 'my-skill');
             fs.mkdirSync(skillDir);
             fs.writeFileSync(
@@ -248,26 +253,26 @@ describe('shared skill helpers', () => {
                 '---\ndescription: Hello\nversion: 1.0\n---\nBody',
             );
 
-            const skills = listInstalledSkills(tmpDir);
+            const skills = await readInstalledSkills(tmpDir);
             expect(skills).toHaveLength(1);
             expect(skills[0].name).toBe('my-skill');
             expect(skills[0].description).toBe('Hello');
         });
 
-        it('skips directories without SKILL.md', () => {
+        it('skips directories without SKILL.md', async () => {
             fs.mkdirSync(path.join(tmpDir, 'no-skill'));
-            expect(listInstalledSkills(tmpDir)).toHaveLength(0);
+            expect(await readInstalledSkills(tmpDir)).toHaveLength(0);
         });
 
-        it('returns empty for non-existent path', () => {
-            expect(listInstalledSkills(path.join(tmpDir, 'missing'))).toEqual([]);
+        it('returns empty for non-existent path', async () => {
+            expect(await readInstalledSkills(path.join(tmpDir, 'missing'))).toEqual([]);
         });
     });
 
     // ── getSkillDetail ───────────────────────────────────────
 
     describe('getSkillDetail', () => {
-        it('returns skill detail with references and scripts', () => {
+        it('returns skill detail with references and scripts', async () => {
             const skillDir = path.join(tmpDir, 'detail-skill');
             fs.mkdirSync(skillDir);
             fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\ndescription: Detailed\n---\n');
@@ -278,7 +283,7 @@ describe('shared skill helpers', () => {
             fs.mkdirSync(scriptsDir);
             fs.writeFileSync(path.join(scriptsDir, 'run.sh'), '');
 
-            const skill = getSkillDetail(tmpDir, 'detail-skill');
+            const skill = await getSkillDetail(tmpDir, 'detail-skill');
             expect(skill).not.toBeNull();
             expect(skill!.name).toBe('detail-skill');
             expect(skill!.description).toBe('Detailed');
@@ -286,9 +291,9 @@ describe('shared skill helpers', () => {
             expect(skill!.scripts).toEqual(['run.sh']);
         });
 
-        it('returns null when SKILL.md missing', () => {
+        it('returns null when SKILL.md missing', async () => {
             fs.mkdirSync(path.join(tmpDir, 'empty'));
-            expect(getSkillDetail(tmpDir, 'empty')).toBeNull();
+            expect(await getSkillDetail(tmpDir, 'empty')).toBeNull();
         });
     });
 

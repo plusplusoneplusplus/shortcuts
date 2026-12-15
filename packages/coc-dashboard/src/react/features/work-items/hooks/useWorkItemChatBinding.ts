@@ -3,6 +3,8 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { resolveWorkItemOriginId } from '../workItemOriginScope';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { formatAttachedContext, type AttachedWorkItemContextItem } from '../../chat/hooks/useAttachedContext';
+import { workItemsApi } from '../../../api/workItems';
+import { enqueueTask } from '../../../queue/queueRpc';
 
 export interface UseWorkItemChatBindingOptions {
     workspaceId: string;
@@ -95,7 +97,7 @@ export function useWorkItemChatBinding(opts: UseWorkItemChatBindingOptions): Use
         setTaskId(null);
         setStartingFresh(false);
 
-        cloneClient.workItems.getChatBindingForOrigin(originId, workItemId)
+        workItemsApi(cloneClient).getChatBindingForOrigin(originId, workItemId)
             .then(data => { if (!cancelled) setTaskId(data.taskId); })
             .catch(err => {
                 if (cancelled) return;
@@ -117,7 +119,7 @@ export function useWorkItemChatBinding(opts: UseWorkItemChatBindingOptions): Use
         }
         try {
             const promptWithPointer = prependWorkItemPointer(prompt, { workspaceId, workItemId, status, type, workItemNumber });
-            const res = await cloneClient.queue.enqueue({
+            const res = await enqueueTask(cloneClient, {
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -141,7 +143,7 @@ export function useWorkItemChatBinding(opts: UseWorkItemChatBindingOptions): Use
             const newTaskId = res.task?.id ?? (res as { id?: string }).id;
             if (!newTaskId) throw new Error('Failed to create work item chat task');
 
-            await cloneClient.workItems.createChatBindingForOrigin(originId, workItemId, newTaskId);
+            await workItemsApi(cloneClient).createChatBindingForOrigin(originId, workItemId, newTaskId);
 
             if (isCurrentRequest(requestedWorkspaceId, requestedOriginId, requestedWorkItemId)) {
                 setError(null);
@@ -166,7 +168,7 @@ export function useWorkItemChatBinding(opts: UseWorkItemChatBindingOptions): Use
             setError(null);
         }
         try {
-            await cloneClient.workItems.startFreshChatForOrigin(originId, workItemId, workspaceId);
+            await workItemsApi(cloneClient).startFreshChatForOrigin(originId, workItemId, workspaceId);
             if (isCurrentRequest(requestedWorkspaceId, requestedOriginId, requestedWorkItemId)) {
                 setTaskId(null);
                 setError(null);

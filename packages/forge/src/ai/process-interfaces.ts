@@ -345,6 +345,23 @@ export type TurnSource = {
     title?: string;
     /** `chat` only: `orchestrator` for a project's orchestrator chat, else `thread`. */
     role?: 'orchestrator' | 'thread';
+    /** `trigger` only: the PR auto-fix this turn's server-written repair prompt is for. */
+    prAutoFix?: PrAutoFixSource;
+};
+
+/**
+ * What a PR auto-fix repair turn is about. Set only by the CI/conflict monitor,
+ * so the transcript and search can show the server-written prompt as a short
+ * system row instead of the user's words.
+ */
+export type PrAutoFixSource = {
+    kind: 'ci' | 'conflict';
+    /** PR number or provider id, as shown after `#`. */
+    prNumber: string;
+    /** The PR's web page, when the provider gave one. */
+    prUrl?: string;
+    /** `ci` only: how many checks were failing when the repair fired. */
+    failingChecks?: number;
 };
 
 /** A user turn another chat posted with `send_message`: display-only provenance, never an automation. */
@@ -663,6 +680,14 @@ export interface PendingAskUserQuestion {
     turnIndex: number;
     index: number;
     batchSize: number;
+    /**
+     * The turn that asked has ended while the question was still open (a
+     * Codex code-mode `exec` can return before the user answers). No tool call
+     * waits on it any more: answering starts a resume turn that delivers the
+     * answer, and it does not hold back other messages the way a live
+     * question does.
+     */
+    detached?: boolean;
 }
 
 /**
@@ -676,6 +701,8 @@ export interface PendingAskUserAnswerEntry {
     /** Snapshot of the question prompt, so the synthesized resume message can quote it. */
     question: string;
     answer: string | string[] | null;
+    /** The chosen options' labels, when one differs from its value: the user sees these, the agent also gets the values. */
+    answerLabel?: string | string[];
     edited?: boolean;
     skipped: boolean;
     deferred: boolean;
@@ -689,6 +716,28 @@ export interface PendingAskUserAnswerEntry {
  * by a server restart. A resume task reads this to continue the conversation;
  * it survives further restarts until the resume succeeds (or honestly fails).
  */
+/**
+ * A decision card a chat posted with `request_decision`: one question, two to
+ * four options, one recommended. Unlike ask_user it does not block the turn;
+ * the user's pick arrives as a message. `closed` is withdrawn by the agent
+ * (the question no longer matters); `answered` holds the chosen option, by the
+ * user (a tap) or by the agent (the user answered in words).
+ */
+export interface ProcessDecision {
+    id: string;
+    question: string;
+    options: Array<{ label: string; consequence: string }>;
+    /** Index of the recommended option. */
+    recommended: number;
+    reason?: string;
+    state: 'open' | 'answered' | 'closed';
+    /** Index of the chosen option when answered. */
+    chosen?: number;
+    answeredBy?: 'user' | 'agent';
+    createdAt: string;
+    settledAt?: string;
+}
+
 export interface PendingAskUserAnswer {
     batchId: string;
     answers: PendingAskUserAnswerEntry[];
@@ -818,6 +867,9 @@ export interface AIProcess {
      */
     pendingAskUserAnswer?: PendingAskUserAnswer;
 
+    /** Decision cards the chat posted (`request_decision`), open or settled. */
+    decisions?: ProcessDecision[];
+
     /** True when the stale task detector has flagged this process as stale (running past timeout) */
     stale?: boolean;
 
@@ -927,6 +979,9 @@ export interface SerializedAIProcess {
     /** Durable answer to a pending ask-user batch submitted after a server restart. */
     pendingAskUserAnswer?: PendingAskUserAnswer;
 
+    /** Decision cards the chat posted (`request_decision`), open or settled. */
+    decisions?: ProcessDecision[];
+
     /** Timestamp of the last conversation event (turn completion). ISO string. */
     lastEventAt?: string;
 }
@@ -948,6 +1003,11 @@ export type ProcessEventType = 'process-added' | 'process-updated' | 'process-re
 
 export interface ProcessEvent {
     type: ProcessEventType;
+    /**
+     * The changed process. On `process-updated` the SQLite store sends the
+     * header only: `conversationTurns` is not loaded. Read turns from the
+     * store when a listener needs them.
+     */
     process?: AIProcess;
 }
 

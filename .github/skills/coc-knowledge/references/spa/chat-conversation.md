@@ -52,6 +52,11 @@ over the scroll container's right padding, just inside any native scrollbar: a 2
 one tick per user turn at its real scroll offset, and a thumb for the visible range. Owner/chat changes
 abort requests and discard delayed results. Flag-off hydration and rendering remain full-history;
 hash turn links and explicit turn targets scroll/highlight those already-loaded turns without page reads.
+Opening a chat pins it to the newest message (`useStickToBottom`, used by `ChatDetail` and
+`WorkItemExecutionSession`): a ResizeObserver keeps the bottom gap at 0 while late content grows
+(PR chips, relay rows, cards) until the user scrolls up; scrolling back to the bottom pins again.
+Explicit jumps (`navigateToTurn`, `scrollToTurnElement`, search hits) call `releaseBottomPin` first,
+and `ConversationArea` lands on the "New" divider instead when it sits above the viewport.
 
 ### ConversationTurnBubble
 
@@ -133,7 +138,10 @@ turn (text, tool calls, token usage). There is no round cap; two checker failure
 row end the loop. Stop ends the turn at once, also mid-check (the loop stops waiting for
 the checker), and writes a phase-`error` row with no reason ("Goal stopped") the moment the
 abort fires, while the live stream is still open. A terminal
-SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". Each check is a `goal-check` timeline item
+SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". A chat
+read while its Stop is still being saved (`cancelling`, or `cancelled` in the last 30 s with no
+saved reply yet; `isStopSettling`) is re-read every second (up to 30 times) until the server
+saves the Stopped turn. Each check is a `goal-check` timeline item
 (`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
 `GoalCheckNotices` renders as rows under the reply.
 
@@ -142,8 +150,15 @@ SSE status clears the reply's `streaming` flag, so a stopped turn drops "Respond
 `metadata.compaction` carries queued/running/completed/failed/cancelled state and the durable
 task ID. `CompactionBubble` offers Cancel while queued; messages remain sendable and follow
 the admission boundary. Owning-server socket updates refresh state across tabs and reloads;
-completion refreshes the transcript, failure stays visible, and queued state preserves the
-active turn's streaming placeholder. Compact and Cancel route through the workspace client.
+completion refreshes the transcript, failure shows a dismissible note (`CompactionErrorNote`)
+that stops showing once newer work finishes after the failure's `completedAt` (a settled reply
+or a `completed` process `endTime`; `utils/compactionFailureNotice.ts`), and queued state preserves the active turn's streaming placeholder. Compact and Cancel route
+through the workspace client. A finished compaction reads as a wavy "Earlier messages
+summarized" divider (`conversation/CompactionDivider.tsx`, the `WavyDivider` of the dated and
+"New" dividers) with the counts in its hover title: `ConversationArea` renders the persisted
+display-only `/compact` result turn (`isCompactionResultTurn`) this way, with its stored summary
+behind Show summary, and `ProviderCompactionNotices` does the same for a completed provider-run
+compaction; running and failed provider compactions stay one-line notices.
 
 Both chat context popovers share `AutoCompactPanel`. Its manual action calls
 `useSendMessage.compactNow`, sharing `/compact` execution, duplicate admission, loading
@@ -173,7 +188,7 @@ attribute-free `<br>`, `<br/>`, `<br />` through; documents use `safeHtml`), mer
   elements with their content); raw HTML blocks sit in a stamped `div.md-html-block`.
   Relative images (Markdown and HTML) load through the host's `resolveImage`
   (`workspaceImageResolver` in `file-viewer/workspacePreview.ts`, the
-  `/workspaces/:id/files/image` route, relative paths resolved against the workspace
+  `/api/raw?root=repo` route, relative paths resolved against the workspace
   root). Hosts add `md-document` next to `markdown-body` for the semantic element styles.
 - Safe (`shared/markdown/safeMarkdown.ts`: Ask User questions, pull request descriptions):
   URLs limited to http(s), mailto, anchors and relative paths, plain code, `breaks`
@@ -249,7 +264,8 @@ plan file + deduped pinned created files as `.file-path-link` rows under `data-w
 
 `buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, same-context
 chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
-→ window (narrow-tier Float/Pop out) — with `ChatMenuIcons` SVG glyphs. Duration and
+→ window (narrow-tier Float/Pop out) → cleanup (Archive/Unarchive, Delete…) — with
+`ChatMenuIcons` SVG glyphs. Duration and
 model/context usage are `info` items rendered as a muted, non-actionable footer.
 `ChatHeaderOverflowMenu` is a `role="menu"` portal with separators between groups,
 roving arrow/Home/End focus, Escape/Tab returning focus to the trigger, outside-click
@@ -258,6 +274,16 @@ the process loads (hidden for read-only chats): `useConversationPin` starts from
 persisted `pinnedAt`, follows list-side pin changes for the same process, and mutates via
 the list provider's `setChatPinned` (or the clone-routed `pinArchiveApi` with the chat's
 workspace when no provider is mounted), rolling back and toasting on failure.
+Archive/Unarchive uses the same pattern (`useConversationArchive` in the same module,
+persisted `process.archived`, list `setChatArchived`) and shows wherever Pin does.
+Delete… shows only when the host passes `ChatDetail.onChatDeleted` (the classic
+`RepoChatTab` clears the selection via `leaveMissingChat`; the Projects look routes to
+`newChatHash`); orchestrator, lens and sandbox-link chats pass none. It opens
+`DeleteChatConfirmDialog` (states that the chat, its history and the chats it started go,
+and files/branches/commits/PRs stay; offers Archive instead), then calls
+`repoChatList(client).deleteHistory` (`ChatService.DeleteChat`) on the chat's owning
+client and keeps the dialog open with the server error on refusal. Both cleanup rows stay
+disabled while the chat is running or queued, matching the list's context menu.
 
 The folder action uses `useUnifiedPanelHostForChat(taskId)` to open the hosted
 workspace right panel in Explorer mode with its navigator tree visible. Its
@@ -270,10 +296,10 @@ the chat's source-canvas directory tree instead.
 ### Chat Pad
 
 Behind live, default-off `features.chatPad` (`useChatPadEnabled`), `ChatDetail` owns the
-pad for its process: `useChatPad` loads `GET /api/processes/:id/pad` through the chat's
-owner client and workspace (scoped remote owner or clone routing), takes live
+pad for its process: `useChatPad` loads `ChatService.GetChat` (`Chat.pad`) through the chat's
+owner client (`api/chatSettings.ts`), takes live
 `pad-updated` events from `useChatSSE`'s `onPadUpdated`, re-reads when a turn stops
-generating, and saves with `PUT` + `expectedRevision` (409 adopts the server pad and keeps
+generating, and saves with `UpdateChat` mask `pad` + `pad_revision` (a conflict adopts the server pad and keeps
 the open draft). `useChatPadView` keeps per-chat expanded/collapsed/hidden state in
 localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and overflow
 **Show pad** (every tier, only while the flag is on) reveals it even when empty.
@@ -708,7 +734,7 @@ arbitrary shell output.
 
 ## Quick Ask side-notes
 
-Gated by the live server flag `features.quickAskSidenotes`. Selecting text in an assistant
+Selecting text in an assistant
 turn's `MarkdownView` raises a floating pill (`Cmd/Ctrl+J` is the keyboard alternative);
 the answer attaches to that message's Side notes row. Components live under
 `features/chat/quick-ask/`: `useQuickAskSidenotes`, selection and anchoring helpers,
@@ -759,7 +785,8 @@ Once answered the popover is a multi-turn thread: `QuickAskTurnLayer` passes
 `QuickAskSidenotePopover`'s `reply` control whenever the host wires `onFollowUp`. Follow-ups
 go through
 `useQuickAskSidenotes.followUpSidenote(id, question)` →
-`POST /api/processes/:id/sidenotes/:noteId/follow-up`, which persists the turn so the
+ChatService `SendMessage` with `side_note.side_note_id` (side notes are `ROLE_SIDE_NOTE`
+Messages), which persists the turn so the
 thread survives reload. `retrySidenoteTurn(id, turnIndex)` re-runs a failed turn, index 0
 falling back to the original lookup. The live thread is `ClientSideNote.thread`, derived
 from persisted `turns` on hydrate; a follow-up in flight marks only its own turn `asking`.
@@ -771,9 +798,8 @@ Cap: `MAX_QUICK_ASK_TURNS` (10).
 receives `onAttachContext` — offers **Attach**, sending the selection to
 `useAttachedContext().add(turnIndex, 'assistant', snippet)`. `ChatDetail` wraps that `add`
 in `handleAttachContext`, which also focuses the composer (`richTextRef.current?.focus()`);
-the same wrapper serves the right-click menu path. Because the layer mounts only under
-`features.quickAskSidenotes`, the right-click **Attach as context** menu item is the
-flag-independent path. `ChatDetail` drops attached `turn` items when its owner changes.
+the same wrapper serves the right-click menu path. The right-click **Attach as context** menu item is the
+keyboard-free path. `ChatDetail` drops attached `turn` items when its owner changes.
 
 A sent turn snippet is stored and sent as a leading
 `<context from="user|assistant" turn="N">` block (N is the canonical `turnIndex` in the

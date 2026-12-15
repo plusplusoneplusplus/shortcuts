@@ -1,46 +1,216 @@
 /**
- * Inbox — threads on this machine that need you (an unanswered question) or
- * failed in the last day, plus what is working now, across every project.
+ * Inbox — threads that need you (an unanswered question) or failed in the
+ * last day, plus what is working now, across every project on this computer.
+ *
+ * Two sources, merged into one list:
+ *   - this server's chats (`processes.summaries`), and
+ *   - each local project's sandbox threads, read the same way its Threads
+ *     panel reads them (`remote-chats`). Those threads may run on this
+ *     computer or on a remote server, whose chats this server's process list
+ *     never holds. A chat in a sandbox here that a project lists comes from
+ *     the project's listing only, so it shows once, under the project's name.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { chatReads } from '../../api/chatReads';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
-import { listRemoteProjectChats } from '../../repos/repoGroupService';
-import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
+import { ThreadPrList } from './ThreadPrChip';
+import type { ThreadItem } from './ThreadList';
+import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
+import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 
 export const INBOX_REFRESH_MS = 10000;
+/** Safety re-read while this server signals chat and sandbox changes. */
+export const INBOX_SIGNALLED_REFRESH_MS = 30_000;
+/** Least time between two signalled re-reads. */
+export const INBOX_SIGNAL_GAP_MS = 3_000;
+export const INBOX_LIMIT = 200;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Statuses read on their own, so a long-running chat is never pushed off the recent page. */
+const WORKING_STATUSES = ['running', 'queued', 'cancelling'];
 
 export interface InboxItem {
-    summary: ProcessSummaryLike;
+    /** Row key, unique across the Inbox. */
+    key: string;
+    title: string;
     state: ThreadState;
+    activityAt?: string;
+    /**
+     * The row's latest-message line, as the project's Threads panel shows it:
+     * a running thread's live status, else its latest reply (a finished
+     * thread's final answer). Empty when there is none.
+     */
+    preview: string;
+    /** Pull requests the thread opened, with their last known state (sandbox threads). */
+    pullRequests?: ThreadItem['pullRequests'];
+    /** A chat on this server. */
+    summary?: ProcessSummaryLike;
+    /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
+    sandbox?: InboxSandboxThread;
 }
 
-/** Inbox rows from a cross-project summary page: needs-you first, then failed (last day), then working. */
-export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.now()): InboxItem[] {
-    const order: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2 };
-    return summaries
-        .filter(s => !s.archived && !isThreadResolved(summaryStageInput(s)))
-        .map(summary => ({ summary, state: threadState(summary) }))
-        .filter(item => item.state === 'needs-you' || item.state === 'working'
-            || (item.state === 'failed' && now - Date.parse(item.summary.activityAt ?? item.summary.startTime ?? '') < FAILED_WINDOW_MS))
-        .sort((a, b) => (order[a.state]! - order[b.state]!)
-            || Date.parse(b.summary.activityAt ?? '') - Date.parse(a.summary.activityAt ?? ''));
+export interface InboxSandboxThread {
+    project: ShellProject;
+    /** The project's thread id (`sandbox:<link>` or `sandbox:<link>:<process>`), as its Threads panel keys it. */
+    threadId: string;
+    linkId: string;
+    /** Another chat in the link's sandbox; absent for the linked chat itself. */
+    processId?: string;
+    /** Where it runs, or why it can't be reached right now. */
+    where: string;
 }
 
-export function useInbox(): InboxItem[] {
+/** One local project's sandbox threads, and its Resolve marks when they matter. */
+export interface ProjectSandboxThreads {
+    project: ShellProject;
+    links: readonly SandboxThread[];
+    threads?: ProjectThreadsState;
+}
+
+const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2, queued: 3, limited: 4 };
+
+function inInbox(item: InboxItem, now: number): boolean {
+    if (item.state === 'failed') return now - Date.parse(item.activityAt ?? '') < FAILED_WINDOW_MS;
+    return ORDER[item.state] !== undefined;
+}
+
+/** Where a sandbox thread runs, as its Inbox row's second line says it. */
+export function sandboxWhere(link: SandboxThread): string {
+    return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel || link.serverId}`;
+}
+
+/**
+ * Inbox rows: needs-you first, then failed (last day), working, queued; newest
+ * activity first within each. `summaries` may repeat a chat (two pages merged).
+ * `projects` are local projects' sandbox listings: their threads use the
+ * project's own states and Resolve marks, the same as its Threads panel.
+ */
+export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.now(), projects: readonly ProjectSandboxThreads[] = []): InboxItem[] {
+    const listedHere = new Set(projects.flatMap(p => p.links.filter(isLocalSandboxChat).map(link => link.workspaceId)));
+    const items: InboxItem[] = [];
+    const seen = new Set<string>();
+    for (const summary of summaries) {
+        if (seen.has(summary.id)) continue;
+        seen.add(summary.id);
+        if (summary.archived || listedHere.has(summary.workspaceId ?? '') || isThreadResolved(summaryStageInput(summary))) continue;
+        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary });
+    }
+    for (const { project, links, threads } of projects) {
+        const byId = new Map(links.map(link => [link.id, link]));
+        for (const thread of panelThreads([], { kind: 'project', project }, null, { sandbox: links, threads })) {
+            const link = thread.linkId ? byId.get(thread.linkId) : undefined;
+            if (thread.resolved || !link) continue;
+            const where = sandboxWhere(link);
+            items.push({
+                key: `${project.selectionId}|${thread.id}`,
+                title: thread.title,
+                state: thread.state,
+                activityAt: thread.activityAt,
+                // A note such as "Sandbox closed" is already the row's where line.
+                preview: thread.subtitle === where ? '' : thread.subtitle,
+                ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+                sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
+            });
+        }
+    }
+    return items
+        .filter(item => inInbox(item, now))
+        .sort((a, b) => (ORDER[a.state]! - ORDER[b.state]!) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
+}
+
+/** Whether any of a project's sandbox threads failed: only then do its Resolve marks change the Inbox. */
+function hasFailedThread(links: readonly SandboxThread[]): boolean {
+    return links.some(link => sandboxThreadState(link) === 'failed'
+        || link.sandboxChats.some(chat => sandboxChatState(chat.status, chat.pendingQuestions) === 'failed'));
+}
+
+/** One local project's sandbox threads, from this server (which asks each sandbox's server). */
+export async function loadProjectSandboxThreads(project: ShellProject): Promise<ProjectSandboxThreads> {
+    const links = await listSandboxThreads(project.workspaceId);
+    if (!hasFailedThread(links)) return { project, links };
+    const threads = await getRepoGroup(project.workspaceId)
+        .then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks }))
+        .catch(() => undefined);
+    return threads ? { project, links, threads } : { project, links };
+}
+
+/** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */
+export function inboxProjects(projects: readonly ShellProject[]): ShellProject[] {
+    return projects.filter(p => !p.baseUrl && p.kind === 'group');
+}
+
+/**
+ * The Inbox, refreshed while the page is visible and at once when `active`
+ * turns on (the Inbox is opened). A project whose listing fails keeps its last
+ * good one, so its rows don't flip to bare sandbox rows on a slow read.
+ */
+export function useInbox(projects: readonly ShellProject[] = [], active = false): InboxItem[] {
     const [items, setItems] = useState<InboxItem[]>([]);
+    const owners = useMemo(() => inboxProjects(projects), [projects]);
+    const ownersKey = owners.map(p => `${p.selectionId}\u0000${p.name}`).join('\u0001');
+    const ownersRef = useRef(owners);
+    ownersRef.current = owners;
+    const lastGood = useRef(new Map<string, ProjectSandboxThreads>());
     useEffect(() => {
         let live = true;
-        const load = () => getSpaCocClient().processes.summaries({ limit: 200 })
-            .then(page => { if (live) setItems(buildInbox(page.summaries as unknown as ProcessSummaryLike[])); })
-            .catch(() => { /* keep the last good list */ });
+        let pending = false;
+        let loadedAt = 0;
+        const load = async () => {
+            if (pending) return;
+            pending = true;
+            loadedAt = Date.now();
+            try {
+                const processes = chatReads(getSpaCocClient());
+                const current = ownersRef.current;
+                const [recent, working, sandboxes] = await Promise.all([
+                    processes.summaries({ limit: INBOX_LIMIT }),
+                    processes.summaries({ status: WORKING_STATUSES, limit: INBOX_LIMIT }).catch(() => null),
+                    Promise.all(current.map(project => loadProjectSandboxThreads(project)
+                        .then(found => { lastGood.current.set(project.selectionId, found); return found; })
+                        .catch(() => {
+                            const kept = lastGood.current.get(project.selectionId);
+                            return kept ? { ...kept, project } : null;
+                        }))),
+                ]);
+                if (!live) return;
+                const summaries = [...(working?.summaries ?? []), ...recent.summaries] as unknown as ProcessSummaryLike[];
+                setItems(buildInbox(summaries, Date.now(), sandboxes.filter((s): s is ProjectSandboxThreads => s !== null)));
+            } catch {
+                /* keep the last good list */
+            } finally {
+                pending = false;
+            }
+        };
         void load();
-        const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, INBOX_REFRESH_MS);
-        return () => { live = false; window.clearInterval(timer); };
-    }, []);
+        const client = getSpaCocClient();
+        let trailing: number | undefined;
+        const onSignal = () => {
+            if (backgroundRefreshPaused() || trailing !== undefined) return;
+            trailing = window.setTimeout(() => {
+                trailing = undefined;
+                if (live) void load();
+            }, Math.max(0, loadedAt + INBOX_SIGNAL_GAP_MS - Date.now()));
+        };
+        const unsubscribe = [subscribeServerChanges(client, 'chats', onSignal), subscribeServerChanges(client, 'sandboxes', onSignal)];
+        const timer = window.setInterval(() => {
+            if (backgroundRefreshPaused()) return;
+            if (serverChangesLive(client) && Date.now() - loadedAt < INBOX_SIGNALLED_REFRESH_MS) return;
+            void load();
+        }, INBOX_REFRESH_MS);
+        return () => {
+            live = false;
+            window.clearInterval(timer);
+            window.clearTimeout(trailing);
+            for (const stop of unsubscribe) stop();
+        };
+    }, [ownersKey, active]);
     return items;
 }
 
@@ -57,12 +227,11 @@ export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, proje
     const workspaceId = summary.workspaceId ?? '';
     if (!workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX)) return null;
     const sandboxId = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
-    const candidates = projects.filter(p => !p.baseUrl && p.kind === 'group');
-    const found = await Promise.all(candidates.map(async project => {
+    const found = await Promise.all(inboxProjects(projects).map(async project => {
         try {
-            const link = (await listRemoteProjectChats(project.workspaceId))
+            const link = (await listSandboxThreads(project.workspaceId))
                 .find(chat => chat.workspaceId === workspaceId || chat.sandboxId === sandboxId);
-            return link ? remoteChatHash(project.selectionId, link.id, link.processId === summary.id ? undefined : summary.id) : null;
+            return link ? remoteChatHash(project.selectionId, link.id, link.chatId === summary.id ? undefined : summary.id) : null;
         } catch {
             return null;
         }
@@ -70,52 +239,86 @@ export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, proje
     return found.find((href): href is string => !!href) ?? null;
 }
 
+/** Mark an Inbox row resolved where its owner keeps the mark: the chat's server, or the project's thread marks. */
+function resolveItem(item: InboxItem): Promise<unknown> {
+    if (item.sandbox) {
+        const { project, threadId } = item.sandbox;
+        return updateProjectThreads(project.workspaceId, { threadId, resolved: true }, project.baseUrl);
+    }
+    return setChatResolved(item.summary!.id, true);
+}
+
 export function InboxView({ items, projects }: { items: InboxItem[]; projects: ShellProject[] }) {
-    const names = useMemo(() => new Map(projects.map(p => [p.workspaceId, p.name])), [projects]);
+    const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
     // Rows resolved here leave at once; the next refresh drops them for good.
     const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
     // Sandbox chats no project links to: they can only be resolved.
     const [untraceable, setUntraceable] = useState<ReadonlySet<string>>(() => new Set());
-    const resolve = (id: string) => {
-        setResolved(prev => new Set(prev).add(id));
-        setChatResolved(id, true).catch(() => {
-            setResolved(prev => { const next = new Set(prev); next.delete(id); return next; });
+    const resolve = (item: InboxItem) => {
+        setResolved(prev => new Set(prev).add(item.key));
+        resolveItem(item).catch(() => {
+            setResolved(prev => { const next = new Set(prev); next.delete(item.key); return next; });
         });
     };
-    const visible = items.filter(item => !resolved.has(item.summary.id));
+    const visible = items.filter(item => !resolved.has(item.key));
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
-                    <h1 className="m-0 text-[22px] font-bold">Inbox</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this machine.</p>
+                    <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
+                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
                 {visible.length === 0 && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
-                {visible.map(({ summary, state }) => {
-                    const workspaceId = summary.workspaceId ?? '';
-                    const sandbox = workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
-                    const lost = untraceable.has(summary.id);
+                {visible.map(item => {
+                    const { summary, sandbox: thread, state } = item;
+                    const workspaceId = summary?.workspaceId ?? '';
+                    // A chat in a sandbox here that no local project lists.
+                    const loose = !thread && workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
+                    const lost = untraceable.has(item.key);
+                    const href = thread
+                        ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
+                        : chatHash(workspaceId, summary!.id);
+                    const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? 'Sandbox' : workspaceId);
+                    const ago = timeAgo(item.activityAt);
+                    const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
-                        <div key={summary.id} className="group relative" data-testid="projects-inbox-row">
-                            <a href={chatHash(workspaceId, summary.id)} data-testid="projects-inbox-item"
-                                onClick={sandbox ? event => {
+                        <div key={item.key} data-testid="projects-inbox-row"
+                            className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
+                            <a href={href} data-testid="projects-inbox-item"
+                                onClick={loose ? event => {
                                     event.preventDefault();
-                                    void resolveSandboxInboxHref(summary, projects).then(href => {
-                                        if (href) window.location.hash = href;
-                                        else setUntraceable(prev => new Set(prev).add(summary.id));
+                                    void resolveSandboxInboxHref(summary!, projects).then(found => {
+                                        if (found) window.location.hash = found;
+                                        else setUntraceable(prev => new Set(prev).add(item.key));
                                     });
                                 } : undefined}
-                                className="flex items-center gap-3 rounded-xl border border-[#e0e0e0] px-4 py-3 pr-24 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
-                                <ThreadStateBadge state={state} />
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate font-semibold">{chatTitle(summary)}</span>
-                                    <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{names.get(workspaceId) ?? (sandbox ? 'Sandbox' : workspaceId)}</span>
+                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length ? 'pb-1.5' : 'pb-3'}`}>
+                                {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
+                                <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
+                                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                                    <span className="flex min-w-0 items-baseline gap-2">
+                                        <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
+                                        {ago && (
+                                            <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString() : undefined}
+                                                className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? 'invisible' : 'group-hover:invisible group-focus-within:invisible'}`}>{ago}</span>
+                                        )}
+                                    </span>
+                                    {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
+                                    <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                        <span data-testid="projects-inbox-owner">{owner}</span>
+                                        {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
+                                    </span>
                                     {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">This sandbox's project can't be found, so the thread can't be opened. Resolve it to clear it.</span>}
                                 </span>
                             </a>
-                            <button type="button" onClick={() => resolve(summary.id)} data-testid="projects-inbox-resolve"
-                                aria-label={`Resolve ${chatTitle(summary)}`}
-                                className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-[#e0e0e0] bg-white px-2 py-1 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] ${lost ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                            {prs.length > 0 && (
+                                <div data-testid="projects-inbox-prs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
+                                    <ThreadPrList prs={prs} />
+                                </div>
+                            )}
+                            <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
+                                aria-label={`Resolve ${item.title}`}
+                                className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] ${lost ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                 Resolve
                             </button>
                         </div>

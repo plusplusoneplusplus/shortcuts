@@ -32,7 +32,6 @@ import {
 import { PDF_WORKER_URL } from './pdfWorker';
 import { PdfQuickAskLayer } from './PdfQuickAskLayer';
 import { PdfRegionAskLayer } from './PdfRegionAskLayer';
-import { PdfAnnotationsLayer } from './PdfAnnotationsLayer';
 
 export interface PdfPopupTarget {
     /** The (already-classified, safe) PDF URL to render. */
@@ -51,13 +50,9 @@ export interface PdfPopupDialogProps {
      * select→ask→answer over the full-window text layer; undefined disables it.
      */
     workspaceId?: string;
-    /** Goal 2: current note path — persistence target for answered annotations. */
-    notePath?: string | null;
-    /** Goal 2: current notes root id, if any. */
-    noteRoot?: string;
 }
 
-export function PdfPopupDialog({ pdf, onClose, workspaceId, notePath, noteRoot }: PdfPopupDialogProps) {
+export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProps) {
     // Container whose (pdf.js) text-layer selections raise the Quick Ask pill.
     const frameWrapRef = useRef<HTMLDivElement>(null);
     // Inline PDFs render via pdf.js (host-selectable text layer) by default;
@@ -161,30 +156,16 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId, notePath, noteRoot }
                             </button>
                         </div>
                         <PdfJsRenderer url={pdf.url} workerSrc={PDF_WORKER_URL} label={pdf.label} scale={scale} onError={handlePdfJsError} />
-                        {/* Goal 1: Quick Ask over the full-window pdf.js text layer.
-                            Goal 2: persist answered annotations to the note sidecar. */}
+                        {/* Goal 1: Quick Ask over the full-window pdf.js text layer. */}
                         <PdfQuickAskLayer
                             containerRef={frameWrapRef}
                             workspaceId={workspaceId}
                             pdfUrl={pdf.url}
-                            getNotePath={() => notePath}
-                            getNoteRoot={() => noteRoot}
                         />
                         {/* Goal 4 AC-01: drag-a-box vision ask over a figure. */}
                         <PdfRegionAskLayer
                             containerRef={frameWrapRef}
                             workspaceId={workspaceId}
-                            pdfUrl={pdf.url}
-                            getNotePath={() => notePath}
-                            getNoteRoot={() => noteRoot}
-                        />
-                        {/* Goal 2: re-render persisted annotations full-window. */}
-                        <PdfAnnotationsLayer
-                            containerRef={frameWrapRef}
-                            workspaceId={workspaceId}
-                            pdfUrl={pdf.url}
-                            getNotePath={() => notePath}
-                            getNoteRoot={() => noteRoot}
                         />
                     </>
                 )}

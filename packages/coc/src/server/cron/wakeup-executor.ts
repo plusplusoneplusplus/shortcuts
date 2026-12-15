@@ -15,6 +15,7 @@
 
 import type { ProcessStore, TurnSource } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { readPendingRestartResume, RESTART_RESUME_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatMode } from '../tasks/task-types';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
@@ -183,6 +184,16 @@ export class WakeupExecutor {
 
         const turnSource: TurnSource = { source: 'wakeup', wakeupId };
         try {
+            if (wakeupId.startsWith(RESTART_RESUME_WAKEUP_PREFIX)) {
+                const process = await this.deps.processStore.getProcess(wakeup.processId);
+                const recovery = readPendingRestartResume(process?.metadata, process?.status);
+                // Persisted timers may be overdue at startup, before recovery
+                // cleanup runs. Only the still-current interruption may resume.
+                if (!process || !recovery || recovery.wakeupId !== wakeupId) {
+                    this.cancel(wakeupId);
+                    return;
+                }
+            }
             const mode = await resolveFollowUpMode(this.deps.processStore, wakeup.processId);
             await this.deps.executeFollowUp(
                 wakeup.processId,

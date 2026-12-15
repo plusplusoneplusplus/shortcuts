@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect, useRef } from 'react';
 import { cn } from '../../ui/cn';
-import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { CronIcon } from './icons/CronIcon';
 
 export interface CronManagementPanelProps {

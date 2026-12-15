@@ -88,7 +88,7 @@ vi.mock('../../../../src/react/features/notes/hooks/useNotesAutoCommit', () => (
     useNotesAutoCommit: () => false,
 }));
 
-// fetchApi is still used elsewhere in RepoDetail (e.g. /chat/launch-terminal).
+// fetchApi stays mocked so no page-origin REST read escapes the test.
 vi.mock('../../../../src/react/hooks/useApi', () => ({
     fetchApi: vi.fn().mockResolvedValue(null),
 }));
@@ -137,16 +137,12 @@ vi.mock('../../../../src/react/layout/MobileTabBar', () => ({
 vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../../src/react/utils/config')>()),
     getHostname: () => 'Local',
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isTerminalEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isPullRequestsEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
-    isRailStatusActionsEnabled: () => false,
-
     isSchedulesInScheduledSlideEnabled: () => false,
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',

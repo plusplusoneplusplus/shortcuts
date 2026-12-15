@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { create } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatSchema } from '@plusplusoneplusplus/coc-api';
 
 const mocks = vi.hoisted(() => ({
-    getPad: vi.fn(),
-    updatePad: vi.fn(),
+    getChat: vi.fn(),
+    updateChat: vi.fn(),
     workspaces: [] as Array<string | undefined>,
 }));
 
@@ -14,36 +16,41 @@ vi.mock('../../../../../src/react/repos/cloneRouting', () => ({
         return mockClient;
     },
 }));
-const mockClient = { processes: { getPad: (...a: unknown[]) => mocks.getPad(...a), updatePad: (...a: unknown[]) => mocks.updatePad(...a) } };
+const mockClient = { chatRpc: { getChat: (...a: unknown[]) => mocks.getChat(...a), updateChat: (...a: unknown[]) => mocks.updateChat(...a) } };
 
 import { useChatPad } from '../../../../../src/react/features/chat/pad/useChatPad';
 
-const row = (id: string, key: string, value: string, updatedBy: 'ai' | 'user' = 'ai') => ({ id, key, value, updatedAt: 't', updatedBy });
+const row = (id: string, key: string, value: string, updatedBy: 'ai' | 'user' = 'ai') => ({ id, key, value, updatedAt: '', updatedBy });
+type Pad = { rows: ReturnType<typeof row>[]; note: string; revision: number };
+/** A GetChat / UpdateChat answer carrying `pad`. */
+const withPad = (pad: Pad) => ({
+    chat: create(ChatSchema, { id: 'p1', pad: { rows: pad.rows.map(({ updatedAt: _u, ...r }) => r), note: pad.note, revision: BigInt(pad.revision) } }),
+});
 
 describe('useChatPad', () => {
     beforeEach(() => {
-        mocks.getPad.mockReset();
-        mocks.updatePad.mockReset();
+        mocks.getChat.mockReset();
+        mocks.updateChat.mockReset();
         mocks.workspaces.length = 0;
     });
 
     it('does not fetch while the flag is off', () => {
         const { result } = renderHook(() => useChatPad({ processId: 'p1', workspaceId: 'ws', enabled: false }));
-        expect(mocks.getPad).not.toHaveBeenCalled();
+        expect(mocks.getChat).not.toHaveBeenCalled();
         expect(result.current.pad.rows).toEqual([]);
     });
 
     it('loads from the owning workspace client', async () => {
-        mocks.getPad.mockResolvedValue({ rows: [row('r1', 'Region', 'westus')], note: 'n', revision: 2 });
+        mocks.getChat.mockResolvedValue(withPad({ rows: [row('r1', 'Region', 'westus')], note: 'n', revision: 2 }));
         const { result } = renderHook(() => useChatPad({ processId: 'p1', workspaceId: 'remote/ws', enabled: true }));
         await waitFor(() => expect(result.current.loaded).toBe(true));
-        expect(mocks.getPad).toHaveBeenCalledWith('p1', { workspace: 'remote/ws' });
+        expect(mocks.getChat).toHaveBeenCalledWith({ id: 'p1' });
         expect(mocks.workspaces).toContain('remote/ws');
         expect(result.current.pad.revision).toBe(2);
     });
 
     it('applies AI events, tracks changed rows, and ignores stale revisions', async () => {
-        mocks.getPad.mockResolvedValue({ rows: [], note: '', revision: 0 });
+        mocks.getChat.mockResolvedValue(withPad({ rows: [], note: '', revision: 0 }));
         const { result } = renderHook(() => useChatPad({ processId: 'p1', enabled: true }));
         await waitFor(() => expect(result.current.loaded).toBe(true));
         act(() => result.current.applyUpdate({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 2, editor: 'ai', changedRowIds: ['r1'] }));
@@ -58,21 +65,25 @@ describe('useChatPad', () => {
     });
 
     it('saves with the current revision', async () => {
-        mocks.getPad.mockResolvedValue({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 4 });
-        mocks.updatePad.mockResolvedValue({ rows: [row('r1', 'Region', 'eastus', 'user')], note: '', revision: 5 });
+        mocks.getChat.mockResolvedValue(withPad({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 4 }));
+        mocks.updateChat.mockResolvedValue(withPad({ rows: [row('r1', 'Region', 'eastus', 'user')], note: '', revision: 5 }));
         const { result } = renderHook(() => useChatPad({ processId: 'p1', workspaceId: 'ws', enabled: true }));
         await waitFor(() => expect(result.current.pad.revision).toBe(4));
         let saved: Awaited<ReturnType<typeof result.current.save>> | undefined;
         await act(async () => { saved = await result.current.save([{ id: 'r1', key: 'Region', value: 'eastus' }], ''); });
-        expect(mocks.updatePad).toHaveBeenCalledWith('p1', { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: '', expectedRevision: 4 }, { workspace: 'ws' });
+        expect(mocks.updateChat).toHaveBeenCalledWith({
+            chat: { id: 'p1', pad: { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: '' } },
+            updateMask: { paths: ['pad'] },
+            padRevision: 4n,
+        });
         expect(saved).toMatchObject({ ok: true });
         expect(result.current.pad.revision).toBe(5);
     });
 
-    it('adopts the server pad on a 409 conflict', async () => {
-        mocks.getPad.mockResolvedValue({ rows: [], note: '', revision: 1 });
+    it('adopts the server pad when the save started from an old revision', async () => {
         const current = { rows: [row('r9', 'Incident', '123')], note: '', revision: 3 };
-        mocks.updatePad.mockRejectedValue(new CocApiError({ status: 409, statusText: 'Conflict', url: '/x', message: 'stale', code: 'revision-conflict', body: { error: 'stale', code: 'revision-conflict', ...current } }));
+        mocks.getChat.mockResolvedValueOnce(withPad({ rows: [], note: '', revision: 1 })).mockResolvedValueOnce(withPad(current));
+        mocks.updateChat.mockRejectedValue(new ConnectError('stale', Code.Aborted));
         const { result } = renderHook(() => useChatPad({ processId: 'p1', enabled: true }));
         await waitFor(() => expect(result.current.loaded).toBe(true));
         let saved: Awaited<ReturnType<typeof result.current.save>> | undefined;
@@ -82,8 +93,8 @@ describe('useChatPad', () => {
     });
 
     it('reports other save errors without changing the pad', async () => {
-        mocks.getPad.mockResolvedValue({ rows: [], note: '', revision: 1 });
-        mocks.updatePad.mockRejectedValue(new CocApiError({ status: 400, statusText: 'Bad', url: '/x', message: 'Key too long' }));
+        mocks.getChat.mockResolvedValue(withPad({ rows: [], note: '', revision: 1 }));
+        mocks.updateChat.mockRejectedValue(new ConnectError('Key too long', Code.InvalidArgument));
         const { result } = renderHook(() => useChatPad({ processId: 'p1', enabled: true }));
         await waitFor(() => expect(result.current.loaded).toBe(true));
         let saved: Awaited<ReturnType<typeof result.current.save>> | undefined;

@@ -1,0 +1,157 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/chat.proto";
+import "coc/v1/messaging.proto";
+import "coc/v1/project.proto";
+
+// EventService is the one live-update stream. A client opens Watch with the
+// subscriptions it needs (the chat list, one open chat, the project list,
+// Teams messages) and gets every change on that one stream, tagged with the
+// subscription it belongs to. To change what it watches, a client opens a new
+// stream; it may keep several open (for example one for lists and one for the
+// chat on screen).
+service EventService {
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+message WatchRequest {
+  // At least one, at most 32, each with a distinct id.
+  repeated Subscription subscriptions = 1;
+}
+
+message Subscription {
+  // Chosen by the client and echoed on every event for this subscription.
+  string id = 1;
+  oneof target {
+    // Chats matching a ListChats-style filter: every matching chat first,
+    // then `synced`, then each chat again whole whenever it changes, and
+    // removals.
+    WatchChatsRequest chats = 2;
+    // One chat. The server subscribes to changes before the first event, so
+    // nothing between the two is lost. It sends the Chat first, then each
+    // Message whole the first time, then PartUpdates while a reply streams.
+    WatchChatRequest chat = 3;
+    // The project list: every project first, then `synced`, then each
+    // project again whole when it changes, and removals.
+    WatchProjectsRequest projects = 4;
+    // Teams messages and notifications.
+    WatchMessagesRequest messages = 5;
+    // Change signals only: no data, just which lists changed. Clients
+    // re-read their own lists on them instead of polling.
+    ChangesRequest changes = 6;
+    // Project notifications (a chat needs the user, a turn finished),
+    // filtered by each project's notification switches.
+    ProjectNotificationsRequest notifications = 7;
+    // Live changes to one repo's file tree, for an open file explorer. The
+    // server watches the repo while any such subscription is open: `synced`
+    // once its watcher runs, then `files_changed`. A server that cannot watch
+    // the repo ends the subscription with "unavailable"; poll instead.
+    WatchFilesRequest files = 8;
+  }
+}
+
+message WatchFilesRequest {
+  // The repo (workspace id) to watch.
+  string repo_id = 1;
+}
+
+message ChangesRequest {
+  // Topics to signal. Empty = all.
+  //   "chats"      any chat added, changed or removed (ids: the chat ids)
+  //   "projects"   the project list or a project's fields
+  //   "repos"      the repo list: a repo added, removed or changed, or the
+  //                project order or pins
+  //   "sandboxes"  sandboxes or their threads, here or on a remote server
+  //                this one relays for
+  //   "servers"    the remote server list, or a remote's status or identity
+  //   "queue"      a repo's queue (workspace: the repo)
+  //   "tasks"      task files or workflows of a repo
+  //   "notes"      notes files (ids: the changed note paths)
+  //   "schedules"  schedules or their runs
+  //   "work_items" work items (ids: the work item ids)
+  //   "ralph"      Ralph sessions (ids: the session ids)
+  //   "crons"      a chat's crons, triggers or wakeups (ids: the chat ids)
+  //   "git"        a Git operation ran in a repo (commit, stage, checkout...)
+  //   "comments"   file comments (ids: the commented file paths) or diff
+  //                comments (workspace: the repo)
+  //   "canvases"   a canvas changed (ids: the canvas ids)
+  //   "config"     the server's settings or runtime features
+  // Unknown topics are ignored.
+  repeated string topics = 1;
+}
+
+// One topic changed. Sent at most once per second per topic; a client
+// re-reads what it shows for that topic.
+message Changed {
+  string topic = 1;
+  // The workspaces (repo or project ids) whose items changed since the last
+  // signal of this topic. Empty when some change named none: re-read all.
+  repeated string workspace_ids = 2;
+  // The items that changed since the last signal of this topic, where the
+  // topic names them (see ChangesRequest). Empty when some change named
+  // none: re-read all.
+  repeated string ids = 3;
+}
+
+// A WatchFilesRequest subscription's change.
+message FilesChanged {
+  // Repo-relative directories ("/" separators, "" = the root) whose listing
+  // changed.
+  repeated string dirs = 1;
+  // The change could not be placed (a folder was created, removed or
+  // renamed, a .gitignore changed, events were dropped): reload every
+  // directory shown.
+  bool rescan = 2;
+}
+
+message WatchResponse {
+  // The subscription this event belongs to; empty for stream-wide heartbeats.
+  string subscription_id = 1;
+  oneof event {
+    // A chat, whole. Replaces any earlier copy.
+    Chat chat = 2;
+    // A chat a chats subscription sent before that was deleted or no longer
+    // matches its filter.
+    string removed_chat_id = 3;
+    // A new or changed message of a chat subscription, whole.
+    Message message = 4;
+    // A streamed change to one part of a message this subscription already sent.
+    PartUpdate part = 5;
+    // A message removed by an edit or retry (UpdateMessage "text") or a rewind.
+    string removed_message_id = 6;
+    // A project, whole. Replaces any earlier copy.
+    Project project = 7;
+    // A project a projects subscription sent before that was deleted, or
+    // archived when include_archived is false.
+    string removed_project_id = 8;
+    // A Teams messages event, as WatchMessages sends it.
+    WatchMessagesResponse messaging = 9;
+    // Sent once per chats, projects or changes subscription after its first
+    // full set (for changes: once it is listening; for files: once the
+    // repo's watcher runs).
+    bool synced = 10;
+    // Sent on the stream (no subscription id) first, and every 15 seconds
+    // while nothing else is sent.
+    bool heartbeat = 11;
+    // The subscription stopped (its chat was deleted, or it failed). Other
+    // subscriptions on the stream keep going.
+    SubscriptionEnded ended = 12;
+    // A chat subscription's live event (WatchChatRequest.activity).
+    ChatActivity activity = 13;
+    // A changes subscription's signal. The subscription first sends synced.
+    Changed changed = 14;
+    // A notifications subscription's notification.
+    ProjectNotification notification = 15;
+    // A files subscription's change.
+    FilesChanged files_changed = 16;
+  }
+}
+
+message SubscriptionEnded {
+  // Empty when the subscription ended normally (its chat was deleted);
+  // otherwise a Connect error code name such as "not_found".
+  string code = 1;
+  string message = 2;
+}

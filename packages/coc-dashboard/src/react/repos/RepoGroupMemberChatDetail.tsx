@@ -49,7 +49,7 @@ export function RepoGroupMemberChatDetail({ selection, row, serverLabel, groupBa
                     {name} · {serverLabel}
                 </span>
                 <a
-                    className="ml-auto shrink-0 text-[#0078d4] dark:text-[#3794ff] focus-visible:outline focus-visible:outline-2"
+                    className="ml-auto shrink-0 text-[#5b4bdb] dark:text-[#8577f5] focus-visible:outline focus-visible:outline-2"
                     href={repoHashBase(selection.ownerSelectionId) + '/chats/' + encodeURIComponent(selection.processId)}
                     data-testid="repo-group-member-open-in-repo"
                 >

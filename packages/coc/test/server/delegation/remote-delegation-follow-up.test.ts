@@ -14,7 +14,7 @@ import { RemoteDelegationRequestStore } from '../../../src/server/delegation/rem
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from '../../../src/server/delegation/remote-delegation-admission';
 import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
 import { REMOTE_DELEGATION_FOLLOW_UP_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
-    registerRemoteDelegationRoutes } from '../../../src/server/delegation/remote-delegation-routes';
+    registerRemoteDelegationRoutes } from '../helpers/remote-delegation-routes';
 import { createRouter, type Route } from '../../../src/server/shared/router';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { sharedTestDatabase } from '../../helpers/test-database';
@@ -115,7 +115,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
         expect(JSON.stringify(response.body)).not.toMatch(new RegExp(`${executionId}|${claim.proofToken}|destination-session|Inspect the saved plan`));
         expect(queues()).toHaveLength(1);
         expect(queues()[0]).toMatchObject({ id: executionId, processId, payload: { workspaceId, processId,
-            relayRequestId: executionId, mode: 'ask', provider: 'copilot', deliveryMode: 'enqueue' } });
+            relayRequestId: executionId, mode: 'ask', provider: 'copilot', deliveryMode: 'immediate' } });
         expect((await proc())!.conversationTurns).toMatchObject([{ role: 'user', relayRequestId: executionId }]);
         expect(await admit(claim)).toEqual(response);
         expect((await reconcile(claim)).body).toEqual(response.body);

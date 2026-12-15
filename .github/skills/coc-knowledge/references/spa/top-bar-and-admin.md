@@ -86,7 +86,7 @@ send consent, with Azure CLI credentials matching the configured MCP account.
 Sign-in alone does not grant consent; failed reads never fall back and ambiguous sends never replay.
 Its controls use scoped admin styles; connection/OAuth and notification errors stay
 visible independently of disclosures. It exposes experimental `enableTrouter`, default off,
-saved through `/api/messaging/teams/config` and applied on reconnect. Its separate Azure CLI
+saved through MessagingService `UpdateMessagingConnection` and applied on reconnect. Its separate Azure CLI
 IC3 sign-in must match MCP; notification wakes retain authoritative reads and a
 60-second completion-relative fallback. This private protocol is not durable catch-up.
 It always displays channel-bridge Trouter state, including disabled or unavailable,
@@ -102,7 +102,7 @@ delegation and outbound compliance. Follow-up rows (workspaces, dispatcher skill
 prompt) use `dependsOn` and appear only while their parent toggle is on; hidden values stay
 in the draft and save unchanged, and settings search lists only the visible rows. That card
 saves only its keys through `PUT /api/admin/config`, separately from the connection's
-`/api/messaging/teams/*` actions; Ctrl+S there saves only the card. The IC3 workspace picker lists local registrations from
+MessagingService actions; Ctrl+S there saves only the card. The IC3 workspace picker lists local registrations from
 the selected Admin server. Saving enabled IC3 settings starts the
 [Ask launcher](../admin-config.md#ic3-own-command-configuration).
 The connection card binds the current channel to a local
@@ -116,7 +116,7 @@ visible errors. Machine/workspace changes discard late lists; enabled saves rech
 the binding on the selected machine. The configuration surface does not launch
 reaction jobs. See [delegation configuration](../admin-config.md#teams-reaction-delegation-configuration).
 `TeamsIc3StatusCard` polls the selected Admin machine's read-only
-`/api/messaging/teams/ic3-own-commands/status` every five seconds for read health,
+IC3 own-commands status (`GetMessagingConnection`) every five seconds for read health,
 successful-read and failure timestamps, safe failure stage and optional HTTP status,
 and independent own-command Trouter health. Refresh only reads the snapshot. Request
 failures clear stale status; machine changes/unmount abort reads and reject late results.
@@ -176,10 +176,8 @@ sections are reached with `selectOption('settings:appearance')`.
 
 ### Admin machine target
 
-With `features.adminMachineSwitch` (default on; an explicit false opts out) in
-the desktop shell, outside container mode, `AdminDialog` wraps `AdminPanel` in
-`AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). The flag is read once per open from
-the connected server. A machine `<select>` (status dot + name, aria-label "Machine to
+In the desktop shell, `AdminDialog` wraps `AdminPanel` in
+`AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). A machine `<select>` (status dot + name, aria-label "Machine to
 configure") in the Admin top bar lists the connected server first, then the connected
 server's registry (`servers.list()`, never the target's). Options show the name,
 credential-free connection hints for duplicate labels, and status text only for a
@@ -307,4 +305,6 @@ owning server. Changing owner clears the displayed snapshot, and an unresolved r
 shows its own error without falling through to page-origin quota. It links to
 `#admin/agents`; that Admin page follows the Admin machine target. An optional
 `railContainer` adds a collapsed-rail trigger sharing the same hook and dropdown
-(see [shell.md](shell.md), `features.railStatusActions`).
+(see [shell.md](shell.md)).
+
+The Teams and WhatsApp connection cards (`TeamsConnectionCard`, `WhatsAppConnectionCard`, `TeamsIc3StatusCard`) reach their server through `messagingFetch(target)` (`api/messagingConnections.ts`): it keeps the old `/messaging/{teams,whatsapp}/*` fetch shape and answers from MessagingService's connection RPCs (Get/UpdateMessagingConnection, StartMessagingSignIn, connection attempts, WhatsApp groups, channel binding). There are no `/api/messaging/*` HTTP routes.

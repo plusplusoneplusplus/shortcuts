@@ -41,6 +41,20 @@ async function createStore(): Promise<ProcessStore> {
 }
 
 describe('sqlite history pages', () => {
+    it('reads a light page without the stored result or full prompt', async () => {
+        const store = await createStore();
+        await store.addProcess({ ...processFixture(4), result: 'x'.repeat(100_000), structuredResult: '{"a":1}' });
+        const full = (await store.getProcessHistory('history', 'ws-a'))!;
+        expect(full.process.result).toHaveLength(100_000);
+        const light = (await store.getProcessHistory('history', 'ws-a', { light: true }))!;
+        expect(light.process.result).toBeUndefined();
+        expect(light.process.structuredResult).toBeUndefined();
+        expect(light.process.fullPrompt).toBe('');
+        expect(light.process.promptPreview).toBe('prompt');
+        expect(light.page).toEqual(full.page);
+        expect(await store.getProcessHistory('history', 'ws-b', { light: true })).toBeUndefined();
+    });
+
     it('pages 200 turns without duplicates and preserves the full response shape', async () => {
         const store = await createStore();
         await store.addProcess(processFixture());
@@ -200,7 +214,7 @@ describe('SQLite history isolation', () => {
         vi.spyOn(native, 'getTurnRows').mockImplementation(() => { throw new Error('full turns'); });
         const history = vi.spyOn(native, 'getProcessHistory');
         expect((await store.getProcessHistory('history'))!.page.turns).toHaveLength(30);
-        expect(history).toHaveBeenCalledWith('history', undefined, 30, undefined);
+        expect(history).toHaveBeenCalledWith('history', undefined, 30, undefined, undefined);
         expect(history.mock.results[0]!.value.turns).toHaveLength(30);
     });
 
@@ -256,7 +270,7 @@ describe('SQLite history isolation', () => {
             ALTER TABLE processes DROP COLUMN history_revision; PRAGMA user_version = 41;
         `);
         initializeDatabase(db);
-        expect(db.pragma('user_version', { simple: true })).toBe(43);
+        expect(db.pragma('user_version', { simple: true })).toBe(47);
         expect((await store.getProcessHistory('history'))!.page.historyRevision).toBe(0);
         expect((await store.getAllProcesses())[0]).not.toHaveProperty('historyRevision');
         expect((await store.getConversationTurns('history'))).toHaveLength(2);

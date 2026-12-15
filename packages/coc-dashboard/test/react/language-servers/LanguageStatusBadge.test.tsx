@@ -10,7 +10,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { LanguageStatusBadge } from '../../../src/react/features/language-servers/LanguageStatusBadge';
 import type { LanguageDocumentSnapshot } from '../../../src/react/features/language-servers/documentStore';
 import {
-    CONTAINER_UNSUPPORTED_REASON,
     type LanguageServerSessionStateView,
 } from '../../../src/react/features/language-servers/languageServerClient';
 
@@ -79,22 +78,6 @@ describe('LanguageStatusBadge', () => {
         fireEvent.click(screen.getByTestId('language-copy-recovery'));
         expect(writeText).toHaveBeenCalledWith('rustup component add rust-analyzer');
         expect(screen.getByTestId('language-restart-btn').textContent).toBe('Retry');
-    });
-
-    it('offers no retry when the container proxy puts the host out of reach', () => {
-        render(
-            <LanguageStatusBadge
-                snapshot={snapshot('unavailable', null, {
-                    reason: CONTAINER_UNSUPPORTED_REASON,
-                    detail: 'Language support is not available while this workspace is open through the container agent.',
-                })}
-                onRestart={() => {}}
-            />,
-        );
-
-        expect(screen.getByTestId('language-status-label').textContent).toBe('Unavailable in container');
-        expect(screen.queryByTestId('language-restart-btn')).toBeNull();
-        expect(screen.getByTestId('language-status').getAttribute('data-tone')).toBe('warning');
     });
 
     it('offers no retry while the server is already starting', () => {

@@ -1,9 +1,11 @@
+vi.mock('../../../src/react/features/chat/ChatPluginsButton', () => ({ ChatPluginsButton: () => null }));
 /**
  * Routing tests for the "Attach as context" editor pill channel
  * (activeChatAttach): active chat composer subscription, new-chat fallback,
  * workspace isolation, duplicate rejection and focus.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -56,7 +58,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 });
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
@@ -67,9 +68,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
-        preferences: {
-            getLlmToolsConfig: mockGetLlmToolsConfig,
-        },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
 }));
 
@@ -102,8 +101,8 @@ beforeEach(() => {
     mockRalphEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // JSDOM does not implement scrollIntoView

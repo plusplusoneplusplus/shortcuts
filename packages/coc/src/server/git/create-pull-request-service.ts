@@ -24,7 +24,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { ProviderFactory, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 
@@ -62,13 +62,33 @@ export interface CreatePullRequestResult {
     base: string;
     /** True when the branch already had an open PR and no new one was created. */
     existing: boolean;
-    autoMerge: { requested: boolean; enabled: boolean; warning?: string };
+    autoMerge: CreatePullRequestAutoMerge;
 }
+
+/**
+ * What auto-merge ended up as. `enabled` is true only when the provider shows
+ * it on when the PR is read back; otherwise `warning` says why and `reason`
+ * names it (`clean`: GitHub refused because the PR can merge right now).
+ */
+export interface CreatePullRequestAutoMerge {
+    requested: boolean;
+    enabled: boolean;
+    warning?: string;
+    reason?: AutoMergeRefusalReason | 'unsupported' | 'unconfirmed' | 'error';
+    /** The merge method the provider reports, when it differs from or confirms the request. */
+    mergeMethod?: string;
+}
+
+/** Waits between auto-merge attempts after a transient refusal (about 12 s in all). */
+export const AUTO_MERGE_RETRY_DELAYS_MS: readonly number[] = [2000, 4000, 6000];
+/** Wait before reading the PR back once more when the first read shows auto-merge off. */
+export const AUTO_MERGE_READBACK_DELAY_MS = 1500;
 
 export type CreatePullRequestErrorCode =
     | 'invalid-input'
     | 'unknown-remote'
     | 'not-logged-in'
+    | 'not-authorized'
     | 'detached-head'
     | 'on-base-branch'
     | 'no-commits'
@@ -95,6 +115,12 @@ export interface CreatePullRequestDeps {
     dataDir?: string;
     /** Parent directory for temporary worktrees. Defaults to `os.tmpdir()`. */
     tempDir?: string;
+    /** Waits between auto-merge attempts. Defaults to {@link AUTO_MERGE_RETRY_DELAYS_MS}. */
+    autoMergeRetryDelaysMs?: readonly number[];
+    /** Wait before the second read-back. Defaults to {@link AUTO_MERGE_READBACK_DELAY_MS}. */
+    autoMergeReadBackDelayMs?: number;
+    /** Test hook for the waits above. */
+    sleep?: (ms: number) => Promise<void>;
 }
 
 interface PullRequestTarget {
@@ -135,6 +161,28 @@ export function detectPullRequestProvider(remoteUrl: string): PullRequestProvide
 // ---------------------------------------------------------------------------
 // Helpers (pure, exported for tests)
 // ---------------------------------------------------------------------------
+
+/** Git or provider output that means the remote refused the credentials CoC sent. */
+const AUTH_REFUSED = /permission to \S+ denied|authentication failed|bad credentials|resource not accessible by|could not read username|requires authentication|returned error: 40[13]\b|\b40[13] (?:forbidden|unauthorized)\b|TF40102[79]/i;
+
+/** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
+export function isAuthRefusal(err: unknown): boolean {
+    const status = (err as { status?: unknown } | null)?.status;
+    return status === 401 || status === 403 || AUTH_REFUSED.test(errorText(err));
+}
+
+/**
+ * The `not-authorized` message: what the remote said, which account CoC used,
+ * the permissions it needs, and that the agent must report it, not route around it.
+ */
+export function notAuthorizedMessage(provider: PullRequestProvider, detail: string): string {
+    const needs = provider === 'ado'
+        ? 'The Azure DevOps account CoC uses for this remote needs Code (Read & write) access to the repository.'
+        : 'The GitHub account connected in CoC (Settings > Accounts) needs write access to the repository; '
+            + 'a fine-grained token needs Contents and Pull requests set to Read and write.';
+    return `The remote refused CoC's credentials: ${detail.trim()}\n${needs} `
+        + 'Tell the user what to fix. Do not hand the pull request to another chat or open it another way.';
+}
 
 /** `pr/<short-sha>-<slug>` from the first commit's subject. */
 export function branchBaseName(shortSha: string, subject: string): string {
@@ -322,7 +370,7 @@ class PullRequestRun {
                 );
             }
 
-            await this.git(() => this.gitOps.pushBranch(worktree, branch));
+            await this.push(target, worktree, branch);
             keepBranch = true;
             return await this.openPullRequest(target, branch);
         } finally {
@@ -350,7 +398,7 @@ class PullRequestRun {
         const localSha = await this.git(() => this.gitOps.headSha(repoRoot));
         const remoteSha = await this.git(() => this.gitOps.remoteBranchSha(repoRoot, branch));
         if (remoteSha !== localSha) {
-            await this.git(() => this.gitOps.pushBranch(repoRoot, branch));
+            await this.push(target, repoRoot, branch);
         }
         return this.openPullRequest(target, branch);
     }
@@ -359,13 +407,13 @@ class PullRequestRun {
         const { api, provider, base, title } = target;
         const draft = this.input.draft === true;
 
-        const open = await this.providerCall('find the open pull request', () => api.listPullRequests('', {
+        const open = await this.providerCall(target, 'find the open pull request', () => api.listPullRequests('', {
             status: 'open', scope: 'all', sourceBranch: branch, targetBranch: base, top: 1,
         }));
         let pr = open[0];
         const existing = !!pr;
         if (!pr) {
-            pr = await this.providerCall('create the pull request', () => api.createPullRequest('', {
+            pr = await this.providerCall(target, 'create the pull request', () => api.createPullRequest('', {
                 title, description: this.input.body ?? '', sourceBranch: branch, targetBranch: base, isDraft: draft,
             }));
         }
@@ -375,26 +423,115 @@ class PullRequestRun {
         return { url: pr.url, id, provider, branch, base, existing, autoMerge };
     }
 
-    private async providerCall<T>(what: string, call: () => Promise<T>): Promise<T> {
+    private async push(target: PullRequestTarget, root: string, branch: string): Promise<void> {
         try {
-            return await call();
+            await this.gitOps.pushBranch(root, branch);
         } catch (err) {
-            throw new CreatePullRequestError('command-failed', `Could not ${what}: ${errorText(err)}`);
+            const text = errorText(err);
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            throw new CreatePullRequestError('command-failed', text);
         }
     }
 
-    private async enableAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestResult['autoMerge']> {
-        if (this.input.autoMerge !== true) return { requested: false, enabled: false };
-        if (!target.api.setAutoMerge) {
-            return { requested: true, enabled: false, warning: 'This provider does not support auto-merge; it was not enabled.' };
-        }
+    private async providerCall<T>(target: PullRequestTarget, what: string, call: () => Promise<T>): Promise<T> {
         try {
-            await target.api.setAutoMerge('', id, true, { mergeMethod: target.mergeMethod });
-            return { requested: true, enabled: true };
+            return await call();
         } catch (err) {
-            return { requested: true, enabled: false, warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}` };
+            const text = `Could not ${what}: ${errorText(err)}`;
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            throw new CreatePullRequestError('command-failed', text);
         }
     }
+
+    private async enableAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestAutoMerge> {
+        if (this.input.autoMerge !== true) return { requested: false, enabled: false };
+        const { api, mergeMethod } = target;
+        if (!api.setAutoMerge) {
+            return { requested: true, enabled: false, reason: 'unsupported', warning: 'This provider does not support auto-merge; it was not enabled.' };
+        }
+        // Right after a PR opens, GitHub may refuse while it has not yet seen
+        // the PR's checks (it looks "clean") or not finished its merge state.
+        const delays = this.deps.autoMergeRetryDelaysMs ?? AUTO_MERGE_RETRY_DELAYS_MS;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                await api.setAutoMerge('', id, true, { mergeMethod });
+                break;
+            } catch (err) {
+                if (!isTransientAutoMergeFailure(err) || attempt >= delays.length) {
+                    return autoMergeFailure(err, attempt + 1);
+                }
+                await this.sleep(delays[attempt]);
+            }
+        }
+        return this.readBackAutoMerge(target, id);
+    }
+
+    /** Report `enabled: true` only when the provider shows auto-merge on. */
+    private async readBackAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestAutoMerge> {
+        let state: Awaited<ReturnType<IPullRequestsService['getPullRequest']>>['autoMerge'];
+        for (let read = 0; read < 2; read++) {
+            if (read > 0) await this.sleep(this.deps.autoMergeReadBackDelayMs ?? AUTO_MERGE_READBACK_DELAY_MS);
+            try {
+                state = (await target.api.getPullRequest('', id)).autoMerge;
+            } catch (err) {
+                return {
+                    requested: true, enabled: false, reason: 'unconfirmed',
+                    warning: `Auto-merge was requested and the provider accepted it, but reading the pull request back failed, so it is not confirmed on: ${errorText(err)}`,
+                };
+            }
+            // Providers that do not report auto-merge state: trust the accepted call.
+            if (!state || state.enabled) break;
+        }
+        if (state && !state.enabled) {
+            return {
+                requested: true, enabled: false, reason: 'not-enabled',
+                warning: 'The provider accepted the auto-merge request, but the pull request still shows auto-merge off.',
+            };
+        }
+        const reported = state?.mergeMethod;
+        if (reported && reported !== target.mergeMethod) {
+            return {
+                requested: true, enabled: true, mergeMethod: reported,
+                warning: `Auto-merge is on, but with merge method ${JSON.stringify(reported)} instead of ${JSON.stringify(target.mergeMethod)}.`,
+            };
+        }
+        return { requested: true, enabled: true, ...(reported ? { mergeMethod: reported } : {}) };
+    }
+
+    private sleep(ms: number): Promise<void> {
+        return this.deps.sleep ? this.deps.sleep(ms) : new Promise(resolve => setTimeout(resolve, ms));
+    }
+}
+
+function refusalReason(err: unknown): AutoMergeRefusalReason | undefined {
+    const reason = (err as { name?: unknown; reason?: unknown })?.reason;
+    return (err as { name?: unknown })?.name === 'AutoMergeRefusedError' && typeof reason === 'string'
+        ? reason as AutoMergeRefusalReason : undefined;
+}
+
+/** A refusal the provider marks as passing, or a 5xx / network failure. */
+function isTransientAutoMergeFailure(err: unknown): boolean {
+    if (refusalReason(err)) return (err as { transient?: unknown }).transient === true;
+    if ((err as { kind?: unknown })?.kind === 'network') return true;
+    const status = (err as { status?: unknown })?.status;
+    return typeof status === 'number' && status >= 500;
+}
+
+function autoMergeFailure(err: unknown, attempts: number): CreatePullRequestAutoMerge {
+    const reason = refusalReason(err);
+    const tries = attempts > 1 ? ` (${attempts} attempts)` : '';
+    if (reason === 'clean') {
+        return {
+            requested: true, enabled: false, reason,
+            warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean - it can merge now, '
+                + 'with no required checks or reviews pending, so there is nothing for auto-merge to wait on. '
+                + `Merge it directly, or turn on auto-merge once checks start. GitHub said: ${errorText(err)}${tries}`,
+        };
+    }
+    return {
+        requested: true, enabled: false, reason: reason ?? 'error',
+        warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}${tries}`,
+    };
 }
 
 function hasCommits(commits: CreatePullRequestInput['commits']): boolean {

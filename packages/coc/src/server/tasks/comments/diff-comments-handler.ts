@@ -1,6 +1,6 @@
 /**
- * Diff comments: the `diff` kind of the shared comment routes
- * (`server/comments/comment-routes.ts`). The target key is the diff storage
+ * Diff comments: the `diff` kind of CommentService
+ * (`server/comments/comment-ops.ts`). The target key is the diff storage
  * key, sha256 of the diff context (see `hashDiffContext`).
  */
 
@@ -11,7 +11,7 @@ import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import { DiffCommentsManager, isValidStorageKey, isValidContext } from './diff-comments-manager';
 import { buildDiffEnrichedPrompt, buildDiffAIPrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
 import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolution } from '../../comments/comment-resolution';
-import type { CommentKindHandler } from '../../comments/comment-routes';
+import type { CommentKindHandler } from '../../comments/comment-ops';
 
 // Re-export types and classes so existing importers don't break
 export type { DiffCommentReply } from './diff-comments-manager';

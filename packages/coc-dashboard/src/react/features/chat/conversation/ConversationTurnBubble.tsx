@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
+import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
-import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { isUsageLimitError, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -22,7 +23,6 @@ import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySetting
 import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../../utils/config';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
-import { useQuickAskSidenotesEnabled } from '../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
@@ -33,13 +33,15 @@ import { openLink } from '../../../utils/link-handler';
 import { getLinkHandlersConfig } from '../../../hooks/useLinkHandlers';
 import type { ToolGroupCategory, GroupContentItem, GroupOrderedItem } from './tool-calls/toolGroupUtils';
 import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/toolGroupUtils';
+import { getLatestProgressNote } from './latestProgressNote';
 import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
 import { RelayRow } from './RelayRow';
-import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayItem } from './relayMessages';
+import { isRelayToolName, relayItemFromToolCall, relayItemsFromTurn, type RelayItem } from './relayMessages';
+import { ThreadBatchRow } from './ThreadBatchRow';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
@@ -81,7 +83,9 @@ export {
     parseExcalidrawLink,
     toContentHtml,
 } from './markdownHtml';
+import { readQueueImages } from '../../../queue/queueRpc';
 
+const NO_TEXT_RESPONSE = '(No text response)';
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
 function escapeAttr(value: string): string {
@@ -94,6 +98,8 @@ function escapeAttr(value: string): string {
 
 interface ConversationTurnBubbleProps {
     turn: ClientConversationTurn;
+    /** Thread results that steered into the reply this thread result turn started (counted in its chip). */
+    steeredResults?: RelayItem[];
     /** Full canonical response when this bubble displays one steering section. */
     logicalTurn?: ClientConversationTurn;
     /** Queue task ID — when provided, enables lazy image fetching for turns with imagesCount */
@@ -104,6 +110,8 @@ interface ConversationTurnBubbleProps {
     onContinueInterrupted?: () => void;
     /** Extra action (e.g. "Restart with…") shown in the interrupted-turn banner. */
     interruptedAction?: React.ReactNode;
+    /** The chat waits out a usage limit: a limit error turn is hidden and a partial one loses its notice (the retry banner says it). */
+    waitingOnUsageLimit?: boolean;
     /** Process type (e.g. 'run-script') — used to label non-AI responses differently. */
     processType?: string;
     /** Workspace ID — stamped as data-ws-id so file-path click handlers can route to the right workspace. */
@@ -164,8 +172,7 @@ interface ConversationTurnBubbleProps {
     openNotePath?: string;
     /**
      * Quick Ask side-notes for this process (persisted + optimistic), filtered
-     * per turn inside the bubble. Only used on assistant turns when the
-     * admin `features.quickAskSidenotes` flag is on.
+     * per turn inside the bubble. Only used on assistant turns.
      */
     sidenotes?: ClientSideNote[];
     /** Run a Quick Ask lookup for a captured selection in this turn. */
@@ -669,7 +676,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
                 {onGoTo && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1 text-[11px] text-[#0078d4] dark:text-[#3794ff] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-60"
+                        className="shrink-0 rounded px-1 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-60"
                         onClick={() => void goTo()}
                         disabled={status === 'pending'}
                         aria-label={`Go to quoted ${source.toLowerCase()}`}
@@ -1122,7 +1129,10 @@ function buildAssistantRender(
         }
     }
 
-    if (!hasContent) {
+    // Older replies stored "(No text response)" even when the answer came in a task_complete summary.
+    const answeredByTaskComplete = turn.content === NO_TEXT_RESPONSE
+        && [...callsById.values()].some(call => !call.parentToolCallId && !!getInlineTaskCompleteSummary(call));
+    if (!hasContent && !answeredByTaskComplete) {
         const fallbackHtml = toContentHtml(turn.content || '', wsId, options);
         if (fallbackHtml) {
             chunks.unshift({ kind: 'content', key: 'content-fallback', html: fallbackHtml });
@@ -1251,7 +1261,7 @@ export function formatShortTimestamp(date: Date): string {
 }
 
 /** Compact metrics disclose exact values outside the single-row header flow. */
-const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
+const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
 const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-[#f0f0f0] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
 /** Context-menu actions the ⋯ menu repeats; Copy lives on the bar itself. */
 const BAR_OWNED_MENU_LABELS = new Set(['Open link', 'Copy URL', 'Copy', 'Copy as HTML']);
@@ -1329,8 +1339,50 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
 /** Reasons the server stores when the user stopped the turn (forge USER_STOP_INTERRUPTION_REASON, or a cancelled orphan). */
 const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
 
+/** Reasons the server stores when a restart or shutdown cut the turn off (sweep, restart intent, killed provider). */
+const RESTART_REASON = /orphaned by server restart|interrupted by server restart|server (?:is )?(?:shutting down|restart)|exit(?:ed)?(?: with)? code 143\b|\bSIGTERM\b/i;
+const TIMEOUT_REASON = /\btim(?:ed|e)[ -]?out\b/i;
+
+export type InterruptionKind = 'stopped' | 'not-delivered' | 'restart' | 'timeout' | 'other';
+
+/** Why a turn ended early, from its stored interruption reason. */
+export function interruptionKind(reason: string | undefined): InterruptionKind {
+    if (reason === undefined) return 'other';
+    if (USER_STOP_REASONS.has(reason)) return 'stopped';
+    if (reason === PROMPT_NOT_DELIVERED_REASON) return 'not-delivered';
+    if (RESTART_REASON.test(reason)) return 'restart';
+    if (TIMEOUT_REASON.test(reason)) return 'timeout';
+    return 'other';
+}
+
+const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string }> = {
+    stopped: {
+        title: 'Stopped',
+        body: 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.',
+    },
+    'not-delivered': {
+        title: 'Message not delivered',
+        body: 'The agent ended the turn without taking your message, also after one automatic retry. Retry sends the same message again.',
+    },
+    restart: {
+        title: 'Server restarted',
+        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept below; send a follow-up to continue.',
+    },
+    timeout: {
+        title: 'Timed out',
+        body: 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+    other: {
+        title: 'Partial response preserved',
+        body: 'This turn ended before it finished. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+};
+
 function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string; onContinue?: () => void; action?: React.ReactNode }) {
-    const stopped = reason !== undefined && USER_STOP_REASONS.has(reason);
+    const kind = interruptionKind(reason);
+    const stopped = kind === 'stopped';
+    const notDelivered = kind === 'not-delivered';
+    const text = INTERRUPTION_TEXT[kind];
     return (
         <aside
             className={cn(
@@ -1339,22 +1391,21 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 'dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100',
             )}
             data-testid="interrupted-turn-banner"
+            data-kind={kind}
             role="status"
         >
-            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">⏱</span>
+            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">{kind === 'restart' ? '↻' : notDelivered ? '⚠' : '⏱'}</span>
             <div className="min-w-0 flex-1">
                 <div
                     className="text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 mb-0.5"
                     data-testid="interrupted-turn-title"
                 >
-                    {stopped ? 'Stopped' : 'Partial response preserved'}
+                    {text.title}
                 </div>
-                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
-                    {stopped
-                        ? 'You stopped this turn before it finished. Its partial reply is kept below; send a follow-up to continue.'
-                        : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
+                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]" data-testid="interrupted-turn-body">
+                    {text.body}
                 </div>
-                {reason && !stopped && (
+                {reason && !stopped && !notDelivered && (
                     <div
                         className="mt-1 text-[11px] font-mono break-words text-amber-900/80 dark:text-amber-100/80"
                         data-testid="interrupted-turn-reason"
@@ -1375,10 +1426,10 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                                 )}
                                 onClick={onContinue}
                                 data-testid="interrupted-turn-continue-btn"
-                                title="Focus the reply box to continue or retry"
+                                title={notDelivered ? 'Send the same message again' : 'Focus the reply box to continue or retry'}
                             >
                                 <span aria-hidden="true">↪</span>
-                                <span>Continue / retry</span>
+                                <span>{notDelivered ? 'Retry' : 'Continue / retry'}</span>
                             </button>
                         )}
                         {action && <div data-testid="interrupted-turn-restart">{action}</div>}
@@ -1392,8 +1443,20 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
 export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     // A message another chat posted here (or a thread's result handed back) is
     // not something the user typed: one quiet "From …" row, not a user bubble.
-    const relay = relayItemFromTurn(props.turn);
-    if (relay) return <RelayRow items={[relay]} wsId={props.wsId} />;
+    // Several thread results posted together get one "Results from N threads" row.
+    const relays = relayItemsFromTurn(props.turn);
+    const steered = props.steeredResults ?? [];
+    if (relays.length > 1 || (relays.length === 1 && steered.length)) {
+        return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
+    }
+    if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
+    if (props.waitingOnUsageLimit && props.turn.role === 'assistant' && !props.turn.streaming) {
+        const { turn } = props;
+        if (!turn.interrupted && turn.content.startsWith('Error: ') && isUsageLimitError(turn.content)) return null;
+        if (turn.interrupted && isUsageLimitError(turn.interruptionReason)) {
+            return <TurnBubble {...props} turn={{ ...turn, interrupted: false, interruptionReason: undefined }} />;
+        }
+    }
     return <TurnBubble {...props} />;
 }
 
@@ -1403,7 +1466,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const assistantProvider = turn.provider ?? provider;
     const assistantProviderLabel = getProviderLabel(assistantProvider);
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
-    const quickAskSidenotesEnabled = useQuickAskSidenotesEnabled();
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
@@ -1424,6 +1486,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
+    // A finished reply with no text of its own (only tool calls), like a thread
+    // working between messages from the orchestrator.
+    const toolOnlyReply = !isUser && !turn.streaming && !turn.isError && !!assistantRender
+        && assistantRender.chunks.length > 0
+        && !assistantRender.chunks.some(chunk => chunk.kind === 'content' && !!chunk.html?.replace(/<[^>]*>/g, '').trim());
     const injectedBlocks = useMemo(
         () => isUser ? extractInjectedBlocks(turn.content || '') : { text: '' },
         [isUser, turn.content],
@@ -1479,7 +1546,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         if (!taskId) return;
         setImageLoadState('loading');
         try {
-            const data = await getSpaCocClient().queue.images(taskId);
+            const data = await readQueueImages(getSpaCocClient(), taskId);
             setFetchedImages(data.images || []);
             setImageLoadState('loaded');
         } catch {
@@ -1719,6 +1786,24 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         }
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
+    const visibleHtmlByToolId = useMemo(() => {
+        const byToolId = new Map<string, readonly string[]>();
+        const visibleHtml: string[] = [];
+        for (const chunk of displayChunks) {
+            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) visibleHtml.push(chunk.html);
+            else if (chunk.kind === 'tool' && chunk.toolId
+                && assistantRender?.toolById.get(chunk.toolId)?.toolName === 'task_complete') {
+                byToolId.set(chunk.toolId, [...visibleHtml]);
+            }
+        }
+        return byToolId;
+    }, [displayChunks, assistantRender]);
+    // While the reply runs, its newest note between tool calls stands in for
+    // the bare "Responding…" (one-line notes otherwise fold into the tool row).
+    const latestProgressNote = useMemo(
+        () => turn.streaming && assistantRender ? getLatestProgressNote(assistantRender.chunks, displayChunks) : null,
+        [turn.streaming, assistantRender, displayChunks],
+    );
     const commitsByToolCallId = useMemo(
         () => assistantRender ? buildCommitsByToolCallId(assistantRender.toolById) : new Map<string, DetectedCommit[]>(),
         [assistantRender],
@@ -1755,6 +1840,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // Hide update_checklist — the latest list renders as one card at the end of the chat.
         if (isChecklistToolName(toolCall.toolName)) return null;
 
+        // A posted decision is a card; closing one shows on that card, not as a tool row.
+        const decision = decisionFromToolCall(toolCall);
+        if (decision) return <DecisionCard key={toolId} decision={decision} />;
+        if (closedDecisionFromToolCall(toolCall)) return null;
+
         if (isProjectInstructionsUpdate(toolCall)) {
             return <ProjectInstructionsLine key={toolId} wsId={wsId} turnIndex={turnIndex} cleared={projectInstructionsCleared(toolCall)} />;
         }
@@ -1776,7 +1866,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // A finished task_complete is the agent's answer: show it as reply text.
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
-            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} />;
+            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary}
+                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId) : undefined} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];
@@ -1872,7 +1963,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         )
                         : cn('turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]',
                             // Room under the reply for its hover bar, so the bar never covers the reply's first row (a tool-calls bar).
-                            !isScript && 'pb-6')
+                            // A reply that is only tool calls floats its bar on its top edge instead, so runs of them sit close together.
+                            !isScript && !toolOnlyReply && 'pb-6')
                 )}
             >
                 {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
@@ -1890,7 +1982,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
                                 isUser
                                     ? '-top-4 right-2 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
-                                    : 'bottom-0 left-0',
+                                    : toolOnlyReply
+                                        ? '-top-4 right-10 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                        : 'bottom-0 left-0',
                                 'transition-opacity',
                                 moreOpen
                                     ? 'opacity-100'
@@ -1929,7 +2023,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             className={cn(BAR_BUTTON, 'bubble-json-toggle-btn w-auto px-1.5 text-[11px] font-medium')}
                             title={viewMode === 'json' ? 'Switch to rendered markdown' : 'Switch to JSON tree view'}
                             onClick={() => setViewMode(v => v === 'json' ? 'rendered' : 'json')}
-                            style={viewMode === 'json' ? { color: '#0078d4' } : undefined}
+                            style={viewMode === 'json' ? { color: '#5b4bdb' } : undefined}
                             data-testid="json-toggle-btn"
                         >
                             {viewMode === 'json' ? 'JSON' : 'Rendered'}
@@ -2159,7 +2253,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             {turn.skillNames.map(skill => (
                                 <span
                                     key={skill}
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#dceeff] dark:bg-[#0d2a42] text-[#005a9e] dark:text-[#7bbef3] border border-[#b3d7ff] dark:border-[#2a4a66]"
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#e5e2fb] dark:bg-[#0d2a42] text-[#4a3bcc] dark:text-[#8577f5] border border-[#cdc7f8] dark:border-[#2a4a66]"
                                     title={`Skill invoked: ${skill}`}
                                 >
                                     /{skill}
@@ -2236,7 +2330,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'idle' && (
                         <button
-                            className="text-[11px] text-[#848484] hover:text-[#005a9e] dark:hover:text-[#7bbef3] cursor-pointer bg-transparent border-none p-0"
+                            className="text-[11px] text-[#848484] hover:text-[#4a3bcc] dark:hover:text-[#8577f5] cursor-pointer bg-transparent border-none p-0"
                             data-testid="load-images-btn"
                             onClick={handleLoadImages}
                         >
@@ -2264,6 +2358,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             chatStyle={injectedBlocks.chatStyle}
                             selectedSkills={injectedBlocks.selectedSkills}
                             skillNames={injectedBlocks.selectedSkillNames}
+                            askUserResume={injectedBlocks.askUserResume}
                         />
                     )}
                     {isUser && turn.repoGroupContext && (
@@ -2410,27 +2505,37 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
                     )}
-                    {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
+                    {!isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}
                             turnIndex={turnIndex}
                             streaming={turn.streaming}
-                            askEnabled={quickAskSidenotesEnabled}
                             onReply={onReplyToSelection}
-                            notes={quickAskSidenotesEnabled ? (sidenotes ?? []).filter(n => n.turnIndex === turnIndex) : []}
+                            notes={(sidenotes ?? []).filter(n => n.turnIndex === turnIndex)}
                             onAsk={(sel, question) => onCreateSidenote?.(sel, question)}
                             onRetry={id => onRetrySidenote?.(id)}
                             onDelete={id => onDeleteSidenote?.(id)}
                             onCopy={(note, text) => onCopySidenote?.(note, text)}
                             onFollowUp={onFollowUpSidenote}
                             onRetryTurn={onRetrySidenoteTurn}
-                            onAttachContext={quickAskSidenotesEnabled ? onAttachContext : undefined}
+                            onAttachContext={onAttachContext}
                         />
                     )}
                     {!isUser && turn.streaming && (
-                        <div className="streaming-indicator inline-flex select-none items-center gap-1.5 text-[11.5px] text-[#848484]" role="status">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d97757]" />
-                            Responding…
+                        <div className="streaming-indicator flex min-w-0 select-none items-start gap-1.5 text-[11.5px] leading-4 text-[#848484]" role="status">
+                            <span aria-hidden="true" className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                            {latestProgressNote ? (
+                                <span
+                                    key={latestProgressNote.key}
+                                    className="streaming-progress-note line-clamp-2 min-w-0 break-words"
+                                    data-testid="streaming-progress-note"
+                                    title={latestProgressNote.text}
+                                >
+                                    {latestProgressNote.text}
+                                </span>
+                            ) : (
+                                <span>Responding…</span>
+                            )}
                         </div>
                     )}
                     </>)}

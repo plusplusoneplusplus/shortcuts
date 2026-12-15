@@ -10,7 +10,7 @@ import { ChatPadStore, MAX_PAD_KEY_LENGTH, MAX_PAD_VALUE_LENGTH } from '../../..
 import { getEffectiveLlmToolRegistry, isScriptableLlmTool, LLM_TOOL_REGISTRY } from '../../../src/server/llm-tools/llm-tool-registry';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { CONFIG_FILE_NAME } from '../../../src/config';
-import { handleProcessStream } from '../../../src/server/streaming/sse-handler';
+import { handleProcessStream } from '../../helpers/sse-chat-stream';
 import { parseSSEFrames } from '../../helpers/sse-test-utils';
 import { createTestDatabase } from '../../helpers/test-database';
 import { createMockProcessStore, createProcessFixture } from '../helpers/mock-process-store';

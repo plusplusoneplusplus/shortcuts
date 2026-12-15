@@ -23,8 +23,6 @@ import {
     isUnrelatedHistoriesError,
     shouldReconcile,
     isNotesTreeNonEmpty,
-    isDecodableText,
-    localVariantPath,
     planUnionMerge,
     scanTreeToMap,
     buildConflictBlob,
@@ -418,58 +416,6 @@ describe('isNotesTreeNonEmpty', () => {
     it('treats every name as syncable when no ignore set is given', async () => {
         write(path.join('.git', 'HEAD'), 'ref: refs/heads/main\n');
         expect(await isNotesTreeNonEmpty(dir)).toBe(true);
-    });
-});
-
-// ── isDecodableText ──────────────────────────────────────────────────────────
-
-describe('isDecodableText', () => {
-    it.each([
-        ['plain ascii notes', Buffer.from('# Today\n- ship the thing\n')],
-        ['an empty file', Buffer.alloc(0)],
-        ['multi-byte UTF-8', Buffer.from('café — 日本語 🎉', 'utf8')],
-    ])('accepts %s', (_label, buf) => {
-        expect(isDecodableText(buf)).toBe(true);
-    });
-
-    it('rejects a buffer containing a NUL byte', () => {
-        expect(isDecodableText(Buffer.from([0x68, 0x69, 0x00, 0x21]))).toBe(false);
-    });
-
-    it('rejects invalid UTF-8 that decoding would corrupt', () => {
-        // 0xC3 starts a 2-byte sequence; 0x28 is not a valid continuation byte.
-        expect(isDecodableText(Buffer.from([0xc3, 0x28]))).toBe(false);
-    });
-
-    it('rejects a PNG header (binary with an early NUL)', () => {
-        expect(isDecodableText(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]))).toBe(false);
-    });
-});
-
-// ── localVariantPath ─────────────────────────────────────────────────────────
-
-describe('localVariantPath', () => {
-    it.each([
-        ['a simple extension', 'diagram.png', 'diagram.local.png'],
-        ['a nested path', 'notes/img/photo.jpg', 'notes/img/photo.local.jpg'],
-        ['no extension', 'README', 'README.local'],
-        ['a double extension (only the last counts)', 'archive.tar.gz', 'archive.tar.local.gz'],
-        ['a dotfile', '.gitignore', '.gitignore.local'],
-    ])('parks %s as <name>.local<ext>', (_label, input, expected) => {
-        expect(localVariantPath(input)).toBe(expected);
-    });
-
-    it('keeps the remote version at the original path', () => {
-        expect(localVariantPath('b.png')).not.toBe('b.png');
-    });
-
-    it('numbers the variant rather than overwriting a real file of that name', () => {
-        expect(localVariantPath('b.png', new Set(['b.png', 'b.local.png']))).toBe('b.local-2.png');
-    });
-
-    it('keeps numbering past several taken names', () => {
-        const taken = new Set(['b.local.png', 'b.local-2.png', 'b.local-3.png']);
-        expect(localVariantPath('b.png', taken)).toBe('b.local-4.png');
     });
 });
 

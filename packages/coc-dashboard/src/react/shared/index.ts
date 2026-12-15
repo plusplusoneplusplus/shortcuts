@@ -89,8 +89,9 @@ export {
     getUnlimitedQuotaTypes,
     getTightestFiniteQuotaType,
     getMostConstrainedProviderQuota,
+    providerQuotas,
 } from './quotaUtils';
-export type { QuotaRiskClasses, MostConstrainedQuota } from './quotaUtils';
+export type { QuotaRiskClasses, MostConstrainedQuota, ProviderQuotaEntry, ProviderQuotaList } from './quotaUtils';
 export { ModalJobAiControls, useModalJobAiSelection, isChatProvider, isSelectableProvider } from './ModalJobAiControls';
 export type {
     ModalJobAiControlsProps,
@@ -120,3 +121,4 @@ export type { SelectionActionsGroupProps } from './SelectionActionsGroup';
 export { enqueueReviewChat } from './reviewChatRequest';
 export type { ReviewChatComposerSendOptions } from './reviewChatRequest';
 export { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from './canvasLink';
+export { backgroundRefreshPaused } from './backgroundRefresh';

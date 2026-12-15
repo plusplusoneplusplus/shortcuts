@@ -42,7 +42,6 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CanvasSummary } from '@plusplusoneplusplus/coc-client';
 import { cn } from '../../../ui/cn';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -71,6 +70,12 @@ import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './Unifie
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
+import { getRepoGit } from '../../../repos/repoGitRead';
+import {
+    artifactsRoot, canvasIdOf, canvasTypeOf, createCanvas as createRecord, listCanvases, recordsRpc,
+} from '../../canvas/canvasRecords';
+import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -105,6 +110,38 @@ export interface UnifiedPanelOpenMenuProps {
      * To-do entries; a string is an inline error.
      */
     onOpenCocAddress: (address: CocAddress) => string | void;
+    /**
+     * The element that opened the menu (the strip's "+"). When given, the
+     * menu drops down right under it, left-aligned and kept inside the
+     * viewport; without it the menu keeps its old spot at the panel's
+     * top-right corner.
+     */
+    anchor?: HTMLElement | null;
+}
+
+const MENU_WIDTH = 320;
+const MENU_MARGIN = 8;
+const MENU_GAP = 4;
+
+/**
+ * Where the "+" menu sits, in viewport px, for a trigger at `anchor`:
+ * left-aligned under it, shifted left when it would run off the right edge,
+ * and flipped above the trigger when there is more room there than below.
+ */
+export function anchoredOpenMenuPosition(
+    anchor: { left: number; right: number; top: number; bottom: number },
+    menu: { width: number; height: number },
+    viewport: { width: number; height: number },
+): { left: number; top: number; maxHeight: number } {
+    const width = Math.min(menu.width, viewport.width - MENU_MARGIN * 2);
+    const left = Math.max(MENU_MARGIN, Math.min(anchor.left, viewport.width - width - MENU_MARGIN));
+    const below = viewport.height - anchor.bottom - MENU_GAP - MENU_MARGIN;
+    const above = anchor.top - MENU_GAP - MENU_MARGIN;
+    if (menu.height > below && above > below) {
+        const maxHeight = Math.max(0, above);
+        return { left, top: anchor.top - MENU_GAP - Math.min(menu.height, maxHeight), maxHeight };
+    }
+    return { left, top: anchor.bottom + MENU_GAP, maxHeight: Math.max(0, below) };
 }
 
 export function UnifiedPanelOpenMenu({
@@ -120,6 +157,7 @@ export function UnifiedPanelOpenMenu({
     onOpenWorkspaceResource,
     onClose,
     onOpenCocAddress,
+    anchor = null,
 }: UnifiedPanelOpenMenuProps) {
     const [query, setQuery] = useState('');
     const [files, setFiles] = useState<readonly OpenMenuFileResult[]>([]);
@@ -149,6 +187,7 @@ export function UnifiedPanelOpenMenu({
     const inputRef = useRef<HTMLInputElement | null>(null);
     const listRef = useRef<HTMLDivElement | null>(null);
     const popoverRef = useRef<HTMLDivElement | null>(null);
+    const [anchoredPosition, setAnchoredPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
     const extensionsRowRef = useRef<HTMLButtonElement | null>(null);
     const flyoutRef = useRef<HTMLDivElement | null>(null);
     const abortRef = useRef<AbortController | null>(null);
@@ -176,7 +215,7 @@ export function UnifiedPanelOpenMenu({
                 if (!cancelled) setWebLookup({ key: webKey, urls: null, error: 'The owning remote server is unavailable.' });
                 return;
             }
-            const info = await getCocClientForWorkspace(owner).workspaces.gitInfo(target);
+            const info = await getRepoGit(getCocClientForWorkspace(owner), target);
             if (cancelled) return;
             const current = resolveCloneRoute(owner);
             if (current.kind !== route.kind
@@ -239,10 +278,10 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         let cancelled = false;
-        getCocClientForWorkspace(workspaceId).canvases.list(workspaceId, { processId: chatId })
-            .then((summaries: CanvasSummary[]) => {
+        listCanvases(getCocClientForWorkspace(workspaceId), workspaceId, chatId)
+            .then(files => {
                 if (cancelled) return;
-                setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title, type: summary.type })));
+                setCanvases(files.map(file => ({ id: canvasIdOf(file), title: file.name, type: canvasTypeOf(file) })));
             })
             .catch(() => {
                 if (!cancelled) setCanvases([]);
@@ -257,9 +296,15 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
-            .then(() => getCocClientForWorkspace(workspaceId).canvases.listCopilotExtensions(workspaceId))
-            .then(list => {
-                if (!cancelled) setExtensions(list.map(({ extensionKey, name, description }) => ({ extensionKey, name, description })));
+            .then(() => createRpcClient(ExtensionService, rpcTargetOf(getCocClientForWorkspace(workspaceId)))
+                // Empty while canvas extensions are off; never starts an extension.
+                .listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: workspaceId }))
+            .then(({ extensions: list }) => {
+                if (!cancelled) {
+                    setExtensions(list.map(e => ({
+                        extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
+                    })));
+                }
             })
             .catch(() => {
                 if (!cancelled) setExtensions([]);
@@ -344,13 +389,13 @@ export function UnifiedPanelOpenMenu({
         setCreating(true);
         setCreateError(null);
         try {
-            const created = await getCocClientForWorkspace(workspaceId).canvases.create(workspaceId, {
-                type: 'markdown',
-                title: 'Untitled artifact',
+            const created = await createRecord(getCocClientForWorkspace(workspaceId), workspaceId, {
+                format: 'markdown',
+                name: 'Untitled artifact',
                 content: '',
-                processId: chatId,
+                chatId,
             });
-            onOpenResource(canvasOpenInput({ id: created.id, title: created.title, type: created.type }, {
+            onOpenResource(canvasOpenInput({ id: canvasIdOf(created), title: created.name, type: canvasTypeOf(created) }, {
                 ...ownerContext,
                 // A canvas belongs to the chat's workspace, not to whichever
                 // repo the terminal happens to point at.
@@ -379,6 +424,26 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => { if (!extensionsListed) closeFlyout(); }, [extensionsListed, closeFlyout]);
     const flyoutOpen = flyout !== null;
 
+    // Drop down under the trigger, kept on screen; follow window resizes.
+    useLayoutEffect(() => {
+        if (!anchor) {
+            setAnchoredPosition(null);
+            return;
+        }
+        const place = () => {
+            if (!anchor.isConnected) return;
+            const box = popoverRef.current?.getBoundingClientRect();
+            setAnchoredPosition(anchoredOpenMenuPosition(
+                anchor.getBoundingClientRect(),
+                { width: MENU_WIDTH, height: box?.height ?? 0 },
+                { width: window.innerWidth, height: window.innerHeight },
+            ));
+        };
+        place();
+        window.addEventListener('resize', place);
+        return () => window.removeEventListener('resize', place);
+    }, [anchor]);
+
     // Beside the menu, level with its row: left when there is room (the "+"
     // sits at the panel's right edge), otherwise right; kept on screen.
     useLayoutEffect(() => {
@@ -404,12 +469,13 @@ export function UnifiedPanelOpenMenu({
         setOpeningExtension(extension.extensionKey);
         setExtensionError(null);
         try {
-            const opened = await getCocClientForWorkspace(workspaceId).canvases.openCopilotExtensionByKey(workspaceId, {
-                processId: chatId,
-                extensionKey: extension.extensionKey,
+            // Opens the extension's first canvas in the chat, reusing the chat's saved instance.
+            const opened = await recordsRpc(getCocClientForWorkspace(workspaceId)).runCanvas({
+                root: artifactsRoot('', chatId),
+                op: { case: 'openExtension', value: { extensionKey: extension.extensionKey } },
             });
             // Like a new canvas, the record belongs to the chat's workspace.
-            onOpenResource(canvasOpenInput({ id: opened.canvasId, title: opened.title }, {
+            onOpenResource(canvasOpenInput({ id: opened.file ? canvasIdOf(opened.file) : '', title: opened.file?.name ?? '' }, {
                 ...ownerContext,
                 ownerWorkspaceId: workspaceId,
             }));
@@ -573,7 +639,9 @@ export function UnifiedPanelOpenMenu({
     return (
         <div
             className={cn(
-                'absolute right-1 top-[34px] z-20 flex w-[320px] max-w-[calc(100%-8px)] flex-col overflow-hidden',
+                anchor
+                    ? 'fixed z-30 flex w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden'
+                    : 'absolute right-1 top-[34px] z-20 flex w-[320px] max-w-[calc(100%-8px)] flex-col overflow-hidden',
                 'rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]',
             )}
             role="dialog"
@@ -581,6 +649,13 @@ export function UnifiedPanelOpenMenu({
             ref={popoverRef}
             onKeyDown={handleKeyDown}
             data-testid="unified-panel-open-menu-popover"
+            data-anchored={anchor ? 'true' : undefined}
+            style={anchor ? {
+                left: anchoredPosition?.left ?? 0,
+                top: anchoredPosition?.top ?? 0,
+                maxHeight: anchoredPosition?.maxHeight,
+                visibility: anchoredPosition ? undefined : 'hidden',
+            } : undefined}
         >
             <div className="flex items-center gap-1.5 border-b border-[#e5e5e5] px-2 py-1.5 dark:border-[#3c3c3c]">
                 <span aria-hidden className="text-xs opacity-60">🔍</span>
@@ -597,7 +672,7 @@ export function UnifiedPanelOpenMenu({
                 />
             </div>
 
-            <div className="max-h-[300px] overflow-y-auto py-1" ref={listRef} data-testid="unified-panel-open-menu-list">
+            <div className="max-h-[300px] min-h-0 overflow-y-auto py-1" ref={listRef} data-testid="unified-panel-open-menu-list">
                 {items.map((item, index) => {
                     const selected = index === cursor;
                     // The row owns the foreground so monochrome icons (currentColor
@@ -605,7 +680,7 @@ export function UnifiedPanelOpenMenu({
                     // default, which is black and unreadable on the dark popover.
                     const rowClass = cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                        selected ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                        selected ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                     );
                     if (item.type === 'file') {
                         const matched = splitIndices(item.file.path, item.file.indices ?? []);
@@ -827,7 +902,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => void openExtension(extension)}
                                 className={cn(
                                     'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                                    index === flyout.cursor ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                                    index === flyout.cursor ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                                 )}
                                 data-testid={`unified-panel-open-menu-extension-${extension.extensionKey}`}
                             >

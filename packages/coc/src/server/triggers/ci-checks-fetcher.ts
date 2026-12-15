@@ -19,6 +19,8 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
 import type { CiChecksFetcher, CiCheckSnapshot, CiPrChecksSnapshot } from './ci-failure-evaluator';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
+import { sandboxRepoInfoForOrigin } from '../sandboxes/sandbox-pr-repo';
 
 export interface CreateCiChecksFetcherOptions {
     /** Root data directory (e.g. `~/.coc/`). */
@@ -34,12 +36,20 @@ export interface CreateCiChecksFetcherOptions {
  */
 export function createCiChecksFetcher(options: CreateCiChecksFetcherOptions): CiChecksFetcher {
     return async ({ workspaceId, originId, prId }): Promise<CiPrChecksSnapshot> => {
+        // A sandbox workspace is the sandbox root, not a repo: read the PR
+        // through the sandbox's own repo for this origin.
+        let repo;
+        if (isSandboxWorkspaceId(workspaceId)) {
+            repo = options.store ? sandboxRepoInfoForOrigin(readSandboxRecordByWorkspace(options.store, workspaceId), originId) : undefined;
+            if (!repo) {throw new Error(`Sandbox workspace ${workspaceId} has no repo for origin ${originId}`);}
+        }
         const snapshot = await fetchOriginPullRequestChecksHeadless({
             dataDir: options.dataDir,
             workspaceId,
             originId,
             prId,
             store: options.store,
+            ...(repo ? { repo } : {}),
         });
 
         const checks: CiCheckSnapshot[] = snapshot.checks.map((check) => ({
@@ -52,6 +62,7 @@ export function createCiChecksFetcher(options: CreateCiChecksFetcherOptions): Ci
         return {
             prStatus: snapshot.prStatus,
             prNumber: snapshot.prNumber,
+            ...(snapshot.prUrl ? { prUrl: snapshot.prUrl } : {}),
             ...(snapshot.headRef !== undefined ? { headRef: snapshot.headRef } : {}),
             ...(snapshot.headSha !== undefined ? { headSha: snapshot.headSha } : {}),
             ...(snapshot.baseSha !== undefined ? { baseSha: snapshot.baseSha } : {}),

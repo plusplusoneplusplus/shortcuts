@@ -5,27 +5,21 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import { quotaList, snapshot } from '../../../helpers/provider-quota';
 import { AccountMenuView, buildUsageRows, usageErrorDetail, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 
-function window_(type: string, remaining: number, resetDate?: string): ProviderQuotaType {
-    return {
-        type, isUnlimitedEntitlement: false, usedRequests: Math.round((1 - remaining) * 100), entitlementRequests: 100,
-        remainingPercentage: remaining, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate,
-    };
+function window_(type: string, remaining: number, resetDate?: string) {
+    return snapshot({ type, usedRequests: Math.round((1 - remaining) * 100), remainingPercentage: remaining, resetDate });
 }
 
-const quota: AgentProvidersQuotaResponse = {
-    lastUpdated: '2026-12-12T11:59:00Z',
-    providers: [
-        { id: 'claude', quotaTypes: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
-        { id: 'copilot', quotaTypes: [window_('premium_interactions', 0.81)] },
-        { id: 'codex', quotaTypes: [{ ...window_('chat', 1), isUnlimitedEntitlement: true }] },
-        { id: 'opencode', quotaTypes: [], error: 'Not signed in' },
-    ],
-};
+const quota = quotaList([
+    { id: 'claude', snapshots: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
+    { id: 'copilot', snapshots: [window_('premium_interactions', 0.81)] },
+    { id: 'codex', snapshots: [{ ...window_('chat', 1), unlimited: true }] },
+    { id: 'opencode', snapshots: [], error: 'Not signed in' },
+], '2026-12-12T11:59:00Z');
 
 function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = {}) {
     const props = {
@@ -38,7 +32,6 @@ function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = 
         onSelectTheme: vi.fn(),
         onOpenSettings: vi.fn(),
         onNavigate: vi.fn(),
-        onClassicLook: vi.fn(),
         ...overrides,
     };
     render(<AccountMenuView {...props} />);
@@ -60,12 +53,12 @@ describe('buildUsageRows', () => {
     });
 
     it('leaves out a provider that reports no usage', () => {
-        const rows = buildUsageRows({ ...quota, providers: [...quota.providers, { id: 'gemini', quotaTypes: [] } as any] }, NOW);
+        const rows = buildUsageRows({ ...quota, extensions: [...quota.extensions, ...quotaList([{ id: 'gemini' }]).extensions] }, NOW);
         expect(rows.map(r => r.id)).not.toContain('gemini');
     });
 
     it('turns a lookup failure into a short reason, keeping the message as the detail', () => {
-        const rows = buildUsageRows({ ...quota, providers: [{ id: 'copilot', quotaTypes: [], error: 'Copilot SDK service not available' } as any] }, NOW);
+        const rows = buildUsageRows(quotaList([{ id: 'copilot', error: 'Copilot SDK service not available' }]), NOW);
         expect(rows[0]).toMatchObject({ detail: 'Copilot SDK service not available', error: 'Unavailable' });
     });
 
@@ -147,7 +140,7 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 
-    it('wires settings, theme and classic look, with no Tools section', () => {
+    it('wires settings and theme, with no Tools section or classic look row', () => {
         const props = renderMenu();
         const open = () => fireEvent.click(screen.getByTestId('projects-account-toggle'));
 
@@ -174,8 +167,9 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-dev-tools')).toBeNull();
         expect(screen.getByTestId('projects-account-menu').textContent).not.toMatch(/Tools/);
 
-        fireEvent.click(screen.getByTestId('projects-classic-look'));
-        expect(props.onClassicLook).toHaveBeenCalledOnce();
+        // Switching back to the classic look is the "New look: Projects" Admin setting.
+        expect(screen.queryByTestId('projects-classic-look')).toBeNull();
+        expect(screen.getByTestId('projects-account-menu').textContent).not.toMatch(/classic look/i);
     });
 
     it('closes on Escape and on a click outside', () => {

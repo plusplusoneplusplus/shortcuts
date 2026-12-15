@@ -16,6 +16,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { readRepoPreferences } from '../../src/server/preferences-handler';
+import { registerMcpRpcRoutes } from './helpers/mcp-rpc-routes';
 
 const mockLoadDefaultMcpConfig = vi.hoisted(() => vi.fn());
 const mockLoadWorkspaceMcpConfig = vi.hoisted(() => vi.fn());
@@ -90,6 +91,7 @@ describe('MCP enabled-tools allow-list round-trip', () => {
         });
         const routes: Route[] = [];
         registerApiRoutes(routes, mockStore, undefined, dataDir);
+        registerMcpRpcRoutes(routes, { store: mockStore, dataDir });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -262,6 +264,7 @@ describe('MCP config round-trip for a repo group', () => {
         });
         const routes: Route[] = [];
         registerApiRoutes(routes, mockStore, undefined, dataDir);
+        registerMcpRpcRoutes(routes, { store: mockStore, dataDir });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

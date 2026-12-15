@@ -1,6 +1,6 @@
 /**
- * Thin router that delegates to focused route modules under routes/.
- * Each module owns one HTTP concern (enqueue, stats, control, follow-up, images).
+ * Builds the queue ops (reads, controls, enqueue, retry, summarize and a queued
+ * chat's provider) that ChatService serves; the queue has no REST routes left.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -8,14 +8,11 @@ import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';
-import { registerQueueEnqueueRoutes } from '../routes/queue-enqueue';
-import { registerQueueStatsRoutes } from '../routes/queue-stats';
-import { registerQueueControlRoutes } from '../routes/queue-control';
-import { registerQueueFollowUpRoutes } from '../routes/queue-follow-up';
-import { registerQueueProviderRoutes } from '../routes/queue-provider';
-import { registerQueueImagesRoutes } from '../routes/queue-images';
+import { createQueueEnqueueOps } from '../routes/queue-enqueue';
+import { createQueueProviderOps } from '../routes/queue-provider';
+import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ResolveDefaultProviderOptions } from '../routes/queue-shared';
 
 export { buildContextPrompt, buildSummarizePrompt, serializeConversationForSummary } from '../routes/queue-shared';
@@ -43,7 +40,7 @@ export function registerQueueRoutes(
          */
         state?: QueueGlobalState;
     } = {},
-): void {
+): QueueOps {
     const state: QueueGlobalState = options.state ?? {
         globalPaused: false,
         globalPausedUntil: undefined,
@@ -65,10 +62,6 @@ export function registerQueueRoutes(
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
-    registerQueueEnqueueRoutes(routes, ctx);
-    registerQueueStatsRoutes(routes, ctx);
-    registerQueueControlRoutes(routes, ctx);
-    registerQueueFollowUpRoutes(routes, ctx);
-    registerQueueImagesRoutes(routes, ctx);
-    registerQueueProviderRoutes(routes, ctx);
+    const enqueueOps = createQueueEnqueueOps(ctx);
+    return Object.assign(createQueueOps(ctx), enqueueOps, createQueueProviderOps(ctx));
 }

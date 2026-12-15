@@ -12,7 +12,9 @@
  * `ChatDetail` now recovers the id from the process's own `metadata.workspaceId`.
  */
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { request, seedProcess } from './fixtures/seed';
+import { routeChatTurns } from './fixtures/chat-rpc';
+import type { TurnInput } from '@plusplusoneplusplus/coc-api';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import type { Page } from '@playwright/test';
 import * as fs from 'fs';
@@ -41,96 +43,68 @@ async function seedRemoteWorkspace(serverUrl: string, id: string): Promise<strin
  * without `?workspace=` can read.
  */
 async function seedChatProcess(serverUrl: string, processId: string, workspaceId: string): Promise<void> {
-    const createRes = await request(`${serverUrl}/api/processes`, {
-        method: 'POST',
-        body: JSON.stringify({
-            id: processId,
-            promptPreview: 'Open a PR for this branch',
-            fullPrompt: 'Open a PR for this branch',
-            status: 'completed',
-            startTime: new Date().toISOString(),
-            type: 'chat',
-            // A resumable session, so the chat renders its composer — the chips dock inside it.
-            sdkSessionId: 'sess-prchip-1',
-            metadata: { workspaceId },
-        }),
+    await seedProcess(serverUrl, processId, {
+        promptPreview: 'Open a PR for this branch',
+        fullPrompt: 'Open a PR for this branch',
+        status: 'completed',
+        type: 'chat',
+        // A resumable session, so the chat renders its composer — the chips dock inside it.
+        sdkSessionId: 'sess-prchip-1',
+        metadata: { workspaceId },
     });
-    if (createRes.status >= 400) throw new Error(`seed process failed: ${createRes.status} ${createRes.body}`);
 }
 
 /**
  * Give the seeded process a transcript showing it created `PR_URL`. Turn
  * timestamps are `Date`s in the store's own model, so a JSON PATCH cannot write
- * a tool call; the turns are injected into the real process response instead,
+ * a tool call; the turns are injected into the chat's ListMessages answer instead,
  * leaving everything the test actually asserts on (workspace metadata, origin
  * resolution, bindings) served by the server.
  */
 async function injectPrCreateTurns(page: Page, processId: string): Promise<void> {
-    // Match only the process-detail GET — never the SSE stream endpoints under
-    // the same prefix, which cannot be replayed through `route.fetch()`.
-    const detailUrl = new RegExp(`/api/processes/${processId}(\\?[^/]*)?$`);
-    await page.route(detailUrl, async (route) => {
-        const response = await route.fetch();
-        const body = await response.text();
-        let parsed: { process?: { id?: string; conversationTurns?: unknown } };
-        try {
-            parsed = JSON.parse(body);
-        } catch {
-            return route.fulfill({ response });
-        }
-        if (parsed?.process?.id !== processId) {
-            return route.fulfill({ response, body });
-        }
-        parsed.process.conversationTurns = [
-            { role: 'user', content: 'Open a PR for this branch', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
-            {
-                role: 'assistant',
-                content: `Opened ${PR_URL}`,
-                timestamp: new Date().toISOString(),
-                turnIndex: 1,
-                timeline: [
-                    {
-                        type: 'tool-complete',
-                        timestamp: new Date().toISOString(),
-                        toolCall: {
-                            id: 'tc-pr-create',
-                            toolName: 'bash',
-                            args: { command: 'gh pr create --fill' },
-                            result: `Creating pull request for pr/branch into main\n${PR_URL}\n`,
-                            status: 'completed',
-                        },
+    await routeChatTurns(page, processId, () => [
+        { role: 'user', content: 'Open a PR for this branch', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
+        {
+            role: 'assistant',
+            content: `Opened ${PR_URL}`,
+            timestamp: new Date().toISOString(),
+            turnIndex: 1,
+            timeline: [
+                {
+                    type: 'tool-complete',
+                    timestamp: new Date().toISOString(),
+                    toolCall: {
+                        id: 'tc-pr-create',
+                        toolName: 'bash',
+                        args: { command: 'gh pr create --fill' },
+                        result: `Creating pull request for pr/branch into main\n${PR_URL}\n`,
+                        status: 'completed',
                     },
-                ],
-            },
-        ];
-        return route.fulfill({ response, body: JSON.stringify(parsed) });
-    });
+                },
+            ],
+        },
+    ] as TurnInput[]);
 }
 
-/** Stand in for the GitHub-backed PR endpoints (bindings stay on the real server). */
+/** Stand in for the GitHub-backed PullRequestService reads (chat bindings stay on the real server). */
 async function mockPrProvider(page: Page): Promise<void> {
-    await page.route('**/api/origins/*/pull-requests/**', (route) => {
-        const url = route.request().url();
-        if (url.includes('/reviewers')) {
-            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reviewers: [] }) });
-        }
-        if (url.includes('/checks')) {
-            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ checks: [] }) });
-        }
-        return route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
+    const rpc = (method: string) => `**/rpc/coc.v1.PullRequestService/${method}`;
+    await page.route(rpc('ListReviewers'), route => route.fulfill({ status: 200, json: { reviewers: [] } }));
+    await page.route(rpc('ListPullRequestChecks'), route => route.fulfill({ status: 200, json: { checks: [] } }));
+    await page.route(rpc('GetPullRequest'), route => route.fulfill({
+        status: 200,
+        json: {
+            pullRequest: {
                 number: PR_NUMBER,
                 title: PR_TITLE,
-                status: 'active',
+                state: 'PULL_REQUEST_STATE_OPEN',
                 sourceBranch: 'pr/workspace-id-fallback',
                 targetBranch: 'main',
                 createdAt: '2026-09-01T00:00:00Z',
                 url: PR_URL,
-            }),
-        });
-    });
+            },
+        },
+    }));
 }
 
 test.describe('composer PR chips in a pop-out chat', () => {

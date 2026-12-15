@@ -21,9 +21,11 @@ import { SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS } from '../../featureFlags';
 import { getLocalFileLinkKind } from '../../../shared/markdown/markdownCore';
 import { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from '../canvasLink';
 import { isAbsolutePath } from '../../utils/path-resolution';
-import { isHtmlPageTabEnabled } from '../../utils/config';
+import { routeProjectFileLinkNow } from '../project-files/projectFileLinks';
+import { workspacePreviewClient } from '../file-viewer/workspacePreview';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from './browser-bridge';
 import { desktopHtmlPageBridge, type DesktopHtmlPageBridge, type OpenHtmlPageDetail } from './html-page-bridge';
+import { listWorkspaceRows } from '../../repos/projectRepos';
 import {
     isExternalFileReferenceHref,
     isSourceCanvasDirectoryPath,
@@ -31,6 +33,9 @@ import {
     parseFilePathRef,
     recoverDashboardFileHref,
 } from '../file-path-utils';
+import { FileView, PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
+import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
+import { base64Of } from '../../features/chat/source-canvas/previewResponse';
 
 interface WorkspaceInfo {
     id: string;
@@ -39,42 +44,7 @@ interface WorkspaceInfo {
     baseUrl?: string;
 }
 
-interface FilePreviewResponse {
-    type?: 'file';
-    path: string;
-    fileName: string;
-    lines: string[];
-    totalLines: number;
-    truncated: boolean;
-}
-
-interface DirectoryPreviewResponse {
-    type: 'directory';
-    path: string;
-    dirName: string;
-    entries: { name: string; isDirectory: boolean }[];
-    totalEntries: number;
-    truncated: boolean;
-}
-
-interface ImagePreviewResponse {
-    type: 'image';
-    path: string;
-    fileName: string;
-    mimeType: string;
-    content: string;
-    size: number;
-}
-
-interface ImageTooLargeResponse {
-    type: 'image-too-large';
-    fileName: string;
-    size: number;
-}
-
-type PreviewResponse = (
-    FilePreviewResponse | DirectoryPreviewResponse | ImagePreviewResponse | ImageTooLargeResponse
-) & { resolvedWorkspaceId?: string };
+type PreviewResponse = FilePreview;
 
 interface CacheEntry {
     data: PreviewResponse | null;
@@ -92,6 +62,8 @@ export interface FileReference {
     endLine?: number;
     sourceFilePath?: string;
     chatId?: string;
+    /** Durable identity of the server the link's content came from (thread results). */
+    serverIdentity?: string;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -187,9 +159,8 @@ async function fetchWorkspaces(): Promise<WorkspaceInfo[]> {
     }
     if (workspacesLoading) return workspacesLoading;
 
-    workspacesLoading = getSpaCocClient().workspaces.list()
-        .then((body) => Array.isArray(body?.workspaces) ? body.workspaces as WorkspaceInfo[] : [])
-        .catch(() => [])
+    workspacesLoading = listWorkspaceRows(getSpaCocClient())
+        .catch((): WorkspaceInfo[] => [])
         .finally(() => {
             workspacesLoading = null;
         });
@@ -209,8 +180,18 @@ function normalizePath(p: string): string {
  * loses to the member that owns an absolute path, while a relative group ref
  * stays relative so the server can probe live members in stored order.
  */
-async function fetchPreview(path: string, knownWsId?: string): Promise<PreviewResponse> {
+async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: string): Promise<PreviewResponse> {
     const workspaces = await fetchWorkspaces();
+    const projectFile = routeProjectFileLinkNow(parseFilePathRef(path).path, workspaces, { serverIdentity });
+    if (projectFile?.kind === 'error') throw new Error(projectFile.message);
+    if (projectFile) {
+        try {
+            return await fetchFilePreview(workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null),
+                projectFile.group.id, projectFile.absolutePath);
+        } catch (err) {
+            throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
+        }
+    }
     const target = resolveSourceCanvasTarget(
         { fullPath: path, wsId: knownWsId },
         workspaces,
@@ -220,9 +201,8 @@ async function fetchPreview(path: string, knownWsId?: string): Promise<PreviewRe
     }
 
     try {
-        const preview = await getCocClientForWorkspace(target.wsId)
-            .tasks.previewWorkspaceFile(target.wsId, target.path) as PreviewResponse;
-        const ownerId = preview.resolvedWorkspaceId || target.wsId;
+        const preview = await fetchFilePreview(getCocClientForWorkspace(target.wsId), target.wsId, target.path);
+        const ownerId = preview.resolvedRepoId || target.wsId;
         const owner = workspaces.find((ws) => ws.id === ownerId);
         lastResolvedRootPath = owner?.rootPath ? normalizePath(owner.rootPath) : '';
         return preview;
@@ -243,6 +223,10 @@ function readWorkspaceId(el: HTMLElement): string | undefined {
     return el.closest('[data-ws-id]')?.getAttribute('data-ws-id') || undefined;
 }
 
+function readFileServer(el: HTMLElement): string | undefined {
+    return el.closest('[data-file-link-server]')?.getAttribute('data-file-link-server') || undefined;
+}
+
 function readSourceFilePath(el: HTMLElement): string | undefined {
     return el.closest('[data-source-file]')?.getAttribute('data-source-file') || undefined;
 }
@@ -261,6 +245,7 @@ function dispatchOpenSourceCanvas(ref: FileReference, kind?: 'note' | 'dir'): vo
             endLine: ref.endLine,
             sourceFilePath: ref.sourceFilePath,
             chatId: ref.chatId,
+            ...(ref.serverIdentity ? { serverIdentity: ref.serverIdentity } : {}),
             ...(kind ? { kind } : {}),
         },
     }));
@@ -283,14 +268,13 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
         let ownerId = target.wsId;
         if (!isAbsolutePath(filePath)) {
             // A repo-group relative ref needs the server's ordered member probe.
-            const preview = await getCocClientForWorkspace(ownerId)
-                .tasks.previewWorkspaceFile(ownerId, filePath) as PreviewResponse;
-            if (!('path' in preview)) {
+            const preview = await fetchFilePreview(getCocClientForWorkspace(ownerId), ownerId, filePath);
+            if (!preview.path) {
                 dispatchOpenSourceCanvas(ref);
                 return;
             }
             filePath = preview.path;
-            ownerId = preview.resolvedWorkspaceId ?? ownerId;
+            ownerId = preview.resolvedRepoId || ownerId;
         }
         const owner = workspaces.find(ws => ws.id === ownerId && !isRemoteWorkspace(ws));
         const remoteOwner = workspaces.some(ws => ws.id === ownerId && isRemoteWorkspace(ws));
@@ -299,8 +283,7 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
             return;
         }
 
-        const resolved = await getCocClientForWorkspace(owner.id)
-            .tasks.resolveWorkspaceHtml(owner.id, filePath);
+        const resolved = await fetchFilePreview(getCocClientForWorkspace(owner.id), owner.id, filePath, { view: FileView.HTML });
         filePath = resolved.path;
 
         const pageKey = `${ref.wsId ?? owner.id}\0${filePath}`;
@@ -379,7 +362,7 @@ function openFileReference(sourceEl: HTMLElement, ref: FileReference): void {
         }
         if (!isSourceCanvasNotePath(ref.filePath) && chat) {
             const bridge = desktopHtmlPageBridge();
-            if (bridge && isHtmlPageTabEnabled() && /\.html?$/i.test(ref.filePath)) {
+            if (bridge && /\.html?$/i.test(ref.filePath)) {
                 void openHtmlPageOrSource(ref, bridge);
                 return;
             }
@@ -405,6 +388,7 @@ function openFilePathLink(link: HTMLElement): void {
         endLine: readLineAttr(link, 'data-end-line') ?? parsed.endLine,
         sourceFilePath: readSourceFilePath(link),
         chatId: link.closest('[data-chat-id]')?.getAttribute('data-chat-id') || undefined,
+        serverIdentity: readFileServer(link),
     });
 }
 
@@ -459,6 +443,8 @@ function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | 
     if (!link.closest('.chat-message')) return null;
     // File-path spans keep their existing rich preview tooltip.
     if (link.classList.contains('file-path-link') || link.hasAttribute('data-full-path')) return null;
+    // Links with their own hover card (PR chips) already show where they go.
+    if (link.hasAttribute('data-hover-card')) return null;
     const href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#')) return null;
     return link;
@@ -487,6 +473,7 @@ function fileReferenceFromMarkdownHref(link: HTMLElement, href: string): FileRef
         endLine,
         sourceFilePath: readSourceFilePath(link),
         chatId: link.closest('[data-chat-id]')?.getAttribute('data-chat-id') || undefined,
+        serverIdentity: readFileServer(link),
     };
 }
 
@@ -624,7 +611,7 @@ function getTaskRelativePath(filePath: string): string | null {
     return null;
 }
 
-function renderPreview(data: FilePreviewResponse): void {
+function renderPreview(data: FilePreview): void {
     const tip = createTooltip();
     const gutterWidth = String(data.lines.length).length + 1;
     const rows = data.lines.map((line, i) =>
@@ -643,7 +630,7 @@ function renderPreview(data: FilePreviewResponse): void {
 
     tip.innerHTML =
         '<div class="file-preview-tooltip-header">' +
-        `<span class="file-preview-tooltip-filename">${escapeHtml(data.fileName)}</span>` +
+        `<span class="file-preview-tooltip-filename">${escapeHtml(data.name)}</span>` +
         `<span class="file-preview-tooltip-info">${gotoBtn}${data.lines.length} lines${escapeHtml(totalLabel)}</span>` +
         '</div>' +
         '<div class="file-preview-tooltip-body">' +
@@ -653,14 +640,14 @@ function renderPreview(data: FilePreviewResponse): void {
     attachBodyScrollGuard();
 }
 
-function renderDirectoryPreview(data: DirectoryPreviewResponse): void {
+function renderDirectoryPreview(data: FilePreview): void {
     const tip = createTooltip();
-    const folderCount = data.entries.filter(e => e.isDirectory).length;
-    const fileCount = data.entries.filter(e => !e.isDirectory).length;
+    const folderCount = data.entries.filter(e => e.isDir).length;
+    const fileCount = data.entries.filter(e => !e.isDir).length;
 
     const rows = data.entries.map(e =>
         '<div class="file-preview-dir-entry">' +
-        `<span class="file-preview-dir-icon">${e.isDirectory ? '\uD83D\uDCC1' : '\uD83D\uDCC4'}</span>` +
+        `<span class="file-preview-dir-icon">${e.isDir ? '\uD83D\uDCC1' : '\uD83D\uDCC4'}</span>` +
         `<span>${escapeHtml(e.name)}</span>` +
         '</div>'
     ).join('');
@@ -670,7 +657,7 @@ function renderDirectoryPreview(data: DirectoryPreviewResponse): void {
 
     tip.innerHTML =
         '<div class="file-preview-tooltip-header">' +
-        `<span class="file-preview-tooltip-filename">${escapeHtml(data.dirName)}</span>` +
+        `<span class="file-preview-tooltip-filename">${escapeHtml(data.name)}</span>` +
         `<span class="file-preview-tooltip-info">${escapeHtml(summary + totalLabel)}</span>` +
         '</div>' +
         '<div class="file-preview-tooltip-body">' +
@@ -686,15 +673,15 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function renderImagePreview(data: ImagePreviewResponse): void {
+function renderImagePreview(data: FilePreview): void {
     const tip = createTooltip();
     tip.innerHTML =
         '<div class="file-preview-tooltip-body file-preview-image-container">' +
-        `<img class="file-preview-image" src="data:${escapeHtml(data.mimeType)};base64,${data.content}" alt="${escapeHtml(data.fileName)}" />` +
+        `<img class="file-preview-image" src="data:${escapeHtml(data.mimeType)};base64,${base64Of(data.data)}" alt="${escapeHtml(data.name)}" />` +
         '</div>' +
         '<div class="file-preview-image-footer">' +
-        `<span>\uD83D\uDCC4 ${escapeHtml(data.fileName)}</span>` +
-        `<span class="file-preview-tooltip-info">${escapeHtml(formatFileSize(data.size))}</span>` +
+        `<span>\uD83D\uDCC4 ${escapeHtml(data.name)}</span>` +
+        `<span class="file-preview-tooltip-info">${escapeHtml(formatFileSize(Number(data.size)))}</span>` +
         '</div>';
 
     const img = tip.querySelector('.file-preview-image') as HTMLImageElement;
@@ -713,13 +700,13 @@ function renderImagePreview(data: ImagePreviewResponse): void {
     attachBodyScrollGuard();
 }
 
-function renderImageTooLarge(data: ImageTooLargeResponse): void {
+function renderImageTooLarge(data: FilePreview): void {
     const tip = createTooltip();
     tip.innerHTML =
         '<div class="file-preview-tooltip-body file-preview-image-container">' +
         '<div class="file-preview-image-error">' +
-        `\uD83D\uDCC4 ${escapeHtml(data.fileName)}` +
-        `<br><span class="file-preview-tooltip-info">Image too large to preview (${escapeHtml(formatFileSize(data.size))})</span>` +
+        `\uD83D\uDCC4 ${escapeHtml(data.name)}` +
+        `<br><span class="file-preview-tooltip-info">Image too large to preview (${escapeHtml(formatFileSize(Number(data.size)))})</span>` +
         '</div>' +
         '</div>';
     tip.style.display = 'block';
@@ -727,14 +714,14 @@ function renderImageTooLarge(data: ImageTooLargeResponse): void {
 }
 
 function renderResponse(data: PreviewResponse): void {
-    if (data.type === 'directory') {
+    if (data.kind === PreviewKind.DIRECTORY) {
         renderDirectoryPreview(data);
-    } else if (data.type === 'image') {
-        renderImagePreview(data as ImagePreviewResponse);
-    } else if (data.type === 'image-too-large') {
-        renderImageTooLarge(data as ImageTooLargeResponse);
+    } else if (data.kind === PreviewKind.IMAGE) {
+        renderImagePreview(data);
+    } else if (data.kind === PreviewKind.IMAGE_TOO_LARGE) {
+        renderImageTooLarge(data);
     } else {
-        renderPreview(data as FilePreviewResponse);
+        renderPreview(data);
     }
 }
 
@@ -757,8 +744,10 @@ async function showTooltip(target: HTMLElement): Promise<void> {
     }
 
     const linkWsId = readWorkspaceId(target);
+    const linkServer = readFileServer(target);
+    const cacheScope = linkServer ? `${linkServer}|${linkWsId ?? ''}` : linkWsId;
 
-    const cached = getFromCache(fullPath, linkWsId);
+    const cached = getFromCache(fullPath, cacheScope);
     if (cached) {
         if (activeTarget !== target || reqId !== activeRequestId) return;
         if (cached.error) renderError(cached.error);
@@ -768,14 +757,14 @@ async function showTooltip(target: HTMLElement): Promise<void> {
     }
 
     try {
-        const data = await fetchPreview(fullPath, linkWsId);
-        setCache(fullPath, data, null, linkWsId);
+        const data = await fetchPreview(fullPath, linkWsId, linkServer);
+        setCache(fullPath, data, null, cacheScope);
         if (activeTarget !== target || reqId !== activeRequestId) return;
         renderResponse(data);
         positionTooltip(target);
     } catch (err: any) {
         const msg = err?.message || 'Failed to load preview';
-        setCache(fullPath, null, msg, linkWsId);
+        setCache(fullPath, null, msg, cacheScope);
         if (activeTarget !== target || reqId !== activeRequestId) return;
         renderError(msg);
         positionTooltip(target);

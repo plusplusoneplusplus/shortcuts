@@ -27,6 +27,7 @@ import { writeLanguageServerConfig } from '../../../src/server/language-servers/
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
+import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
 
@@ -196,8 +197,9 @@ describe('LanguageServerSession teardown', () => {
 
         await new Promise((resolve) => setTimeout(resolve, 500));
         expect(states.slice(before).map((state) => state.status)).not.toContain('reconnecting');
+        // The pid file proves nothing restarted. Don't re-check isRunning(pid):
+        // Windows can hand the dead pid to an unrelated process within 500 ms.
         expect(Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10)).toBe(pid);
-        expect(isRunning(pid)).toBe(false);
     });
 });
 
@@ -418,6 +420,7 @@ describe('LanguageServerWebSocketServer teardown', () => {
 
 describe('language-server teardown on a composed execution server', () => {
     function httpRequest(url: string, options: { method?: string; body?: string } = {}): Promise<{ status: number }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
         return new Promise((resolve, reject) => {
             const parsed = new URL(url);
             const req = http.request(

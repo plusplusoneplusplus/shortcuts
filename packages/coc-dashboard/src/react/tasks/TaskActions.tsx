@@ -6,7 +6,6 @@ import { Button } from '../ui';
 import { useTaskPanel } from '../contexts/TaskContext';
 
 import { isContextFile } from './hooks/useTaskTree';
-import { getSpaCocClient } from '../api/cocClient';
 
 interface TaskActionsProps {
     wsId: string;
@@ -41,13 +40,6 @@ export function TaskActions({ wsId, openFilePath, selectedFilePaths, tasksFolder
         }
     };
 
-    const handleOpenInEditor = async () => {
-        if (!openFilePath) return;
-        try {
-            await getSpaCocClient().tasks.openFile(wsId, { path: openFilePath });
-        } catch { /* ignore */ }
-    };
-
     return (
         <div className={`flex flex-col px-3 py-2 text-xs ${noBorder ? '' : 'border-b border-[#e0e0e0] dark:border-[#3c3c3c]'}`}>
             <div className="flex items-center gap-2 min-w-0">
@@ -55,9 +47,6 @@ export function TaskActions({ wsId, openFilePath, selectedFilePaths, tasksFolder
                     <>
                         <Button variant="ghost" size="sm" onClick={handleCopyPath}>
                             Copy path
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={handleOpenInEditor}>
-                            Open in editor
                         </Button>
                     </>
                 )}
@@ -79,7 +68,7 @@ export function TaskActions({ wsId, openFilePath, selectedFilePaths, tasksFolder
                         type="checkbox"
                         checked={showContextFiles}
                         onChange={toggleShowContextFiles}
-                        className="accent-[#0078d4]"
+                        className="accent-[#5b4bdb]"
                     />
                     Context files
                 </label>

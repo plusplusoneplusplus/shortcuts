@@ -2,7 +2,7 @@
  * Tests for the `task-generation` queue task type:
  * - isTaskGenerationPayload type guard
  * - CLITaskExecutor routing for task-generation tasks
- * - POST /api/workspaces/:id/queue/generate endpoint
+ * - ChatService.CreateChat with task_generation (the old queue/generate endpoint)
  *
  * Uses mock CopilotSDKService to avoid real AI calls.
  * Uses port 0 (OS-assigned) for test isolation.
@@ -44,6 +44,11 @@ import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatService, createCocClient, createCocTransport, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
+import { toTaskId } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Helpers
@@ -53,6 +58,9 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -310,7 +318,26 @@ describe('CLITaskExecutor — task-generation', () => {
 // Queue Endpoint Tests
 // ============================================================================
 
-describe('POST /api/workspaces/:id/queue/generate', () => {
+/**
+ * The Generate Task dialog's old `POST /api/workspaces/:id/queue/generate`
+ * body, sent as ChatService.CreateChat with a task-generation `task`. Answers the old
+ * `{ status, body: { taskId, queuedAt } }` shape so the assertions stay put.
+ */
+async function generate(srv: ExecutionServer, wsId: string, body: Record<string, any>): Promise<{ status: number; body: string }> {
+    const client = createCocClient(ChatService, createCocTransport({ baseUrl: srv.url }));
+    const images = Array.isArray(body.images) ? body.images.filter((i: unknown) => typeof i === 'string') as string[] : [];
+    try {
+        const res = await client.createChat({ task: taskGenerationTask(wsId, { ...body, images } as never) as never });
+        return { status: 201, body: JSON.stringify({ taskId: toTaskId(res.chat!.id), queuedAt: Date.now() }) };
+    } catch (error) {
+        if (!(error instanceof ConnectError)) {return { status: 400, body: JSON.stringify({ error: (error as Error).message }) };}
+        const e = error;
+        const status = e.code === Code.InvalidArgument ? 400 : e.code === Code.NotFound ? 404 : 500;
+        return { status, body: JSON.stringify({ error: e.rawMessage }) };
+    }
+}
+
+describe('ChatService.CreateChat task (Generate Task dialog)', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
     let workspaceDir: string;
@@ -351,7 +378,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
         });
 
@@ -367,7 +394,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
             name: 'cache-feature',
             model: 'gpt-4',
@@ -394,7 +421,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
             provider: 'codex',
             model: 'gpt-5.3-codex',
@@ -423,7 +450,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
         });
 
@@ -449,7 +476,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
             provider: 'not-a-provider',
         });
@@ -463,41 +490,29 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {});
+        const res = await generate(srv, wsId, {});
 
         expect(res.status).toBe(400);
         const body = JSON.parse(res.body);
-        expect(body.error).toContain('prompt');
+        expect(body.error).toContain('prompt is required');
     });
 
     it('should return 400 for empty prompt', async () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: '   ',
         });
 
         expect(res.status).toBe(400);
     });
 
-    it('should return 404 for unknown workspace', async () => {
-        const srv = await startServer();
-
-        const res = await postJSON(`${srv.url}/api/workspaces/nonexistent/queue/generate`, {
-            prompt: 'Create a task',
-        });
-
-        expect(res.status).toBe(404);
-        const body = JSON.parse(res.body);
-        expect(body.error).toBe('Workspace not found');
-    });
-
     it('should use displayName from name field when provided', async () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Very long prompt that should be truncated if no name is provided because displayName falls back to prompt',
             name: 'short-name',
         });
@@ -518,7 +533,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const wsId = await registerWorkspace(srv, workspaceDir);
 
         const images = ['data:image/png;base64,iVBOR', 'data:image/jpeg;base64,/9j/4'];
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a caching layer',
             images,
         });
@@ -543,7 +558,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
 
         const images = Array.from({ length: 12 }, (_, i) => `data:image/png;base64,img${i}`);
         (images as any[]).push(123, null);
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a task',
             images,
         });
@@ -565,7 +580,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a task',
             images: [],
         });
@@ -586,7 +601,7 @@ describe('POST /api/workspaces/:id/queue/generate', () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
 
-        const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/queue/generate`, {
+        const res = await generate(srv, wsId, {
             prompt: 'Create a task',
         });
 

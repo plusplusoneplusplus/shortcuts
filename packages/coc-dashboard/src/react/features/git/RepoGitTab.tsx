@@ -25,8 +25,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-client';
-import { useWebSocket } from '../../hooks/useWebSocket';
+import type { RunResponse } from '@plusplusoneplusplus/coc-api';
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useMobileWorkspacePane } from '../repo-detail/mobileWorkspacePane';
 import { useCloneBaseUrl, useCocClient } from '../../repos/cloneRouting';
@@ -43,7 +44,6 @@ import { findRepoBySelectionId } from '../../repos/cloneIdentity';
 import { useGitReviewPopOut, gitReviewPopOutKey } from '../../contexts/GitReviewPopOutContext';
 import { buildGitReviewPopOutUrl } from '../../layout/Router';
 import { buildFixupGroups } from './fixup-utils';
-import { useCommitClassificationStatus } from './hooks/useCommitClassificationStatus';
 import { isEditableTarget, useScopedFindShortcut } from '../../hooks/useScopedFindShortcut';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
@@ -62,6 +62,7 @@ import { clearGitAddressData, setGitAddressData } from '../repo-detail/unified-r
 import { RepoGitOverlays } from './repoGitTab/RepoGitOverlays';
 import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuContext } from './repoGitTab/types';
 import { viewIdentity } from './repoGitTab/selectionModel';
+import { gitService } from './gitService';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -381,24 +382,16 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         showToast,
     });
 
-    // Classification status — checked in bulk so each commit row can show a ✓ badge.
-    const { classifiedHashes, refresh: refreshClassificationStatus } = useCommitClassificationStatus(
-        workspaceId,
-        workspaceId,
-        data.visibleCommitHashes,
-    );
-
-    // ── WebSocket refresh ─────────────────────────────────────────────────────
-    // A `git-changed` burst is debounced into one refresh. Commits are snapshotted
+    // ── Live refresh ──────────────────────────────────────────────────────────
+    // A burst of the server's `git` signals is debounced into one refresh. Commits are snapshotted
     // beforehand so a history rewrite can rebind commit-chat bindings by identity.
     const gitChangedDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const prevCommitsRef = useRef<GitCommitItem[]>([]);
     const commitsRef = useRef(data.commits);
     commitsRef.current = data.commits;
 
-    useWebSocket({
-        onMessage: useCallback((msg: any) => {
-            if (msg.type !== 'git-changed' || msg.workspaceId !== workspaceId) return;
+    const onGitChanged = useCallback((workspaceIds: string[]) => {
+            if (!changeConcerns(workspaceIds, workspaceId)) return;
             if (gitChangedDebounceRef.current) clearTimeout(gitChangedDebounceRef.current);
             gitChangedDebounceRef.current = setTimeout(() => {
                 gitChangedDebounceRef.current = null;
@@ -420,11 +413,11 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                 });
                 data.bumpWorkingChanges();
             }, GIT_CHANGED_DEBOUNCE_MS);
-            // If we're tracking a pull job, re-fetch its status on git-changed
+            // If we're tracking a pull job, re-fetch its status on a git change
             const pullJobId = actions.pullPoller.activeJobId();
             if (pullJobId) {
-                cloneClient.git.getOperation(workspaceId, pullJobId)
-                    .then((job: any) => {
+                gitService(cloneClient).getOperation({ repoId: workspaceId, id: pullJobId })
+                    .then(({ operation: job }) => {
                         if (job && job.status !== 'running') {
                             actions.stopPullPolling();
                             if (job.status === 'failed') {
@@ -435,8 +428,8 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                     .catch(() => {});
             }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.searchQuery, actions.pullPoller, actions.stopPullPolling]),
-    });
+        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.searchQuery, actions.pullPoller, actions.stopPullPolling]);
+    useServerChanges(workspaceId ? cloneClient : null, 'git', onGitChanged);
 
     // Never leave the debounce timer running past unmount / a workspace switch.
     useEffect(() => () => {
@@ -512,10 +505,9 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         setCrossCloneCherryPickCommits(orderedCommits);
     }, [closeContextMenu, actions]);
 
-    const handleCrossCloneCherryPickApplied = useCallback((response: GitPatchApplyResponse) => {
+    const handleCrossCloneCherryPickApplied = useCallback((response: RunResponse, target: string) => {
         data.refreshAll();
-        const target = response.targetWorkspace.name || response.targetWorkspace.id;
-        const commitHash = response.newCommitHash || response.targetHead;
+        const commitHash = response.sha;
         showToast(`Cherry-picked to ${target}${commitHash ? ` (${commitHash.slice(0, 7)})` : ''}`);
     }, [data.refreshAll, showToast]);
 
@@ -746,7 +738,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             onWorkingTreeFileSaved={data.bumpWorkingChanges}
             onAllBranchCommentsClick={selection.selectBranchRangeComments}
             onBranchAskAI={skillActions.askAboutBranch}
-            onCommitClassified={refreshClassificationStatus}
         />
     );
 
@@ -846,7 +837,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             isMobileSelecting={isMobileSelecting}
             onMobileSelectingChange={handleMobileSelectingChange}
             onSwipeAction={handleSwipeAction}
-            classifiedHashes={classifiedHashes}
             onOpenAsPopup={handleOpenAsPopup}
             hasMore={data.hasMore}
             isLoadingMore={data.isLoadingMore}

@@ -7,8 +7,8 @@
 
 import React from 'react';
 import type { SkillTemplate } from '../features/templates/hooks/useSkillTemplates';
-import type { PostAction } from '@plusplusoneplusplus/coc-client';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import type { PostAction } from '@plusplusoneplusplus/coc-shared/coc';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 
 interface TemplatesTabProps {
     templates: SkillTemplate[];
@@ -55,7 +55,7 @@ export function TemplatesTab({
                     type="button"
                     onClick={onSave}
                     disabled={!canSave}
-                    className="text-xs px-2 py-1 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#f0f7ff] dark:hover:bg-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#f2f1fd] dark:hover:bg-[#2b2752] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     title={canSave ? 'Save current model/mode/skills as a template' : 'Select a model or skill first'}
                     data-testid="save-template-btn"
                 >
@@ -78,15 +78,15 @@ export function TemplatesTab({
                             onClick={() => onSelect(t)}
                             className={`text-left w-full rounded border transition-colors px-2 py-1 relative group ${
                                 isSelected
-                                    ? 'border-[#0078d4] ring-2 ring-[#0078d4]/30 bg-[#f0f7ff] dark:bg-[#1e3a5f]'
-                                    : 'border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d] hover:border-[#0078d4] hover:bg-[#f0f7ff] dark:hover:bg-[#1e3a5f]'
+                                    ? 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/30 bg-[#f2f1fd] dark:bg-[#2b2752]'
+                                    : 'border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d] hover:border-[#5b4bdb] hover:bg-[#f2f1fd] dark:hover:bg-[#2b2752]'
                             }`}
                             data-testid={`template-card-${t.id}`}
                         >
                             {/* Selected checkmark */}
                             {isSelected && (
                                 <span
-                                    className="absolute top-1 right-1 text-[#0078d4] text-xs leading-none"
+                                    className="absolute top-1 right-1 text-[#5b4bdb] text-xs leading-none"
                                     data-testid={`template-selected-${t.id}`}
                                 >
                                     ✓
@@ -110,7 +110,7 @@ export function TemplatesTab({
                             <div className="flex items-center gap-1 flex-wrap pr-5 min-w-0">
                                 <span className={`text-[10px] px-1 py-0.5 rounded-full font-medium shrink-0 ${
                                     t.mode === 'ask'
-                                        ? 'bg-[#dbeafe] text-[#1d4ed8] dark:bg-[#1e3a5f] dark:text-[#93c5fd]'
+                                        ? 'bg-[#e5e2fb] text-[#1d4ed8] dark:bg-[#2b2752] dark:text-[#93c5fd]'
                                         : 'bg-[#dcfce7] text-[#15803d] dark:bg-[#14532d] dark:text-[#86efac]'
                                 }`}>
                                     {t.mode}

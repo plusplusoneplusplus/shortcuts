@@ -1,10 +1,10 @@
 /**
  * WebSocket hook: connection with exponential backoff reconnect.
- * React state wrapper around @plusplusoneplusplus/coc-client realtime primitives.
+ * React state wrapper around the realtime primitives in api/coc-client.
  */
 
 import { useRef, useEffect, useState, useCallback } from 'react';
-import type { ConnectionStatus, ProcessWebSocketConnection } from '@plusplusoneplusplus/coc-client';
+import type { ConnectionStatus, ProcessWebSocketConnection } from '../api/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 import { createBrowserSocketRelay } from '../shared/file-path/browser-control-relay';
 import { createDashboardDiscoverySocketRelay } from '../shared/dashboard-discovery/socket-relay';
@@ -14,11 +14,12 @@ export type WsStatus = ConnectionStatus;
 interface UseWebSocketOptions {
     onMessage: (msg: any) => void;
     onConnect?: () => void;
-    broadcastProcessUpdates?: boolean;
+    /** This socket carries the dashboard-discovery relay (the page-origin designated socket). */
+    discoveryRelay?: boolean;
     browserRoutingRef?: string | null;
 }
 
-export function useWebSocket({ onMessage, onConnect, broadcastProcessUpdates = false, browserRoutingRef }: UseWebSocketOptions) {
+export function useWebSocket({ onMessage, onConnect, discoveryRelay = false, browserRoutingRef }: UseWebSocketOptions) {
     const [status, setStatus] = useState<WsStatus>('closed');
     const connectionRef = useRef<ProcessWebSocketConnection | null>(null);
     const onMessageRef = useRef(onMessage);
@@ -47,15 +48,11 @@ export function useWebSocket({ onMessage, onConnect, broadcastProcessUpdates = f
             onMessage: msg => {
                 if (discoveryRelayRef.current?.onMessage(msg)) return;
                 if (browserRelayRef.current?.onMessage(msg)) return;
-                if (broadcastProcessUpdates && (msg.type === 'process-added' || msg.type === 'process-updated')) {
-                    window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: msg }));
-                }
                 onMessageRef.current(msg);
             },
             onOpen: () => {
                 discoveryRelayRef.current?.onOpen();
                 browserRelayRef.current?.onOpen();
-                window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} }));
                 onConnectRef.current?.();
             },
             onStatusChange: status => {
@@ -66,12 +63,12 @@ export function useWebSocket({ onMessage, onConnect, broadcastProcessUpdates = f
                 setStatus(status);
             },
         });
-        if (broadcastProcessUpdates) discoveryRelayRef.current = createDashboardDiscoverySocketRelay(connectionRef.current);
+        if (discoveryRelay) discoveryRelayRef.current = createDashboardDiscoverySocketRelay(connectionRef.current);
         if (browserRoutingRefRef.current !== undefined) {
             browserRelayRef.current = createBrowserSocketRelay(connectionRef.current);
             void browserRelayRef.current.update(browserRoutingRefRef.current ?? null);
         }
-    }, [broadcastProcessUpdates]);
+    }, [discoveryRelay]);
 
     const connect = useCallback(() => {
         doConnect();

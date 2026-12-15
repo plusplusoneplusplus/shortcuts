@@ -16,12 +16,7 @@
 
 import { randomUUID } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import {
-    readRestartResumeState,
-    RESTART_RESUME_METADATA_KEY,
-    RESTART_RESUME_WAKEUP_PREFIX,
-    type RestartResumeState,
-} from '@plusplusoneplusplus/coc-client';
+import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX, type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 
@@ -41,6 +36,8 @@ const OWN_FIRE_TOLERANCE_MS = 5_000;
 export interface RestartResumeWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
     cancel(wakeupId: string): boolean;
+    /** Saved status of a wakeup; undefined when it is not in the store. */
+    status?(wakeupId: string): 'pending' | 'fired' | 'failed' | 'cancelled' | undefined;
 }
 
 export interface RestartResumeDeps {
@@ -69,8 +66,18 @@ export class RestartResumeService {
      * Returns how many were scheduled.
      */
     async scheduleInterrupted(processIds: readonly string[]): Promise<number> {
+        // Reconcile markers saved by an earlier server, even when this startup
+        // did not interrupt that chat. Completion must survive reconnect/restart.
+        try {
+            for (const process of await this.deps.store.getAllProcesses({ status: ['completed', 'cancelled'], exclude: ['conversation', 'toolCalls'] })) {
+                if (readRestartResumeState(process.metadata)) await this.handleChange(process);
+            }
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[RestartResume] Could not reconcile saved recovery: ${err instanceof Error ? err.message : String(err)}`);
+        }
         let scheduled = 0;
-        for (const id of processIds) {
+        // The sweep and the restart intent can both list a chat: one resume each.
+        for (const id of new Set(processIds)) {
             try {
                 if (await this.scheduleOne(id)) scheduled++;
             } catch (err) {
@@ -83,7 +90,7 @@ export class RestartResumeService {
 
     /** Process-store change hook. Never throws. */
     onProcessChanged(process: AIProcess | undefined): void {
-        if (!process) return;
+        if (!process || !readRestartResumeState(process.metadata)) return;
         void this.handleChange(process).catch(err => {
             getLogger().warn(LogCategory.AI, `[RestartResume] ${process.id}: ${err instanceof Error ? err.message : String(err)}`);
         });
@@ -95,6 +102,10 @@ export class RestartResumeService {
         const state = readRestartResumeState(process?.metadata as Record<string, unknown> | undefined);
         const wakeups = this.deps.getWakeups();
         if (!process || !state || state.fired || !wakeups) return false;
+        if (process.status !== 'failed') {
+            await this.handleChange(process);
+            return false;
+        }
         wakeups.cancel(state.wakeupId);
         const wakeupId = this.newWakeupId();
         await this.writeState(processId, { ...state, wakeupId, firesAt: new Date(this.now()).toISOString() });
@@ -116,7 +127,7 @@ export class RestartResumeService {
         const wakeups = this.deps.getWakeups();
         if (!wakeups || !this.deps.isEnabled()) return false;
         const process = await this.deps.store.getProcess(processId);
-        if (!process || process.status !== 'failed') return false;
+        if (!process || process.status !== 'failed' || process.archived) return false;
         if ((process.metadata?.type ?? 'chat') !== 'chat') return false;
         if (!process.sdkSessionId) return false; // nothing to continue
 
@@ -125,8 +136,16 @@ export class RestartResumeService {
         if (lastActive === undefined || now - lastActive > RESTART_RESUME_WINDOW_MS) return false;
 
         const previous = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
-        if (previous && !previous.fired) wakeups.cancel(previous.wakeupId);
-        const attempt = previous?.fired ? previous.attempt + 1 : 1;
+        if (previous && !previous.fired && !wakeups.cancel(previous.wakeupId)) {
+            // An earlier startup planned this resume (this one restarted during
+            // recovery). Its wakeup already fired: the "continue" is on its way,
+            // so another would resume twice. Cancelled: someone stopped it. A
+            // missing or failed wakeup is planned again below.
+            const status = wakeups.status?.(previous.wakeupId);
+            if (status === 'fired' || status === 'cancelled') return false;
+        }
+        // Re-planning an unfired resume is the same attempt, not a new one.
+        const attempt = previous ? (previous.fired ? previous.attempt + 1 : previous.attempt) : 1;
         if (attempt > MAX_RESTART_RESUMES) {
             await this.writeState(processId, undefined);
             getLogger().warn(LogCategory.AI, `[RestartResume] ${processId}: cut off ${attempt} times in a row, not resuming`);
@@ -149,6 +168,9 @@ export class RestartResumeService {
     }
 
     private async handleChange(process: AIProcess): Promise<void> {
+        // A previous event may have awaited a store read while this chat
+        // finished. Never restore a fired marker from an older running event.
+        process = await this.deps.store.getProcess(process.id) ?? process;
         const state = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
         if (!state) return;
         if (process.status === 'running' || process.status === 'queued') {
@@ -188,6 +210,10 @@ export class RestartResumeService {
     private async writeState(processId: string, state: RestartResumeState | undefined): Promise<void> {
         const current = await this.deps.store.getProcess(processId);
         if (!current) return;
+        if (state && (current.status === 'completed' || current.status === 'cancelled')) {
+            this.deps.getWakeups()?.cancel(state.wakeupId);
+            state = undefined;
+        }
         const metadata = { ...(current.metadata ?? { type: 'chat' }) } as NonNullable<AIProcess['metadata']>;
         if (state) metadata[RESTART_RESUME_METADATA_KEY] = state;
         else if (RESTART_RESUME_METADATA_KEY in metadata) delete metadata[RESTART_RESUME_METADATA_KEY];

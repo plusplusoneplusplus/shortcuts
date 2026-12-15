@@ -2,10 +2,9 @@
  * PdfRegionAskLayer — Goal 4 AC-01 client capture half.
  *
  * Wires a drag-a-box region select over the pdf.js canvas to the vision path of
- * the stateless `POST /api/quick-ask/answer` endpoint (an `{image}` body) and
- * then persists a region-only annotation. These tests mock the crop helper
- * ({@link captureRegion}), the feature flag, and `fetchApi`, then drive
- * arm → drag → question → answer → persist.
+ * the stateless Quick Ask (ChatService SendMessage side_note with an image).
+ * Nothing is saved. These tests mock the crop helper ({@link captureRegion}),
+ * the feature flag, and `fetchApi`, then drive arm → drag → question → answer.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,15 +22,16 @@ vi.mock('../../../src/react/features/notes/editor/extensions/paperRegionCapture'
     captureRegion: (...args: unknown[]) => captureMock(...(args as [])),
     MIN_REGION_PX: 8,
 }));
-// The layer routes every request through `requestForWorkspace(workspaceId, …)`
-// so it follows the workspace's clone. The adapter below keeps the existing
-// `fetchApiMock(path, opts)` assertions readable; `requestForWorkspaceMock`
-// additionally records the workspace id each call was routed with.
-vi.mock('../../../src/react/repos/cloneRegistry', () => ({
-    requestForWorkspace: requestForWorkspaceMock,
-}));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => enabledMock(),
+// The layer asks over ChatService SendMessage (side_note, no chat) through
+// `quickAskAnswer(workspaceId, ask, options)`. The adapter below records the
+// workspace in `requestForWorkspaceMock` and hands `fetchApiMock(workspaceId,
+// { signal, body })` the ask as JSON, so assertions read the request.
+vi.mock('../../../src/react/features/chat/quick-ask/sideNoteRpc', async importOriginal => ({
+    ...await importOriginal<object>(),
+    quickAskAnswer: (workspaceId: string, ask: unknown, options?: { signal?: AbortSignal }) => {
+        requestForWorkspaceMock(workspaceId);
+        return fetchApiMock(workspaceId, { ...options, body: JSON.stringify(ask) });
+    },
 }));
 
 import { PdfRegionAskLayer }
@@ -47,15 +47,9 @@ const CAPTURE = {
 function Harness({
     workspaceId = 'ws-1',
     omitWorkspace = false,
-    pdfUrl,
-    notePath,
-    noteRoot,
 }: {
     workspaceId?: string;
     omitWorkspace?: boolean;
-    pdfUrl?: string;
-    notePath?: string | null;
-    noteRoot?: string;
 }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
@@ -64,9 +58,6 @@ function Harness({
             <PdfRegionAskLayer
                 containerRef={ref as unknown as React.RefObject<HTMLElement | null>}
                 workspaceId={omitWorkspace ? undefined : workspaceId}
-                pdfUrl={pdfUrl}
-                getNotePath={() => notePath}
-                getNoteRoot={() => noteRoot}
             />
         </div>
     );
@@ -93,8 +84,6 @@ beforeEach(() => {
     // persist responses with mockResolvedValueOnce, which take precedence.
     fetchApiMock.mockResolvedValue({});
     requestForWorkspaceMock.mockReset();
-    requestForWorkspaceMock.mockImplementation(
-        (_workspaceId: unknown, path: string, opts?: RequestInit) => fetchApiMock(path, opts));
     enabledMock.mockReset();
     enabledMock.mockReturnValue(true);
 });
@@ -116,7 +105,7 @@ describe('PdfRegionAskLayer — arm + drag capture', () => {
     });
 
     it('a drag that captures a region opens the question input (no lookup yet)', async () => {
-        render(<Harness pdfUrl="paper.pdf" notePath="notes/paper.md" />);
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
         // captureRegion received the container + the viewport drag box.
@@ -148,7 +137,7 @@ describe('PdfRegionAskLayer — arm + drag capture', () => {
 describe('PdfRegionAskLayer — ask → vision answer', () => {
     it('submitting posts the crop image + question to the answer endpoint and shows the answer', async () => {
         fetchApiMock.mockResolvedValueOnce({ answer: 'A throughput chart.', model: 'm1', usedVision: true });
-        render(<Harness pdfUrl="paper.pdf" notePath="notes/paper.md" />);
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
 
@@ -156,8 +145,7 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
         fireEvent.keyDown(field(), { key: 'Enter' });
 
         const [path, opts] = fetchApiMock.mock.calls[0];
-        expect(path).toBe('/api/quick-ask/answer?workspace=ws-1');
-        expect(opts.method).toBe('POST');
+        expect(path).toBe('ws-1');
         const body = JSON.parse(opts.body);
         expect(body.image).toBe('data:image/png;base64,ABC');
         expect(body.question).toBe('what does this show?');
@@ -172,7 +160,7 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
 
     it('an empty question submits with question undefined (default-explain)', async () => {
         fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-        render(<Harness pdfUrl="paper.pdf" notePath="notes/paper.md" />);
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
         fireEvent.keyDown(field(), { key: 'Enter' });
@@ -182,7 +170,7 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
     it('shows the asking state before the answer resolves', async () => {
         let resolvePost: (v: unknown) => void = () => {};
         fetchApiMock.mockImplementationOnce(() => new Promise(res => { resolvePost = res; }));
-        render(<Harness pdfUrl="paper.pdf" notePath="notes/paper.md" />);
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
         fireEvent.keyDown(field(), { key: 'Enter' });
@@ -193,7 +181,7 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
 
     it('renders an error with retry, and retry re-posts the same crop', async () => {
         fetchApiMock.mockRejectedValueOnce(new Error('boom'));
-        render(<Harness pdfUrl="paper.pdf" notePath="notes/paper.md" />);
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
         fireEvent.keyDown(field(), { key: 'Enter' });
@@ -207,60 +195,16 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
     });
 });
 
-describe('PdfRegionAskLayer — region-only persistence', () => {
-    /** Arm → drag → submit → wait for the answer to render. */
-    async function askAndAnswer(props: Parameters<typeof Harness>[0]) {
-        render(<Harness {...props} />);
+describe('PdfRegionAskLayer — nothing is saved', () => {
+    it('makes only the vision answer request', async () => {
+        fetchApiMock.mockResolvedValueOnce({ answer: 'A bar chart.', model: 'v1' });
+        render(<Harness />);
         armAndDrag();
         await waitFor(() => expect(screen.getByTestId('quick-ask-input')).toBeInTheDocument());
         fireEvent.keyDown(field(), { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('quick-ask-popover-answer')).toBeInTheDocument());
-    }
-
-    it('persists a region-only annotation (no text quote) after the answer resolves', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A chart.', model: 'm1' });
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'r1' } });
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md', noteRoot: 'r1' });
-
-        await waitFor(() => expect(fetchApiMock).toHaveBeenCalledTimes(2));
-        const [path, opts] = fetchApiMock.mock.calls[1];
-        expect(path).toBe('/api/workspaces/ws-1/notes/paper-annotations/annotation');
-        expect(opts.method).toBe('POST');
-        const body = JSON.parse(opts.body);
-        expect(body.path).toBe('notes/paper.md');
-        expect(body.root).toBe('r1');
-        expect(body.annotation).toEqual({
-            pdfUrl: 'paper.pdf',
-            region: CAPTURE.region,
-            question: undefined,
-            answer: 'A chart.',
-            model: 'm1',
-        });
-        // A region annotation carries no text quote.
-        expect(body.annotation.quote).toBeUndefined();
-    });
-
-    it('does NOT persist without a note path', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: null });
-        await new Promise(r => setTimeout(r, 0));
-        expect(fetchApiMock).toHaveBeenCalledTimes(1);
-        expect(fetchApiMock.mock.calls[0][0]).toBe('/api/quick-ask/answer?workspace=ws-1');
-    });
-
-    it('does NOT persist without a pdfUrl', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-        await askAndAnswer({ notePath: 'notes/paper.md' });
-        await new Promise(r => setTimeout(r, 0));
-        expect(fetchApiMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps showing the answer even if the sidecar write fails', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'still here', model: 'm1' });
-        fetchApiMock.mockRejectedValueOnce(new Error('disk full'));
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md' });
-        expect(screen.getByTestId('quick-ask-popover-answer').textContent).toContain('still here');
+        expect(fetchApiMock).toHaveBeenCalledOnce();
+        expect(fetchApiMock.mock.calls[0][0]).toBe('ws-1');
     });
 });
 
@@ -270,9 +214,4 @@ describe('PdfRegionAskLayer — disabled paths', () => {
         expect(screen.queryByTestId('pdf-region-ask-toggle')).toBeNull();
     });
 
-    it('renders nothing when the feature flag is off', () => {
-        enabledMock.mockReturnValue(false);
-        render(<Harness />);
-        expect(screen.queryByTestId('pdf-region-ask-toggle')).toBeNull();
-    });
 });

@@ -77,11 +77,9 @@ vi.mock('../../src/react/shared/SourceEditor', () => ({
 }));
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    // NoteEditor mounts PdfAnnotationsLayer, whose feature-flag hook reads these.
-    isQuickAskSidenotesEnabled: () => false,
+    // NoteEditor mounts the Quick Ask layers, whose feature-flag hook reads these.
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

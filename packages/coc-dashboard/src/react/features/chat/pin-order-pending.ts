@@ -10,7 +10,7 @@
  * settled and can be dropped.
  */
 
-import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-shared/coc';
 import { getGroupPinKey } from './group-pinning';
 
 export interface PendingPinOrder {

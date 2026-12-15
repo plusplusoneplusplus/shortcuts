@@ -4,7 +4,7 @@
  * download, rename, delete), with the space it uses.
  *
  *   Instructions            [Edit]
- *   Pinned                  in every chat's context
+ *   Pinned project files    in every chat's context
  *     design.md       Unpin
  *     [ Drag a file here to pin it ]
  *   Project files      [New folder] [Upload]
@@ -13,9 +13,16 @@
  *     📄 api.md   4.1 KB             1d ago  ⋯
  *   Project storage  38 MB used · 10.7 GB free
  */
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { cn } from '../../ui';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { cn, Dialog } from '../../ui';
 import { formatFileSize } from '../../types/attachments';
+import { isSafeProjectFileRelativePath, projectFileTabInput } from '../../shared/project-files/projectFileLinks';
+import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
+import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import type { OpenUnifiedTabInput } from '../repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { useHistoryStep } from '../../hooks/ui/useHistoryStep';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useProjectInstructionsOpener } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
@@ -28,15 +35,17 @@ import {
     pinProjectFile,
     projectFileUrl,
     uploadProjectFile,
-    type ProjectFileEntry,
+    type ProjectFile,
     type ProjectFilesListing,
 } from './projectFilesService';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 /** Drag payload type for a project file row (dropped on Pinned to pin it). */
 export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
 
 /** How often an open Context tab picks up files agents saved. */
 const REFRESH_MS = 15_000;
+const PreviewPane = lazy(() => import('../repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
 const SECTION_TITLE = 'text-[12.5px] font-semibold';
 const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
@@ -51,10 +60,16 @@ function parentOf(filePath: string): string {
     return at < 0 ? '' : filePath.slice(0, at);
 }
 
-export function ProjectFilesPanel({ project, instructions, canEdit }: { project: ShellProject; instructions?: string; canEdit: boolean }) {
+export function ProjectFilesPanel({ project, instructions, canEdit, chatId = null, onOpenInPanel }: {
+    project: ShellProject; instructions?: string; canEdit: boolean; chatId?: string | null; onOpenInPanel?: () => void;
+}) {
     const groupId = project.workspaceId;
     const baseUrl = project.baseUrl;
     const openInstructions = useProjectInstructionsOpener();
+    const host = useUnifiedPanelHost();
+    const [preview, setPreview] = useState<OpenUnifiedTabInput | null>(null);
+    const closePreview = useCallback(() => setPreview(null), []);
+    useHistoryStep(preview !== null, closePreview);
     const [folder, setFolder] = useState('');
     const [listing, setListing] = useState<ProjectFilesListing | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -83,7 +98,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     useEffect(() => { void load(folder); }, [load, folder]);
     useEffect(() => {
-        const refresh = () => { if (document.visibilityState !== 'hidden') void load(); };
+        const refresh = () => { if (!backgroundRefreshPaused()) void load(); };
         const timer = window.setInterval(refresh, REFRESH_MS);
         window.addEventListener('focus', refresh);
         return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
@@ -112,7 +127,25 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     const pinned = listing?.pinnedFiles ?? [];
     const isPinned = (p: string) => pinned.includes(p);
-    const openFile = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
+    const openInBrowser = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
+    const openFile = (p: string) => {
+        if (!listing?.root || isUnsupportedWorkspacePreviewFile(p)) { openInBrowser(p); return; }
+        if (!isSafeProjectFileRelativePath(p)) { setError('Invalid project file path.'); return; }
+        const root = listing.root.replace(/\\/g, '/').replace(/\/+$/, '');
+        const input = projectFileTabInput({
+            kind: 'project-file', relativePath: p, absolutePath: `${root}/${p}`,
+            group: {
+                id: groupId, rootPath: root.replace(/\/files$/, ''), selectionId: project.selectionId,
+                remote: !!baseUrl, serverLabel: project.serverLabel,
+            },
+        }, host ? host.chatId : chatId);
+        if (window.matchMedia?.('(min-width: 1024px)').matches) {
+            openUnifiedPanelTab(host?.workspaceId ?? groupId, input);
+            onOpenInPanel?.();
+        } else {
+            setPreview(input);
+        }
+    };
     const downloadFile = (p: string) => {
         const a = document.createElement('a');
         a.href = projectFileUrl(groupId, p, baseUrl, true);
@@ -120,14 +153,16 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
         a.click();
     };
 
-    const menuItems = (entry: ProjectFileEntry): RowMenuItem[] => [
-        ...(entry.type === 'file' ? [{ id: 'open', label: 'Open' }] : []),
-        ...(entry.type === 'file' && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
-        ...(entry.type === 'file' ? [{ id: 'download', label: 'Download' }] : []),
+    const menuItems = (entry: ProjectFile): RowMenuItem[] => [
+        ...(!entry.isDir ? [{ id: 'open', label: 'Open' }] : []),
+        ...(!entry.isDir ? [{ id: 'open-browser', label: 'Open in a new browser tab' }] : []),
+        ...(!entry.isDir && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
+        ...(!entry.isDir ? [{ id: 'download', label: 'Download' }] : []),
         ...(canEdit ? [{ id: 'rename', label: 'Rename' }, { id: 'delete', label: 'Delete', danger: true, separatorBefore: true }] : []),
     ];
-    const onMenu = (entry: ProjectFileEntry, id: string) => {
+    const onMenu = (entry: ProjectFile, id: string) => {
         if (id === 'open') openFile(entry.path);
+        else if (id === 'open-browser') openInBrowser(entry.path);
         else if (id === 'pin' || id === 'unpin') void act(() => pinProjectFile(groupId, entry.path, id === 'pin', baseUrl), 'Could not change the pin.');
         else if (id === 'download') downloadFile(entry.path);
         else if (id === 'rename') setRenaming(entry.path);
@@ -159,6 +194,21 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     return (
         <div className="flex flex-col gap-4" data-testid="projects-files-panel">
+            {preview && (
+                <Dialog open title={preview.label} onClose={closePreview} trapFocus borderless
+                    className="!h-[100dvh] !max-h-[100dvh] max-w-[100vw] !rounded-none"
+                    renderHeader={() => <div className="flex items-center gap-2 border-b p-2">
+                        <button type="button" onClick={closePreview} aria-label="Back to project files" data-testid="project-file-back" className={BUTTON}>‹ Back</button>
+                        <span className="min-w-0 truncate text-[13px]">{preview.label}</span>
+                    </div>}>
+                    <div className="h-full min-h-0" data-testid="project-file-full-width">
+                        <Suspense fallback={<div>Loading…</div>}>
+                            <PreviewPane repoId={preview.ownerWorkspaceId} routingRef={preview.ownerRoutingRef}
+                                filePath={preview.resourceId} fileName={preview.label} markdownPreview onClose={closePreview} />
+                        </Suspense>
+                    </div>
+                </Dialog>
+            )}
             <section className="flex flex-col gap-1.5" data-testid="projects-instructions-card">
                 <div className="flex items-center justify-between">
                     <div className={SECTION_TITLE}>Instructions</div>
@@ -173,7 +223,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
             <section className="flex flex-col gap-1.5" data-testid="projects-pinned">
                 <div className="flex items-baseline justify-between">
-                    <div className={SECTION_TITLE}>Pinned</div>
+                    <div className={SECTION_TITLE}>Pinned project files</div>
                     <span className={MUTED}>in every chat's context</span>
                 </div>
                 {pinned.map(p => (
@@ -181,7 +231,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                         <button type="button" onClick={() => openFile(p)} className="min-w-0 flex-1 truncate text-left hover:underline" title={p}>{p}</button>
                         {canEdit && (
                             <button type="button" onClick={() => void act(() => pinProjectFile(groupId, p, false, baseUrl), 'Could not unpin.')}
-                                data-testid="projects-unpin" className="text-[11.5px] text-[#0078d4] hover:underline">Unpin</button>
+                                data-testid="projects-unpin" className="text-[11.5px] text-[#5b4bdb] hover:underline">Unpin</button>
                         )}
                     </div>
                 ))}
@@ -189,7 +239,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                     <div onDragOver={onDragOver('pinned')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('pinned')}
                         data-testid="projects-pin-drop"
                         className={cn('rounded-lg border border-dashed px-3 py-2 text-[12px] text-[#8a8a8a]',
-                            dropTarget === 'pinned' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
+                            dropTarget === 'pinned' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
                         Drag a file here to pin it
                     </div>
                 )}
@@ -220,7 +270,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                 </nav>
                 <div onDragOver={onDragOver('files')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('files')}
                     data-testid="projects-files-list"
-                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-transparent')}>
+                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-transparent')}>
                     {newFolder !== null && (
                         <NameInput initial="" placeholder="Folder name" testId="projects-files-folder-name"
                             onCancel={() => setNewFolder(null)}
@@ -242,28 +292,28 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                             }} />
                     ) : confirmDelete === entry.path ? (
                         <div key={entry.path} className="flex items-center gap-2 rounded-md bg-[#fef2f2] px-2 py-1.5 text-[12.5px] dark:bg-[#3a1d1d]" data-testid="projects-files-confirm-delete">
-                            <span className="min-w-0 flex-1 truncate">Delete {entry.name}{entry.type === 'folder' ? ' and everything in it' : ''}?</span>
+                            <span className="min-w-0 flex-1 truncate">Delete {entry.name}{entry.isDir ? ' and everything in it' : ''}?</span>
                             <button type="button" className="text-[12px] font-semibold text-[#dc2626]" data-testid="projects-files-delete-yes"
                                 onClick={() => { setConfirmDelete(null); void act(() => deleteProjectFile(groupId, entry.path, baseUrl), 'Could not delete.'); }}>Delete</button>
                             <button type="button" className="text-[12px]" onClick={() => setConfirmDelete(null)}>Cancel</button>
                         </div>
                     ) : (
                         <div key={entry.path} data-testid="projects-file-row" data-path={entry.path}
-                            draggable={entry.type === 'file' && canEdit}
+                            draggable={!entry.isDir && canEdit}
                             onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
                             className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                                onClick={() => entry.type === 'folder' ? setFolder(entry.path) : openFile(entry.path)}>
-                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.type === 'folder' ? '📁' : '📄'}</span>
+                                onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
+                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.isDir ? '📁' : '📄'}</span>
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
                                         {entry.name}
-                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#0078d4]" data-testid="projects-file-pinned">● pinned</span>}
+                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#5b4bdb]" data-testid="projects-file-pinned">● pinned</span>}
                                     </span>
-                                    <span className={MUTED}>{entry.type === 'folder' ? 'Folder' : formatFileSize(entry.size ?? 0)}</span>
+                                    <span className={MUTED}>{entry.isDir ? 'Folder' : formatFileSize(Number(entry.size))}</span>
                                 </span>
                             </button>
-                            <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.modifiedAt)}</span>
+                            <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.updatedAt ? timestampDate(entry.updatedAt).toISOString() : undefined)}</span>
                             <RowMenuButton items={menuItems(entry)} onSelect={id => onMenu(entry, id)} name={entry.name}
                                 buttonTestId="projects-file-menu" menuTestId="projects-file-menu-list" itemTestIdPrefix="projects-file-menu-" />
                         </div>
@@ -276,7 +326,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                 <div className="flex items-center gap-2 border-t border-[#e0e0e0] pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
                     <span className="font-medium">Project storage</span>
                     <span className={MUTED}>
-                        {formatFileSize(storage.usedBytes)} used{storage.freeBytes !== undefined ? ` · ${formatGigabytes(storage.freeBytes)} free` : ''}
+                        {formatFileSize(Number(storage.usedBytes))} used{storage.freeBytes !== undefined ? ` · ${formatGigabytes(Number(storage.freeBytes))} free` : ''}
                     </span>
                 </div>
             )}
@@ -303,6 +353,6 @@ function NameInput({ initial, placeholder, testId, onSubmit, onCancel }: {
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') onCancel(); }}
             onBlur={submit}
-            className="my-1 rounded-md border border-[#0078d4] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
+            className="my-1 rounded-md border border-[#5b4bdb] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
     );
 }

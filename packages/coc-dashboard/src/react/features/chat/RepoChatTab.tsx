@@ -4,14 +4,16 @@
  * Every task type, chat or not, goes through the one ChatDetailPane.
  */
 
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 import { isRestoredRoute } from '../../layout/restoredRoute';
+import { latestConversationRun } from './latestConversationRun';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { readWorkspaceQueue, workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
-import { isContainerMode } from '../../utils/config';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
@@ -40,15 +42,21 @@ import { ChatPreferencesProvider, ChatPrefsSync } from '../../contexts/ChatPrefe
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useProcessSearch } from '../../processes/hooks/useProcessSearch';
 import { adaptSearchResults } from '../../utils/search-adapter';
-import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-shared/coc';
 import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
+import { chatListApi, type ChatListApi } from '../../api/chatList';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
 import { getGroupPinKey } from './group-pinning';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { chatReads } from '../../api/chatReads';
+import { readQueueTask } from '../../queue/queueRpc';
+import { chatRpc } from '../../api/chatRpc';
+import { listRepoChatHistory } from './repoChatRows';
+import { releaseRepoGate, setQueuePaused, setQueueTaskDelay, skipQueueTaskDelay } from '../../queue/queueControls';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -317,11 +325,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     /** Match a task against selectedTaskId which may be a processId (queue_xxx). */
     function findBySelectedId(tasks: any[], selectedId: string): any | undefined {
-        return tasks.find((t: any) =>
-            t.id === selectedId ||
-            t.processId === selectedId ||
-            (!isQueueProcessId(t.id) && toQueueProcessId(t.id) === selectedId)
-        );
+        return latestConversationRun(tasks, selectedId);
     }
 
     // Track the selected task object for detail pane routing
@@ -348,7 +352,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (unresolvedRemote) return;
         const request = ++historyGenerationRef.current;
         try {
-            const data = await cloneClient.workspaces.history(workspaceId, { limit: 100, offset }, { priority: 'high' });
+            const data = await listRepoChatHistory(cloneClient, workspaceId, { limit: 100, offset });
             if (request !== historyGenerationRef.current || ownerRef.current !== ownerKey) return;
             const items = withPendingChatStamps(data.history as ProcessHistoryItem[]);
             const nextHasMore = data.hasMore ?? false;
@@ -369,12 +373,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     useEffect(() => () => { fetchGenerationRef.current++; historyGenerationRef.current++; }, []);
     useEffect(() => () => readWorkspaceQueue.invalidate(cloneClient, workspaceId), [cloneClient, workspaceId]);
     const fetchQueueAndHistory = useCallback(async (refresh = false, reportErrors = false) => {
-        // In container mode, skip fetch if agent hasn't been resolved yet —
-        // the effect will re-fire once currentAgentId is set.
-        if (isContainerMode() && !appState.currentAgentId) {
-            if (reportErrors) { throw new Error('The sidebar owner is not resolved yet.'); }
-            return;
-        }
         if (unresolvedRemote) {
             setLoading(false);
             if (reportErrors) throw new Error('The owning server is unavailable.');
@@ -387,12 +385,13 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         const failed = (error: unknown) => { errors.push(error); return null; };
         try {
             const client = cloneClient;
-            const groupPinsRequest = typeof client.processes.listGroupPins === 'function'
-                ? client.processes.listGroupPins(workspaceId).catch(failed)
+            const chatList = chatListApi(client) as Partial<ChatListApi>;
+            const groupPinsRequest = typeof chatList.listGroupPins === 'function'
+                ? chatList.listGroupPins(workspaceId).catch(failed)
                 : Promise.resolve(null);
             const [queueData, historyData, groupPinsData] = await Promise.all([
                 readWorkspaceQueue(client, workspaceId, refresh).catch(failed),
-                client.workspaces.history(workspaceId, { limit: 100, offset: 0 }, { priority: 'high' }).catch(failed),
+                listRepoChatHistory(client, workspaceId, { limit: 100, offset: 0 }).catch(failed),
                 groupPinsRequest,
             ]);
             if (generation !== fetchGenerationRef.current || ownerRef.current !== ownerKey) return;
@@ -434,23 +433,19 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setLoading(false);
         if (!reportErrors && errors.length) console.warn('Could not refresh sidebar data', ...errors);
         if (reportErrors && errors.length) throw new Error(errors.map(error => error instanceof Error ? error.message : String(error)).join('; '));
-    }, [workspaceId, queueDispatch, appState.currentAgentId, cloneClient, withPendingChatStamps, withPendingGroupStamps, unresolvedRemote, ownerKey, source]);
+    }, [workspaceId, queueDispatch, cloneClient, withPendingChatStamps, withPendingGroupStamps, unresolvedRemote, ownerKey, source]);
 
     const fetchQueue = fetchQueueAndHistory;
 
-    useEffect(() => {
-        if (unresolvedRemote) return;
-        const baseUrl = cloneClient.options?.baseUrl || undefined;
-        const eventName = baseUrl ? 'coc-remote-ws-connect' : 'coc-local-ws-connect';
-        const onConnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl !== baseUrl) return;
-            // A new socket has no replay. Force a fresh read even if an earlier
-            // request is still pending; the shared reader supersedes that result.
-            void fetchQueue(true);
-        };
-        window.addEventListener(eventName, onConnect);
-        return () => window.removeEventListener(eventName, onConnect);
-    }, [cloneClient, unresolvedRemote, fetchQueue]);
+    // A Ralph session completed or paused for input: its queue and the asking
+    // chat's ralph.phase (the attention marker) changed. After a reconnect
+    // nothing was replayed, so force a fresh queue read even if an earlier
+    // request is still pending; the shared reader supersedes that result.
+    useServerChanges(unresolvedRemote ? null : cloneClient, 'ralph', workspaceIds => {
+        if (!changeConcerns(workspaceIds, workspaceId)) return;
+        fetchQueue();
+        fetchHistory();
+    }, () => { void fetchQueue(true); });
 
     const handleLoadMore = useCallback(async () => {
         setLoadingMore(true);
@@ -480,34 +475,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [workspaceId, fetchQueue]);
 
-    // Refresh queue when a Ralph session completes (fired by App.tsx WS handler)
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchQueue();
-                // A stopped awaiting-input session resets its asking process's
-                // ralph.phase; refetch so the attention marker clears.
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-complete', handler);
-        return () => window.removeEventListener('ralph-session-complete', handler);
-    }, [workspaceId, fetchQueue, fetchHistory]);
-
-    // A Ralph session paused on RALPH_NEEDS_INPUT: the server marked the asking
-    // process `ralph.phase = 'awaiting-input'`, so refetch history to show the
-    // attention marker on the session row.
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-awaiting-input', handler);
-        return () => window.removeEventListener('ralph-session-awaiting-input', handler);
-    }, [workspaceId, fetchHistory]);
 
     // Track active (running + queued) process IDs to detect departures and arrivals
     const prevActiveIdsRef = useRef<string[]>([]);
@@ -611,13 +578,13 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
         let cancelled = false;
         // selectedTaskId is always a processId; probe /processes/ first, fall back to /queue/
-        const probeProcess = cloneClient.processes.get(selectedTaskId, { exclude: 'conversation' })
+        const probeProcess = chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' })
             .then((data: any) => {
                 if (cancelled) return;
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-                return cloneClient.queue.getTask(bareId).then((qData: any) => {
+                return readQueueTask(cloneClient, bareId).then((qData: any) => {
                     if (cancelled) return;
                     if (!qData?.task) throw new Error('not found');
                 });
@@ -647,6 +614,11 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (!location.hash.startsWith(routePrefix)) return;
         leaveMissingChat();
     }, [selectedTaskId, routeId, leaveMissingChat]);
+
+    // The header's Delete removed the open chat: go back to the list.
+    const handleChatDeleted = useCallback((taskId: string) => {
+        if (taskId === selectedTaskId) leaveMissingChat();
+    }, [selectedTaskId, leaveMissingChat]);
 
     // Update selectedTask when lists change
     useEffect(() => {
@@ -682,7 +654,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
      * (i.e. the AI is waiting for user input). Derived from the global process index,
      * which is seeded from `/api/processes/summaries` on bootstrap and kept fresh by
      * `process-updated` WebSocket events. Falls back to `running` task entries that
-     * carry a `pendingAskUserCount` from the /api/queue response so the indicator is
+     * carry a `pendingAskUserCount` from the queue read so the indicator is
      * correct even if the process index has not arrived yet.
      */
     const awaitingInputProcessIds = useMemo(() => {
@@ -866,9 +838,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsPauseResumeLoading(true);
         try {
             if (isPaused) {
-                await cloneClient.queue.resume({ repoId: workspaceId });
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, false);
             } else {
-                await cloneClient.queue.pause({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, true, { length: isQueuePauseOptions(options) ? options : undefined });
             }
             await fetchQueue(true);
         } finally {
@@ -879,7 +851,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     async function handleReleaseRepoGate() {
         setIsRepoGateReleaseLoading(true);
         try {
-            await cloneClient.queue.releaseRepoGate({ repoId: workspaceId });
+            await releaseRepoGate(chatRpc(cloneClient), workspaceId);
             await fetchQueue(true);
         } finally {
             setIsRepoGateReleaseLoading(false);
@@ -890,9 +862,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsAutopilotPauseLoading(true);
         try {
             if (isAutopilotPaused) {
-                await cloneClient.queue.resumeAutopilot({ repoId: workspaceId });
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, false, { autopilot: true });
             } else {
-                await cloneClient.queue.pauseAutopilot({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, true, { autopilot: true, length: isQueuePauseOptions(options) ? options : undefined });
             }
             await fetchQueue(true);
         } finally {
@@ -901,15 +873,12 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }
 
     async function handleSetTaskDelay(scope: 'all' | 'autopilot', delayMinutes: number | null) {
-        await cloneClient.queue.setTaskDelay(
-            { scope, delayMinutes },
-            { repoId: workspaceId },
-        );
+        await setQueueTaskDelay(chatRpc(cloneClient), workspaceId, scope, delayMinutes);
         await fetchQueue(true);
     }
 
     async function handleSkipTaskDelay(scope: 'all' | 'autopilot') {
-        await cloneClient.queue.skipTaskDelay(scope, { repoId: workspaceId });
+        await skipQueueTaskDelay(chatRpc(cloneClient), workspaceId, scope);
         await fetchQueue(true);
     }
 
@@ -943,7 +912,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             return pinned ? [{ type, groupId, pinnedAt: nextPinnedAt }, ...remaining] : remaining;
         });
         try {
-            const result = await cloneClient.processes.pinGroup(workspaceId, type, groupId, pinned);
+            const result = await chatListApi(cloneClient).pinGroup(workspaceId, type, groupId, pinned);
             setGroupPins(prev => {
                 const remaining = prev.filter(pin => !(pin.type === type && pin.groupId === groupId));
                 return result.pin ? [result.pin, ...remaining] : remaining;
@@ -1114,8 +1083,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     // panel (mobile, or hosts such as My Work) the workflow pane stays in main.
     const panelHost = useUnifiedPanelHost();
     const ralphInPanel = !isMobile && panelHost !== null;
-    const findListTask = useCallback((id: string) => [...mergedRunning, ...queued, ...mergedHistory]
-        .find(t => t.id === id || t.processId === id || toQueueProcessId(t.id) === id), [mergedRunning, queued, mergedHistory]);
+    const findListTask = useCallback((id: string) => latestConversationRun([...mergedRunning, ...queued, ...mergedHistory], id), [mergedRunning, queued, mergedHistory]);
     const openRalphPanelTab = useCallback((sessionId: string, chatId: string | null) => {
         if (!panelHost) return;
         openRalphSessionPanelTab(panelHost.workspaceId, {
@@ -1308,6 +1276,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
             onNotFound={handleChatNotFound}
+            onChatDeleted={handleChatDeleted}
         />
     );
 
@@ -1393,7 +1362,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'detail' && 'ring-1 ring-[#0078d4]/30',
+                                focusedPane === 'detail' && 'ring-1 ring-[#5b4bdb]/30',
                             )}
                             data-testid="activity-detail-panel"
                             data-pane="detail"
@@ -1437,7 +1406,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'list' && 'ring-1 ring-[#0078d4]/30',
+                                focusedPane === 'list' && 'ring-1 ring-[#5b4bdb]/30',
                             )}
                             data-testid="activity-mobile-list"
                         >
@@ -1525,7 +1494,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                     className={cn(
                         'flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col overflow-hidden outline-none',
-                        focusedPane === 'list' && 'ring-1 ring-inset ring-[#0078d4]/30',
+                        focusedPane === 'list' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
                     )}
                     style={{ width: leftPanelWidth }}
                     data-testid="activity-list-panel"
@@ -1540,7 +1509,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 {/* Resize handle + collapse affordance */}
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors h-full"
+                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors h-full"
                         onMouseDown={handleMouseDown}
                         onTouchStart={handleTouchStart}
                         data-testid="activity-resize-handle"
@@ -1572,7 +1541,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                 className={cn(
                     'flex-1 min-w-0 overflow-hidden flex flex-col outline-none',
-                    focusedPane === 'detail' && 'ring-1 ring-inset ring-[#0078d4]/30',
+                    focusedPane === 'detail' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
                 )}
                 data-testid="activity-detail-panel"
                 data-pane="detail"

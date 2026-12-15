@@ -1,0 +1,56 @@
+[
+ {"name": "finished tasks go to history newest first and trim to maxHistorySize", "options": {"maxHistorySize": 3}, "steps": [
+  ["enqueue", {"id": "a"}], ["enqueue", {"id": "b"}], ["enqueue", {"id": "c"}], ["enqueue", {"id": "d"}], ["enqueue", {"id": "e"}],
+  ["markStarted", "a"], ["markCompleted", "a", {"ok": true}], ["markStarted", "b"], ["markFailed", "b", "boom"],
+  ["cancelTask", "c"], ["markStarted", "d"], ["cancelTask", "d"], ["getStats"], ["markStarted", "e"], ["forceFailTask", "e", "stale"],
+  ["getHistory"], ["getCompleted"], ["getFailed"], ["getCancelled"], ["getTask", "a"], ["getTask", "b"], ["getAll"], ["getStats"]]},
+ {"name": "a history of size zero keeps nothing", "options": {"maxHistorySize": 0}, "steps": [
+  ["enqueue", {"id": "a"}], ["markStarted", "a"], ["markCompleted", "a"], ["getHistory"], ["getStats"], ["requeueFromHistory", "a"], ["reActivate", "a"]]},
+ {"name": "a negative history size drops from the oldest end as slice does", "options": {"maxHistorySize": -1}, "steps": [
+  ["enqueue", {"id": "a"}], ["enqueue", {"id": "b"}], ["enqueue", {"id": "c"}],
+  ["cancelTask", "a"], ["getHistory"], ["cancelTask", "b"], ["getHistory"], ["cancelTask", "c"], ["getHistory"], ["getStats"]]},
+ {"name": "a fractional history size truncates", "options": {"maxHistorySize": 2.5}, "steps": [
+  ["enqueue", {"id": "a"}], ["enqueue", {"id": "b"}], ["enqueue", {"id": "c"}], ["enqueue", {"id": "d"}],
+  ["clear"], ["getHistory"], ["getStats"]]},
+ {"name": "a null history size empties history on every add", "options": {"maxHistorySize": null}, "steps": [
+  ["enqueue", {"id": "a"}], ["enqueue", {"id": "b"}], ["cancelTask", "a"], ["getHistory"], ["cancelTask", "b"], ["getHistory"], ["getStats"]]},
+ {"name": "keepHistory false records nothing", "options": {"keepHistory": false}, "steps": [
+  ["enqueue", {"id": "a", "processId": "p1"}], ["enqueue", {"id": "b", "processId": "p1"}], ["markStarted", "a"], ["markCompleted", "a"],
+  ["getHistory"], ["getStats"], ["requeueFromHistory", "a"], ["returnToHistory", "b"], ["getHistory"], ["getQueued"], ["reActivate", "a"], ["removeHistoryEntry", "a"], ["getStats"]]},
+ {"name": "requeue, return and re-activate move tasks between history, queue and running", "options": {}, "steps": [
+  ["enqueue", {"id": "a", "type": "chat"}], ["enqueue", {"id": "b"}], ["markStarted", "a"], ["markCompleted", "a", "done"], ["markStarted", "b"], ["markFailed", "b", "nope"],
+  ["getHistory"], ["requeueFromHistory", "a"], ["getHistory"], ["getQueued"], ["requeueFromHistory", "a"], ["returnToHistory", "a"], ["getHistory"],
+  ["returnToHistory", "a"], ["reActivate", "a"], ["getRunning"], ["getHistory"], ["markCompleted", "a"], ["requeueFromHistory", "b"], ["reActivate", "b"],
+  ["getRunning"], ["markFailed", "b", "again"], ["getHistory"], ["removeHistoryEntry", "a"], ["removeHistoryEntry", "a"], ["removeHistoryEntry", "missing"],
+  ["getHistory"], ["getStats"], ["clearHistory"], ["getHistory"], ["getStats"], ["clearHistory"]]},
+ {"name": "duplicate ids in history: the newest is found, updated and removed", "options": {"maxHistorySize": 4}, "steps": [
+  ["enqueue", {"id": "x"}], ["markStarted", "x"], ["markCompleted", "x", 1], ["enqueue", {"id": "x"}], ["markStarted", "x"], ["markFailed", "x", "e2"],
+  ["enqueue", {"id": "y"}], ["cancelTask", "y"], ["getHistory"], ["getTask", "x"], ["updateTask", "x", {"status": "cancelled"}], ["getHistory"], ["getStats"],
+  ["updateTask", "x", {"priority": "high", "displayName": "X"}], ["getCompleted"], ["getCancelled"], ["removeHistoryEntry", "x"], ["getHistory"], ["getTask", "x"],
+  ["requeueFromHistory", "x"], ["getHistory"], ["getQueued"], ["enqueue", {"id": "x"}], ["cancelTask", "x"], ["getHistory"], ["enqueue", {"id": "z"}], ["cancelTask", "z"],
+  ["enqueue", {"id": "w"}], ["cancelTask", "w"], ["getHistory"], ["getStats"]]},
+ {"name": "history statuses hold same-conversation successors back", "options": {"maxHistorySize": 3}, "steps": [
+  ["enqueue", {"id": "c1", "type": "chat", "processId": "p1"}], ["markStarted", "c1"], ["markCompleted", "c1"],
+  ["enqueue", {"id": "f1", "processId": "p1", "config": {"processPredecessorId": "c1"}}], ["peek"],
+  ["updateTask", "c1", {"status": "running"}], ["peek"], ["getStats"], ["updateTask", "c1", {"status": "queued"}], ["peek"],
+  ["updateTask", "c1", {"status": "completed"}], ["peek"], ["updateTask", "c1", {"status": "running"}], ["peek"],
+  ["enqueue", {"id": "o1"}], ["cancelTask", "o1"], ["enqueue", {"id": "o2"}], ["cancelTask", "o2"], ["peek"],
+  ["enqueue", {"id": "o3"}], ["cancelTask", "o3"], ["getHistory"], ["peek"],
+  ["enqueue", {"id": "c2", "processId": "p2"}], ["markStarted", "c2"], ["markCompleted", "c2"], ["updateTask", "c2", {"status": "queued"}],
+  ["enqueue", {"id": "f2", "processId": "p2", "config": {"processPredecessorId": "c2"}}], ["getQueueItems"], ["dequeue"], ["clearHistory"], ["dequeue"], ["dequeue"]]},
+ {"name": "clearing the queue and force-failing running tasks fill history", "options": {"maxHistorySize": 5}, "steps": [
+  ["enqueue", {"id": "a"}], ["enqueue", {"id": "b"}], ["enqueue", {"id": "c"}], ["enqueue", {"id": "d"}], ["insertPauseMarker", 0],
+  ["markStarted", "a"], ["markStarted", "b"], ["clear"], ["getHistory"], ["forceFailRunning", "gone"], ["getHistory"], ["getStats"], ["forceFailRunning"],
+  ["enqueue", {"id": "e"}], ["markStarted", "e"], ["markRetry", "e"], ["getHistory"], ["markStarted", "e"], ["markRetry", "e", false], ["markCompleted", "e"], ["getHistory"], ["getStats"],
+  ["reset"], ["getHistory"], ["getStats"], ["enqueue", {"id": "f"}], ["cancelTask", "f"], ["getHistory"]]},
+ {"name": "pause reasons follow repository pauses and survive reset", "options": {}, "steps": [
+  ["pauseRepo", "r1", {"taskId": "t1", "displayName": "first", "failedAt": "2024-01-01"}], ["getStats"],
+  ["pauseRepo", "r1", {"taskId": "t9", "displayName": "ignored", "failedAt": "2024-01-09"}], ["getPauseReason", "r1"],
+  ["pauseRepo", "r2"], ["getStats"], ["resumeRepo", "r1"], ["getStats"], ["getPauseReason", "r1"],
+  ["pauseRepo", "r3", {"taskId": "t3", "displayName": "third", "failedAt": "2024-01-03", "extra": {"n": 1, "list": [1, "two", null]}}],
+  ["pauseRepo", "r1", {"displayName": "again", "taskId": "t1b", "failedAt": "2024-01-02"}], ["getStats"], ["getPausedRepos"],
+  ["reset"], ["getPausedRepos"], ["getPauseReason", "r3"], ["getPauseReason", "r1"], ["getStats"],
+  ["pauseRepo", "r3"], ["getPauseReason", "r3"], ["resumeRepo", "r3"], ["getPauseReason", "r3"], ["getStats"],
+  ["resumeRepo", "r4"], ["pauseRepo", "r4", ""], ["getPauseReason", "r4"], ["resumeRepo", "r4"], ["pauseRepo", "r4", "plain text"], ["getPauseReason", "r4"],
+  ["pauseRepo", "r5", null], ["getPauseReason", "r5"], ["resumeRepo", "r1"], ["getStats"], ["resumeRepo", "r4"], ["getStats"], ["resumeRepo", "r2"], ["resumeRepo", "r5"], ["getStats"]]}
+]

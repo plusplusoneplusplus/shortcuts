@@ -1,14 +1,19 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { PatchSourceSchema, RunResponseSchema } from '../gen/coc/v1/git_pb';
 import {
+    RemoteServerAction,
     RemoteServerHealthSchema,
     RemoteServerKind,
     RemoteServerSchema,
-    RemoteServerService,
     RemoteServerStatus,
     type RemoteServer,
 } from '../gen/coc/v1/remote_server_pb';
+import type { ServerService } from '../gen/coc/v1/server_pb';
+
+type RemoteServerMethods = Pick<ServiceImpl<typeof ServerService>,
+    'listRemoteServers' | 'getRemoteServer' | 'createRemoteServer' | 'updateRemoteServer' | 'deleteRemoteServer' | 'runRemoteServer' | 'transferCommits'>;
 
 export function defaultMockRemoteServers(): RemoteServer[] {
     return [
@@ -24,10 +29,11 @@ export function defaultMockRemoteServers(): RemoteServer[] {
     ];
 }
 
-/** Addresses containing "offline" fail TestRemoteServer and ConnectRemoteServer, so clients can test errors. */
-export function createMockRemoteServerService(servers: RemoteServer[]): ServiceImpl<typeof RemoteServerService> {
+/** Addresses containing "offline" fail validation and reconnects, so clients can test errors. */
+export function createMockRemoteServers(servers: RemoteServer[]): RemoteServerMethods {
     let next = servers.length + 1;
     const find = (id: string) => {
+        if (!id) {throw new ConnectError('a server id is required', Code.InvalidArgument);}
         const found = servers.find(s => s.id === id);
         if (!found) {throw new ConnectError(`server ${id} not found`, Code.NotFound);}
         return found;
@@ -59,11 +65,21 @@ export function createMockRemoteServerService(servers: RemoteServer[]): ServiceI
             s.effectiveUrl = urlOf(s);
             if (s.kind === RemoteServerKind.DEV_TUNNEL) {s.publicUrl = s.effectiveUrl;}
         }
-        return out(s);
+        return { ...out(s), message: '' };
     };
     return {
         listRemoteServers: () => ({ servers: servers.map(s => clone(RemoteServerSchema, s)) }),
-        addRemoteServer: (req) => {
+        getRemoteServer: (req) => {
+            const s = find(req.id);
+            const health = healthOf(s);
+            if (health.online) {s.serverIdentity = health.serverIdentity;}
+            return { ...out(s), health };
+        },
+        createRemoteServer: (req) => {
+            if (req.validateOnly) {
+                if (!req.kind) {throw new ConnectError('a kind is required', Code.InvalidArgument);}
+                return { health: healthOf(req) };
+            }
             if (!req.kind || !req.address) {throw new ConnectError('kind and address are required', Code.InvalidArgument);}
             if (req.kind === RemoteServerKind.SSH && !req.localPort) {throw new ConnectError('SSH needs local_port', Code.InvalidArgument);}
             const s = create(RemoteServerSchema, {
@@ -86,32 +102,38 @@ export function createMockRemoteServerService(servers: RemoteServer[]): ServiceI
             s.updatedAt = now();
             return out(s);
         },
-        removeRemoteServer: (req) => {
+        deleteRemoteServer: (req) => {
             servers.splice(servers.indexOf(find(req.id)), 1);
             return {};
         },
-        testRemoteServer: (req) => {
-            const health = healthOf(req);
-            return { online: health.online, version: health.version, serverName: health.serverName, error: health.error, health };
-        },
-        getRemoteServerHealth: (req) => {
+        runRemoteServer: (req) => {
             const s = find(req.id);
-            const health = healthOf(s);
-            if (health.online) {s.serverIdentity = health.serverIdentity;}
-            return { health };
-        },
-        reconnectRemoteServer: (req) => connect(find(req.id)),
-        connectRemoteServer: (req) => connect(find(req.id)),
-        disconnectRemoteServer: (req) => {
-            const s = find(req.id);
-            s.status = RemoteServerStatus.IDLE;
-            s.effectiveUrl = s.kind === RemoteServerKind.URL ? s.address : '';
-            return out(s);
-        },
-        restartRemoteServer: (req) => {
-            const s = find(req.id);
+            if (req.action === RemoteServerAction.RECONNECT) {return connect(s);}
+            if (req.action !== RemoteServerAction.RESTART) {throw new ConnectError('an action is required', Code.InvalidArgument);}
             if (s.status !== RemoteServerStatus.ONLINE) {throw new ConnectError(`server ${req.id} is not online`, Code.FailedPrecondition);}
-            return { message: `Restarting ${s.label}` };
+            return { ...out(s), message: `Restarting ${s.label}` };
+        },
+        /** Pretends every commit lands on the target; an offline server on either side fails. */
+        transferCommits: (req) => {
+            if (!req.sourceRepoId || !req.targetRepoId) {throw new ConnectError('source_repo_id and target_repo_id are required', Code.InvalidArgument);}
+            if (!req.shas.length) {throw new ConnectError('at least one sha is required', Code.InvalidArgument);}
+            if (!req.shas.every(sha => /^[a-fA-F0-9]{4,40}$/.test(sha.trim()))) {throw new ConnectError('shas must all be git commit hashes', Code.InvalidArgument);}
+            const endpoint = (id: string) => {
+                if (!id) {return { id: '', label: 'Current CoC' };}
+                const s = find(id);
+                if (s.status !== RemoteServerStatus.ONLINE) {throw new ConnectError(`Remote server "${s.label}" is not online`, Code.Unavailable);}
+                return { id: s.id, label: s.label };
+            };
+            const source = endpoint(req.sourceServerId);
+            const target = endpoint(req.targetServerId);
+            return {
+                result: create(RunResponseSchema, { success: true, sha: `mock${req.shas.at(-1)}`.slice(0, 40), appliedCount: req.shas.length, stashed: req.stash, targetBranch: 'main' }),
+                source: create(PatchSourceSchema, {
+                    serverId: source.id, serverLabel: source.label, repoId: req.sourceRepoId,
+                    commits: req.shas.map(sha => ({ sha, subject: `Commit ${sha.slice(0, 7)}` })),
+                }),
+                targetServerLabel: target.label,
+            };
         },
     };
 }

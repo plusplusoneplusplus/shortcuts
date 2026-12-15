@@ -4,11 +4,24 @@ package coc.v1;
 
 import "coc/v1/common.proto";
 import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // WorkItemService covers a repo's work items: the tasks, bugs, goals and
 // planning containers (epics, features, PBIs) CoC tracks, plans and runs.
 // Every call names the repo by the id ProjectService.ListRepos returns.
+// Clones of one remote share their items: a call may name the shared origin
+// with origin_id instead (repo_id then picks the checkout for writes that
+// need one).
+//
+// repo_id "my_work" names the My Work lists instead: the checkbox lines of
+// the My Work notes "Action Items.md" and "Follow Ups.md". There an item is
+// one line: status DONE when checked (anything else when not), `person` set
+// for follow-ups, created_at the date of the "## Synced" heading it sits
+// under. Its id is a token for the line as it is now, so it changes when the
+// line does: list again after a write. Only title, status and due update;
+// "archived" with an empty id moves every checked action item under
+// "## Archive". Delete and Run are not supported there.
 service WorkItemService {
   // ListWorkItems is pinned first, then newest first.
   rpc ListWorkItems(ListWorkItemsRequest) returns (ListWorkItemsResponse);
@@ -17,7 +30,8 @@ service WorkItemService {
   // UpdateWorkItem writes the fields named in update_mask.
   rpc UpdateWorkItem(UpdateWorkItemRequest) returns (UpdateWorkItemResponse);
   rpc DeleteWorkItem(DeleteWorkItemRequest) returns (DeleteWorkItemResponse);
-  // RunWorkItem starts an AI run of the item's plan (or description) in a new chat.
+  // RunWorkItem starts an AI run of the item's plan (or description) in a new
+  // chat, or another action on the item (see WorkItemAction).
   rpc RunWorkItem(RunWorkItemRequest) returns (RunWorkItemResponse);
 }
 
@@ -96,8 +110,36 @@ message WorkItem {
   google.protobuf.Timestamp completed_at = 17;
   // Runs, newest first.
   repeated WorkItemRun runs = 18;
-  // The GitHub issue or Azure Boards item it mirrors, when it does.
+  // The GitHub issue or Azure Boards item it mirrors, when it does (My Work:
+  // the link back to the item's source).
   string external_url = 19;
+  // Due date, YYYY-MM-DD; empty = none. My Work items only.
+  string due = 20;
+  // My Work follow-ups: the person the item waits on. Empty for action items.
+  string person = 21;
+  // The whole stored record as JSON (plan metadata, tracker mirrors, runs,
+  // review state, comments...), for clients that show more than the fields above.
+  google.protobuf.Struct details = 22;
+}
+
+// What ListWorkItems returns.
+enum WorkItemListView {
+  // work_items, paged.
+  WORK_ITEM_LIST_VIEW_UNSPECIFIED = 0;
+  // groups: one page of items per status.
+  WORK_ITEM_LIST_VIEW_GROUPED = 1;
+  // tree: the parent/child hierarchy with rollup counts.
+  WORK_ITEM_LIST_VIEW_TREE = 2;
+  // sync_status: the GitHub / Azure Boards sync state of the repo.
+  WORK_ITEM_LIST_VIEW_SYNC_STATUS = 3;
+}
+
+message WorkItemGroup {
+  // The stored status name (created, readyToExecute, aiDone...).
+  string status = 1;
+  repeated WorkItem work_items = 2;
+  int32 total = 3;
+  bool has_more = 4;
 }
 
 message ListWorkItemsRequest {
@@ -111,6 +153,22 @@ message ListWorkItemsRequest {
   // Default 50, at most 200.
   int32 page_size = 5;
   string page_token = 6;
+  string origin_id = 7;
+  WorkItemListView view = 8;
+  // manual, chat or schedule; empty = any.
+  string source = 9;
+  WorkItemPriority priority = 10;
+  // Items carrying every tag.
+  repeated string tags = 11;
+  // local, github or azure-boards; empty = any.
+  string tracker = 12;
+  // TREE: include archived and done items.
+  bool include_archived = 13;
+  bool include_done = 14;
+  // Skip the server's response cache.
+  bool refresh = 15;
+  // SYNC_STATUS: github or azure-boards; empty = the repo's configured one.
+  string sync_provider = 16;
 }
 
 message ListWorkItemsResponse {
@@ -118,15 +176,35 @@ message ListWorkItemsResponse {
   string next_page_token = 2;
   // Every match, across pages.
   int32 total = 3;
+  // GROUPED view.
+  repeated WorkItemGroup groups = 4;
+  // TREE view: { roots: [...], ... } as JSON.
+  google.protobuf.Struct tree = 5;
+  // SYNC_STATUS view.
+  google.protobuf.Struct sync_status = 6;
 }
 
 message GetWorkItemRequest {
   string repo_id = 1;
   string id = 2;
+  string origin_id = 3;
+  // > 0: also return that plan version in plan_version.
+  int32 plan_version = 4;
+  // With plan_version: also compare it against this version in plan_comparison.
+  int32 compare_plan_version = 5;
+  // Also list the plan's versions (metadata only) in plan_versions.
+  bool include_plan_versions = 6;
+  // Also return the chat bound to the item's discussion in chat_binding.
+  bool include_chat_binding = 7;
 }
 
 message GetWorkItemResponse {
   WorkItem work_item = 1;
+  google.protobuf.Struct plan_version = 2;
+  repeated google.protobuf.Struct plan_versions = 3;
+  google.protobuf.Struct plan_comparison = 4;
+  // Unset when no chat is bound.
+  google.protobuf.Struct chat_binding = 5;
 }
 
 message CreateWorkItemRequest {
@@ -138,6 +216,25 @@ message CreateWorkItemRequest {
   WorkItemPriority priority = 5;
   repeated string tags = 6;
   string parent_id = 7;
+  // My Work: a follow-up under this person's heading; empty = an action item.
+  string person = 8;
+  string origin_id = 9;
+  CreateWorkItemSource source = 10;
+  // More create fields in the stored record's JSON names (status, plan,
+  // successCriteria, tracker, autoExecute...); for GITHUB_ISSUE and
+  // AZURE_BOARDS the import request; for CHAT { processId, ... }.
+  google.protobuf.Struct details = 11;
+}
+
+enum CreateWorkItemSource {
+  // A new item from the fields above.
+  CREATE_WORK_ITEM_SOURCE_UNSPECIFIED = 0;
+  // Summarize a chat into a new item (details.processId).
+  CREATE_WORK_ITEM_SOURCE_CHAT = 1;
+  // Import a GitHub issue (details.issueNumber or details.issueUrl).
+  CREATE_WORK_ITEM_SOURCE_GITHUB_ISSUE = 2;
+  // Import an Azure Boards item (details.workItemId or details.url).
+  CREATE_WORK_ITEM_SOURCE_AZURE_BOARDS = 3;
 }
 
 message CreateWorkItemResponse {
@@ -149,17 +246,25 @@ message UpdateWorkItemRequest {
   // id plus the fields to change.
   WorkItem work_item = 2;
   // title, description, status, priority, tags, parent_id, plan,
-  // success_criteria, pinned or archived.
+  // success_criteria, pinned, archived or details (work_item.details holds
+  // any other stored fields to write, in their JSON names: autoExecute,
+  // completedAt, tracker...). My Work: title, status, due, and archived
+  // with an empty id.
   google.protobuf.FieldMask update_mask = 3;
+  string origin_id = 4;
 }
 
 message UpdateWorkItemResponse {
+  // Empty after a My Work archive.
   WorkItem work_item = 1;
+  // My Work archive: how many items moved.
+  int32 archived_count = 2;
 }
 
 message DeleteWorkItemRequest {
   string repo_id = 1;
   string id = 2;
+  string origin_id = 3;
 }
 
 message DeleteWorkItemResponse {}
@@ -169,9 +274,52 @@ message RunWorkItemRequest {
   string id = 2;
   // Empty = the repo's default model.
   ModelChoice model = 3;
+  string origin_id = 4;
+  WorkItemAction action = 5;
+  // The action's options, in JSON names (see WorkItemAction).
+  google.protobuf.Struct input = 6;
+}
+
+enum WorkItemAction {
+  // Run the plan (or description) in a new chat. input: run settings.
+  WORK_ITEM_ACTION_UNSPECIFIED = 0;
+  // Push the run's commits and open a pull request. input: { title, body, ... }.
+  WORK_ITEM_ACTION_SUBMIT_PULL_REQUEST = 1;
+  // Start an AI review chat of the run's changes.
+  WORK_ITEM_ACTION_AI_REVIEW = 2;
+  // Address open plan or diff comments in a new run. input: { type, ... }.
+  WORK_ITEM_ACTION_RESOLVE_COMMENTS = 3;
+  // Send review comments back for another run. input: { comments, source }.
+  WORK_ITEM_ACTION_REQUEST_CHANGES = 4;
+  // Rewrite the plan with AI. input: { instructions, ... }.
+  WORK_ITEM_ACTION_REFINE_PLAN = 5;
+  // Make an older plan version current. input: { version, resolvedBy, summary }.
+  WORK_ITEM_ACTION_RESTORE_PLAN_VERSION = 6;
+  // Draft a new item with AI (id empty) from input.prompt.
+  WORK_ITEM_ACTION_AI_DRAFT = 7;
+  // Draft improvements to this item with AI. input: { instructions, ... }.
+  WORK_ITEM_ACTION_AI_IMPROVE = 8;
+  // Write an AI draft (and its children) to this item. input: the draft.
+  WORK_ITEM_ACTION_APPLY_AI_DRAFT = 9;
+  // Bind a chat to the item's discussion. input: { taskId }.
+  WORK_ITEM_ACTION_BIND_CHAT = 10;
+  // Remove the item's chat binding.
+  WORK_ITEM_ACTION_UNBIND_CHAT = 11;
+  // Start a new discussion chat for the item and bind it.
+  WORK_ITEM_ACTION_START_FRESH_CHAT = 12;
+  // Move a local epic to a GitHub issue.
+  WORK_ITEM_ACTION_CONVERT_TO_GITHUB = 13;
+  // Move a GitHub-backed epic back to local.
+  WORK_ITEM_ACTION_CONVERT_TO_LOCAL = 14;
+  // Record a change (one run's commits). input: { planVersion, ... }.
+  WORK_ITEM_ACTION_CREATE_CHANGE = 15;
+  // Update a recorded change. input: { changeId, status, commits, ... }.
+  WORK_ITEM_ACTION_UPDATE_CHANGE = 16;
 }
 
 message RunWorkItemResponse {
-  // With the new run first in runs.
+  // With the new run first in runs; unset for AI_DRAFT of a new item.
   WorkItem work_item = 1;
+  // The action's own answer in JSON names (the draft, the PR, the new chat...).
+  google.protobuf.Struct result = 2;
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getSpaCocClient } from '../../../api/cocClient';
-import type { TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-client';
+import { usageStatsApi } from '../../../api/usageStats';
+import type { TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface SessionTurnPerformance {
     /** TTFT of the session's first assistant turn (turnIndex 0), or null when that row is absent. */
@@ -70,7 +71,7 @@ export function useSessionTurnPerformance(processId: string | null | undefined):
         setData(null);
         (async () => {
             try {
-                const response = await getSpaCocClient().stats.turnPerformance({
+                const response = await usageStatsApi(getSpaCocClient()).turnPerformance({
                     processId,
                     groupBy: 'turnIndex',
                 });

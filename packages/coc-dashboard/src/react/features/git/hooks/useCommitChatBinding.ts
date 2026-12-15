@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { isQueueProcessId, toTaskId } from '../../../utils/queue-process-id';
 import type { AttachmentPayload } from '../../../types/attachments';
+import { gitService, isNotFound } from '../gitService';
+import { enqueueTask } from '../../../queue/queueRpc';
 
 export interface UseCommitChatBindingOptions {
     workspaceId: string;
@@ -74,11 +76,11 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
         setTaskId(null);
         setStartingFresh(false);
 
-        getCocClientForWorkspace(workspaceId).git.getCommitChatBinding(workspaceId, commitHash)
-            .then(data => { if (!cancelled) setTaskId(data.taskId); })
+        gitService(getCocClientForWorkspace(workspaceId)).getCommit({ repoId: workspaceId, sha: commitHash, skipFiles: true })
+            .then(data => { if (!cancelled) setTaskId(data.commit?.chatId || null); })
             .catch(err => {
                 if (cancelled) return;
-                if (err?.status === 404 || err?.message?.includes('404')) setTaskId(null);
+                if (isNotFound(err)) setTaskId(null);
                 else setError('Failed to load commit chat');
             })
             .finally(() => { if (!cancelled) setLoading(false); });
@@ -95,7 +97,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
         }
         try {
             // Create queue task
-            const res = await getCocClientForWorkspace(workspaceId).queue.enqueue({
+            const res = await enqueueTask(getCocClientForWorkspace(workspaceId), {
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -119,7 +121,8 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             const newTaskId = res.task?.id ?? (res as { id?: string }).id;
             if (!newTaskId) throw new Error('Failed to create commit chat task');
 
-            await getCocClientForWorkspace(workspaceId).git.createCommitChatBinding(workspaceId, commitHash, newTaskId);
+            await gitService(getCocClientForWorkspace(workspaceId))
+                .run({ repoId: workspaceId, op: { case: 'bindChat', value: { sha: commitHash, chatId: newTaskId } } });
 
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
                 setError(null);
@@ -143,7 +146,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             setError(null);
         }
         try {
-            await getCocClientForWorkspace(workspaceId).git.startFreshCommitChat(workspaceId, commitHash);
+            await gitService(getCocClientForWorkspace(workspaceId)).run({ repoId: workspaceId, op: { case: 'freshChat', value: commitHash } });
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
                 setTaskId(null);
                 setError(null);
@@ -184,8 +187,8 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             setError(null);
         }
         try {
-            await getCocClientForWorkspace(requestedWorkspaceId)
-                .git.createCommitChatBinding(requestedWorkspaceId, requestedCommitHash, nextTaskId);
+            await gitService(getCocClientForWorkspace(requestedWorkspaceId))
+                .run({ repoId: requestedWorkspaceId, op: { case: 'bindChat', value: { sha: requestedCommitHash, chatId: nextTaskId } } });
             return true;
         } catch (err: any) {
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {

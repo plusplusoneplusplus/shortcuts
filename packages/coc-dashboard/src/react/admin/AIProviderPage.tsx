@@ -11,15 +11,8 @@ import { readEffortTierSettingsTarget } from './openConfiguration';
 import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { Spinner } from '../ui';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
-import type {
-    ProviderInstallStatus,
-    AgentProvidersQuotaResponse,
-    AdminAutoProviderRoutingConfig,
-    AdminConcreteAgentProvider,
-    AdminDefaultProvider,
-    ProviderQuotaType,
-} from '@plusplusoneplusplus/coc-client';
-import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderInstallStatus, AdminAutoProviderRoutingConfig, AdminConcreteAgentProvider, AdminDefaultProvider } from '@plusplusoneplusplus/coc-shared/coc';
+import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     formatQuotaTypeLabel,
     getFiniteQuotaTypes,
@@ -28,7 +21,10 @@ import {
     getQuotaRiskClasses,
     getTightestFiniteQuotaType,
     getUnlimitedQuotaTypes,
+    providerQuotas,
+    type ProviderQuotaList,
 } from '../shared/quotaUtils';
+import type { QuotaSnapshot } from '@plusplusoneplusplus/coc-api';
 import { PROVIDER_LABELS, ProviderAvatar } from '../shared/providerVisuals';
 import { AdminSubtabRow } from './AdminSubtabRow';
 
@@ -75,7 +71,7 @@ export interface AIProviderPageProps {
     onSave: () => void;
     onCancel: () => void;
 
-    quotaData: AgentProvidersQuotaResponse | null;
+    quotaData: ProviderQuotaList | null;
     quotaLoading: boolean;
     quotaError: string | null;
     onRefreshQuota: (options?: { force?: boolean }) => void;
@@ -197,7 +193,28 @@ function InstallBadge({ status }: { status?: ProviderInstallStatus }) {
     return <span className={`ar-badge ${cls[status]}`} data-testid={`sdk-install-badge-${status}`}>{label[status]}</span>;
 }
 
-function QuotaOverageNote({ quotaType }: { quotaType: ProviderQuotaType }) {
+/** The shared auto-routing resolver reads quota in the server's quota-cache shape. */
+function routerQuotaInput(data: ProviderQuotaList): AgentProvidersQuotaResponse {
+    return {
+        lastUpdated: data.quotaUpdatedAt || null,
+        providers: providerQuotas(data).map(({ id, quota }) => ({
+            id,
+            quotaTypes: quota.snapshots.map(q => ({
+                type: q.type,
+                isUnlimitedEntitlement: q.unlimited,
+                usedRequests: q.usedRequests,
+                entitlementRequests: q.entitlementRequests,
+                remainingPercentage: q.remainingPercentage,
+                usageAllowedWithExhaustedQuota: q.usageAllowedWithExhaustedQuota,
+                overage: q.overage,
+                ...(q.resetDate ? { resetDate: q.resetDate } : {}),
+            })),
+            ...(quota.error ? { error: quota.error } : {}),
+        })),
+    };
+}
+
+function QuotaOverageNote({ quotaType }: { quotaType: QuotaSnapshot }) {
     if (!quotaType.usageAllowedWithExhaustedQuota) return null;
     const overage = Number.isFinite(quotaType.overage) && quotaType.overage > 0 ? ` (${quotaType.overage} over)` : '';
     return (
@@ -207,7 +224,7 @@ function QuotaOverageNote({ quotaType }: { quotaType: ProviderQuotaType }) {
     );
 }
 
-function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData: AgentProvidersQuotaResponse | null }) {
+function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData: ProviderQuotaList | null }) {
     if (!quotaData) {
         return (
             <div className="aip-quota-cell">
@@ -219,7 +236,7 @@ function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData:
             </div>
         );
     }
-    const providerData = quotaData.providers.find(p => p.id === providerId);
+    const providerData = providerQuotas(quotaData).find(p => p.id === providerId)?.quota;
     if (!providerData || providerData.error) {
         return (
             <div className="aip-quota-cell">
@@ -231,7 +248,7 @@ function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData:
             </div>
         );
     }
-    if (!providerData.quotaTypes || providerData.quotaTypes.length === 0) {
+    if (!providerData.snapshots || providerData.snapshots.length === 0) {
         return (
             <div className="aip-quota-cell">
                 <div className="aip-quota-top">
@@ -243,8 +260,8 @@ function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData:
         );
     }
 
-    const unlimitedTypes = getUnlimitedQuotaTypes(providerData.quotaTypes);
-    const finiteTypes = getFiniteQuotaTypes(providerData.quotaTypes);
+    const unlimitedTypes = getUnlimitedQuotaTypes(providerData.snapshots);
+    const finiteTypes = getFiniteQuotaTypes(providerData.snapshots);
 
     if (finiteTypes.length > 0 && (providerId === 'codex' || providerId === 'claude')) {
         return (
@@ -254,7 +271,7 @@ function QuotaCell({ providerId, quotaData }: { providerId: Provider; quotaData:
                     const pct = getQuotaPercent(quotaType.remainingPercentage);
                     const { barClass } = getQuotaRiskClasses(pct);
                     return (
-                        <div className="aip-quota-row" key={`${quotaType.type}-${quotaType.resetDate ?? index}`}>
+                        <div className="aip-quota-row" key={`${quotaType.type}-${quotaType.resetDate || index}`}>
                             <div className="aip-quota-top">
                                 <span className="aip-quota-label">{label}</span>
                                 <strong className="aip-quota-value">{pct}% remaining</strong>
@@ -494,7 +511,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
                     error: providerAvailability['freehand']?.error,
                 },
             },
-            quotaData,
+            quotaData: quotaData ? routerQuotaInput(quotaData) : null,
         })
         : null;
     const autoPreviewSelectedDecision = autoPreview?.decisions.find(decision => decision.selected);
@@ -528,14 +545,14 @@ export function AIProviderPage(props: AIProviderPageProps) {
 
     const overallQuotaRisk = (() => {
         if (!quotaData) return { badge: 'No data', cls: '', note: 'Quota not loaded' };
-        const allProviders = quotaData.providers.filter(p => !p.error);
+        const allProviders = providerQuotas(quotaData).filter(p => !p.quota.error);
         const tightest = getMostConstrainedProviderQuota(quotaData);
         if (tightest) {
             const { badgeClass, badgeLabel } = getQuotaRiskClasses(tightest.remainingPercent);
             const label = badgeLabel === 'OK' ? 'Healthy' : badgeLabel;
             return { badge: label, cls: badgeClass, note: `${tightest.remainingPercent}% remaining` };
         }
-        const unlimited = allProviders.flatMap(p => getUnlimitedQuotaTypes(p.quotaTypes));
+        const unlimited = allProviders.flatMap(p => getUnlimitedQuotaTypes(p.quota.snapshots));
         if (unlimited.length > 0) {
             return { badge: 'Healthy', cls: 'ar-badge-success', note: `${unlimited.length} unlimited pool${unlimited.length !== 1 ? 's' : ''}` };
         }

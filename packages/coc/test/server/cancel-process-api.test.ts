@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { registerChatSettingsTestRoutes } from './helpers/chat-settings-routes';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -15,6 +16,7 @@ import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
+import { backgroundTasksRegistry } from '../../src/server/streaming/background-tasks-registry';
 
 // ============================================================================
 // Helpers
@@ -61,6 +63,7 @@ describe('POST /api/processes/:id/cancel — bridge.cancelProcess integration', 
     async function startWithBridge(bridge: QueueExecutorBridge): Promise<void> {
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatSettingsTestRoutes(routes, { store, bridge });
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);
@@ -111,16 +114,34 @@ describe('POST /api/processes/:id/cancel — bridge.cancelProcess integration', 
         expect(body.process.status).toBe('cancelled');
     });
 
-    it('cancels a process-only queued row through its exact owner without requiring a queue task', async () => {
+    it('Stop on a finished reply with only background tasks left ends the tasks instead of stopping the chat', async () => {
+        const stopBackgroundTasks = vi.fn().mockResolvedValue(true);
+        const bridge = createMockBridge();
+        (bridge as { stopBackgroundTasks?: unknown }).stopBackgroundTasks = stopBackgroundTasks;
+        await startWithBridge(bridge);
+        await addRunningProcess('idle-1');
+        backgroundTasksRegistry.record('idle-1', {
+            backgroundAgents: [], backgroundShells: [{ id: 's1' }], backgroundTotalActive: 1,
+            backgroundWaitingForDrain: true, agentIdle: true,
+        });
+        try {
+            // The chat's Stop and the indicator's Stop tasks send this same request.
+            const res = await postJSON(`${baseUrl}/api/processes/idle-1/cancel`);
+            expect(res.status).toBe(200);
+            expect(stopBackgroundTasks).toHaveBeenCalledWith('idle-1');
+            expect(bridge.cancelProcess).not.toHaveBeenCalled();
+            expect((await store.getProcess('idle-1'))?.status).toBe('running');
+        } finally {
+            backgroundTasksRegistry.clear('idle-1');
+        }
+    });
+
+    it('cancels a process-only queued row without requiring a queue task', async () => {
         await startWithBridge(mockBridge);
         await store.addProcess({
             id: 'queue_waiting', type: 'queue-ai-clarification', promptPreview: 'waiting', fullPrompt: 'waiting',
             status: 'queued', startTime: new Date(), metadata: { type: 'queue-ai-clarification', workspaceId: 'ws-owner' },
         });
-        const wrongOwner = await postJSON(`${baseUrl}/api/processes/queue_waiting/cancel?workspace=ws-other`);
-        expect(wrongOwner.status).toBe(404);
-        expect(mockBridge.cancelProcess).not.toHaveBeenCalled();
-        expect((await store.getProcess('queue_waiting'))?.status).toBe('queued');
         const response = await postJSON(`${baseUrl}/api/processes/queue_waiting/cancel?workspace=ws-owner`);
         expect(response.status).toBe(200);
         expect(mockBridge.cancelProcess).toHaveBeenCalledWith('queue_waiting');

@@ -1,9 +1,18 @@
 /**
- * Connected accounts API client (`/api/accounts`). The server never returns
- * tokens; these shapes mirror `coc/src/server/accounts`.
+ * Connected accounts over SettingService (ListAccounts ... DeleteAccount;
+ * rules and bindings are settings),
+ * aimed at the server the given `CocClient` reaches. The server never returns
+ * tokens; these view shapes mirror `coc/src/server/accounts`.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import {
+    AccountBindingScope, AccountProvider, AccountSignInState, AccountSource, SettingScopeKind, SettingService,
+    type Account, type AccountSignIn,
+} from '@plusplusoneplusplus/coc-api';
+import type { CocClient } from '../../api/coc-client';
+import { createRpcClient } from '../../api/rpc';
 
 export interface ConnectedAccountView {
     id: string;
@@ -40,26 +49,90 @@ export interface SignInSession { id: string; provider: 'github' | 'ado'; host: s
 
 export interface AzureCliAccountView { upn: string; tenant: string; subscription: string; label?: string; isActive: boolean }
 
-const enc = encodeURIComponent;
+const PROVIDER = { [AccountProvider.ADO]: 'ado' } as Partial<Record<AccountProvider, 'ado'>>;
+const SOURCE: Partial<Record<AccountSource, ConnectedAccountView['source']>> = {
+    [AccountSource.OAUTH]: 'oauth', [AccountSource.PAT]: 'pat', [AccountSource.GH_CLI]: 'gh-cli', [AccountSource.AZURE_CLI]: 'azure-cli',
+};
 
-export function accountsApi(client: CocClient) {
+function toView(a: Account): ConnectedAccountView {
     return {
-        list: () => client.request<AccountsState>('/accounts'),
-        startGitHubSignIn: (host?: string) => client.request<SignInSession>('/accounts/github/sign-in', { method: 'POST', body: host ? { host } : {} }),
-        addGitHubToken: (token: string, host?: string) => client.request<ConnectedAccountView>('/accounts/github/token', { method: 'POST', body: { token, host } }),
-        importGitHubCli: () => client.request<{ imported: ConnectedAccountView[]; failed: Array<{ host: string; login: string; error: string }> }>(
-            '/accounts/github/import-gh-cli', { method: 'POST', body: {} }),
-        listAzureCliAccounts: () => client.request<{ accounts: AzureCliAccountView[]; error?: string }>('/accounts/ado/cli-accounts'),
-        addAzureCliAccount: (upn: string, tenant: string) => client.request<ConnectedAccountView>('/accounts/ado', { method: 'POST', body: { upn, tenant } }),
-        startAzureCliSignIn: () => client.request<SignInSession>('/accounts/ado/sign-in', { method: 'POST', body: {} }),
-        getSignIn: (id: string) => client.request<SignInSession>(`/accounts/sign-in/${enc(id)}`),
-        cancelSignIn: (id: string) => client.request<void>(`/accounts/sign-in/${enc(id)}`, { method: 'DELETE' }),
-        verify: () => client.request<AccountsState>('/accounts/verify', { method: 'POST', body: {} }),
-        setRules: (rules: AccountRuleView[]) => client.request<AccountsState>('/accounts/rules', { method: 'PUT', body: { rules } }),
-        setBinding: (binding: { scope: 'repo' | 'project'; key: string; host: string; login: string | null }) =>
-            client.request<AccountsState>('/accounts/bindings', { method: 'PUT', body: binding }),
-        setDefault: (id: string) => client.request<AccountsState>(`/accounts/${enc(id)}/default`, { method: 'POST', body: {} }),
-        remove: (id: string) => client.request<void>(`/accounts/${enc(id)}`, { method: 'DELETE' }),
+        id: a.id, provider: PROVIDER[a.provider] ?? 'github', host: a.host, login: a.login,
+        ...(a.displayName ? { displayName: a.displayName } : {}),
+        ...(a.avatarUrl ? { avatarUrl: a.avatarUrl } : {}),
+        source: SOURCE[a.source] ?? 'pat',
+        ...(a.tenant ? { tenant: a.tenant } : {}),
+        ...(a.scopes.length ? { scopes: [...a.scopes] } : {}),
+        ...(a.needsSignIn ? { needsSignIn: true } : {}),
+        isDefault: a.isDefault,
+    };
+}
+
+function toSession(s: AccountSignIn | undefined): SignInSession {
+    if (!s) {throw new Error('The server did not answer a sign-in');}
+    const status: SignInStatus = s.state === AccountSignInState.WAITING
+        ? { state: 'waiting', userCode: s.userCode, verificationUri: s.verificationUri, expiresAt: Number(s.expiresAt) }
+        : s.state === AccountSignInState.DONE && s.account ? { state: 'done', account: toView(s.account) }
+            : s.state === AccountSignInState.FAILED ? { state: 'failed', error: s.error } : { state: 'starting' };
+    return { id: s.id, provider: PROVIDER[s.provider] ?? 'github', host: s.host, status };
+}
+
+function toState(r: { accounts: Account[]; rules: Array<{ pattern: string; login: string }>; bindings: Array<{ scope: AccountBindingScope; key: string; host: string; login: string }>; githubSignIn: boolean }): AccountsState {
+    return {
+        accounts: r.accounts.map(toView),
+        rules: r.rules.map(x => ({ pattern: x.pattern, login: x.login })),
+        bindings: r.bindings.map(b => ({ scope: b.scope === AccountBindingScope.PROJECT ? 'project' : 'repo', key: b.key, host: b.host, login: b.login })),
+        githubSignIn: r.githubSignIn,
+    };
+}
+
+const mask = (...paths: string[]) => ({ paths });
+
+export function accountsApi(client: Pick<CocClient, 'options'>) {
+    const { baseUrl, apiBasePath, fetch: clientFetch } = client.options;
+    const rpc = createRpcClient(SettingService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch: clientFetch });
+    const account = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => {
+        const answer = await rpc.createAccount({ source });
+        if (!answer.account) {throw new Error('The server did not answer an account');}
+        return toView(answer.account);
+    };
+    const signIn = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => toSession((await rpc.createAccount({ source })).signIn);
+    return {
+        list: async () => toState(await rpc.listAccounts({})),
+        startGitHubSignIn: (host?: string) => signIn({ case: 'githubSignIn', value: { host: host ?? '' } }),
+        addGitHubToken: (token: string, host?: string) => account({ case: 'githubToken', value: { token, host: host ?? '' } }),
+        importGitHubCli: async () => {
+            const answer = await rpc.createAccount({ source: { case: 'githubCliImport', value: {} } });
+            return { imported: answer.imported.map(toView), failed: answer.failed.map(f => ({ host: f.host, login: f.login, error: f.error })) };
+        },
+        listAzureCliAccounts: async () => {
+            const answer = await rpc.listAccounts({ azureCli: true });
+            const accounts: AzureCliAccountView[] = answer.azureCliAccounts.map(a => ({
+                upn: a.upn, tenant: a.tenant, subscription: a.subscription, ...(a.label ? { label: a.label } : {}), isActive: a.isActive,
+            }));
+            return answer.azureCliError ? { accounts, error: answer.azureCliError } : { accounts };
+        },
+        addAzureCliAccount: (upn: string, tenant: string) => account({ case: 'azureCli', value: { upn, tenant } }),
+        startAzureCliSignIn: () => signIn({ case: 'azureCliSignIn', value: {} }),
+        getSignIn: async (id: string) => toSession((await rpc.getAccountSignIn({ id })).signIn),
+        cancelSignIn: async (id: string) => { await rpc.deleteAccountSignIn({ id }); },
+        verify: async () => toState(await rpc.listAccounts({ verify: true })),
+        /** Rules are the SERVER setting "accounts.rules". */
+        setRules: async (rules: AccountRuleView[]) => {
+            await rpc.updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { 'accounts.rules': fromJson(ValueSchema, rules.map(r => ({ pattern: r.pattern, login: r.login }))) } });
+            return toState(await rpc.listAccounts({}));
+        },
+        /** A binding is the repo's or project's "accounts.bindings.<host>" setting; a null login clears it. */
+        setBinding: async (binding: { scope: 'repo' | 'project'; key: string; host: string; login: string | null }) => {
+            const scope = { kind: binding.scope === 'project' ? SettingScopeKind.PROJECT : SettingScopeKind.WORKSPACE, id: binding.key };
+            const key = `accounts.bindings.${binding.host}`;
+            await rpc.updateSettings(binding.login ? { scope, values: { [key]: fromJson(ValueSchema, binding.login) } } : { scope, removeKeys: [key] });
+            return toState(await rpc.listAccounts({}));
+        },
+        setDefault: async (id: string) => {
+            await rpc.updateAccount({ account: { id, isDefault: true }, updateMask: mask('is_default') });
+            return toState(await rpc.listAccounts({}));
+        },
+        remove: async (id: string) => { await rpc.deleteAccount({ id }); },
     };
 }
 

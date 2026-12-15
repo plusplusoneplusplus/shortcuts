@@ -10,7 +10,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { formatRelativeTime } from '../../utils/format';
 import { GitAutoPullControl, type AutoPullSetting } from './GitAutoPullControl';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 
 interface GitPanelHeaderProps {
     /** Optional repo-group member selector, placed before the branch pill. */
@@ -43,7 +43,7 @@ interface GitPanelHeaderProps {
     autoPull?: AutoPullSetting;
     onAutoPullChange?: (next: AutoPullSetting) => void;
     /** Server-owned schedule + last run, surfaced read-only inside the control. */
-    autoPullStatus?: GitAutoPullStatusResponse;
+    autoPullStatus?: AutoPullStatus;
     lastRefreshedAt?: number | null;
     /**
      * Slim single-row variant for when the toolbar is hoisted into the
@@ -105,7 +105,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
             {/* Branch: a breadcrumb segment after the repo selector, opening the branch dropdown */}
             {repositorySelector && <span className="text-[#c0c0c0] dark:text-[#555] shrink-0 [@container_(max-width:279px)]:hidden" aria-hidden="true">/</span>}
             <button
-                className={`inline-flex items-center font-mono text-[#1e1e1e] dark:text-[#ccc] rounded truncate ${repositorySelector ? 'min-w-[3.5rem] shrink-[3] max-w-[7rem] [@container_(max-width:279px)]:hidden' : `min-w-0 ${compact ? 'max-w-[160px]' : 'max-w-[360px]'}`} ${compact ? 'gap-1 px-1 py-0 text-[10px] leading-[16px]' : 'gap-1.5 px-1.5 py-[2px] text-[11px] leading-[18px]'} ${onBranchClick ? 'cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]' : 'cursor-default'}`}
+                className={`inline-flex items-center font-mono text-[#1e1e1e] dark:text-[#ccc] rounded truncate ${repositorySelector ? 'min-w-[3.5rem] shrink-[3] max-w-[7rem] [@container_(max-width:279px)]:hidden' : `min-w-0 ${compact ? 'max-w-[160px]' : 'max-w-[360px]'}`} ${compact ? 'gap-1 px-1 py-0 text-[10px] leading-[16px]' : 'gap-1.5 px-1.5 py-[2px] text-[11px] leading-[18px]'} ${onBranchClick ? 'cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]' : 'cursor-default'}`}
                 title={branch}
                 data-testid="git-branch-pill"
                 onClick={e => onBranchClick?.(e.currentTarget.getBoundingClientRect())}

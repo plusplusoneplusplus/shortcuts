@@ -9,18 +9,19 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-client';
+import type { File } from '@plusplusoneplusplus/coc-api';
+import { canvasIdOf, canvasLanguageOf, canvasTypeOf, type CanvasDoc } from '../canvasRecords';
 import type { CanvasKind, SaveState, ViewMode } from '../canvas-panel-model';
 import type { CanvasExport } from '../hooks/useCanvasExport';
 import type { CanvasVersions } from '../hooks/useCanvasVersions';
 import { ChevronDownIcon, CloseIcon, CollapseIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
 
 export interface CanvasPanelHeaderProps {
-    canvas: Canvas | null;
+    canvas: CanvasDoc | null;
     canvasId: string;
     title: string;
     kind: CanvasKind;
-    availableCanvases: CanvasSummary[];
+    availableCanvases: File[];
     onSelectCanvas?: (canvasId: string) => void;
     /** Host-provided control rendered right after the title. */
     titleAccessory?: ReactNode;
@@ -82,7 +83,7 @@ export function CanvasPanelHeader({
     }, [canvasId]);
 
     const canSwitchCanvas = availableCanvases.length >= 2 && !!onSelectCanvas;
-    const isCopilotExtension = canvas?.type === 'copilot-extension';
+    const isCopilotExtension = canvasTypeOf(canvas) === 'copilot-extension';
 
     return (
         <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#474749] shrink-0">
@@ -92,7 +93,7 @@ export function CanvasPanelHeader({
                         <button
                             ref={titleSwitcherButtonRef}
                             type="button"
-                            className="group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             title={title}
                             data-testid="canvas-panel-title"
                             aria-haspopup="menu"
@@ -112,20 +113,21 @@ export function CanvasPanelHeader({
                                 data-testid="canvas-panel-title-menu"
                             >
                                 {availableCanvases.map(item => {
-                                    const active = item.id === canvasId;
+                                    const itemId = canvasIdOf(item);
+                                    const active = itemId === canvasId;
                                     return (
                                         <button
-                                            key={item.id}
+                                            key={itemId}
                                             type="button"
                                             role="menuitem"
                                             aria-current={active ? 'true' : undefined}
-                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#e8f3ff] dark:bg-[#04395e] text-[#005a9e] dark:text-[#9cdcfe] font-semibold' : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#f2f1fd] dark:bg-[#2b2752] text-[#4a3bcc] dark:text-[#9cdcfe] font-semibold' : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                                             data-testid="canvas-panel-title-option"
-                                            data-canvas-id={item.id}
-                                            title={item.title}
-                                            onClick={() => { setTitleSwitcherOpen(false); onSelectCanvas?.(item.id); }}
+                                            data-canvas-id={itemId}
+                                            title={item.name}
+                                            onClick={() => { setTitleSwitcherOpen(false); onSelectCanvas?.(itemId); }}
                                         >
-                                            {item.title}
+                                            {item.name}
                                         </button>
                                     );
                                 })}
@@ -141,7 +143,7 @@ export function CanvasPanelHeader({
             {titleAccessory && <div className="flex flex-1 min-w-0 items-center">{titleAccessory}</div>}
             {kind.isCode && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-[#e0e0e0] dark:border-[#474749] text-[#848484] shrink-0" data-testid="canvas-panel-language">
-                    {canvas?.language ?? 'code'}
+                    {canvasLanguageOf(canvas) ?? 'code'}
                 </span>
             )}
             {isCopilotExtension && (
@@ -202,7 +204,7 @@ export function CanvasPanelHeader({
                 <div className="flex rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden shrink-0">
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'preview' ? 'bg-[#0078d4] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'preview' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                         onClick={() => onModeChange('preview')}
                         data-testid="canvas-panel-mode-preview"
                     >
@@ -210,7 +212,7 @@ export function CanvasPanelHeader({
                     </button>
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'edit' ? 'bg-[#0078d4] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'edit' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                         onClick={() => onModeChange('edit')}
                         data-testid="canvas-panel-mode-edit"
                     >
@@ -242,7 +244,7 @@ export function CanvasPanelHeader({
                             <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={exporter.download} data-testid="canvas-panel-export-download">
                                 Download file
                             </button>
-                            {canvas.type !== 'kusto' && !kind.isHtml && !kind.isImage && (
+                            {canvasTypeOf(canvas) !== 'kusto' && !kind.isHtml && !kind.isImage && (
                                 <button
                                     type="button"
                                     className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
@@ -252,7 +254,7 @@ export function CanvasPanelHeader({
                                     Export as HTML
                                 </button>
                             )}
-                            {canvas.type === 'markdown' && (
+                            {canvasTypeOf(canvas) === 'markdown' && (
                                 <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.saveToNotes()} data-testid="canvas-panel-export-notes">
                                     Save to Notes
                                 </button>

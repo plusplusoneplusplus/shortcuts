@@ -2,24 +2,37 @@
  * DataOperationsPanel — the admin Data tab: storage backend summary, JSON
  * backup (export / preview / import), and the destructive Danger Zone (wipe).
  *
- * Import and wipe are two-step, token-confirmed flows; that state machine and
- * every button id live here, isolated from the routine settings cards so a
- * change to one high-risk operation can't perturb the other tabs.
+ * The import preview reads the export file's metadata here, in the browser;
+ * wipe is a two-step, token-confirmed flow. That state machine and every
+ * button id live here, isolated from the routine settings cards so a change
+ * to one high-risk operation can't perturb the other tabs.
  */
 import { Suspense, lazy, useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { Spinner } from '../ui';
 import { AdminRow, AdminSeg } from './adminControls';
 import { useAdminServer } from './adminTarget';
 
 const StorageSection = lazy(() => import('./StorageSection'));
 
-function formatBytes(bytes: number): string {
-    if (bytes === 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-    const value = bytes / Math.pow(1024, i);
-    return value.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+/**
+ * What an export file holds, read from its metadata. The server validates the
+ * whole file (schema version included) when it is imported.
+ */
+export function previewExportFile(payload: unknown): { valid: true; lines: string[] } | { valid: false; error: string } {
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        return { valid: false, error: 'Payload must be a non-null object' };
+    }
+    const file = payload as { metadata?: { processCount?: unknown; workspaceCount?: unknown }; processes?: unknown };
+    if (typeof file.metadata !== 'object' || file.metadata === null || !Array.isArray(file.processes)) {
+        return { valid: false, error: 'Not a CoC export file' };
+    }
+    const lines: string[] = [];
+    if (typeof file.metadata.processCount === 'number') lines.push('Processes: ' + file.metadata.processCount);
+    if (typeof file.metadata.workspaceCount === 'number') lines.push('Workspaces: ' + file.metadata.workspaceCount);
+    return { valid: true, lines: lines.length ? lines : ['Processes: ' + file.processes.length] };
 }
 
 export interface DataOperationsPanelProps {
@@ -38,7 +51,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
     const [importPreview, setImportPreview] = useState<string | null>(null);
     const [importStatus, setImportStatus] = useState<string>('');
     // Wipe
-    const [wipeToken, setWipeToken] = useState<string | null>(null);
+    const [wipeConfirming, setWipeConfirming] = useState(false);
     const [wipeStatus, setWipeStatus] = useState<string>('');
     const [wipePreview, setWipePreview] = useState<string | null>(null);
 
@@ -74,18 +87,13 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
         setImportStatus('Loading preview…');
         try {
             const text = await importFile.text();
-            const payload = JSON.parse(text);
-            const data = await adminServer.client.admin.previewImport(payload);
-            if (!data.valid) {
-                setImportPreview('Preview failed: ' + (data?.error || 'Invalid file'));
+            const preview = previewExportFile(JSON.parse(text));
+            if (!preview.valid) {
+                setImportPreview('Preview failed: ' + preview.error);
                 setImportStatus('Preview failed.');
                 return;
             }
-            const p = data.preview;
-            const lines: string[] = [];
-            if (p.processCount != null) lines.push('Processes: ' + p.processCount);
-            if (p.workspaceCount != null) lines.push('Workspaces: ' + p.workspaceCount);
-            setImportPreview(lines.length ? lines.join('\n') : JSON.stringify(p, null, 2));
+            setImportPreview(preview.lines.join('\n'));
             setImportStatus('Preview loaded.');
         } catch (err: unknown) {
             if (err instanceof SyntaxError) {
@@ -96,11 +104,10 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
                 setImportStatus('Preview failed.');
             }
         }
-    }, [adminServer, importFile]);
+    }, [importFile]);
 
     const handleImport = useCallback(async () => {
         if (!importFile) { setImportStatus('Please select a JSON file first.'); return; }
-        setImportStatus('Requesting confirmation token…');
         let payload: unknown;
         try {
             const text = await importFile.text();
@@ -109,17 +116,9 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             setImportStatus('Import failed: ' + getSpaCocClientErrorMessage(err, 'Invalid JSON file.'));
             return;
         }
-        let tokenRes: { token?: string } | null = null;
-        try {
-            tokenRes = await adminServer.client.admin.getImportToken();
-        } catch {
-            setImportStatus('Failed to get import token.');
-            return;
-        }
-        if (!tokenRes?.token) { setImportStatus('Failed to get import token.'); return; }
         setImportStatus('Importing…');
         try {
-            await adminServer.client.admin.importData(payload, { token: tokenRes.token, mode: importMode });
+            await adminServer.client.admin.importData(payload, { mode: importMode });
             setImportStatus('Import complete.');
             addToast('Import complete', 'success');
             onDataChanged();
@@ -130,45 +129,43 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
 
     const handlePreviewWipe = useCallback(async () => {
         try {
-            const data = await adminServer.client.admin.getDataStats();
-            const lines: string[] = [];
-            if (data.processCount != null) lines.push('Processes: ' + data.processCount);
-            if (data.totalBytes != null) lines.push('Disk: ' + formatBytes(data.totalBytes));
-            setWipePreview(lines.length ? lines.join('\n') : JSON.stringify(data, null, 2));
+            const { server } = await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({ readMask: { paths: ['data_stats'] } });
+            const data = server?.dataStats?.stats;
+            if (!data) throw new Error('no data stats');
+            setWipePreview([
+                'Processes: ' + data.processes,
+                'Workspaces: ' + data.workspaces,
+                'Queue tasks: ' + data.queues,
+                'Schedules: ' + data.schedules,
+                'Git operations: ' + data.gitOps,
+                'Repo preferences: ' + data.repoPreferences,
+            ].join('\n'));
         } catch {
             setWipePreview('Failed to load preview.');
         }
     }, [adminServer]);
 
-    const handleWipeStep1 = useCallback(async () => {
-        setWipeStatus('Requesting confirmation token…');
-        try {
-            const data = await adminServer.client.admin.getWipeToken();
-            if (!data.token) throw new Error('No token received');
-            setWipeToken(data.token);
-            setWipeStatus('');
-        } catch (err: unknown) {
-            const detail = getSpaCocClientErrorMessage(err, '');
-            setWipeStatus(detail ? `Failed to get wipe token: ${detail}` : 'Failed to get wipe token');
-        }
-    }, [adminServer]);
+    const handleWipeStep1 = useCallback(() => {
+        setWipeConfirming(true);
+        setWipeStatus('');
+    }, []);
 
     const handleWipeConfirm = useCallback(async () => {
-        if (!wipeToken) return;
+        if (!wipeConfirming) return;
         setWipeStatus('Wiping data…');
         try {
-            await adminServer.client.admin.wipeData({ token: wipeToken });
+            await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).wipeData({});
             setWipeStatus('Data wiped successfully.');
             addToast('Data wiped', 'success');
-            setWipeToken(null);
+            setWipeConfirming(false);
             onDataChanged();
         } catch (err: unknown) {
             setWipeStatus('Wipe failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
         }
-    }, [adminServer, wipeToken, addToast, onDataChanged]);
+    }, [adminServer, wipeConfirming, addToast, onDataChanged]);
 
     const handleWipeCancel = useCallback(() => {
-        setWipeToken(null);
+        setWipeConfirming(false);
         setWipeStatus('Cancelled.');
     }, []);
 
@@ -250,7 +247,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
                         hint="Deletes every process, conversation, and workspace. Tokens and preferences are kept."
                     >
                         <button id="admin-preview-wipe" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewWipe}>Preview</button>
-                        {wipeToken === null ? (
+                        {!wipeConfirming ? (
                             <button id="admin-wipe-btn" type="button" className="ar-btn ar-btn-danger-outline ar-btn-sm" onClick={handleWipeStep1}>Wipe Data</button>
                         ) : (
                             <>

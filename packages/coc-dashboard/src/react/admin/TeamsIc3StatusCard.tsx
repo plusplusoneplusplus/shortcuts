@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
+import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
+import { messagingFetch } from '../api/messagingConnections';
 
 const LABELS = {
     disabled: 'Disabled', connecting: 'Connecting', connected: 'Connected',
@@ -54,7 +55,7 @@ export function TeamsIc3StatusCard() {
         setReactionError(false);
         const pollOwnCommands = async () => {
             try {
-                const response = await server.fetch(`${server.apiBase}/messaging/teams/ic3-own-commands/status`, {
+                const response = await messagingFetch({ apiBase: server.apiBase, fetch: server.fetch })(`${server.apiBase}/messaging/teams/ic3-own-commands/status`, {
                     cache: 'no-store', signal: controller.signal,
                 });
                 if (!response.ok) throw new Error('IC3 status unavailable');
@@ -85,7 +86,7 @@ export function TeamsIc3StatusCard() {
         };
         const pollReactions = async () => {
             try {
-                const response = await server.fetch(`${server.apiBase}/messaging/teams/reactions/status`, {
+                const response = await messagingFetch({ apiBase: server.apiBase, fetch: server.fetch })(`${server.apiBase}/messaging/teams/reactions/status`, {
                     cache: 'no-store', signal: controller.signal,
                 });
                 if (!response.ok) throw new Error('Reaction status unavailable');
