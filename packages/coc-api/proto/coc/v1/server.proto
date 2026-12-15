@@ -13,6 +13,17 @@ service ServerService {
   rpc GetTokenUsage(GetTokenUsageRequest) returns (GetTokenUsageResponse);
   // Time to first token and tokens per second of finished turns, grouped.
   rpc GetTurnPerformance(GetTurnPerformanceRequest) returns (GetTurnPerformanceResponse);
+  // Remote delegation, called by another CoC server that sends a chat, a Ralph
+  // run or a follow-up here. The caller polls; this server never calls back.
+  // GetDelegationCapabilities says whether this server takes delegations with
+  // result return (NotFound when it does not).
+  rpc GetDelegationCapabilities(GetDelegationCapabilitiesRequest) returns (GetDelegationCapabilitiesResponse);
+  // AdmitDelegation admits a launch, Ralph run or follow-up once per request
+  // and answers its receipt. InvalidArgument proves nothing was admitted;
+  // PermissionDenied: the request belongs to another caller.
+  rpc AdmitDelegation(AdmitDelegationRequest) returns (AdmitDelegationResponse);
+  // GetDelegationReceipt reads an admitted request's receipt again.
+  rpc GetDelegationReceipt(GetDelegationReceiptRequest) returns (GetDelegationReceiptResponse);
   // Voice dictation on this machine: engine state and the whisper.cpp model
   // catalog. Transcription always runs on the server that serves the client.
   rpc GetVoice(GetVoiceRequest) returns (GetVoiceResponse);
@@ -37,6 +48,38 @@ service ServerService {
   // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
   // still runs.
   rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
+}
+
+message GetDelegationCapabilitiesRequest {}
+
+message GetDelegationCapabilitiesResponse {
+  int32 version = 1;
+  // Results of admitted work can be read back.
+  bool results = 2;
+  // The caller polls for receipts; this server never calls it.
+  bool sender_polling = 3;
+  string server_identity = 4;
+}
+
+// Delegation payloads are carried as the JSON the delegation protocol signs and
+// digests, so both sides hash the same bytes.
+message AdmitDelegationRequest {
+  // The caller's claim, with its private per-request proof token.
+  string claim_json = 1;
+  // What to run: kind (launch, ralph or follow-up), workspace and body.
+  string intent_json = 2;
+}
+
+message AdmitDelegationResponse {
+  string receipt_json = 1;
+}
+
+message GetDelegationReceiptRequest {
+  string claim_json = 1;
+}
+
+message GetDelegationReceiptResponse {
+  string receipt_json = 1;
 }
 
 message VoiceDownload {
