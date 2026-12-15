@@ -1,29 +1,10 @@
-import type {
-  BrowseWorkspaceFoldersOptions,
-  BrowseWorkspaceFoldersResponse,
-} from '../contracts';
-import type { CocRequestOptions, RequestAdapter } from '../types';
-import { encodePathSegment } from '../url';
-
-function serializeBrowseOptions(path: string, options?: BrowseWorkspaceFoldersOptions): CocRequestOptions['query'] {
-  return {
-    path,
-    showHidden: options?.showHidden,
-  };
-}
-
 /**
- * What is left of the workspace REST client: folder browsing and
- * instructions. The registry itself (list, register, update, delete, discover,
- * active report) is on ProjectService.
+ * What is left of the workspace REST client: nothing but the domain slot.
+ * The registry itself (list, register, update, delete, discover, active
+ * report) is on ProjectService and folder browsing is FileService on a
+ * server root; compat facades layer their methods on this object.
  */
 export class WorkspacesClient {
-  constructor(private readonly transport: RequestAdapter) {}
-
-  browseFolders(path: string, options?: BrowseWorkspaceFoldersOptions): Promise<BrowseWorkspaceFoldersResponse> {
-    return this.transport.request<BrowseWorkspaceFoldersResponse>('/fs/browse', {
-      query: serializeBrowseOptions(path, options),
-    });
-  }
-
+  // Kept so `client.workspaces` / `client.repos` stay a stable object that
+  // compat facades can extend.
 }

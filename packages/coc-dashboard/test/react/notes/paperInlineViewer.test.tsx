@@ -31,17 +31,7 @@ vi.mock('@plusplusoneplusplus/tiptap-embeds/pdf', async (importOriginal) => ({
 import { PaperInlineViewer } from '../../../src/react/features/notes/editor/extensions/PaperInlineViewer';
 import type { PaperLinkInfo } from '../../../src/react/features/notes/editor/extensions/paperLink';
 
-const ARXIV: PaperLinkInfo = {
-    kind: 'arxiv',
-    href: 'https://arxiv.org/pdf/2104.04473',
-    arxiv: {
-        arxivId: '2104.04473',
-        arxivIdBase: '2104.04473',
-        pdfUrl: 'https://arxiv.org/pdf/2104.04473',
-        absUrl: 'https://arxiv.org/abs/2104.04473',
-        filename: '2104.04473',
-    } as any,
-};
+const ARXIV: PaperLinkInfo = { kind: 'pdf', href: 'https://example.org/pdf/2104.04473.pdf' };
 
 const PDF: PaperLinkInfo = { kind: 'pdf', href: 'https://example.com/paper.pdf' };
 const CACHE_URL = '/api/workspaces/ws1/notes/image?path=.papers%2F2104.04473.pdf';

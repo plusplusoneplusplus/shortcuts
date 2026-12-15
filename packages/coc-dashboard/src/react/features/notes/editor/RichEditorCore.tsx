@@ -74,9 +74,8 @@ export interface RichEditorCoreProps {
     workspaceId?: string;
     /**
      * paper-link-embed (AC-03/AC-04): resolve a decorated paper link to a
-     * pdf.js-loadable target ({url,label}). For arXiv the host ingests + caches
-     * the PDF (`.papers/<id>.pdf`); for a direct `.pdf` it echoes the href. Wires
-     * the Open inline (ephemeral) and Popout (maximized modal) actions. Undefined
+     * pdf.js-loadable target ({url,label}); for a direct `.pdf` it echoes the
+     * href. Wires the Open inline (ephemeral) and Popout (maximized modal) actions. Undefined
      * → those two actions are inert (New tab still works standalone).
      */
     resolvePaperSource?: (info: PaperLinkInfo) => Promise<PdfPopupTarget>;

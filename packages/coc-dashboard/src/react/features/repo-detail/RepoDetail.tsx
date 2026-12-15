@@ -27,7 +27,8 @@ import { ErrorBoundary } from '../../ui/ErrorBoundary';
 
 import { GenerateTaskDialog } from '../../tasks/GenerateTaskDialog';
 import { TasksPanel } from '../../tasks/TasksPanel';
-import { fetchApi } from '../../hooks/useApi';
+import { createRpcClient } from '../../api/rpc';
+import { ChatService } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
 import { useWorkspaceQueueSeed } from '../../queue/hooks/useWorkspaceQueueSeed';
@@ -379,11 +380,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     async function handleLaunchCli() {
         setIsLaunchingCli(true);
         try {
-            await fetchApi('/chat/launch-terminal', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ workingDirectory: ws.rootPath }),
-            });
+            await createRpcClient(ChatService).launchTerminal({ workingDirectory: ws.rootPath });
         } finally {
             setIsLaunchingCli(false);
         }

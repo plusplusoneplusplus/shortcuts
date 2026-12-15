@@ -105,7 +105,6 @@ describe('CocClient integration wiring', () => {
     const httpDomains = [
       client.notes,
       client.processes,
-      client.workspaces,
     ];
 
     for (const domain of httpDomains) {
@@ -115,13 +114,13 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
-    await client.notes.listChatBindings('repo-a');
+    await client.notes.uploadImage('repo-a', 'a.png', '');
     await client.request('/workspaces');
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
-      '/workspaces/repo-a/notes/chat-bindings',
+      '/workspaces/repo-a/notes/image',
       '/workspaces',
       '/direct',
     ]);

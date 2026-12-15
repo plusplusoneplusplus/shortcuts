@@ -1,5 +1,5 @@
 /**
- * Covers where a note's `.comments.json` / `.paper-annotations.json` file lands
+ * Covers where a note's `.comments.json` file lands
  * and which note paths a workspace may annotate at all.
  */
 
@@ -12,7 +12,6 @@ import type { ResolvedNotesRoot } from '../../src/server/notes/notes-root-resolv
 import { resolveNoteSidecarPath } from '../../src/server/notes/notes-sidecar-resolver';
 
 const COMMENTS = '.comments.json';
-const ANNOTATIONS = '.paper-annotations.json';
 
 describe('resolveNoteSidecarPath', () => {
     let dataDir: string;
@@ -79,12 +78,6 @@ describe('resolveNoteSidecarPath', () => {
 
         expect(result).toBe(managedPath('.', path.join('docs', 'design.md')));
         expect(result).not.toContain(workspaceDir + path.sep + 'docs');
-    });
-
-    it('uses the same managed placement for paper annotations', async () => {
-        const absNotePath = path.join(workspaceDir, 'paper.md');
-        const result = await resolve(absNotePath, defaultRoot, ANNOTATIONS);
-        expect(result).toBe(managedPath('.', 'paper.md', ANNOTATIONS));
     });
 
     it('keeps the workspace-root bucket distinct from repo-folder root buckets', async () => {

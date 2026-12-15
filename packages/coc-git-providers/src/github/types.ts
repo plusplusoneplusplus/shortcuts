@@ -78,6 +78,8 @@ export interface GitHubComment {
     start_line?: number | null;
     original_start_line?: number | null;
     side?: 'RIGHT' | 'LEFT' | null;
+    /** Set on replies: the id of the thread's first comment. */
+    in_reply_to_id?: number | null;
 }
 
 /**

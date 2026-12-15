@@ -317,7 +317,7 @@ export function useChatHistoryPaging({
         pinsRequest.current = controller;
         const epoch = generation.current;
         requests.current.add(controller);
-        void client.processes.pinnedTurns(processId, { workspace: workspaceId }, { signal: controller.signal })
+        void chatReads(client).pinnedTurns(processId, { workspace: workspaceId }, { signal: controller.signal })
             .then(data => {
                 if (!controller.signal.aborted && epoch === generation.current) setPins(clientTurns(data.turns));
                 if (!controller.signal.aborted && epoch === generation.current) setPinsError(false);

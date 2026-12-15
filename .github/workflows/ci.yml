@@ -146,8 +146,8 @@ jobs:
         with:
           os: ${{ matrix.os }}
 
-      # These consumers share the platform addon and Forge build above;
-      # coccontainer also reads chats through coc-api.
+      # These consumers share the platform addon and Forge build above.
+      # coccontainer also imports coc-api (chat reads over ChatService).
       - name: Build messaging consumers
         run: npm run build -w packages/coc-api -w packages/coc-connector -w packages/coccontainer
 

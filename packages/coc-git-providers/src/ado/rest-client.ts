@@ -2,23 +2,29 @@ import { Readable } from 'stream';
 import { NativeAdoRestClient } from '@plusplusoneplusplus/coc-native';
 import type { IGitApi } from 'azure-devops-node-api/GitApi';
 import type { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
+import type { IBuildApi } from 'azure-devops-node-api/BuildApi';
 import { formatResponse, type ContractType } from './contract-serializer';
 import { TypeInfo } from './contracts';
 
-/** `GitApi.RESOURCE_AREA_ID` and `WorkItemTrackingApi.RESOURCE_AREA_ID`. */
+/** `GitApi.RESOURCE_AREA_ID`, `WorkItemTrackingApi.RESOURCE_AREA_ID` and `BuildApi.RESOURCE_AREA_ID`. */
 const GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
 const WIT_AREA_ID = '5264459e-e5e0-4bd8-b118-0985e68a4ec5';
+const BUILD_AREA_ID = '965220d5-5bb9-42cf-8d67-9b146df2a5a4';
 
 /** The slice of `IGitApi` CoC calls, with the SDK's signatures and results. */
 export type AdoGitApi = Pick<IGitApi,
     | 'getRepository' | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
-    | 'createThread' | 'getThreads' | 'createPullRequestReviewers' | 'getPullRequestReviewers'
+    | 'createThread' | 'getThreads' | 'updateThread' | 'createComment'
+    | 'createPullRequestReviewers' | 'createPullRequestReviewer' | 'getPullRequestReviewers'
     | 'getPullRequestIterations' | 'getPullRequestIterationChanges' | 'getRefs' | 'getPullRequestCommits'
     | 'getPullRequestStatuses' | 'getStatuses' | 'getItemText' | 'getItemContent'>;
 
 /** The slice of `IWorkItemTrackingApi` CoC calls. */
 export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
     'getWorkItem' | 'getWorkItems' | 'createWorkItem' | 'updateWorkItem' | 'queryByWiql' | 'getComments' | 'addComment'>;
+
+/** The slice of `IBuildApi` CoC calls (failed check logs). */
+export type AdoBuildApi = Pick<IBuildApi, 'getBuildTimeline' | 'getBuildLogLines'>;
 
 /**
  * The slice of the SDK's `WebApi` CoC uses. Production uses
@@ -28,6 +34,8 @@ export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
 export interface AdoConnection {
     getGitApi(): Promise<AdoGitApi>;
     getWorkItemTrackingApi(): Promise<AdoWorkItemTrackingApi>;
+    /** Optional so older stubs keep compiling; check logs need it. */
+    getBuildApi?(): Promise<AdoBuildApi>;
 }
 
 type Params = Record<string, unknown>;
@@ -70,6 +78,10 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
     const updatePullRequest = call<any>('updatePullRequest', TypeInfo.GitPullRequest, false);
     const createThread = call<any>('createThread', TypeInfo.GitPullRequestCommentThread, false);
     const getThreads = call<any>('getThreads', TypeInfo.GitPullRequestCommentThread, true);
+    const updateThread = call<any>('updateThread', TypeInfo.GitPullRequestCommentThread, false);
+    // `TypeInfo.Comment` only revives dates; callers parse them.
+    const createComment = call<any>('createComment', null, false);
+    const createPullRequestReviewer = call<any>('createPullRequestReviewer', null, false);
     const createPullRequestReviewers = call<any>('createPullRequestReviewers', null, true);
     const getPullRequestReviewers = call<any>('getPullRequestReviewers', null, true);
     const getPullRequestIterations = call<any>('getPullRequestIterations', TypeInfo.GitPullRequestIteration, true);
@@ -93,6 +105,12 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
             createThread({ project, repositoryId, pullRequestId }, thread),
         getThreads: (repositoryId, pullRequestId, project, iteration, baseIteration) =>
             getThreads({ project, repositoryId, pullRequestId, $iteration: iteration, $baseIteration: baseIteration }),
+        updateThread: (thread, repositoryId, pullRequestId, threadId, project) =>
+            updateThread({ project, repositoryId, pullRequestId, threadId }, thread),
+        createComment: (comment, repositoryId, pullRequestId, threadId, project) =>
+            createComment({ project, repositoryId, pullRequestId, threadId }, comment),
+        createPullRequestReviewer: (reviewer, repositoryId, pullRequestId, reviewerId, project) =>
+            createPullRequestReviewer({ project, repositoryId, pullRequestId, reviewerId }, reviewer),
         createPullRequestReviewers: (reviewers, repositoryId, pullRequestId, project) =>
             createPullRequestReviewers({ project, repositoryId, pullRequestId }, reviewers),
         getPullRequestReviewers: (repositoryId, pullRequestId, project) =>
@@ -118,6 +136,18 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
             stream(client, 'git.getItemText', itemParams(repositoryId, path, project, rest)),
         getItemContent: async (repositoryId, path, project, ...rest) =>
             stream(client, 'git.getItemContent', itemParams(repositoryId, path, project, rest)),
+    };
+}
+
+function buildApi(client: NativeAdoRestClient): AdoBuildApi {
+    // `TypeInfo.Timeline` only revives dates and enums; records keep the JSON strings.
+    const getBuildTimeline = json<any>(client, 'build.getBuildTimeline', null, false);
+    const getBuildLogLines = json<any>(client, 'build.getBuildLogLines', null, true);
+    return {
+        getBuildTimeline: (project, buildId, timelineId, changeId, planId) =>
+            getBuildTimeline({ project, buildId, timelineId, changeId, planId }),
+        getBuildLogLines: (project, buildId, logId, startLine, endLine) =>
+            getBuildLogLines({ project, buildId, logId, startLine, endLine }),
     };
 }
 
@@ -172,5 +202,6 @@ export function createAdoConnection(options: { orgUrl: string; token: string }):
     return {
         getGitApi: async () => gitApi(await areaClient(GIT_AREA_ID)),
         getWorkItemTrackingApi: async () => workItemTrackingApi(await areaClient(WIT_AREA_ID)),
+        getBuildApi: async () => buildApi(await areaClient(BUILD_AREA_ID)),
     };
 }

@@ -39,6 +39,7 @@ import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard'
 import { canvasesApi } from '../../api/canvases';
 import { chatSettings } from '../../api/chatSettings';
 import { queueApi } from '../../api/queue';
+import { serverFiles } from '../../api/files';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -330,7 +331,7 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourcePlanContent(path: string): Promise<string> {
         try {
-            const blob = await sourceClient.explorer.readTrustedBlob(path);
+            const blob = await serverFiles(sourceClient).readTrustedBlob(path);
             if (blob.encoding === 'base64') {
                 try {
                     return typeof atob === 'function' ? atob(blob.content) : blob.content;

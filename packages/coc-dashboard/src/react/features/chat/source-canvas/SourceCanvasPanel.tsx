@@ -12,6 +12,7 @@
  * chrome only.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { repoFiles } from '../../../api/files';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { Spinner } from '../../../ui/Spinner';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';
@@ -440,8 +441,8 @@ export function SourceCanvasPanel({
 
     const handleReveal = useCallback(() => {
         if (!effectiveWsId) { return; }
-        getCocClientForWorkspace(effectiveWsId)
-            .explorer.reveal(effectiveWsId, effectiveFullPath)
+        repoFiles(getCocClientForWorkspace(effectiveWsId))
+            .reveal(effectiveWsId, effectiveFullPath)
             .catch(() => { /* ignore */ });
     }, [effectiveWsId, effectiveFullPath]);
 

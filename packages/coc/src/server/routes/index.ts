@@ -49,17 +49,15 @@ import { ProcessMessageDeliveryService } from '../processes/process-message-deli
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
-import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
-import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { createLanguageServerOps } from '../language-servers';
 import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
+import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
-import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
-import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
+import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
@@ -67,13 +65,12 @@ import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import { registerRepoRoutes } from '../repos/repo-routes';
 import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
-import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
+import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
@@ -90,7 +87,6 @@ import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
-import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
@@ -157,7 +153,7 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerSyncRoutes } from '../sync/sync-handler';
+import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
@@ -284,16 +280,19 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
+    chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
     containerSessions: () => ContainerSessionOps | undefined;
     delegation: RemoteDelegationOps;
+    noteChats: NoteChatOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
     messagingRoutes: Route[];
+    notesMirror: NotesMirrorOps;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
@@ -308,6 +307,7 @@ export interface RpcRouteDeps {
     repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
     scheduleExtras: ScheduleExtras;
+    sideNotes: SideNoteOps;
     stats: StatsOps;
     tasks: TasksFileOps;
     terminals: TerminalOps;
@@ -656,7 +656,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
-    registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
@@ -743,7 +742,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    registerFreshChatTerminalRoutes(routes, undefined, {
+    const chatTerminal = createChatTerminalLauncher(undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
     const terminalOps = createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
@@ -768,8 +767,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
-    registerPromptRoutes(routes, store);
     const voiceOps = createVoiceOps({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
@@ -803,7 +800,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerTurnActionRoutes(routes, store as any);
     const turnActions = createTurnActions({
         store, getWsServer,
         answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
@@ -1430,25 +1426,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const getQuickAskSidenotesEnabled = opts.runtimeConfigService
         ? () => opts.runtimeConfigService!.config.features?.quickAskSidenotes ?? false
         : () => opts.resolvedConfig?.features?.quickAskSidenotes ?? false;
-    registerChatSidenotesRoutes({
-        routes,
+    // ChatService Quick Ask RPCs: side-notes on chat turns and the stateless
+    // answer for note/PDF selections.
+    const sideNotes = createSideNoteOps({
         store,
         dataDir,
         getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // Stateless ask→answer half of the Quick Ask loop for note/paper selections
-    // (Goal 1): same one-shot grounded lookup, no persistence, no process/turn.
-    registerQuickAskAnswerRoutes({
-        routes,
-        dataDir,
-        getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // arXiv PDF cache for the notes paper-link viewer (Open inline / Popout
-    // need a same-origin copy pdf.js can load).
-    registerPaperIngestRoutes({
-        routes,
-        store,
-        dataDir,
     });
 
     const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
@@ -1516,9 +1499,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Wire queue task completion → work item status update + commit collection
     wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
-    // Sync routes (notes git sync — per-workspace)
-    registerSyncRoutes(
-        routes,
+    // Notes mirror of virtual workspaces (GitService.GetNotesMirror / SyncNotesMirror)
+    const notesMirror = createNotesMirrorOps(
         (workspaceId) => opts.syncEngines?.get(workspaceId),
         (workspaceId) => {
             try {
@@ -1548,13 +1530,17 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatActions,
             ralphSessions,
             chatSettings,
+            chatTerminal,
+            sideNotes,
             turnActions,
             remoteServers,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            notesMirror,
             notesRoots: createNotesRootOps(store, dataDir),
             filePreviews: createFilePreviewOps(store, dataDir),
+            noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,

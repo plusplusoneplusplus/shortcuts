@@ -1,5 +1,6 @@
 /**
- * Tests per-message pin and archive (ChatService.UpdateMessage) and the pinned turns route.
+ * Tests per-message pin and archive (ChatService.UpdateMessage) and pinned
+ * messages (ListMessages pinned_only).
  * Uses a real SqliteProcessStore for integration testing.
  */
 
@@ -198,37 +199,27 @@ describe('Turn Actions REST API', () => {
         });
     });
 
-    // ── GET pinned turns ───────────────────────────────────────────────
+    // ── Pinned messages ────────────────────────────────────────────────
 
-    describe('GET /api/processes/:id/turns/pinned', () => {
-        it('returns pinned turns for a process', async () => {
+    describe('ListMessages pinned_only', () => {
+        it('lists pinned messages, newest pin first', async () => {
             await addProcessWithTurns('p1');
             store.pinTurn('p1', 0, '2026-04-01T12:00:00.000Z');
             store.pinTurn('p1', 2, '2026-04-02T12:00:00.000Z');
 
-            const res = await getJSON(`${baseUrl}/api/processes/p1/turns/pinned`);
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.turns).toHaveLength(2);
-            // Newest pinned first
-            expect(body.turns[0].turnIndex).toBe(2);
-            expect(body.turns[1].turnIndex).toBe(0);
+            const { messages, nextPageToken } = await rpc().listMessages({ chatId: 'p1', pinnedOnly: true });
+            expect(messages.map(m => m.id)).toEqual(['t2', 't0']);
+            expect(messages.every(m => m.pinned)).toBe(true);
+            expect(nextPageToken).toBe('');
         });
 
-        it('returns empty array when nothing is pinned', async () => {
+        it('is empty when nothing is pinned', async () => {
             await addProcessWithTurns('p1');
-
-            const res = await getJSON(`${baseUrl}/api/processes/p1/turns/pinned`);
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.turns).toEqual([]);
+            expect((await rpc().listMessages({ chatId: 'p1', pinnedOnly: true })).messages).toEqual([]);
         });
 
-        it('returns 404 for non-existent process', async () => {
-            const res = await getJSON(`${baseUrl}/api/processes/nonexistent/turns/pinned`);
-            expect(res.status).toBe(404);
+        it('answers NotFound for a missing chat', async () => {
+            await expect(rpc().listMessages({ chatId: 'nonexistent', pinnedOnly: true })).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 });

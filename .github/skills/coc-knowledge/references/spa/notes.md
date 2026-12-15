@@ -459,14 +459,14 @@ reuse it without the dashboard:
   options. CoC keeps thin wrappers in `features/notes/editor/extensions/`:
   `pdfBlock.tsx` (Notes-route `pdfBlockUrl` rules, pdf.js viewer wiring, Quick Ask /
   region-ask overlays; answers are not saved),
-  `PaperLinkEmbedDecorationExtension.ts` (arXiv-aware `paperLink` classifier) and
+  `PaperLinkEmbedDecorationExtension.ts` (`.pdf`-link `paperLink` classifier) and
   `YouTubePopupDialog` (CoC `Dialog`). `/styles.css` ships map and PDF block
   shell styles under `.rich-editor .ProseMirror` with `.dark` overrides. The
   pdf.js renderer DOM (`.pdfjs-render-*`, `.pdfjs-page*`, `.textLayer`) has no
   package CSS because the full-window reader renders it outside `.rich-editor`.
   Base image and fenced-code styles, note/file links, edit-diff colors, pdf.js,
-  Quick Ask stay in CoC CSS. arXiv links opened inline or in the popout are cached
-  once as `.papers/<id>.pdf` through `POST /api/workspaces/:id/notes/paper-ingest`.
+  Quick Ask stay in CoC CSS. A decorated `.pdf` link opens its own URL inline or
+  in the popout.
 
 All `@tiptap/*` packages are peers, so the host owns the single Tiptap/ProseMirror
 instance; the lockfile keeps every `@tiptap/*` at the root on one exact version.
