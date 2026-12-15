@@ -18,7 +18,7 @@ import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineIt
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import { currentChecklistStep, isChecklistToolName } from '@plusplusoneplusplus/coc-shared/coc';
+import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
@@ -294,6 +294,8 @@ export abstract class BaseExecutor {
 
     /** Live-status writes per process run one after another, newest last. */
     private readonly liveStatusWrites = new Map<string, Promise<void>>();
+    /** Processes whose live status currently shows residual background tasks. */
+    private readonly residualStatusProcesses = new Set<string>();
 
     /**
      * Keep `metadata.liveStatus` (what a running chat is doing now, shown as
@@ -708,6 +710,7 @@ export abstract class BaseExecutor {
         processId: string,
     ): (tasks: BackgroundTasksInfo) => void {
         return (tasks: BackgroundTasksInfo) => {
+            const agentIdle = tasks.agentIdle === true && tasks.backgroundTotalActive > 0;
             try {
                 this.backgroundTasks.record(processId, tasks);
                 this.store.emitProcessEvent(processId, {
@@ -716,11 +719,59 @@ export abstract class BaseExecutor {
                     backgroundShells: tasks.backgroundShells,
                     backgroundTotalActive: tasks.backgroundTotalActive,
                     backgroundWaitingForDrain: tasks.backgroundWaitingForDrain,
+                    ...(agentIdle ? { backgroundAgentIdle: true } : {}),
                 });
             } catch {
                 // Non-fatal
             }
+            // Lists show "reply finished, still running" instead of Working.
+            this.writeResidualLiveStatus(processId, agentIdle
+                ? formatResidualTasksStatus([...tasks.backgroundShells, ...tasks.backgroundAgents])
+                : undefined);
+            if (agentIdle) this.onBackgroundAgentIdle(processId);
         };
+    }
+
+    /**
+     * The agent's reply is done and only background tasks keep the turn open.
+     * Chat executors deliver messages queued for the chat now, since the
+     * agent is idle (see `ChatBaseExecutor`).
+     */
+    protected onBackgroundAgentIdle(_processId: string): void { /* no-op by default */ }
+
+    /**
+     * Set (`text`) or clear (`undefined`) the residual-tasks live status. A
+     * clear only removes a residual line, never a real intent or todo step.
+     * A clear skips the read unless this executor set the line, or `force`
+     * (a turn start, which also covers a line left by a server restart).
+     */
+    protected writeResidualLiveStatus(processId: string, text: string | undefined, force = false): void {
+        if (text === undefined && !force && !this.residualStatusProcesses.has(processId)) return;
+        if (text === undefined) this.residualStatusProcesses.delete(processId);
+        else this.residualStatusProcesses.add(processId);
+        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
+        const next = previous.then(async () => {
+            try {
+                const proc = await getProcessInfo(this.store, processId);
+                if (!proc) return;
+                const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+                if (text === undefined ? !isResidualTasksStatus(current) : text === current) return;
+                const { liveStatus: _cleared, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
+                const metadata: GenericProcessMetadata = {
+                    ...rest,
+                    type: proc.metadata?.type ?? 'chat',
+                    ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
+                };
+                await this.store.updateProcess(processId, { metadata });
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to update the residual-tasks status for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+            }
+        });
+        this.liveStatusWrites.set(processId, next);
+        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
     }
 
     /**

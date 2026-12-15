@@ -13,7 +13,7 @@ import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
 import { repoRelative, type WorkingTreeChange } from './WorkingTree';
-import { gitRun } from '../../../api/gitRun';
+import { changeStageOf, gitService } from '../gitService';
 
 export interface WorkingChangeRevertPlan {
     /** Menu label, ending in an ellipsis because a confirmation follows. */
@@ -157,10 +157,20 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
         setPending(true);
         setError(null);
         try {
-            const result = await gitRun(client).revertWorkingTreeChange(target.workspaceId, {
-                filePath: target.filePath, stage: target.stage, expected: target.plan.expected,
+            const result = await gitService(client).run({
+                repoId: target.workspaceId,
+                op: {
+                    case: 'revert',
+                    value: {
+                        path: target.filePath,
+                        stage: changeStageOf(target.stage),
+                        expected: target.plan.expected.map(row => ({
+                            path: row.filePath, stage: changeStageOf(row.stage), status: row.status, oldPath: row.originalPath ?? '',
+                        })),
+                    },
+                },
             });
-            if (result.success === false) throw new Error(result.error || 'Revert failed');
+            if (!result.success) throw new Error(result.message || 'Revert failed');
             setTarget(null);
             onReverted();
         } catch (err: any) {

@@ -45,6 +45,7 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
+import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
@@ -2468,10 +2469,23 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const handleStop = useCallback(async () => {
         if (!processId) return;
+        let restored: string[] = [];
         try {
-            await chatRpc(client).stopChat({ id: processId });
+            restored = await stopChatAndCollectRestored(chatRpc(client), processId);
         } catch { /* best-effort: SSE will reflect the actual state */ }
-    }, [client, processId]);
+        // Stop drops the messages the user queued; put their text back in
+        // the composer (after any draft) so nothing the user typed is lost.
+        if (restored.length > 0) {
+            const next = composerTextAfterStop(followUpInputRef.current, restored);
+            setFollowUpInput(next);
+            richTextRef.current?.setValue(next, next.length);
+            // Only the user's own queued messages came back; ones CoC queued
+            // (thread results, relays) stay queued, so drop just these rows.
+            const restoredSet = new Set(restored);
+            setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
+            addToast(stopRestoreNotice(restored.length), 'info');
+        }
+    }, [client, processId, addToast]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.
@@ -2905,6 +2919,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         historyPaging={pagingEnabled ? historyPaging : undefined}
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
+                        onStopBackgroundTasks={handleStop}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any

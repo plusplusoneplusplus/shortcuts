@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     formatTimeUntil,
     describeLastRun,
@@ -13,17 +14,13 @@ import {
 
 const NOW = Date.parse('2026-01-01T12:00:00.000Z');
 
-function at(offsetMs: number): string {
-    return new Date(NOW + offsetMs).toISOString();
+function at(offsetMs: number): Timestamp {
+    return timestampFromDate(new Date(NOW + offsetMs));
 }
 
 describe('formatTimeUntil', () => {
     it('returns undefined when nothing is scheduled', () => {
         expect(formatTimeUntil(undefined, NOW)).toBeUndefined();
-    });
-
-    it('returns undefined for an unparseable instant', () => {
-        expect(formatTimeUntil('not-a-date', NOW)).toBeUndefined();
     });
 
     it('rounds up to whole minutes under an hour', () => {

@@ -2528,7 +2528,8 @@ export type ProjectUsageThread = Message<"coc.v1.ProjectUsageThread"> & {
   serverLabel: string;
 
   /**
-   * The project chat itself (the coordinator).
+   * The project chat itself (the coordinator), not a thread run in the
+   * project folder.
    *
    * @generated from field: bool project_chat = 6;
    */
@@ -2622,7 +2623,7 @@ export type GetProjectUsageResponse = Message<"coc.v1.GetProjectUsageResponse"> 
   threads: ProjectUsageThread[];
 
   /**
-   * Threads (not the project chat) active in the period.
+   * Threads listed in `threads`, less the project chat.
    *
    * @generated from field: int32 thread_count = 4;
    */

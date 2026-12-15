@@ -30,7 +30,6 @@ export * from './gen/coc/v1/work_item_pb';
 export * from './api-version';
 export * from './attachments';
 export * from './automation-compat';
-export * from './canvases-compat';
 export * from './chat-list-compat';
 export * from './chat-messages-compat';
 export * from './chat-reads-compat';
@@ -58,6 +57,5 @@ export * from './task-generation';
 export * from './tool-output';
 export * from './turns';
 export * from './work-items-compat';
-export * from './workspaces-compat';
 
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

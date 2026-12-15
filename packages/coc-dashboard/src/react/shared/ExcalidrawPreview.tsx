@@ -11,7 +11,7 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { isCanvasEnabled } from '../utils/config';
-import { canvasesApi } from '../api/canvases';
+import { canvasesApi } from '../features/canvas/canvasRecords';
 import { getSpaCocClient } from '../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../featureFlags';
 import {

@@ -23,6 +23,8 @@ export interface BackgroundTasksState {
     backgroundShells: Array<{ id: string; type?: string; description?: string }>;
     backgroundTotalActive: number;
     backgroundWaitingForDrain: boolean;
+    /** The reply is done; only these tasks keep the turn open (the agent is idle). */
+    agentIdle?: boolean;
 }
 
 /** Data for a pending ask-user question from the AI. */
@@ -376,6 +378,13 @@ export function useChatSSE({
             try {
                 const payload = JSON.parse((event as MessageEvent).data);
                 setTurnsAndRef(prev => reconcileSteering(prev, payload, runningTurn?.turnIndex));
+                // A queued message steered in while only background tasks ran
+                // keeps its queue id as the steering id: leave the queue.
+                if (typeof payload?.optimisticId === 'string') {
+                    setPendingQueue(prev => prev.some(m => m.id === payload.optimisticId)
+                        ? prev.filter(m => m.id !== payload.optimisticId)
+                        : prev);
+                }
             } catch { /* ignore */ }
         });
 
@@ -559,6 +568,7 @@ export function useChatSSE({
                     backgroundShells: data.backgroundShells ?? [],
                     backgroundTotalActive: data.backgroundTotalActive ?? 0,
                     backgroundWaitingForDrain: data.backgroundWaitingForDrain ?? false,
+                    agentIdle: data.agentIdle === true,
                 });
             } catch { /* ignore */ }
         });

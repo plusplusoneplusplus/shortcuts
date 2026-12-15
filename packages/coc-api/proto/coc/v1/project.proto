@@ -795,7 +795,8 @@ message ProjectUsageThread {
   string workspace_id = 3;
   string server_id = 4;
   string server_label = 5;
-  // The project chat itself (the coordinator).
+  // The project chat itself (the coordinator), not a thread run in the
+  // project folder.
   bool project_chat = 6;
   string model = 7;
   TokenUsage usage = 8;
@@ -820,7 +821,7 @@ message GetProjectUsageResponse {
   repeated ProjectUsageModel models = 2;
   // Every counted chat, most tokens first.
   repeated ProjectUsageThread threads = 3;
-  // Threads (not the project chat) active in the period.
+  // Threads listed in `threads`, less the project chat.
   int32 thread_count = 4;
   // PRs the counted chats opened.
   int32 pull_requests = 5;

@@ -365,7 +365,7 @@ name, description) from discovery alone, never starting a child, and returns an 
 while the flag is off. `DocumentService.OpenDocument` with `chat_id` + `extension_key` opens
 the extension's first declared canvas in that conversation, always reusing its saved instance
 regardless of the singleton flag; it shares the owner queue and failures below. The panel's `+`
-menu uses both through `extensionCanvasesApi(client)` (`api/canvases.ts`).
+menu uses both through `extensionCanvasesApi(client)` (`features/canvas/canvasRecords.ts`).
 `DocumentService.OpenDocument` with a saved record's document `id`
 derives the conversation and extension identity/input from the saved record, revalidates
 the live owner/gate, re-sends `canvas.open` and returns an uncached runtime URL plus

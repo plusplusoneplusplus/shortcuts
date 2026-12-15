@@ -16,8 +16,8 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
-import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
-import { gitRun } from '../../../api/gitRun';
+import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCommitMessage } from './CommitMessageModal';
+import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
 import { gitApi } from '../../../api/git';
 
@@ -445,17 +445,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setBusy(filePath, true);
         setActionError(null);
         try {
-            let result: { success: boolean; error?: string };
-            if (action === 'stage') {
-                result = await gitRun(cloneClient).stageFile(workspaceId, filePath);
-            } else if (action === 'unstage') {
-                result = await gitRun(cloneClient).unstageFile(workspaceId, filePath);
-            } else if (action === 'discard') {
-                result = await gitRun(cloneClient).discardFile(workspaceId, filePath);
-            } else {
-                result = await gitRun(cloneClient).deleteUntrackedFile(workspaceId, filePath);
-            }
-            if (result.success === false) throw new Error(result.error || `${action} failed`);
+            const op = action === 'delete' ? 'deleteUntracked' : action;
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: op, value: { paths: [filePath] } } });
+            if (!result.success) throw new Error(result.message || `${action} failed`);
             await fetchChanges();
             onRefresh?.();
         } catch (err: any) {
@@ -469,9 +461,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).stageFiles(workspaceId, files.map(f => f.filePath));
-            if (result.success === false) {
-                throw new Error(result.errors?.join(', ') || 'Stage failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'stage', value: { paths: files.map(f => f.filePath) } } });
+            if (!result.success) {
+                throw new Error(result.errors.join(', ') || result.message || 'Stage failed');
             }
             await fetchChanges();
             onRefresh?.();
@@ -486,9 +478,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).unstageFiles(workspaceId, files.map(f => f.filePath));
-            if (result.success === false) {
-                throw new Error(result.errors?.join(', ') || 'Unstage failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'unstage', value: { paths: files.map(f => f.filePath) } } });
+            if (!result.success) {
+                throw new Error(result.errors.join(', ') || result.message || 'Unstage failed');
             }
             await fetchChanges();
             onRefresh?.();
@@ -506,9 +498,9 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setDiscardingAll(true);
         setActionError(null);
         try {
-            const result = await gitRun(cloneClient).discardAllChanges(workspaceId);
-            if (result.success === false) {
-                setActionError(result.errors?.length ? result.errors.join('; ') : 'Discard all failed');
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'discardAll', value: {} } });
+            if (!result.success) {
+                setActionError(result.errors.length ? result.errors.join('; ') : 'Discard all failed');
             }
         } catch (err: any) {
             setActionError(err.message || 'Discard all failed');
@@ -533,12 +525,16 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
             ? { mode: 'staged', fileCount: new Set(staged.map(c => c.filePath)).size }
             : { mode: 'all', fileCount: new Set(unstaged.map(c => c.filePath)).size + untrackedCount });
     };
-    const generateCommitMessage = useCallback(
-        () => gitApi(cloneClient).generateCommitMessage(workspaceId),
-        [cloneClient, workspaceId],
-    );
+    const generateCommitMessage = useCallback(async (): Promise<GeneratedCommitMessage> => {
+        const r = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'generateMessage', value: {} } });
+        const scope = { mode: (r.commitMode || 'staged') as CommitMode, fileCount: r.fileCount };
+        // "Nothing to commit" carries the scope the server saw, for the dialog.
+        if (!r.success) throw Object.assign(new Error(r.message || 'Could not generate a commit message.'), { body: scope });
+        return { message: r.generatedMessage, ...scope };
+    }, [cloneClient, workspaceId]);
     const commitWorkingTree = useCallback(async (message: string) => {
-        await gitRun(cloneClient).commitWorkingTree(workspaceId, message);
+        const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'commit', value: { message } } });
+        if (!result.success) throw new Error(result.message || 'Commit failed');
         setCommitDialogScope(null);
         setActionError(null);
         await fetchChanges();

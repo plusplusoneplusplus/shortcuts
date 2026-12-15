@@ -5,7 +5,7 @@ import {
     splitBufferLines,
 } from '../../../src/react/features/repo-detail/unified-right-panel/fileBlameModel';
 
-const head = (...pairs: [string, string][]) => pairs.map(([hash, text]) => ({ hash, text }));
+const head = (...pairs: [string, string][]) => pairs.map(([sha, text]) => ({ sha, text }));
 
 describe('splitBufferLines', () => {
     it('counts lines like git blame', () => {
