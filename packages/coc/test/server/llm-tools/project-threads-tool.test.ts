@@ -86,6 +86,60 @@ describe('project_threads', () => {
         expect(last.nextOffset).toBeUndefined();
     });
 
+    describe('sandbox threads whose sandbox was deleted or closed', () => {
+        const REMOVED_AT = '2026-12-14T00:00:00.000Z';
+        const list = (links: object[]) => ({ list: vi.fn().mockResolvedValue(links) });
+        const base = { state: 'started', processId: 'queue_c', createdAt: BEFORE, updatedAt: AFTER };
+
+        it('counts a deleted sandbox\'s thread as finished and resolved from its removal, open by default only until then', async () => {
+            const tool = createProjectThreadsTool({
+                projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]),
+                threads: list([{ ...base, id: 'rc1', title: 'Deleted', sandboxStatus: 'removed', resolvedAt: REMOVED_AT }]),
+            });
+            const plain = await tool.handler({} as never, {} as never) as { threads: unknown[]; resolvedCount: number };
+            expect(plain).toEqual({ threads: [], resolvedCount: 1 });
+            const all = await tool.handler({ include_resolved: true } as never, {} as never) as { resolved: unknown[] };
+            expect(all.resolved).toEqual([{ title: 'Deleted', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'completed', resolved: true }]);
+        });
+
+        it('keeps an older server\'s deleted-sandbox thread with no resolve time open, but a project Resolve mark resolves it', async () => {
+            const legacy = { ...base, id: 'rc1', title: 'Deleted', sandboxStatus: 'removed' };
+            const open = await listProjectThreads({ projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]), threads: list([legacy]) });
+            expect(open[0]).toMatchObject({ status: 'completed', resolved: false });
+            const marked = await listProjectThreads({
+                projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]), threads: list([legacy]),
+                readMarks: () => ({ threadMarks: { 'sandbox:rc1': { resolved: true, at: REMOVED_AT } } }),
+            });
+            expect(marked[0]).toMatchObject({ status: 'completed', resolved: true });
+        });
+
+        it('lets a later project Reopen win over the removal, and keeps failed or preparing threads as they are', async () => {
+            const rows = await listProjectThreads({
+                projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]),
+                threads: list([
+                    { ...base, id: 'rc1', title: 'Reopened', sandboxStatus: 'removed', resolvedAt: REMOVED_AT },
+                    { ...base, id: 'rc2', title: 'Never started', state: 'failed', processId: undefined, sandboxStatus: 'removed', error: 'no sandbox' },
+                    { ...base, id: 'rc3', title: 'Idle', sandboxStatus: 'ready', chatStatus: 'completed', activityAt: AFTER },
+                ]),
+                readMarks: () => ({ threadMarks: { 'sandbox:rc1': { resolved: false, at: '2026-12-15T00:00:00.000Z' } } }),
+            });
+            expect(rows.map(row => [row.threadId, row.status, row.resolved])).toEqual([
+                ['rc1', 'completed', false],
+                ['rc2', 'failed', false],
+                ['rc3', 'completed', false],
+            ]);
+        });
+
+        it('honours the resolve marks a host lists for a closed sandbox\'s thread and the chats it started', async () => {
+            const rows = await listProjectThreads({
+                projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]),
+                threads: list([{ ...base, id: 'rc1', title: 'Closed', sandboxStatus: 'parked', chatStatus: 'completed', activityAt: BEFORE, resolvedAt: AFTER,
+                    sandboxChats: [{ processId: 'queue_d', title: 'Child', status: 'completed', activityAt: BEFORE, resolvedAt: AFTER }] }]),
+            });
+            expect(rows.map(row => [row.processId, row.resolved])).toEqual([['queue_c', true], ['queue_d', true]]);
+        });
+    });
+
     it('returns an error result instead of throwing', async () => {
         const tool = createProjectThreadsTool({
             projectId: 'group-p', orchestratorProcessId: 'orch', store,
