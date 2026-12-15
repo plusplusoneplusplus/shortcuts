@@ -21,7 +21,7 @@ import { tasksFiles } from '../../../src/react/api/tasksFiles';
 import { GitService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../src/react/api/rpc';
 import { mcpApi } from '../../../src/react/api/mcp';
-import { llmToolsApi } from '../../../src/react/api/llmTools';
+import { listLlmTools } from '../../../src/react/features/repo-settings/llmTools';
 import { languageServersFor } from '../../../src/react/features/language-servers/languageServersApi';
 import { repoInstructionsApi } from '../../../src/react/api/integrations';
 
@@ -87,7 +87,7 @@ describe('Settings concrete owner', () => {
         await skillsApi(client).getWorkspaceConfig(WS);
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
         await tasksFiles(client).updateSettings(WS, { folderPaths: ['plans'] });
-        await llmToolsApi(client).getLlmToolsConfig(WS);
+        await listLlmTools(client, WS);
         await languageServersFor(client).get(WS);
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);

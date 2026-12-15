@@ -197,8 +197,9 @@ describe('LanguageServerSession teardown', () => {
 
         await new Promise((resolve) => setTimeout(resolve, 500));
         expect(states.slice(before).map((state) => state.status)).not.toContain('reconnecting');
+        // The pid file proves nothing restarted. Don't re-check isRunning(pid):
+        // Windows can hand the dead pid to an unrelated process within 500 ms.
         expect(Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10)).toBe(pid);
-        expect(isRunning(pid)).toBe(false);
     });
 });
 

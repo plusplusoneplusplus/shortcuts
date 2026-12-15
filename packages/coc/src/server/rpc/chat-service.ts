@@ -34,8 +34,6 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
-import type { RalphSessionOps } from '../ralph/ralph-session-ops';
-import { createRalphRpc } from './ralph-rpc';
 import type { ChatReadOps } from '../processes/chat-read-ops';
 import { createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
@@ -77,8 +75,6 @@ export interface ChatServiceDeps {
     chatSettings?: ChatSettingsOps;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
-    /** Ralph session reads and actions; the Ralph RPCs are Unimplemented without it. */
-    ralphSessions?: RalphSessionOps;
     /** Full-record reads (CHAT_VIEW_FULL, MESSAGE_VIEW_FULL, all_workspaces, messages_only); those requests are Unimplemented without it. */
     reads?: ChatReadOps;
     /** Queue reads and controls for GetQueue, UpdateQueue and UpdateChat's queue.* paths; those are Unimplemented without it. */
@@ -827,7 +823,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> & ChatWatches = {
-        ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
             if (req.projectFeed) {
                 const { nextPageToken, ...projectFeed } = await projectChatFeedAnswer(deps.projectActivity, req.projectId, req.projectFeed, req.pageSize, req.pageToken);

@@ -332,8 +332,8 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourcePlanContent(path: string): Promise<string> {
         try {
-            const blob = await serverFiles(sourceClient).readTrustedBlob(path);
-            if (blob.encoding === 'base64') {
+            const blob = await serverFiles(sourceClient).readFile(path);
+            if (blob.binary) {
                 try {
                     return typeof atob === 'function' ? atob(blob.content) : blob.content;
                 } catch {

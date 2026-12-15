@@ -144,7 +144,7 @@ import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps,
 import type { McpOauthManager } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
-import type { ProviderServiceDeps } from '../rpc/provider-service';
+import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { checkSdkAvailability } from '../agent-providers/sdk-availability';
@@ -300,7 +300,7 @@ export interface RpcRouteDeps {
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
     promptSuggestions: PromptSuggestionOps;
-    providers?: ProviderServiceDeps;
+    providers?: ProviderExtensionDeps;
     pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;

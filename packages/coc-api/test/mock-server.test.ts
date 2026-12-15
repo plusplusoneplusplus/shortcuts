@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
-    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
+    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ServerService, createCocClient, createCocTransport,
     EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
 import type { MessageInitShape } from '@bufbuild/protobuf';
@@ -19,7 +19,7 @@ import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, Sandbo
 import { RemoteServerAction, RemoteServerKind, RemoteServerStatus } from '../src';
 import { SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
-import { CommentService, decodeCommentId } from '../src';
+import { CommentService, CommentView, decodeCommentId } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -274,15 +274,23 @@ describe('mock CoC server', () => {
         }
     });
 
-    it('lists models with their settings and saves enabled models and efforts', async () => {
-        const providers = client(ProviderService);
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
-        await providers.setEnabledModels({ provider: 'claude', modelIds: ['sonnet'] });
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: 'high' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.listModelEfforts({ provider: 'claude' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: '' })).efforts).toEqual({});
-        await expect(providers.listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('lists providers, models with their settings and saves enabled models, efforts and tiers', async () => {
+        const ext = client(ExtensionService);
+        const listed = await ext.listExtensions({ kinds: [ExtensionKind.PROVIDER], providerModels: true, providerQuota: true });
+        expect(listed.extensions.map(e => [e.id, e.agentProvider?.available])).toEqual([['provider:claude', true], ['provider:copilot', true], ['provider:codex', false]]);
+        expect(listed.defaultProvider).toBe('claude');
+        expect(listed.extensions[1].agentProvider?.quota?.snapshots).toHaveLength(1);
+        const models = async () => (await ext.getExtension({ id: 'provider:claude' })).extension!.agentProvider!;
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
+        const update = (agentProvider: object, paths: string[]) => ext.updateExtension({ extension: { id: 'provider:claude', agentProvider }, updateMask: { paths } });
+        await update({ enabledModels: ['sonnet'] }, ['agent_provider.enabled_models']);
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
+        expect((await update({ modelEfforts: { opus: 'high' } }, ['agent_provider.model_efforts'])).extension?.agentProvider?.modelEfforts).toEqual({ opus: 'high' });
+        expect((await update({ effortTiers: { low: { model: 'sonnet', effort: 'low' } } }, ['agent_provider.effort_tiers'])).extension?.agentProvider?.effortTiers.low)
+            .toMatchObject({ model: 'sonnet', effort: 'low', source: 'config' });
+        await expect(update({ effortTiers: { low: { model: 'nope' } } }, ['agent_provider.effort_tiers'])).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await ext.queryModel({ provider: 'claude', prompt: 'hi' })).response).toContain('hi');
+        await expect(ext.getExtension({ id: 'provider:nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('sends at most once per idempotency key', async () => {
@@ -1283,10 +1291,12 @@ describe('mock CoC server: usage limit and comments', () => {
         expect(resolved.data).toMatchObject({ status: 'resolved', comment: 'Tighten this' });
         await expect(comments.updateComment({ comment: { id: made.id }, updateMask: { paths: ['data.id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
-        expect((await comments.countComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).counts).toEqual({ 'tasks/plan.md': 1n });
-        const asked = await comments.askCommentAI({ id: made.id, data: { question: 'Why?' } });
-        expect(asked.reply?.isAi).toBe(true);
-        expect(asked.comment?.replies).toHaveLength(2);
+        expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' }, view: CommentView.COUNTS })).counts).toEqual({ 'tasks/plan.md': 1n });
+        const asked = await comments.createComment({ parentId: made.id, askAi: true, data: { question: 'Why?' } });
+        expect(asked.comment?.isAi).toBe(true);
+        expect(asked.answer).toContain('Why?');
+        expect(asked.parent?.replies).toHaveLength(2);
+        await expect(comments.createComment({ target: { repoId: 'repo-shortcuts', kind: 'file', key: 'x' }, askAi: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
         expect((await comments.getComment({ id: reply.id })).comment?.text).toBe('Done now');
         expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).comments).toHaveLength(1);
 

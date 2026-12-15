@@ -1,19 +1,15 @@
 /**
  * Agent provider status, SDK installs, effort tiers and model queries over
- * ProviderService RPC, aimed at the same server (and through the same fetch)
- * as the clone-aware `CocClient` the caller holds.
- *
- * `agentProvidersApi(client)` answers in the shapes the old
- * `/api/agent-providers*` and `/api/providers/sdk/*` routes answered, so the
- * hooks and their caches stay as they were. Servers too old to have these RPCs
- * get the old routes instead.
+ * ExtensionService (EXTENSION_KIND_PROVIDER, ids `provider:<id>`), aimed at
+ * the same server (and through the same fetch) as the clone-aware `CocClient`
+ * the caller holds. Answers keep the shapes the hooks and their caches use.
  */
 
-import type { EffortTier, Provider } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, type EffortTier, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, ProviderEffortTiersResponse, ProviderInstallStatus, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { call, type ProviderRpcTarget } from './providerModels';
+import { call, getAgentProvider, updateAgentProvider, type ProviderRpcTarget } from './providerModels';
 
 export interface ProviderInstallStatusResponse {
     status: ProviderInstallStatus;
@@ -43,15 +39,19 @@ export interface AgentProvidersApi {
 
 const INSTALL_STATUSES = new Set<string>(['not-installed', 'installing', 'installed', 'install-failed']);
 
-export function toProviderStatus(p: Provider): AgentProviderStatus {
+const keyOf = (x: Extension) => x.id.replace(/^provider:/, '');
+
+export function toProviderStatus(x: Extension): AgentProviderStatus {
+    const p = x.agentProvider;
+    const available = p?.available ?? false;
     return {
-        id: p.id as AgentProviderStatus['id'],
-        label: p.name || p.id,
-        enabled: p.enabled,
-        available: p.available,
-        ...(p.locked ? { locked: true } : {}),
-        ...(!p.available && p.unavailableReason ? { reason: p.unavailableReason } : {}),
-        ...(INSTALL_STATUSES.has(p.installStatus) ? { installStatus: p.installStatus as ProviderInstallStatus } : {}),
+        id: keyOf(x) as AgentProviderStatus['id'],
+        label: x.name || keyOf(x),
+        enabled: x.enabled,
+        available,
+        ...(p?.locked ? { locked: true } : {}),
+        ...(!available && p?.unavailableReason ? { reason: p.unavailableReason } : {}),
+        ...(p && INSTALL_STATUSES.has(p.installStatus) ? { installStatus: p.installStatus as ProviderInstallStatus } : {}),
     };
 }
 
@@ -63,9 +63,7 @@ function toTierMap(raw: Record<string, EffortTier>) {
     }])) as ProviderEffortTiersResponse['effortTiers'];
 }
 
-const restProvider = (provider: string) => encodeURIComponent(provider);
-
-/** The ProviderService target for a CoC client (its server's REST base and fetch). */
+/** The ExtensionService target for a CoC client (its server's REST base and fetch). */
 export function providerTargetOf(client: Pick<CocClient, 'options'>): ProviderRpcTarget {
     const { baseUrl, apiBasePath, fetch } = client.options;
     return { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch };
@@ -73,84 +71,68 @@ export function providerTargetOf(client: Pick<CocClient, 'options'>): ProviderRp
 
 export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProvidersApi {
     const target = providerTargetOf(client);
-    const statuses = async () => call(target,
-        async c => (await c.listProviders({ includeDisabled: true, statusOnly: true })).providers,
-        async () => undefined);
+    const statuses = (flags: { checkSdk?: boolean } = {}) => call(target,
+        async c => (await c.listExtensions({ kinds: [ExtensionKind.PROVIDER], ...flags })).extensions);
+    const tiersOf = (provider: string, p: { effortTiers: Record<string, EffortTier>; effortTierDefaults: Record<string, EffortTier> }): ProviderEffortTiersResponse => ({
+        provider, effortTiers: toTierMap(p.effortTiers), defaults: toTierMap(p.effortTierDefaults) as ProviderEffortTiersResponse['defaults'],
+    });
     return {
         async list() {
-            return call(target,
-                async c => ({ providers: (await c.listProviders({ includeDisabled: true, statusOnly: true })).providers.map(toProviderStatus) }),
-                rest => rest<AgentProvidersResponse>('/agent-providers'));
+            return { providers: (await statuses()).map(toProviderStatus) };
         },
 
         async sdkAvailability() {
-            return call(target,
-                async c => Object.fromEntries((await c.listProviders({ includeDisabled: true, statusOnly: true, checkSdk: true })).providers
-                    .map(p => [p.id, { available: p.sdkAvailable, ...(p.sdkError ? { error: p.sdkError } : {}) }])),
-                rest => rest<Record<string, { available: boolean; error?: string }>>('/admin/providers/availability'));
+            return Object.fromEntries((await statuses({ checkSdk: true }))
+                .map(x => [keyOf(x), { available: x.agentProvider?.sdkAvailable ?? false, ...(x.agentProvider?.sdkError ? { error: x.agentProvider.sdkError } : {}) }]));
         },
 
         async installProvider(provider) {
-            return call(target,
-                async c => {
-                    try {
-                        const { status, message } = await c.installProvider({ provider });
-                        return { status, ...(message ? { message } : {}) };
-                    } catch (error) {
-                        // A second click while the install runs: the first one keeps going.
-                        if (error instanceof ConnectError && error.code === Code.AlreadyExists) {return { status: 'installing', message: error.rawMessage };}
-                        throw error;
-                    }
-                },
-                rest => rest<ProviderInstallResponse>(`/providers/sdk/${restProvider(provider)}/install`, { method: 'POST', body: {} }));
+            return call(target, async c => {
+                try {
+                    const { extension } = await c.installExtension({ kind: ExtensionKind.PROVIDER, source: provider });
+                    return { status: extension?.agentProvider?.installStatus || 'installing' };
+                } catch (error) {
+                    // A second click while the install runs: the first one keeps going.
+                    if (error instanceof ConnectError && error.code === Code.AlreadyExists) {return { status: 'installing', message: error.rawMessage };}
+                    throw error;
+                }
+            });
         },
 
         async getProviderInstallStatus(provider) {
-            const list = await statuses();
-            if (!list) {return legacyGet<ProviderInstallStatusResponse>(target, `/providers/sdk/${restProvider(provider)}/install-status`);}
-            const p = list.find(entry => entry.id === provider);
+            const p = (await statuses()).find(entry => keyOf(entry) === provider)?.agentProvider;
             const status = (p && INSTALL_STATUSES.has(p.installStatus) ? p.installStatus : 'not-installed') as ProviderInstallStatus;
             return { status, ...(p?.installError ? { error: p.installError } : {}) };
         },
 
         async getEffortTiers(provider) {
-            return call(target,
-                async c => {
-                    const { tiers, defaults } = await c.getEffortTiers({ provider });
-                    return { provider, effortTiers: toTierMap(tiers), defaults: toTierMap(defaults) as ProviderEffortTiersResponse['defaults'] };
-                },
-                rest => rest<ProviderEffortTiersResponse>(`/agent-providers/${restProvider(provider)}/effort-tiers`));
+            return call(target, async c => tiersOf(provider, await getAgentProvider(c, provider)));
         },
 
         async replaceEffortTiers(provider, effortTiers) {
-            return call(target,
-                async c => {
-                    const tiers: Record<string, { model: string; effort: string }> = {};
-                    for (const [key, entry] of Object.entries(effortTiers)) {
-                        if (entry) {tiers[key] = { model: entry.model, effort: entry.reasoningEffort ?? '' };}
-                    }
-                    const res = await c.setEffortTiers({ provider, tiers });
-                    return { provider, effortTiers: toTierMap(res.tiers), defaults: toTierMap(res.defaults) as ProviderEffortTiersResponse['defaults'] };
-                },
-                rest => rest<ProviderEffortTiersResponse>(`/agent-providers/${restProvider(provider)}/effort-tiers`, { method: 'PUT', body: { effortTiers } }));
+            return call(target, async c => {
+                const tiers: Record<string, EffortTier> = {};
+                for (const [key, entry] of Object.entries(effortTiers)) {
+                    if (entry) {tiers[key] = { model: entry.model, effort: entry.reasoningEffort ?? '' } as EffortTier;}
+                }
+                return tiersOf(provider, await updateAgentProvider(c, provider, { effortTiers: tiers }, 'effort_tiers'));
+            });
         },
 
         async queryModel(provider, request) {
             const startedAt = Date.now();
             try {
-                return await call<ProviderModelQueryResponse>(target,
-                    async c => {
-                        const res = await c.queryModel({ provider, prompt: request.prompt, model: request.model ?? '', timeoutMs: request.timeoutMs ?? 0 });
-                        return {
-                            success: true, provider, response: res.response,
-                            ...(res.model ? { model: res.model } : {}),
-                            ...(res.sessionId ? { sessionId: res.sessionId } : {}),
-                            durationMs: Number(res.durationMs),
-                        };
-                    },
-                    rest => rest<ProviderModelQueryResponse>(`/agent-providers/${restProvider(provider)}/models/query`, { method: 'POST', body: request }));
+                return await call<ProviderModelQueryResponse>(target, async c => {
+                    const res = await c.queryModel({ provider, prompt: request.prompt, model: request.model ?? '', timeoutMs: request.timeoutMs ?? 0 });
+                    return {
+                        success: true, provider, response: res.response,
+                        ...(res.model ? { model: res.model } : {}),
+                        ...(res.sessionId ? { sessionId: res.sessionId } : {}),
+                        durationMs: Number(res.durationMs),
+                    };
+                });
             } catch (error) {
-                // A provider that answered with an error: show its message, like the old route's 502 body.
+                // A provider that answered with an error: show its message.
                 return {
                     success: false, provider,
                     error: error instanceof Error ? error.message : 'Model query failed',
@@ -160,12 +142,4 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
             }
         },
     };
-}
-
-async function legacyGet<R>(target: ProviderRpcTarget, path: string): Promise<R> {
-    const base = target.apiBase.replace(/\/+$/, '');
-    const url = `${/\/api$/.test(base) ? base : `${base}/api`}${path}`;
-    const response = await (target.fetch ?? ((u: string) => fetch(u)))(url);
-    if (!response.ok) {throw new Error(`GET ${path} failed: ${response.status}`);}
-    return await response.json() as R;
 }

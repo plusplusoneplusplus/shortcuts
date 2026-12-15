@@ -21,7 +21,7 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
  * (cached in memory) flagged `online: false`.
  *
  * Starting a chat on a remote uses that remote's normal ChatService.CreateChat (`task`) (or
- * ChatService.StartRalph `launch`) with no local fallback; a follow-up uses
+ * AutomationService.CreateAutomation `ralph.launch`) with no local fallback; a follow-up uses
  * ChatService.SendMessage and the Auto check reads ServerService.GetServer
  * `features`. Remotes must run a CoC with these RPCs: the old REST routes and
  * fallbacks are gone. The only REST route still called is `GET /api/health`,
@@ -86,7 +86,7 @@ export interface WorkspaceDirectoryListing {
 
 export interface RemoteChatRequest {
     serverId: string;
-    /** `queue` → ChatService.CreateChat (`task`); `ralph` → ChatService.StartRalph (`launch`). */
+    /** `queue` → ChatService.CreateChat (`task`); `ralph` → AutomationService.CreateAutomation (`ralph.launch`). */
     kind: 'queue' | 'ralph';
     body: Record<string, unknown>;
     resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
@@ -341,21 +341,23 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
     }
 
-    /** A remote server's provider statuses over ProviderService (only turned-on providers are listed, so all are enabled). */
+    /** A remote server's provider statuses over ExtensionService (EXTENSION_KIND_PROVIDER, ids "provider:<id>"). */
     async function remoteProviderStatuses(baseUrl: string): Promise<Array<{ id: string; enabled?: boolean; available?: boolean }>> {
-        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/ListProviders`, listTimeoutMs, { method: 'POST', body: { statusOnly: true } });
-        return ((body?.providers ?? []) as Array<{ id: string; available?: boolean }>).map(p => ({ id: p.id, enabled: true, available: p.available === true }));
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, listTimeoutMs, { method: 'POST', body: { kinds: ['EXTENSION_KIND_PROVIDER'] } });
+        return ((body?.extensions ?? []) as Array<{ id: string; enabled?: boolean; agentProvider?: { available?: boolean } }>)
+            .map(p => ({ id: p.id.replace(/^provider:/, ''), enabled: p.enabled === true, available: p.agentProvider?.available === true }));
     }
 
-    /** Whether a remote server can launch Ralph (ChatService.StartRalph `capabilities`). */
+    /** Whether a remote server can launch Ralph (AutomationService.CreateAutomation `ralph.capabilities`). */
     async function remoteRalphCapabilities(baseUrl: string): Promise<{ version?: number; grilling?: boolean } | undefined> {
-        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, listTimeoutMs, { method: 'POST', body: { capabilities: {} } });
-        return { version: body?.capabilities?.version, grilling: body?.capabilities?.grilling === true };
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.AutomationService/CreateAutomation`, listTimeoutMs, { method: 'POST', body: { ralph: { capabilities: {} } } });
+        const caps = body?.ralph?.capabilities;
+        return { version: caps?.version, grilling: caps?.grilling === true };
     }
 
     /**
      * Launch Ralph on a remote server from the old REST launch body, over
-     * ChatService.StartRalph `launch`. Answers the old REST result shape.
+     * AutomationService.CreateAutomation `ralph.launch`. Answers the old REST result shape.
      */
     async function remoteRalphLaunch(baseUrl: string, body: Record<string, unknown>): Promise<any> {
         const config = (body.config && typeof body.config === 'object' ? body.config : {}) as Record<string, unknown>;
@@ -372,17 +374,18 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             folderPath: text(body.folderPath), workingDirectory: text(body.workingDirectory),
             ai, worktree: body.worktree && typeof body.worktree === 'object' ? body.worktree : undefined, title: text(body.title),
         };
-        const res = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, startTimeoutMs, { method: 'POST', body: { launch: JSON.parse(JSON.stringify(launch)) } });
+        const res = (await requestJson(`${baseUrl}/rpc/coc.v1.AutomationService/CreateAutomation`, startTimeoutMs, { method: 'POST', body: { ralph: { launch: JSON.parse(JSON.stringify(launch)) } } }))?.ralph;
         return {
             processId: res?.chatId, sessionId: res?.sessionId,
             ...(res?.phase ? { phase: res.phase } : {}), ...(res?.repoId ? { workspaceId: res.repoId } : {}),
         };
     }
 
-    /** The model (and effort) a remote server runs one effort tier on, over ProviderService.GetEffortTiers. */
+    /** The model (and effort) a remote server runs one effort tier on (ExtensionService.GetExtension "provider:<id>"). */
     async function remoteEffortTier(baseUrl: string, provider: string, tierKey: string): Promise<{ model?: unknown; reasoningEffort?: string } | undefined> {
-        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/GetEffortTiers`, listTimeoutMs, { method: 'POST', body: { provider } });
-        const tier = Object.prototype.hasOwnProperty.call(body?.tiers ?? {}, tierKey) ? body.tiers[tierKey] : undefined;
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ExtensionService/GetExtension`, listTimeoutMs, { method: 'POST', body: { id: `provider:${provider}` } });
+        const tiers = body?.extension?.agentProvider?.effortTiers ?? {};
+        const tier = Object.prototype.hasOwnProperty.call(tiers, tierKey) ? tiers[tierKey] : undefined;
         return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
     }
 

@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Ralph sessions go over ChatService's Ralph RPCs (api/ralphSessions), but
+// Ralph sessions go over AutomationService (api/ralphSessions), but
 // component tests fake them as `client.workspaces.<op>` (ralphSession,
 // ralphAttention, continueRalphSession, submitRalphInput, ...) on the client
 // they hand in, and the iteration cap as `client.request(...)` to the old

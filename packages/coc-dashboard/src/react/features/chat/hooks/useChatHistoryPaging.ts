@@ -4,6 +4,7 @@ import type { CocClient } from '../../../api/coc-client';
 import type { ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { chatReads } from '../../../api/chatReads';
+import { releaseBottomPin } from './useStickToBottom';
 
 export interface ChatHistoryPage {
     oldestTurnIndex: number | null;
@@ -43,6 +44,7 @@ const turnElementSelector = (index: number) => `[data-turn-index="${index}"]:not
 export function scrollToTurnElement(sc: HTMLElement, index: number): boolean {
     const el = sc.querySelector<HTMLElement>(turnElementSelector(index));
     if (!el) return false;
+    releaseBottomPin(sc);
     const top = Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 14);
     if (typeof sc.scrollTo === 'function') sc.scrollTo({ top, behavior: 'smooth' });
     else sc.scrollTop = top;
@@ -270,6 +272,7 @@ export function useChatHistoryPaging({
     const navigateToTurn = useCallback(async (index: number, accept?: (turn: ClientConversationTurn) => boolean): Promise<boolean> => {
         if (!Number.isInteger(index) || index < 0) return false;
         const epoch = generation.current;
+        releaseBottomPin(scrollRef.current);
         navigation.current = index;
         if (!turnsRef.current.some(t => t.turnIndex === index)) setTarget(index);
         while (epoch === generation.current && navigation.current === index && !turnsRef.current.some(t => t.turnIndex === index) && historyRef.current?.hasMore) {

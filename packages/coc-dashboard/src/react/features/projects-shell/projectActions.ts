@@ -28,7 +28,7 @@ export function folderName(folderPath: string): string {
 export async function registerFolder(folderPath: string, baseUrl?: string): Promise<WorkspaceInfo> {
     const rootPath = folderPath.trim();
     if (!rootPath) throw new Error('Enter a folder path.');
-    await serverFiles(getCocClientFor(baseUrl)).browseFolders(rootPath);
+    await serverFiles(getCocClientFor(baseUrl)).listFolders(rootPath);
     return registerWorkspace({ name: folderName(rootPath), rootPath }, baseUrl);
 }
 

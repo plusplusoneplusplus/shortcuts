@@ -1,9 +1,10 @@
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import type { SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
-    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage, SandboxService, SandboxState,
-} from '@plusplusoneplusplus/coc-api';
-import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
+    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
+} from '../sandboxes/sandbox-messages';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
@@ -84,7 +85,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
         getSandboxCapacity: () => run(async () => capacityMessage(await host().status())),
 
         createSandbox: req => run(async () => ({
-            sandbox: sandboxMessage(await host().create(createSandboxRequestJson(req) as CreateSandboxRequest)),
+            sandbox: sandboxMessage(await host().create(createSandboxRequestJson(req))),
         })),
 
         getSandbox: req => run(async () => {

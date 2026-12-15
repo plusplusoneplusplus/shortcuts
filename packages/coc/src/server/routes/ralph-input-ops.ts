@@ -2,14 +2,14 @@
  * Routes for Ralph sessions parked in `phase=awaiting-input` after an
  * iteration ended with RALPH_NEEDS_INPUT.
  *
- * Ralph `input` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/input)
+ * Ralph `input` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/input)
  *   Body: { answers: Array<string | string[]>, note?: string, provider?, config? }
  *   `answers` is index-aligned with `pendingInput.request.questions`. Saves the
  *   answers, appends `## Human input — <ts>` to progress.md, sets phase back
  *   to `executing`, and enqueues iteration `currentIteration + 1` with a
  *   "Human answers" prompt block. AI selection falls back like `/resume`.
  *
- * Ralph `stop` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/stop)
+ * Ralph `stop` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/stop)
  *   Ends the waiting session with terminal reason USER_STOPPED and broadcasts
  *   `ralph-session-complete` with reason `user-stopped`.
  *

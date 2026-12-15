@@ -89,7 +89,12 @@ function route(method: string, url: string, accept: string | undefined, body = '
             if (body.includes('GraphqlUnauthorized')) return json('{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}', 401);
             if (body.includes('GraphqlBadGateway')) return { status: 502, body: '<html>bad gateway</html>', contentType: 'text/html' };
             if (body.includes('GraphqlSearch')) return json(`{"data":{"search":{"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjE="},"nodes":[{"number":42,"title":"Fix"},{}]}}}`);
-            return json('{"data":{"enablePullRequestAutoMerge":{"pullRequest":{"id":"PR_1"}}}}');
+            if (body.includes('"m":"REBASE"')) {
+                // GitHub refuses auto-merge with HTTP 200 and an errors array.
+                return json('{"data":{"enablePullRequestAutoMerge":null},"errors":[{"type":"UNPROCESSABLE","path":["enablePullRequestAutoMerge"],"message":"Pull request Pull request is in clean status"}]}');
+            }
+            if (body.includes('disablePullRequestAutoMerge')) return json('{"data":{"disablePullRequestAutoMerge":{"pullRequest":{"id":"PR_1"}}}}');
+            return json('{"data":{"enablePullRequestAutoMerge":{"pullRequest":{"id":"PR_1","autoMergeRequest":{"enabledAt":"2026-12-15T00:00:00Z","mergeMethod":"SQUASH"}}}}}');
         // Failures, keyed by pull number.
         case `GET ${repo}/pulls/401`: return json(fixture('unauthorized.json'), 401);
         case `GET ${repo}/pulls/404`: return json(fixture('not-found.json'), 404);
@@ -214,6 +219,18 @@ describe('native GitHub REST client parity with Octokit', () => {
         expect(Buffer.from(bytes).toString('utf8')).toBe('hello');
         await expectSameResults(api => prs(api).setAutoMerge('', 42, true, { mergeMethod: 'squash' }));
         await expectSameResults(api => prs(api).setAutoMerge('', 42, false));
+    });
+
+    it('rejects an auto-merge refusal sent as HTTP 200 with errors, with GitHub\'s message', async () => {
+        const { octokit, native } = await both(api => prs(api).setAutoMerge('', 42, true, { mergeMethod: 'rebase' }));
+        expect(native.requests).toEqual(octokit.requests);
+        for (const outcome of [octokit.outcome, native.outcome]) {
+            expect(outcome.ok).toBe(false);
+            expect((outcome as { error: unknown }).error).toMatchObject({
+                name: 'AutoMergeRefusedError', reason: 'clean', transient: true,
+                message: 'Pull request Pull request is in clean status',
+            });
+        }
     });
 
     it('issues work items', async () => {

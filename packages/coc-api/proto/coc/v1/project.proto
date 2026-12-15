@@ -718,8 +718,9 @@ message ChatList {
 
 message GetChatListRequest {
   string scope_id = 1;
-  // Only fill unread_count.
-  bool unread_count_only = 2;
+  // unread_count_only is gone: ListRepos `badges` answers unread counts.
+  reserved 2;
+  reserved "unread_count_only";
 }
 
 message GetChatListResponse {

@@ -54,6 +54,7 @@ describe('durable trigger wake turn identity', () => {
                 DROP TRIGGER history_turn_update; DROP TRIGGER history_turn_delete;
                 DROP TRIGGER history_turn_insert; DROP TRIGGER history_turn_replace; DROP TRIGGER history_compaction_complete;
                 ALTER TABLE processes DROP COLUMN history_revision;
+                DROP TRIGGER conversation_search_ai; DROP TRIGGER conversation_search_au;
                 ALTER TABLE conversation_turns DROP COLUMN turn_source;
             `);
             db.pragma('user_version = 40');

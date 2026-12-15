@@ -190,7 +190,9 @@ export interface ClientConversationTurn {
     /** Client-side elapsed time in ms from user send to response completion */
     costTimeMs?: number;
     /** Source of a non-typed user turn: an automation (cron/wakeup/trigger) or another chat's `send_message` (chat). */
-    turnSource?: { source: 'cron' | 'wakeup' | 'trigger' | 'chat'; cronId?: string; wakeupId?: string; triggerId?: string; deliveryId?: string; chatId?: string; workspaceId?: string; title?: string; role?: 'orchestrator' | 'thread' };
+    turnSource?: { source: 'cron' | 'wakeup' | 'trigger' | 'chat'; cronId?: string; wakeupId?: string; triggerId?: string; deliveryId?: string; chatId?: string; workspaceId?: string; title?: string; role?: 'orchestrator' | 'thread';
+        /** `trigger` only: the PR auto-fix this server-written repair prompt is for. */
+        prAutoFix?: { kind: 'ci' | 'conflict'; prNumber: string; prUrl?: string; failingChecks?: number } };
 }
 
 /** Cached conversation data for a historical process. */

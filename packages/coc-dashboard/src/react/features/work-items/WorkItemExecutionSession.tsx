@@ -17,6 +17,7 @@ import { ConversationArea } from '../chat/ConversationArea';
 import { ConversationMiniMap } from '../chat/conversation/ConversationMiniMap';
 import { useQueuedTaskPoll } from '../../queue/hooks/useQueuedTaskPoll';
 import { useChatSSE } from '../chat/hooks/useChatSSE';
+import { useStickToBottom } from '../chat/hooks/useStickToBottom';
 import { getConversationTurns } from '../chat/conversation/chatConversationUtils';
 import { MetaRow, FilePathValue } from '../../queue/PendingTaskPayload';
 import type { ClientConversationTurn } from '../../types/dashboard';
@@ -165,18 +166,19 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
         return () => el.removeEventListener('scroll', onScroll);
     }, [taskId]);
 
-    // Auto-scroll to bottom on new turns (initial load snaps; subsequent appends only scroll when already near bottom)
+    // Stay on the newest message, through late content growth, until the user scrolls up.
+    const bottomPin = useStickToBottom(scrollRef, taskId, !loading);
     useEffect(() => {
         if (!loading && turns.length > 0 && scrollRef.current) {
             const el = scrollRef.current;
             if (isInitialRef.current) {
                 isInitialRef.current = false;
-                requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
-            } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 100) {
+                requestAnimationFrame(() => { if (bottomPin.isPinned()) el.scrollTop = el.scrollHeight; });
+            } else if (bottomPin.isPinned()) {
                 el.scrollTop = el.scrollHeight;
             }
         }
-    }, [turns, loading]);
+    }, [turns, loading, bottomPin]);
 
     // Poll every 2s while queued → transitions to running
     useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, setTurnsAndRef });

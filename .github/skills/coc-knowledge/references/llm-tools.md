@@ -229,6 +229,11 @@ router promotion and recovery. Other triggers/reviews keep ordinary priority.
 Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes require
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
+The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
+prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
+retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that
+opens to the full prompt, and the native search index holds only that label. Only this
+marker counts; identical typed text stays a user bubble.
 
 ### send_message and cancel_thread
 
@@ -383,7 +388,7 @@ Create-mode `workspaceId` accepts a local ID, a remote clone key `remote:<server
 or a repo name matched case-insensitively over the workspace directory (exact name first, then
 `name@server` against the server display name). An ambiguous name errors with every candidate
 `id (server)`; no match errors and points at `list_workspaces`. A remote target is started on
-that server's own `POST /api/queue` (Ralph: `ChatService.StartRalph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
+that server's own `POST /api/queue` (Ralph: `AutomationService.CreateAutomation` `ralph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
 effective URL via `WorkspaceDirectory.startRemoteChat`. Health reads bracket admission,
 pin installation identity separately from the registry alias, and reject changed endpoints
 or owners. Admission errors expose `dispatchState`: `not-started` before POST, `rejected`
@@ -391,13 +396,13 @@ for definitive 4xx rejection, or `uncertain` after timeouts, lost/invalid replie
 or post-admission ownership changes. Uncertain admission requires reconciliation without
 duplicate dispatch. Public POST errors include safe HTTP status, not private transport details.
 Native grilling first verifies version-1
-StartRalph `capabilities`; unsupported targets fail before admission, and uncertain POST
+CreateAutomation `ralph.capabilities`; unsupported targets fail before admission, and uncertain POST
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).
 Remote Auto preflights the remote's runtime config (`fetchRuntimeConfig`: `Server.features`, or `/api/config/runtime` on older servers); a disabled/missing routing flag or a 404
 capability endpoint selects the local parent's concrete provider, validated through the remote's
-`ProviderService.ListProviders` (`/api/agent-providers` on older servers). Other capability request failures abort. Only that fallback provider and
+`ExtensionService.ListExtensions` (EXTENSION_KIND_PROVIDER). Other capability request failures abort. Only that fallback provider and
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
 spawn link, messaging origin, or parent configuration travels. Dispatch is attempted once;
 the returned owning identity qualifies `openLink`.
@@ -413,8 +418,8 @@ verifies health identity and exact chat/workspace metadata before one scoped
 `POST /api/processes/:id/message?workspace=...`, then verifies the acknowledgment's owner.
 Remote-prefixed process IDs are ambiguous and rejected; repo names are create-only.
 The destination preserves its current provider and mode rules. Explicit effort tiers read
-that active provider's remote `ProviderService.GetEffortTiers` mapping (the old
-effort-tiers route on older servers);
+that active provider's remote effort tiers (`ExtensionService.GetExtension`
+`provider:<id>`, `agent_provider.effort_tiers`);
 explicit models win, and origin defaults/origins never travel. `steer` maps to `immediate`;
 `enqueue` is the default. Buffered admission retains `turnIndex: -1`. Remote post responses
 use the same tracked/unavailable result contract. Admission errors use the same dispatch

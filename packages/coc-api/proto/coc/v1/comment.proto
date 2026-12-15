@@ -15,11 +15,13 @@ import "google/protobuf/timestamp.proto";
 service CommentService {
   // ListComments lists one target's comments, each with its replies. Without
   // key, every comment of the kind in the workspace, where the kind supports it
-  // (diff), filtered by params.
+  // (diff), filtered by params. With view COUNTS it answers only `counts`.
   rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
   rpc GetComment(GetCommentRequest) returns (GetCommentResponse);
   // CreateComment adds a comment, or with parent_id a reply. A diff comment
-  // takes its target from data, so key may be empty.
+  // takes its target from data, so key may be empty. With parent_id and
+  // ask_ai, AI answers the comment (data holds the kind's Ask AI fields, e.g.
+  // question, mode) and its answer is the new reply.
   rpc CreateComment(CreateCommentRequest) returns (CreateCommentResponse);
   // UpdateComment changes the masked fields. For a comment, "data" merges
   // every field comment.data names (null clears one; id, createdAt, updatedAt
@@ -29,12 +31,8 @@ service CommentService {
   rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse);
   // DeleteComment deletes a comment with its replies, or one reply.
   rpc DeleteComment(DeleteCommentRequest) returns (DeleteCommentResponse);
-  // CountComments counts comments per target of a kind (or, with totals, the
-  // kind's own totals, e.g. diff comments per commit).
-  rpc CountComments(CountCommentsRequest) returns (CountCommentsResponse);
-  // AskCommentAI asks AI about a comment and adds its answer as a reply.
-  rpc AskCommentAI(AskCommentAIRequest) returns (AskCommentAIResponse);
-  // ResolveComments starts a Resolve with AI chat for open comments.
+  // ResolveComments starts a Resolve with AI chat for open comments: the
+  // one action, since it starts a chat rather than changing comments.
   rpc ResolveComments(ResolveCommentsRequest) returns (ResolveCommentsResponse);
 }
 
@@ -68,12 +66,26 @@ message Comment {
   bool is_ai = 10;
 }
 
+enum CommentView {
+  COMMENT_VIEW_UNSPECIFIED = 0;
+  // The comments with their replies.
+  COMMENT_VIEW_FULL = 1;
+  // Only counts: comments per target of the kind (key is ignored).
+  COMMENT_VIEW_COUNTS = 2;
+  // Only counts: the kind's own totals, e.g. diff comments per commit.
+  COMMENT_VIEW_TOTALS = 3;
+}
+
 message ListCommentsRequest {
   CommentTarget target = 1;
+  // Unspecified = FULL.
+  CommentView view = 2;
 }
 
 message ListCommentsResponse {
   repeated Comment comments = 1;
+  // COUNTS or TOTALS.
+  map<string, int64> counts = 2;
 }
 
 message GetCommentRequest {
@@ -89,12 +101,20 @@ message CreateCommentRequest {
   CommentTarget target = 1;
   // For a reply: the comment it answers (target is ignored).
   string parent_id = 2;
-  // A new comment: the kind's create fields. A reply: author, text.
+  // A new comment: the kind's create fields. A reply: author, text. An AI
+  // reply: the kind's Ask AI fields.
   google.protobuf.Struct data = 3;
+  // With parent_id: AI writes the reply.
+  bool ask_ai = 4;
 }
 
 message CreateCommentResponse {
+  // The new comment or reply.
   Comment comment = 1;
+  // A reply: the comment it answers, with its replies.
+  Comment parent = 2;
+  // ask_ai: the raw answer text.
+  string answer = 3;
 }
 
 message UpdateCommentRequest {
@@ -112,30 +132,6 @@ message DeleteCommentRequest {
 }
 
 message DeleteCommentResponse {}
-
-message CountCommentsRequest {
-  // kind and repo_id/project_id; params filter. key is ignored.
-  CommentTarget target = 1;
-  bool totals = 2;
-}
-
-message CountCommentsResponse {
-  map<string, int64> counts = 1;
-}
-
-message AskCommentAIRequest {
-  string id = 1;
-  // The kind's Ask AI fields, e.g. question, mode.
-  google.protobuf.Struct data = 2;
-}
-
-message AskCommentAIResponse {
-  // The AI's reply, and the comment with it.
-  Comment reply = 1;
-  Comment comment = 2;
-  // The raw answer text.
-  string answer = 3;
-}
 
 message ResolveCommentsRequest {
   // A target, or no key for every target the request body names.

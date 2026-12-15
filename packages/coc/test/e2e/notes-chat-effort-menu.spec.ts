@@ -47,35 +47,33 @@ test('Notes Chat shows every effort tier outside the anchored settings popover',
             },
         });
         await mockNotesApi(page, store);
-        await page.route('**/rpc/coc.v1.ProviderService/ListProviders', route =>
-            route.fulfill({
+        // Agent providers are ExtensionService extensions ("provider:<id>"); other kinds go to the server.
+        await page.route('**/rpc/coc.v1.ExtensionService/ListExtensions', route =>
+            !route.request().postData()?.includes('EXTENSION_KIND_PROVIDER') ? route.continue() : route.fulfill({
                 status: 200,
                 contentType: 'application/json',
                 body: JSON.stringify({
-                    providers: [
-                        { id: 'copilot', name: 'Copilot', enabled: true, available: true },
+                    extensions: [
+                        { id: 'provider:copilot', kind: 'EXTENSION_KIND_PROVIDER', name: 'Copilot', enabled: true, agentProvider: { available: true } },
                     ],
                 }),
             }),
         );
-        await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [] }) }),
-        );
-        await page.route('**/rpc/coc.v1.ProviderService/ListModelEfforts', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
-        );
-        await page.route('**/rpc/coc.v1.ProviderService/GetEffortTiers', route =>
-            route.fulfill({
+        await page.route('**/rpc/coc.v1.ExtensionService/GetExtension', route =>
+            !route.request().postData()?.includes('"provider:') ? route.continue() : route.fulfill({
                 status: 200,
                 contentType: 'application/json',
                 body: JSON.stringify({
-                    tiers: {
-                        'very-low': { model: 'gpt-5.4-mini', effort: 'low', source: 'default' },
-                        low: { model: 'gpt-5-mini', effort: 'low', source: 'default' },
-                        medium: { model: 'gpt-5.4', effort: 'medium', source: 'default' },
-                        high: { model: 'gpt-5.4', effort: 'high', source: 'default' },
-                    },
-                    defaults: {},
+                    extension: { id: 'provider:copilot', kind: 'EXTENSION_KIND_PROVIDER', name: 'Copilot', enabled: true, agentProvider: {
+                        available: true, models: [], modelEfforts: {},
+                        effortTiers: {
+                            'very-low': { model: 'gpt-5.4-mini', effort: 'low', source: 'default' },
+                            low: { model: 'gpt-5-mini', effort: 'low', source: 'default' },
+                            medium: { model: 'gpt-5.4', effort: 'medium', source: 'default' },
+                            high: { model: 'gpt-5.4', effort: 'high', source: 'default' },
+                        },
+                        effortTierDefaults: {},
+                    } },
                 }),
             }),
         );

@@ -18,7 +18,7 @@ import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
 import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
-import { countRalphAwaitingInput } from './ralph-rpc';
+import { countRalphAwaitingInput } from './ralph-automations';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';

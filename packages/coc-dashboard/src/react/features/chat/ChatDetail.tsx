@@ -129,7 +129,6 @@ import { RenameDialog } from '../../ui/RenameDialog';
 import { ToastContainer, useToast } from '../../ui/Toast';
 import { useConversationArchive, useConversationPin } from './hooks/useConversationPin';
 import { DeleteChatConfirmDialog } from './conversation/DeleteChatConfirmDialog';
-import { repoChatList } from '../../api/repoChatList';
 import { RewindConfirmDialog } from './conversation/RewindConfirmDialog';
 import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
@@ -145,6 +144,7 @@ import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
 import { queueApi } from '../../api/queue';
 import { chatRpc } from '../../api/chatRpc';
@@ -1375,6 +1375,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, conversationStateKey, appDispatch, pagingEnabled]);
 
+    // Stay on the newest message while late content (PR chips, relay rows,
+    // cards) grows, until the user scrolls up or a target link takes over.
+    const bottomPin = useStickToBottom(conversationContainerRef, `${conversationStateKey}|${effectiveNav.kind}`, !loading);
+
     const resetHistoryScroll = useCallback(() => {
         isInitialLoadRef.current = true;
         setIsScrolledUp(false);
@@ -1430,6 +1434,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             const params = new URLSearchParams(window.location.hash.split('?')[1] ?? window.location.search);
             const raw = detail?.turnIndex ?? targetTurnIndex ?? params.get('turnIndex') ?? params.get('turn');
             if (raw != null && /^\d+$/.test(String(raw)) && Number.isSafeInteger(Number(raw))) {
+                bottomPin.release();
                 if (pagingEnabled) void historyPaging.navigateToTurn(Number(raw));
                 else if (conversationContainerRef.current) scrollToTurnElement(conversationContainerRef.current, Number(raw));
             }
@@ -2412,13 +2417,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             if (isInitialLoadRef.current) {
                 // Force scroll to bottom when a task is first selected
                 isInitialLoadRef.current = false;
-                requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
-            } else {
-                const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-                if (!isScrolledUp || dist < 100) el.scrollTop = el.scrollHeight;
+                requestAnimationFrame(() => { if (bottomPin.isPinned()) el.scrollTop = el.scrollHeight; });
+            } else if (bottomPin.isPinned()) {
+                el.scrollTop = el.scrollHeight;
             }
         }
-    }, [turns, loading, isScrolledUp]);
+    }, [turns, loading, bottomPin]);
 
     // Track scroll position
     useEffect(() => {
@@ -2511,7 +2515,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setDeleteDialog({ pending: true, error: null });
         try {
             // ChatService.DeleteChat on the chat's owning server (same call as the list's Delete).
-            await repoChatList(client).deleteHistory(workspaceId ?? '', processId);
+            await chatRpc(client).deleteChat({ id: processId });
         } catch (err) {
             setDeleteDialog({ pending: false, error: getSpaCocClientErrorMessage(err, 'Could not delete the chat.') });
             return;

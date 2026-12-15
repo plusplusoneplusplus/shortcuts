@@ -7,8 +7,8 @@ and writer protocol are in [ralph.md](ralph.md); everything after the first iter
 
 ## Direct Goal Launch
 
-`ChatService.StartRalph` kind `launch` (`packages/coc/src/server/routes/ralph-launch-ops.ts`,
-wired in `rpc/ralph-rpc.ts`; the old `POST /api/ralph-launch` REST route is gone) starts
+`AutomationService.CreateAutomation` `ralph` kind `launch` (`packages/coc/src/server/routes/ralph-launch-ops.ts`,
+wired in `rpc/ralph-automations.ts`; the old `POST /api/ralph-launch` REST route is gone) starts
 an execution-phase session from an already-written goal spec. The op is a thin adapter
 over `launchRalphSession` (`packages/coc/src/server/ralph/ralph-launch-service.ts`), which
 `send_message` mode `ralph` also uses via the `getLaunchRalph` runtime capability. The SPA
@@ -36,7 +36,7 @@ Composer Ralph interviews and `send_message` create mode with
 remain intact. Omitting `entryPoint`, or choosing `"execute"`, preserves
 direct iteration-1 launch. `entryPoint` is invalid for posts, cancellation and non-Ralph modes.
 Native admission uses the existing disabled-by-default `ralph.enabled` flag; it adds no gate
-and never enables config. Remote targets preflight StartRalph `capabilities` version 1 (old servers: the REST route, on a plain 404);
+and never enables config. Remote targets preflight CreateAutomation `ralph.capabilities` version 1 (old servers: the REST route, on a plain 404);
 unsupported/offline targets fail without local fallback. Uncertain acceptance is reported
 without relaunch. Target servers resolve their own paths, skills, preferences and Auto routing.
 
@@ -50,11 +50,11 @@ identity without restoring edited artifacts or launching work, including after r
 any prior SPA visit. Native questions use existing AskUserInline answer/skip/need-context and
 saved history; goal review uses RalphStartPanel and its explicit Confirm & Start.
 
-StartRalph `interview` (`routes/ralph-start-ops.ts`) requires the current goal revision for managed interviews,
+CreateAutomation `ralph.interview` (`routes/ralph-start-ops.ts`) requires the current goal revision for managed interviews,
 revalidates the artifact and records the reviewed goal before queue admission. A matching
 workspace/server reuses the session. A different target reserves approval through source-owned
-StartRalph `approval` (`routes/ralph-grilling-approval-ops.ts`), capability-checks the target, and launches reviewed
-text with a stable `requestId` on that target's StartRalph `launch`. It then records the admitted
+CreateAutomation `ralph.approval` (`routes/ralph-grilling-approval-ops.ts`), capability-checks the target, and launches reviewed
+text with a stable `requestId` on that target's CreateAutomation `ralph.launch`. It then records the admitted
 owner/session/process on the source. Source-machine paths never travel to another owner.
 Durable admission plus existing process locks deduplicate retries and concurrent approval;
 uncertain crash windows block a second child. Refresh restores the approved target/text and
@@ -77,7 +77,7 @@ Launches can opt into running inside an isolated per-run Git worktree so autonom
 never touches the workspace checkout. Gated by the disabled-by-default
 `features.gitWorktreeExecution` flag; when off every path below is bypassed.
 
-The opt-in travels as `worktree: { enabled: true, baseRef? }` on StartRalph `launch` and
+The opt-in travels as `worktree: { enabled: true, baseRef? }` on CreateAutomation `ralph.launch` and
 `interview`, and the Work Item `execute` route with
 `executionMode='ralph'`. `packages/coc/src/server/ralph/ralph-worktree-launch.ts`
 (`createRalphLaunchWorktree` + `attachWorktreeToRalphSession`) flag-gates, resolves the
@@ -102,7 +102,7 @@ explicitly removed, and the generated branch is never deleted. See
 
 ## Promote Ask-Mode Chat to Ralph
 
-StartRalph `promote` (`routes/ralph-promote-ops.ts`) converts a
+CreateAutomation `ralph.promote` (`routes/ralph-promote-ops.ts`) converts a
 completed ask-mode chat into a Ralph session in place. It:
 
 1. Attaches a `grilling`-phase Ralph context to the existing process.

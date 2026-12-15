@@ -25,7 +25,7 @@ import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-r
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, createCocClient, createCocTransport, createServerFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, RootKind, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 
 // ============================================================================
 // Helpers
@@ -1075,9 +1075,15 @@ describe('API Handler', () => {
     describe('Server folder browse (FileService ListFiles, server root)', () => {
         /** The old `GET /api/fs/browse` answer, read over the server's FileService. */
         async function browse(srv: ExecutionServer, dir: string, showHidden = false): Promise<{ status: number; body: string }> {
-            const files = createServerFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: srv.url })));
+            const rpc = createCocClient(FileService, createCocTransport({ baseUrl: srv.url }));
             try {
-                return { status: 200, body: JSON.stringify(await files.browseFolders(dir, { showHidden })) };
+                const res = await rpc.listFiles({ root: { kind: RootKind.SERVER }, path: dir, showHidden });
+                return { status: 200, body: JSON.stringify({
+                    path: res.rootPath,
+                    parent: res.parent || null,
+                    entries: res.files.map(f => ({ name: f.name, type: 'directory', isGitRepo: f.isGitRepo })),
+                    ...(res.drives.length ? { drives: res.drives } : {}),
+                }) };
             } catch (err) {
                 if (!(err instanceof ConnectError)) {throw err;}
                 return { status: err.code === Code.NotFound ? 404 : 500, body: JSON.stringify({ error: err.rawMessage }) };

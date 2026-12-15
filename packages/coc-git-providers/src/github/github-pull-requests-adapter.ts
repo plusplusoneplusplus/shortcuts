@@ -1,6 +1,7 @@
 import type { GitHubRestApi } from './rest-client';
 import type { IPullRequestsService } from '../providers/interfaces';
-import { PullRequestPreconditionError } from '../providers/types';
+import { AutoMergeRefusedError, PullRequestPreconditionError, type AutoMergeRefusalReason } from '../providers/types';
+import { GitHubGraphqlError, runGitHubGraphql } from './github-graphql';
 import type {
     CheckLog,
     CheckStatus,
@@ -35,6 +36,32 @@ import type {
     GitHubSearchPrItem,
     GitHubUser,
 } from './types';
+
+// ── auto-merge refusals ──────────────────────────────────────
+
+interface EnableAutoMergeData {
+    enablePullRequestAutoMerge?: { pullRequest?: { id?: string; autoMergeRequest?: { enabledAt?: string; mergeMethod?: string } | null } | null } | null;
+}
+
+/**
+ * Sort GitHub's `enablePullRequestAutoMerge` refusal text into a reason.
+ * GitHub words these as "Pull request is in clean status", "Pull request Auto
+ * merge is not allowed for this repository", "... is in draft state", and so on
+ * (sometimes with "Pull request" twice). Only `clean`/`not-ready` can pass on a
+ * retry: right after a PR opens, its checks may not be registered yet.
+ */
+export function classifyAutoMergeRefusal(message: string): AutoMergeRefusedError {
+    const text = message.trim() || 'GitHub refused to enable auto-merge';
+    const lower = text.toLowerCase();
+    const refuse = (reason: AutoMergeRefusalReason, transient: boolean) => new AutoMergeRefusedError(text, reason, transient);
+    if (/\bclean status\b/.test(lower)) return refuse('clean', true);
+    if (/\b(unknown|has_hooks) status\b|not (yet )?(been )?computed|being computed|try again/.test(lower)) return refuse('not-ready', true);
+    if (/auto.?merge is not allowed|auto.?merge.*(disabled|not enabled) for this repo/.test(lower)) return refuse('not-allowed', false);
+    if (/\bdraft\b/.test(lower)) return refuse('draft', false);
+    if (/merge method|merging is not allowed/.test(lower)) return refuse('merge-method', false);
+    if (/permission|not authorized|forbidden|must have (write|admin)/.test(lower)) return refuse('permission', false);
+    return refuse('other', false);
+}
 
 // ── mapping helpers ──────────────────────────────────────────
 
@@ -590,7 +617,7 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         const out: { id: string; isResolved: boolean; rootId?: number }[] = [];
         let after: string | null = null;
         for (let i = 0; i < 20; i++) {
-            const data: GraphqlThreadsPage = await this.octokit.graphql<GraphqlThreadsPage>(
+            const data: GraphqlThreadsPage = await runGitHubGraphql<GraphqlThreadsPage>(this.octokit,
                 `query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`,
                 { owner: this.owner, repo: this.repo, n: pullNumber, after },
             );
@@ -773,17 +800,25 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
             pull_number: Number(pullRequestId),
         });
         const nodeId = (pr as unknown as { node_id: string }).node_id;
-        if (enabled) {
-            const mergeMethod = opts?.mergeMethod?.toUpperCase() ?? 'SQUASH';
-            await this.octokit.request('POST /graphql', {
-                query: `mutation($id:ID!,$m:PullRequestMergeMethod!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$m}){pullRequest{id}}}`,
-                variables: { id: nodeId, m: mergeMethod },
-            });
-        } else {
-            await this.octokit.request('POST /graphql', {
-                query: `mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{id}}}`,
-                variables: { id: nodeId },
-            });
+        if (!enabled) {
+            await runGitHubGraphql(this.octokit,
+                `mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{id}}}`,
+                { id: nodeId });
+            return;
+        }
+        const mergeMethod = opts?.mergeMethod?.toUpperCase() ?? 'SQUASH';
+        let data: EnableAutoMergeData;
+        try {
+            data = await runGitHubGraphql<EnableAutoMergeData>(this.octokit,
+                `mutation($id:ID!,$m:PullRequestMergeMethod!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$m}){pullRequest{id autoMergeRequest{enabledAt mergeMethod}}}}`,
+                { id: nodeId, m: mergeMethod });
+        } catch (err) {
+            if (err instanceof GitHubGraphqlError) throw classifyAutoMergeRefusal(err.message);
+            throw err;
+        }
+        if (!data?.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest) {
+            throw new AutoMergeRefusedError(
+                'GitHub accepted the auto-merge request, but the pull request shows no auto-merge.', 'not-enabled', true);
         }
     }
 
@@ -848,7 +883,7 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         }
         if (thread.isResolved === resolved) return;
         const mutation = resolved ? 'resolveReviewThread' : 'unresolveReviewThread';
-        await this.octokit.graphql(
+        await runGitHubGraphql(this.octokit,
             `mutation($id:ID!){${mutation}(input:{threadId:$id}){thread{id}}}`,
             { id: thread.id },
         );

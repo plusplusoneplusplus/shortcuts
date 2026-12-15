@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { create, toJson } from '@bufbuild/protobuf';
-import { capacityMessage, GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { capacityMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { createServerList, summarizeSandboxStatus } from '../../../src/server/servers/server-list';
 import type { RemoteServerSource } from '../../../src/server/servers/workspace-directory';
 

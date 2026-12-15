@@ -1,31 +1,22 @@
 /**
- * SandboxService messages <-> the JSON shapes servers and the dashboard used
- * over the old `/api/sandboxes` and `/api/repo-groups/:id/remote-chats` routes
- * (`SandboxInfo`, `SandboxOverviewRow`, `RemoteProjectChat`, ... in
- * coc-client's contracts). The server answers RPCs from its JSON records with
- * the `...Message` builders; callers turn answers back with the `...Json`
- * readers, so code written against the JSON shapes keeps working. Browser-safe.
+ * SandboxService messages -> the JSON shapes the dashboard used over the old
+ * `/api/sandboxes` and `/api/repo-groups/:id/remote-chats` routes
+ * (`SandboxInfo`, `RemoteProjectChat`, ...). The server's own converters live
+ * in packages/coc/src/server/sandboxes/sandbox-messages.ts. Browser-safe.
  */
-import { create } from '@bufbuild/protobuf';
-import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    SandboxApplyMode, SandboxApplyOutcome, SandboxApplyResultSchema, SandboxCachedRepoSchema, SandboxCapacityState,
-    SandboxChatSchema, SandboxCloseCheckSchema, SandboxFirstChatSchema, SandboxFirstChatState, SandboxFirstChatStatusSchema,
-    SandboxHostSignInSchema, SandboxOriginSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
-    SandboxPullRequestState, SandboxArtifactSchema, SandboxRepoCloseStateSchema, SandboxRepoSchema, SandboxRepoSpecSchema, SandboxRepoUsageSchema,
-    SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
-    SandboxThreadSchema, SandboxThreadState,
-    type CreateSandboxRequest, type GetSandboxCapacityResponse, type Sandbox, type SandboxApplyResult, type SandboxChat,
-    type SandboxArtifact, type SandboxCloseCheck, type SandboxPullRequest, type SandboxPullRequestResult, type SandboxRepoSpec, type SandboxThread,
+    SandboxApplyMode, SandboxApplyOutcome, SandboxCapacityState, SandboxFirstChatState, SandboxPullRequestOutcome,
+    SandboxPullRequestState, SandboxState, SandboxThreadReportState, SandboxThreadState,
+    type GetSandboxCapacityResponse, type Sandbox, type SandboxApplyResult, type SandboxChat,
+    type SandboxArtifact, type SandboxCloseCheck, type SandboxPullRequest, type SandboxPullRequestResult, type SandboxThread,
 } from './gen/coc/v1/sandbox_pb';
-import { LOCAL_RUN_SERVER_ID, sandboxRunLocation } from './run-location';
 
 // ── JSON shapes (structurally the coc-client contracts) ──────────────────────
 
 type SandboxStatusJson = 'preparing' | 'ready' | 'failed' | 'parked' | 'removed';
 type PullRequestStateJson = 'open' | 'draft' | 'merged' | 'closed';
 
-export interface SandboxRepoRequestJson { url: string; baseRef?: string; readOnly?: boolean; setupCommand?: string }
 export interface SandboxAvailableRepoJson { url: string; name: string; readOnly: boolean; baseRef?: string; setupCommand?: string }
 export interface SandboxPullRequestJson { url: string; id: number; state?: PullRequestStateJson; stateAt?: string }
 export interface SandboxRepoJson {
@@ -39,25 +30,12 @@ export interface SandboxChatJson {
     artifacts?: SandboxArtifactJson[];
 }
 export interface SandboxArtifactJson { id: string; title: string; kind: string }
-export interface SandboxFirstChatRequestJson {
-    content: string; mode?: 'ask' | 'autopilot'; provider?: string; model?: string; reasoningEffort?: string; effortTier?: string; attachments?: unknown[];
-}
 export interface SandboxInfoJson {
     id: string; title: string; status: SandboxStatusJson; workspaceId: string; rootPath: string; branch: string;
     repos: SandboxRepoJson[]; available?: SandboxAvailableRepoJson[]; origin?: SandboxOriginJson;
     createdAt: string; updatedAt: string; error?: string; parkedAt?: string; requestId?: string; sizeBytes?: number;
     chats?: SandboxChatJson[]; firstChat?: { state: 'pending' | 'started' | 'failed'; processId?: string; error?: string };
     local?: boolean; environmentId?: string;
-}
-export interface CreateSandboxRequestJson {
-    repos: SandboxRepoRequestJson[]; available?: SandboxRepoRequestJson[]; title?: string; origin?: SandboxOriginJson;
-    requestId?: string; firstChat?: SandboxFirstChatRequestJson; environmentId?: string;
-}
-export interface SandboxOverviewRowJson {
-    id: string; title: string; status: SandboxStatusJson; branch: string; repos: string[]; availableRepos?: string[];
-    usedBy: { local: boolean; server?: string; serverLabel?: string; projectId?: string; projectName?: string };
-    chats: SandboxChatJson[]; pullRequests?: Array<{ name: string; url: string }>; sizeBytes?: number;
-    createdAt: string; activityAt: string; parkedAt?: string; error?: string;
 }
 export interface SandboxManagerStatusJson {
     version: 1;
@@ -128,209 +106,21 @@ const REPORT = {
 } as const;
 const REPORT_JSON = flip(REPORT);
 
-/** `squash` | `merge` | undefined from the RPC apply mode. */
-export function applyModeJson(mode: SandboxApplyMode): 'squash' | 'merge' | undefined {
-    return mode === SandboxApplyMode.MERGE ? 'merge' : mode === SandboxApplyMode.SQUASH ? 'squash' : undefined;
-}
-
 export function applyModeMessage(mode?: 'squash' | 'merge'): SandboxApplyMode {
     return mode === 'merge' ? SandboxApplyMode.MERGE : mode === 'squash' ? SandboxApplyMode.SQUASH : SandboxApplyMode.UNSPECIFIED;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const time = (iso?: string): Timestamp | undefined => {
-    const ms = iso ? Date.parse(iso) : NaN;
-    return Number.isFinite(ms) ? timestampFromDate(new Date(ms)) : undefined;
-};
 const iso = (t?: Timestamp): string | undefined => (t ? timestampDate(t).toISOString() : undefined);
 const opt = <K extends string, V>(key: K, value: V | undefined | ''): { [P in K]?: V } =>
     (value === undefined || value === '' ? {} : { [key]: value }) as { [P in K]?: V };
-const bytes = (n?: number) => BigInt(Math.max(0, Math.round(n ?? 0)));
-
-// ── JSON -> message (server side) ────────────────────────────────────────────
-
-export function sandboxChatMessage(c: SandboxChatJson): SandboxChat {
-    return create(SandboxChatSchema, {
-        chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
-        parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
-        endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
-        liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt),
-        artifacts: (c.artifacts ?? []).map(artifactMessage),
-    });
-}
-
-const artifactMessage = (a: SandboxArtifactJson): SandboxArtifact => create(SandboxArtifactSchema, { id: a.id, title: a.title, kind: a.kind });
-const artifactsJson = (list: readonly SandboxArtifact[]): { artifacts?: SandboxArtifactJson[] } =>
-    (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind })) } : {});
-
-function pullRequestMessage(repo: string, pr: SandboxPullRequestJson): SandboxPullRequest {
-    return create(SandboxPullRequestSchema, {
-        repo, url: pr.url, number: BigInt(pr.id ?? 0), state: pr.state ? PR_STATE[pr.state] : SandboxPullRequestState.UNSPECIFIED, stateAt: time(pr.stateAt),
-    });
-}
-
-function repoSpecMessage(r: SandboxRepoRequestJson & { name?: string }): SandboxRepoSpec {
-    return create(SandboxRepoSpecSchema, {
-        url: r.url, baseRef: r.baseRef ?? '', readOnly: r.readOnly === true, setupCommand: r.setupCommand ?? '', name: r.name ?? '',
-    });
-}
-
-/** A full sandbox record (`SandboxInfo`). */
-export function sandboxMessage(s: SandboxInfoJson): Sandbox {
-    const prs = s.repos.flatMap(r => (r.pullRequest ? [pullRequestMessage(r.name, r.pullRequest)] : []));
-    return create(SandboxSchema, {
-        id: s.id, title: s.title, state: s.status === 'removed' ? SandboxState.UNSPECIFIED : STATE[s.status], branch: s.branch,
-        repos: s.repos.map(r => r.name), availableRepos: (s.available ?? []).map(r => r.name),
-        local: s.local === true, serverId: s.origin?.server ?? '', projectId: s.origin?.project ?? '',
-        chats: (s.chats ?? []).map(sandboxChatMessage), pullRequests: prs, sizeBytes: bytes(s.sizeBytes),
-        createdAt: time(s.createdAt), activityAt: time(s.updatedAt), parkedAt: time(s.parkedAt), error: s.error ?? '',
-        workspaceId: s.workspaceId, rootPath: s.rootPath,
-        repoDetails: s.repos.map(r => create(SandboxRepoSchema, {
-            url: r.url, name: r.name, path: r.path, readOnly: r.readOnly, baseRef: r.baseRef ?? '', baseSha: r.baseSha ?? '',
-            copied: r.copied ?? [],
-            setup: r.setup ? create(SandboxSetupSchema, { command: r.setup.command, ok: r.setup.ok, output: r.setup.output ?? '' }) : undefined,
-            pullRequest: r.pullRequest ? pullRequestMessage(r.name, r.pullRequest) : undefined,
-        })),
-        availableRepoDetails: (s.available ?? []).map(repoSpecMessage),
-        origin: s.origin ? create(SandboxOriginSchema, {
-            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '',
-        }) : undefined,
-        updatedAt: time(s.updatedAt), requestId: s.requestId ?? '',
-        firstChat: s.firstChat ? create(SandboxFirstChatStatusSchema, {
-            state: FIRST_CHAT[s.firstChat.state], chatId: s.firstChat.processId ?? '', error: s.firstChat.error ?? '',
-        }) : undefined,
-        environmentId: s.environmentId ?? '',
-    });
-}
-
-/** An Admin overview row: who uses the sandbox, without the checkout details. */
-export function sandboxOverviewMessage(row: SandboxOverviewRowJson): Sandbox {
-    return create(SandboxSchema, {
-        id: row.id, title: row.title, state: row.status === 'removed' ? SandboxState.UNSPECIFIED : STATE[row.status], branch: row.branch,
-        repos: row.repos, availableRepos: row.availableRepos ?? [],
-        local: row.usedBy.local, serverId: row.usedBy.server ?? '', serverLabel: row.usedBy.serverLabel ?? '',
-        projectId: row.usedBy.projectId ?? '', projectName: row.usedBy.projectName ?? '',
-        chats: row.chats.map(sandboxChatMessage),
-        pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url })),
-        sizeBytes: bytes(row.sizeBytes), createdAt: time(row.createdAt), activityAt: time(row.activityAt),
-        parkedAt: time(row.parkedAt), error: row.error ?? '',
-    });
-}
-
-export function capacityMessage(s: SandboxManagerStatusJson): GetSandboxCapacityResponse {
-    return {
-        $typeName: 'coc.v1.GetSandboxCapacityResponse',
-        state: CAPACITY[s.state] ?? SandboxCapacityState.UNSPECIFIED,
-        max: s.capacity.max, active: s.capacity.active, preparing: s.capacity.preparing, parked: s.capacity.parked,
-        maxPerRepo: s.perRepo.default, location: s.disk.location,
-        freeBytes: bytes(s.disk.freeBytes), minFreeBytes: bytes(s.disk.minFreeBytes),
-        enabled: s.enabled,
-        repoUsage: s.perRepo.usage.map(u => create(SandboxRepoUsageSchema, u)),
-        cacheBytes: bytes(s.disk.cacheBytes),
-        cachedRepos: s.cachedRepos.map(c => create(SandboxCachedRepoSchema, { repo: c.repo, lastFetchAt: time(c.lastFetchAt) })),
-        signIns: s.auth.map(a => create(SandboxHostSignInSchema, { host: a.host, ok: a.ok, how: a.how ?? '' })),
-    };
-}
-
-export function closeCheckMessage(c: SandboxCloseCheckJson): SandboxCloseCheck {
-    return create(SandboxCloseCheckSchema, {
-        running: c.running.map(r => create(SandboxChatSchema, { chatId: r.processId, title: r.title ?? '', status: r.status })),
-        waiting: c.waiting.map(w => create(SandboxChatSchema, {
-            chatId: w.processId, title: w.title ?? '', status: 'waiting', waitingOnYou: true, pendingQuestions: w.questions,
-        })),
-        repos: c.repos.map(r => create(SandboxRepoCloseStateSchema, r)),
-    });
-}
-
-export function pullRequestResultMessage(r: SandboxPullRequestResultJson): SandboxPullRequestResult {
-    return create(SandboxPullRequestResultSchema, {
-        repo: r.name, outcome: OUTCOME[r.outcome] ?? SandboxPullRequestOutcome.UNSPECIFIED, url: r.url ?? '', error: r.error ?? '',
-    });
-}
-
-export function applyResultMessage(r: SandboxApplyResultJson): SandboxApplyResult {
-    return create(SandboxApplyResultSchema, {
-        repo: r.name, outcome: APPLY[r.outcome] ?? SandboxApplyOutcome.UNSPECIFIED, folder: r.folder ?? '', commit: r.commit ?? '', error: r.error ?? '',
-    });
-}
-
-/**
- * A project thread as a SandboxThread. `localMachine` names this server for
- * a thread whose sandbox it hosts itself (its short host name).
- */
-export function sandboxThreadMessage(t: RemoteProjectChatJson, localMachine = ''): SandboxThread {
-    const local = !t.serverId || t.serverId === LOCAL_RUN_SERVER_ID;
-    return create(SandboxThreadSchema, {
-        id: t.id, projectId: t.projectId, serverId: t.serverId, serverLabel: t.serverLabel ?? '', sandboxId: t.sandboxId,
-        workspaceId: t.workspaceId, title: t.title, state: THREAD[t.state] ?? SandboxThreadState.UNSPECIFIED, chatId: t.processId ?? '',
-        error: t.error ?? '', createdAt: time(t.createdAt), updatedAt: time(t.updatedAt), online: t.online === true,
-        baseUrl: t.baseUrl ?? '', branch: t.branch ?? '',
-        pullRequests: (t.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, {
-            repo: p.name, url: p.url, state: p.state ? PR_STATE[p.state] : SandboxPullRequestState.UNSPECIFIED,
-        })),
-        setupFailures: (t.setupFailures ?? []).map(f => create(SandboxSetupFailureSchema, { repo: f.name, output: f.output ?? '' })),
-        availableRepos: t.availableRepos ?? [],
-        sandboxState: t.sandboxStatus === 'removed' ? SandboxState.REMOVED : t.sandboxStatus ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
-        chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0, openDecisions: t.openDecisionCount ?? 0,
-        lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', resolvedAt: time(t.resolvedAt),
-        sandboxChats: (t.sandboxChats ?? []).map(sandboxChatMessage), parentChatId: t.parentProcessId ?? '',
-        artifacts: (t.artifacts ?? []).map(artifactMessage),
-        report: t.report ? create(SandboxThreadReportSchema, {
-            state: REPORT[t.report.state], reportedAt: time(t.report.reportedAt), reason: t.report.reason ?? '',
-        }) : undefined,
-        runLocation: sandboxRunLocation({
-            serverId: t.serverId, machine: local ? localMachine : t.serverLabel || t.serverId,
-            sandboxId: t.sandboxId, branch: t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
-        }),
-    });
-}
-
-export function createSandboxRequestMessage(body: CreateSandboxRequestJson): Omit<CreateSandboxRequest, '$typeName'> {
-    return {
-        repos: (body.repos ?? []).map(repoSpecMessage),
-        available: (body.available ?? []).map(repoSpecMessage),
-        title: body.title ?? '',
-        origin: body.origin ? create(SandboxOriginSchema, {
-            server: body.origin.server, project: body.origin.project ?? '', instructions: body.origin.instructions ?? '',
-        }) : undefined,
-        requestId: body.requestId ?? '',
-        firstChat: body.firstChat ? create(SandboxFirstChatSchema, {
-            content: body.firstChat.content, mode: body.firstChat.mode ?? '', provider: body.firstChat.provider ?? '',
-            model: body.firstChat.model ?? '', reasoningEffort: body.firstChat.reasoningEffort ?? '', effortTier: body.firstChat.effortTier ?? '',
-            attachmentsJson: body.firstChat.attachments?.length ? JSON.stringify(body.firstChat.attachments) : '',
-        }) : undefined,
-        environmentId: body.environmentId ?? '',
-    };
-}
 
 // ── message -> JSON (callers) ────────────────────────────────────────────────
 
-const repoSpecJson = (r: SandboxRepoSpec): SandboxRepoRequestJson => ({
-    url: r.url, ...opt('baseRef', r.baseRef), ...(r.readOnly ? { readOnly: true } : {}), ...opt('setupCommand', r.setupCommand),
-});
+const artifactsJson = (list: readonly SandboxArtifact[]): { artifacts?: SandboxArtifactJson[] } =>
+    (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind })) } : {});
 
-export function createSandboxRequestJson(req: CreateSandboxRequest): CreateSandboxRequestJson {
-    let attachments: unknown[] | undefined;
-    if (req.firstChat?.attachmentsJson) {
-        try { attachments = JSON.parse(req.firstChat.attachmentsJson) as unknown[]; } catch { attachments = undefined; }
-    }
-    const fc = req.firstChat;
-    return {
-        repos: req.repos.map(repoSpecJson),
-        ...(req.available.length ? { available: req.available.map(repoSpecJson) } : {}),
-        ...opt('title', req.title),
-        ...(req.origin ? { origin: {
-            server: req.origin.server, ...opt('project', req.origin.project), ...opt('instructions', req.origin.instructions),
-        } } : {}),
-        ...opt('requestId', req.requestId),
-        ...(fc ? { firstChat: {
-            content: fc.content, ...opt('mode', fc.mode as 'ask' | 'autopilot' | ''), ...opt('provider', fc.provider), ...opt('model', fc.model),
-            ...opt('reasoningEffort', fc.reasoningEffort), ...opt('effortTier', fc.effortTier), ...(attachments ? { attachments } : {}),
-        } } : {}),
-        ...opt('environmentId', req.environmentId),
-    };
-}
 
 export function sandboxChatJson(c: SandboxChat): SandboxChatJson {
     return {

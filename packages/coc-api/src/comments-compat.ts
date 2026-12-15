@@ -6,7 +6,7 @@
  */
 import type { Client } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
-import type { CommentService } from './gen/coc/v1/comment_pb';
+import { CommentView, type CommentService } from './gen/coc/v1/comment_pb';
 import { commentTarget, commentToRecord, encodeCommentId, replyToRecord } from './comment-ids';
 
 /** A target key, or a note path with the notes root it lives in. */
@@ -69,18 +69,18 @@ export function createCommentsFacade(rpc: Client<typeof CommentService>) {
             await rpc.deleteComment({ id: idOf(ws, kind, key, commentId, replyId) });
         },
         async askAI(ws: string, kind: string, key: CommentKeyArg, commentId: string, request: object = {}): Promise<{ aiResponse: string; reply?: Rec }> {
-            const res = await rpc.askCommentAI({ id: idOf(ws, kind, key, commentId), data: json(request) });
-            return { aiResponse: res.answer, ...(res.reply ? { reply: replyToRecord(res.reply) } : {}) };
+            const res = await rpc.createComment({ parentId: idOf(ws, kind, key, commentId), askAi: true, data: json(request) });
+            return { aiResponse: res.answer, ...(res.comment ? { reply: replyToRecord(res.comment) } : {}) };
         },
         async resolve(ws: string, kind: string, key: CommentKeyArg | undefined, request: object): Promise<Rec> {
             return (await rpc.resolveComments({ target: target(ws, kind, key), data: json(request) })).result ?? {};
         },
         async counts(ws: string, kind: string, query?: { oldRef?: string; newRef?: string; status?: string | string[] }): Promise<Record<string, number>> {
-            const res = await rpc.countComments({ target: target(ws, kind, undefined, { oldRef: query?.oldRef, newRef: query?.newRef, status: joined(query?.status) }) });
+            const res = await rpc.listComments({ target: target(ws, kind, undefined, { oldRef: query?.oldRef, newRef: query?.newRef, status: joined(query?.status) }), view: CommentView.COUNTS });
             return Object.fromEntries(Object.entries(res.counts).map(([k, n]) => [k, Number(n)]));
         },
         async totals(ws: string, kind: string, query: { commits: string[]; status?: string | string[] }): Promise<Record<string, number>> {
-            const res = await rpc.countComments({ target: target(ws, kind, undefined, { commits: query.commits.join(','), status: joined(query.status) }), totals: true });
+            const res = await rpc.listComments({ target: target(ws, kind, undefined, { commits: query.commits.join(','), status: joined(query.status) }), view: CommentView.TOTALS });
             return Object.fromEntries(Object.entries(res.counts).map(([k, n]) => [k, Number(n)]));
         },
     };

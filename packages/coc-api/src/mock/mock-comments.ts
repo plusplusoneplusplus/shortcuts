@@ -1,6 +1,6 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { CommentService, type CommentTarget } from '../gen/coc/v1/comment_pb';
+import { CommentService, CommentView, type CommentTarget } from '../gen/coc/v1/comment_pb';
 import { commentFromRecord, commentTarget, commentWorkspace, decodeCommentId, type CommentRef } from '../comment-ids';
 
 type Rec = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string; replies: Array<Record<string, unknown>> };
@@ -56,6 +56,16 @@ export function createMockCommentService(seed: Array<{ target: CommentTarget; re
     return {
         listComments: (req) => {
             const t = checkTarget(req.target);
+            // The mock answers TOTALS like COUNTS.
+            if (req.view === CommentView.COUNTS || req.view === CommentView.TOTALS) {
+                const ws = commentWorkspace(t);
+                const counts: Record<string, bigint> = {};
+                for (const l of lists.values()) {
+                    if (commentWorkspace(l.target) !== ws || l.target.kind !== t.kind || l.records.length === 0) {continue;}
+                    counts[l.target.key] = (counts[l.target.key] ?? 0n) + BigInt(l.records.length);
+                }
+                return { comments: [], counts };
+            }
             if (t.key) {return { comments: listOf(t).records.map(r => out(listOf(t), r)) };}
             const ws = commentWorkspace(t);
             const comments = [...lists.values()]
@@ -74,13 +84,22 @@ export function createMockCommentService(seed: Array<{ target: CommentTarget; re
             if (req.parentId) {
                 const { l, rec, reply } = find(req.parentId);
                 if (reply) {throw new ConnectError('a reply cannot have replies', Code.InvalidArgument);}
+                if (req.askAi) {
+                    const question = typeof data.question === 'string' ? data.question : '';
+                    const answer = `(mock AI) ${question || 'Looks reasonable.'}`.trim();
+                    rec.replies.push({ id: id(), author: 'AI', text: answer, createdAt: now(), isAI: true });
+                    rec.aiResponse = answer;
+                    const parent = out(l, rec);
+                    return { comment: parent.replies[parent.replies.length - 1], parent, answer };
+                }
                 if (typeof data.text !== 'string' || !data.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
                 const r = { id: id(), author: String(data.author ?? 'You'), text: data.text, createdAt: now() };
                 rec.replies.push(r);
                 rec.updatedAt = r.createdAt;
-                const c = out(l, rec);
-                return { comment: c.replies[c.replies.length - 1] };
+                const parent = out(l, rec);
+                return { comment: parent.replies[parent.replies.length - 1], parent };
             }
+            if (req.askAi) {throw new ConnectError('ask_ai needs parent_id', Code.InvalidArgument);}
             const t = checkTarget(req.target);
             const l = listOf(t);
             const at = now();
@@ -121,26 +140,6 @@ export function createMockCommentService(seed: Array<{ target: CommentTarget; re
             const { l, rec, reply } = find(req.id);
             if (reply) {rec.replies = rec.replies.filter(r => r !== reply);} else {l.records = l.records.filter(r => r !== rec);}
             return {};
-        },
-        countComments: (req) => {
-            const t = checkTarget(req.target);
-            const ws = commentWorkspace(t);
-            const counts: Record<string, bigint> = {};
-            for (const l of lists.values()) {
-                if (commentWorkspace(l.target) !== ws || l.target.kind !== t.kind || l.records.length === 0) {continue;}
-                counts[l.target.key] = (counts[l.target.key] ?? 0n) + BigInt(l.records.length);
-            }
-            return { counts };
-        },
-        askCommentAI: (req) => {
-            const { l, rec, reply } = find(req.id);
-            if (reply) {throw new ConnectError('ask AI about a comment, not a reply', Code.InvalidArgument);}
-            const question = typeof req.data?.question === 'string' ? req.data.question : '';
-            const answer = `(mock AI) ${question || 'Looks reasonable.'}`.trim();
-            rec.replies.push({ id: id(), author: 'AI', text: answer, createdAt: now(), isAI: true });
-            rec.aiResponse = answer;
-            const c = out(l, rec);
-            return { reply: c.replies[c.replies.length - 1], comment: c, answer };
         },
         resolveComments: (req) => {
             const t = checkTarget(req.target);

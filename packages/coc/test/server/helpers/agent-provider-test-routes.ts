@@ -1,13 +1,14 @@
 /**
  * The old `/api/agent-providers*` REST wire, served for tests only over the
- * provider ops ProviderService uses (agent-providers-routes.ts). The server has
+ * provider ops ExtensionService's providers use (agent-providers-routes.ts). The server has
  * no such routes now; suites written against them keep their requests and
  * check the same logic. Connect error codes map back to the old statuses.
  */
 
-import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { ProviderService, createProviderQuotaFacade } from '@plusplusoneplusplus/coc-api';
-import { registerProviderService } from '../../../src/server/rpc/provider-service';
+import { create } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ExtensionKind, ListExtensionsRequestSchema } from '@plusplusoneplusplus/coc-api';
+import { createProviderExtensions } from '../../../src/server/rpc/provider-extensions';
 import { AgentProvidersQuotaCache } from '../../../src/server/agent-providers/quota-cache';
 import type { Route } from '../../../src/server/types';
 import { sendJson } from '../../../src/server/shared/router';
@@ -20,8 +21,8 @@ import {
     listProviderModelsWithEnabled,
     queryProviderModel,
     replaceProviderEffortTiers,
+    replaceProviderModelEfforts,
     setProviderEnabledModels,
-    setProviderModelEffort,
     type AgentProvidersRouteContext,
     type EffortTiersMap,
 } from '../../../src/server/agent-providers/agent-providers-routes';
@@ -46,19 +47,36 @@ const providerOf = (match: RegExpMatchArray | null | undefined) => decodeURIComp
 
 /**
  * The old `GET /api/agent-providers/quota` route, for tests only, answered by
- * ProviderService.ListProviders (`quota`) through the dashboard's facade. One
- * quota cache per registration, like the server's.
+ * ExtensionService.ListExtensions (`provider_quota`) in the old REST shape.
+ * One quota cache per registration, like the server's.
  */
 export function registerProviderQuotaTestRoute(routes: Route[], ctx: AgentProvidersRouteContext): void {
     const agentProviders = { ...ctx, quotaCache: ctx.quotaCache ?? new AgentProvidersQuotaCache(ctx) };
-    const transport = createRouterTransport(router => registerProviderService(router, { agentProviders, getDefaultProvider: () => 'copilot' }));
-    const quota = createProviderQuotaFacade(createClient(ProviderService, transport));
+    const providers = createProviderExtensions({ agentProviders, getDefaultProvider: () => 'copilot' });
     routes.push({
         method: 'GET',
         pattern: '/api/agent-providers/quota',
         handler: async (req, res) => {
             const url = new URL(req.url ?? '/api/agent-providers/quota', 'http://localhost');
-            sendJson(res, await quota.getAgentProvidersQuota({ force: url.searchParams.get('force') === '1' }));
+            const answer = await providers.list(create(ListExtensionsRequestSchema, {
+                kinds: [ExtensionKind.PROVIDER], providerQuota: true, refresh: url.searchParams.get('force') === '1',
+            }));
+            sendJson(res, {
+                providers: (answer.extensions ?? []).flatMap(x => {
+                    const quota = x.agentProvider?.quota;
+                    if (!quota) {return [];}
+                    return [{
+                        id: String(x.id).replace(/^provider:/, ''),
+                        quotaTypes: (quota.snapshots ?? []).map(q => ({
+                            type: q.type, isUnlimitedEntitlement: q.unlimited, usedRequests: q.usedRequests, entitlementRequests: q.entitlementRequests,
+                            remainingPercentage: q.remainingPercentage, usageAllowedWithExhaustedQuota: q.usageAllowedWithExhaustedQuota, overage: q.overage,
+                            ...(q.resetDate ? { resetDate: q.resetDate } : {}),
+                        })),
+                        ...(quota.error ? { error: quota.error } : {}),
+                    }];
+                }),
+                lastUpdated: answer.quotaUpdatedAt || null,
+            });
         },
     });
 }
@@ -102,7 +120,10 @@ export function registerAgentProviderTestRoutes(routes: Route[], ctx: AgentProvi
     route('GET', /^\/api\/agent-providers\/([^/]+)\/models\/reasoning-efforts$/, async provider => ({ provider, reasoningEfforts: getProviderModelEfforts(ctx, provider) }));
     route('PUT', /^\/api\/agent-providers\/([^/]+)\/models\/reasoning-efforts$/, async (provider, body) => {
         if (typeof body.effort !== 'string') {throw new ConnectError('effort must be a string (or empty string to clear)', Code.InvalidArgument);}
-        return { provider, reasoningEfforts: setProviderModelEffort(ctx, provider, typeof body.modelId === 'string' ? body.modelId : '', body.effort) };
+        const modelId = typeof body.modelId === 'string' ? body.modelId : '';
+        if (!modelId) {throw new ConnectError('modelId is required', Code.InvalidArgument);}
+        const next = { ...getProviderModelEfforts(ctx, provider), [modelId]: body.effort };
+        return { provider, reasoningEfforts: replaceProviderModelEfforts(ctx, provider, next) };
     });
     route('GET', /^\/api\/agent-providers\/([^/]+)\/effort-tiers$/, async provider => ({ provider, ...getProviderEffortTiers(ctx, provider) }));
     route('PUT', /^\/api\/agent-providers\/([^/]+)\/effort-tiers$/, async (provider, body) => {

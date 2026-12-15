@@ -1,10 +1,9 @@
 /**
  * The REST Explorer client's file calls (`client.explorer.tree`, `listFiles`,
  * `searchFiles`, `searchContent`, `readBlob`, `writeBlob`, `deleteEntry` in
- * coc-client) and the project files calls (`/api/repo-groups/:id/files*`)
- * plus search replace, reveal and file identity, and the server's own file
- * system (folder picker, trusted reads), over FileService, keeping the REST answers: nested tree entries, path match
- * indices as UTF-16 offsets, one content match per hit, ISO times. Lets the
+ * coc-client) plus search replace, reveal and file identity, and project
+ * search, over FileService, keeping the REST answers: nested tree entries,
+ * path match indices as UTF-16 offsets, one content match per hit. Lets the
  * dashboard move onto the RPC without changing its shapes. Browser-safe.
  */
 import type { Client } from '@connectrpc/connect';
@@ -42,14 +41,6 @@ export interface RepoContentSearchOptions {
     include?: string[];
     exclude?: string[];
     limit?: number;
-}
-
-export interface ProjectFileRecord {
-    path: string;
-    name: string;
-    type: 'file' | 'folder';
-    size?: number;
-    modifiedAt: string;
 }
 
 type Signal = { signal?: AbortSignal };
@@ -199,49 +190,6 @@ export interface ReplaceFileJson { path: string; targets: ReplaceTargetJson[] }
 export interface ReplaceOptionsJson { caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean; preserveCase?: boolean }
 export interface ReplaceSkipJson { path: string; reason: 'stale' | 'missing' | 'unreadable'; message: string }
 
-/** A folder listing in the old `GET /api/fs/browse` shape. */
-export interface BrowseFoldersJson {
-    path: string;
-    parent: string | null;
-    entries: { name: string; type: 'directory'; isGitRepo: boolean }[];
-    drives?: string[];
-    browseRoots?: { label: string; path: string }[];
-}
-
-/**
- * The server's own file system (ROOT_KIND_SERVER) in the old shapes: the repo
- * folder picker (`GET /api/fs/browse`) and trusted read-only reads
- * (`GET /api/fs/blob`).
- */
-export function createServerFilesFacade(rpc: Client<typeof FileService>) {
-    const root = { kind: RootKind.SERVER };
-    return {
-        async browseFolders(path: string, options: { showHidden?: boolean } & Signal = {}): Promise<BrowseFoldersJson> {
-            const res = await rpc.listFiles({ root, path, showHidden: options.showHidden === true }, { signal: options.signal });
-            return {
-                path: res.rootPath,
-                parent: res.parent || null,
-                entries: res.files.map(f => ({ name: f.name, type: 'directory' as const, isGitRepo: f.isGitRepo })),
-                ...(res.drives.length ? { drives: res.drives } : {}),
-                ...(res.browseRoots.length ? { browseRoots: res.browseRoots.map(r => ({ label: r.label, path: r.path })) } : {}),
-            };
-        },
-
-        async readTrustedBlob(path: string, options: Signal = {}) {
-            const res = await rpc.getFile({ root, path }, { signal: options.signal });
-            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType };
-        },
-    };
-}
-
-const projectRecord = (f: File): ProjectFileRecord => ({
-    path: f.path,
-    name: f.name,
-    type: f.isDir ? 'folder' : 'file',
-    ...(f.isDir ? {} : { size: Number(f.size) }),
-    modifiedAt: f.updatedAt ? timestampDate(f.updatedAt).toISOString() : '',
-});
-
 export type ProjectSearchStatus = 'complete' | 'partial' | 'failed' | 'no-searchable-members';
 
 export interface ProjectSearchCountsJson {
@@ -342,53 +290,6 @@ export function createProjectSearchFacade(rpc: Client<typeof FileService>) {
                 totalMatches: p?.totalMatches ?? 0,
                 limit: p?.limit ?? 0,
             };
-        },
-    };
-}
-
-export function createProjectFilesFacade(rpc: Client<typeof FileService>) {
-    const root = (projectId: string) => ({ kind: RootKind.PROJECT_FILES, id: projectId });
-    const pins = async (projectId: string) =>
-        (await rpc.listFiles({ root: root(projectId), recursive: true })).files.filter(f => f.pinned).map(f => f.path);
-
-    return {
-        /** One folder: entries, pins (every pin in the project), the folder on the server and its storage. */
-        async list(projectId: string, folder = '') {
-            const [here, pinnedFiles] = await Promise.all([rpc.listFiles({ root: root(projectId), path: folder }), pins(projectId)]);
-            return {
-                root: here.rootPath,
-                path: folder,
-                entries: here.files.map(projectRecord),
-                pinnedFiles,
-                storage: {
-                    usedBytes: Number(here.storage?.usedBytes ?? 0n),
-                    ...(here.storage?.freeBytes !== undefined ? { freeBytes: Number(here.storage.freeBytes) } : {}),
-                },
-            };
-        },
-        /** Writes a file (new or replaced) from base64 bytes. */
-        async write(projectId: string, path: string, contentBase64: string) {
-            const exists = await rpc.getFile({ root: root(projectId), path }).then(() => true, () => false);
-            const res = exists
-                ? await rpc.updateFile({ root: root(projectId), path, content: contentBase64, binary: true, updateMask: { paths: ['content'] } })
-                : await rpc.createFile({ root: root(projectId), path, content: contentBase64, binary: true });
-            return { entry: projectRecord(res.file!) };
-        },
-        async createFolder(projectId: string, path: string) {
-            const res = await rpc.createFile({ root: root(projectId), path, isDir: true });
-            return { entry: projectRecord(res.file!) };
-        },
-        async move(projectId: string, from: string, to: string) {
-            await rpc.updateFile({ root: root(projectId), path: from, file: { path: to }, updateMask: { paths: ['path'] } });
-            return { from, to, pinnedFiles: await pins(projectId) };
-        },
-        async pin(projectId: string, path: string, pinned: boolean) {
-            await rpc.updateFile({ root: root(projectId), path, file: { pinned }, updateMask: { paths: ['pinned'] } });
-            return { pinnedFiles: await pins(projectId) };
-        },
-        async remove(projectId: string, path: string) {
-            await rpc.deleteFile({ root: root(projectId), path });
-            return { removed: path, pinnedFiles: await pins(projectId) };
         },
     };
 }

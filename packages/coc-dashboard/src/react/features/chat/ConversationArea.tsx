@@ -31,6 +31,7 @@ import type { ChatMode } from '../../repos/modeConfig';
 import { getProviderLabel, type ChatProvider } from './ProviderBadge';
 import type { ClientSideNote, QuickAskSelection } from './quick-ask/types';
 import { scrollToTurnElement, type useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { isBottomPinned, releaseBottomPin } from './hooks/useStickToBottom';
 import { turnMatchesReference, type TurnReference } from './conversation/turnReference';
 
 export const INTERRUPTED_TURN_CONTINUE_MESSAGE = 'Please continue from where the last response was interrupted.';
@@ -342,6 +343,19 @@ export function ConversationArea({
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
     const containerRef = useRef<HTMLDivElement>(null);
+    // Opening a chat with unread messages that start above the viewport lands
+    // on the "New" divider instead of the bottom. An explicit target (turnIndex
+    // link, search hit) that already took over the scroll wins.
+    useEffect(() => {
+        const sc = scrollRef.current;
+        if (unreadTurnIndex == null || !sc || !isBottomPinned(sc)) return;
+        const divider = sc.querySelector<HTMLElement>('[data-testid="unread-divider"]');
+        if (!divider) return;
+        const offset = divider.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        if (offset >= 0) return;
+        releaseBottomPin(sc);
+        sc.scrollTop = Math.max(0, sc.scrollTop + offset - 8);
+    }, [unreadTurnIndex, scrollRef]);
     const latestTurns = useRef(turns);
     latestTurns.current = turns;
     const navigateToTurn = historyPaging?.navigateToTurn;

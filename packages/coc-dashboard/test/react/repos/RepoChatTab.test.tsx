@@ -30,6 +30,9 @@ import { buildRepoGroupChatHash } from '../../../src/react/layout/dashboardRoute
 import { Router } from '../../../src/react/layout/Router';
 import { buildRemoteCloneKey, getWorkspaceIdFromSelectionId } from '../../../src/react/repos/cloneIdentity';
 import { workspaceReadCacheKey } from '../../../src/react/api/workspaceReads';
+vi.mock('../../../src/react/features/chat/repoChatRows', async (importOriginal) =>
+    (await import('../../../test/helpers/repo-chat-list-rpc')).repoChatRowsViaClient(await importOriginal()));
+
 
 vi.mock('../../../src/react/repos', () => ({ ReposView: () => null }));
 

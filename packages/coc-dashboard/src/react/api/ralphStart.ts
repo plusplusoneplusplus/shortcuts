@@ -1,6 +1,7 @@
 /**
  * Ralph launch, Start from an interview, cross-target Start approval, Ask ->
- * Ralph promotion and the capabilities check, over ChatService.StartRalph.
+ * Ralph promotion and the capabilities check, over
+ * AutomationService.CreateAutomation `ralph`.
  *
  * The launch surfaces aim at a server by its REST API base (local `/api`, a
  * remote's `<url>/api`), so these take that base; promotion takes the
@@ -10,9 +11,9 @@
  * server's message and the HTTP `status` the old route sent.
  */
 
-import type { JsonObject } from '@bufbuild/protobuf';
+import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, type StartRalphResponse } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, type RalphStartSchema, type RalphStartResult as RalphStartRpcResult } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
@@ -70,7 +71,7 @@ function ai(body: RalphAiBody) {
     };
 }
 
-function result(res: StartRalphResponse): RalphStartResult {
+function result(res: RalphStartRpcResult): RalphStartResult {
     return {
         processId: res.chatId, sessionId: res.sessionId,
         ...(res.repoId ? { workspaceId: res.repoId } : {}),
@@ -80,19 +81,25 @@ function result(res: StartRalphResponse): RalphStartResult {
     };
 }
 
-const client = (apiBase: string) => createRpcClient(ChatService, { apiBase });
+const client = (apiBase: string) => createRpcClient(AutomationService, { apiBase });
+
+/** CreateAutomation `ralph`: what started (an empty result when the server sent none). */
+async function startRalph(rpc: ReturnType<typeof client>, ralph: MessageInitShape<typeof RalphStartSchema>): Promise<RalphStartRpcResult> {
+    const res = await rpc.createAutomation({ ralph });
+    return res.ralph ?? ({ chatId: '', sessionId: '', repoId: '', phase: '', worktreeWarning: '', requestId: '', admitted: false, synthesisChatId: '' } as RalphStartRpcResult);
+}
 
 /** Whether the server behind `apiBase` can run native interviews and approved Start. */
 export function ralphCapabilities(apiBase: string): Promise<{ version: number; grilling: boolean; approvedStart: boolean }> {
     return call(async () => {
-        const res = await client(apiBase).startRalph({ kind: { case: 'capabilities', value: {} } });
+        const res = await startRalph(client(apiBase), { kind: { case: 'capabilities', value: {} } });
         return { version: res.capabilities?.version ?? 0, grilling: res.capabilities?.grilling === true, approvedStart: res.capabilities?.approvedStart === true };
     });
 }
 
 /** Launch a new Ralph session on the server behind `apiBase`. */
 export function launchRalph(apiBase: string, body: RalphLaunchBody): Promise<RalphStartResult> {
-    return call(async () => result(await client(apiBase).startRalph({ kind: { case: 'launch', value: {
+    return call(async () => result(await startRalph(client(apiBase), { kind: { case: 'launch', value: {
         goalSpec: body.goalSpec, entryPoint: body.entryPoint ?? '', requestId: body.requestId ?? '',
         spawnedFromChatId: body.spawnedFromProcessId ?? '', repoId: body.workspaceId ?? '', folderPath: body.folderPath ?? '',
         workingDirectory: body.workingDirectory ?? '', title: body.title ?? '', ai: ai(body),
@@ -102,7 +109,7 @@ export function launchRalph(apiBase: string, body: RalphLaunchBody): Promise<Ral
 
 /** Start execution from a completed interview chat on the server behind `apiBase`. */
 export function startRalphFromInterview(apiBase: string, processId: string, body: RalphLaunchBody): Promise<RalphStartResult> {
-    return call(async () => result(await client(apiBase).startRalph({ kind: { case: 'interview', value: {
+    return call(async () => result(await startRalph(client(apiBase), { kind: { case: 'interview', value: {
         chatId: processId, goalSpec: body.goalSpec, goalRevision: body.goalRevision ?? '', repoId: body.workspaceId ?? '', ai: ai(body),
         ...(body.worktree ? { worktree: body.worktree as JsonObject } : {}),
     } } })));
@@ -113,7 +120,7 @@ export function reserveRalphStart(
     apiBase: string, processId: string, body: { targetKey: string; goalSpec: string; goalRevision?: string },
 ): Promise<{ requestId: string; execution?: RalphExecutionReceipt }> {
     return call(async () => {
-        const res = await client(apiBase).startRalph({ kind: { case: 'approval', value: {
+        const res = await startRalph(client(apiBase), { kind: { case: 'approval', value: {
             chatId: processId, targetKey: body.targetKey, goalSpec: body.goalSpec, goalRevision: body.goalRevision ?? '',
         } } });
         const e = res.execution;
@@ -124,7 +131,7 @@ export function reserveRalphStart(
 /** Record where a reserved cross-target Start was admitted. */
 export function recordRalphStartAdmitted(apiBase: string, processId: string, requestId: string, execution: RalphExecutionReceipt): Promise<{ admitted: boolean }> {
     return call(async () => {
-        const res = await client(apiBase).startRalph({ kind: { case: 'approval', value: {
+        const res = await startRalph(client(apiBase), { kind: { case: 'approval', value: {
             chatId: processId, requestId,
             execution: { repoId: execution.workspaceId, sessionId: execution.sessionId, chatId: execution.processId, remote: execution.remote },
         } } });
@@ -137,7 +144,7 @@ export function promoteToRalph(
     cocClient: CocClient, processId: string, body: { workspaceId?: string; extraGuidance?: string },
 ): Promise<{ promoted: true; processId: string; sessionId: string; synthesisTaskId: string }> {
     return call(async () => {
-        const res = await createRpcClient(ChatService, targetOf(cocClient)).startRalph({ kind: { case: 'promote', value: {
+        const res = await startRalph(createRpcClient(AutomationService, targetOf(cocClient)), { kind: { case: 'promote', value: {
             chatId: processId, repoId: body.workspaceId ?? '', extraGuidance: body.extraGuidance ?? '',
         } } });
         return { promoted: true, processId: res.chatId, sessionId: res.sessionId, synthesisTaskId: res.synthesisChatId };
