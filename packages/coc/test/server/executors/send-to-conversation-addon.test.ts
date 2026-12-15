@@ -50,6 +50,14 @@ describe('buildSendToConversationAddon', () => {
         expect(addon.tools.map(t => t.name).slice(4)).toEqual(['list_remote_servers', 'update_remote_server']);
     });
 
+    it('adds manage_sandbox, except in chats running inside a sandbox', () => {
+        const runtime = { listServers: async () => [], manageSandbox: vi.fn() };
+        const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, runtime);
+        expect(addon.tools.map(t => t.name)).toContain('manage_sandbox');
+        const inSandbox = buildSendToConversationAddon(makeStore(), 'sandbox-abc123', vi.fn(), undefined, undefined, runtime);
+        expect(inSandbox.tools.map(t => t.name)).not.toContain('manage_sandbox');
+    });
+
     it('forwards cancellation through the existing runtime without changing registration gates', async () => {
         const cancelConversation = vi.fn().mockResolvedValue({ processId: 'target', cancelled: true, status: 'cancelled' });
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { cancelConversation });

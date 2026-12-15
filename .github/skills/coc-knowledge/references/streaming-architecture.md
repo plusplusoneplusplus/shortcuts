@@ -60,11 +60,34 @@ transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink,
 match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
 chat REST reads are deleted.
 
-Chat, server-change, and project-notification Watch consumers abort each HTTP request
-before reconnecting or giving up, including a subscription ending while the shared
-response stays open. Disposal also cancels pending retries. This frees abandoned
-connections; independent live streams across tabs still share the browser's HTTP/1.1
-per-origin connection limit.
+`api/pageWatch.ts` owns page-local Watch connections: one list lane (changes,
+files, messaging and permitted browser notifications) and one chat lane (activity
+and warm status) per server/fetch scope, at most 32 distinct targets per lane.
+Equivalent list targets share a subscription; every chat reader (including warm
+status) gets its own subscription so late views receive the initial snapshot.
+Overflow logs and leaves the consumer's
+existing refresh path active instead of throwing. Chat switches do not restart lists.
+Membership changes open the replacement before closing the old request; each target
+switches on its first new event or the new heartbeat. Chat handoffs instead wait
+for that reader's conversation snapshot (or initial warm status), since the
+stream heartbeat precedes asynchronous chat setup. Retained readers see no
+disconnect or extra `synced`. A failed replacement leaves the old request alive.
+On the replacement's suppressed `synced`, an internal resync callback invalidates
+change-driven lists, runs the normal connect listeners and rescans the explorer:
+the old server subscription may have
+buffered/coalesced deltas already included in the replacement's initial version.
+Messages refresh on startup reconcile, including replacement subscriptions.
+Notifications from both sources remain accepted until old close; stable
+Notification tags collapse handoff duplicates. Chat snapshots replace history,
+old-source events are ignored after cutover, and abandoned view streams cannot
+append tool events.
+
+After 30 seconds hidden, a page drops chat/list subscriptions except notifications
+when browser permission is granted (never desktop). Permission changes start/stop
+that subscription. Visibility return reconnects and resyncs authoritative snapshots,
+lists, files and messages; it is not replay of transient hidden-period events.
+Disposal cancels requests/retries. Tabs still share HTTP/1.1's per-origin limit;
+the hidden grace and brief handoff overlap can temporarily consume the six slots.
 
 `chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
 `includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text

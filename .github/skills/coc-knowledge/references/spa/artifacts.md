@@ -46,6 +46,7 @@ thread title, search matches it, and the viewer's "Open chat" goes to that threa
 host adds the "Could not read ..." line and never delays the other sources (the thread read is
 its own timed job). Deleting a thread drops its link, so its cards disappear; files stay with
 the sandbox and go when the sandbox is purged.
+Opening one from the page reads it from the server in the link's `remote:<server>:sandbox-<id>` key: the clone registry routes an unregistered workspace key to its server, and `CanvasPanel` waits (then "can't be reached") while that server is unknown, so a read never falls back to this machine.
 
 ## Kinds
 

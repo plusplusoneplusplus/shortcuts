@@ -27,8 +27,8 @@ const mockPin = vi.fn();
 const mockArchive = vi.fn();
 const mockDelete = vi.fn();
 
-vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
+vi.mock('../../../src/react/api/cocClient', () => {
+    const client = () => ({
         workItems: {
             get: (...args: any[]) => mockGet(...args),
             getForOrigin: (...args: any[]) => mockGet(...args),
@@ -43,8 +43,9 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             delete: (...args: any[]) => mockDelete(...args),
             deleteForOrigin: (...args: any[]) => mockDelete(...args),
         },
-    }),
-}));
+    });
+    return { getSpaCocClient: client, getCocClientFor: client };
+});
 
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => breakpointState.current,
@@ -150,6 +151,8 @@ vi.mock('../../../src/react/features/work-items/WorkItemChatPanel', () => ({
     ),
 }));
 
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
+import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { WorkItemDetail } from '../../../src/react/features/work-items/WorkItemDetail';
 import {
     getReviewChatMinimizedStorageKey,
@@ -218,6 +221,19 @@ describe('WorkItemDetail Work Item chat lens', () => {
     afterEach(() => {
         cleanup();
         localStorage.clear();
+    });
+
+    it('links the session of a repo on a connected server with its selection id', async () => {
+        const key = buildRemoteCloneKey('box', 'ws-1');
+        registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl: 'http://remote.test', serverId: 'box', cloneKey: key }]);
+        try {
+            itemsById.set('wi-1', { ...makeItem('wi-1', 'Saved title one', 7), status: 'aiDone', processId: 'queue_p1', executionHistory: [{ id: 'e1' }] } as any);
+            render(<WorkItemDetail workItemId="wi-1" workspaceId="ws-1" onBack={vi.fn()} />);
+            const link = await screen.findByText('View session →');
+            expect(link.getAttribute('href')).toBe(`#repos/${encodeURIComponent(key)}/chats/queue_p1`);
+        } finally {
+            resetCloneRegistryForTests();
+        }
     });
 
     it('opens Ask AI as a Work Item-scoped lens and warns when edits are unsaved', async () => {

@@ -15,6 +15,7 @@ import { formatUsageLimitRetryTime, isPullRequestSettled, isResidualTasksStatus,
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
+import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
 
 export type ProjectKind = 'repo' | 'group';
 
@@ -468,10 +469,13 @@ export type ShellRoute =
     /** A chat this local project runs in a remote sandbox (by link id). */
     | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string }
     /** A `#chat-references/…` link, held until its chat is found (see `DashboardChatReferenceRoute`). */
-    | { kind: 'chat-reference'; hash: string };
+    | { kind: 'chat-reference'; hash: string }
+    /** A `#process/<id>` link, held until the chat is found by id (see `ProcessLinkRoute`). */
+    | { kind: 'process-link'; hash: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
     if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
+    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}

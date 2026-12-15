@@ -156,6 +156,16 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['server', 'action'],
     },
+    manage_sandbox: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['list', 'close', 'delete'] },
+            sandbox: { type: 'string' },
+            force: { type: 'boolean' },
+        },
+        required: ['action'],
+    },
     list_projects: {
         type: 'object',
         properties: {},

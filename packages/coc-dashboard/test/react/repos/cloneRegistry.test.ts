@@ -24,6 +24,7 @@ import {
     registerLocalWorkspaceIds,
     remoteCloneApiBase,
     resolveCloneRoute,
+    selectionIdForWorkspace,
     resetCloneRegistryForTests,
     setActiveCloneForRouting,
     setProjectRouteForRouting,
@@ -294,5 +295,24 @@ describe('a bare project id that exists locally AND on a remote server', () => {
         setProjectRouteForRouting('group-coc');
         unsubscribe();
         expect(seen).toEqual([REMOTE, undefined]);
+    });
+
+    it('routes an unregistered workspace key (a sandbox\'s) to the server it names, and never to this machine', () => {
+        registerCloneBaseUrls([{ workspaceId: 'group-coc', serverId: 'ubuntu-arm', baseUrl: REMOTE, cloneKey: remoteKey }]);
+        expect(lookupCloneBaseUrl('remote:ubuntu-arm:sandbox-s1')).toBe(REMOTE);
+        expect(lookupCloneBaseUrl({ serverId: 'ubuntu-arm', workspaceId: 'sandbox-s1' })).toBe(REMOTE);
+        expect(lookupCloneBaseUrl('remote:other:sandbox-s1')).toBeUndefined();
+        expect(resolveCloneRoute('remote:other:sandbox-s1')).toEqual({ kind: 'unresolved-remote' });
+    });
+});
+
+describe('selectionIdForWorkspace', () => {
+    it('gives a repo on a connected server its clone key, and keeps local and unknown ids bare', () => {
+        registerCloneBaseUrls([{ workspaceId: 'rws', baseUrl: 'http://remote.test', serverId: 'box', cloneKey: buildRemoteCloneKey('box', 'rws') }]);
+        registerLocalWorkspaceIds(['loc']);
+        expect(selectionIdForWorkspace('rws')).toBe(buildRemoteCloneKey('box', 'rws'));
+        expect(selectionIdForWorkspace(buildRemoteCloneKey('box', 'rws'))).toBe(buildRemoteCloneKey('box', 'rws'));
+        expect(selectionIdForWorkspace('loc')).toBe('loc');
+        expect(selectionIdForWorkspace('unknown')).toBe('unknown');
     });
 });

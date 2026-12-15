@@ -141,6 +141,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'manage_sandbox',
+        label: 'Manage Sandbox',
+        description: 'Lists, closes or deletes the sandboxes on this computer or a remote CoC server, e.g. to free a full server.',
+        enabledByDefault: true,
+    },
+    {
         name: 'add_sandbox_repo',
         label: 'Add Sandbox Repo',
         description: 'In a project sandbox, checks out another of the project\'s repos on the same branch when the task needs it.',
