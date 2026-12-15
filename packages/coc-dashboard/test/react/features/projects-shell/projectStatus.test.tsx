@@ -15,6 +15,7 @@ vi.mock('../../../../src/react/repos/useRepoGroupChatFeed', () => ({
     useRepoGroupChatFeed: () => ({ model: feedState.model, status: 'ready', loadingMore: false, loadMore: vi.fn(), refresh: vi.fn() }),
 }));
 
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { feedProjectStatus, mergeProjectStatuses, projectStatusParts, repoCountLabel } from '../../../../src/react/features/projects-shell/projectStatus';
 import { ProjectActivityFeed } from '../../../../src/react/features/projects-shell/ProjectActivityFeed';
 
@@ -53,6 +54,20 @@ describe('feedProjectStatus', () => {
         expect(feedProjectStatus(model({ history: [row('history', { id: 'd', completedAt: Date.parse('2026-02-01T00:00:00Z') })] })).lastActivityAt)
             .toBe('2026-02-01T00:00:00.000Z');
         expect(feedProjectStatus(model()).lastActivityAt).toBeUndefined();
+    });
+
+    it('does not count a finished reply whose background work still runs as working, but keeps its activity', () => {
+        const status = feedProjectStatus(model({
+            running: [
+                row('running', { id: 'srv', liveStatus: formatResidualTasksStatus([{ description: 'coc serve --port 4917' }]), startedAt: '2026-01-01T12:00:00Z' }),
+                row('running', { id: 'busy', liveStatus: 'Running the tests', startedAt: '2026-01-01T10:00:00Z' }),
+            ],
+        }));
+        expect(status).toMatchObject({ working: 1, needsYou: 0, lastActivityAt: '2026-01-01T12:00:00.000Z' });
+        // Same rule as sandbox threads from the Inbox: only 'working' counts.
+        expect(mergeProjectStatuses(new Map(), [
+            { key: 's1', title: 'srv', state: 'residual', activityAt: '2026-01-01T12:00:00Z', sandbox: { project: project('group-a'), threadId: 't', linkId: 'l', where: 'x' } },
+        ] as never).get('group-a')).toMatchObject({ working: 0 });
     });
 });
 

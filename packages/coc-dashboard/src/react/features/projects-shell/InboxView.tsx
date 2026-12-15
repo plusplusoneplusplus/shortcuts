@@ -18,9 +18,11 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
-import { panelThreads, sandboxChatState, sandboxThreadState } from './ProjectView';
+import { panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
+import { ThreadPrList } from './ThreadPrChip';
+import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
-import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, timeAgo, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 
@@ -40,6 +42,14 @@ export interface InboxItem {
     title: string;
     state: ThreadState;
     activityAt?: string;
+    /**
+     * The row's latest-message line, as the project's Threads panel shows it:
+     * a running thread's live status, else its latest reply (a finished
+     * thread's final answer). Empty when there is none.
+     */
+    preview: string;
+    /** Pull requests the thread opened, with their last known state (sandbox threads). */
+    pullRequests?: ThreadItem['pullRequests'];
     /** A chat on this server. */
     summary?: ProcessSummaryLike;
     /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
@@ -90,19 +100,23 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
         if (seen.has(summary.id)) continue;
         seen.add(summary.id);
         if (summary.archived || listedHere.has(summary.workspaceId ?? '') || isThreadResolved(summaryStageInput(summary))) continue;
-        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, summary });
+        items.push({ key: summary.id, title: chatTitle(summary), state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, preview: threadStatusLine(summary), summary });
     }
     for (const { project, links, threads } of projects) {
         const byId = new Map(links.map(link => [link.id, link]));
         for (const thread of panelThreads([], { kind: 'project', project }, null, { sandbox: links, threads })) {
             const link = thread.linkId ? byId.get(thread.linkId) : undefined;
             if (thread.resolved || !link) continue;
+            const where = sandboxWhere(link);
             items.push({
                 key: `${project.selectionId}|${thread.id}`,
                 title: thread.title,
                 state: thread.state,
                 activityAt: thread.activityAt,
-                sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where: sandboxWhere(link) },
+                // A note such as "Sandbox closed" is already the row's where line.
+                preview: thread.subtitle === where ? '' : thread.subtitle,
+                ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+                sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
             });
         }
     }
@@ -265,8 +279,11 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                         ? remoteChatHash(thread.project.selectionId, thread.linkId, thread.processId)
                         : chatHash(workspaceId, summary!.id);
                     const owner = thread ? thread.project.name : names.get(workspaceId) ?? (loose ? 'Sandbox' : workspaceId);
+                    const ago = timeAgo(item.activityAt);
+                    const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
-                        <div key={item.key} className="group relative" data-testid="projects-inbox-row">
+                        <div key={item.key} data-testid="projects-inbox-row"
+                            className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                             <a href={href} data-testid="projects-inbox-item"
                                 onClick={loose ? event => {
                                     event.preventDefault();
@@ -275,10 +292,18 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                         else setUntraceable(prev => new Set(prev).add(item.key));
                                     });
                                 } : undefined}
-                                className="flex items-center gap-3 rounded-xl border border-[#e0e0e0] px-4 py-3 pr-24 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
-                                <ThreadStateBadge state={state} />
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate font-semibold">{item.title}</span>
+                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length ? 'pb-1.5' : 'pb-3'}`}>
+                                {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
+                                <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
+                                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                                    <span className="flex min-w-0 items-baseline gap-2">
+                                        <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
+                                        {ago && (
+                                            <span data-testid="projects-inbox-time" title={item.activityAt ? new Date(item.activityAt).toLocaleString() : undefined}
+                                                className={`flex-none text-[11px] text-[#8a8a8a] ${lost ? 'invisible' : 'group-hover:invisible group-focus-within:invisible'}`}>{ago}</span>
+                                        )}
+                                    </span>
+                                    {item.preview && <span data-testid="projects-inbox-preview" className="truncate text-[12.5px] text-[#424242] dark:text-[#bdbdbd]">{item.preview}</span>}
                                     <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                         <span data-testid="projects-inbox-owner">{owner}</span>
                                         {thread && <span data-testid="projects-inbox-where" className="text-[#8a8a8a] dark:text-[#858585]"> · {thread.where}</span>}
@@ -286,9 +311,14 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                     {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">This sandbox's project can't be found, so the thread can't be opened. Resolve it to clear it.</span>}
                                 </span>
                             </a>
+                            {prs.length > 0 && (
+                                <div data-testid="projects-inbox-prs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
+                                    <ThreadPrList prs={prs} />
+                                </div>
+                            )}
                             <button type="button" onClick={() => resolve(item)} data-testid="projects-inbox-resolve"
                                 aria-label={`Resolve ${item.title}`}
-                                className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-[#e0e0e0] bg-white px-2 py-1 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] ${lost ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                className={`absolute right-2.5 top-2 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] focus:opacity-100 dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc] ${lost ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                 Resolve
                             </button>
                         </div>

@@ -41,7 +41,8 @@ export function feedProjectStatus(model: RepoGroupChatFeedModel): ProjectStatus 
     let lastActivityAt: string | undefined;
     for (const row of model.running) {
         const state = threadState({ ...(row.item as ProcessSummaryLike), status: 'running' });
-        if (state === 'needs-you') {needsYou++;} else {working++;}
+        // A finished reply whose background work still runs is not active work.
+        if (state === 'needs-you') {needsYou++;} else if (state !== 'residual') {working++;}
         lastActivityAt = newer(lastActivityAt, rowActivity(row));
     }
     for (const row of [...model.queued, ...model.history]) {lastActivityAt = newer(lastActivityAt, rowActivity(row));}

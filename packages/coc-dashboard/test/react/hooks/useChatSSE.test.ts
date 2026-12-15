@@ -840,7 +840,30 @@ describe('useChatSSE', () => {
             backgroundShells: [{ id: 's1' }],
             backgroundTotalActive: 2,
             backgroundWaitingForDrain: true,
+            agentIdle: false,
         });
+    });
+
+    it('relays agentIdle when only background tasks keep the turn open', () => {
+        const setBackgroundTasks = vi.fn();
+        renderHook(() => useChatSSE(makeOptions({ setBackgroundTasks })));
+        act(() => {
+            MockEventSource.last._emit('background-tasks', {
+                backgroundAgents: [], backgroundShells: [{ id: 's1', description: 'dev server' }],
+                backgroundTotalActive: 1, backgroundWaitingForDrain: true, agentIdle: true,
+            });
+        });
+        expect(setBackgroundTasks).toHaveBeenLastCalledWith(expect.objectContaining({ agentIdle: true, backgroundTotalActive: 1 }));
+    });
+
+    it('drops a queued message from the queue once it is steered in while the agent is idle', () => {
+        let queue = [{ id: 'q1', content: 'first', status: 'queued' as const }, { id: 'q2', content: 'second', status: 'queued' as const }];
+        const setPendingQueue = vi.fn((update: unknown) => {
+            queue = typeof update === 'function' ? (update as (prev: typeof queue) => typeof queue)(queue) : update as typeof queue;
+        });
+        renderHook(() => useChatSSE(makeOptions({ setPendingQueue })));
+        act(() => { MockEventSource.last._emit('message-steering', { turnIndex: 4, optimisticId: 'q1' }); });
+        expect(queue.map(m => m.id)).toEqual(['q2']);
     });
 
     it('clears backgroundTasks on done event', async () => {

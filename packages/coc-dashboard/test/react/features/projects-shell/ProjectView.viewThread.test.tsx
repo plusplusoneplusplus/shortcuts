@@ -54,17 +54,14 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     ),
     };
 });
-vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', async importOriginal => {
-    const { recordFileMessage } = await import('../../../helpers/canvas-rpc');
-    const artifacts = [recordFileMessage({ id: 'art1', workspaceId: 'group-p', title: 'Plan doc', type: 'markdown' })];
-    return {
-        ...await importOriginal<typeof import('../../../../src/react/features/projects-shell/ArtifactStrip')>(),
-        useArtifacts: () => artifacts,
-        ArtifactStrip: (props: { artifacts: { path: string; name: string }[]; onOpen: (a: unknown) => void }) => (
-            <div>{props.artifacts.map(a => <button key={a.path} type="button" data-testid="mock-artifact-card" onClick={() => props.onOpen(a)}>{a.name}</button>)}</div>
-        ),
-    };
-});
+// Artifacts are proto Files; the real artifactIdOf / artifactKindOf read them.
+vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    useArtifacts: () => [{ path: 'art1', name: 'Plan doc', document: { format: 'markdown' } }],
+    ArtifactStrip: (props: { artifacts: { path: string; name: string }[]; onOpen: (a: unknown) => void }) => (
+        <div>{props.artifacts.map(a => <button key={a.path} type="button" data-testid="mock-artifact-card" onClick={() => props.onOpen(a)}>{a.name}</button>)}</div>
+    ),
+}));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
     CanvasPanel: (props: { canvasId: string }) => <div data-testid="mock-canvas-panel">{props.canvasId}</div>,
 }));
