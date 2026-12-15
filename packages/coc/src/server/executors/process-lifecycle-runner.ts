@@ -28,6 +28,7 @@ import type {
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
+import { processResultText } from '@plusplusoneplusplus/forge';
 import type {
     Attachment,
     StoredEffortTiersMap,
@@ -1035,7 +1036,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 return {
                                     status: 'cancelled' as const,
                                     endTime: new Date(),
-                                    result: typeof result === 'string' ? result : JSON.stringify(result),
+                                    result: processResultText(result),
                                     ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                     metadata: finalMetadata,
                                     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -1057,7 +1058,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status: 'completed' as const,
                                 endTime: new Date(),
-                                result: typeof result === 'string' ? result : JSON.stringify(result),
+                                result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,
                                 ...(tokenLimit !== undefined ? { tokenLimit } : {}),
