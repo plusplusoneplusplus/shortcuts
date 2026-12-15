@@ -194,6 +194,10 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
 
     // Automatically patch API responses for every page
     page: async ({ page, server }, use) => {
+        // Many specs fake single RPCs with page.route; batched reads would go
+        // around those routes inside one BatchReads request. rpc-read-batching.spec.ts
+        // turns batching back on to cover it.
+        await page.addInitScript(() => { (globalThis as { __COC_RPC_BATCH__?: boolean }).__COC_RPC_BATCH__ = false; });
         await patchApiResponses(page);
         await use(page);
     },

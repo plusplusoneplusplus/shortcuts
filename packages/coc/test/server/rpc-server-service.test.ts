@@ -43,6 +43,22 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.usageLimitAutoRetry).toBe(true);
     });
 
+    it('runs batched reads through the real handlers and refuses writes', async () => {
+        const { baseUrl } = await start('batchbox');
+        const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
+        const results = [];
+        for await (const res of client.batchReads({ reads: [
+            { method: 'coc.v1.ServerService/GetServer', requestJson: '{}' },
+            { method: 'coc.v1.ServerService/RestartServer', requestJson: '{}' },
+        ] })) {results.push(res);}
+        results.sort((a, b) => a.index - b.index);
+        expect(JSON.parse(results[0].responseJson).server.name).toBe('batchbox');
+        expect(results[0].errorCode).toBe('');
+        expect(results[1]).toMatchObject({ errorCode: 'invalid_argument', responseJson: '' });
+        const { server: info } = await client.getServer({});
+        expect(info?.methods).toContain('coc.v1.ServerService/BatchReads');
+    });
+
     it('answers the dashboard feature flags, config revision and bind address', async () => {
         const handleRpc = createRpcHandler(router => registerServerService(router, {
             getName: () => 'devbox', version: '9.9.9', identity: 'id-123', startedAt: new Date(),

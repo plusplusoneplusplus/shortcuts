@@ -130,8 +130,10 @@ function cloneFor(shared: Promise<Response>, signal: AbortSignal | null | undefi
 /**
  * Wraps `base` (default: the global fetch at call time) so identical
  * concurrent RPC reads share one request. Other calls pass straight through.
+ * Reads share by `ownerOf()` (default: `base`), so wrappers over one fetch
+ * share with each other.
  */
-export function dedupeRpcReads(base?: FetchFn): FetchFn {
+export function dedupeRpcReads(base?: FetchFn, ownerOf?: () => object): FetchFn {
     return (input, init) => {
         const fetchImpl: FetchFn = base ?? ((i, o) => globalThis.fetch(i, o));
         const url = String(input);
@@ -144,7 +146,7 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
             }
             return fetchImpl(input, init);
         }
-        const owner: object = base ?? globalThis.fetch;
+        const owner: object = ownerOf?.() ?? base ?? globalThis.fetch;
         let shares = sharedByFetch.get(owner);
         if (!shares) {
             shares = new Map();
