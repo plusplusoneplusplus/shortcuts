@@ -14,7 +14,7 @@ import {
     PAUSED_THREAD_SUBTITLE,
 } from '../../../../src/react/features/projects-shell/ProjectView';
 import { ProjectMenuButton } from '../../../../src/react/features/projects-shell/ProjectMenu';
-import { buildChats, buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
+import { buildChats, buildProjectSections, itemStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const project = buildProjectSections([{ id: 'group-p', name: 'P', virtual: true }])[0].projects[0];
 const chats = buildChats([
@@ -23,13 +23,16 @@ const chats = buildChats([
 ]);
 
 describe('panelThreads with a paused project', () => {
-    it('shows chats the pause stopped as queued and open, other cancelled chats as resolved', () => {
+    it('shows chats the pause stopped as queued and open, other cancelled chats as Stopped (not resolved)', () => {
         const items = panelThreads(chats, { kind: 'project', project }, null, { pausedChatIds: ['paused'] });
         const paused = items.find(i => i.id === 'paused')!;
         expect(paused.state).toBe('queued');
         expect(paused.subtitle).toBe(PAUSED_THREAD_SUBTITLE);
         expect(paused.resolved).toBeUndefined();
-        expect(items.find(i => i.id === 'stopped')!.resolved).toBe(true);
+        const stopped = items.find(i => i.id === 'stopped')!;
+        expect(stopped.state).toBe('cancelled');
+        expect(stopped.resolved).toBeUndefined();
+        expect(itemStage(stopped)).toBe('stopped');
     });
 
     it('marks a sandbox thread whose chat the pause stopped', () => {

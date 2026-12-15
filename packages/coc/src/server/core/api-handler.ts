@@ -52,6 +52,8 @@ export interface QueueExecutorBridge {
     cancelProcess?(processId: string): Promise<void>;
     /** Steer a running process by injecting an immediate message into its SDK session. */
     steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
+    /** End the background tasks of a running turn whose reply is finished; the turn then completes. */
+    stopBackgroundTasks?(processId: string): Promise<boolean>;
     /** Update the displayName of a queue task associated with a process. */
     updateTaskDisplayName?(processId: string, displayName: string, extras?: { customTitle?: string; lastMessagePreview?: string }): boolean;
     /** Subscribe to queue change events (e.g. task completed/failed) for task monitoring. */

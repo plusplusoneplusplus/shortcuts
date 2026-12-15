@@ -188,7 +188,32 @@ describe('handleProcessStream background-tasks replay', () => {
             backgroundShells: [{ id: 's1', type: 'shell', description: 'npm run test' }],
             backgroundTotalActive: 1,
             backgroundWaitingForDrain: true,
+            agentIdle: false,
         });
+    });
+
+    it('replays that the reply is finished and only background tasks remain', async () => {
+        store.processes.set('p-bg-idle', createProcessFixture({ id: 'p-bg-idle', status: 'running' }));
+        registry.record('p-bg-idle', { ...snapshot, agentIdle: true });
+
+        const res = createMockRes();
+        await handleProcessStream(createMockReq(), res, 'p-bg-idle', store, createNoopBridge(), registry);
+
+        expect(backgroundFrames(res)[0].data).toMatchObject({ agentIdle: true, backgroundTotalActive: 1 });
+    });
+
+    it('relays agentIdle on live events', async () => {
+        store.processes.set('p-bg-live', createProcessFixture({ id: 'p-bg-live', status: 'running' }));
+        store.onProcessOutput = vi.fn((_id: string, cb: (event: ProcessOutputEvent) => void) => {
+            cb({
+                type: 'background-tasks', backgroundAgents: [], backgroundShells: [{ id: 's9' }],
+                backgroundTotalActive: 1, backgroundWaitingForDrain: true, backgroundAgentIdle: true,
+            });
+            return () => { /* unsubscribe */ };
+        });
+        const res = createMockRes();
+        await handleProcessStream(createMockReq(), res, 'p-bg-live', store, createNoopBridge(), registry);
+        expect(backgroundFrames(res).at(-1)?.data).toMatchObject({ agentIdle: true });
     });
 
     it('sends nothing when the process has no snapshot', async () => {

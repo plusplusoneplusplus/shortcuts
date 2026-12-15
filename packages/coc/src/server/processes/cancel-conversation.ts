@@ -1,7 +1,19 @@
-import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type PendingMessage, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError, badRequest, notFound } from '../errors';
+import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { processOperationAdmission } from './process-operation-admission';
+
+/**
+ * True for a queued message the user typed into this chat. Anything CoC
+ * queued itself carries a source: a server receipt (`relayRequestId`: thread
+ * results, reviews, remote relays), another chat (`relayFrom`), or an
+ * automation (`context.source`: cron, wakeup, trigger such as PR auto-fix).
+ */
+export function isUserTypedPendingMessage(message: PendingMessage): boolean {
+    return message.relayRequestId === undefined && !message.relayFrom
+        && (message.context as { source?: unknown } | undefined)?.source === undefined;
+}
 
 const TERMINAL_STATUSES = new Set<AIProcessStatus>(['completed', 'failed', 'cancelled']);
 const CANCEL_TIMEOUT_MS = 30_000;
@@ -11,6 +23,13 @@ export interface ConversationCancellationResult {
     workspaceId?: string;
     cancelled: boolean;
     status: AIProcessStatus;
+    /** Text of queued messages Stop removed, oldest first, for the composer. */
+    restoredMessages?: string[];
+    /**
+     * The reply was already finished and only background tasks ran: Stop
+     * ended the tasks and the turn completes normally (it is not stopped).
+     */
+    backgroundTasksStopped?: boolean;
 }
 
 /** Shared stop lifecycle for REST and tools; never removes history or appends a turn. */
@@ -47,9 +66,11 @@ export async function cancelConversation(
         const result = { processId: canonicalId, ...(owner ? { workspaceId: owner } : {}) };
         // A terminal process can still have an admitted follow-up waiting in its queue.
         const activeTask = bridge?.findTaskByProcessId?.(canonicalId);
+        // Only messages the user typed are Stop's to take back; CoC's own
+        // queued messages stay for the chat's next turn.
         const hasPendingWork = queuedTask?.status === 'queued' || queuedTask?.status === 'running'
             || activeTask?.status === 'queued' || activeTask?.status === 'running'
-            || !!current?.pendingMessages?.length;
+            || !!current?.pendingMessages?.some(isUserTypedPendingMessage);
         if (TERMINAL_STATUSES.has(status) && !hasPendingWork) {
             return { ...result, cancelled: false, status };
         }
@@ -59,6 +80,14 @@ export async function cancelConversation(
             || (queuedTask?.status === 'running' && queuedTask.config.cancelRunning === false)
             || runningTask?.config.cancelRunning === false) {
             throw new APIError(409, 'This running operation cannot be cancelled.', 'CONFLICT');
+        }
+        // A finished reply held open only by background tasks (e.g. a dev
+        // server): end the tasks and let the turn complete as Done, with its
+        // result reported as usual. Queued messages then drain normally.
+        if (current?.status === 'running' && isAgentIdleOnBackgroundTasks(canonicalId)
+            && await bridge?.stopBackgroundTasks?.(canonicalId)) {
+            process.stderr.write(`[Process] stop-background-tasks id=${canonicalId}\n`);
+            return { ...result, cancelled: true, status: current.status, backgroundTasksStopped: true };
         }
         if (!bridge?.cancelProcess) {
             throw new APIError(503, 'Conversation cancellation is not available.', 'CANCEL_UNAVAILABLE');
@@ -79,8 +108,17 @@ export async function cancelConversation(
             if (timer !== undefined) clearTimeout(timer);
         }
         const updated = await getProcessInfo(store, canonicalId);
+        // Stop never sends what the user queued, but that text is their work:
+        // hand it back for the composer. Messages CoC queued itself (thread
+        // results, relays, automation prompts) never go to the composer and
+        // are not dropped: a lost thread result is never reported again. They
+        // stay pending, start no turn now, and drain after the chat's next turn.
+        const restoredMessages: string[] = [];
         for (const message of updated?.pendingMessages ?? []) {
+            if (!isUserTypedPendingMessage(message)) continue;
             await store.removePendingMessage(canonicalId, message.id);
+            const text = (message.displayContent ?? message.content ?? '').trim();
+            if (text) restoredMessages.push(text);
         }
         if (updated && !TERMINAL_STATUSES.has(updated.status)) {
             await store.updateProcess(canonicalId, { status: 'cancelled', endTime: new Date() });
@@ -93,6 +131,7 @@ export async function cancelConversation(
             || remainingTask?.status === 'queued' || remainingTask?.status === 'running') {
             throw new APIError(500, 'Conversation task was not cancelled.', 'CANCEL_FAILED');
         }
-        return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled' };
+        return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled',
+            ...(restoredMessages.length ? { restoredMessages } : {}) };
     });
 }
