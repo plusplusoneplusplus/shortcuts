@@ -33,79 +33,58 @@ export function TaskCompleteBody({ summary }: { summary: string }) {
     );
 }
 
-/** Remove only complete blocks, sentences or lines already visible in this reply. */
+/** Remove whole top-level blocks only; never edit their sentences or list items. */
 export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly string[]): string {
-    const normalize = (text: string) => text.replace(/\s+/g, '');
     const parse = (source: string) => new DOMParser().parseFromString(source, 'text/html').body;
-    const seen = visibleHtml.map(source => {
+    const normalize = (text: string | null) => (text ?? '').replace(/\s+/g, '');
+    const blockKey = (block: Element): string | undefined => {
+        // The chat renderer wraps code with a Copy button. Compare the code,
+        // and remove its whole wrapper when it repeats.
+        const content = block.matches('.code-block-container') ? block.querySelector('pre') : block;
+        if (!content?.matches('p, pre, blockquote, ul, ol, table, h1, h2, h3, h4, h5, h6')) return;
+        // Resources and interactive embeds stay visible even if their labels match.
+        if (![content, ...content.querySelectorAll('*')].every(node =>
+            /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|H[1-6]|BR)$/.test(node.tagName))) return;
+        const text = normalize(content.textContent);
+        if (!text) return;
+        // Keep list membership and table cells distinct from prose and from
+        // differently structured lists/tables with the same flattened text.
+        return content.matches('ul, ol, table') || content.querySelector('ul, ol, table')
+            ? JSON.stringify([content.tagName, [...content.querySelectorAll('ul, ol, li, tr, th, td')]
+                .map(node => [node.tagName, normalize(node.textContent)])])
+            : JSON.stringify(['text', text]);
+    };
+    const seen = new Set(visibleHtml.flatMap(source => {
         const previous = parse(source);
         previous.querySelectorAll('script, style, template, [hidden], [aria-hidden="true"], details:not([open])').forEach(node => node.remove());
-        previous.querySelectorAll('br').forEach(node => node.replaceWith('\n'));
-        return previous.textContent ?? '';
-    }).filter(Boolean);
-    if (!seen.length) return html;
-    const repeated = (text: string) => {
-        const value = normalize(text);
-        if (!value) return false;
-        const escaped = [...value].map(char => char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
-        const word = /[\p{L}\p{N}_]/u;
-        const pattern = new RegExp(`${word.test(value[0]) ? '(?<![\\p{L}\\p{N}_])' : ''}${escaped}${word.test(value[value.length - 1]) ? '(?![\\p{L}\\p{N}_])' : ''}`, 'u');
-        return seen.some(previous => pattern.test(previous));
-    };
+        return [...previous.children].map(blockKey).filter((key): key is string => key !== undefined);
+    }));
+    if (!seen.size) return html;
     const body = parse(html);
-    // Keep resources and interactive content even when their labels repeat.
-    const textOnly = (element: Element) => [element, ...element.querySelectorAll('*')]
-        .every(node => /^(P|STRONG|EM|DEL|S|CODE|PRE|SPAN|BLOCKQUOTE|UL|OL|LI|H[1-6]|BR)$/.test(node.tagName)
-            && !node.hasAttribute('data-canvas-id'));
-    for (const block of body.querySelectorAll('p, pre, blockquote, li, h1, h2, h3, h4, h5, h6')) {
-        if (!body.contains(block) || !textOnly(block)) continue;
-        const breaks = block.tagName === 'P' ? [...block.querySelectorAll('br')].map(br => {
-            const marker = document.createTextNode('\n');
-            br.before(marker);
-            return { br, marker };
-        }) : [];
-        const text = block.textContent ?? '';
-        if (repeated(text)) {
-            block.remove();
-        } else if (block.tagName === 'P') {
-            // Match across emphasis/code marks, while retaining the new text's HTML.
-            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-            const nodes: { node: Node; start: number; end: number }[] = [];
-            let offset = 0;
-            while (walker.nextNode()) {
-                const node = walker.currentNode;
-                nodes.push({ node, start: offset, end: offset + (node.textContent?.length ?? 0) });
-                offset = nodes[nodes.length - 1].end;
-            }
-            const parts = [...text.matchAll(/[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)/g)];
-            for (const part of parts.reverse()) {
-                if (!repeated(part[0])) continue;
-                const start = part.index!;
-                const end = start + part[0].length;
-                for (const entry of nodes) {
-                    const from = Math.max(start, entry.start) - entry.start;
-                    const to = Math.min(end, entry.end) - entry.start;
-                    if (to > from) {
-                        const value = entry.node.textContent ?? '';
-                        entry.node.textContent = value.slice(0, from) + value.slice(to);
-                    }
-                }
-            }
-            if (!block.textContent?.trim()) block.remove();
-        }
-        for (const { br, marker } of breaks) {
-            if (!marker.textContent) br.remove();
-            marker.remove();
-        }
+    const blocks = [...body.children];
+    const headingLevel = (block: Element) => /^H[1-6]$/.test(block.tagName) ? Number(block.tagName[1]) : 0;
+    const hidden = new Set(blocks.filter(block => {
+        const key = blockKey(block);
+        return !headingLevel(block) && key !== undefined && seen.has(key);
+    }));
+    // Work backwards so parent headings see whether their subsections remain.
+    for (let i = blocks.length - 1; i >= 0; i--) {
+        const level = headingLevel(blocks[i]);
+        if (!level) continue;
+        let end = i + 1;
+        while (end < blocks.length && (!headingLevel(blocks[end]) || headingLevel(blocks[end]) > level)) end++;
+        const section = blocks.slice(i + 1, end);
+        if (section.length && section.every(block => hidden.has(block))) hidden.add(blocks[i]);
     }
-    for (const list of body.querySelectorAll('ul, ol')) {
-        if (!list.textContent?.trim()) list.remove();
-    }
+    if (!hidden.size) return html;
+    hidden.forEach(block => block.remove());
     return body.innerHTML.trim();
 }
 
+const EMPTY_VISIBLE_HTML: readonly string[] = [];
+
 /** A finished call keeps its completion divider even when its summary repeats. */
-export function TaskCompleteMessage({ summary, visibleHtml = [] }: { summary: string; visibleHtml?: readonly string[] }) {
+export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[] }) {
     const { wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled } = useChatRenderContext();
 
     const html = useMemo(

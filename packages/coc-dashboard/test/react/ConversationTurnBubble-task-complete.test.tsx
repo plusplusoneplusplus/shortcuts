@@ -31,17 +31,92 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(1);
     });
 
-    it.each([
-        [`${haiku}\n\nA new note.`, 'A new note.'],
-        ['Rain falls. The leaves shine.', 'The leaves shine.'],
-        ['Rain falls.\nThe leaves shine.', 'The leaves shine.'],
-        ['- Rain falls.\n- The leaves shine.', 'The leaves shine.'],
-    ])('retains new content from a partly repeated summary: %s', (summary, remaining) => {
-        mount([{ type: 'content', content: `${haiku}\n\nRain falls.` }, completion(summary)]);
+    it.each([`${haiku}\n\nA new note.`, `A new note.\n\n${haiku}`])(
+        'removes the whole repeated haiku paragraph and retains the new paragraph: %s', summary => {
+            mount([{ type: 'content', content: haiku }, completion(summary)]);
+            const message = screen.getByTestId('task-complete-message');
+            expect(message.textContent).toContain('A new note.');
+            expect(message.textContent).not.toContain('Autumn rain falls soft');
+        },
+    );
+
+    it.each(['Changed a.ts.', '- a.ts', 'a.ts b.ts'])(
+        'keeps the entire a.ts and b.ts list after %s', previous => {
+            mount([{ type: 'content', content: previous }, completion('- a.ts\n- b.ts')]);
+            const list = screen.getByTestId('task-complete-message').querySelector('ul')!;
+            expect([...list.children].map(item => item.textContent)).toEqual(['a.ts', 'b.ts']);
+        },
+    );
+
+    it('keeps a paragraph with one repeated sentence unchanged', () => {
+        mount([{ type: 'content', content: 'Rain falls.' }, completion('**Rain** falls. Keep **this note**.')]);
         const message = screen.getByTestId('task-complete-message');
-        expect(message.textContent).toContain(remaining);
-        expect(message.textContent).not.toContain('Autumn rain falls soft');
-        expect(message.textContent).not.toContain('Rain falls.');
+        expect(message.querySelector('p')?.textContent).toBe('Rain falls. Keep this note.');
+        expect(message.querySelector('strong')?.textContent).toBe('Rain');
+        expect(screen.getByText('this note').tagName).toBe('STRONG');
+    });
+
+    it.each([
+        '- Rain falls.\n- The leaves shine.',
+        '```txt\nRain falls.\nThe leaves shine.\n```',
+        '> Rain falls.\n>\n> The leaves shine.',
+        '| Rain | Leaves |\n| --- | --- |\n| falls | shine |',
+    ])('hides a fully repeated top-level block: %s', summary => {
+        mount([{ type: 'content', content: summary }, completion(summary)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete');
+    });
+
+    it.each([
+        ['- Rain falls.', '- Rain falls.\n- The leaves shine.'],
+        ['```txt\nRain falls.\n```', '```txt\nRain falls.\nThe leaves shine.\n```'],
+        ['> Rain falls.', '> Rain falls.\n>\n> The leaves shine.'],
+        ['| Rain | Leaves |\n| --- | --- |\n| falls | dim |', '| Rain | Leaves |\n| --- | --- |\n| falls | shine |'],
+    ])('keeps a partly repeated block unchanged: %s', (previous, summary) => {
+        const { container } = mount([{ type: 'content', content: previous }, completion(summary)]);
+        const html = screen.getByTestId('task-complete-markdown').innerHTML;
+        const other = render(<TaskCompleteMessage summary={summary} />);
+        expect(other.container.querySelector('[data-testid="task-complete-markdown"]')?.innerHTML).toBe(html);
+        expect(container.querySelector('[data-testid="task-complete-markdown"]')?.textContent).toContain('Rain');
+    });
+
+    it('hides the heading over a fully hidden block', () => {
+        mount([{ type: 'content', content: haiku }, completion(`## Haiku\n\n${haiku}`)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete');
+    });
+
+    it('keeps the heading when a new sentence above the haiku remains', () => {
+        mount([{ type: 'content', content: haiku }, completion(`## Haiku\n\nA new note.\n\n${haiku}`)]);
+        const message = screen.getByTestId('task-complete-message');
+        expect(message.querySelector('h2')?.textContent).toBe('Haiku');
+        expect(message.textContent).toContain('A new note.');
+        expect(message.textContent).not.toContain('Autumn rain');
+    });
+
+    it('hides headings with their hidden subsections without hiding the next section', () => {
+        mount([{ type: 'content', content: haiku }, completion(`# Poetry\n\n## Haiku\n\n${haiku}\n\n# Findings\n\nA new note.`)]);
+        const message = screen.getByTestId('task-complete-message');
+        expect([...message.querySelectorAll('h1, h2')].map(heading => heading.textContent)).toEqual(['Findings']);
+        expect(message.textContent).toContain('A new note.');
+    });
+
+    it('keeps a heading without a section to hide', () => {
+        mount([{ type: 'content', content: haiku }, completion('## Findings')]);
+        expect(screen.getByTestId('task-complete-message').querySelector('h2')?.textContent).toBe('Findings');
+    });
+
+    it('reuses the visible HTML snapshot when unrelated bubble props change', () => {
+        const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+        try {
+            const turn: ClientConversationTurn = { role: 'assistant', content: '', streaming: false,
+                timeline: [{ type: 'content', content: haiku }, completion(haiku)] };
+            const { rerender } = render(<ConversationTurnBubble turn={turn} turnIndex={0} />);
+            const count = parse.mock.calls.length;
+            expect(count).toBeGreaterThan(0);
+            rerender(<ConversationTurnBubble turn={turn} turnIndex={1} />);
+            expect(parse).toHaveBeenCalledTimes(count);
+        } finally {
+            parse.mockRestore();
+        }
     });
 
     it('ignores whitespace, headings, emphasis, quote and code marks', () => {
@@ -54,13 +129,6 @@ describe('task_complete repeats only text already displayed in this reply', () =
         mount([{ type: 'content', content: 'The rainfall starts.' }, completion('Rain.\n\nAll tests passed.')]);
         expect(screen.getByTestId('task-complete-message').textContent).toContain('Rain.');
         expect(screen.getByTestId('task-complete-message').textContent).toContain('All tests passed.');
-    });
-
-    it('keeps new formatting around new content in a partly repeated paragraph', () => {
-        mount([{ type: 'content', content: 'Rain falls.' }, completion('**Rain** falls. Keep **this note**.')]);
-        const message = screen.getByTestId('task-complete-message');
-        expect(message.textContent).not.toContain('Rain');
-        expect(screen.getByText('this note').tagName).toBe('STRONG');
     });
 
     it('does not suppress content that appears after the completion', () => {
