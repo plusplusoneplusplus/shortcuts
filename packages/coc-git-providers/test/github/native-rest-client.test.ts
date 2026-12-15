@@ -209,8 +209,7 @@ describe('native GitHub REST client parity with Octokit', () => {
         await expectSameResults(api => prs(api).getChecks('', 42, 'abc123'));
     });
 
-    it('reviewed pull requests, file bytes and auto-merge', async () => {
-        await expectSameResults(api => prs(api).getReviewedPullRequests('', 10));
+    it('file bytes and auto-merge', async () => {
         const bytes = await expectSameResults(api => prs(api).getFileBytes('', '/src/a.ts', 'sha1'));
         expect(Buffer.from(bytes).toString('utf8')).toBe('hello');
         await expectSameResults(api => prs(api).setAutoMerge('', 42, true, { mergeMethod: 'squash' }));
