@@ -335,8 +335,8 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
 
         /** Commits as one format-patch mailbox (oldest first), in the REST export shape. */
         async exportCommitPatches(repoId: string, hashes: string[]) {
-            const r = await rpc.exportPatch({ repoId, shas: hashes });
-            const src = r.source;
+            const r = await rpc.diff({ repoId, source: { case: 'formatPatch', value: { shas: hashes } } });
+            const src = r.patchSource;
             const commits = (src?.commits ?? []).map(patchCommitJson);
             return {
                 sourceWorkspace: { id: src?.repoId || repoId, ...(src?.repoName ? { name: src.repoName } : {}) },
@@ -344,7 +344,7 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
                 sourceCommits: commits,
                 normalizedSourceRemoteUrl: src?.normalizedRemoteUrl || null,
                 sourceRepoName: src?.repoSlug ?? '',
-                patch: { format: 'format-patch' as const, body: r.patch },
+                patch: { format: 'format-patch' as const, body: r.diff },
             };
         },
 
