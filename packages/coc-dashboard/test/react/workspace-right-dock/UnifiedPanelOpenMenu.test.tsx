@@ -26,23 +26,28 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
         searchFiles: (...args: unknown[]) => searchFiles(...args),
     },
 }));
-vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+vi.mock('../../../src/react/repos/cloneRegistry', async () => {
+    const { recordsClient } = await import('../../helpers/canvas-rpc');
+    return {
     subscribeCloneBaseUrl: () => () => {},
     lookupCloneBaseUrl: () => null,
     resolveCloneRoute: (...args: unknown[]) => resolveRoute(...args),
     getCocClientForWorkspace: (...args: unknown[]) => {
         clientFor(...args);
-        return {
+        // Records go over FileService (ListFiles / CreateFile on the chat's artifacts root).
+        return recordsClient({
+            listFiles: (req: unknown) => listCanvases(req),
+            createFile: (req: unknown) => createCanvas(req),
+        }, {
             canvases: {
-                list: (...args: unknown[]) => listCanvases(...args),
-                create: (...args: unknown[]) => createCanvas(...args),
                 listCopilotExtensions: (...args: unknown[]) => listExtensions(...args),
                 openCopilotExtensionByKey: (...args: unknown[]) => openExtension(...args),
             },
             workspaces: { gitInfo: (...args: unknown[]) => gitInfo(...args) },
-        };
+        });
     },
-}));
+    };
+});
 
 import { UnifiedPanelOpenMenu, anchoredOpenMenuPosition } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
 import {
@@ -199,13 +204,14 @@ describe('actions', () => {
     });
 
     it('creates a blank chat-linked canvas and opens it', async () => {
-        createCanvas.mockResolvedValue({ id: 'c-new', title: 'Untitled canvas' });
+        // The server answers a Markdown artifact, which opens as an artifact page.
+        createCanvas.mockResolvedValue({ id: 'c-new', title: 'Untitled artifact', type: 'markdown' });
         const { onOpenResource, onClose } = renderMenu();
         fireEvent.click(screen.getByTestId('unified-panel-open-canvas'));
         await waitFor(() => expect(onOpenResource).toHaveBeenCalled());
-        expect(createCanvas).toHaveBeenCalledWith(WS, expect.objectContaining({ type: 'markdown', processId: 'chat-1' }));
+        expect(createCanvas).toHaveBeenCalledWith(expect.objectContaining({ root: expect.objectContaining({ id: WS, name: 'chat-1' }), format: 'markdown' }));
         expect(onOpenResource.mock.calls[0][0]).toMatchObject({
-            kind: 'browser', browserUrl: 'coc://canvas/c-new', browserChatId: 'chat-1', chatId: 'chat-1', ownerWorkspaceId: WS,
+            kind: 'browser', browserUrl: 'coc://artifact/c-new', browserChatId: 'chat-1', chatId: 'chat-1', ownerWorkspaceId: WS,
         });
         expect(onClose).toHaveBeenCalled();
     });
@@ -219,10 +225,10 @@ describe('actions', () => {
     });
 
     it('offers the canvases already linked to the chat', async () => {
-        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Design notes' }]);
+        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Design notes', type: 'kusto' }]);
         const { onOpenResource, onClose } = renderMenu();
         await waitFor(() => expect(screen.getByTestId('unified-panel-open-menu-canvas-c1')).toBeTruthy());
-        expect(listCanvases).toHaveBeenCalledWith(WS, { processId: 'chat-1' });
+        expect(listCanvases).toHaveBeenCalledWith(expect.objectContaining({ root: expect.objectContaining({ id: WS, name: 'chat-1' }) }));
         fireEvent.click(screen.getByTestId('unified-panel-open-menu-canvas-c1'));
         expect(onOpenResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'browser', browserUrl: 'coc://canvas/c1' }));
         expect(onClose).toHaveBeenCalled();

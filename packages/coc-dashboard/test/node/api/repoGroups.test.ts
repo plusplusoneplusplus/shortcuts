@@ -1,11 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Code, ConnectError } from '@connectrpc/connect';
-import { ProjectService, createCocClient, createCocTransport, createRepoGroupsFacade } from '../src';
-import { startMockCocServer, type MockCocServer } from '../src/mock';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { startMockCocServer, type MockCocServer } from '@plusplusoneplusplus/coc-api';
+import { CocClient } from '../../../src/react/api/coc-client';
+import { repoGroupsApi } from '../../../src/react/api/repoGroups';
 
-describe('repo groups compat facade', () => {
+// The real module, against the coc-api mock server.
+vi.unmock('../../../src/react/api/repoGroups');
+
+describe('repoGroupsApi (projects over ProjectService)', () => {
     let server: MockCocServer;
-    const groups = () => createRepoGroupsFacade(createCocClient(ProjectService, createCocTransport({ baseUrl: server.url })));
+    const groups = () => repoGroupsApi(new CocClient({ baseUrl: server.url }));
 
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
     afterAll(async () => { await server.close(); });
@@ -34,14 +37,14 @@ describe('repo groups compat facade', () => {
         expect(await groups().get(id)).toEqual(cleared);
 
         await groups().delete(id);
-        await expect(groups().get(id)).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(groups().get(id)).rejects.toMatchObject({ status: 404 });
     });
 
     it('rejects notes or flags for repos outside the group before saving', async () => {
         await expect(groups().update('proj-coc', { members: ['repo-shortcuts'], readOnly: { 'repo-blog': true } }))
             .rejects.toThrow(/Read-only key "repo-blog" is not a member/);
         await expect(groups().create({ name: 'X', members: ['repo-blog'], descriptions: { 'repo-ios': 'x' } }))
-            .rejects.toBeInstanceOf(ConnectError);
+            .rejects.toMatchObject({ status: 400 });
     });
 
     it('stamps adoption once and marks threads', async () => {
@@ -54,6 +57,6 @@ describe('repo groups compat facade', () => {
 
     it('answers the access snapshot (off on the mock) and 404s an unknown project', async () => {
         expect(await groups().access()).toEqual({ enabled: false, members: [] });
-        await expect(groups().access('proj-missing')).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(groups().access('proj-missing')).rejects.toMatchObject({ status: 404 });
     });
 });

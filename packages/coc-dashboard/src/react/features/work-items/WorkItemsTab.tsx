@@ -19,7 +19,7 @@ import { CreateWorkItemDialog } from './CreateWorkItemDialog';
 import { ImportFromGitHubDialog } from './ImportFromGitHubDialog';
 import { useWorkItems } from '../../contexts/WorkItemContext';
 import { useFileCommentCounts } from '../git/hooks/useFileCommentCounts';
-import { gitApi } from '../../api/git';
+import { readCommitFiles } from '../git/gitModels';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { computeDiffCommentKey } from '../../../comments/diff-comment-utils';
 import { buildWorkItemHash, buildWorkItemSessionHash, buildWorkItemCommitHash } from '../../layout/Router';
@@ -116,9 +116,8 @@ export function WorkItemsTab({ workspaceId, originId, attachmentDestinationId, o
         }
         setCommitFilesLoading(true);
         // Route to the selected clone's server (remote clones hit their own host).
-        gitApi(getCocClientForWorkspace(workspaceId)).listCommitFiles(workspaceId, selectedCommitHash)
-            .then((data) => {
-                const files = data.files ?? [];
+        readCommitFiles(getCocClientForWorkspace(workspaceId), workspaceId, selectedCommitHash)
+            .then((files) => {
                 setCommitFiles(files);
                 if (files.length > 0) {
                     setSelectedCommitFile(current => current ?? files[0].path);

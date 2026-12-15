@@ -1773,6 +1773,18 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         }
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
+    const visibleHtmlByToolId = useMemo(() => {
+        const byToolId = new Map<string, readonly string[]>();
+        const visibleHtml: string[] = [];
+        for (const chunk of displayChunks) {
+            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) visibleHtml.push(chunk.html);
+            else if (chunk.kind === 'tool' && chunk.toolId
+                && assistantRender?.toolById.get(chunk.toolId)?.toolName === 'task_complete') {
+                byToolId.set(chunk.toolId, [...visibleHtml]);
+            }
+        }
+        return byToolId;
+    }, [displayChunks, assistantRender]);
     // While the reply runs, its newest note between tool calls stands in for
     // the bare "Responding…" (one-line notes otherwise fold into the tool row).
     const latestProgressNote = useMemo(
@@ -1841,7 +1853,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // A finished task_complete is the agent's answer: show it as reply text.
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
-            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} />;
+            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary}
+                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId) : undefined} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];

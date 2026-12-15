@@ -22,17 +22,21 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { noteChatFetch } from '../../helpers/note-chat-rpc';
 
 // ── Per-baseUrl fake clients: one LOCAL origin, plus a REMOTE registry keyed by
-// baseUrl. Each records the notes calls it received. ──────────────────────────
+// baseUrl. Each records the notes and CreateChat calls it received. ──────────────────────────
 function makeNotesClient(label: string) {
+    /** ChatService.CreateChat on this client's server: gets the queue task body, answers the task id. */
+    const startChat = vi.fn(async (_task: any) => `${label}-task`);
     return {
         label,
+        startChat,
         notes: {
             listChatBindings: vi.fn(async () => ({ bindings: {} as Record<string, { taskId: string }> })),
-            createChat: vi.fn(async (_workspaceId: string, _request: any) => ({ task: { id: `${label}-task` } })),
             deleteChatBindingByPath: vi.fn(async () => undefined),
         },
+        options: { fetch: noteChatFetch(task => startChat(task)) },
     };
 }
 
@@ -76,7 +80,7 @@ beforeEach(() => {
     remotes.clear();
     getCocClientForSpy.mockClear();
     LOCAL.notes.listChatBindings.mockClear();
-    LOCAL.notes.createChat.mockClear();
+    LOCAL.startChat.mockClear();
     LOCAL.notes.deleteChatBindingByPath.mockClear();
     registerCloneBaseUrls([{ workspaceId: WS_REMOTE, baseUrl: REMOTE_URL }]);
 });
@@ -102,9 +106,9 @@ describe('useNotesChat — clone routing (AC-07 DoD #3/#5)', () => {
         await act(async () => { await result.current.createChat('Ask about this note'); });
 
         // createChat hit REMOTE, and the local origin client was never touched.
-        expect(remote.notes.createChat).toHaveBeenCalledTimes(1);
-        expect(remote.notes.createChat.mock.calls[0][0]).toBe(WS_REMOTE);
-        expect(LOCAL.notes.createChat).not.toHaveBeenCalled();
+        expect(remote.startChat).toHaveBeenCalledTimes(1);
+        expect(remote.startChat.mock.calls[0][0].payload.workspaceId).toBe(WS_REMOTE);
+        expect(LOCAL.startChat).not.toHaveBeenCalled();
         expect(result.current.taskId).toBe(`remote:${REMOTE_URL}-task`);
 
         // resetChat's best-effort binding cleanup also stays on the remote server.
@@ -118,7 +122,7 @@ describe('useNotesChat — clone routing (AC-07 DoD #3/#5)', () => {
 
     it('surfaces a REMOTE createChat failure as a null result with no local fallback', async () => {
         const remote = remoteFor(REMOTE_URL);
-        remote.notes.createChat.mockRejectedValueOnce(new Error('remote offline'));
+        remote.startChat.mockRejectedValueOnce(new Error('remote offline'));
 
         const { result } = renderHook(() =>
             useNotesChat({ workspaceId: WS_REMOTE, notePath: 'Docs/Note.md', noteTitle: 'Note' }),
@@ -132,8 +136,8 @@ describe('useNotesChat — clone routing (AC-07 DoD #3/#5)', () => {
         // error) and no binding is recorded — and it NEVER retries through local.
         expect(outcome).toBeNull();
         expect(result.current.taskId).toBeNull();
-        expect(remote.notes.createChat).toHaveBeenCalledTimes(1);
-        expect(LOCAL.notes.createChat).not.toHaveBeenCalled();
+        expect(remote.startChat).toHaveBeenCalledTimes(1);
+        expect(LOCAL.startChat).not.toHaveBeenCalled();
     });
 
     it('keeps an unregistered (local) workspace on the origin client and never calls getCocClientFor', async () => {
@@ -145,8 +149,8 @@ describe('useNotesChat — clone routing (AC-07 DoD #3/#5)', () => {
         await act(async () => { await result.current.createChat('Ask about this note'); });
 
         expect(LOCAL.notes.listChatBindings).toHaveBeenCalledWith(WS_LOCAL);
-        expect(LOCAL.notes.createChat).toHaveBeenCalledTimes(1);
-        expect(LOCAL.notes.createChat.mock.calls[0][0]).toBe(WS_LOCAL);
+        expect(LOCAL.startChat).toHaveBeenCalledTimes(1);
+        expect(LOCAL.startChat.mock.calls[0][0].payload.workspaceId).toBe(WS_LOCAL);
         // Local resolution uses getSpaCocClient() directly; the remote resolver is
         // never consulted for a local clone.
         expect(getCocClientForSpy).not.toHaveBeenCalled();

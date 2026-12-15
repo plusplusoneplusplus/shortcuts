@@ -11,7 +11,7 @@ import { copyToClipboard } from '../../../src/react/utils/format';
 vi.mock('../../../src/react/utils/format', () => ({ copyToClipboard: vi.fn().mockResolvedValue(undefined) }));
 const commit: GitCommit = {
     hash: 'a'.repeat(40), shortHash: 'aaaaaaaa', subject: 'Outgoing subject', body: 'Full description',
-    author: 'Owner author', authorEmail: 'owner@example.test', date: '2026-10-01T12:00:00Z', parentHashes: ['b'.repeat(40)],
+    author: 'Owner author', authorEmail: 'owner@example.test', date: '2026-10-01T12:00:00.000Z', parentHashes: ['b'.repeat(40)],
 };
 const info: GitInfoResponse = { branch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, isGitRepo: true, dirty: false, remoteUrl: null };
 function setup(history: GitCommit[] = [commit]) {

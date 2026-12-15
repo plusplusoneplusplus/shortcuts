@@ -68,7 +68,7 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
         <div className="h-full overflow-y-auto" data-testid="projects-list-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <header className="flex items-center justify-between gap-3">
-                    <h1 className="m-0 text-[24px] font-semibold">Projects</h1>
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Projects</h1>
                     <button type="button" onClick={onNewProject} data-testid="projects-list-new"
                         className="rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#333] dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
                         + New project

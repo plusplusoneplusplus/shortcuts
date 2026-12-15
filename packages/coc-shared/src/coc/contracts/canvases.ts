@@ -1,8 +1,9 @@
 import type { TaskCommentReply } from './tasks';
 /**
- * Canvases — markdown artifacts the AI and the user co-edit in a side panel
- * next to a chat conversation. Updates are revision-checked; a user save
- * against a stale revision returns HTTP 409 with the current record.
+ * Canvases — artifacts the AI and the user co-edit in a side panel next to a
+ * chat conversation. Records travel as FileService ARTIFACTS-root files; this
+ * keeps the vocabulary both sides share (record types, Kusto canvas state,
+ * comments).
  */
 
 export type CanvasEditor = 'ai' | 'user';
@@ -81,44 +82,6 @@ export interface KustoCanvasState {
 
 /** A single result cell value. Kusto values reduce to these JSON-safe shapes. */
 export type KustoCellValue = string | number | boolean | null;
-
-export interface CanvasSummary {
-  id: string;
-  workspaceId: string;
-  title: string;
-  type: CanvasType;
-  /** Language hint for code canvases (e.g. "typescript", "python"). */
-  language?: string;
-  /** MIME type of an image record (e.g. "image/png"); its content is base64. */
-  mimeType?: string;
-  revision: number;
-  createdAt: string;
-  updatedAt: string;
-  /** Process that created the canvas (links the canvas to a chat). */
-  processId?: string;
-  lastEditor: CanvasEditor;
-}
-
-export interface Canvas extends CanvasSummary {
-  content: string;
-}
-
-export interface SaveCanvasRequest {
-  content?: string;
-  expectedRevision?: number;
-  title?: string;
-}
-
-export interface CanvasVersionMeta {
-  revision: number;
-  title: string;
-  editor: CanvasEditor;
-  updatedAt: string;
-}
-
-export interface CanvasVersion extends CanvasVersionMeta {
-  content: string;
-}
 
 /** `sent`: delivered to the owning chat, waiting for the AI to act on it. */
 export type CanvasCommentStatus = 'open' | 'sent' | 'resolved';

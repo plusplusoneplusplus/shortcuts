@@ -1,166 +1,152 @@
 /**
- * Artifact and canvas records over FileService artifacts roots, aimed at the same
- * server (and through the same fetch) as the clone-aware `CocClient` the
+ * Artifact and canvas records over FileService ARTIFACTS roots, aimed at the
+ * same server (and through the same fetch) as the clone-aware `CocClient` the
  * caller holds.
  *
- * `canvasesApi(client)` keeps the old REST client's method names and answers
- * (`Canvas`, `CanvasSummary`, version metas) so the canvas UI keeps its result
- * handling; artifact lists are proto files ({@link listArtifactFiles}). Connect errors
- * throw as plain `Error`s with the server's message (and the old
- * route's HTTP `status` for 400/401/403/404); a save on a stale
- * revision throws a `RecordConflict` (`status: 409`), like the old REST 409 —
- * test it with {@link isRecordConflict}.
+ * A record is a proto {@link File} of the root (`name` is the title,
+ * `document` the format, language, owning chat and last editor, `revision` the
+ * record revision); an opened one carries its text as a {@link CanvasDoc}.
+ * Errors are the RPC's `ConnectError`s: a save on a stale revision is
+ * `Code.Aborted` ({@link isRecordConflict}), a missing or forbidden record
+ * `NotFound` / `Unauthenticated` / `PermissionDenied` ({@link isRecordGone}).
  */
 
-import { Code, ConnectError, type Client } from '@connectrpc/connect';
-import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { timestampMs } from '@bufbuild/protobuf/wkt';
 import {
     ChatService, ExtensionKind, ExtensionService, FileService, RootKind, parseDocumentId, recordDocumentId, type File,
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
-import type { Canvas, CanvasSummary, CanvasType, CanvasVersion, CanvasVersionMeta, SaveCanvasRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { rpcTargetOf as targetOf, createRpcClient } from '../../api/rpc';
 
-export type RecordEditor = 'ai' | 'user';
+/** An opened artifact or canvas: its artifacts-root file and its text (base64 for images). */
+export type CanvasDoc = File & { content: string };
 
-/** A record as `GET /canvases` listed it. */
-export interface CanvasRecordSummary {
-    id: string;
-    workspaceId: string;
-    title: string;
-    /** "markdown", "code", "excalidraw", "html", "image", "kusto" or "copilot-extension". */
-    type: string;
-    language?: string;
-    mimeType?: string;
-    revision: number;
-    createdAt: string;
-    updatedAt: string;
-    processId?: string;
-    lastEditor: RecordEditor;
+/** The artifacts root of one workspace (repo, project group or global), optionally one chat's records. */
+export function artifactsRoot(workspaceId = '', chatId?: string) {
+    return { kind: RootKind.ARTIFACTS, id: workspaceId, name: chatId ?? '' };
 }
 
-export interface CanvasRecordFull extends CanvasRecordSummary {
-    content: string;
+/** The FileService client behind a (clone-aware) CocClient. */
+export function recordsRpc(client: CocClient) {
+    return createRpcClient(FileService, targetOf(client));
 }
 
-export interface RecordVersionMeta {
-    revision: number;
-    title: string;
-    editor: RecordEditor;
-    updatedAt: string;
+/**
+ * The record's type: the document format, with SVG artifacts reported as
+ * `code` (their language is `svg`, see {@link canvasLanguageOf}).
+ */
+export function canvasTypeOf(file: Pick<File, 'document'> | null | undefined): string {
+    const format = file?.document?.format ?? '';
+    return format === 'svg' ? 'code' : format;
 }
 
-export interface RecordVersion extends RecordVersionMeta {
-    content: string;
+/** The code language hint (`svg` for SVG artifacts), or undefined. */
+export function canvasLanguageOf(file: Pick<File, 'document'> | null | undefined): string | undefined {
+    const d = file?.document;
+    return d?.language || (d?.format === 'svg' ? 'svg' : undefined);
 }
 
-/** A save based on a stale revision (the old REST 409). */
-export class RecordConflict extends Error {
-    readonly status = 409;
-    constructor(message: string) {
-        super(message);
-        this.name = 'RecordConflict';
-    }
+/** The record revision as a number (0 when unset). */
+export function revisionOf(file: Pick<File, 'revision'> | null | undefined): number {
+    return Number(file?.revision) || 0;
 }
 
-const iso = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : '');
-const editorOf = (value: string): RecordEditor => (value === 'ai' ? 'ai' : 'user');
-
-/** The REST record summary of an artifacts root's file (an artifact or canvas). */
-function canvasRecordOf(f: File): CanvasRecordSummary {
-    const ref = parseDocumentId(f.path);
-    const d = f.document;
-    const format = d?.format ?? '';
-    const svg = format === 'svg';
-    return {
-        id: ref?.artifactId ?? f.path, workspaceId: ref?.workspaceId ?? '', title: f.name, type: svg ? 'code' : format,
-        ...(d?.language || svg ? { language: d?.language || 'svg' } : {}),
-        ...(d?.mimeType ? { mimeType: d.mimeType } : {}),
-        revision: Number(f.revision) || 0, createdAt: iso(d?.createdAt || f.updatedAt), updatedAt: iso(f.updatedAt),
-        ...(d?.chatId ? { processId: d.chatId } : {}),
-        lastEditor: editorOf(d?.lastEditor ?? ''),
-    };
+/** The chat that wrote the record, or undefined. */
+export function chatIdOf(file: Pick<File, 'document'> | null | undefined): string | undefined {
+    return file?.document?.chatId || undefined;
 }
 
-async function conflictAware<T>(work: () => Promise<T>): Promise<T> {
-    try {
-        return await work();
-    } catch (error) {
-        if (error instanceof ConnectError && error.code === Code.Aborted) {throw new RecordConflict(error.rawMessage);}
-        throw error;
-    }
+/** Last update, epoch ms (0 when unset). */
+export function updatedAtMs(file: Pick<File, 'updatedAt'>): number {
+    return file.updatedAt ? timestampMs(file.updatedAt) : 0;
 }
 
-function createCanvasesFacade(rpc: Client<typeof FileService>) {
-    const id = recordDocumentId;
-    /** The artifacts root of one workspace (repo, project group or global), optionally one chat's records. */
-    const root = (workspaceId = '', processId?: string) => ({ kind: RootKind.ARTIFACTS, id: workspaceId, name: processId ?? '' });
-    const full = (f: File | undefined, content: string): CanvasRecordFull => ({ ...canvasRecordOf(f!), content });
-    const get = async (workspaceId: string, recordId: string): Promise<CanvasRecordFull> => {
-        const got = await rpc.getFile({ root: root(), path: id(workspaceId, recordId) });
-        return full(got.file, got.content);
-    };
-    const listVersions = async (workspaceId: string, recordId: string): Promise<RecordVersionMeta[]> =>
-        (await rpc.listFiles({ root: root(), path: id(workspaceId, recordId), versions: true })).files.map(f => ({
-            revision: Number(f.revision) || 0, title: f.name, editor: editorOf(f.document?.lastEditor ?? ''), updatedAt: iso(f.updatedAt),
-        }));
-    const getVersion = async (workspaceId: string, recordId: string, revision: number): Promise<RecordVersion> => {
-        const got = await rpc.getFile({ root: root(), path: id(workspaceId, recordId), revision: String(revision) });
-        const f = got.file!;
-        return { revision: Number(f.revision) || revision, title: f.name, editor: editorOf(f.document?.lastEditor ?? ''), updatedAt: iso(f.updatedAt), content: got.content };
-    };
-    const save = (workspaceId: string, recordId: string, request: { content?: string; expectedRevision?: number; title?: string }) => conflictAware(async () => {
-        const paths = [...(request.content !== undefined ? ['content'] : []), ...(request.title !== undefined ? ['name'] : [])];
-        if (!paths.length) {throw new ConnectError('Provide content or title', Code.InvalidArgument);}
-        const updated = await rpc.updateFile({
-            root: root(), path: id(workspaceId, recordId), content: request.content ?? '', file: { name: request.title ?? '' }, updateMask: { paths },
-            baseRevision: request.expectedRevision !== undefined ? String(request.expectedRevision) : '',
-        });
-        // The update answers without content: a title-only save reads it back.
-        return request.content !== undefined ? full(updated.file, request.content) : get(workspaceId, recordId);
+/** Whether a save failed because the record moved on (a stale base revision). */
+export function isRecordConflict(error: unknown): boolean {
+    return error instanceof ConnectError && error.code === Code.Aborted;
+}
+
+/** Whether the server says the record is gone or off-limits, not merely unreachable. */
+export function isRecordGone(error: unknown): boolean {
+    return error instanceof ConnectError
+        && (error.code === Code.NotFound || error.code === Code.Unauthenticated || error.code === Code.PermissionDenied);
+}
+
+/** An RPC failure's message as the server wrote it (without the Connect code prefix). */
+export function recordErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof ConnectError) {return error.rawMessage || fallback;}
+    return error instanceof Error ? error.message : fallback;
+}
+
+/** One record with its content. */
+export async function getCanvas(client: CocClient, workspaceId: string, recordId: string): Promise<CanvasDoc> {
+    const got = await recordsRpc(client).getFile({ root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId) });
+    return { ...got.file!, content: got.content };
+}
+
+/**
+ * Writes a record's content and/or title, revision-checked against
+ * `baseRevision` when given. A title-only save reads the record back.
+ */
+export async function saveCanvas(
+    client: CocClient, workspaceId: string, recordId: string,
+    request: { content?: string; title?: string; baseRevision?: number },
+): Promise<CanvasDoc> {
+    const paths = [...(request.content !== undefined ? ['content'] : []), ...(request.title !== undefined ? ['name'] : [])];
+    if (!paths.length) {throw new ConnectError('Provide content or title', Code.InvalidArgument);}
+    const updated = await recordsRpc(client).updateFile({
+        root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId), content: request.content ?? '',
+        file: { name: request.title ?? '' }, updateMask: { paths },
+        baseRevision: request.baseRevision !== undefined ? String(request.baseRevision) : '',
     });
-
-    const canvases = {
-        /** Every record of the workspace (artifacts and canvases), newest first. */
-        async list(workspaceId: string, query?: { processId?: string }): Promise<CanvasRecordSummary[]> {
-            const [artifacts, live] = await Promise.all([false, true].map(canvases =>
-                rpc.listFiles({ root: root(workspaceId, query?.processId), canvases })));
-            const time = (r: CanvasRecordSummary) => Date.parse(r.updatedAt) || 0;
-            return [...artifacts.files, ...live.files].map(canvasRecordOf).sort((a, b) => time(b) - time(a));
-        },
-        /** A new Markdown artifact (`type: 'markdown'`) or, with Kusto on, a Kusto canvas (`type: 'kusto'`). */
-        async create(workspaceId: string, request: { type: string; title: string; content: string; processId?: string }): Promise<CanvasRecordFull> {
-            const kusto = request.type === 'kusto';
-            if (!kusto && request.type !== 'markdown') {throw new ConnectError('Only Markdown artifacts and Kusto canvases can be created here', Code.InvalidArgument);}
-            const created = await rpc.createFile({
-                root: root(workspaceId, request.processId), format: kusto ? 'kusto' : 'markdown', name: request.title, content: request.content,
-            });
-            return full(created.file, request.content);
-        },
-        get,
-        save,
-        /** Runs a Kusto canvas's query, optionally replacing the stored query, cluster or database first. */
-        run: (workspaceId: string, recordId: string, overrides?: { query?: string; clusterUrl?: string; database?: string }) => conflictAware(async () => {
-            const ran = await rpc.runCanvas({ root: root(), path: id(workspaceId, recordId), op: { case: 'kusto', value: { ...overrides } } });
-            return full(ran.file, ran.content);
-        }),
-        listVersions,
-        getVersion,
-    };
-
-    return { canvases };
+    // The update answers without content.
+    return request.content !== undefined ? { ...updated.file!, content: request.content } : getCanvas(client, workspaceId, recordId);
 }
 
-/** The HTTP status the old REST route answered for an error: 404, 401, 403, 409, else undefined. */
+/** Every record of the workspace (artifacts and live canvases), or of one chat in it, newest first. */
+export async function listCanvases(client: CocClient, workspaceId: string, chatId?: string): Promise<File[]> {
+    const rpc = recordsRpc(client);
+    const [artifacts, live] = await Promise.all([false, true].map(canvases =>
+        rpc.listFiles({ root: artifactsRoot(workspaceId, chatId), canvases })));
+    return [...artifacts.files, ...live.files].sort((a, b) => updatedAtMs(b) - updatedAtMs(a));
+}
+
+/** A new Markdown artifact (`format: 'markdown'`) or a Kusto canvas (`format: 'kusto'`). */
+export async function createCanvas(
+    client: CocClient, workspaceId: string, request: { format: 'markdown' | 'kusto'; name: string; content: string; chatId?: string },
+): Promise<CanvasDoc> {
+    const created = await recordsRpc(client).createFile({
+        root: artifactsRoot(workspaceId, request.chatId), format: request.format, name: request.name, content: request.content,
+    });
+    return { ...created.file!, content: request.content };
+}
+
+/** Runs a Kusto canvas's query, optionally replacing the stored query, cluster or database first. */
+export async function runKustoCanvas(
+    client: CocClient, workspaceId: string, recordId: string, overrides?: { query?: string; clusterUrl?: string; database?: string },
+): Promise<CanvasDoc> {
+    const ran = await recordsRpc(client).runCanvas({
+        root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId), op: { case: 'kusto', value: { ...overrides } },
+    });
+    return { ...ran.file!, content: ran.content };
+}
+
+/** The record's revisions, newest first, as files (`revision`, `name`, `document.lastEditor`, `updatedAt`). */
+export async function listCanvasVersions(client: CocClient, workspaceId: string, recordId: string): Promise<File[]> {
+    return (await recordsRpc(client).listFiles({ root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId), versions: true })).files;
+}
+
+/** One past revision with its content. */
+export async function getCanvasVersion(client: CocClient, workspaceId: string, recordId: string, revision: number): Promise<CanvasDoc> {
+    const got = await recordsRpc(client).getFile({ root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId), revision: String(revision) });
+    return { ...got.file!, content: got.content };
+}
+
+/** The HTTP status the old REST route answered for an error: 404, 401, 403, else undefined. */
 export function recordErrorStatus(error: unknown): number | undefined {
-    if (error instanceof RecordConflict) {return 409;}
     const status = (error as { status?: unknown } | null)?.status;
     return typeof status === 'number' ? status : undefined;
-}
-
-/** Whether a save failed because the record moved on (the old REST 409). */
-export function isRecordConflict(error: unknown): boolean {
-    return recordErrorStatus(error) === 409;
 }
 
 const STATUS: Partial<Record<Code, number>> = {
@@ -180,25 +166,6 @@ async function call<T>(work: () => Promise<unknown>): Promise<T> {
     }
 }
 
-function facade(client: CocClient) {
-    return createCanvasesFacade(createRpcClient(FileService, targetOf(client)));
-}
-
-export function canvasesApi(client: CocClient) {
-    const { canvases } = facade(client);
-    return {
-        list: (ws: string, query?: { processId?: string }) => call<CanvasSummary[]>(() => canvases.list(ws, query)),
-        create: (ws: string, request: { type: CanvasType; title: string; content: string; processId?: string }) =>
-            call<Canvas>(() => canvases.create(ws, request)),
-        get: (ws: string, id: string) => call<Canvas>(() => canvases.get(ws, id)),
-        save: (ws: string, id: string, request: SaveCanvasRequest) => call<Canvas>(() => canvases.save(ws, id, request)),
-        run: (ws: string, id: string, overrides?: { query?: string; clusterUrl?: string; database?: string }) =>
-            call<Canvas>(() => canvases.run(ws, id, overrides)),
-        listVersions: (ws: string, id: string) => call<CanvasVersionMeta[]>(() => canvases.listVersions(ws, id)),
-        getVersion: (ws: string, id: string, revision: number) => call<CanvasVersion>(() => canvases.getVersion(ws, id, revision)),
-    };
-}
-
 /**
  * The artifacts (not live canvases) of a workspace, or of one chat in it, as
  * proto files of its ARTIFACTS root: `name` is the title, `document` carries
@@ -213,6 +180,14 @@ export function listArtifactFiles(client: CocClient, workspaceId: string, proces
 /** The record id of an artifacts-root file (its path is a document id). */
 export function artifactIdOf(file: Pick<File, 'path'>): string {
     return parseDocumentId(file.path)?.artifactId ?? file.path;
+}
+
+/** The record id of an artifact or canvas file. */
+export const canvasIdOf = artifactIdOf;
+
+/** The workspace an artifact or canvas file belongs to ('' when its path is no document id). */
+export function canvasWorkspaceIdOf(file: Pick<File, 'path'>): string {
+    return parseDocumentId(file.path)?.workspaceId ?? '';
 }
 
 /** A discovered Copilot canvas extension, for the panel's "+" menu. */

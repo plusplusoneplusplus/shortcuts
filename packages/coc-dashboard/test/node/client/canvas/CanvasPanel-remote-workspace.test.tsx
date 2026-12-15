@@ -34,15 +34,20 @@ const mocks = vi.hoisted(() => {
     };
 });
 
+// Records go over FileService: each client's RPCs reach that side's mocks.
+const recordsOf = (m: Record<string, (...args: any[]) => any>) => ({
+    getFile: (req: unknown) => m.get(req), updateFile: (req: unknown) => m.save(req), runCanvas: (req: unknown) => m.run(req),
+    listFiles: (req: unknown) => m.list(req), createFile: (req: unknown) => m.create(req),
+    listVersions: (req: unknown) => m.listVersions(req), getVersion: (req: unknown) => m.getVersion(req),
+});
+
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        canvases: { ...mocks.local },
+    getSpaCocClient: () => recordsClient(recordsOf(mocks.local), {
         comments: { list: mocks.local.listComments, create: mocks.local.addComment, update: mocks.local.setCommentStatus, delete: mocks.local.deleteComment },
         notes: { saveContent: mocks.local.notesSaveContent },
         processes: { sendMessage: mocks.local.sendMessage },
     }),
-    getCocClientFor: () => ({
-        canvases: mocks.remote,
+    getCocClientFor: () => recordsClient(recordsOf(mocks.remote), {
         comments: { list: mocks.remote.listComments, create: mocks.remote.addComment, update: mocks.remote.setCommentStatus, delete: mocks.remote.deleteComment },
         notes: { saveContent: mocks.remote.notesSaveContent },
         processes: { sendMessage: mocks.remote.sendMessage },
@@ -61,6 +66,7 @@ vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
 
 import { CanvasPanel } from '../../../../src/react/features/canvas/CanvasPanel';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
+import { recordRequest, recordsClient } from '../../../helpers/canvas-rpc';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
     return {
@@ -86,10 +92,10 @@ describe('CanvasPanel on a remote workspace', () => {
         mocks.remote.list.mockReset().mockResolvedValue([]);
         mocks.remote.create.mockReset().mockResolvedValue(makeCanvas({ id: 'doc-new', type: 'kusto' }));
         mocks.remote.listVersions.mockReset().mockResolvedValue([
-            { revision: 2, editor: 'ai', createdAt: '2026-06-12T02:00:00.000Z' },
-            { revision: 1, editor: 'user', createdAt: '2026-06-12T01:00:00.000Z' },
+            { id: 'doc-abc123', revision: 2, lastEditor: 'ai', createdAt: '2026-06-12T02:00:00.000Z' },
+            { id: 'doc-abc123', revision: 1, lastEditor: 'user', createdAt: '2026-06-12T01:00:00.000Z' },
         ]);
-        mocks.remote.getVersion.mockReset().mockResolvedValue({ revision: 1, editor: 'user', content: '# rev1' });
+        mocks.remote.getVersion.mockReset().mockResolvedValue({ id: 'doc-abc123', revision: 1, lastEditor: 'user', content: '# rev1' });
         mocks.remote.listComments.mockReset().mockResolvedValue([]);
         mocks.remote.addComment.mockReset().mockImplementation((_ws: string, _kind: string, _id: string, body: any) =>
             Promise.resolve({ id: 'c-new', status: 'open', ...body }));
@@ -115,8 +121,8 @@ describe('CanvasPanel on a remote workspace', () => {
     it('loads the canvas, its history, and its comments from the remote server', async () => {
         await renderPanel();
 
-        expect(mocks.remote.get).toHaveBeenCalledWith('ws-remote', 'doc-abc123');
-        await waitFor(() => expect(mocks.remote.listVersions).toHaveBeenCalledWith('ws-remote', 'doc-abc123'));
+        expect(mocks.remote.get).toHaveBeenCalledWith(recordRequest('ws-remote', 'doc-abc123'));
+        await waitFor(() => expect(mocks.remote.listVersions).toHaveBeenCalledWith(recordRequest('ws-remote', 'doc-abc123', { versions: true })));
         expect(mocks.remote.listComments).toHaveBeenCalledWith('ws-remote', 'artifact', 'doc-abc123');
     });
 
@@ -127,9 +133,9 @@ describe('CanvasPanel on a remote workspace', () => {
         fireEvent.change(screen.getByTestId('canvas-panel-editor'), { target: { value: '# Edited remotely' } });
         await act(async () => { await vi.advanceTimersByTimeAsync(800); });
 
-        expect(mocks.remote.save).toHaveBeenCalledWith('ws-remote', 'doc-abc123', {
-            content: '# Edited remotely', expectedRevision: 2,
-        });
+        expect(mocks.remote.save).toHaveBeenCalledWith(recordRequest('ws-remote', 'doc-abc123', {
+            content: '# Edited remotely', baseRevision: '2',
+        }));
     });
 
     it('fetches an older revision from the remote server', async () => {
@@ -138,7 +144,7 @@ describe('CanvasPanel on a remote workspace', () => {
 
         fireEvent.click(screen.getByTestId('canvas-panel-version-older'));
 
-        await waitFor(() => expect(mocks.remote.getVersion).toHaveBeenCalledWith('ws-remote', 'doc-abc123', 1));
+        await waitFor(() => expect(mocks.remote.getVersion).toHaveBeenCalledWith(recordRequest('ws-remote', 'doc-abc123', { revision: '1' })));
     });
 
     it('writes an anchored comment to the remote server', async () => {
@@ -190,9 +196,9 @@ describe('CanvasPanel on a remote workspace', () => {
         fireEvent.keyDown(screen.getByTestId('kusto-query'), { key: 'Enter', ctrlKey: true });
         await waitFor(() => expect(screen.getByTestId('canvas-panel-revision')).toHaveTextContent('rev 3'));
         expect(screen.getByText('42')).toBeInTheDocument();
-        expect(mocks.remote.run).toHaveBeenCalledExactlyOnceWith('ws-remote', 'doc-abc123', {
+        expect(mocks.remote.run).toHaveBeenCalledExactlyOnceWith(recordRequest('ws-remote', 'doc-abc123', { kusto: {
             query: 'T | count', clusterUrl: 'https://help.kusto.windows.net', database: 'Samples',
-        });
+        } }));
         expect(mocks.local.run).not.toHaveBeenCalled();
         expect(mocks.remote.save).not.toHaveBeenCalled();
         expect(mocks.remote.sendMessage).not.toHaveBeenCalled();
@@ -200,13 +206,13 @@ describe('CanvasPanel on a remote workspace', () => {
 
         const result = mocks.remote.run.mock.results[0].value;
         const saved = await result;
-        mocks.remote.save.mockImplementation((_ws, _id, request) =>
+        mocks.remote.save.mockImplementation((request: { content: string }) =>
             Promise.resolve({ ...saved, revision: 4, content: request.content }));
         fireEvent.click(screen.getByTestId('kusto-view-chart'));
         fireEvent.click(screen.getByTestId('kusto-chart-type-line'));
-        await waitFor(() => expect(mocks.remote.save).toHaveBeenCalledWith('ws-remote', 'doc-abc123', {
-            expectedRevision: 3, content: expect.any(String),
-        }));
+        await waitFor(() => expect(mocks.remote.save).toHaveBeenCalledWith(recordRequest('ws-remote', 'doc-abc123', {
+            baseRevision: '3', content: expect.any(String),
+        })));
         expect(mocks.local.save).not.toHaveBeenCalled();
         fireEvent.click(screen.getByTestId('kusto-ask-toggle'));
         fireEvent.change(screen.getByTestId('kusto-ask-input'), { target: { value: 'explain this result' } });
@@ -232,9 +238,9 @@ describe('CanvasPanel on a remote workspace', () => {
 
         fireEvent.click(screen.getByTestId('canvas-panel-new-kusto'));
 
-        await waitFor(() => expect(mocks.remote.list).toHaveBeenCalledWith('ws-remote'));
-        await waitFor(() => expect(mocks.remote.create).toHaveBeenCalledWith('ws-remote', expect.objectContaining({
-            type: 'kusto', title: 'Kusto Query', processId: 'proc-1',
+        await waitFor(() => expect(mocks.remote.list).toHaveBeenCalledWith(expect.objectContaining({ root: expect.objectContaining({ id: 'ws-remote' }) })));
+        await waitFor(() => expect(mocks.remote.create).toHaveBeenCalledWith(expect.objectContaining({
+            root: { kind: 'ROOT_KIND_ARTIFACTS', id: 'ws-remote', name: 'proc-1' }, format: 'kusto', name: 'Kusto Query',
         })));
     });
 

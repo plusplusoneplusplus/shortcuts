@@ -126,8 +126,9 @@ describe.each([false, true])('Git summary visibility (compact=%s)', compact => {
         expect(screen.queryByTestId('git-refresh-error')).toBeNull();
     });
 
-    it('does not interpret unknown counts or omitted changes as empty', async () => {
-        h.local.git.getWorkingTreeChanges.mockResolvedValue({});
+    it('does not interpret unknown range counts as empty', async () => {
+        // GetStatus always lists the changes, so only the range counts can be unknown.
+        h.local.git.getWorkingTreeChanges.mockResolvedValue({ changes: [change('unstaged')] });
         render(pane(compact, { branchRangeData: { ...range, commitCount: undefined } as unknown as BranchRangeInfo }));
         await screen.findByTestId('working-tree');
         expect(screen.getByTestId('branch-changes')).toBeTruthy();

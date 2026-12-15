@@ -61,12 +61,14 @@ import { openChatPopOut } from '../chat/hooks/useChatWindowActions';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, type ProjectMenuAction, type ProjectMenuExtra } from './ProjectMenu';
+import { NavMenuButton, useHostedNavMenu } from './ProjectsNavMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
 import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
+import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -274,9 +276,9 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
     );
 }
 
-export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
+export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[]; onOpenFileInPanel?: () => void }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
 
     if (!project) {
@@ -294,7 +296,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
-            {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
+            {project.kind === 'group' && <ProjectFilesPanel key={project.selectionId} project={project} instructions={instructions} canEdit={canEdit}
+                chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} />}
             {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
@@ -797,8 +800,9 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Tabs restored from before the project's own folder left the panel: keep
     // only its shared files (files/), which chats may link to.
     useEffect(() => {
-        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, workspaceId, path => /^\/?files\//.test(path));}
-    }, [project?.kind, workspaceId]);
+        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, project.selectionId,
+            path => /^\/?files\//.test(path) || path.startsWith(WORKSPACE_PREVIEW_PREFIX));}
+    }, [project?.kind, project?.selectionId, workspaceId]);
     // Wide enough for Threads, Context and a few resource tabs side by side.
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
@@ -1029,11 +1033,12 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     ) : null;
     // A repo with chats lists them where the empty-chat hero would be, down to the composer.
     const repoList = isRepo && chatList !== null;
-    return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+    const hero = (
+        <div className="flex min-h-full flex-col justify-end">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
                 {project?.kind === 'group' && <ProjectIcon icon={project.icon} color={project.color} size="lg" />}
-                <h1 className="m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">
+                {/* Phones name the project in the top bar: the heading stays for screen readers only. */}
+                <h1 className={cn('m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]', project && 'max-md:sr-only')}>
                     {project ? project.name : 'What should we work on?'}
                 </h1>
                 {project?.archived && <div className="text-[12px] text-[#8a8a8a]" data-testid="projects-archived-note">Archived. Unarchive it from its ⋯ menu in the sidebar.</div>}
@@ -1049,15 +1054,20 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                 {!repoList && chatList}
                 {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
+            {repoList && <div className="flex justify-center px-5 pb-3">{chatList}</div>}
+        </div>
+    );
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
+                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
                         serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
                             ? 'this computer'
-                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}
-                        {...(repoList ? { hero: () => <div className="flex justify-center px-5 pb-3">{chatList}</div> } : {})} />}
+                        hero={() => hero} />}
             </div>
         </div>
     );
@@ -1076,7 +1086,6 @@ export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
     'Find what needs my review',
 ];
 
-/** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
 /** Below 1024px, where the Threads panel is hidden: the project's threads open full width from here. */
 export interface NarrowThreadsEntry { status?: ProjectStatus; onOpen: () => void }
 
@@ -1103,9 +1112,15 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
     );
 }
 
+/**
+ * The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right.
+ * On phones it also holds the navigation menu button, in place of the shell's top bar.
+ */
 function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
+    const navMenu = useHostedNavMenu();
     return (
-        <div className="flex h-[52px] flex-none items-center gap-2.5 border-b border-[#e5e5e5] px-3.5 dark:border-[#2b2b2b]" data-testid="projects-orchestrator-header">
+        <div className={cn('flex h-[52px] flex-none items-center border-b border-[#e5e5e5] dark:border-[#2b2b2b]', navMenu ? 'gap-1.5 pl-1 pr-2' : 'gap-2.5 px-3.5')} data-testid="projects-orchestrator-header">
+            {navMenu && <NavMenuButton menu={navMenu} />}
             <ProjectIcon icon={project.icon} color={project.color} size="lg" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" extra={extra} />}

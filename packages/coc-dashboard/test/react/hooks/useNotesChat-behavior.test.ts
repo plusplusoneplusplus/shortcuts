@@ -24,10 +24,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { noteChatFetch } from '../../helpers/note-chat-rpc';
 
-// ── Fake coc-client: a single stable local client whose notes.createChat records
-// every request and can be gated to simulate an in-flight remote response. ──────
-interface CreatedChat { workspaceId: string; request: any }
+// ── Fake coc-client: a single stable local client whose ChatService.CreateChat records
+// every queue task body and can be gated to simulate an in-flight remote response. ──────
+interface CreatedChat { workspaceId: string; task: any }
 const state = {
     createdRequests: [] as CreatedChat[],
     bindings: {} as Record<string, { taskId: string }>,
@@ -44,12 +45,14 @@ function makeDeferred(): { promise: Promise<void>; resolve: () => void } {
 const LOCAL = {
     notes: {
         listChatBindings: vi.fn(async () => ({ bindings: state.bindings })),
-        createChat: vi.fn(async (workspaceId: string, request: any) => {
-            state.createdRequests.push({ workspaceId, request });
-            if (state.gate) await state.gate.promise;
-            return { task: { id: state.nextTaskId } };
-        }),
         deleteChatBindingByPath: vi.fn(async () => undefined),
+    },
+    options: {
+        fetch: noteChatFetch(async (task: any) => {
+            state.createdRequests.push({ workspaceId: task.payload.workspaceId, task });
+            if (state.gate) await state.gate.promise;
+            return state.nextTaskId;
+        }),
     },
 };
 
@@ -84,7 +87,6 @@ beforeEach(() => {
     state.nextTaskId = 'task-1';
     state.gate = null;
     LOCAL.notes.listChatBindings.mockClear();
-    LOCAL.notes.createChat.mockClear();
     LOCAL.notes.deleteChatBindingByPath.mockClear();
 });
 
@@ -120,7 +122,7 @@ describe('useNotesChat — real-hook behavior', () => {
             await act(async () => { await result.current.createChat(body); });
 
             expect(state.createdRequests).toHaveLength(1);
-            const prompt: string = state.createdRequests[0].request.prompt;
+            const prompt: string = state.createdRequests[0].task.payload.prompt;
 
             const link = formatNoteAttachmentLink(WS, notePath);
             const refMarker = '<note_reference path="Docs/Note.md" title="Note">';
@@ -157,10 +159,10 @@ describe('useNotesChat — real-hook behavior', () => {
             const body = 'Ask about my notes in general';
             await act(async () => { await result.current.createChat(body); });
 
-            const prompt: string = state.createdRequests[0].request.prompt;
+            const prompt: string = state.createdRequests[0].task.payload.prompt;
             expect(prompt).toBe(body);
             expect(prompt).not.toContain('📝 Note:');
-            expect(state.createdRequests[0].request.notePath).toBeNull();
+            expect(state.createdRequests[0].task.payload.context.noteChat).toBeUndefined();
         });
     });
 
@@ -175,11 +177,11 @@ describe('useNotesChat — real-hook behavior', () => {
             state.nextTaskId = 'ws-task';
             await act(async () => { await result.current.createChat('Ask about my notes'); });
 
-            const request = state.createdRequests[0].request;
+            const { payload } = state.createdRequests[0].task;
             // Scope is declared so the server never binds this note per-note (AC-04),
             // yet the selected note path still rides as prompt context.
-            expect(request.scope).toBe('per-workspace');
-            expect(request.prompt.startsWith(formatNoteAttachmentLink(WS, notePath))).toBe(true);
+            expect(payload.context.noteChat.scope).toBe('per-workspace');
+            expect(payload.prompt.startsWith(formatNoteAttachmentLink(WS, notePath))).toBe(true);
 
             // Only the workspace bucket updated.
             expect(result.current.taskId).toBe('ws-task');
@@ -231,7 +233,7 @@ describe('useNotesChat — real-hook behavior', () => {
 
             // The request the server received carried A's path, not B's.
             expect(state.createdRequests).toHaveLength(1);
-            expect(state.createdRequests[0].request.notePath).toBe('A.md');
+            expect(state.createdRequests[0].task.payload.context.noteChat.notePath).toBe('A.md');
         });
     });
 });

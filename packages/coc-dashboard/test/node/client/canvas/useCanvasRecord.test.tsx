@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { CocApiError } from '../../../../src/react/api/coc-client';
+import { recordDoc, recordRequest, recordsClient, rpcError } from '../../../helpers/canvas-rpc';
 
 import { useCanvasRecord } from '../../../../src/react/features/canvas/hooks/useCanvasRecord';
 import { readCachedCanvas, rememberCanvas } from '../../../../src/react/features/canvas/canvasRecordCache';
@@ -27,9 +27,7 @@ function makeCanvas(overrides: Record<string, unknown> = {}) {
 }
 
 function conflictError() {
-    return new CocApiError({
-        status: 409, statusText: 'Conflict', url: '/x', message: 'revision-conflict',
-    });
+    return rpcError('aborted', 'revision-conflict');
 }
 
 describe('useCanvasRecord', () => {
@@ -41,7 +39,7 @@ describe('useCanvasRecord', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         get = vi.fn().mockResolvedValue(makeCanvas());
         save = vi.fn();
-        client = { canvases: { get, save } };
+        client = recordsClient({ getFile: get, updateFile: save });
     });
 
     afterEach(() => {
@@ -63,8 +61,8 @@ describe('useCanvasRecord', () => {
         const { result } = mount();
 
         await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(get).toHaveBeenCalledWith('ws-1', 'doc-abc123');
-        expect(result.current.canvas?.title).toBe('My Plan');
+        expect(get).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123'));
+        expect(result.current.canvas?.name).toBe('My Plan');
         expect(result.current.draft).toBe('# Plan body');
         expect(result.current.dirty).toBe(false);
         expect(result.current.loadNonce).toBe(1);
@@ -81,12 +79,12 @@ describe('useCanvasRecord', () => {
     });
 
     it.each([
-        [404, 'Canvas not found in this workspace'],
-        [403, 'You do not have access to this canvas'],
-        [401, 'You do not have access to this canvas'],
-        [500, 'Failed to load canvas'],
-    ])('names a %i load failure', async (status, message) => {
-        get.mockRejectedValue(new CocApiError({ status, statusText: 'x', url: '/x', message: 'x' }));
+        ['not_found', 'Canvas not found in this workspace'],
+        ['permission_denied', 'You do not have access to this canvas'],
+        ['unauthenticated', 'You do not have access to this canvas'],
+        ['internal', 'Failed to load canvas'],
+    ])('names a %s load failure', async (code, message) => {
+        get.mockRejectedValue(rpcError(code, 'x'));
         const { result } = mount();
 
         await waitFor(() => expect(result.current.loadError).toBe(message));
@@ -103,12 +101,12 @@ describe('useCanvasRecord', () => {
 
         await act(async () => { await vi.advanceTimersByTimeAsync(800); });
 
-        expect(save).toHaveBeenCalledWith('ws-1', 'doc-abc123', { content: '# Edited', expectedRevision: 1 });
+        expect(save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', { content: '# Edited', baseRevision: '1' }));
         await waitFor(() => expect(result.current.saveState).toBe('saved'));
         expect(result.current.dirty).toBe(false);
         // The server echo must not clobber the text the user actually typed.
         expect(result.current.canvas?.content).toBe('# Edited');
-        expect(result.current.canvas?.revision).toBe(2);
+        expect(result.current.canvas?.revision).toBe('2');
     });
 
     it('keeps the dirty mark when the user types while a save is in flight', async () => {
@@ -139,7 +137,7 @@ describe('useCanvasRecord', () => {
         await act(async () => { saved = await result.current.saveNow(); });
 
         expect(saved).toBe(true);
-        expect(save).toHaveBeenCalledWith('ws-1', 'doc-abc123', { content: '# Edited', expectedRevision: 1 });
+        expect(save).toHaveBeenCalledWith(recordRequest('ws-1', 'doc-abc123', { content: '# Edited', baseRevision: '1' }));
         expect(result.current.dirty).toBe(false);
 
         // The pending debounce was cancelled by the explicit save, so letting
@@ -289,8 +287,8 @@ describe('useCanvasRecord', () => {
 
         rerender({ client, workspaceId: 'ws-1', canvasId: 'doc-def456', liveEvent: null } as any);
 
-        await waitFor(() => expect(result.current.canvas?.id).toBe('doc-def456'));
-        expect(get).toHaveBeenLastCalledWith('ws-1', 'doc-def456');
+        await waitFor(() => expect(result.current.canvas?.name).toBe('Other'));
+        expect(get).toHaveBeenLastCalledWith(recordRequest('ws-1', 'doc-def456'));
         expect(result.current.draft).toBe('# Other');
     });
 
@@ -299,9 +297,9 @@ describe('useCanvasRecord', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
         act(() => result.current.editDraft('scratch'));
 
-        act(() => result.current.adoptSaved(makeCanvas({ revision: 7, content: '# Saved elsewhere' })));
+        act(() => result.current.adoptSaved(recordDoc(makeCanvas({ revision: 7, content: '# Saved elsewhere' }))));
 
-        expect(result.current.canvas?.revision).toBe(7);
+        expect(result.current.canvas?.revision).toBe('7');
         expect(result.current.draft).toBe('# Saved elsewhere');
         expect(result.current.dirty).toBe(false);
         expect(result.current.saveState).toBe('saved');
@@ -309,11 +307,11 @@ describe('useCanvasRecord', () => {
 
     describe('reopening a canvas this page already loaded', () => {
         function notFound() {
-            return new CocApiError({ status: 404, statusText: 'Not Found', url: '/x', message: 'not found' });
+            return rpcError('not_found', 'not found');
         }
 
         it('paints the cached copy at once, then takes the server copy', async () => {
-            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            rememberCanvas('ws-1', recordDoc(makeCanvas({ content: '# Cached' })));
             let resolve!: (canvas: unknown) => void;
             get.mockReturnValue(new Promise(r => { resolve = r; }));
 
@@ -322,13 +320,13 @@ describe('useCanvasRecord', () => {
             expect(result.current.loading).toBe(false);
             expect(result.current.draft).toBe('# Cached');
             await act(async () => { resolve(makeCanvas({ revision: 2, content: '# Fresh' })); });
-            expect(result.current.canvas?.revision).toBe(2);
+            expect(result.current.canvas?.revision).toBe('2');
             expect(result.current.draft).toBe('# Fresh');
             expect(result.current.loadNonce).toBe(1);
         });
 
         it('keeps edits typed before the server copy lands and flags a newer revision', async () => {
-            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            rememberCanvas('ws-1', recordDoc(makeCanvas({ content: '# Cached' })));
             let resolve!: (canvas: unknown) => void;
             get.mockReturnValue(new Promise(r => { resolve = r; }));
             const { result } = mount();
@@ -342,7 +340,7 @@ describe('useCanvasRecord', () => {
         });
 
         it('keeps showing the cached copy when the server cannot be reached', async () => {
-            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            rememberCanvas('ws-1', recordDoc(makeCanvas({ content: '# Cached' })));
             get.mockRejectedValue(new Error('offline'));
             const { result } = mount();
 
@@ -353,7 +351,7 @@ describe('useCanvasRecord', () => {
         });
 
         it('says the canvas is gone, and forgets it, when the server no longer has it', async () => {
-            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            rememberCanvas('ws-1', recordDoc(makeCanvas({ content: '# Cached' })));
             get.mockRejectedValue(notFound());
             const { result } = mount();
 
@@ -371,7 +369,7 @@ describe('useCanvasRecord', () => {
             await act(async () => { await result.current.saveNow(); });
             unmount();
 
-            expect(readCachedCanvas('ws-1', 'doc-abc123')).toMatchObject({ revision: 2, content: '# Edited' });
+            expect(readCachedCanvas('ws-1', 'doc-abc123')).toMatchObject({ revision: '2', content: '# Edited' });
         });
     });
 });
