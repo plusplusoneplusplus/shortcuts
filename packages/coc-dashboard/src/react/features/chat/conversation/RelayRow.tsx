@@ -19,6 +19,7 @@ import {
     relayTargetText,
     relayVerb,
     relayViewLabel,
+    WAITING_LABEL,
     type RelayItem,
     type RelayTarget,
 } from './relayMessages';
@@ -33,13 +34,17 @@ function ThreadIcon() {
 }
 
 /**
- * The row's leading mark: a status dot for a result (green done, red failed),
+ * The row's leading mark: a status dot for a result (green done, red failed,
+ * orange waiting for the user's answer),
  * a pulsing accent dot while a message is still sending, else a small arrow
  * for the direction (↗ sent, ↙ from, ■ stopped).
  */
 function KindMark({ item }: { item: RelayItem }) {
     if (item.running) {
         return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-mark="running" aria-hidden="true" />;
+    }
+    if (item.waiting) {
+        return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full bg-[#d97706] dark:bg-[#f0a43a]" data-mark="waiting" aria-hidden="true" />;
     }
     if (item.kind === 'result' || item.error) {
         const failed = !!item.error;
@@ -162,6 +167,11 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
                         <ItemLabel key={item.key} item={item} first={i === 0} separator={i < items.length - 1 ? ', ' : undefined} />
                     ))}
                 </span>
+                {lone && items[0].waiting && (
+                    <span className="flex-shrink-0 text-[#b45309] dark:text-[#f0a43a]" data-testid="relay-row-waiting">
+                        <span aria-hidden="true">· </span>{WAITING_LABEL}
+                    </span>
+                )}
                 {lone && items[0].error && (
                     <span className="flex-shrink-0 text-[#c4314b] dark:text-[#f48771]" data-testid="relay-row-error">
                         <span aria-hidden="true">· </span>{items[0].error}
@@ -195,6 +205,7 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                             {!lone && <ItemLabel item={item} first />}
                             {item.running && <span className="text-[#848484]">{!lone ? '· ' : ''}sending…</span>}
                             {!lone && item.error && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
+                            {!lone && item.waiting && <span className="text-[#b45309] dark:text-[#f0a43a]">· {WAITING_LABEL}</span>}
                         </div>
                     )}
                     {item.content && <RelayBody item={item} wsId={wsId} />}

@@ -271,7 +271,11 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   `ThreadResultBatch` JSON (combined `title`/`summary`, so search indexes it unchanged, plus
   `results[]` each with its own `receipt`; a later report finds its receipt in the turn and
   answers `reported`). The dashboard shows a batch as `ThreadBatchRow`: "Results from" + a
-  violet "N threads" chip listing the threads, chevron opens each result on the relay rail.
+  violet "N threads" chip listing the threads (plus results steered into that reply later,
+  `steeredThreadResults`), chevron opens each result on the relay rail. A running thread with
+  `pendingAskUserCount` is reported once per question set as outcome `waiting` (key
+  `ask:<endTime>:<count>`), posts at once and doesn't count as running; the dashboard shows an
+  orange dot and "Needs your answer".
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
