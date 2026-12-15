@@ -11,7 +11,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, ProjectService, createChatListFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createChatListFacade } from './chat-list-facade';
 
 export interface ChatListWireResponse {
     status: number;

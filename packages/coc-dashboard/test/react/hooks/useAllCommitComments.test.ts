@@ -3,7 +3,7 @@
  *  - initial fetch on mount
  *  - resolve / unresolve / delete / update operations dispatch correct PATCH/DELETE calls
  *  - state updates after each operation
- *  - WebSocket refresh on diff-comment-updated (real server payload shape)
+ *  - refresh on the owning server's `comments` change signal for the workspace
  *  - stale reads after a commit switch are dropped
  *  - no-op when wsId or hash is empty
  */
@@ -11,6 +11,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 import { useAllCommitComments } from '../../../src/react/features/git/hooks/useAllCommitComments';
 import type { DiffComment, DiffCommentContext } from '../../../src/comments/diff-comment-types';
 
@@ -40,43 +41,12 @@ function makeComment(overrides: Partial<DiffComment> = {}): DiffComment {
 }
 
 // ============================================================================
-// WebSocket mock
-// ============================================================================
-
-type WsListener = (event: any) => void;
-
-class MockWebSocket {
-    static instances: MockWebSocket[] = [];
-    private listeners: Record<string, WsListener[]> = {};
-    sent: string[] = [];
-    closed = false;
-
-    constructor(public url: string) {
-        MockWebSocket.instances.push(this);
-    }
-
-    addEventListener(type: string, handler: WsListener): void {
-        if (!this.listeners[type]) this.listeners[type] = [];
-        this.listeners[type].push(handler);
-    }
-
-    send(data: string): void { this.sent.push(data); }
-    close(): void { this.closed = true; }
-
-    emit(type: string, event: any): void {
-        for (const handler of this.listeners[type] ?? []) handler(event);
-    }
-}
-
-// ============================================================================
 // Setup / Teardown
 // ============================================================================
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-    MockWebSocket.instances = [];
-    vi.stubGlobal('WebSocket', MockWebSocket);
 
     vi.stubGlobal('crypto', {
         subtle: {
@@ -248,64 +218,29 @@ describe('useAllCommitComments', () => {
         expect(result.current.comments).toEqual([]);
     });
 
-    it('re-fetches on diff-comment-updated WebSocket event matching the commit', async () => {
+    it('re-fetches on a comment change signal of its workspace', async () => {
         const comment = makeComment();
-        const updated = makeComment({ comment: 'after ws update' });
+        const updated = makeComment({ comment: 'after update' });
 
         fetchMock
             .mockResolvedValueOnce(listResponse([comment]))    // initial fetch
-            .mockResolvedValueOnce(listResponse([updated]));   // after WS refresh
+            .mockResolvedValueOnce(listResponse([updated]));   // after the signal
 
         const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        const ws = MockWebSocket.instances[0];
-        expect(ws).toBeTruthy();
+        await act(async () => { emitServerChange('comments', ['ws-1']); });
 
-        await act(async () => {
-            // Server shape: the context rides on the comment, not the message.
-            ws.emit('message', {
-                data: JSON.stringify({
-                    type: 'diff-comment-updated', action: 'added', workspaceId: 'ws-1', storageKey: 'k',
-                    comment: { id: 'c9', context: { ...mockCtx, filePath: 'src/other.ts' } },
-                }),
-            });
-        });
-
-        await waitFor(() => expect(result.current.comments[0].comment).toBe('after ws update'));
+        await waitFor(() => expect(result.current.comments[0].comment).toBe('after update'));
     });
 
-    it('re-fetches when a loaded comment is deleted (event carries only its id)', async () => {
-        fetchMock
-            .mockResolvedValueOnce(listResponse([makeComment({ id: 'c1' })]))
-            .mockResolvedValueOnce(listResponse([]));
-
-        const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
-        await waitFor(() => expect(result.current.comments).toHaveLength(1));
-
-        await act(async () => {
-            MockWebSocket.instances[0].emit('message', {
-                data: JSON.stringify({ type: 'diff-comment-updated', action: 'deleted', workspaceId: 'ws-1', storageKey: 'k', commentId: 'c1' }),
-            });
-        });
-
-        await waitFor(() => expect(result.current.comments).toHaveLength(0));
-    });
-
-    it('ignores matching refs from another workspace', async () => {
+    it('ignores comment changes of another workspace', async () => {
         fetchMock.mockResolvedValue(listResponse([makeComment()]));
         const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
         await waitFor(() => expect(result.current.loading).toBe(false));
         const calls = fetchMock.mock.calls.length;
 
-        await act(async () => {
-            MockWebSocket.instances[0].emit('message', {
-                data: JSON.stringify({
-                    type: 'diff-comment-updated', action: 'added', workspaceId: 'ws-2', storageKey: 'k',
-                    comment: { id: 'c9', context: mockCtx },
-                }),
-            });
-        });
+        await act(async () => { emitServerChange('comments', ['ws-2']); });
 
         expect(fetchMock.mock.calls.length).toBe(calls);
     });
@@ -331,30 +266,6 @@ describe('useAllCommitComments', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.comments).toEqual([]);
         expect(result.current.error).toBeTruthy();
-    });
-
-    it('ignores diff-comment-updated events for a different commit', async () => {
-        const comment = makeComment();
-
-        fetchMock.mockResolvedValue(listResponse([comment]));
-
-        const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        const fetchCountAfterMount = fetchMock.mock.calls.length;
-
-        const ws = MockWebSocket.instances[0];
-        await act(async () => {
-            ws.emit('message', {
-                data: JSON.stringify({
-                    type: 'diff-comment-updated', action: 'added', workspaceId: 'ws-1', storageKey: 'k',
-                    comment: { id: 'c9', context: { ...mockCtx, oldRef: 'other^', newRef: 'other' } }, // different commit
-                }),
-            });
-        });
-
-        // No additional fetches triggered
-        expect(fetchMock.mock.calls.length).toBe(fetchCountAfterMount);
     });
 
     it('copyAllCommentsAsPrompt groups comments by file and writes prompt to clipboard', async () => {
@@ -419,16 +330,15 @@ describe('useAllCommitComments', () => {
         await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('denied');
     });
 
-    it('closes WebSocket on unmount', async () => {
+    it('stops listening on unmount', async () => {
         fetchMock.mockResolvedValue(listResponse([]));
 
         const { unmount } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
-        await waitFor(() => MockWebSocket.instances.length > 0);
+        await waitFor(() => expect(serverChangesFake.listeners.get('comments')?.size).toBe(1));
 
-        const ws = MockWebSocket.instances[0];
         unmount();
 
-        expect(ws.closed).toBe(true);
+        expect(serverChangesFake.listeners.get('comments')?.size ?? 0).toBe(0);
     });
 
     // ── resolveWithAI — commit-level batch resolve ───────────────────

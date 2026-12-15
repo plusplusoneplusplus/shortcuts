@@ -14,9 +14,15 @@
  *   Project storage  38 MB used · 10.7 GB free
  */
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { cn } from '../../ui';
+import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { cn, Dialog } from '../../ui';
 import { formatFileSize } from '../../types/attachments';
+import { isSafeProjectFileRelativePath, projectFileTabInput } from '../../shared/project-files/projectFileLinks';
+import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
+import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import type { OpenUnifiedTabInput } from '../repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { useHistoryStep } from '../../hooks/ui/useHistoryStep';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useProjectInstructionsOpener } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
@@ -39,6 +45,7 @@ export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
 
 /** How often an open Context tab picks up files agents saved. */
 const REFRESH_MS = 15_000;
+const PreviewPane = lazy(() => import('../repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
 const SECTION_TITLE = 'text-[12.5px] font-semibold';
 const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
@@ -53,10 +60,16 @@ function parentOf(filePath: string): string {
     return at < 0 ? '' : filePath.slice(0, at);
 }
 
-export function ProjectFilesPanel({ project, instructions, canEdit }: { project: ShellProject; instructions?: string; canEdit: boolean }) {
+export function ProjectFilesPanel({ project, instructions, canEdit, chatId = null, onOpenInPanel }: {
+    project: ShellProject; instructions?: string; canEdit: boolean; chatId?: string | null; onOpenInPanel?: () => void;
+}) {
     const groupId = project.workspaceId;
     const baseUrl = project.baseUrl;
     const openInstructions = useProjectInstructionsOpener();
+    const host = useUnifiedPanelHost();
+    const [preview, setPreview] = useState<OpenUnifiedTabInput | null>(null);
+    const closePreview = useCallback(() => setPreview(null), []);
+    useHistoryStep(preview !== null, closePreview);
     const [folder, setFolder] = useState('');
     const [listing, setListing] = useState<ProjectFilesListing | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -114,7 +127,25 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     const pinned = listing?.pinnedFiles ?? [];
     const isPinned = (p: string) => pinned.includes(p);
-    const openFile = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
+    const openInBrowser = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
+    const openFile = (p: string) => {
+        if (!listing?.root || isUnsupportedWorkspacePreviewFile(p)) { openInBrowser(p); return; }
+        if (!isSafeProjectFileRelativePath(p)) { setError('Invalid project file path.'); return; }
+        const root = listing.root.replace(/\\/g, '/').replace(/\/+$/, '');
+        const input = projectFileTabInput({
+            kind: 'project-file', relativePath: p, absolutePath: `${root}/${p}`,
+            group: {
+                id: groupId, rootPath: root.replace(/\/files$/, ''), selectionId: project.selectionId,
+                remote: !!baseUrl, serverLabel: project.serverLabel,
+            },
+        }, host ? host.chatId : chatId);
+        if (window.matchMedia?.('(min-width: 1024px)').matches) {
+            openUnifiedPanelTab(host?.workspaceId ?? groupId, input);
+            onOpenInPanel?.();
+        } else {
+            setPreview(input);
+        }
+    };
     const downloadFile = (p: string) => {
         const a = document.createElement('a');
         a.href = projectFileUrl(groupId, p, baseUrl, true);
@@ -124,12 +155,14 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     const menuItems = (entry: ProjectFile): RowMenuItem[] => [
         ...(!entry.isDir ? [{ id: 'open', label: 'Open' }] : []),
+        ...(!entry.isDir ? [{ id: 'open-browser', label: 'Open in a new browser tab' }] : []),
         ...(!entry.isDir && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
         ...(!entry.isDir ? [{ id: 'download', label: 'Download' }] : []),
         ...(canEdit ? [{ id: 'rename', label: 'Rename' }, { id: 'delete', label: 'Delete', danger: true, separatorBefore: true }] : []),
     ];
     const onMenu = (entry: ProjectFile, id: string) => {
         if (id === 'open') openFile(entry.path);
+        else if (id === 'open-browser') openInBrowser(entry.path);
         else if (id === 'pin' || id === 'unpin') void act(() => pinProjectFile(groupId, entry.path, id === 'pin', baseUrl), 'Could not change the pin.');
         else if (id === 'download') downloadFile(entry.path);
         else if (id === 'rename') setRenaming(entry.path);
@@ -161,6 +194,21 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     return (
         <div className="flex flex-col gap-4" data-testid="projects-files-panel">
+            {preview && (
+                <Dialog open title={preview.label} onClose={closePreview} trapFocus borderless
+                    className="!h-[100dvh] !max-h-[100dvh] max-w-[100vw] !rounded-none"
+                    renderHeader={() => <div className="flex items-center gap-2 border-b p-2">
+                        <button type="button" onClick={closePreview} aria-label="Back to project files" data-testid="project-file-back" className={BUTTON}>‹ Back</button>
+                        <span className="min-w-0 truncate text-[13px]">{preview.label}</span>
+                    </div>}>
+                    <div className="h-full min-h-0" data-testid="project-file-full-width">
+                        <Suspense fallback={<div>Loading…</div>}>
+                            <PreviewPane repoId={preview.ownerWorkspaceId} routingRef={preview.ownerRoutingRef}
+                                filePath={preview.resourceId} fileName={preview.label} markdownPreview onClose={closePreview} />
+                        </Suspense>
+                    </div>
+                </Dialog>
+            )}
             <section className="flex flex-col gap-1.5" data-testid="projects-instructions-card">
                 <div className="flex items-center justify-between">
                     <div className={SECTION_TITLE}>Instructions</div>

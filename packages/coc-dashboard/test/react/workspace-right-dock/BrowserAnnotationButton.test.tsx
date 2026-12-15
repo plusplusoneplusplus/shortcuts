@@ -5,6 +5,7 @@ import { BrowserAnnotationButton, type BrowserAnnotationButtonProps } from '../.
 import type { BrowserAnnotationNotification, DesktopBrowserAnnotation } from '../../../src/react/shared/file-path/browser-annotation';
 import { startBrowserControlActivity, finishBrowserControlActivity } from '../../../src/react/shared/file-path/browser-control-activity';
 import { clearBrowserTakeover, setBrowserTakeover } from '../../../src/react/shared/file-path/browser-takeover';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { BrowserAnnotationChips } from '../../../src/react/shared/file-path/BrowserAnnotationChips';
 import { acknowledgeBrowserAnnotationChips, getBrowserAnnotationChips, resetBrowserAnnotationChipsForTest, usePublishBrowserAnnotationSend } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import type { BrowserAnnotationChip } from '../../../src/react/shared/file-path/browser-annotation-chips';
@@ -15,6 +16,7 @@ function Sender({ send }: { send: (chip: BrowserAnnotationChip) => Promise<void>
 const mock = vi.hoisted(() => ({ enabled: true, takeover: false, route: 'local', request: vi.fn(), get: vi.fn(), sendMessage: vi.fn(), baseUrl: undefined as string | undefined }));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({ processes: { get: mock.get, sendMessage: mock.sendMessage } }),
+    getSpaCocClient: () => ({ options: {} }),
 }));
 vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'config',
@@ -26,6 +28,7 @@ vi.mock('../../../src/react/repos/cloneRouting', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     resolveCloneRoute: () => ({ kind: mock.route, baseUrl: mock.baseUrl }),
 }));
+// Has no `options` (see test/shims/runtime-config.ts), so its change signals are filed under '' (serverKeyOf).
 const client = { request: mock.request };
 let listeners: Set<(event: BrowserAnnotationNotification) => void>;
 let bridge: DesktopBrowserAnnotation;
@@ -250,7 +253,7 @@ describe('annotation toolbar mode', () => {
         await act(async () => { old({ features: { browserAnnotationEnabled: true } }); });
         expect(screen.queryByRole('button')).toBeNull();
         mock.request.mockResolvedValue({ features: { browserAnnotationEnabled: true, browserHumanTakeoverEnabled: true } });
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: mock.baseUrl } })));
+        act(() => emitServerConnected(''));
         await waitFor(() => expect(button()).not.toBeDisabled());
         act(() => setBrowserTakeover({ ...owner, status: 'agent' }));
         await waitFor(() => expect(button().title).toContain('Take over'));
@@ -261,9 +264,9 @@ describe('annotation toolbar mode', () => {
         render(<BrowserAnnotationButton {...props()} />);
         await waitFor(() => expect(button()).not.toBeDisabled()); await start();
         mock.request.mockResolvedValue({ features: { browserAnnotationEnabled: false } });
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl: 'https://other.test', message: { type: 'config-changed' } } })));
+        act(() => emitServerChange('config', [], [], 'https://other.test'));
         expect(mock.request).toHaveBeenCalledTimes(1);
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl: mock.baseUrl, message: { type: 'config-changed' } } })));
+        act(() => emitServerChange('config', [], [], ''));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Annotate' })).toBeNull());
         await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
         expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', false);

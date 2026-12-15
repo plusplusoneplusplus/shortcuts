@@ -31,3 +31,4 @@ export { serializeBrowserAnnotations, type BrowserAnnotationComment, type Browse
 export * from './realtime/events';
 export * from './domains';
 export * from './prompt-delivery';
+export * from './file-preview-formats';

@@ -56,7 +56,7 @@ describe('watchChanges', () => {
         const gen = watchChanges(feed, { topics: ['chats'] }, controller.signal, 1_000);
         await take(gen, 1);
         feed.notify('chats');
-        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [], ids: [] } } });
         const next = gen.next();
         feed.notify('chats');
         feed.notify('chats');
@@ -66,7 +66,7 @@ describe('watchChanges', () => {
         await vi.advanceTimersByTimeAsync(999);
         expect(got).toBeUndefined();
         await vi.advanceTimersByTimeAsync(1);
-        expect(got).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
+        expect(got).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [], ids: [] } } });
         controller.abort();
     });
 
@@ -78,10 +78,36 @@ describe('watchChanges', () => {
         feed.notifyIn('ws-a', 'chats');
         feed.notifyIn('ws-b', 'chats');
         feed.notifyIn('ws-a', 'chats');
-        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: ['ws-a', 'ws-b'] } } });
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: ['ws-a', 'ws-b'], ids: [] } } });
         feed.notifyIn('ws-a', 'chats');
         feed.notify('chats');
-        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [], ids: [] } } });
+        controller.abort();
+    });
+
+    it('names the items that changed since the last signal, or none once a change named none', async () => {
+        const feed = new ServerChangeFeed();
+        const controller = new AbortController();
+        const gen = watchChanges(feed, { topics: ['chats', 'comments'] }, controller.signal, 0);
+        await take(gen, 1);
+        feed.notifyItems('chats', 'ws-a', ['c1']);
+        feed.notifyItems('chats', 'ws-a', ['c2', 'c1']);
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: ['ws-a'], ids: ['c1', 'c2'] } } });
+        feed.notifyItems('comments', undefined, ['a.md']);
+        feed.notifyIn('ws-b', 'comments');
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'comments', workspaceIds: [], ids: [] } } });
+        controller.abort();
+    });
+
+    it('signals the newer topics too', async () => {
+        const feed = new ServerChangeFeed();
+        const controller = new AbortController();
+        const gen = watchChanges(feed, { topics: ['git', 'config'] }, controller.signal, 0);
+        await take(gen, 1);
+        feed.notifyIn('repo-1', 'git');
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'git', workspaceIds: ['repo-1'], ids: [] } } });
+        feed.notify('config');
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'config', workspaceIds: [], ids: [] } } });
         controller.abort();
     });
 

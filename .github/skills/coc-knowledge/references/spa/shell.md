@@ -91,7 +91,7 @@ to 200 local chat summaries. Queries of two or more characters also call
 `processes.search` after 250ms, deduplicate chat hits, and render safe marked
 snippets. Superseded reads are aborted and ignored. Chat search is local to the
 page server; remote workspaces keep their qualified selection IDs for navigation.
-A local project's own chat (its `orchestratorProcessId`, read once per listed
+A local project's own chat (its `projectChatId`, read once per listed
 project with `getRepoGroup`) shows as the project name with `Project chat`; in the
 Projects look it opens the project page instead of `/chats/<id>`.
 The dialog traps/restores focus, supports arrows/Enter/Escape, and reports loading,
@@ -224,7 +224,7 @@ hidden. It is laid out like the Claude app and is UI only:
   member repos" (`memberChatsInRepos`) keeps them in their repos instead.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
-  group's `orchestratorProcessId` (a `/chats/<that id>` link replaces itself with
+  group's `projectChatId` (a `/chats/<that id>` link replaces itself with
   the project page, keeping its `?…` params; `?turnIndex=` jumps to that turn), or
   `NewChatArea orchestrator` to start it
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
@@ -328,7 +328,7 @@ hidden. It is laid out like the Claude app and is UI only:
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via
   `PATCH /api/processes/:id/resolve`; sandbox threads use the group's
-  `threadMarks` via `POST /api/repo-groups/:id/threads`), none after Reopen,
+  `threadMarks` via ProjectService `UpdateProject` with the `thread_marks` mask), none after Reopen,
   else the group's `adoptedAt`. Opening a project with no `adoptedAt` stamps it,
   so chats that finished before the Projects look land in Resolved. New
   activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
@@ -352,12 +352,12 @@ hidden. It is laid out like the Claude app and is UI only:
   also shows "Sandbox setup" (`SandboxSetupEditor`): per member a setup command
   and, for `local`, files to copy in (`sandboxSetup` PATCH). With any `runOn`, the
   local project's landing page swaps `NewChatArea` for `RemoteComposer` (POST
-  `/api/repo-groups/:id/remote-chats`) and lists the sandbox chats with an
+  `SandboxService.ListSandboxThreads`) and lists the sandbox chats with an
   "on <server>" badge ("This computer" for local). `#repos/<sel>/remote-chats/<linkId>` opens
   `RemoteChatPane`: progress notes until the sandbox is ready, then `ChatDetail`
   (local: this server's client; remote: read straight from the remote with
   `sourceBaseUrl` = the link's `baseUrl`). A
-  ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on its server,
+  ready sandbox shows Create PRs (`SandboxService.CreateSandboxPullRequests` on its server,
   per-repo results, PR links), a warning per repo in `setupFailures`, for local sandboxes Apply to my folders (`POST .../remote-chats/:id/apply`, squash into the member folders, per-repo results), and Discard sandbox (`DELETE` on its server, then
   "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing

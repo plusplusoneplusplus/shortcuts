@@ -240,10 +240,11 @@ describe('gitStatusEntries marshalling', () => {
     // is pre-existing behaviour the Git tab already renders, so it is pinned
     // rather than fixed here — unquoting would change what the UI shows, which
     // no slice of this move covers.
-    it('passes a quoted path through exactly as git printed it', async () => {
+    it('reports paths with spaces and non-ASCII names raw, not git-quoted', async () => {
         fs.writeFileSync(path.join(repo, 'a file with spaces.md'), 'edited\n');
+        fs.writeFileSync(path.join(repo, '日本語.md'), 'edited\n');
         const entries = await gitAddon.gitStatusEntries(repo);
-        expect(entries.map(entry => entry.path)).toEqual(['"a file with spaces.md"']);
+        expect(entries.map(entry => entry.path).sort()).toEqual(['a file with spaces.md', '日本語.md']);
     });
 
     it('validates remote source identities and isolates their transport lifecycles', async () => {
@@ -307,7 +308,7 @@ describe('gitStatusEntries marshalling', () => {
         const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-native-git-status-'));
         try {
             await expect(gitAddon.gitStatusEntries(empty)).rejects.toThrow(
-                /^git status --porcelain --untracked-files=all failed: /,
+                /^git status --porcelain -z --untracked-files=all failed: /,
             );
         } finally {
             removeDir(empty);
@@ -357,7 +358,7 @@ describe('gitStatusEntries marshalling', () => {
                     GIT_CONFIG_VALUE_0: hook,
                 },
             })).rejects.toThrow(
-                /^git status --porcelain --untracked-files=all failed: /,
+                /^git status --porcelain -z --untracked-files=all failed: /,
             );
         } finally {
             removeDir(stalled);

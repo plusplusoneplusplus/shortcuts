@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { subscribeNotesChanged } from '../notesChanges';
 import type React from 'react';
 import type { Editor } from '@tiptap/core';
 import type { CommentThread } from '../noteCommentsApi';
@@ -1078,17 +1079,15 @@ export function NoteEditor({
         };
     }, []);
 
-    // ── Auto-reload on notes-changed WS event (with diff decorations) ───
+    // ── Auto-reload when the server signals a notes change (with diff decorations) ───
 
     useEffect(() => {
-        if (!notePath) return;
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail as { wsId: string; changedPaths: string[] } | undefined;
-            if (!detail || detail.wsId !== workspaceIdRef.current) return;
+        if (!notePath || !workspaceId) return;
+        const handler = (changedPaths: string[]) => {
             const normalizedNotePath = notePath.replace(/\\/g, '/');
             // An empty path list invalidates every note after a native rescan.
-            const match = detail.changedPaths.length === 0
-                || detail.changedPaths.some(p => p.replace(/\\/g, '/') === normalizedNotePath);
+            const match = changedPaths.length === 0
+                || changedPaths.some(p => p.replace(/\\/g, '/') === normalizedNotePath);
             if (!match) return;
             // Skip reload when it's an echo of our own save
             if (Date.now() - lastSaveAtRef.current < 1000) return;
@@ -1156,9 +1155,8 @@ export function NoteEditor({
                 setAiEditCount(prev => prev + regions.length);
             }).catch(() => { /* non-fatal */ });
         };
-        window.addEventListener('notes-changed', handler);
-        return () => window.removeEventListener('notes-changed', handler);
-    }, [notePath]);
+        return subscribeNotesChanged(workspaceId, handler);
+    }, [notePath, workspaceId]);
 
     // ── note-edit-show / note-edit-hide events from chat panel ──────────
     useEffect(() => {

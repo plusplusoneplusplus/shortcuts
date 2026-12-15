@@ -9,9 +9,8 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { getWsPath } from '../../../utils/config';
-import { cloneWsUrl } from '../../../api/wsUrl';
-import { useRealtime } from '../../../hooks/useRealtime';
+import { useServerChanges } from '../../../hooks/useServerChanges';
+import { changeConcerns } from '../../../api/serverChanges';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { commentsApi } from '../../../api/comments';
 
@@ -21,8 +20,8 @@ export function useFileCommentCounts(
     newRef: string | null,
 ): Map<string, number> {
     const [counts, setCounts] = useState<Map<string, number>>(new Map());
-    // Route the count fetch to the workspace's clone server (AC-07); the WS
-    // live-update listener below stays on cloneWsUrl(getWsPath()) (AC-03).
+    // Route the count fetch to the workspace's clone server (AC-07); the
+    // live-update listener below follows the same server.
     const cloneClient = useCocClient(wsId);
 
     const fetchCounts = useCallback(() => {
@@ -47,12 +46,10 @@ export function useFileCommentCounts(
         fetchCounts();
     }, [fetchCounts]);
 
-    // Instant refresh on diff-comment-updated, over the shared live-update socket.
-    const onMessage = useCallback((message: unknown) => {
-        const msg = message as { type?: string; workspaceId?: string } | null;
-        if (msg?.type === 'diff-comment-updated' && msg.workspaceId === wsId) { fetchCounts(); }
-    }, [wsId, fetchCounts]);
-    useRealtime(wsId ? cloneWsUrl(getWsPath()) : null, onMessage);
+    // Instant refresh when the server signals a comment change in this workspace.
+    useServerChanges(wsId ? cloneClient : null, 'comments', workspaceIds => {
+        if (changeConcerns(workspaceIds, wsId)) fetchCounts();
+    });
 
     return counts;
 }

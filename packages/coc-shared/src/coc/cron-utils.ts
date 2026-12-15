@@ -94,57 +94,6 @@ export function nextCronTime(expr: string, after: Date = new Date()): Date | nul
     return null;
 }
 
-export function describeCron(expr: string): string {
-    try {
-        const parts = expr.trim().split(/\s+/);
-        if (parts.length !== 5) return expr;
-
-        const [min, hour, dom, month, dow] = parts;
-
-        if (min === '*' && hour === '*' && dom === '*' && month === '*' && dow === '*') {
-            return 'Every minute';
-        }
-
-        const stepMatch = min.match(/^\*\/(\d+)$/);
-        if (stepMatch && hour === '*' && dom === '*' && month === '*' && dow === '*') {
-            return `Every ${stepMatch[1]} minutes`;
-        }
-
-        const hourStepMatch = hour.match(/^\*\/(\d+)$/);
-        if (min === '0' && hourStepMatch && dom === '*' && month === '*' && dow === '*') {
-            return `Every ${hourStepMatch[1]} hours`;
-        }
-
-        if (/^\d+$/.test(hour) && /^\d+$/.test(min) && dom === '*' && month === '*') {
-            const pad = (n: string) => n.padStart(2, '0');
-            const timeStr = `${pad(hour)}:${pad(min)}`;
-            if (dow === '*') return `Every day at ${timeStr}`;
-            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-            const dowNames = dow.split(',').map(d => days[parseInt(d, 10)] || d).join(', ');
-            return `${dowNames} at ${timeStr}`;
-        }
-
-        const isCommaList = (s: string) => s.split(',').every(p => /^\d+$/.test(p));
-        if (isCommaList(hour) && hour.includes(',') && /^\d+$/.test(min) && dom === '*' && month === '*') {
-            const pad = (n: string) => n.padStart(2, '0');
-            const times = hour
-                .split(',')
-                .map(Number)
-                .sort((a, b) => a - b)
-                .map(h => `${pad(String(h))}:${pad(min)}`)
-                .join(', ');
-            if (dow === '*') return `Every day at ${times}`;
-            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-            const dowNames = dow.split(',').map(d => days[parseInt(d, 10)] || d).join(', ');
-            return `${dowNames} at ${times}`;
-        }
-
-        return expr;
-    } catch {
-        return expr;
-    }
-}
-
 /**
  * Lowercase, non-alphanumeric chars become hyphens, trimmed and collapsed.
  */

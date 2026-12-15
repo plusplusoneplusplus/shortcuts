@@ -11,6 +11,7 @@
  * .gitignore changed, or the OS dropped events).
  */
 
+import { Code, ConnectError } from '@connectrpc/connect';
 import { getServerLogger } from '../logging/server-logger';
 import { getNativeWatchService, type NativeWatchServiceLike, type WatchBatch } from '../shared/native-watch-service';
 
@@ -45,13 +46,26 @@ export function explorerChangeFromBatch(batch: Pick<WatchBatch, 'paths' | 'resca
 
 export class ExplorerWatcher {
     private readonly entries = new Map<string, WatchEntry>();
+    private readonly listeners = new Set<(workspaceId: string, change: ExplorerChange) => void>();
     private disposed = false;
 
     constructor(
         private readonly resolveRoot: (workspaceId: string) => Promise<string | undefined>,
-        private readonly onChange: (workspaceId: string, change: ExplorerChange) => void,
+        onChange?: (workspaceId: string, change: ExplorerChange) => void,
         private readonly watchService: NativeWatchServiceLike = getNativeWatchService(),
-    ) {}
+    ) {
+        if (onChange) this.listeners.add(onChange);
+    }
+
+    /** Hear every change of every watched workspace. Returns an unsubscribe function. */
+    listen(listener: (workspaceId: string, change: ExplorerChange) => void): () => void {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    }
+
+    private onChange(workspaceId: string, change: ExplorerChange): void {
+        for (const listener of [...this.listeners]) listener(workspaceId, change);
+    }
 
     /**
      * Start (or join) watching a workspace. Resolves to whether live updates are
@@ -116,5 +130,48 @@ export class ExplorerWatcher {
             entry.subscriptionId = undefined;
             try { this.watchService.unsubscribe(id); } catch { /* service already disposed */ }
         }
+    }
+}
+
+/**
+ * EventService.Watch `files` target: watch one repo while the subscription is
+ * open. `synced` once its watcher runs, then a `filesChanged` per change; a
+ * repo that cannot be watched ends the subscription as unavailable.
+ */
+export async function* watchRepoFiles(
+    watcher: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>,
+    repoId: string,
+    signal: AbortSignal,
+): AsyncGenerator<{ event: { case: 'synced'; value: true } | { case: 'filesChanged'; value: ExplorerChange } }> {
+    if (!repoId) throw new ConnectError('repo_id is required', Code.InvalidArgument);
+    const pending: ExplorerChange[] = [];
+    let wake: (() => void) | undefined;
+    const unlisten = watcher.listen((workspaceId, change) => {
+        if (workspaceId !== repoId) return;
+        pending.push(change);
+        wake?.();
+    });
+    const onAbort = () => wake?.();
+    signal.addEventListener('abort', onAbort);
+    try {
+        const live = await watcher.acquire(repoId);
+        try {
+            if (!live) throw new ConnectError(`cannot watch the files of ${repoId}`, Code.Unavailable);
+            yield { event: { case: 'synced', value: true } };
+            while (!signal.aborted) {
+                const change = pending.shift();
+                if (change) {
+                    yield { event: { case: 'filesChanged', value: change } };
+                    continue;
+                }
+                await new Promise<void>(resolve => { wake = resolve; });
+                wake = undefined;
+            }
+        } finally {
+            watcher.release(repoId);
+        }
+    } finally {
+        unlisten();
+        signal.removeEventListener('abort', onAbort);
     }
 }

@@ -12,7 +12,8 @@ import { workspaceReadSource } from '../../api/workspaceReads';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { syncState } from './railGitModel';
 import { cn } from '../../ui';
-import { gitApi } from '../../api/git';
+import { gitService } from '../git/gitService';
+import { commitItemOf } from '../git/gitModels';
 
 interface Props {
     client: CocClient;
@@ -66,9 +67,9 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         let cancelled = false;
         setLoading(true);
         setError(undefined);
-        void gitApi(client).listCommits(workspaceId, {
-            limit: COMMIT_PAGE_SIZE, skip: skip || undefined, refresh: skip === 0,
-        }).then(result => {
+        void gitService(client).listCommits({
+            repoId: workspaceId, pageSize: COMMIT_PAGE_SIZE, pageToken: skip ? String(skip) : '', refresh: skip === 0,
+        }).then(r => ({ commits: r.commits.map(commitItemOf), unpushedCount: r.unpushedCount })).then(result => {
             if (cancelled) return;
             // A changed comparison (or a success-shaped empty history) cannot
             // substantiate the popup's ahead count. Ask for a fresh status read.

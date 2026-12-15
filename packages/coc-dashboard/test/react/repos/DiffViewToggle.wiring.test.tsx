@@ -38,7 +38,7 @@ vi.mock('../../../src/react/hooks/useApi', () => ({
 }));
 
 // The diff-viewing layer routes through getCocClientForWorkspace (cloneRegistry)
-// and gitApi(client), which the git test shim answers from this stub's .git. Provide a single stub for both getSpaCocClient and
+// and gitService(client), which the git-service test shim answers from this stub's .git. Provide a single stub for both getSpaCocClient and
 // getCocClientFor so a default-origin (local) workspace resolves here.
 const cocStub = {
     git: {

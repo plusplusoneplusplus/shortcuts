@@ -1,14 +1,12 @@
 /**
- * The REST chat-list calls (coc-client `processes` chat folders, group
- * folders, group pins, pin order, and `seenState`) over ProjectService (and
- * ChatService.UpdateChat for marking one chat unread), keeping the REST
- * answers: ISO times, `"<type>:<groupId>"` keys. Lets the dashboard move onto
- * the RPCs without changing its chat-list shapes. Browser-safe.
+ * Test-only: the old REST chat-list calls (chat folders, group folders, group
+ * pins, pin order, seen state) over ProjectService, in the REST answers' shapes,
+ * for server suites written against that wire (chat-list-rpc-request.ts). The
+ * dashboard's own copy lives in coc-dashboard src/react/api/chatList.ts.
  */
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
-import type { ChatService } from './gen/coc/v1/chat_pb';
-import type { ChatFolder, ChatGroupPlacement, ChatList, PinnedItem, ProjectService } from './gen/coc/v1/project_pb';
+import type { ChatService, ChatFolder, ChatGroupPlacement, ChatList, PinnedItem, ProjectService } from '@plusplusoneplusplus/coc-api';
 
 export interface ChatFolderRecord {
     id: string;

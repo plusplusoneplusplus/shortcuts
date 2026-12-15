@@ -15,6 +15,13 @@ const service = vi.hoisted(() => ({
     deleteProjectFile: vi.fn(),
     projectFileUrl: vi.fn((groupId: string, p: string, _base?: string, download?: boolean) => `/files/${groupId}/${p}${download ? '?download=1' : ''}`),
 }));
+const openTab = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({ openUnifiedPanelTab: openTab }));
+vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () => ({
+    PreviewPane: (props: { repoId: string; routingRef?: string | null; filePath: string; markdownPreview?: boolean }) => (
+        <div data-testid="file-preview" data-owner={props.repoId} data-route={props.routingRef} data-path={props.filePath} data-markdown={props.markdownPreview} />
+    ),
+}));
 vi.mock('../../../../src/react/features/projects-shell/projectFilesService', () => service);
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
@@ -23,9 +30,19 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 import { ProjectFilesPanel, PROJECT_FILE_DRAG_TYPE } from '../../../../src/react/features/projects-shell/ProjectFilesPanel';
 import { ProjectInstructionsOpenerProvider } from '../../../../src/react/features/chat/conversation/tool-calls/ProjectInstructionsLine';
 import { buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
+import { UnifiedPanelHostProvider } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 
 const project = buildProjectSections([{ id: 'group-a', name: 'A', virtual: true }])[0].projects[0];
 const now = timestampNow();
+const remoteProject = { ...project, selectionId: 'remote:box:group-a', baseUrl: 'https://remote.test', serverId: 'box', serverLabel: 'Box' };
+
+function viewport(width: number) {
+    window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('min-width: 1024') ? width >= 1024
+            : query.includes('max-width: 767') ? width < 768 : width >= 768 && width < 1024,
+        media: query, addEventListener() {}, removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+}
 
 function listing(overrides: Record<string, unknown> = {}) {
     return {
@@ -52,6 +69,9 @@ function openMenu(path: string, item: string) {
 
 describe('ProjectFilesPanel', () => {
     beforeEach(() => {
+        vi.restoreAllMocks();
+        viewport(1440);
+        openTab.mockClear();
         Object.values(service).forEach(fn => fn.mockClear());
         service.listProjectFiles.mockReset().mockResolvedValue(listing());
         service.pinProjectFile.mockReset().mockResolvedValue({ pinnedFiles: [] });
@@ -59,6 +79,110 @@ describe('ProjectFilesPanel', () => {
         service.deleteProjectFile.mockReset().mockResolvedValue({});
         service.createProjectFolder.mockReset().mockResolvedValue({});
         service.uploadProjectFile.mockReset().mockImplementation(async (_g: string, folder: string, file: File) => ({ path: folder ? `${folder}/${file.name}` : file.name }));
+    });
+
+    it.each([project, remoteProject])('opens rows and pins in the chat panel on $selectionId', async target => {
+        const browser = vi.spyOn(window, 'open').mockReturnValue(null);
+        render(<UnifiedPanelHostProvider host={{ workspaceId: 'group-a', chatId: 'chat-current' }}>
+            <ProjectFilesPanel project={target} canEdit={false} />
+        </UnifiedPanelHostProvider>);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(within(rowFor('design.md')).getByText('design.md'));
+        fireEvent.click(within(screen.getByTestId('projects-pinned-file')).getByRole('button', { name: 'design.md' }));
+        expect(openTab).toHaveBeenCalledTimes(2);
+        expect(openTab).toHaveBeenLastCalledWith('group-a', {
+            kind: 'file', ownerWorkspaceId: 'group-a', ownerRoutingRef: target.baseUrl ? target.selectionId : null,
+            chatId: 'chat-current', resourceId: '__workspace_preview__:/data/repos/group-a/files/design.md', label: 'design.md',
+            ...(target.baseUrl ? { repoLabel: 'Box' } : {}),
+        });
+        expect(browser).not.toHaveBeenCalled();
+        expect(service.listProjectFiles).toHaveBeenCalledWith('group-a', '', target.baseUrl);
+    });
+
+    it('opens from Environment without a host and reveals the panel', async () => {
+        const reveal = vi.fn();
+        render(<ProjectFilesPanel project={remoteProject} chatId="orchestrator" canEdit={false} onOpenInPanel={reveal} />);
+        await screen.findAllByTestId('projects-file-row');
+        openMenu('design.md', 'open');
+        expect(openTab).toHaveBeenCalledWith('group-a', expect.objectContaining({ chatId: 'orchestrator', ownerRoutingRef: remoteProject.selectionId }));
+        expect(reveal).toHaveBeenCalledOnce();
+    });
+
+    it.each([375, 900, 1023])('shows a full-width remote preview at %ipx and returns to the list', async width => {
+        viewport(width);
+        const reveal = vi.fn();
+        const browser = vi.spyOn(window, 'open').mockReturnValue(null);
+        render(<ProjectFilesPanel project={remoteProject} canEdit={false} onOpenInPanel={reveal} />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(within(screen.getByTestId('projects-pinned-file')).getByRole('button', { name: 'design.md' }));
+        const preview = await screen.findByTestId('file-preview');
+        expect(preview.getAttribute('data-route')).toBe(remoteProject.selectionId);
+        expect(preview.getAttribute('data-path')).toBe('__workspace_preview__:/data/repos/group-a/files/design.md');
+        expect(preview.getAttribute('data-markdown')).toBe('true');
+        expect(openTab).not.toHaveBeenCalled();
+        expect(browser).not.toHaveBeenCalled();
+        expect(reveal).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId('project-file-back'));
+        expect(screen.queryByTestId('project-file-full-width')).toBeNull();
+        expect(rowFor('design.md')).toBeTruthy();
+    });
+
+    it('uses the panel at exactly 1024px', async () => {
+        viewport(1024);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        openMenu('design.md', 'open');
+        expect(openTab).toHaveBeenCalledOnce();
+        expect(screen.queryByTestId('project-file-full-width')).toBeNull();
+    });
+
+    it.each(['README', 'package.lock', 'view.mdx', 'picture.png'])('previews supported file %s using the server format policy', async path => {
+        service.listProjectFiles.mockResolvedValue(listing({ entries: [{ path, name: path, isDir: false, size: 20n, updatedAt: now }] }));
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(within(rowFor(path)).getByText(path));
+        expect(openTab).toHaveBeenCalledWith('group-a', expect.objectContaining({ label: path }));
+    });
+
+    it('returns from a narrow local preview with Escape', async () => {
+        viewport(375);
+        render(<ProjectFilesPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-file-row');
+        openMenu('design.md', 'open');
+        await screen.findByTestId('file-preview');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByTestId('project-file-full-width')).toBeNull());
+        expect(rowFor('design.md')).toBeTruthy();
+    });
+
+    it.each([375, 1440])('keeps unsupported files and explicit browser menu actions on their server at %ipx', async width => {
+        viewport(width);
+        const browser = vi.spyOn(window, 'open').mockReturnValue(null);
+        service.listProjectFiles.mockResolvedValue(listing({ entries: [
+            { path: 'manual.pdf', name: 'manual.pdf', isDir: false, size: 20n, updatedAt: now },
+            { path: 'design.md', name: 'design.md', isDir: false, size: 20n, updatedAt: now },
+        ] }));
+        render(<ProjectFilesPanel project={remoteProject} canEdit={false} />);
+        await screen.findAllByTestId('projects-file-row');
+        fireEvent.click(within(rowFor('manual.pdf')).getByText('manual.pdf'));
+        openMenu('design.md', 'open-browser');
+        expect(browser).toHaveBeenCalledTimes(2);
+        expect(service.projectFileUrl).toHaveBeenCalledWith('group-a', 'manual.pdf', remoteProject.baseUrl);
+        expect(service.projectFileUrl).toHaveBeenCalledWith('group-a', 'design.md', remoteProject.baseUrl);
+        expect(browser).toHaveBeenLastCalledWith('/files/group-a/design.md', '_blank', 'noopener');
+        expect(openTab).not.toHaveBeenCalled();
+    });
+
+    it('keeps download separate from opening and omits file actions on folders', async () => {
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        render(<ProjectFilesPanel project={remoteProject} canEdit={false} />);
+        await screen.findAllByTestId('projects-file-row');
+        openMenu('design.md', 'download');
+        expect(service.projectFileUrl).toHaveBeenCalledWith('group-a', 'design.md', remoteProject.baseUrl, true);
+        expect(openTab).not.toHaveBeenCalled();
+        fireEvent.click(within(rowFor('specs')).getByTestId('projects-file-menu'));
+        expect(screen.queryByTestId('projects-file-menu-open')).toBeNull();
+        expect(screen.queryByTestId('projects-file-menu-open-browser')).toBeNull();
     });
 
     it('shows instructions, pinned files, the listing and storage', async () => {

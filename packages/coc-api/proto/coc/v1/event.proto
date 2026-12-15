@@ -44,15 +44,41 @@ message Subscription {
     // Project notifications (a chat needs the user, a turn finished),
     // filtered by each project's notification switches.
     ProjectNotificationsRequest notifications = 7;
+    // Live changes to one repo's file tree, for an open file explorer. The
+    // server watches the repo while any such subscription is open: `synced`
+    // once its watcher runs, then `files_changed`. A server that cannot watch
+    // the repo ends the subscription with "unavailable"; poll instead.
+    WatchFilesRequest files = 8;
   }
 }
 
+message WatchFilesRequest {
+  // The repo (workspace id) to watch.
+  string repo_id = 1;
+}
+
 message ChangesRequest {
-  // Topics to signal: "chats" (any chat added, changed or removed),
-  // "projects" (the project list or a project's fields) and "sandboxes"
-  // (sandboxes or their threads, here or on a remote server this one relays
-  // for) and "servers" (the remote server list, or a remote's status or
-  // identity). Empty = all.
+  // Topics to signal. Empty = all.
+  //   "chats"      any chat added, changed or removed (ids: the chat ids)
+  //   "projects"   the project list or a project's fields
+  //   "repos"      the repo list: a repo added, removed or changed, or the
+  //                project order or pins
+  //   "sandboxes"  sandboxes or their threads, here or on a remote server
+  //                this one relays for
+  //   "servers"    the remote server list, or a remote's status or identity
+  //   "queue"      a repo's queue (workspace: the repo)
+  //   "tasks"      task files or workflows of a repo
+  //   "notes"      notes files (ids: the changed note paths)
+  //   "schedules"  schedules or their runs
+  //   "work_items" work items (ids: the work item ids)
+  //   "ralph"      Ralph sessions (ids: the session ids)
+  //   "crons"      a chat's crons, triggers or wakeups (ids: the chat ids)
+  //   "git"        a Git operation ran in a repo (commit, stage, checkout...)
+  //   "comments"   file comments (ids: the commented file paths) or diff
+  //                comments (workspace: the repo)
+  //   "canvases"   a canvas changed (ids: the canvas ids)
+  //   "config"     the server's settings or runtime features
+  // Unknown topics are ignored.
   repeated string topics = 1;
 }
 
@@ -63,6 +89,21 @@ message Changed {
   // The workspaces (repo or project ids) whose items changed since the last
   // signal of this topic. Empty when some change named none: re-read all.
   repeated string workspace_ids = 2;
+  // The items that changed since the last signal of this topic, where the
+  // topic names them (see ChangesRequest). Empty when some change named
+  // none: re-read all.
+  repeated string ids = 3;
+}
+
+// A WatchFilesRequest subscription's change.
+message FilesChanged {
+  // Repo-relative directories ("/" separators, "" = the root) whose listing
+  // changed.
+  repeated string dirs = 1;
+  // The change could not be placed (a folder was created, removed or
+  // renamed, a .gitignore changed, events were dropped): reload every
+  // directory shown.
+  bool rescan = 2;
 }
 
 message WatchResponse {
@@ -88,7 +129,8 @@ message WatchResponse {
     // A Teams messages event, as WatchMessages sends it.
     WatchMessagesResponse messaging = 9;
     // Sent once per chats, projects or changes subscription after its first
-    // full set (for changes: once it is listening).
+    // full set (for changes: once it is listening; for files: once the
+    // repo's watcher runs).
     bool synced = 10;
     // Sent on the stream (no subscription id) first, and every 15 seconds
     // while nothing else is sent.
@@ -102,6 +144,8 @@ message WatchResponse {
     Changed changed = 14;
     // A notifications subscription's notification.
     ProjectNotification notification = 15;
+    // A files subscription's change.
+    FilesChanged files_changed = 16;
   }
 }
 
