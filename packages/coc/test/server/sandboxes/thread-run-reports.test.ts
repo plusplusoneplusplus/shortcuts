@@ -62,6 +62,21 @@ describe('thread run summary', () => {
         expect(threadRunSummary({ conversationTurns: [...prior, ...latest] })).toBe('');
     });
 
+    it.each(['suggest_follow_ups', 'mcp__coc_llm_tools__suggest_follow_ups', 'react', 'update_checklist'])(
+        'keeps the answer when the turn ends with the %s epilogue tool and an empty content item', name => {
+            const call = { id: 'f', name, status: 'completed' as const, startTime: new Date(), args: {} };
+            expect(threadRunSummary({ conversationTurns: [...prior, turn({
+                content: 'The largest file is a.ts.',
+                timeline: [
+                    { type: 'tool-start', timestamp: new Date(), toolCall: { ...call, id: 'ls', name: 'shell' } },
+                    { type: 'content', content: 'The largest file is a.ts.', timestamp: new Date() },
+                    { type: 'tool-start', timestamp: new Date(), toolCall: call },
+                    { type: 'tool-complete', timestamp: new Date(), toolCall: call },
+                    { type: 'content', content: '', timestamp: new Date() },
+                ],
+            })] })).toBe('The largest file is a.ts.');
+        });
+
     it('does not use an earlier assistant message when the last response is tool-only', () => {
         expect(threadRunSummary({ conversationTurns: [...prior, turn({ content: 'Progress' }), turn({
             timeline: [{ type: 'tool-complete', timestamp: new Date() }],

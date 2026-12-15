@@ -525,6 +525,20 @@ describe('remote project chats', () => {
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
 
+        it('names the reporting thread for follow-ups from its parent chat only', async () => {
+            const { created, sandbox } = await startThread();
+            const target = { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR };
+            expect(reporting.reportingThread(groupId, target)).toBe(created.id);
+            expect(reporting.reportingThread(groupId, { ...target, parentProcessId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread(groupId, { ...target, processId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread('group-other', target)).toBeUndefined();
+        });
+
+        it('does not name a thread that no chat watches', async () => {
+            const { sandbox } = await startThread(null);
+            expect(reporting.reportingThread(groupId, { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR })).toBeUndefined();
+        });
+
         it('reports each finished run once, with the thread\'s final reply, PRs and owner identity', async () => {
             const { created, sandbox } = await startThread();
             expect(created.report).toEqual({ state: 'watching' });
