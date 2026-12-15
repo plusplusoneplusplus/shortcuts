@@ -73,11 +73,13 @@ function TargetName({ target }: { target: RelayTarget }) {
  * "Sent to 💬 Title". A flex row so a long title truncates with an ellipsis
  * instead of the whole chip being clipped away to "Sent to …".
  */
-function ItemLabel({ item, first }: { item: RelayItem; first: boolean }) {
+function ItemLabel({ item, first, separator }: { item: RelayItem; first: boolean; separator?: string }) {
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap align-bottom">
             <span className="flex-shrink-0">{relayVerb(item.kind, first)}</span>{' '}
             <TargetName target={item.target} />
+            {/* The comma between folded targets rides on the label it follows, so a wrap never leaves it alone on a line. */}
+            {separator && <span className="-ml-1 flex-shrink-0" data-testid="relay-separator">{separator}</span>}
         </span>
     );
 }
@@ -147,12 +149,10 @@ export function RelayRow({ items, wsId, defaultOpen }: { items: RelayItem[]; wsI
             >
                 {lone && <KindMark item={items[0]} />}
                 {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
-                <span className={lone ? 'flex min-w-0' : 'min-w-0'}>
+                {/* Folded targets wrap as whole labels (a flex-wrap row), each keeping its comma. */}
+                <span className={lone ? 'flex min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5'}>
                     {lone ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
-                        <span key={item.key}>
-                            <ItemLabel item={item} first={i === 0} />
-                            {i < items.length - 1 && ', '}
-                        </span>
+                        <ItemLabel key={item.key} item={item} first={i === 0} separator={i < items.length - 1 ? ', ' : undefined} />
                     ))}
                 </span>
                 {lone && items[0].error && (
