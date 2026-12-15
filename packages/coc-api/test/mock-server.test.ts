@@ -595,10 +595,19 @@ describe('mock CoC server', () => {
         await expect(prs.getCheckLog({ repoId, number: 1310, checkId: 'missing' })).rejects.toMatchObject({ code: Code.NotFound });
 
         await expect(prs.mergePullRequest({ repoId, number: 1300 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(prs.mergePullRequest({ repoId, number: 1312, expectedHeadSha: 'stale' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        const merged = await prs.mergePullRequest({ repoId, number: 1312, mergeMethod: 'squash' });
+        await expect(prs.mergePullRequest({ repoId, number: 1306, expectedHeadSha: 'stale' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const merged = await prs.mergePullRequest({ repoId, number: 1306, mergeMethod: 'squash' });
         expect(merged.state).toBe(PullRequestState.MERGED);
-        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.state).toBe(PullRequestState.MERGED);
+        expect((await prs.getPullRequest({ repoId, number: 1306 })).pullRequest?.state).toBe(PullRequestState.MERGED);
+
+        // PR 1312 carries the whole iOS review flow: description, mixed checks with a failed log, open and resolved threads.
+        const rich = await prs.listPullRequestChecks({ repoId, number: 1312 });
+        expect(rich.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SKIPPED, CheckState.FAILURE]);
+        expect(rich.state).toBe(ChecksState.FAILING);
+        expect((await prs.getCheckLog({ repoId, number: 1312, checkId: 'ck12-windows' })).lines.at(-1)).toContain('exit code 1');
+        const richThreads = (await prs.listReviewThreads({ repoId, number: 1312 })).threads;
+        expect(richThreads.map(t => [t.path.split('/').pop(), t.startLine, t.resolved])).toEqual([['search.ts', 2, false], ['search.ts', 13, false], ['schedules.ts', 3, true]]);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
     it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
         const prs = client(PullRequestService);

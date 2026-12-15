@@ -146,7 +146,71 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                 ] },
             },
             // The PRs the mock chats show as badges (fixtures.ts), so every badge opens.
-            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: changesDiffs },
+            {
+                pullRequest: (() => {
+                    const p = pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.FAILING, 90);
+                    p.description = [
+                        '## coc-api: chat search, PR badges and schedules', '',
+                        '- Chat search answers plain-text snippets with highlight ranges, shared by the mock and the real server.',
+                        '- Snippets fall back to the first `SNIPPET_LENGTH` characters when the query is not found.',
+                        '- New `nextRun` helper in `schedules.ts` for the Scheduled page.',
+                        '- PR badges move from `badges.ts` to `pr-badges.ts`; the unused `legacy-badges.ts` is deleted.',
+                        '- Docs: a screenshot of the schedules list.',
+                    ].join('\n');
+                    return p;
+                })(),
+                mine: true,
+                commits: [{ sha: 'd'.repeat(40), shortSha: 'ddddddd', subject: 'coc-api: chat search, PR badges and schedules', message: 'coc-api: chat search, PR badges and schedules', author: me, authoredAt: at(95), url: '' } as PullRequestCommit],
+                checks: [
+                    create(CheckSchema, { id: 'ck12-lint', name: 'Lint', group: 'CI', state: CheckState.SUCCESS, startedAt: at(85), completedAt: at(83), url: 'https://github.com/example/shortcuts/actions/runs/12/job/1' }),
+                    create(CheckSchema, { id: 'ck12-build', name: 'Build', group: 'CI', state: CheckState.SUCCESS, startedAt: at(85), completedAt: at(78), url: 'https://github.com/example/shortcuts/actions/runs/12/job/2' }),
+                    create(CheckSchema, { id: 'ck12-linux', name: 'Linux tests', group: 'CI', state: CheckState.SUCCESS, startedAt: at(78), completedAt: at(66), url: 'https://github.com/example/shortcuts/actions/runs/12/job/3' }),
+                    create(CheckSchema, { id: 'ck12-mac', name: 'macOS tests', group: 'CI', state: CheckState.SKIPPED, description: 'No macOS runner for draft-tier CI', url: 'https://github.com/example/shortcuts/actions/runs/12/job/4' }),
+                    create(CheckSchema, { id: 'ck12-windows', name: 'Windows tests', group: 'CI', state: CheckState.FAILURE, startedAt: at(78), completedAt: at(61), description: '1 test failed', url: 'https://github.com/example/shortcuts/actions/runs/12/job/5' }),
+                ],
+                threads: [
+                    create(ReviewThreadSchema, {
+                        id: 't12-1', path: 'packages/coc-api/src/search.ts', startLine: 2, endLine: 2, status: 'active', createdAt: at(40),
+                        comments: [{ id: 'c12-1', author: other, body: 'Is `lower` needed here, or can we compare case-insensitively in `indexOf`?', createdAt: at(40), url: '' }],
+                    }),
+                    create(ReviewThreadSchema, {
+                        id: 't12-2', path: 'packages/coc-api/src/search.ts', startLine: 13, endLine: 13, status: 'active', createdAt: at(35),
+                        comments: [
+                            { id: 'c12-2', author: other, body: 'This still slices 80 characters; should it use `SNIPPET_LENGTH` too?', createdAt: at(35), url: '' },
+                            { id: 'c12-3', author: me, body: 'Good catch, will fix.', createdAt: at(30), url: '' },
+                        ],
+                    }),
+                    create(ReviewThreadSchema, {
+                        id: 't12-3', path: 'packages/coc-api/src/schedules.ts', startLine: 3, endLine: 3, resolved: true, status: 'resolved', createdAt: at(50),
+                        comments: [
+                            { id: 'c12-4', author: other, body: 'Should a paused schedule return `null` instead?', createdAt: at(50), url: '' },
+                            { id: 'c12-5', author: me, body: 'Kept `undefined` to match the other helpers.', createdAt: at(45), url: '' },
+                        ],
+                    }),
+                ],
+                diffs: changesDiffs,
+                logs: { 'ck12-windows': [
+                    'Run npm run test:run -w packages/coc-api',
+                    '',
+                    ' RUN  v4.1.10 D:/a/shortcuts/shortcuts/packages/coc-api',
+                    '',
+                    ' ✓ test/schedules.test.ts (4 tests) 9ms',
+                    ' ✓ test/pr-badges.test.ts (3 tests) 6ms',
+                    ' ❯ test/search.test.ts (11 tests | 1 failed) 31ms',
+                    '   × snippet falls back to SNIPPET_LENGTH when the query is missing',
+                    "     → expected 'Line one\\r\\nLine two' to be 'Line one\\nLine two'",
+                    '',
+                    ' FAIL  test/search.test.ts > snippet falls back to SNIPPET_LENGTH when the query is missing',
+                    'AssertionError: expected \'Line one\\r\\nLine two\' to be \'Line one\\nLine two\'',
+                    ' ❯ test/search.test.ts:58:41',
+                    '',
+                    ' Test Files  1 failed | 2 passed (3)',
+                    '      Tests  1 failed | 17 passed (18)',
+                    '   Duration  1.42s',
+                    '',
+                    '##[error]Process completed with exit code 1.',
+                ] },
+            },
             {
                 pullRequest: pr(1306, 'ci: cache the native build', PullRequestState.OPEN, ChecksState.FAILING, 400),
                 mine: true, commits: [], checks: [create(CheckSchema, { id: 'ck4', name: 'Native build', state: CheckState.FAILURE })], threads: [], diffs: {},
