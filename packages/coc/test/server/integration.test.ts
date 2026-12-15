@@ -1,5 +1,5 @@
 /**
- * End-to-end tests validating the full server lifecycle, change notifications,
+ * End-to-end tests validating the full server lifecycle, WebSocket broadcasts,
  * SSE streaming, multi-workspace isolation, concurrent access, and error handling.
  *
  * Uses port 0 (OS-assigned) for test isolation.
@@ -11,6 +11,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
@@ -21,7 +22,6 @@ import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-r
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { Code } from '@connectrpc/connect';
 import { collectChatActivity } from '../helpers/chat-activity-rpc';
-import { watchOne } from '../helpers/rpc-watch';
 
 // ============================================================================
 // Helpers
@@ -168,34 +168,44 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Change notifications
+    // WebSocket Broadcasts
     // ------------------------------------------------------------------
-    describe('change notifications', () => {
-        it('should signal a newly added process over EventService.Watch', async () => {
-            const abort = new AbortController();
-            const timer = setTimeout(() => abort.abort(), 5_000);
-            let synced = false;
-            let changed = false;
-            try {
-                for await (const response of watchOne(baseUrl, {
-                    case: 'changes', value: { topics: ['chats'] },
-                }, abort.signal)) {
-                    if (response.event.case === 'synced') {
-                        synced = true;
-                        await seedProcess(store, JSON.parse(makeProcessBody('watch-proc-1')));
-                    } else if (response.event.case === 'changed') {
-                        expect(response.event.value.topic).toBe('chats');
-                        changed = true;
-                        break;
+    describe('websocket', () => {
+        it('should receive process-added event via WS', async () => {
+            const parsed = new URL(baseUrl);
+            const wsPort = parsed.port;
+
+            const messages = await new Promise<any[]>((resolve, reject) => {
+                const collected: any[] = [];
+                const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/ws`);
+
+                ws.on('open', () => {
+                    // Now create a process via REST to trigger broadcast
+                    seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))).catch(reject);
+                });
+
+                ws.on('message', (data: Buffer | string) => {
+                    const text = typeof data === 'string' ? data : data.toString('utf-8');
+                    collected.push(JSON.parse(text));
+                    // Wait for process-added event (second message after welcome)
+                    if (collected.some(m => m.type === 'process-added')) {
+                        ws.close();
                     }
-                }
-                expect(synced).toBe(true);
-                expect(changed).toBe(true);
-            } finally {
-                clearTimeout(timer);
-                abort.abort();
-                await store.removeProcess('watch-proc-1');
-            }
+                });
+
+                ws.on('close', () => resolve(collected));
+                ws.on('error', reject);
+                setTimeout(() => {
+                    ws.close();
+                    resolve(collected);
+                }, 3000);
+            });
+
+            expect(messages.some(m => m.type === 'welcome')).toBe(true);
+            expect(messages.some(m => m.type === 'process-added')).toBe(true);
+
+            // Clean up
+            await store.removeProcess('ws-proc-1');
         });
     });
 
