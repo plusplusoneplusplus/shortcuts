@@ -6,7 +6,7 @@
  * the server is sorted into urgency buckets for display only. Keeping this
  * module free of React and of the client transport keeps it directly testable.
  */
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Items younger than this stay unlabelled — a badge on everything is noise. */
 export const AGE_BADGE_MIN_DAYS = 2;

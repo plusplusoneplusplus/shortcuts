@@ -8,7 +8,8 @@
  */
 
 import { CommentService, createCommentsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient, CommentsApi } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CommentsApi } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export type { CommentsApi };
