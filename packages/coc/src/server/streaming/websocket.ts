@@ -223,6 +223,7 @@ export class ProcessWebSocketServer {
     private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
     private broadcastListeners: Array<(data: string) => void> = [];
+    private processEventListeners: Array<(message: ServerMessage) => void> = [];
     private explorerWatcher?: ExplorerWatchHandler;
 
     constructor() {
@@ -341,6 +342,21 @@ export class ProcessWebSocketServer {
         for (const listener of this.broadcastListeners) {
             try { listener(data); } catch { /* listener errors are non-fatal */ }
         }
+        for (const listener of this.processEventListeners) {
+            try { listener(message); } catch { /* listener errors are non-fatal */ }
+        }
+    }
+
+    /**
+     * Register a listener for every {@link broadcastProcessEvent} message,
+     * unserialized (the RPC watch streams' change feed). Returns an unsubscribe function.
+     */
+    onProcessEvent(listener: (message: ServerMessage) => void): () => void {
+        this.processEventListeners.push(listener);
+        return () => {
+            const idx = this.processEventListeners.indexOf(listener);
+            if (idx >= 0) this.processEventListeners.splice(idx, 1);
+        };
     }
 
     /**

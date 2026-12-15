@@ -1,3 +1,4 @@
+import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
@@ -53,8 +54,10 @@ export interface ChatServiceDeps {
     store: ProcessStore;
     /** This server's own origin (unused since sends run in process; kept for callers). */
     getLocalBaseUrl?: () => string;
-    /** How often watch streams re-read state, ms. Default 1000. */
+    /** Least time between two re-reads of a watch stream, ms. Default 1000. */
     pollMs?: number;
+    /** Change signals: WatchChats re-reads only after a chats change (plus a slow resync). Without it, it re-reads every pollMs. */
+    changes?: ChangeFeed;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
@@ -1242,8 +1245,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {
             const event = (e: WatchChatsResponse['event']) => ({ event: e }) as WatchChatsResponse;
             const sent = new Map<string, Chat>();
+            const reads = new WatchReads(deps.changes, 'chats', { minIntervalMs: pollMs, resyncMs: WATCH_RESYNC_MS, idleMs: heartbeatMs });
             // Send the response headers now; the first list can take a while on a big store.
             yield event({ case: 'heartbeat', value: true });
+            reads.read();
             for (const chat of await listFiltered(req)) {
                 sent.set(chat.id, chat);
                 yield event({ case: 'chat', value: chat });
@@ -1251,11 +1256,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             yield event({ case: 'synced', value: true });
             let lastSent = Date.now();
             while (!context.signal.aborted) {
-                await sleep(pollMs, context.signal);
+                const due = await reads.next(context.signal);
                 if (context.signal.aborted) {break;}
-                const current = await listFiltered(req);
-                const ids = new Set(current.map(c => c.id));
-                for (const chat of current) {
+                const current = due ? (reads.read(), await listFiltered(req)) : undefined;
+                const ids = new Set(current?.map(c => c.id) ?? sent.keys());
+                for (const chat of current ?? []) {
                     const before = sent.get(chat.id);
                     if (!before || !equals(ChatSchema, before, chat)) {
                         sent.set(chat.id, chat);
@@ -1349,7 +1354,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
         },
     };
-    router.service(ChatService, impl);
+    const served = notifyOnWrites(impl, deps.changes, ['chats', 'projects']);
+    router.service(ChatService, served);
 
     // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and
     // full-text index pages), later ones ~0.25 s. Run one throwaway search in the
@@ -1362,6 +1368,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }, warmupMs);
         timer.unref?.();
     }
-    return impl;
+    return served;
 }
 
