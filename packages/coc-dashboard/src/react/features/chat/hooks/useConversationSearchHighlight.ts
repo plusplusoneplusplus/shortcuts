@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { releaseBottomPin } from './useStickToBottom';
 
 /** Name registered in `CSS.highlights` and referenced by the `::highlight()` rule. */
 export const SEARCH_HIGHLIGHT_NAME = 'coc-search-highlight';
@@ -131,6 +132,7 @@ function scrollRangeIntoView(range: Range): void {
     const node = range.startContainer;
     const el = (node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement) as HTMLElement | null;
     if (!el) return;
+    releaseBottomPin(el);
     try {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     } catch {

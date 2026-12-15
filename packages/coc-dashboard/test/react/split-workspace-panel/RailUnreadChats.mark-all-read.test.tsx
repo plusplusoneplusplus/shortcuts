@@ -48,11 +48,15 @@ function fetchMock(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
         return json(seen);
     }
     if (path.endsWith('/seen-state')) return json(seen);
-    if (path.endsWith('/history')) {
-        const query = new URL(url, 'http://page.example').searchParams;
-        const offset = Number(query.get('offset')), limit = Number(query.get('limit'));
-        const history = all.slice(offset, offset + limit).map(item => ({ ...item, seenAt: seen[item.id] }));
-        return json({ history, hasMore: offset + limit < all.length, offset, limit });
+    if (path.endsWith('/rpc/coc.v1.ChatService/ListChats')) {
+        const raw = init?.body;
+        const req = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+        const offset = Number(req.pageToken || 0), limit = Number(req.pageSize);
+        const chats = all.slice(offset, offset + limit).map(item => ({
+            id: item.id, title: item.title,
+            detail: { type: item.type, status: item.status, customTitle: item.customTitle, endedAt: item.completedAt, ...(seen[item.id] ? { seenAt: seen[item.id] } : {}) },
+        }));
+        return json({ chats, ...(offset + limit < all.length ? { nextPageToken: String(offset + limit) } : {}) });
     }
     return Promise.reject(new Error(`unexpected ${url}`));
 }
@@ -103,7 +107,7 @@ describe('Mark all read against the owner API', () => {
             { processId: 'queue_unread1', seenAt: at(2) },
             { processId: 'queue_unread2', seenAt: at(3) },
         ]);
-        for (const url of urls) expect(url.startsWith(baseUrl ?? '/api/')).toBe(true);
+        for (const url of urls) expect(url.startsWith(baseUrl ?? '/')).toBe(true);
         expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
         expect(screen.queryByRole('alert')).toBeNull();
     });
@@ -144,7 +148,7 @@ describe('Per-row mark read against the owner API', () => {
         fireEvent.click(dismiss('queue_unread2'));
         await waitFor(() => expect(trigger()).toHaveAccessibleName('1 unread conversation'));
         expect(patches).toEqual([{ url: expect.stringMatching(baseUrl ? /^https:\/\/box-b\.example\// : /^\/api\//), entries: [{ processId: 'queue_unread2', seenAt: at(3) }] }]);
-        for (const url of urls) expect(url.startsWith(baseUrl ?? '/api/')).toBe(true);
+        for (const url of urls) expect(url.startsWith(baseUrl ?? '/')).toBe(true);
         expect(onOpen).not.toHaveBeenCalled();
         expect(screen.queryByRole('link', { name: /queue_unread2/ })).toBeNull();
         expect(screen.getByRole('link', { name: /queue_unread1/ })).toBeInTheDocument();

@@ -50,6 +50,8 @@ export {
     type MergePullRequestInput,
     type MergePullRequestResult,
     PullRequestPreconditionError,
+    AutoMergeRefusedError,
+    type AutoMergeRefusalReason,
 } from './providers';
 
 export type {

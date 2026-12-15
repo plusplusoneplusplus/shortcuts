@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
 import { HOVER_PREFETCH_DELAY_MS, resetHoverPrefetchForTests, useHoverPrefetch, useRepoHoverPrefetch } from '../../../src/react/repos/useHoverPrefetch';
+vi.mock('../../../src/react/features/chat/repoChatRows', async (importOriginal) =>
+    (await import('../../../test/helpers/repo-chat-list-rpc')).repoChatRowsViaClient(await importOriginal()));
+
 
 const clients = vi.hoisted(() => ({ spa: null as any, byBaseUrl: new Map<string, any>() }));
 vi.mock('../../../src/react/api/cocClient', async (importOriginal) => ({
@@ -56,7 +59,7 @@ describe('useHoverPrefetch', () => {
         const result = render(client);
         act(() => result.current.queue.dispatch({ type: 'SELECT_QUEUE_TASK', id: 'queue_a', repoId: 'ws-1' }));
         await hover(result);
-        expect(client.workspaces.history).toHaveBeenCalledWith('ws-1', { limit: 100, offset: 0 }, { priority: 'low' });
+        expect(client.workspaces.history).toHaveBeenCalledWith('ws-1', { limit: 100, offset: 0 }, undefined);
         expect(client.processes.get).toHaveBeenCalledWith('queue_a', { workspace: 'ws-1', turnsLimit: 30 }, { priority: 'low' });
         expect(result.current.queue.state.repoHistoryMap?.['ws-1']).toMatchObject({ items: [{ id: 'queue_a' }], hasMore: true });
         expect(result.current.app.state.conversationCache['queue_a']).toMatchObject({ paged: true, turns: [{ content: 'hi' }] });
@@ -109,10 +112,10 @@ describe('useRepoHoverPrefetch', () => {
         const remote = makeClient('https://remote.test');
         clients.byBaseUrl.set('https://remote.test', remote);
         await hover(renderRepo({ workspace: { id: 'ws-l', rootPath: '/r' } }) as any);
-        expect(clients.spa.workspaces.history).toHaveBeenCalledWith('ws-l', expect.anything(), { priority: 'low' });
+        expect(clients.spa.workspaces.history).toHaveBeenCalledWith('ws-l', expect.anything(), undefined);
 
         await hover(renderRepo({ workspace: { id: 'ws-r', rootPath: '/r', baseUrl: 'https://remote.test', remote: { serverId: 'srv' } } }) as any);
-        expect(remote.workspaces.history).toHaveBeenCalledWith('ws-r', expect.anything(), { priority: 'low' });
+        expect(remote.workspaces.history).toHaveBeenCalledWith('ws-r', expect.anything(), undefined);
     });
 
     it('does nothing for a group pin (no repo) or a disabled entry', async () => {

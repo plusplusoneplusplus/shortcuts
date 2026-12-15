@@ -192,6 +192,18 @@ message TurnSource {
   string title = 8;
   // "orchestrator" or "thread".
   string role = 9;
+  // "trigger" only: the PR auto-fix a server-written repair prompt is for.
+  PrAutoFix pr_auto_fix = 10;
+}
+
+// A PR auto-fix repair turn: shown as a short row, not the prompt text.
+message PrAutoFix {
+  // "ci" or "conflict".
+  string kind = 1;
+  string pr_number = 2;
+  string pr_url = 3;
+  // "ci" only: failing checks when the repair fired; absent when unknown.
+  optional int32 failing_checks = 4;
 }
 
 enum MessageView {

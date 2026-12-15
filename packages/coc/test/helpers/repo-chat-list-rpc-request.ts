@@ -10,7 +10,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, createRepoChatListFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createRepoChatListFacade } from './repo-chat-list-facade';
 
 export interface ChatListWireResponse {
     status: number;

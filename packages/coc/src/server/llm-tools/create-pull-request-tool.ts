@@ -117,7 +117,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 base: { type: 'string', description: 'Target branch. Defaults to the repo\'s default branch.' },
                 draft: { type: 'boolean', description: 'Open as a draft PR. Default false.' },
                 autoFix: { type: 'boolean', description: 'Opt into Auto-fix CI & conflicts: authorize validated repairs, commits and pushes to this existing PR in its owner conversation, including green-CI merge conflicts. Explicit true upgrades a CI-only monitor; false/omitted preserves its scope. Set true only with user authorization for both CI and conflict repairs; does not bypass approvals or auto-merge policy. In a project thread, omitting it turns Auto-fix CI & conflicts on by default (once per PR); pass false to opt out.' },
-                autoMerge: { type: 'boolean', description: 'Turn on auto-merge. Default false. Set true only when authorized by the user, including invoking a skill with a documented auto-merge default; pass false when the user disables it.' },
+                autoMerge: { type: 'boolean', description: 'Turn on auto-merge. Default false. Set true only when authorized by the user, including invoking a skill with a documented auto-merge default; pass false when the user disables it. The result\'s `autoMerge.enabled` is true only when the provider shows auto-merge on after a read-back; otherwise `autoMerge.warning` and `autoMerge.reason` say why (`clean`: GitHub refused because the PR can merge now). Report that, not the request.' },
                 mergeMethod: { type: 'string', enum: [...MERGE_METHODS], description: 'Auto-merge method. Default "merge".' },
                 commits: {
                     type: 'array',

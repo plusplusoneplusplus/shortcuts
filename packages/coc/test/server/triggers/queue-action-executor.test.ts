@@ -230,6 +230,37 @@ describe('QueueActionExecutor', () => {
             await expect(exec.execute(trigger, trigger.action, 'Resolve conflict')).rejects.toThrow('Owner changed');
             expect(deliverPrRepairOnce).toHaveBeenCalledTimes(1);
         });
+        it('marks the durable repair turn with the PR auto-fix source and sends the exact prompt', async () => {
+            const deliverPrRepairOnce = vi.fn().mockResolvedValue({ events: [] });
+            const exec = new QueueActionExecutor({
+                processStore: makeProcessStore() as any, queueManager: makeQueueManager() as any, resolveWorkspaceId: async () => 'ws_a',
+                validatePrOwner: vi.fn().mockResolvedValue(undefined), messageDelivery: { deliverOnce: vi.fn(), deliverPrRepairOnce },
+            });
+            const trigger = makeTrigger();
+            if (trigger.event.monitor !== 'ci-failure') throw new Error('Expected CI monitor');
+            const prompt = buildCiFailurePrompt(1602, [{ name: 'build' }], 'feature');
+            const prAutoFix = { kind: 'ci' as const, prNumber: '1602', prUrl: 'https://github.com/o/r/pull/1602', failingChecks: 1 };
+            trigger.event.repairDelivery = { id: 'repair-2', prompt, state: 'pending', attempts: 0, prAutoFix };
+            await exec.execute(trigger, trigger.action, prompt, prAutoFix);
+            const input = deliverPrRepairOnce.mock.calls[0][3];
+            expect(input.content).toBe(prompt);
+            expect(input.displayContent).toBe(prompt);
+            expect(input.turnSource).toEqual({ source: 'trigger', triggerId: trigger.id, deliveryId: 'repair-2', prAutoFix });
+        });
+        it('carries the PR auto-fix source on queued and buffered context without touching the prompt', async () => {
+            const prompt = buildCiFailurePrompt(42, [{ name: 'build' }, { name: 'lint' }]);
+            const prAutoFix = { kind: 'ci' as const, prNumber: '42', failingChecks: 2 };
+            const idle = makeProcessStore({ [PROC]: { id: PROC, status: 'completed' } });
+            const queue = makeQueueManager();
+            await makeExecutor(idle, queue).execute(makeTrigger(), makeTrigger().action, prompt, prAutoFix);
+            expect(queue.enqueued[0].payload.prompt).toBe(prompt);
+            expect(queue.enqueued[0].payload.context).toMatchObject({ source: 'trigger', prAutoFix });
+            const busy = makeProcessStore({ [PROC]: { id: PROC, status: 'running', pendingMessages: [] } });
+            await makeExecutor(busy, makeQueueManager()).execute(makeTrigger(), makeTrigger().action, prompt, prAutoFix);
+            const pending = busy.procs.get(PROC).pendingMessages[0];
+            expect(pending.content).toBe(prompt);
+            expect(pending.context).toMatchObject({ source: 'trigger', prAutoFix });
+        });
         it.each(['completed', 'running'])('keeps unrelated trigger delivery normal for a %s owner', async status => {
             const store = makeProcessStore({ [PROC]: { id: PROC, status, pendingMessages: [] } });
             const queue = makeQueueManager();

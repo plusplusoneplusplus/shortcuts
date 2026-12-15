@@ -19,7 +19,7 @@
  */
 
 import * as crypto from 'crypto';
-import type { ProcessStore, TaskQueueManager, PendingMessage } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskQueueManager, PendingMessage, PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import { toTaskId, isQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ActionExecutor } from './trigger-manager';
@@ -58,7 +58,7 @@ export class QueueActionExecutor implements ActionExecutor {
         this.deps = deps;
     }
 
-    async execute(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void> {
+    async execute(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void> {
         if (!this.deps.queueManager) {
             throw new Error('TaskQueueManager not available');
         }
@@ -77,7 +77,8 @@ export class QueueActionExecutor implements ActionExecutor {
                 const result = await this.deps.messageDelivery.deliverPrRepairOnce(
                     trigger.workspaceId, processId, trigger.event.repairDelivery.id, {
                         content: prompt, displayContent: prompt,
-                        turnSource: { source: 'trigger', triggerId: trigger.id, deliveryId: trigger.event.repairDelivery.id },
+                        turnSource: { source: 'trigger', triggerId: trigger.id, deliveryId: trigger.event.repairDelivery.id,
+                            ...(prAutoFix ? { prAutoFix } : {}) },
                     });
                 emitDeliveryEvents(this.deps.processStore, processId, result.events);
                 if (result.path === 'buffered') await this.deps.recoverPendingMessages?.(trigger.workspaceId, processId);
@@ -86,10 +87,10 @@ export class QueueActionExecutor implements ActionExecutor {
         }
         if (trigger.binding) throw new Error('Sentinel wake rules were removed');
         if (await this.isProcessMidTurn(processId)) {
-            await this.bufferPendingMessage(trigger, action, prompt);
+            await this.bufferPendingMessage(trigger, action, prompt, prAutoFix);
             return;
         }
-        await this.enqueueFollowUp(trigger, action, prompt);
+        await this.enqueueFollowUp(trigger, action, prompt, prAutoFix);
     }
 
     // ========================================================================
@@ -121,7 +122,7 @@ export class QueueActionExecutor implements ActionExecutor {
     }
 
     /** Enqueue a brand-new chat follow-up tagged with the trigger context. */
-    private async enqueueFollowUp(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void> {
+    private async enqueueFollowUp(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void> {
         const queueManager = this.deps.queueManager!;
         const processId = action.processId;
         const workspaceId = await this.deps.resolveWorkspaceId(processId);
@@ -142,6 +143,7 @@ export class QueueActionExecutor implements ActionExecutor {
                     triggerId: trigger.id,
                     source: 'trigger',
                     ...(trigger.delivery ? { deliveryId: trigger.delivery.deliveryId } : {}),
+                    ...(prAutoFix ? { prAutoFix } : {}),
                 },
             },
             config: trigger.event.monitor === 'ci-failure' ? { respectQueueBarriers: true } : {},
@@ -160,7 +162,7 @@ export class QueueActionExecutor implements ActionExecutor {
      * in-flight turn completes. The trigger context rides along so the drained
      * follow-up still carries the `trigger` turnSource.
      */
-    private async bufferPendingMessage(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void> {
+    private async bufferPendingMessage(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void> {
         const processId = action.processId;
         const pendingMsg: PendingMessage = {
             id: crypto.randomUUID(),
@@ -172,6 +174,7 @@ export class QueueActionExecutor implements ActionExecutor {
                 triggerId: trigger.id,
                 source: 'trigger',
                 ...(trigger.delivery ? { deliveryId: trigger.delivery.deliveryId } : {}),
+                ...(prAutoFix ? { prAutoFix } : {}),
             },
             createdAt: new Date().toISOString(),
         };

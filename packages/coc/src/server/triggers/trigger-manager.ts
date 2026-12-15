@@ -17,6 +17,7 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import { createHash, randomUUID } from 'crypto';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
@@ -64,6 +65,8 @@ export interface EvaluationOutcome {
      */
     actionPrompt?: string;
     repairKind?: 'ci' | 'conflict';
+    /** Marks the repair turn so the owner chat shows a short row, not the prompt. */
+    prAutoFix?: PrAutoFixSource;
     /**
      * Set by an evaluator when a fire was withheld because the per-head-SHA
      * retry cap was reached (AC-05, {@link MAX_CI_FIX_ATTEMPTS}). The manager
@@ -100,7 +103,7 @@ export interface EventEvaluator {
  * through {@link TriggerManager.onActionComplete}.
  */
 export interface ActionExecutor {
-    execute(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void>;
+    execute(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void>;
 }
 
 export type TriggerEventEmit = (event: TriggerChangeEvent) => void;
@@ -312,7 +315,8 @@ export class TriggerManager {
         if (outcome.fire && !current.inFlight) {
             const prompt = outcome.actionPrompt ?? current.action.prompt;
             if (outcome.event.monitor === 'ci-failure') {
-                outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0 };
+                outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0,
+                    ...(outcome.prAutoFix ? { prAutoFix: outcome.prAutoFix } : {}) };
             }
             let claimBlocker = 'Waiting for the existing PR repair writer';
             const claimed = this.deps.store.transaction(() => {
@@ -443,7 +447,7 @@ export class TriggerManager {
         receipt.attempts += 1;
         this.deps.store.update(trigger);
         try {
-            await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt);
+            await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt, receipt.prAutoFix);
             const current = this.deps.store.getById(trigger.id);
             if (current?.event.monitor === 'ci-failure' && current.event.repairDelivery?.id === receipt.id) {
                 current.event.repairDelivery.state = 'admitted';

@@ -14,12 +14,13 @@ import {
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/forge';
-import type { IPullRequestsService, ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 
 type FakeApi = {
     listPullRequests: ReturnType<typeof vi.fn>;
     createPullRequest: ReturnType<typeof vi.fn>;
     setAutoMerge?: ReturnType<typeof vi.fn>;
+    getPullRequest: ReturnType<typeof vi.fn>;
 };
 
 function fakePr(number: number, url = `https://github.com/example/repo/pull/${number}`): ProviderPullRequest {
@@ -31,8 +32,12 @@ function fakeApi(created = fakePr(42)): FakeApi {
         listPullRequests: vi.fn().mockResolvedValue([]),
         createPullRequest: vi.fn().mockResolvedValue(created),
         setAutoMerge: vi.fn().mockResolvedValue(undefined),
+        getPullRequest: vi.fn().mockResolvedValue({ ...created, autoMerge: { enabled: true, state: 'armed' } }),
     };
 }
+
+const refused = (message: string, reason: string, transient: boolean) =>
+    new AutoMergeRefusedError(message, reason as AutoMergeRefusalReason, transient);
 
 const GH_URL = 'https://github.com/example/repo.git';
 const ADO_URL = 'https://dev.azure.com/org/proj/_git/repo';
@@ -104,11 +109,15 @@ describe('createPullRequest (typed git operations)', () => {
     let git: { [K in keyof PullRequestGit]: ReturnType<typeof vi.fn<PullRequestGit[K]>> };
     let api: FakeApi;
     let apiFor: ReturnType<typeof vi.fn>;
+    let sleeps: number[];
     const submit = (input: Partial<Parameters<typeof createPullRequest>[0]> = {}) =>
-        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, { git, pullRequestsApi: apiFor, tempDir });
+        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, {
+            git, pullRequestsApi: apiFor, tempDir, sleep: async ms => { sleeps.push(ms); },
+        });
 
     beforeEach(async () => {
         tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'coc-pr-test-'));
+        sleeps = [];
         git = {
             remoteUrl: vi.fn().mockResolvedValue(GH_URL), defaultBranch: vi.fn().mockResolvedValue('main'),
             commitsInRange: vi.fn().mockResolvedValue(['abcdef0']), resolveCommit: vi.fn().mockResolvedValue('abcdef0'),
@@ -181,6 +190,88 @@ describe('createPullRequest (typed git operations)', () => {
         expect(await submit({ autoMerge: true })).toMatchObject({ id: 42, autoMerge: {
             requested: true, enabled: false, warning: expect.stringContaining('does not support auto-merge'),
         } });
+    });
+    describe('auto-merge verification', () => {
+        it('retries a transient refusal after creation, then reads the PR back', async () => {
+            api.setAutoMerge!
+                .mockRejectedValueOnce(refused('Pull request Pull request is in clean status', 'clean', true))
+                .mockRejectedValueOnce(refused('Pull request is in unknown status', 'not-ready', true))
+                .mockResolvedValueOnce(undefined);
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'squash' } });
+            expect(await submit({ autoMerge: true, mergeMethod: 'squash' })).toMatchObject({
+                autoMerge: { requested: true, enabled: true, mergeMethod: 'squash' },
+            });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(3);
+            expect(api.setAutoMerge).toHaveBeenLastCalledWith('', 42, true, { mergeMethod: 'squash' });
+            expect(sleeps).toEqual([2000, 4000]);
+            expect(api.getPullRequest).toHaveBeenCalledWith('', 42);
+        });
+
+        it('explains a persistent already-clean refusal after bounded retries', async () => {
+            api.setAutoMerge!.mockRejectedValue(refused('Pull request Pull request is in clean status', 'clean', true));
+            const { autoMerge } = await submit({ autoMerge: true, mergeMethod: 'squash' });
+            expect(autoMerge).toMatchObject({ requested: true, enabled: false, reason: 'clean' });
+            expect(autoMerge.warning).toContain('already clean');
+            expect(autoMerge.warning).toContain('Pull request Pull request is in clean status (4 attempts)');
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(4);
+            expect(sleeps).toEqual([2000, 4000, 6000]);
+            expect(api.getPullRequest).not.toHaveBeenCalled();
+        });
+
+        it('does not retry a lasting refusal and passes GitHub\'s reason on', async () => {
+            api.setAutoMerge!.mockRejectedValue(refused('Pull request Auto merge is not allowed for this repository', 'not-allowed', false));
+            expect((await submit({ autoMerge: true })).autoMerge).toEqual({
+                requested: true, enabled: false, reason: 'not-allowed',
+                warning: 'Pull request created, but auto-merge could not be enabled: Pull request Auto merge is not allowed for this repository',
+            });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(1);
+            expect(sleeps).toEqual([]);
+        });
+
+        it('retries provider 5xx failures but not other HTTP errors', async () => {
+            api.setAutoMerge!.mockRejectedValueOnce(Object.assign(new Error('Bad gateway'), { status: 502 })).mockResolvedValueOnce(undefined);
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({ enabled: true });
+            api.setAutoMerge!.mockReset().mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({ enabled: false, reason: 'error' });
+            expect(api.setAutoMerge).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports enabled: false when the accepted request does not show on the PR', async () => {
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: false, state: 'not-enabled' } });
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({
+                requested: true, enabled: false, reason: 'not-enabled', warning: expect.stringContaining('still shows auto-merge off'),
+            });
+            expect(api.getPullRequest).toHaveBeenCalledTimes(2);
+            expect(sleeps).toEqual([1500]);
+        });
+
+        it('accepts a read-back that catches up on the second read', async () => {
+            api.getPullRequest
+                .mockResolvedValueOnce({ ...fakePr(42), autoMerge: { enabled: false, state: 'not-enabled' } })
+                .mockResolvedValueOnce({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'merge' } });
+            expect((await submit({ autoMerge: true })).autoMerge).toEqual({ requested: true, enabled: true, mergeMethod: 'merge' });
+        });
+
+        it('does not claim enabled when the read-back fails', async () => {
+            api.getPullRequest.mockRejectedValue(new Error('rate limited'));
+            expect((await submit({ autoMerge: true })).autoMerge).toMatchObject({
+                enabled: false, reason: 'unconfirmed', warning: expect.stringContaining('rate limited'),
+            });
+        });
+
+        it('warns when the provider uses a different merge method', async () => {
+            api.getPullRequest.mockResolvedValue({ ...fakePr(42), autoMerge: { enabled: true, state: 'armed', mergeMethod: 'merge' } });
+            expect((await submit({ autoMerge: true, mergeMethod: 'squash' })).autoMerge).toMatchObject({
+                enabled: true, mergeMethod: 'merge', warning: expect.stringContaining('"merge" instead of "squash"'),
+            });
+        });
+
+        it('verifies an existing PR the same way', async () => {
+            api.listPullRequests.mockResolvedValue([fakePr(9)]);
+            api.getPullRequest.mockResolvedValue({ ...fakePr(9), autoMerge: { enabled: false, state: 'not-enabled' } });
+            expect(await submit({ autoMerge: true })).toMatchObject({ existing: true, autoMerge: { enabled: false } });
+            expect(api.getPullRequest).toHaveBeenCalledWith('', 9);
+        });
     });
     it('reports provider API failures as command-failed', async () => {
         api.createPullRequest.mockRejectedValue(new Error('422 Validation Failed'));

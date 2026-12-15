@@ -115,7 +115,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             summarize: vi.fn().mockResolvedValue({ taskId: null }),
             deleteHistoryEntry: mockDeleteHistoryEntry,
         },
-        workspaces: { deleteHistory: mockDeleteHistory },
+        chatRpc: { deleteChat: mockDeleteHistory },
     }),
 }));
 
