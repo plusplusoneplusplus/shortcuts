@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -402,9 +402,12 @@ export type ShellRoute =
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
     /** A chat this local project runs in a remote sandbox (by link id). */
-    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string };
+    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string }
+    /** A `#chat-references/…` link, held until its chat is found (see `DashboardChatReferenceRoute`). */
+    | { kind: 'chat-reference'; hash: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
+    if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
@@ -462,6 +465,38 @@ export function withPanelThread(hash: string, threadId: string | null): string {
     else params.delete(PANEL_THREAD_PARAM);
     const query = params.toString();
     return query ? `${path}?${query}` : path;
+}
+
+/**
+ * The chat a "View thread" style link opens: a `#chat-references/<server>/<workspace>/<process>`
+ * link (not an artifact one) or a `#repos/<selection>/chats/<process>` link; null for anything else.
+ */
+export function linkedChatProcessId(href: string | null | undefined): string | null {
+    if (!href) {return null;}
+    if (href.startsWith('#chat-references/')) {
+        const reference = parseDashboardChatReference(href);
+        return reference && reference.artifactPath === undefined ? reference.processId : null;
+    }
+    const segments = hashSegments(href.split('?')[0]);
+    return segments[0] === 'repos' && segments[2] === 'chats' && segments[3] && segments.length === 4
+        ? decodeSegment(segments[3]) : null;
+}
+
+/**
+ * A project's panel thread id for a chat id: the thread row with that id, a
+ * sandbox thread whose chat it is (`sandbox:<link>` for the linked chat,
+ * `sandbox:<link>:<process>` for another chat in its sandbox), or null when
+ * the project lists no such thread.
+ */
+export function projectThreadIdForChat(
+    chatId: string,
+    threads: readonly { id: string; processId?: string; linkId?: string }[],
+    sandboxLinks: readonly { id: string; processId?: string }[] = [],
+): string | null {
+    if (threads.some(t => t.id === chatId)) {return chatId;}
+    const link = sandboxLinks.find(l => l.processId === chatId);
+    if (link) {return `sandbox:${link.id}`;}
+    return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
 }
 
 export function projectHash(selectionId: string): string {
