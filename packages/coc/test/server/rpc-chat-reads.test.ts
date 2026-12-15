@@ -202,4 +202,28 @@ describe('chat reads without the conversation', () => {
         await reads.get('big');
         expect(full).toEqual(['big']);
     });
+
+    it('page history without the stored result unless the chat has no turns', async () => {
+        const row = { id: 'c', type: 'chat', promptPreview: 'p', status: 'completed', startTime: new Date(), metadata: { workspaceId: 'ws' } } as unknown as AIProcess;
+        const turn = { role: 'user', content: 'hi', timestamp: new Date(), turnIndex: 0, timeline: [] };
+        const lights: Array<boolean | undefined> = [];
+        const full: string[] = [];
+        let turns = [turn];
+        const store = {
+            getProcessHistory: async (id: string, _ws: string | undefined, options: { light?: boolean } = {}) => {
+                lights.push(options.light);
+                return { process: { ...row, id }, page: { turns, oldestTurnIndex: turns.length ? 0 : null, hasMore: false, totalTurns: turns.length, historyRevision: 1 } };
+            },
+            getProcess: async (id: string) => { full.push(id); return { ...row, id, result: 'done', conversationTurns: [] }; },
+        } as unknown as ProcessStore;
+        const reads = createChatReadOps({ store });
+        expect((await reads.get('c', { history: { limit: 20 } }))?.process.id).toBe('c');
+        expect((await reads.turns('c', undefined, { limit: 20 }))?.turns.length).toBe(1);
+        expect(lights).toEqual([true, true]);
+        expect(full).toEqual([]);
+        // No turns yet: the view falls back to the prompt and result, so read them.
+        turns = [];
+        expect((await reads.get('c', { history: { limit: 20 } }))?.process.result).toBe('done');
+        expect(full).toEqual(['c']);
+    });
 });

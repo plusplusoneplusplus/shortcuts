@@ -873,7 +873,7 @@ export class SqliteProcessStore implements ProcessStore {
 
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {
         const { limit, beforeTurnIndex } = validateProcessHistoryOptions(options);
-        const history = this.native.getProcessHistory(id, workspaceId, limit, beforeTurnIndex);
+        const history = this.native.getProcessHistory(id, workspaceId, limit, beforeTurnIndex, options?.light);
         if (!history) return undefined;
         const row = history.process as unknown as ProcessRow & { history_revision: number };
         const turns = (history.turns as unknown as TurnRow[]).map(rowToTurn);

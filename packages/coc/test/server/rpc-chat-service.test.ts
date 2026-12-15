@@ -373,11 +373,14 @@ describe('Connect RPC: ChatService', () => {
     it('lists messages from one history page only, clamping big page sizes', async () => {
         const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
         const limits: Array<number | undefined> = [];
+        const heavy: string[] = [];
         let fullReads = 0;
         Object.assign(store, {
             getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
-            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number; light?: boolean } = {}) => {
                 limits.push(options.limit);
+                // Chat views never read the stored result or full prompt.
+                if (!options.light) {heavy.push(id);}
                 return real.getProcessHistory.call(store, id, ws, options);
             },
         });
@@ -393,6 +396,7 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
             expect(limits).toEqual([1, 200, 20, 20]);
             expect(fullReads).toBe(0);
+            expect(heavy).toEqual([]);
         } finally {
             Object.assign(store, real);
         }
