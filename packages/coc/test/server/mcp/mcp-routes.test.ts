@@ -16,7 +16,7 @@ afterEach(async () => {
 
 async function start(enabled: { value: boolean }): Promise<{ url: string; port: number }> {
     const api = {
-        workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo' }] })) },
+        repos: { listRepos: vi.fn(async () => ({ repos: [{ id: 'ws1', name: 'Repo', rootPath: '/repo' }] })) },
     } as unknown as ChatToolsClient;
     const handleMcp = createMcpRequestHandler({ isEnabled: () => enabled.value, getClient: () => api });
     server = http.createServer((req, res) => {
@@ -125,11 +125,11 @@ describe('createRemoteChatToolsSource', () => {
         expect(getRemotes()[0].client).not.toBe(first[0].client);
     });
 
-    it('lists a real remote CoC REST server\'s workspaces through list_workspaces', async () => {
+    it('lists a real remote CoC server\'s workspaces through list_workspaces', async () => {
         server = http.createServer((req, res) => {
             res.setHeader('Content-Type', 'application/json');
-            if (req.url?.startsWith('/api/workspaces')) {
-                res.end(JSON.stringify({ workspaces: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] }));
+            if (req.method === 'POST' && req.url === '/rpc/coc.v1.ProjectService/ListRepos') {
+                res.end(JSON.stringify({ repos: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] }));
             } else {
                 res.statusCode = 404;
                 res.end('{}');
@@ -137,7 +137,7 @@ describe('createRemoteChatToolsSource', () => {
         });
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
         const port = (server.address() as AddressInfo).port;
-        const local = { workspaces: { list: vi.fn(async () => ({ workspaces: [] })) } } as unknown as ChatToolsClient;
+        const local = { repos: { listRepos: vi.fn(async () => ({ repos: [] })) } } as unknown as ChatToolsClient;
         const getRemotes = createRemoteChatToolsSource({ list: () => [{ id: 'b', label: 'B', kind: 'url', effectiveUrl: `http://127.0.0.1:${port}` } as any] });
         const mcp = createChatToolsServer(local, { getRemotes });
         const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

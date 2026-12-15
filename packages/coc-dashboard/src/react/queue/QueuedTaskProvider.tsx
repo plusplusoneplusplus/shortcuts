@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { queueApi } from '../api/queue';
 import { ProviderBadge, getProviderLabel, type ProviderBadgeProvider } from '../features/chat/ProviderBadge';
 import { useWorkspaceOwner } from '../repos/workspaceOwnerContext';
 import { parseRemoteCloneKey } from '../repos/cloneIdentity';
@@ -65,17 +66,15 @@ export function QueuedTaskProvider(props: Props) {
             if (!client || !workspaceId) throw new Error('Workspace owner is unavailable');
             // Resolve again at dispatch so topology changes cannot send to an old owner.
             if (resolveEndpoint() !== endpoint) throw new Error('Workspace owner changed');
-            const data = await client.request<{ providers?: ChatProvider[]; task?: any }>(
-                `/queue/${encodeURIComponent(task.id)}/provider`, {
-                    query: { workspace: workspaceId },
-                    ...(selection ? { method: 'PATCH', body: { provider: selection } } : {}),
-                },
-            );
+            const queue = queueApi(client);
+            const data: { providers?: string[]; task?: any } = selection
+                ? await queue.setProvider(task.id, selection)
+                : await queue.providerChoices(task.id);
             if (currentIdentity.current !== captured || generation.current !== capturedGeneration || resolveEndpoint() !== endpoint) return;
             if (selection) {
                 onUpdated(data.task);
                 setChoices(null);
-            } else setChoices(data.providers ?? []);
+            } else setChoices((data.providers ?? []) as ChatProvider[]);
         } catch (error) {
             if (currentIdentity.current === captured && generation.current === capturedGeneration) setError(getSpaCocClientErrorMessage(error, 'Could not change provider'));
         } finally {
