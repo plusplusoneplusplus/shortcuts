@@ -308,7 +308,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                             const active = schedule.status === 'active';
                             return (
                                 <div key={key} data-testid="projects-scheduled-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                                    <div className="flex min-w-0 flex-1 flex-col">
+                                    <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                         <span className="truncate text-[14px] font-semibold">{schedule.name}</span>
                                         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                             <span className="truncate">{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
@@ -341,7 +341,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                                 const paused = !isWakeup && item.cron.status === 'paused';
                                 return (
                                     <div key={key} data-testid="projects-scheduled-chat-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                                        <div className="flex min-w-0 flex-1 flex-col">
+                                        <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                             <span className="truncate text-[14px] font-semibold" title={isWakeup ? item.wakeup.prompt : item.cron.prompt}>{name}</span>
                                             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                                 <span className="truncate">{when} · {item.source.name} · <a href={chatHash(item.source.selectionId, processId)} className="underline-offset-2 hover:underline" data-testid="projects-scheduled-open-chat">Open chat</a></span>
