@@ -14,8 +14,7 @@
  * provider chip, which has no clear button).
  */
 
-import { useEffect, useRef } from 'react';
-import { cn } from '../../ui/cn';
+import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';
 import type { ModelInfo } from '../../hooks/useModels';
 
 export interface ModelCommandMenuProps {
@@ -38,21 +37,9 @@ export interface ModelCommandMenuProps {
 /** Hexagonal model glyph — mirrors the polygon used in the chip. */
 function ModelIcon({ className }: { className?: string }) {
     return (
-        <svg
-            width="11"
-            height="11"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className={cn('shrink-0', className)}
-        >
-            <polygon
-                points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5"
-                stroke="currentColor"
-                strokeWidth="1.2"
-                strokeLinejoin="round"
-            />
-        </svg>
+        <PopupGlyph className={className}>
+            <polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        </PopupGlyph>
     );
 }
 
@@ -76,28 +63,8 @@ export function ModelCommandMenu({
     currentModelId,
     onClearOverride,
 }: ModelCommandMenuProps) {
-    const menuRef = useRef<HTMLDivElement>(null);
-
     const filtered = filterModels(models, filter);
     const showClearRow = !!(onClearOverride && currentModelId);
-
-    useEffect(() => {
-        if (!visible) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                onDismiss();
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [visible, onDismiss]);
-
-    useEffect(() => {
-        if (!visible || !menuRef.current) return;
-        const items = menuRef.current.querySelectorAll('[data-menu-item]');
-        const item = items[highlightIndex] as HTMLElement | undefined;
-        item?.scrollIntoView({ block: 'nearest' });
-    }, [highlightIndex, visible]);
 
     if (!visible) return null;
     // Render the menu when there is at least one row to show. The clear
@@ -106,23 +73,14 @@ export function ModelCommandMenu({
     if (filtered.length === 0 && !showClearRow) return null;
 
     return (
-        <div
-            ref={menuRef}
-            className={cn(
-                'absolute z-[10000] py-0.5 rounded-md shadow-lg overflow-y-auto',
-                'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                'max-h-48',
-            )}
-            style={{
-                bottom: '100%',
-                marginBottom: '4px',
-                left: 0,
-                minWidth: 220,
-                maxWidth: 480,
-            }}
-            role="listbox"
-            aria-label="Select model"
-            data-testid="model-command-menu"
+        <ComposerPopup
+            visible={visible}
+            onDismiss={onDismiss}
+            highlightIndex={highlightIndex}
+            minWidth={220}
+            maxWidth={480}
+            ariaLabel="Select model"
+            testId="model-command-menu"
         >
             {showClearRow && (
                 <button
@@ -135,11 +93,7 @@ export function ModelCommandMenu({
                         onClearOverride?.();
                         onDismiss();
                     }}
-                    className={cn(
-                        'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors',
-                        'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                        'border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
-                    )}
+                    className={popupRowClass(false, 'border-b border-[#e0e0e0] dark:border-[#3c3c3c]')}
                     data-testid="model-command-menu-clear"
                     title="Clear the override and use the session/default model"
                 >
@@ -158,18 +112,13 @@ export function ModelCommandMenu({
                         aria-selected={isCurrent}
                         data-menu-item
                         data-current={isCurrent ? 'true' : 'false'}
-                        className={cn(
-                            'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors min-w-0',
-                            isHighlighted || isCurrent
-                                ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                        )}
+                        className={popupRowClass(isHighlighted || isCurrent)}
                         onMouseDown={e => { e.preventDefault(); onSelect(model.id); }}
                     >
                         <ModelIcon className={isCurrent ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#848484] dark:text-[#999]'} />
                         <span className="font-medium leading-tight truncate">{model.name || model.id}</span>
                         {model.name && model.name !== model.id && (
-                            <span className="text-[10px] font-mono text-[#848484] dark:text-[#999] truncate min-w-0">
+                            <span className={`${POPUP_HINT} font-mono truncate min-w-0`}>
                                 {model.id}
                             </span>
                         )}
@@ -181,6 +130,6 @@ export function ModelCommandMenu({
                     </button>
                 );
             })}
-        </div>
+        </ComposerPopup>
     );
 }

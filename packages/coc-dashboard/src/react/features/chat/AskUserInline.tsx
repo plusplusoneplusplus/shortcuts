@@ -3,11 +3,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { Code, ConnectError } from '@connectrpc/connect';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { AnswerSchema } from '@plusplusoneplusplus/coc-api';
 import { useCocClient } from '../../repos/cloneRouting';
-import { turnActions } from '../../api/turnActions';
+import { chatRpc } from '../../api/chatRpc';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
-import { CocApiError } from '../../api/coc-client';
 import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
@@ -117,20 +118,23 @@ function answerFor(question: AskUserQuestion, state: QuestionState): string | st
     return state.value as string | string[] | boolean;
 }
 
-function responseFor(question: AskUserQuestion, state: QuestionState): AskUserResponseRequest['answers'][number] {
+type AnswerInit = MessageInitShape<typeof AnswerSchema>;
+
+/** A question's answer value as the proto Answer carries it: yes/no, options or text. */
+function answerValue(value: string | string[] | boolean): AnswerInit {
+    if (typeof value === 'boolean') return { yes: value };
+    if (Array.isArray(value)) return { options: value };
+    return { text: value };
+}
+
+function responseFor(question: AskUserQuestion, state: QuestionState): AnswerInit {
     if (state.disposition === 'skip') {
         return { questionId: question.questionId, skipped: true };
     }
     if (state.disposition === 'needs-context') {
-        const note = state.note.trim();
-        return {
-            questionId: question.questionId,
-            deferred: true,
-            reason: 'needs-context',
-            ...(note ? { note } : {}),
-        };
+        return { questionId: question.questionId, deferred: true, reason: 'needs-context', note: state.note.trim() };
     }
-    return { questionId: question.questionId, answer: answerFor(question, state) };
+    return { questionId: question.questionId, ...answerValue(answerFor(question, state)) };
 }
 
 export function AskUserInline({ batch, processId, onAnswered, workspaceId }: AskUserInlineProps) {
@@ -174,7 +178,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
         submittingRef.current = true;
         setSubmitting(true);
         try {
-            const responses: AskUserResponseRequest['answers'] = [];
+            const responses: AnswerInit[] = [];
             for (const question of batch.questions) {
                 const state = answers[question.questionId];
                 if (skipAll) {
@@ -189,17 +193,14 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 }
             }
             setSecrets({});
-            await turnActions(cloneClient).askUserResponse(processId, {
-                batchId: batch.batchId,
-                answers: responses,
-            });
+            await chatRpc(cloneClient).answerQuestion({ chatId: processId, batchId: batch.batchId, answers: responses });
             responseAcceptedRef.current = true;
             clearAskUserDraft(processId, batch.batchId);
             onAnswered();
         } catch (err) {
             // 404: nothing waits for this batch any more (answered elsewhere or
             // cancelled), so close the card. Other failures keep it for a retry.
-            if (err instanceof CocApiError && err.status === 404) {
+            if (err instanceof ConnectError && err.code === Code.NotFound) {
                 responseAcceptedRef.current = true;
                 clearAskUserDraft(processId, batch.batchId);
                 onAnswered();

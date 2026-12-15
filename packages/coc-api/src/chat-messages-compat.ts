@@ -8,10 +8,7 @@
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { ChatService } from './gen/coc/v1/chat_pb';
-import { TURN_ACTION_ERROR_CODE_HEADER } from './turn-actions-compat';
-
-/** Response header the server puts the REST-era HTTP status in (e.g. 410 for an ended session). */
-export const HTTP_STATUS_HEADER = 'coc-http-status';
+import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from './errors';
 
 /** A failed send or retarget, with the HTTP status and error code the REST route answered. */
 export class ChatMessageError extends Error {
@@ -30,7 +27,7 @@ const HTTP_OF: Partial<Record<Code, number>> = {
 export function chatMessageError(error: unknown): unknown {
     if (!(error instanceof ConnectError)) {return error;}
     const status = Number(error.metadata.get(HTTP_STATUS_HEADER)) || HTTP_OF[error.code] || 500;
-    const code = error.metadata.get(TURN_ACTION_ERROR_CODE_HEADER) ?? undefined;
+    const code = error.metadata.get(ERROR_CODE_HEADER) ?? undefined;
     return new ChatMessageError(error.rawMessage || error.message, status, code);
 }
 

@@ -21,12 +21,12 @@ function sender(id = 1) {
     });
 }
 function event(contents = sender()) { return { sender: contents, senderFrame: contents.mainFrame }; }
-const OPEN_URL = 'http://127.0.0.1:4000/rpc/coc.v1.DocumentService/OpenDocument';
+const OPEN_URL = 'http://127.0.0.1:4000/rpc/coc.v1.FileService/RunCanvas';
 const documentId = (canvasId = 'canvas-1') => recordDocumentId('workspace', canvasId);
-/** An OpenDocument reply; `document` overrides patch the document, the rest the response. */
-function response(overrides: Record<string, unknown> = {}, status = 200, document: Record<string, unknown> = {}) {
+/** A RunCanvas reply; `file` overrides patch the file, the rest the response. */
+function response(overrides: Record<string, unknown> = {}, status = 200, file: Record<string, unknown> = {}) {
     return new Response(JSON.stringify({
-        document: { id: documentId(), title: 'Counter', ...document }, extensionKey: 'workspace:counter',
+        file: { path: documentId(), name: 'Counter', ...file }, extensionKey: 'workspace:counter',
         url: 'http://127.0.0.1:8123/', ...overrides,
     }), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -72,7 +72,7 @@ describe('extension canvas IPC', () => {
         const [url, options] = mocks.fetch.mock.calls[0];
         expect(String(url)).toBe(OPEN_URL);
         expect(options).toMatchObject({ method: 'POST', redirect: 'error' });
-        expect(bodyOf(0)).toEqual({ id: documentId() });
+        expect(bodyOf(0)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: {} });
         expect(mocks.create).toHaveBeenCalledWith(
             { ownerId: owner.sender.id, extensionKey: 'workspace:counter', url: 'http://127.0.0.1:8123/' },
             expect.objectContaining({ state: expect.any(Function), closed: expect.any(Function) }),
@@ -94,9 +94,9 @@ describe('extension canvas IPC', () => {
         expect(await h.open(owner, 'view', 'workspace', 'canvas-1', true)).toMatchObject({ ok: true });
         expect(String(mocks.fetch.mock.calls[0][0])).toBe(OPEN_URL);
         expect(mocks.fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', redirect: 'error' });
-        expect(bodyOf(0)).toEqual({ id: documentId(), reload: true });
+        expect(bodyOf(0)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: { reload: true } });
         expect(await h.open(owner, 'view', 'workspace', 'canvas-1', false)).toMatchObject({ ok: true });
-        expect(bodyOf(1)).toEqual({ id: documentId() });
+        expect(bodyOf(1)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId(), openExtension: {} });
     });
 
     it('rejects foreign frames, unknown embedders, remote servers and malformed identities before I/O', async () => {
@@ -137,7 +137,7 @@ describe('extension canvas IPC', () => {
     it('rejects malformed or wrong-record replies and invalid runtime URLs', async () => {
         const h = await harness();
         for (const [overrides, document] of [
-            [{}, { id: documentId('other') }], [{ document: null }, {}], [{ extensionKey: null }, {}], [{ url: null }, {}], [{}, { title: null }],
+            [{}, { path: documentId('other') }], [{ file: null }, {}], [{ extensionKey: null }, {}], [{ url: null }, {}], [{}, { name: null }],
         ] as const) {
             mocks.fetch.mockResolvedValueOnce(response(overrides, 200, document));
             expect(await h.open(event(), 'view', 'workspace', 'canvas-1')).toEqual({ ok: false, message: 'Invalid canvas reopening response.' });
