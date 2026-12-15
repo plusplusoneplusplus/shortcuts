@@ -496,33 +496,11 @@ export function NoteEditor({
         scheduleSave(ed);
     }, []);
 
-    // paper-link-embed (AC-03/AC-04): resolve a decorated paper link to a
-    // pdf.js-loadable target. arXiv links are ingested + cached server-side
-    // (`.papers/<id>.pdf`, served same-origin so pdf.js can load them and the
-    // text layer stays selectable); a direct `.pdf` URL is rendered as-is (pdf.js
-    // falls back to an iframe when it cannot load a cross-origin document). Reads
-    // workspace/note context through refs so the latest note is always the ingest
-    // target. Stable (`[]` deps) so the viewers' resolve effects do not refire.
+    // paper-link-embed (AC-03/AC-04): a decorated `.pdf` link renders its own
+    // URL (pdf.js loads same-origin PDFs and falls back to an iframe otherwise).
+    // Stable (`[]` deps) so the viewers' resolve effects do not refire.
     const resolvePaperSource = useCallback(
-        async (info: PaperLinkInfo): Promise<PdfPopupTarget> => {
-            if (info.kind === 'arxiv' && ioRef.current.ingestPaper && notePathRef.current) {
-                const result = await ioRef.current.ingestPaper(
-                    workspaceIdRef.current,
-                    info.href,
-                    rootRef.current,
-                );
-                const url = ioRef.current.imageApiUrl(
-                    workspaceIdRef.current,
-                    result.pdfPath,
-                    rootRef.current,
-                );
-                return { url, label: result.arxivId || info.arxiv?.arxivId || 'Paper' };
-            }
-            // Direct `.pdf` (or arXiv without an ingest-capable host): render the
-            // source URL directly — pdf.js loads same-origin PDFs and falls back to
-            // an iframe otherwise.
-            return { url: info.href, label: info.arxiv?.arxivId || info.href };
-        },
+        async (info: PaperLinkInfo): Promise<PdfPopupTarget> => ({ url: info.href, label: info.href }),
         [],
     );
 

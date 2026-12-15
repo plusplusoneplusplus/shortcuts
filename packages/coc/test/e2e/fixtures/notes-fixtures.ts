@@ -377,6 +377,8 @@ async function mockNotesFileService(page: Page, store: NotesStore): Promise<void
 
         const path = req.path ?? '';
         const mask = maskOf(req);
+        // Note chat bindings live on the real server (they are chat state, not files).
+        if ((req as { noteChats?: boolean }).noteChats === true || mask.includes('noteChat') || mask.includes('note_chat')) return route.continue();
         const key: NotesRouteKey | undefined = method === 'UpdateFile'
             ? (mask.includes('content') ? 'content-put' : mask.includes('path') ? 'path-patch' : 'order-put')
             : FILE_METHOD_KEYS[method];

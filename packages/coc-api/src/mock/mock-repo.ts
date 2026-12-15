@@ -1,4 +1,5 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { createMockNotesMirror } from './mock-notes-mirror';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -230,7 +231,14 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
         return value.trim();
     };
     const branch = (r: MockRepo, name: string) => r.branches.find(b => !b.remote && b.name === name);
+    const mirrors = createMockNotesMirror();
     return {
+        getNotesMirror(req) {
+            return { mirror: mirrors.get(req.repoId) };
+        },
+        syncNotesMirror(req) {
+            return { mirror: mirrors.sync(req.repoId) };
+        },
         getStatus(req) {
             if (req.notes) {
                 const n = notes(req.repoId);

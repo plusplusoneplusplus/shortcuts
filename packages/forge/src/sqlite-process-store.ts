@@ -48,7 +48,7 @@ import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './s
 /** How often the store checks that the WAL is being checkpointed. */
 const WAL_WATCH_MS = 5 * 60 * 1000;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
-import { computeMessagePreview } from './utils/message-preview';
+import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 const logger = getLogger();
@@ -1099,7 +1099,7 @@ export class SqliteProcessStore implements ProcessStore {
             if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
                 entry.resolution = { resolved: resolution.resolved, at: resolution.at };
             }
-            const lastReplyPreview = computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200);
+            const lastReplyPreview = computeReplyPreview(row.last_reply_preview);
             if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;

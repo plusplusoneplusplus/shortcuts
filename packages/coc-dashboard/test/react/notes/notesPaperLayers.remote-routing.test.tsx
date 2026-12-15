@@ -9,8 +9,8 @@
  *       dataDir. A local-origin request for a remote clone answered 200 from the
  *       WRONG host with the wrong workspace's model config.
  *
- * The PDF bytes themselves are the prerequisite: the notes image / local-image /
- * paper-ingest URLs are handed to `<img src>` / `data-pdf-url` / a raw fetch, so
+ * The PDF bytes themselves are the prerequisite: the notes image / local-image
+ * URLs are handed to `<img src>` / `data-pdf-url`, so
  * on a remote clone the PDF 404'd and there was nothing to ask about.
  *
  * These tests register a remote baseUrl, spy `fetch`, and assert every URL
@@ -152,9 +152,9 @@ describe('PDF bytes — remote-clone URL building', () => {
     it('regression: image / local-image URLs are absolute against the remote clone', () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
 
-        expect(defaultNoteEditorIO.imageApiUrl(REMOTE_WS, '.papers/1706.03762.pdf', 'default'))
+        expect(defaultNoteEditorIO.imageApiUrl(REMOTE_WS, '.attachments/1706.03762.pdf', 'default'))
             .toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/image`
-                + `?path=${encodeURIComponent('.papers/1706.03762.pdf')}&root=default`);
+                + `?path=${encodeURIComponent('.attachments/1706.03762.pdf')}&root=default`);
         expect(defaultNoteEditorIO.localImageApiUrl(REMOTE_WS, '/home/u/chart.png'))
             .toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/local-image`
                 + `?path=${encodeURIComponent('/home/u/chart.png')}`);
@@ -165,18 +165,5 @@ describe('PDF bytes — remote-clone URL building', () => {
             .toBe(`/api/workspaces/${LOCAL_WS}/notes/image?path=${encodeURIComponent('.attachments/a.png')}`);
         expect(defaultNoteEditorIO.localImageApiUrl(LOCAL_WS, 'C:\\src\\chart.png'))
             .toBe(`/api/workspaces/${LOCAL_WS}/notes/local-image?path=${encodeURIComponent('C:\\src\\chart.png')}`);
-    });
-
-    it('regression: paper ingest POSTs to the remote clone, and stays relative for a local one', async () => {
-        registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
-        await defaultNoteEditorIO.ingestPaper!(REMOTE_WS, 'https://arxiv.org/abs/1706.03762', 'default');
-        expect(find('/notes/paper-ingest')!)
-            .toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/paper-ingest`);
-
-        urls = [];
-        resetCloneRegistryForTests();
-        await defaultNoteEditorIO.ingestPaper!(LOCAL_WS, 'https://arxiv.org/abs/1706.03762');
-        expect(find('/notes/paper-ingest')!)
-            .toBe(`/api/workspaces/${LOCAL_WS}/notes/paper-ingest`);
     });
 });

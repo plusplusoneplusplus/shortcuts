@@ -35,7 +35,6 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 const mockLoadContent = vi.fn();
 const mockIOSaveContent = vi.fn();
 const mockUploadImage = vi.fn();
-const mockIngestPaper = vi.fn();
 const mockImageApiUrl = vi.fn((wsId: string, relPath: string) =>
     `/api/workspaces/${encodeURIComponent(wsId)}/notes/image?path=${encodeURIComponent(relPath)}`);
 
@@ -43,7 +42,6 @@ const mockIo = {
     loadContent: (...args: unknown[]) => mockLoadContent(...(args as [string, string])),
     saveContent: (...args: unknown[]) => mockIOSaveContent(...(args as [string, string, string])),
     uploadImage: (...args: unknown[]) => mockUploadImage(...(args as [string, string, string])),
-    ingestPaper: (...args: unknown[]) => mockIngestPaper(...(args as [string, string, string?])),
     imageApiUrl: (...args: unknown[]) => mockImageApiUrl(...(args as [string, string])),
 };
 
@@ -149,7 +147,6 @@ describe('NoteEditor', () => {
         mockLoadContent.mockReset();
         mockIOSaveContent.mockReset();
         mockUploadImage.mockReset();
-        mockIngestPaper.mockReset();
         mockInsertContent.mockClear();
         mockImageApiUrl.mockClear();
         mockImageApiUrl.mockImplementation((wsId: string, relPath: string) =>
@@ -407,7 +404,7 @@ describe('NoteEditor', () => {
         await waitFor(() => expect(mockSetContent).toHaveBeenCalledTimes(1));
     });
 
-    it('pastes a lone arXiv link as plain text (no ingest)', async () => {
+    it('pastes a lone arXiv link as plain text', async () => {
         mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
 
         await act(async () => {
@@ -426,7 +423,6 @@ describe('NoteEditor', () => {
 
         expect(handled).toBe(false);
         expect(preventDefault).not.toHaveBeenCalled();
-        expect(mockIngestPaper).not.toHaveBeenCalled();
     });
 
     // ── Load error ──────────────────────────────────────────────────────

@@ -85,12 +85,14 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatActions: deps.chatActions,
         chatGroups: deps.chatGroups,
         chatSettings: deps.chatSettings,
+        chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,
         reads: deps.chatReads,
         repoChatHistory: deps.repoChatHistory,
+        sideNotes: deps.sideNotes,
         skills: deps.extensions.skills,
         turnActions: deps.turnActions,
     });
@@ -122,11 +124,13 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerFileService(router, {
         getLocalBaseUrl: ctx.getLocalBaseUrl,
+        noteChats: deps.noteChats,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
         previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
+        serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
         tasks: deps.tasks,
     });
 
@@ -136,6 +140,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getWsServer: ctx.getWsServer,
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
+        notesMirror: deps.notesMirror,
         ...deps.gitWrites,
     });
 

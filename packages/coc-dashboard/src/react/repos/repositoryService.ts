@@ -24,6 +24,7 @@ import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
 import { gitApi } from '../api/git';
+import { serverFiles } from '../api/files';
 import { workspacesApi } from '../api/workspaces';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
@@ -84,7 +85,7 @@ export function discoverWorkspaces(path: string, baseUrl?: string): Promise<Disc
  * when a remote `baseUrl` is given.
  */
 export function browseWorkspaceFolders(path: string, baseUrl?: string): Promise<BrowseWorkspaceFoldersResponse> {
-    return getCocClientFor(baseUrl).workspaces.browseFolders(path);
+    return serverFiles(getCocClientFor(baseUrl)).browseFolders(path);
 }
 
 export interface CloneRepositoryRequest {

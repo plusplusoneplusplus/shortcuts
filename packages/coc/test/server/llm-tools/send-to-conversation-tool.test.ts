@@ -1557,8 +1557,9 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
     function fixture(options: {
         remote?: boolean; knownIdentity?: string; startTimeoutMs?: number;
         detail?: (proc: any) => unknown;
-        tiers?: unknown;
-        /** The destination's ProviderService.GetEffortTiers answer; unset = an older server without ProviderService (404). */
+        /** The destination's tiers in the old effort-tiers shape, answered over ProviderService.GetEffortTiers (codex only). */
+        tiers?: { provider: string; effortTiers: Record<string, { model?: string; reasoningEffort?: string }> };
+        /** The destination's raw GetEffortTiers answer (wins over `tiers`); 404 = a server without ProviderService. */
         rpcTiers?: unknown;
         respond?: (url: string, init: RequestInit | undefined, next: () => Response) => Promise<Response>;
     } = {}) {
@@ -1567,12 +1568,15 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
             const next = () => {
                 if (url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers')) {
-                    return options.rpcTiers ? Response.json(options.rpcTiers) : new Response('not found', { status: 404 });
+                    if (options.rpcTiers === 404) return new Response('not found', { status: 404 });
+                    if (options.rpcTiers) return Response.json(options.rpcTiers);
+                    const legacy = options.tiers ?? { provider: 'codex', effortTiers: { high: { model: 'gpt-5.5', reasoningEffort: 'xhigh' } } };
+                    const requested = JSON.parse(String(init?.body ?? '{}')).provider;
+                    const tiers = legacy.provider === requested ? Object.fromEntries(Object.entries(legacy.effortTiers)
+                        .map(([k, t]) => [k, { model: t.model, ...(t.reasoningEffort ? { effort: t.reasoningEffort } : {}) }])) : {};
+                    return Response.json({ tiers });
                 }
                 if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
-                if (url.includes('/effort-tiers')) return Response.json(options.tiers ?? { provider: 'codex', effortTiers: {
-                    high: { model: 'gpt-5.5', reasoningEffort: 'xhigh' },
-                } });
                 if (init?.method === 'POST') return Response.json({ processId: 'queue_target', turnIndex: 7 }, { status: 202 });
                 const proc = { id: 'queue_target', type: 'chat', metadata: { workspaceId: 'ws-1', provider: 'copilot', mode: 'ask' },
                     activeProviderSession: { provider: 'codex', segmentId: 'segment', firstTurnIndex: 0 } };
@@ -1643,10 +1647,11 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         expect(h.posts()).toHaveLength(0);
     });
 
-    it('resolves effort against the destination active binding and configured tiers (servers without ProviderService)', async () => {
+    it('resolves effort against the destination active binding and configured tiers', async () => {
         const h = fixture();
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
-        expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/api/agent-providers/codex/effort-tiers');
+        expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ProviderService/GetEffortTiers');
+        expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
         expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'enqueue' });
         h.assertNoLocal();
@@ -1670,6 +1675,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         { name: 'missing process', options: { detail: () => undefined } },
         { name: 'incompatible explicit model', options: {}, args: { model: 'claude-sonnet-4-6' } },
         { name: 'missing tier', options: { tiers: { provider: 'codex', effortTiers: {} } }, args: { effortTier: 'high' } },
+        { name: 'tier on a destination without ProviderService', options: { rpcTiers: 404 }, args: { effortTier: 'high' } },
         { name: 'wrong tier provider', options: { tiers: { provider: 'copilot', effortTiers: { high: { model: 'gpt-5.5' } } } }, args: { effortTier: 'high' } },
         { name: 'incompatible tier model', options: { tiers: { provider: 'codex', effortTiers: { high: { model: 'claude-sonnet-4-6' } } } }, args: { effortTier: 'high' } },
         { name: 'invalid tier effort', options: { tiers: { provider: 'codex', effortTiers: { high: { model: 'gpt-5.5', reasoningEffort: 'ultra' } } } }, args: { effortTier: 'high' } },
@@ -2351,18 +2357,15 @@ describe('remote Ralph launch over ChatService.StartRalph', () => {
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('falls back to the old launch routes on servers without the RPC (plain 404)', async () => {
+    it('refuses servers without the RPC (plain 404): there is no REST launch fallback', async () => {
         const fetchImpl = vi.fn(async (url: string) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.includes('/rpc/')) return new Response('', { status: 404 });
-            if (url.endsWith('/api/ralph-launch/capabilities')) return new Response(JSON.stringify({ version: 1, grilling: true }));
-            if (url.endsWith('/api/ralph-launch')) return new Response(JSON.stringify({ processId: 'queue_old', sessionId: 'ralph-old', phase: 'grilling' }));
             throw new Error(`Unexpected request: ${url}`);
         });
         const { tool } = remote(fetchImpl as any);
-        const result = asSuccess(await tool.handler(args, invocationStub));
-        expect(result).toMatchObject({ processId: 'queue_old', sessionId: 'ralph-old' });
-        expect(fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/api/ralph-launch'))).toHaveLength(1);
+        expect(await tool.handler(args, invocationStub)).toHaveProperty('error');
+        expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
     });
 
     it('does not fall back when StartRalph itself answers 404 (a Connect error)', async () => {

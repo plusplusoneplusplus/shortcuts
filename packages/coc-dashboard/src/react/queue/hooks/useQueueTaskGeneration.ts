@@ -2,12 +2,18 @@
  * useQueueTaskGeneration — hook for submitting AI task generation to the queue.
  *
  * Instead of streaming results inline (like useTaskGeneration), this hook
- * POSTs to /api/workspaces/:id/queue/generate and returns immediately
- * with a taskId. The user can track progress in the Queue tab.
+ * starts a task-generation chat (ChatService.CreateChat with a queue `task`
+ * carrying `context.taskGeneration`)
+ * and returns immediately with its queue task id. The user can track progress
+ * in the Queue tab.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { getApiBase } from '../../utils/config';
+import { ConnectError } from '@connectrpc/connect';
+import { ChatService, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
+
+const QUEUE_PREFIX = 'queue_';
 
 // ── Request ──────────────────────────────────────────────────────────────
 
@@ -66,49 +72,23 @@ export function useQueueTaskGeneration(wsId: string): UseQueueTaskGenerationRetu
             setError(null);
         }
 
-        const url = `${getApiBase()}/workspaces/${encodeURIComponent(wsId)}/queue/generate`;
-
-        const body: Record<string, unknown> = { prompt: params.prompt };
-        if (params.targetFolder !== undefined) body.targetFolder = params.targetFolder;
-        if (params.name !== undefined) body.name = params.name;
-        if (params.model !== undefined) body.model = params.model;
-        if (params.provider !== undefined) body.provider = params.provider;
-        if (params.reasoningEffort !== undefined) body.reasoningEffort = params.reasoningEffort;
-        if (params.effortTier !== undefined) body.effortTier = params.effortTier;
-        if (params.autoProviderRouting) body.autoProviderRouting = true;
-        if (params.mode !== undefined) body.mode = params.mode;
-        if (params.depth !== undefined) body.depth = params.depth;
-        if (params.priority !== undefined) body.priority = params.priority;
-        if (params.images !== undefined && params.images.length > 0) body.images = params.images;
-
-        let res: Response;
+        let chatId: string | undefined;
         try {
-            res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
+            const res = await createRpcClient(ChatService).createChat({
+                task: taskGenerationTask(wsId, params) as never,
             });
-        } catch (err: any) {
+            chatId = res.chat?.id;
+        } catch (err: unknown) {
             if (mountedRef.current) {
                 setStatus('error');
-                setError(err.message || 'Network error');
+                setError(err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message || 'Network error' : 'Network error');
             }
             return;
         }
 
-        if (!res.ok) {
-            const errorBody = await res.json().catch(() => ({ error: 'Request failed' }));
-            if (mountedRef.current) {
-                setStatus('error');
-                setError(errorBody.error || `HTTP ${res.status}`);
-            }
-            return;
-        }
-
-        const data = await res.json().catch(() => ({}));
         if (mountedRef.current) {
             setStatus('queued');
-            setTaskId(data.taskId || null);
+            setTaskId(chatId ? (chatId.startsWith(QUEUE_PREFIX) ? chatId.slice(QUEUE_PREFIX.length) : chatId) : null);
         }
     }, [wsId]);
 

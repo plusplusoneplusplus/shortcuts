@@ -96,3 +96,44 @@ describe.each(conformanceTargets())('FileService previews ($name)', (factory) =>
         }
     });
 });
+
+describe.each(conformanceTargets())('FileService server root and repo actions ($name)', (factory) => {
+    let t: ConformanceTarget;
+    beforeAll(async () => { t = await factory.start(); });
+    afterAll(async () => { await t?.close(); });
+
+    const server = { kind: RootKind.SERVER, id: '', name: '' };
+    const repoRoot = (id: string) => ({ kind: RootKind.REPO, id, name: '' });
+
+    it('lists the home folder of the server root as folders only', async () => {
+        const res = await t.client(FileService).listFiles({ root: server, path: '' });
+        expect(res.rootPath).not.toBe('');
+        expect(res.files.every(f => f.isDir)).toBe(true);
+    });
+
+    it('answers NOT_FOUND for a server folder that does not exist', async () => {
+        await expectCode(t.client(FileService).listFiles({ root: server, path: path.join(os.tmpdir(), uniqueLabel('no-such-folder')) }), Code.NotFound);
+    });
+
+    it('reads server files only under trusted folders', async () => {
+        const files = t.client(FileService);
+        await expectCode(files.getFile({ root: server, path: '' }), Code.InvalidArgument);
+        await expectCode(files.getFile({ root: server, path: path.join(os.homedir(), uniqueLabel('untrusted'), 'secret.txt') }), Code.PermissionDenied);
+    });
+
+    it('keeps the server root read-only', async () => {
+        await expectCode(t.client(FileService).deleteFile({ root: server, path: path.join(os.tmpdir(), uniqueLabel('w')) }), Code.InvalidArgument);
+    });
+
+    it('replaces text and reveals files only in repo roots, checking the request before the repo', async () => {
+        const files = t.client(FileService);
+        const target = { line: 1, text: 'a', startColumn: 0, endColumn: 1 };
+        await expectCode(files.replaceText({ root: server, query: 'a', files: [{ path: 'a.txt', targets: [target] }] }), Code.InvalidArgument);
+        await expectCode(files.replaceText({ root: repoRoot(uniqueLabel('no-such-repo')), query: '', files: [] }), Code.InvalidArgument);
+        await expectCode(files.replaceText({ root: repoRoot(uniqueLabel('no-such-repo')), query: 'a', files: [{ path: 'a.txt', targets: [target] }] }), Code.NotFound);
+        await expectCode(files.revealFile({ root: server, path: 'a.txt' }), Code.InvalidArgument);
+        await expectCode(files.revealFile({ root: repoRoot(uniqueLabel('no-such-repo')), path: '' }), Code.InvalidArgument);
+        await expectCode(files.revealFile({ root: repoRoot(uniqueLabel('no-such-repo')), path: 'a.txt' }), Code.NotFound);
+        await expectCode(files.resolveFile({ repoId: uniqueLabel('no-such-repo'), path: 'a.txt', identity: true }), Code.NotFound);
+    });
+});

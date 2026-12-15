@@ -91,9 +91,8 @@ describe('repository files — functional multi-repo walk-through', () => {
     const A = 'ws-functional-a';
     const B = 'ws-functional-b';
     const api = (p: string) => `${server.url}${p}`;
-    const repo = (id: string, p: string) => api(`/api/repos/${id}${p}`);
     /** An old `/api/repos/:id/<file route>` request, answered over FileService. */
-    const fileReq = (id: string, p: string, method = 'GET', data?: { content?: string }) =>
+    const fileReq = (id: string, p: string, method = 'GET', data?: Parameters<typeof repoFilesWire>[4]) =>
         repoFilesWire(createRepoFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: server.url }))), id, p, method, data)
             .then(r => ({ status: r.status, json: r.body as any }));
     const q = (s: string) => encodeURIComponent(s);
@@ -201,7 +200,7 @@ describe('repository files — functional multi-repo walk-through', () => {
         // notes.txt changes after the search, so its target no longer matches.
         fs.writeFileSync(path.join(repoB, 'notes.txt'), 'edited elsewhere shared-token\n');
         const files = hits.map(h => ({ path: h.path, targets: [{ line: h.line, text: h.text, startColumn: h.startColumn, endColumn: h.endColumn }] }));
-        const replaced = await request(repo(B, '/search/replace'), 'POST', { query: 'shared-token', replacement: 'SHARED', files });
+        const replaced = await fileReq(B, '/search/replace', 'POST', { query: 'shared-token', replacement: 'SHARED', files } as never);
         expect(replaced.status).toBe(200);
         expect(replaced.json.replacedFiles).toBe(1);
         expect(replaced.json.replacedMatches).toBe(1);

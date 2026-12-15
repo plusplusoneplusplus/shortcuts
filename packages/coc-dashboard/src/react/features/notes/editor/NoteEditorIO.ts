@@ -17,8 +17,7 @@ export type NoteEditorIO = MarkdownDocumentIO;
 // ── Default (notes-backed) implementation ───────────────────────────────────
 
 /**
- * API base for the notes byte-serving routes (`image`, `local-image`,
- * `paper-ingest`) of a workspace's clone. These URLs are handed to `<img src>` /
+ * API base for the notes byte-serving routes (`image`, `local-image`) of a workspace's clone. These URLs are handed to `<img src>` /
  * `data-pdf-url` / a raw `fetch`, so they must be absolute for a REMOTE clone —
  * otherwise the page origin serves them and a 404 leaves nothing to annotate.
  *
@@ -42,20 +41,6 @@ export const defaultNoteEditorIO: NoteEditorIO = {
     },
     localImageApiUrl: (workspaceId, absolutePath) =>
         `${notesApiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/local-image?path=${encodeURIComponent(absolutePath)}`,
-    ingestPaper: async (workspaceId, url, root) => {
-        const res = await fetch(
-            `${notesApiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/paper-ingest`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(root ? { url, root } : { url }),
-            },
-        );
-        if (!res.ok) {
-            throw new Error(`Paper ingest failed (HTTP ${res.status})`);
-        }
-        return res.json();
-    },
 };
 
 // ── HTML image-src rewriter ─────────────────────────────────────────────────
@@ -89,7 +74,7 @@ export function rewriteHtmlImageSrc(html: string, io: NoteEditorIO, workspaceId:
     return withImages.replace(
         /data-pdf-url="([^"]+)"/gi,
         (match, url: string) => {
-            if (/^\.attachments\//i.test(url) || /^\.images\//i.test(url) || /^\.papers\//i.test(url)) {
+            if (/^\.attachments\//i.test(url) || /^\.images\//i.test(url)) {
                 return `data-pdf-url="${io.imageApiUrl(workspaceId, url, root)}"`;
             }
             return match;
