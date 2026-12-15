@@ -377,7 +377,7 @@ describe('useSendMessage — /compact interception', () => {
         options.followUpInputRef.current = 'draft text';
         await act(async () => { await result.current.sendFollowUp(); });
         expect(options.setError).toHaveBeenCalledWith(expect.stringContaining('boom'));
-        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.setFollowUpInput).toHaveBeenLastCalledWith('draft text');
         expect(options.followUpInputRef.current).toBe('draft text');
         expect(options.refreshConversation).not.toHaveBeenCalled();
     });

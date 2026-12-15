@@ -2491,7 +2491,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         let restored: string[] = [];
         try {
             restored = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
-                setStopNotice({ scope: stopScope, text: 'Stop has not been confirmed. Still waiting for the server; the reply may continue.' });
+                setStopNotice({ scope: stopScope, text: 'Stop is not confirmed yet. The reply may continue.' });
             }, stopScope.abort.signal);
             if (stopScope.abort.signal.aborted) return;
             setStopNotice(null);
@@ -2842,13 +2842,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     return (
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
-            {pendingSend && (
-                <div role="status" className="shrink-0 border-b border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
-                    <p>{pendingSend.slow ? 'Send has not been confirmed. Still waiting for the server. Do not resend this message yet.' : 'Waiting for send confirmation…'}</p>
-                    <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-sans">{pendingSend.text}</pre>
-                </div>
-            )}
-            {stopNotice?.scope === stopScope && <div role="status" className="shrink-0 border-b border-amber-300 p-3 text-sm">{stopNotice.text}</div>}
             {!hideHeader && (
                 <ChatHeader
                     task={task}
@@ -3155,6 +3148,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 noSessionNotice
             )}
             {!isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
+                <>
+                {(pendingSend?.slow || stopNotice?.scope === stopScope) && (
+                    <div role="status" className="shrink-0 px-3 py-1 text-xs text-amber-700 dark:text-amber-300">
+                        {stopNotice?.scope === stopScope
+                            ? `${pendingSend?.slow ? 'Send is not confirmed yet. ' : ''}${stopNotice.text}`
+                            : 'Send is not confirmed yet. Your message is saved.'}
+                    </div>
+                )}
                 <FollowUpInputArea
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
@@ -3245,6 +3246,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
                     onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
                 />
+                </>
             )}
             </ChatCommitOpenerContext.Provider>
             </WhisperSkillDetailDialogProvider>

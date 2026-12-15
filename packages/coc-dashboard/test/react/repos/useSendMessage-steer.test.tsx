@@ -99,8 +99,9 @@ describe('useSendMessage — steer while running', () => {
             const { result } = renderHook(() => useSendMessage(options), { wrapper });
             let send!: Promise<void>;
             act(() => { send = result.current.sendFollowUp(); });
-            expect(result.current.pendingSend).toMatchObject({ text: 'keep this text', slow: false });
-            expect(options.setFollowUpInput).not.toHaveBeenCalledWith('');
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledWith('');
+            options.followUpInputRef.current = 'keep this text';
             await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
             expect(result.current.pendingSend?.slow).toBe(true);
             await act(async () => { await result.current.sendFollowUp(); });
@@ -123,6 +124,8 @@ describe('useSendMessage — steer while running', () => {
         let send!: Promise<void>;
         act(() => { send = result.current.sendFollowUp(); });
         act(() => result.current.onQueuedMessagesRestored(['keep me']));
+        vi.mocked(options.setFollowUpInput).mockClear();
+        vi.mocked(options.clearImages).mockClear();
         await act(async () => { resolve({ delivery: 'queued' }); await send; });
         expect(options.setFollowUpInput).not.toHaveBeenCalledWith('');
         expect(options.clearImages).not.toHaveBeenCalled();
@@ -135,6 +138,8 @@ describe('useSendMessage — steer while running', () => {
         const { result } = renderHook(() => useSendMessage(options), { wrapper });
         let send!: Promise<void>;
         act(() => { send = result.current.sendFollowUp(); });
+        vi.mocked(options.setFollowUpInput).mockClear();
+        vi.mocked(options.clearImages).mockClear();
         options.followUpInputRef.current = 'new draft';
         await act(async () => { resolve({ delivery: 'queued' }); await send; });
         expect(options.setFollowUpInput).not.toHaveBeenCalled();
@@ -142,7 +147,7 @@ describe('useSendMessage — steer while running', () => {
         sendSpy.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { await result.current.sendFollowUp(); });
         expect(options.followUpInputRef.current).toBe('new draft');
-        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.setFollowUpInput).toHaveBeenLastCalledWith('new draft');
         expect(options.setError).toHaveBeenLastCalledWith('offline');
         expect(result.current.pendingSend).toBeNull();
     });
@@ -157,6 +162,8 @@ describe('useSendMessage — steer while running', () => {
         );
         let send!: Promise<void>;
         act(() => { send = result.current.sendFollowUp(); });
+        vi.mocked(options.clearImages).mockClear();
+        vi.mocked(options.setFollowUpInput).mockClear();
         rerender({ images: ['data:image/png;base64,new'] });
         await act(async () => { resolve({ delivery: 'queued' }); await send; });
         expect(options.clearImages).not.toHaveBeenCalled();
@@ -174,7 +181,7 @@ describe('useSendMessage — steer while running', () => {
             act(() => { send = result.current.sendFollowUp(undefined, 'enqueue', { waitForCompletion: false }); });
             await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
             expect(result.current.pendingSend).toMatchObject({ text: 'start this reply', slow: true });
-            expect(options.setFollowUpInput).not.toHaveBeenCalled();
+            expect(options.setFollowUpInput).toHaveBeenCalledExactlyOnceWith('');
             await act(async () => { await result.current.sendFollowUp(); });
             expect(sendSpy).toHaveBeenCalledTimes(1);
             await act(async () => { resolve({}); await send; });
@@ -183,6 +190,50 @@ describe('useSendMessage — steer while running', () => {
             expect(options.setTask).toHaveBeenCalledTimes(1);
         } finally { vi.useRealTimers(); }
     });
+    it('clears immediately so typing after Enter starts a new draft and lets a different send through', async () => {
+        const complete: Array<(value: unknown) => void> = [];
+        sendSpy.mockImplementation(() => new Promise(resolve => complete.push(resolve)));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first message' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let first!: Promise<void>;
+        act(() => { first = result.current.sendFollowUp(); });
+        expect(options.followUpInputRef.current).toBe('');
+        options.followUpInputRef.current += 'second message';
+        let second!: Promise<void>;
+        act(() => { second = result.current.sendFollowUp(); });
+        expect(sendSpy.mock.calls.map(call => call[1].content)).toEqual(['first message', 'second message']);
+        options.followUpInputRef.current = 'third draft';
+        await act(async () => { complete[1]({ delivery: 'queued' }); await second; });
+        await act(async () => { complete[0]({ delivery: 'queued' }); await first; });
+        expect(options.followUpInputRef.current).toBe('third draft');
+        expect(options.setFollowUpInput).toHaveBeenCalledTimes(2);
+        expect(result.current.pendingSend).toBeNull();
+    });
+
+    it('appends a failed send after words typed since Enter', async () => {
+        let reject!: (error: Error) => void;
+        sendSpy.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'sent text' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        options.followUpInputRef.current = 'new words';
+        await act(async () => { reject(new Error('offline')); await send; });
+        expect(options.followUpInputRef.current).toBe('new words\n\nsent text');
+        expect(options.setFollowUpInput).toHaveBeenLastCalledWith('new words\n\nsent text');
+    });
+
+    it('shows no notice for a fast successful send', async () => {
+        vi.useFakeTimers();
+        try {
+            const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'fast' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            await act(async () => { await result.current.sendFollowUp(); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend).toBeNull();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('reconciles an accepted HTTP boundary after output and a snapshot raced the response', async () => {
         const { state, setTurnsAndRef } = turnsHolder();
         state.turns = [{

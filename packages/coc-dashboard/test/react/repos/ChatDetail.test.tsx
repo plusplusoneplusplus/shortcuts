@@ -3296,12 +3296,13 @@ describe('ChatDetail', () => {
             });
         });
 
-        it('shows the unconfirmed send text and advice not to resend', async () => {
+        it('shows only a short slow-send line above the composer', async () => {
             mockState.pendingSend = { text: 'Keep my pending message visible', slow: true };
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
-            expect(screen.getByText('Keep my pending message visible')).toBeTruthy();
-            expect(screen.getByText(/Send has not been confirmed/)).toBeTruthy();
+            const notice = await screen.findByText(/Send is not confirmed yet/);
+            expect(screen.queryByText('Keep my pending message visible')).toBeNull();
+            expect(notice.nextElementSibling?.querySelector('[data-testid="activity-chat-input"]')).toBeTruthy();
         });
 
         it('warns about a slow Stop, ignores repeat clicks and restores its late result once', async () => {
@@ -3320,8 +3321,9 @@ describe('ChatDetail', () => {
             const button = await screen.findByTestId('activity-chat-stop-btn');
             vi.useFakeTimers();
             fireEvent.click(button);
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
             await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-            expect(screen.getByText(/Stop has not been confirmed/)).toBeTruthy();
+            expect(screen.getByText(/Stop is not confirmed yet/)).toBeTruthy();
             fireEvent.click(button);
             expect(stop).toHaveBeenCalledTimes(1);
             await act(async () => {
@@ -3329,7 +3331,7 @@ describe('ChatDetail', () => {
                     headers: { 'content-type': 'application/json' },
                 }));
             });
-            expect(screen.queryByText(/Stop has not been confirmed/)).toBeNull();
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
             expect(mockState.onQueuedMessagesRestored).toHaveBeenCalledExactlyOnceWith(['restored draft']);
             expect(mockState.richTextSetValueCalls).toContainEqual(['restored draft', 14]);
         });
