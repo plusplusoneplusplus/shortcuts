@@ -94,6 +94,8 @@ export interface ExecutionServer {
     port: number;
     host: string;
     url: string;
+    /** Every REST route the request handler mounts (built-ins first), for API-surface tests. */
+    routes: readonly { method?: string; pattern: string | RegExp }[];
     /** Gracefully shut the server down. */
     close: (options?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }>;
 }
