@@ -256,22 +256,44 @@ export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void
     return repoGroupsApi(getCocClientFor(baseUrl)).delete(groupId);
 }
 
-/** A project's sandbox chats, from the server that owns the project (`baseUrl`; omit for this one). */
+/** How long a finished sandbox thread listing answers repeat reads (the Threads tab and the Inbox read on the same signal). */
+export const SANDBOX_THREADS_REUSE_MS = 2_000;
+const sandboxThreadReads = new Map<string, { at?: number; read: Promise<RemoteProjectChat[]> }>();
+
+/**
+ * A project's sandbox chats, from the server that owns the project (`baseUrl`;
+ * omit for this one). Callers share a read in flight and one that finished
+ * under {@link SANDBOX_THREADS_REUSE_MS} ago; thread writes here drop it.
+ */
 export function listRemoteProjectChats(groupId: string, baseUrl?: string): Promise<RemoteProjectChat[]> {
-    return sandboxesApi(baseUrl).listThreads(groupId);
+    const key = `${baseUrl ?? ''}\u0000${groupId}`;
+    const cached = sandboxThreadReads.get(key);
+    if (cached && (cached.at === undefined || Date.now() - cached.at < SANDBOX_THREADS_REUSE_MS)) return cached.read;
+    const entry: { at?: number; read: Promise<RemoteProjectChat[]> } = { read: sandboxesApi(baseUrl).listThreads(groupId) };
+    sandboxThreadReads.set(key, entry);
+    entry.read.then(
+        () => { entry.at = Date.now(); },
+        () => { if (sandboxThreadReads.get(key) === entry) sandboxThreadReads.delete(key); },
+    );
+    return entry.read;
+}
+
+/** Forget shared sandbox thread reads, so the next listing asks the server. */
+export function resetSandboxThreadReads(): void {
+    sandboxThreadReads.clear();
 }
 
 /** Ask the project's remote to make a sandbox and start a chat in it. */
 export function startRemoteProjectChat(groupId: string, body: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
-    return sandboxesApi().startThread(groupId, body);
+    return sandboxesApi().startThread(groupId, body).finally(resetSandboxThreadReads);
 }
 
 /** Forget a remote chat link (the remote sandbox is left as is). */
 export function forgetRemoteProjectChat(groupId: string, chatId: string): Promise<void> {
-    return sandboxesApi().deleteThread(groupId, chatId);
+    return sandboxesApi().deleteThread(groupId, chatId).finally(resetSandboxThreadReads);
 }
 
 /** Bring a local sandbox chat's commits into the project's own folders (squash by default). */
 export function applySandboxChat(groupId: string, chatId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
-    return sandboxesApi().applyThread(groupId, chatId, mode);
+    return sandboxesApi().applyThread(groupId, chatId, mode).finally(resetSandboxThreadReads);
 }
