@@ -81,7 +81,7 @@ export type ServerStatus = 'ok' | 'auth' | 'off' | 'err' | 'unknown';
 /**
  * Local state for a server's OAuth flow. `starting` → `authorizing` → `completed`
  * (or `failed`). Stored only in the panel — server-side state lives in the
- * McpOauthManager and is fetched via `/api/mcp-oauth/pending/:id`.
+ * McpOauthManager and is read with ExtensionService.GetMcpAuthRequest.
  */
 export type McpAuthFlowState =
     | { phase: 'starting' }

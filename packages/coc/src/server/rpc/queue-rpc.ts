@@ -27,7 +27,7 @@ export async function queueCall<T>(run: () => T | Promise<T>): Promise<T> {
 
 type Row = Record<string, unknown>;
 const CONTROL_PATHS = new Set(['paused', 'autopilot_paused', 'task_delay_minutes', 'autopilot_task_delay_minutes']);
-const CHAT_QUEUE_PATHS = ['queue.position', 'queue.priority', 'queue.frozen', 'queue.admitted'];
+const CHAT_QUEUE_PATHS = ['queue.position', 'queue.priority', 'queue.frozen', 'queue.admitted', 'queue.provider'];
 
 /** The queue task id behind a chat id, or undefined for chats outside the queue. */
 export function queueTaskIdOf(chatId: string): string | undefined {
@@ -140,6 +140,10 @@ export function updateChatQueue(ops: QueueOps | undefined, chat: Chat, paths: st
         }
         if (paths.includes('queue.admitted')) {
             if (q?.admitted) {ops.admit(taskId);} else {ops.unadmit(taskId);}
+        }
+        if (paths.includes('queue.provider')) {
+            if (!q?.provider) {throw new ConnectError('queue.provider is required', Code.InvalidArgument);}
+            await ops.setProvider(taskId, q.provider);
         }
     });
 }

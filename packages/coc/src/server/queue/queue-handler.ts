@@ -1,6 +1,6 @@
 /**
- * Thin router that delegates to focused route modules under routes/.
- * Each module owns one HTTP concern (enqueue, stats, control, follow-up, images).
+ * Builds the queue ops (reads, controls, enqueue, retry, summarize and a queued
+ * chat's provider) that ChatService serves; the queue has no REST routes left.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -8,8 +8,8 @@ import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';
-import { registerQueueEnqueueRoutes } from '../routes/queue-enqueue';
-import { registerQueueProviderRoutes } from '../routes/queue-provider';
+import { createQueueEnqueueOps } from '../routes/queue-enqueue';
+import { createQueueProviderOps } from '../routes/queue-provider';
 import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
@@ -62,7 +62,6 @@ export function registerQueueRoutes(
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
-    const enqueueOps = registerQueueEnqueueRoutes(routes, ctx);
-    registerQueueProviderRoutes(routes, ctx);
-    return Object.assign(createQueueOps(ctx), enqueueOps);
+    const enqueueOps = createQueueEnqueueOps(ctx);
+    return Object.assign(createQueueOps(ctx), enqueueOps, createQueueProviderOps(ctx));
 }

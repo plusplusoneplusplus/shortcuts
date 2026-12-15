@@ -270,6 +270,11 @@ export interface UnifiedRightPanelProps {
      * it is active; it portals its detail into that tab as the rail's does.
      */
     gitNavigator?: ReactNode;
+    /**
+     * Selects a host tab from outside the strip (e.g. "View thread" in a chat
+     * selects Threads). Each new `seq` selects `id` once; the user can switch away after.
+     */
+    hostActiveRequest?: { id: string; seq: number } | null;
 }
 
 export interface UnifiedPanelHostTab {
@@ -299,6 +304,7 @@ export function UnifiedRightPanel({
     hostTabs,
     onHide,
     gitNavigator,
+    hostActiveRequest = null,
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
@@ -342,6 +348,11 @@ export function UnifiedRightPanel({
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
+    const requestedHostSeq = hostActiveRequest?.seq;
+    const requestedHostId = hostActiveRequest?.id;
+    useEffect(() => {
+        if (requestedHostId !== undefined) setHostActiveId(requestedHostId);
+    }, [requestedHostSeq, requestedHostId]);
     useEffect(() => {
         if (hostActive !== null && !visitedHostTabs.has(hostActive)) setVisitedHostTabs(prev => new Set(prev).add(hostActive));
     }, [hostActive, visitedHostTabs]);

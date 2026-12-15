@@ -181,6 +181,12 @@ export interface ChatTurnSendOptionsInput {
     /** The chat's saved-environment variables and secrets (see `environments/chat-environment.ts`). */
     environmentVariables?: Record<string, string>;
     /**
+     * Context fraction at which Copilot starts its native background
+     * compaction (see `nativeCompactionOptions` in `processes/auto-compact.ts`).
+     * Omitted keeps the SDK default.
+     */
+    backgroundCompactionThreshold?: number;
+    /**
      * Resolved per-repo MCP allow-list. When present it is sent with
      * `loadDefaultMcpConfig: false` so disabled servers/tools never reach the
      * agent; `undefined` preserves the SDK's default config load.
@@ -237,7 +243,12 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         ...(input.policy.modelId ? { model: input.policy.modelId } : {}),
         ...(input.policy.reasoningEffort ? { reasoningEffort: input.policy.reasoningEffort } : {}),
         ...(input.policy.contextTier ? { contextTier: input.policy.contextTier } : {}),
-        infiniteSessions: { enabled: true },
+        infiniteSessions: {
+            enabled: true,
+            ...(input.backgroundCompactionThreshold !== undefined
+                ? { backgroundCompactionThreshold: input.backgroundCompactionThreshold }
+                : {}),
+        },
         ...(input.keepWarm ? { keepWarm: true as const, warmKey: input.warmKey, ...(input.pinWarm ? { pinWarm: true } : {}) } : {}),
         workingDirectory: input.workingDirectory,
         ...(input.additionalDirectories ? { additionalDirectories: input.additionalDirectories } : {}),

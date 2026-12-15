@@ -223,6 +223,12 @@ describe('buildChatTurnSendOptions', () => {
         expect(full.contextTier).toBe('long_context');
     });
 
+    it('passes a native background-compaction threshold only when given', () => {
+        expect(buildChatTurnSendOptions(sendInput()).infiniteSessions).toEqual({ enabled: true });
+        expect(buildChatTurnSendOptions(sendInput({ backgroundCompactionThreshold: 0.6 })).infiniteSessions)
+            .toEqual({ enabled: true, backgroundCompactionThreshold: 0.6 });
+    });
+
     it('gates keep-warm on the executor flag and scopes it by the warm key', () => {
         const cold = buildChatTurnSendOptions(sendInput({ keepWarm: false }));
         expect('keepWarm' in cold).toBe(false);

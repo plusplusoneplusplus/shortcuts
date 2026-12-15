@@ -12,6 +12,8 @@
  * dropped and the poller stops itself instead of refreshing the wrong panel.
  */
 
+import { mcpAuthApi } from '../../api/mcpAuth';
+
 export const AUTH_POLL_INTERVAL_MS = 2_000;
 export const AUTH_POLL_TIMEOUT_MS = 10 * 60 * 1_000;
 
@@ -51,7 +53,7 @@ interface PendingEntry {
 export class McpOAuthFlowController {
     private readonly pollers = new Map<string, ReturnType<typeof setInterval>>();
 
-    /** Begin polling `mcp-oauth/pending/:requestId` until it settles or times out. */
+    /** Begin polling the sign-in request (ExtensionService.GetMcpAuthRequest) until it settles or times out. */
     startPolling(options: McpOAuthStartOptions, handlers: McpOAuthPollHandlers): void {
         const {
             key,
@@ -65,28 +67,24 @@ export class McpOAuthFlowController {
         // Replace any existing poller for this key.
         this.stop(key);
 
-        const url = `${apiBase}/mcp-oauth/pending/${encodeURIComponent(requestId)}`;
+        const auth = mcpAuthApi({ apiBase });
         const startedAt = Date.now();
 
         const tick = async (): Promise<void> => {
             if (isStale?.()) { this.stop(key); return; }
             try {
-                const r = await fetch(url);
+                const entry: PendingEntry = await auth.get(requestId);
                 // The workspace may have switched during the round-trip.
                 if (isStale?.()) { this.stop(key); return; }
-                if (r.ok) {
-                    const entry = await r.json() as PendingEntry;
-                    if (isStale?.()) { this.stop(key); return; }
-                    if (entry.status === 'completed') {
-                        this.stop(key);
-                        handlers.onCompleted();
-                        return;
-                    }
-                    if (entry.status === 'failed') {
-                        this.stop(key);
-                        handlers.onFailed(entry.error ?? 'Authorization failed');
-                        return;
-                    }
+                if (entry.status === 'completed') {
+                    this.stop(key);
+                    handlers.onCompleted();
+                    return;
+                }
+                if (entry.status === 'failed') {
+                    this.stop(key);
+                    handlers.onFailed(entry.error ?? 'Authorization failed');
+                    return;
                 }
             } catch {
                 // Transient network error — keep polling until timeout.

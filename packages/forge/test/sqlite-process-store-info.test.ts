@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { SqliteProcessStore, getProcessInfo, type AIProcess } from '../src/index';
+import { processHeadsSql } from '../src/sqlite-process-store';
 
 let tmpDir: string;
 let store: SqliteProcessStore;
@@ -65,5 +66,36 @@ describe('SqliteProcessStore.listProcessHeads', () => {
         expect(a.endTime?.toISOString()).toBe('2026-01-01T00:01:00.000Z');
         expect(all.find(h => h.id === 'b')).toMatchObject({ archived: true, hasDreamStep: true });
         expect((await store.listProcessHeads({ workspaceId: 'ws1', status: ['completed'] })).map(h => h.id)).toEqual(['a']);
+    });
+});
+
+describe('listProcessHeads open marks and index', () => {
+    const base = { type: 'chat' as const, promptPreview: '', fullPrompt: 'big', status: 'completed' as const, startTime: new Date('2026-01-01T00:00:00Z') };
+
+    it('flags chats with a waiting question or a resolution mark', async () => {
+        await store.addProcess({ ...base, id: 'plain', metadata: { type: 'chat', workspaceId: 'ws1' } } as AIProcess);
+        await store.addProcess({ ...base, id: 'asks', metadata: { type: 'chat', workspaceId: 'ws1' }, pendingAskUser: [{ id: 'q', question: 'Go?' }] } as unknown as AIProcess);
+        await store.addProcess({ ...base, id: 'asked', metadata: { type: 'chat', workspaceId: 'ws1' }, pendingAskUser: [] } as unknown as AIProcess);
+        await store.addProcess({ ...base, id: 'marked', metadata: { type: 'chat', workspaceId: 'ws1', threadResolution: { resolved: false, at: '2026-01-02T00:00:00Z' } } } as AIProcess);
+        const heads = await store.listProcessHeads({ workspaceId: 'ws1' });
+        const open = Object.fromEntries(heads.map(h => [h.id, h.hasOpenMarks]));
+        expect(open).toEqual({ plain: false, asks: true, asked: false, marked: true });
+    });
+
+    it('reads heads from the covering index, never the processes rows', () => {
+        const db = store.getDatabase();
+        for (const statusCount of [0, 2]) {
+            const plan = db.prepare(`EXPLAIN QUERY PLAN ${processHeadsSql(statusCount)}`)
+                .all<{ detail: string }>('ws1', ...Array(statusCount).fill('completed')).map(row => row.detail).join(' | ');
+            expect(plan).toContain('USING COVERING INDEX idx_processes_ws_heads');
+        }
+    });
+
+    it('getProcessSummaries reads only the given ids', async () => {
+        for (const id of ['a', 'b', 'c']) {
+            await store.addProcess({ ...base, id, metadata: { type: 'chat', workspaceId: 'ws1' } } as AIProcess);
+        }
+        expect((await store.getProcessSummaries({ workspaceId: 'ws1', ids: ['a', 'c', 'missing'] })).entries.map(e => e.id).sort()).toEqual(['a', 'c']);
+        expect((await store.getProcessSummaries({ workspaceId: 'ws1', ids: [] })).entries).toEqual([]);
     });
 });

@@ -191,6 +191,12 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             await expectCode(c.run({ repoId: '', op: { case: 'fetch', value: {} } }), Code.InvalidArgument);
         });
 
+        it('answers invalid_argument for a clone without a url or parent_dir', async () => {
+            const c = client();
+            await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: '', parentDir: '/tmp', dirName: '' } } }), Code.InvalidArgument);
+            await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: 'https://example.com/a.git', parentDir: ' ', dirName: '' } } }), Code.InvalidArgument);
+        });
+
         it('answers not_found for a commit that is not a sha', async () => {
             await expectCode(client().getCommit({ repoId, sha: '../x' }), Code.NotFound);
             await expectCode(client().getCommit({ repoId, sha: '' }), Code.NotFound);

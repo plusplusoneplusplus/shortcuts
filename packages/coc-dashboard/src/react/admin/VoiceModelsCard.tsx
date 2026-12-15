@@ -13,45 +13,23 @@ import { SettingsCard } from './SettingsCard';
 import { AdminRow } from './adminControls';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
+import {
+    deleteVoiceModel,
+    downloadVoiceModel,
+    getVoice,
+    installVoiceEngine,
+    type VoiceDownloadState,
+    type VoiceInstallProgress,
+    type VoiceModelState,
+    type VoiceModelsState,
+} from '../api/voice';
 
-const MODELS_PATH = '/api/voice/models';
 const POLL_MS = 1000;
 
-export interface VoiceModelDownload {
-    receivedBytes: number;
-    totalBytes?: number;
-}
-
-export interface VoiceModelEntry {
-    id: string;
-    sizeMB: number;
-    englishOnly: boolean;
-    note: string;
-    recommended: boolean;
-    downloaded: boolean;
-    sizeBytes?: number;
-    download?: VoiceModelDownload;
-    error?: string;
-}
-
-export interface VoiceInstallState {
-    status: 'running' | 'failed' | 'done';
-    step: string;
-    receivedBytes?: number;
-    totalBytes?: number;
-    error?: string;
-}
-
-export interface VoiceModelsResponse {
-    selected: string;
-    engine: 'whisper-cpp' | 'foundry-local';
-    binary?: string;
-    problem?: string;
-    installer?: 'zip' | 'brew' | 'none';
-    homebrewInstallCommand?: string;
-    install?: VoiceInstallState;
-    models: VoiceModelEntry[];
-}
+export type VoiceModelDownload = VoiceDownloadState;
+export type VoiceModelEntry = VoiceModelState;
+export type VoiceInstallState = VoiceInstallProgress;
+export type VoiceModelsResponse = Omit<VoiceModelsState, 'live' | 'download'> & Partial<Pick<VoiceModelsState, 'live' | 'download'>>;
 
 export function formatModelSize(mb: number): string {
     return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
@@ -118,9 +96,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
 
     const load = useCallback(async () => {
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl(MODELS_PATH));
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const next = await res.json() as VoiceModelsResponse;
+            const next = await getVoice(adminServer);
             if (mounted.current) apply(next);
         } catch (err) {
             if (mounted.current) setError(`Could not load voice models: ${(err as Error).message}`);
@@ -147,10 +123,9 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const install = async () => {
         setBusy('install');
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl('/api/voice/install'), { method: 'POST' });
-            if (!res.ok && res.status !== 409) throw new Error(`HTTP ${res.status}`);
-            if (res.ok && mounted.current) apply(await res.json() as VoiceModelsResponse);
-            else await load();
+            const next = await installVoiceEngine(adminServer);
+            if (next && mounted.current) apply(next);
+            else if (!next) await load();
         } catch (err) {
             if (mounted.current) setError(`Could not start the install: ${(err as Error).message}`);
         } finally {
@@ -167,13 +142,8 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         setBusy(model);
         requested.current.add(model);
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl(`${MODELS_PATH}/download`), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model }),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            if (mounted.current) apply(await res.json() as VoiceModelsResponse);
+            const next = await downloadVoiceModel(model, adminServer);
+            if (mounted.current) apply(next);
         } catch (err) {
             requested.current.delete(model);
             if (mounted.current) setError(`Could not start the download: ${(err as Error).message}`);
@@ -185,9 +155,8 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const remove = async (model: string) => {
         setBusy(model);
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl(`${MODELS_PATH}/${encodeURIComponent(model)}`), { method: 'DELETE' });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            if (mounted.current) apply(await res.json() as VoiceModelsResponse);
+            const next = await deleteVoiceModel(model, adminServer);
+            if (mounted.current) apply(next);
         } catch (err) {
             if (mounted.current) setError(`Could not delete ${model}: ${(err as Error).message}`);
         } finally {

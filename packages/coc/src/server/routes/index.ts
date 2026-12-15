@@ -51,8 +51,8 @@ import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
-import { registerLanguageServerRoutes } from '../language-servers';
-import { registerVoiceRoutes } from '../voice/voice-routes';
+import { createLanguageServerOps } from '../language-servers';
+import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
@@ -73,7 +73,6 @@ import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
-import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
@@ -99,7 +98,7 @@ import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
-import { registerTerminalRoutes } from '../terminal/terminal-routes';
+import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -248,7 +247,7 @@ export interface RegisterRoutesOptions {
      * Publish the bound in-process enqueue capability back to the server layer so
      * the late-bound getter passed to the queue infrastructure (created before
      * routes) can hand it to executors. Powers the `send_message`
-     * tool. The callback runs the same machinery `POST /api/queue` uses
+     * tool. The callback runs the same machinery ChatService.CreateChat (`task`) uses
      * (`prepareTaskForEnqueue` + `enqueueViaBridge`) against the shared global
      * queue state.
      */
@@ -293,6 +292,8 @@ export interface RpcRouteDeps {
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
+    messagingRoutes: Route[];
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
@@ -307,7 +308,9 @@ export interface RpcRouteDeps {
     sandboxes: SandboxServiceDeps;
     stats: StatsOps;
     tasks: TasksFileOps;
+    terminals: TerminalOps;
     turnActions: TurnActions;
+    voice: VoiceOps;
     workItems: WorkItemOps;
 }
 
@@ -528,7 +531,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Publish the bound enqueue capability so executors (created before routes)
     // can offer the `send_message` tool. Reuses the exact machinery
-    // `POST /api/queue` uses: provider/effort defaults resolution, then route +
+    // ChatService.CreateChat (`task`) uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
     const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);
@@ -739,11 +742,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
-    registerAccountsRoutes(routes, dataDir);
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
-    registerTerminalRoutes(routes, store, opts.getTerminalSessionManager ?? (() => undefined), opts.resolvedConfig, opts.runtimeConfigService);
+    const terminalOps = createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -770,11 +772,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
-    registerVoiceRoutes(routes, {
+    const voiceOps = createVoiceOps({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });
-    registerLanguageServerRoutes(routes, dataDir);
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
@@ -870,9 +871,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
     };
 
-    // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
-    if (opts.mcpOauthManager) {
-        registerMcpOauthRoutes(routes, {
+    // MCP sign-in handlers (feature-flagged via mcpOauth.enabled): a private
+    // table ExtensionService runs in process (rpc/mcp-auth.ts), never on HTTP.
+    const mcpAuthRoutes: Route[] | undefined = opts.mcpOauthManager ? [] : undefined;
+    if (opts.mcpOauthManager && mcpAuthRoutes) {
+        registerMcpOauthRoutes(mcpAuthRoutes, {
             dataDir,
             startTeamsOAuth: (serverUrl, context) => teamsMessagingManager.startOAuth(serverUrl, context),
             cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
@@ -1097,7 +1100,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
     const questionRelay = new AskUserQuestionRelayHub({ store });
     opts.setAskUserQuestionRelay?.(questionRelay);
-    const teamsMessagingManager = registerTeamsMessagingRoutes(routes, {
+    // Teams/WhatsApp connection handlers: a private table MessagingService runs
+    // in process (rpc/messaging-connections.ts), never on the HTTP router.
+    const messagingRoutes: Route[] = [];
+    const teamsMessagingManager = registerTeamsMessagingRoutes(messagingRoutes, {
         isOwnMirrorMessage: (message, teamId, accountKey, isSelf) => isOwnDesktopMessagingPost({
             connector: 'teams', chatKey: `${teamId}\0${message.channelId}`,
             threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
@@ -1150,7 +1156,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remotes: workspaceDirectory,
     });
     const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
-        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, routes, decisionService,
+        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, routes: messagingRoutes, decisionService,
         launch: createTeamsIc3OwnCommandLaunch({
             bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
             getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
@@ -1168,7 +1174,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             }, dataDir, () => config.config),
         });
         const runtime = createTeamsReactionRuntime({
-            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService, routes,
+            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService, routes: messagingRoutes,
             onResult: async (job, source, signal) => {
                 signal.throwIfAborted();
                 const result = await resolveTeamsReactionOutcome(store, job, signal);
@@ -1185,7 +1191,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
         };
     })();
-    const whatsappMessagingManager = registerWhatsAppMessagingRoutes(routes, { dataDir });
+    const whatsappMessagingManager = registerWhatsAppMessagingRoutes(messagingRoutes, { dataDir });
     const whatsappBindings = new WhatsAppBindings(dataDir, { store, queue: queueFacade });
     let whatsappBindingRestore: Promise<void> | undefined;
     const ensureWhatsAppBindingsReady = () => whatsappBindingRestore ??= whatsappBindings.restore(store).catch(error => {
@@ -1549,6 +1555,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            messagingRoutes,
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
@@ -1564,6 +1571,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
+            terminals: terminalOps,
+            voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
@@ -1573,7 +1582,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
             }),
-            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            extensions: { dataDir, mcpAuthRoutes, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {
@@ -1582,6 +1591,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 },
                 onRepoChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
+                },
+                onProjectsReordered: () => {
+                    getWsServer()?.broadcastProcessEvent({ type: 'project-order-changed', timestamp: Date.now() });
                 },
             },
             ...(agentProvidersContext ? { providers: {

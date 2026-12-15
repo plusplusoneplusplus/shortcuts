@@ -98,6 +98,41 @@ service ExtensionService {
   // itself stays. An MCP server is removed from the config file that defines
   // it (FailedPrecondition when a member repo defines it).
   rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
+
+  // MCP server sign-ins (OAuth). A chat that needs one gets an
+  // McpAuthRequest; so does CreateMcpAuthRequest. Requests are filtered by
+  // repo_id / chat_id when given; Get, Update with retry and Delete with both
+  // set answer NotFound for a request of another chat.
+  rpc ListMcpAuthRequests(ListMcpAuthRequestsRequest) returns (ListMcpAuthRequestsResponse);
+  rpc GetMcpAuthRequest(GetMcpAuthRequestRequest) returns (GetMcpAuthRequestResponse);
+  // Starts signing in to one HTTP/SSE MCP server of the repo (or the global
+  // config). Answers already_authenticated when a valid token is cached.
+  // NotFound: unknown repo or server. InvalidArgument: a stdio server or one
+  // without a URL. Unavailable: no OAuth provider.
+  rpc CreateMcpAuthRequest(CreateMcpAuthRequestRequest) returns (CreateMcpAuthRequestResponse);
+  // Marks a request completed or failed. With retry the request completes
+  // and the chat's message that needed the sign-in is sent again.
+  // FailedPrecondition: a Teams sign-in that has not finished.
+  rpc UpdateMcpAuthRequest(UpdateMcpAuthRequestRequest) returns (UpdateMcpAuthRequestResponse);
+  rpc DeleteMcpAuthRequest(DeleteMcpAuthRequestRequest) returns (DeleteMcpAuthRequestResponse);
+
+  // Language servers of a repo: its stored config (definitions, search
+  // paths, turned-off ids) with the presets layered in, what it can install,
+  // and the live sessions. Only the config is stored; sessions live in memory.
+  rpc GetLanguageServers(GetLanguageServersRequest) returns (GetLanguageServersResponse);
+  // UpdateLanguageServers writes the fields in update_mask ("definitions",
+  // "search_paths", "disabled"); an empty mask replaces the whole config
+  // (omitted fields fall back to their defaults). An invalid config is
+  // refused whole with INVALID_ARGUMENT and a LanguageServerRejection detail
+  // (field errors plus the config still on disk).
+  rpc UpdateLanguageServers(UpdateLanguageServersRequest) returns (UpdateLanguageServersResponse);
+  // InstallLanguageServer installs a missing toolchain server (one of
+  // `installable`) into CoC's data folder and retries the repo's sessions of
+  // it. Can take minutes. INVALID_ARGUMENT when CoC cannot install it here.
+  rpc InstallLanguageServer(InstallLanguageServerRequest) returns (InstallLanguageServerResponse);
+  // RetryLanguageServer restarts one session. NOT_FOUND for an unknown
+  // session, UNAVAILABLE when the language-server runtime is off.
+  rpc RetryLanguageServer(RetryLanguageServerRequest) returns (RetryLanguageServerResponse);
 }
 
 enum ExtensionKind {
@@ -485,3 +520,177 @@ message DeleteExtensionRequest {
 }
 
 message DeleteExtensionResponse {}
+
+enum McpAuthStatus {
+  MCP_AUTH_STATUS_UNSPECIFIED = 0;
+  MCP_AUTH_STATUS_PENDING = 1;
+  MCP_AUTH_STATUS_COMPLETED = 2;
+  MCP_AUTH_STATUS_FAILED = 3;
+}
+
+message McpAuthRequest {
+  string id = 1;
+  string server_name = 2;
+  string server_url = 3;
+  // Open it in a browser to sign in; empty when the provider gives none.
+  string authorization_url = 4;
+  // The chat that needed the sign-in, if any.
+  string chat_id = 5;
+  string repo_id = 6;
+  McpAuthStatus status = 7;
+  // Milliseconds since the epoch.
+  int64 created_at = 8;
+  int64 updated_at = 9;
+  string error = 10;
+}
+
+message ListMcpAuthRequestsRequest {
+  McpAuthStatus status = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message ListMcpAuthRequestsResponse {
+  repeated McpAuthRequest requests = 1;
+}
+
+message GetMcpAuthRequestRequest {
+  string id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message GetMcpAuthRequestResponse {
+  McpAuthRequest request = 1;
+}
+
+message CreateMcpAuthRequestRequest {
+  string server_name = 1;
+  string repo_id = 2;
+  // Sign in again even when a token is cached.
+  bool force = 3;
+}
+
+message CreateMcpAuthRequestResponse {
+  // Empty when already_authenticated.
+  McpAuthRequest request = 1;
+  bool already_authenticated = 2;
+}
+
+message UpdateMcpAuthRequestRequest {
+  string id = 1;
+  // COMPLETED or FAILED.
+  McpAuthStatus status = 2;
+  string error = 3;
+  // Complete, then send the chat's message again.
+  bool retry = 4;
+  string repo_id = 5;
+  string chat_id = 6;
+}
+
+message UpdateMcpAuthRequestResponse {
+  McpAuthRequest request = 1;
+  // retry: the message was queued again.
+  bool retry_enqueued = 2;
+}
+
+message DeleteMcpAuthRequestRequest {
+  string id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message DeleteMcpAuthRequestResponse {}
+
+// A repo's language servers. Definitions are JSON objects in the
+// language-servers.json shape (id, displayName, command, args, languages,
+// fileExtensions, ...).
+message LanguageServers {
+  // As stored for this repo, without preset layering.
+  repeated google.protobuf.Struct definitions = 1;
+  // Presets layered with the repo's overrides: what settings show.
+  repeated google.protobuf.Struct effective = 2;
+  // Definitions available for lazy activation.
+  repeated google.protobuf.Struct startable = 3;
+  // Executable folders placed before the inherited PATH (~ = home folder).
+  repeated string search_paths = 4;
+  // Definition ids this repo turned off.
+  repeated string disabled = 5;
+  // Definition ids CoC can install on this machine with one click.
+  repeated string installable = 6;
+  // "ok", "missing" or "invalid".
+  string status = 7;
+  repeated LanguageServerWarning warnings = 8;
+  repeated LanguageServerSession sessions = 9;
+}
+
+message LanguageServerWarning {
+  string kind = 1;
+  string message = 2;
+}
+
+// One live session (a definition at a project root).
+message LanguageServerSession {
+  string id = 1;
+  string definition_id = 2;
+  string display_name = 3;
+  string project_root = 4;
+  // "starting", "ready", "indexing", "missing", "failed", ...
+  string status = 5;
+  string detail = 6;
+  string runtime = 7;
+  string recovery_command = 8;
+  google.protobuf.Timestamp last_attempt_at = 9;
+}
+
+message LanguageServerFieldError {
+  // Path in the request config, e.g. "definitions[0].command".
+  string field = 1;
+  string message = 2;
+}
+
+// Error detail of a refused UpdateLanguageServers.
+message LanguageServerRejection {
+  repeated LanguageServerFieldError errors = 1;
+  // The config still on disk, to restore the last valid state.
+  repeated google.protobuf.Struct definitions = 2;
+  repeated string search_paths = 3;
+  repeated string disabled = 4;
+}
+
+message GetLanguageServersRequest {
+  string repo_id = 1;
+}
+
+message GetLanguageServersResponse {
+  LanguageServers language_servers = 1;
+}
+
+message UpdateLanguageServersRequest {
+  string repo_id = 1;
+  // Only definitions, search_paths and disabled are read.
+  LanguageServers language_servers = 2;
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateLanguageServersResponse {
+  LanguageServers language_servers = 1;
+}
+
+message InstallLanguageServerRequest {
+  string repo_id = 1;
+  string definition_id = 2;
+}
+
+message InstallLanguageServerResponse {
+  LanguageServers language_servers = 1;
+}
+
+message RetryLanguageServerRequest {
+  string repo_id = 1;
+  string session_id = 2;
+}
+
+message RetryLanguageServerResponse {
+  LanguageServers language_servers = 1;
+}

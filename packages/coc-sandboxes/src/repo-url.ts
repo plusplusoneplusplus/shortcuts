@@ -11,7 +11,11 @@
  */
 
 export interface ParsedRepoUrl {
-    /** The URL as given, trimmed. Passed to git unchanged. */
+    /**
+     * The URL to clone, trimmed. It is the URL as given, except that an
+     * Azure DevOps ref-view segment (`_git/_optimized/` or `_git/_full/`) is
+     * removed, see {@link canonicalAdoCloneUrl}.
+     */
     url: string;
     /** Lowercased host, without user or port. */
     host: string;
@@ -30,6 +34,25 @@ function hasControlOrSpace(value: string): boolean {
         if (code <= 0x20 || code === 0x7f) {return true;}
     }
     return false;
+}
+
+/** Azure DevOps hosts whose repo URLs have the `/_git/` form. */
+function isAdoHttpHost(host: string): boolean {
+    return host === 'dev.azure.com' || host.endsWith('.visualstudio.com');
+}
+
+/**
+ * Azure DevOps serves the same repo under `_git/_optimized/<repo>` (Limited
+ * Refs: only the branches that matter to the caller) and `_git/_full/<repo>`
+ * (every ref), and a developer's own `origin` often uses one of them. Those
+ * paths are views for interactive clones: Git's first request (the ref list)
+ * succeeds on them, but the pack download that follows can fail with
+ * `RPC failed; HTTP 404`, which is how a sandbox clone of such a URL fails
+ * even with a valid sign-in. The sandbox clones the plain `_git/<repo>` URL,
+ * which is the same repository, and keys its shared clone on it.
+ */
+export function canonicalAdoCloneUrl(url: string): string {
+    return url.replace(/(\/_git)\/_(?:optimized|full)(?=\/[^/?#])/i, '$1');
 }
 
 function splitPath(rawPath: string): string[] | undefined {
@@ -53,7 +76,7 @@ export function parseSandboxRepoUrl(input: unknown): { ok: true; value: ParsedRe
     if (typeof input !== 'string' || input.trim().length === 0) {
         return { ok: false, error: 'repo url is required' };
     }
-    const url = input.trim();
+    let url = input.trim();
     if (url.length > 2048) {return { ok: false, error: 'repo url is too long' };}
     if (hasControlOrSpace(url)) {return { ok: false, error: 'repo url must not contain spaces or control characters' };}
     if (url.startsWith('-')) {return { ok: false, error: 'repo url must not start with "-"' };}
@@ -74,6 +97,10 @@ export function parseSandboxRepoUrl(input: unknown): { ok: true; value: ParsedRe
             return { ok: false, error: 'repo url is not a valid URL' };
         }
         host = parsed.hostname.toLowerCase();
+        if (isAdoHttpHost(host)) {
+            url = canonicalAdoCloneUrl(url);
+            parsed = new URL(url);
+        }
         rawPath = parsed.pathname;
     } else {
         const scp = SCP_LIKE.exec(url);

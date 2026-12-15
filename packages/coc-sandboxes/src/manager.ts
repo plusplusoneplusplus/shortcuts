@@ -32,7 +32,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxInfo, SandboxManagerStatus, SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
@@ -264,7 +264,8 @@ export class SandboxManager {
         const cachedRepos: SandboxManagerStatus['cachedRepos'] = [];
         let cacheBytes = 0;
         for (const clone of await this.listClones()) {
-            const key = path.relative(reposRoot, clone).split(path.sep).join('/').replace(/\.git$/, '').toLowerCase();
+            const named = (await fs.promises.readFile(path.join(clone, CLONE_KEY_FILE), 'utf-8').catch(() => '')).trim();
+            const key = named || path.relative(reposRoot, clone).split(path.sep).join('/').replace(/\.git$/, '').toLowerCase();
             const fetched = await fs.promises.stat(path.join(clone, 'FETCH_HEAD')).catch(() => undefined);
             cachedRepos.push({ repo: key, ...(fetched ? { lastFetchAt: new Date(fetched.mtimeMs).toISOString() } : {}) });
             cacheBytes += await this.cloneBytes(clone);
@@ -1002,6 +1003,7 @@ export class SandboxManager {
             // A bare clone maps branches onto local branches; track them as
             // remote-tracking refs instead so fetches never touch sandbox branches.
             await this.git(['config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], clone);
+            await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${repoKey(parsed)}\n`);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
         });
         return clone;
@@ -1032,13 +1034,31 @@ function parseRequestId(value: unknown): string | undefined {
     return value.trim() || undefined;
 }
 
-/** Shared bare clone of a URL under a sandbox location: `<location>/repos/<host>/<path>.git`. */
+/** File in a shared clone that names its repo (`host/owner/repo`), for status. */
+const CLONE_KEY_FILE = 'coc-sandbox-repo';
+
+/**
+ * Shared bare clone of a URL under a sandbox location:
+ * `<location>/repos/<name>-<8 hex>.git`, a short slug so Windows paths stay
+ * short (the hash is of the repo key, so every URL form of one repo shares
+ * it). A clone made before slugs, at `<location>/repos/<host>/<path>.git`,
+ * is used where it already exists.
+ */
 export function clonePath(location: string, url: string): string {
     const parsed = parseSandboxRepoUrl(url);
     if (!parsed.ok) {throw new Error(parsed.error);}
     const segments = [...parsed.value.segments];
     segments[segments.length - 1] = `${segments[segments.length - 1]}.git`;
-    return path.join(location, 'repos', parsed.value.host, ...segments);
+    const legacy = path.join(location, 'repos', parsed.value.host, ...segments);
+    if (fs.existsSync(path.join(legacy, 'HEAD'))) {return legacy;}
+    return path.join(location, 'repos', cloneSlug(parsed.value));
+}
+
+/** `<name>-<8 hex>.git` for a repo: lowercased name, safe characters only, at most 40 of them. */
+export function cloneSlug(parsed: ParsedRepoUrl): string {
+    const name = parsed.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'repo';
+    const hash = createHash('sha256').update(repoKey(parsed)).digest('hex').slice(0, 8);
+    return `${name}-${hash}.git`;
 }
 
 /** `host/owner/repo` for a parsed URL, lowercased: the key per-repo limits use. */

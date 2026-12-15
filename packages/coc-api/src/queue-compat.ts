@@ -404,6 +404,12 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
             return chat.queue.resolvedPrompt as Row;
         },
 
+        /** Enqueues a task in the old POST /api/queue body shape (`{ task }` = the created task row). */
+        async enqueue(request: object) {
+            const chat = (await rpc.createChat({ task: jsonClean(request) })).chat;
+            return { task: chat?.queue ? queueTaskRow(chat.queue) : { id: taskIdOfChat(chat?.id ?? '') } };
+        },
+
         /** Re-runs a failed or cancelled chat as a new one; `provider` restarts it on another provider. */
         async retry(taskId: string, options: { provider?: string } = {}) {
             const chat = (await rpc.createChat({ retryChatId: chatIdOfQueueTask(taskId), ...(options.provider ? { model: { provider: options.provider } } : {}) })).chat;
@@ -424,6 +430,18 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
         },
 
         /** Cancels a queued or running chat. */
+        /** The providers a queued chat can switch to ("auto" first when auto routing is on). */
+        async providerChoices(taskId: string) {
+            const chat = (await taskRead(rpc.getChat({ id: chatIdOfQueueTask(taskId), includeQueueProviders: true }))).chat;
+            return { providers: [...(chat?.queue?.providerChoices ?? [])] };
+        },
+
+        /** Switch a queued chat to `provider` ("auto" or a provider id); answers the updated task row. */
+        async setProvider(taskId: string, provider: string) {
+            await rpc.updateChat({ chat: { id: chatIdOfQueueTask(taskId), queue: { provider } }, updateMask: { paths: ['queue.provider'] } });
+            return this.getTask(taskId);
+        },
+
         async cancel(taskId: string, options: { reason?: string } = {}) {
             await rpc.stopChat({ id: chatIdOfQueueTask(taskId), reason: options.reason ?? '' });
             return { cancelled: true };

@@ -538,7 +538,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 refreshGitInfoForWorkspace(message.workspaceId, baseUrl);
             } else if (message.type === 'ralph-session-changed' && message.workspaceId) {
                 refreshAttentionForEvent(message.workspaceId, baseUrl);
-            } else if (message.type === 'workspace-topology-changed') {
+            } else if (message.type === 'workspace-topology-changed' || message.type === 'project-order-changed') {
                 fetchRepos('topology-change');
             }
         };
@@ -569,7 +569,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             if (msg.type === 'ralph-session-changed' && msg.workspaceId) {
                 refreshAttentionForEvent(msg.workspaceId);
             }
-            if (msg.type === 'workspace-topology-changed' || msg.type === 'server-topology-changed') {
+            if (msg.type === 'workspace-topology-changed' || msg.type === 'server-topology-changed' || msg.type === 'project-order-changed') {
                 fetchRepos('topology-change');
             } else if (msg.type === 'process-added' && msg.process) {
                 dispatch({ type: 'PROCESS_ADDED', process: msg.process });

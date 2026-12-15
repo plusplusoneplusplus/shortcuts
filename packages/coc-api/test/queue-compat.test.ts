@@ -60,6 +60,13 @@ describe('createQueueFacade (REST shapes over ChatService)', () => {
         await expect(facade().setTaskDelay({ scope: 'nope', delayMinutes: 1 })).rejects.toThrow(/scope/);
     });
 
+    it('enqueues a task body as a chat and answers with the task row', async () => {
+        const { task } = await facade().enqueue({ type: 'chat', displayName: 'Queued', payload: { kind: 'chat', prompt: 'Do it' } });
+        expect(task).toMatchObject({ type: 'chat', displayName: 'Queued', payload: { prompt: 'Do it' } });
+        expect(typeof task.id).toBe('string');
+        await expect(facade().enqueue({ payload: {} })).rejects.toThrow(/type/);
+    });
+
     it('answers an unknown task read as the task routes did', async () => {
         await expect(facade().getTask('no-such-task')).rejects.toThrow(/Task not found/);
         await expect(facade().images('no-such-task')).rejects.toThrow(/Task not found/);

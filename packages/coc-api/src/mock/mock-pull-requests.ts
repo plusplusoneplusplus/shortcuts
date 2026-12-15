@@ -27,6 +27,76 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
     const me = { id: 'u1', name: 'Mock User', login: 'mock-user' };
     const other = { id: 'u2', name: 'Other Dev', login: 'other-dev' };
     const fileDiff = '--- a/packages/coc-api/src/index.ts\n+++ b/packages/coc-api/src/index.ts\n@@ -1,2 +1,2 @@\n export * from \'./client\';\n-export const API_VERSION = 5;\n+export const API_VERSION = 6;\n';
+    // PR 1312: one file of each kind, so a Changes view can be tried on every case.
+    const changesFiles: Record<string, string> = {
+        'packages/coc-api/src/search.ts': [
+            'diff --git a/packages/coc-api/src/search.ts b/packages/coc-api/src/search.ts',
+            'index 1a2b3c4..5d6e7f8 100644',
+            '--- a/packages/coc-api/src/search.ts',
+            '+++ b/packages/coc-api/src/search.ts',
+            '@@ -10,6 +10,8 @@ export function snippetOf(text: string, query: string): Snippet {',
+            '     const lower = text.toLowerCase();',
+            '     const at = lower.indexOf(query.toLowerCase());',
+            '-    if (at < 0) {return { text: text.slice(0, 80), highlights: [] };}',
+            '+    if (at < 0) {',
+            '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };',
+            '+    }',
+            '     const start = Math.max(0, at - 20);',
+            '     return { text: text.slice(start, start + 80), highlights: [{ start: at - start, length: query.length }] };',
+            ' }',
+            '',
+        ].join('\n'),
+        'packages/coc-api/src/schedules.ts': [
+            'diff --git a/packages/coc-api/src/schedules.ts b/packages/coc-api/src/schedules.ts',
+            'new file mode 100644',
+            'index 0000000..9a8b7c6',
+            '--- /dev/null',
+            '+++ b/packages/coc-api/src/schedules.ts',
+            '@@ -0,0 +1,5 @@',
+            "+/** Next run of a schedule, or undefined when it is paused. */",
+            '+export function nextRun(schedule: { paused: boolean; next?: Date }): Date | undefined {',
+            '+    if (schedule.paused) {return undefined;}',
+            '+    return schedule.next;',
+            '+}',
+            '',
+        ].join('\n'),
+        'packages/coc-api/src/legacy-badges.ts': [
+            'diff --git a/packages/coc-api/src/legacy-badges.ts b/packages/coc-api/src/legacy-badges.ts',
+            'deleted file mode 100644',
+            'index 4c5d6e7..0000000',
+            '--- a/packages/coc-api/src/legacy-badges.ts',
+            '+++ /dev/null',
+            '@@ -1,3 +0,0 @@',
+            '-export function badgeOf(state: string): string {',
+            "-    return state === 'open' ? 'Open' : 'Closed';",
+            '-}',
+            '',
+        ].join('\n'),
+        'packages/coc-api/src/pr-badges.ts': [
+            'diff --git a/packages/coc-api/src/badges.ts b/packages/coc-api/src/pr-badges.ts',
+            'similarity index 88%',
+            'rename from packages/coc-api/src/badges.ts',
+            'rename to packages/coc-api/src/pr-badges.ts',
+            'index 2b3c4d5..6e7f8a9 100644',
+            '--- a/packages/coc-api/src/badges.ts',
+            '+++ b/packages/coc-api/src/pr-badges.ts',
+            '@@ -1,4 +1,4 @@',
+            "-/** Badge text for a chat's pull requests. */",
+            "+/** Badge text for a chat's pull request chips. */",
+            ' export function prBadge(count: number): string {',
+            "     return count === 1 ? '1 PR' : `${count} PRs`;",
+            ' }',
+            '',
+        ].join('\n'),
+        'docs/images/schedules.png': [
+            'diff --git a/docs/images/schedules.png b/docs/images/schedules.png',
+            'new file mode 100644',
+            'index 0000000..3f4e5d6',
+            'Binary files /dev/null and b/docs/images/schedules.png differ',
+            '',
+        ].join('\n'),
+    };
+    const changesDiffs = { '': Object.values(changesFiles).join(''), ...changesFiles };
     const pr = (number: number, title: string, state: PullRequestState, checks: ChecksState, minutesAgo: number, author = me) => create(PullRequestSchema, {
         number, title, state, checks, url: `https://github.com/example/shortcuts/pull/${number}`, repo: 'example/shortcuts', repoId: 'repo-shortcuts',
         author, sourceBranch: `feature/${number}`, targetBranch: 'main', createdAt: at(minutesAgo), updatedAt: at(minutesAgo / 2),
@@ -56,7 +126,7 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                 mine: false, commits: [], checks: [create(CheckSchema, { id: 'ck3', name: 'Windows tests', state: CheckState.FAILURE })], threads: [], diffs: {},
             },
             // The PRs the mock chats show as badges (fixtures.ts), so every badge opens.
-            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: {} },
+            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: changesDiffs },
             {
                 pullRequest: pr(1306, 'ci: cache the native build', PullRequestState.OPEN, ChecksState.FAILING, 400),
                 mine: true, commits: [], checks: [create(CheckSchema, { id: 'ck4', name: 'Native build', state: CheckState.FAILURE })], threads: [], diffs: {},
@@ -144,13 +214,18 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             if (req.sides) {
                 if (!req.path) {throw new ConnectError('path is required with sides', Code.InvalidArgument);}
                 const fileName = req.path.split('/').pop() ?? req.path;
-                const side = (prefix: string, ref: string) => ({
-                    $typeName: 'coc.v1.PullRequestFileSide' as const, ref, exists: diff !== '',
-                    content: diff.split('\n').filter(l => l.startsWith(prefix) || l.startsWith(' ')).map(l => l.slice(1)).join('\n'),
+                const binary = /^Binary files /m.test(diff);
+                const added = /^new file mode/m.test(diff);
+                const deleted = /^deleted file mode/m.test(diff);
+                // Hunk body lines only: skip the git headers (diff --git, index, ---/+++ and friends).
+                const body = diff.split('\n').filter(l => /^[-+ ]/.test(l) && !l.startsWith('--- ') && !l.startsWith('+++ '));
+                const side = (prefix: string, ref: string, exists: boolean) => ({
+                    $typeName: 'coc.v1.PullRequestFileSide' as const, ref, exists: diff !== '' && exists,
+                    content: binary || !exists ? '' : body.filter(l => l.startsWith(prefix) || l.startsWith(' ')).map(l => l.slice(1)).join('\n'),
                 });
                 return {
                     diff: '', fullContextUnavailable: false, fullContextUnavailableReason: '',
-                    sides: { $typeName: 'coc.v1.PullRequestFileSides', path: req.path, fileName, language: '', base: side('-', pr.pullRequest.baseSha), head: side('+', pr.pullRequest.headSha), binary: false, tooLarge: false },
+                    sides: { $typeName: 'coc.v1.PullRequestFileSides', path: req.path, fileName, language: '', base: side('-', pr.pullRequest.baseSha, !added), head: side('+', pr.pullRequest.headSha, !deleted), binary, tooLarge: false },
                 };
             }
             return { diff };

@@ -1,21 +1,14 @@
 /**
- * Voice dictation REST routes.
- *
- *   GET  /api/voice/status      — is dictation enabled, and is the engine ready?
- *   POST /api/voice/transcribe  — body: audio/wav; response: { text }
- *   GET  /api/voice/models      — whisper.cpp model catalog with download state
- *   POST /api/voice/models/download — body: { model }; starts a background download
- *   DELETE /api/voice/models/:model — removes a downloaded model file
- *   POST /api/voice/install     — one-click whisper.cpp install (Windows zip, macOS brew)
+ * Voice dictation, served over ServerService (GetVoice, InstallVoice,
+ * DeleteVoiceModel, TranscribeVoice in rpc/server-service.ts): engine status,
+ * the whisper.cpp model catalog with downloads, the one-click whisper.cpp
+ * install (Windows zip, macOS brew) and transcription of WAV clips.
  *
  * Transcription runs on this machine only (whisper.cpp, or Foundry Local on
  * localhost). The dashboard always sends audio to the server that serves it,
  * never to a remote clone.
  */
 
-import type * as http from 'http';
-import type { Route } from '../types';
-import { readJsonBody, sendError, sendJson } from '../shared/router';
 import { getServerLogger } from '../logging/server-logger';
 import {
     deleteWhisperModel,
@@ -58,7 +51,7 @@ export interface VoiceConfig {
     foundryModel?: string;
 }
 
-export interface VoiceRouteDeps {
+export interface VoiceOpsDeps {
     dataDir: string;
     getConfig: () => VoiceConfig | undefined;
     /** Test seams. */
@@ -226,108 +219,58 @@ export function isWav(buf: Buffer): boolean {
     return buf.length > 44 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE';
 }
 
-function readBodyBuffer(req: http.IncomingMessage, maxBytes: number): Promise<Buffer | null> {
-    return new Promise((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        let tooLarge = false;
-        req.on('data', (chunk: Buffer) => {
-            size += chunk.length;
-            if (size > maxBytes) { tooLarge = true; return; }
-            chunks.push(chunk);
-        });
-        req.on('end', () => resolve(tooLarge ? null : Buffer.concat(chunks)));
-        req.on('error', reject);
-    });
+/** Why a voice operation failed: the RPC code follows the kind. */
+export class VoiceOpError extends Error {
+    constructor(readonly kind: 'disabled' | 'invalid' | 'busy' | 'downloading' | 'engine' | 'failed', message: string) {
+        super(message);
+    }
 }
 
-export function registerVoiceRoutes(routes: Route[], deps: VoiceRouteDeps): void {
+export interface VoiceOps {
+    status(): Promise<VoiceStatus>;
+    models(): VoiceModelsResponse;
+    /** Downloads `model` in the background, or with none starts the whisper.cpp install. */
+    install(model?: string): VoiceModelsResponse;
+    deleteModel(model: string): VoiceModelsResponse;
+    transcribe(wav: Buffer): Promise<string>;
+}
+
+export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
     const config = (): VoiceConfig => deps.getConfig() ?? {};
-
-    routes.push({
-        method: 'GET',
-        pattern: '/api/voice/status',
-        handler: async (_req, res) => {
-            sendJson(res, await getVoiceStatus(deps.dataDir, config()));
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: '/api/voice/models',
-        handler: async (_req, res) => {
-            sendJson(res, listVoiceModels(deps.dataDir, config()));
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: '/api/voice/models/download',
-        handler: async (req, res) => {
-            let model: unknown;
-            try {
-                model = (await readJsonBody<{ model?: unknown }>(req, 4096))?.model;
-            } catch {
-                sendError(res, 400, 'Expected a JSON body');
-                return;
+    return {
+        status: () => getVoiceStatus(deps.dataDir, config()),
+        models: () => listVoiceModels(deps.dataDir, config()),
+        install(model) {
+            if (model === undefined || model === '') {
+                if (startWhisperInstall(deps.dataDir, deps.installDeps) === false) {
+                    throw new VoiceOpError('busy', 'whisper.cpp is already installing');
+                }
+            } else {
+                if (!isWhisperModel(model)) throw new VoiceOpError('invalid', 'Unknown model');
+                startWhisperModelDownload(deps.dataDir, model, deps.fetchImpl);
             }
-            if (!isWhisperModel(model)) { sendError(res, 400, 'Unknown model'); return; }
-            startWhisperModelDownload(deps.dataDir, model, deps.fetchImpl);
-            sendJson(res, listVoiceModels(deps.dataDir, config()), 202);
+            return listVoiceModels(deps.dataDir, config());
         },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: '/api/voice/install',
-        handler: async (req, res) => {
-            req.resume();
-            if (startWhisperInstall(deps.dataDir, deps.installDeps) === false) {
-                sendError(res, 409, 'whisper.cpp is already installing');
-                return;
-            }
-            sendJson(res, listVoiceModels(deps.dataDir, config()), 202);
+        deleteModel(model) {
+            if (!isWhisperModel(model)) throw new VoiceOpError('invalid', 'Unknown model');
+            if (!deleteWhisperModel(deps.dataDir, model)) throw new VoiceOpError('downloading', 'The model is downloading');
+            return listVoiceModels(deps.dataDir, config());
         },
-    });
-
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/voice\/models\/([^/]+)$/,
-        handler: async (_req, res, match) => {
-            const model = decodeURIComponent(match?.[1] ?? '');
-            if (!isWhisperModel(model)) { sendError(res, 400, 'Unknown model'); return; }
-            if (!deleteWhisperModel(deps.dataDir, model)) { sendError(res, 409, 'The model is downloading'); return; }
-            sendJson(res, listVoiceModels(deps.dataDir, config()));
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: '/api/voice/transcribe',
-        handler: async (req, res) => {
+        async transcribe(wav) {
             const cfg = config();
-            if (cfg.enabled !== true) {
-                req.resume();
-                sendError(res, 404, 'Voice dictation is disabled');
-                return;
-            }
-            const wav = await readBodyBuffer(req, MAX_VOICE_UPLOAD_BYTES);
-            if (!wav) { sendError(res, 413, 'Recording is too long'); return; }
-            if (!isWav(wav)) { sendError(res, 400, 'Expected a WAV recording'); return; }
+            if (cfg.enabled !== true) throw new VoiceOpError('disabled', 'Voice dictation is disabled');
+            if (wav.length > MAX_VOICE_UPLOAD_BYTES) throw new VoiceOpError('invalid', 'Recording is too long');
+            if (!isWav(wav)) throw new VoiceOpError('invalid', 'Expected a WAV recording');
             try {
-                const text = deps.transcribe
+                return deps.transcribe
                     ? await deps.transcribe(wav, cfg)
                     : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl, deps.serverPool);
-                sendJson(res, { text });
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
-                if (err instanceof VoiceUserError) {
-                    sendError(res, 503, message);
-                    return;
-                }
+                if (err instanceof VoiceUserError) throw new VoiceOpError('engine', message);
                 getServerLogger().warn({ err: message }, 'voice transcription failed');
-                sendError(res, 500, `Transcription failed: ${message}`);
+                throw new VoiceOpError('failed', `Transcription failed: ${message}`);
             }
         },
-    });
+    };
 }

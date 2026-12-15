@@ -71,6 +71,7 @@ describe('sqlite-schema', () => {
             'idx_processes_ws_status_activity',
             'idx_processes_ws_seen',
             'idx_processes_ws_activity',
+            'idx_processes_ws_heads',
             'idx_processes_activity',
             'idx_task_groups_workspace_type',
             'idx_task_group_members_group',

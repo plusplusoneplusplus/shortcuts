@@ -342,7 +342,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect(requests.list(workspaceId)).toEqual([]);
         expect(admissions.list(workspaceId)).toEqual([]);
         expect(destinationInfra.queueFacade.getAll()).toEqual([]);
-        expect(outbound.some(url => url.endsWith('/api/queue') || url.includes('/message'))).toBe(false);
+        expect(outbound.some(url => url.endsWith('/CreateChat') || url.includes('/message'))).toBe(false);
         expect(warn).toHaveBeenCalledWith({
             category: 'remote-delegation-admission', phase: 'validation',
             correlationId: expect.stringMatching(/^[a-f0-9]{16}$/),
@@ -409,7 +409,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect(JSON.stringify(result)).not.toContain('private-fixture-input');
         expect(JSON.stringify(result)).not.toContain('secret');
         expect(executionPosts).toBe(0);
-        expect(outbound.some(url => url.endsWith('/api/queue'))).toBe(false);
+        expect(outbound.some(url => url.endsWith('/CreateChat'))).toBe(false);
         expect(fs.readFileSync(file, 'utf8')).toBe('[{"private-fixture-input":"secret"}]');
     });
 

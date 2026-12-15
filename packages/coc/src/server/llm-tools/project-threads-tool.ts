@@ -197,9 +197,12 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
-        const chatStatus = link.chatStatus ?? link.state;
+        // Nothing runs in a closed or deleted sandbox: a started thread there with no listed chat is finished.
+        const closed = link.state === 'started' && !link.chatStatus && (link.sandboxStatus === 'parked' || link.sandboxStatus === 'removed');
+        const chatStatus = link.chatStatus ?? (closed ? 'completed' : link.state);
         const status = (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
-        const mark = marks.threadMarks?.[`sandbox:${link.id}`];
+        // The thread's own mark (its chat's, or its sandbox's removal) and the project's: the later one wins.
+        const mark = latestMark(link.resolvedAt ? { resolved: true, at: link.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}`]);
         rows.push({
             title: link.title,
             threadId: link.id,
@@ -207,7 +210,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(link.parentProcessId === deps.orchestratorProcessId ? { startedBy: 'the orchestrator' } : {}),
             where: 'sandbox',
             status,
-            resolved: isResolvedThread({ status: link.chatStatus ?? link.state, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
+            resolved: isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             ...(link.error && !link.chatStatus ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),
@@ -221,9 +224,19 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                 startedBy: link.title,
                 where: 'sandbox',
                 status: (chat.status === 'running' || chat.status === 'cancelling') && chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
-                resolved: isResolvedThread({ status: chat.status, activityAt: chat.activityAt, mark: marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`] }, marks.adoptedAt),
+                resolved: isResolvedThread({
+                    status: chat.status,
+                    activityAt: chat.activityAt,
+                    mark: latestMark(chat.resolvedAt ? { resolved: true, at: chat.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`]),
+                }, marks.adoptedAt),
             });
         }
     }
     return rows;
+}
+
+/** The later of two Resolve / Reopen marks, so a Reopen in the project outlasts an older Resolve on the thread. */
+function latestMark(a: { resolved: boolean; at: string } | undefined, b: { resolved: boolean; at: string } | undefined): { resolved: boolean; at: string } | undefined {
+    if (!a || !b) return a ?? b;
+    return Date.parse(b.at) > Date.parse(a.at) ? b : a;
 }

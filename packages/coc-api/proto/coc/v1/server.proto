@@ -24,6 +24,30 @@ service ServerService {
   rpc AdmitDelegation(AdmitDelegationRequest) returns (AdmitDelegationResponse);
   // GetDelegationReceipt reads an admitted request's receipt again.
   rpc GetDelegationReceipt(GetDelegationReceiptRequest) returns (GetDelegationReceiptResponse);
+  // Voice dictation on this machine: engine state and the whisper.cpp model
+  // catalog. Transcription always runs on the server that serves the client.
+  rpc GetVoice(GetVoiceRequest) returns (GetVoiceResponse);
+  // InstallVoice downloads a whisper.cpp model in the background (`model`),
+  // or, with no model, starts the one-click whisper.cpp install. ALREADY_EXISTS
+  // while whisper.cpp is installing; INVALID_ARGUMENT for an unknown model.
+  rpc InstallVoice(InstallVoiceRequest) returns (InstallVoiceResponse);
+  // DeleteVoiceModel removes a downloaded model (FAILED_PRECONDITION while it
+  // downloads).
+  rpc DeleteVoiceModel(DeleteVoiceModelRequest) returns (DeleteVoiceModelResponse);
+  // TranscribeVoice turns a WAV recording (16 kHz mono works best; at most
+  // 25 MB) into text. FAILED_PRECONDITION while dictation is off,
+  // UNAVAILABLE with how to fix it when the engine is missing.
+  rpc TranscribeVoice(TranscribeVoiceRequest) returns (TranscribeVoiceResponse);
+  // Terminal sessions of a repo on this machine, live and exited. Terminal
+  // input and output stay on the /ws WebSocket; these manage the sessions.
+  // Empty when terminals are off.
+  rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
+  // DeleteTerminal kills a session. NOT_FOUND when it is already gone.
+  rpc DeleteTerminal(DeleteTerminalRequest) returns (DeleteTerminalResponse);
+  // RestartTerminal respawns an exited session in its recorded directory,
+  // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
+  // still runs.
+  rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
 }
 
 message GetDelegationCapabilitiesRequest {}
@@ -56,6 +80,139 @@ message GetDelegationReceiptRequest {
 
 message GetDelegationReceiptResponse {
   string receipt_json = 1;
+}
+
+message VoiceDownload {
+  int64 received_bytes = 1;
+  // From Content-Length; 0 when unknown.
+  int64 total_bytes = 2;
+}
+
+message VoiceModel {
+  // whisper.cpp model id, for example "base.en".
+  string id = 1;
+  int32 size_mb = 2;
+  bool english_only = 3;
+  string note = 4;
+  bool recommended = 5;
+  bool downloaded = 6;
+  // Bytes on disk when downloaded.
+  int64 size_bytes = 7;
+  // Set while it downloads.
+  VoiceDownload download = 8;
+  // Why the last download failed.
+  string error = 9;
+}
+
+// The running or last one-click whisper.cpp install.
+message VoiceInstall {
+  // "running", "failed" or "done".
+  string status = 1;
+  string step = 2;
+  int64 received_bytes = 3;
+  int64 total_bytes = 4;
+  string error = 5;
+}
+
+message Voice {
+  bool enabled = 1;
+  // "whisper-cpp" or "foundry-local".
+  string engine = 2;
+  bool ready = 3;
+  // Live previews: the client may re-send the phrase being spoken about once
+  // a second (whisper.cpp with whisper-server).
+  bool live = 4;
+  // The selected model (voice.model, or the Foundry model).
+  string model = 5;
+  // whisper.cpp: the selected model is on disk.
+  bool model_downloaded = 6;
+  // whisper.cpp: the selected model is downloading.
+  VoiceDownload download = 7;
+  // Why the engine is not ready, with how to fix it.
+  string problem = 8;
+  // Path of the whisper.cpp CLI when found.
+  string binary = 9;
+  // How InstallVoice installs whisper.cpp here: "zip", "brew" or "none".
+  string installer = 10;
+  string homebrew_install_command = 11;
+  VoiceInstall install = 12;
+  // whisper.cpp model catalog with download state.
+  repeated VoiceModel models = 13;
+}
+
+message GetVoiceRequest {}
+
+message GetVoiceResponse {
+  Voice voice = 1;
+}
+
+message InstallVoiceRequest {
+  // A model id to download; empty installs whisper.cpp itself.
+  string model = 1;
+}
+
+message InstallVoiceResponse {
+  Voice voice = 1;
+}
+
+message DeleteVoiceModelRequest {
+  string model = 1;
+}
+
+message DeleteVoiceModelResponse {
+  Voice voice = 1;
+}
+
+message TranscribeVoiceRequest {
+  bytes audio = 1;
+}
+
+message TranscribeVoiceResponse {
+  string text = 1;
+}
+
+message Terminal {
+  string id = 1;
+  string repo_id = 2;
+  // "running" or "exited"; exited sessions are read-only and restartable.
+  string status = 3;
+  int32 cols = 4;
+  int32 rows = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp last_activity_at = 7;
+  // PID of the live PTY; 0 once it exited.
+  int32 pid = 8;
+  google.protobuf.Timestamp exited_at = 9;
+  optional int32 exit_code = 10;
+  // Working directory the shell started in (reused by restart).
+  string cwd = 11;
+  string title = 12;
+}
+
+message ListTerminalsRequest {
+  string repo_id = 1;
+}
+
+message ListTerminalsResponse {
+  repeated Terminal terminals = 1;
+}
+
+message DeleteTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message DeleteTerminalResponse {}
+
+message RestartTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message RestartTerminalResponse {
+  Terminal terminal = 1;
+  // Set when the recorded directory was gone and the repo root was used.
+  string notice = 2;
 }
 
 message GetServerRequest {}
