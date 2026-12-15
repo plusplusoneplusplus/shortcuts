@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create, toJson } from '@bufbuild/protobuf';
-import { capacityMessage, GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
+import { GetSandboxCapacityResponseSchema, SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
 import { SandboxDiskCard, formatGb } from '../../../src/react/admin/SandboxDiskCard';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), server: {} as { fetch: typeof fetch; apiBase: string } }));
@@ -11,15 +11,15 @@ vi.mock('../../../src/react/admin/adminTarget', () => ({
 
 const GB = 1024 ** 3;
 const CAPACITY_URL = 'https://configured.example.test/rpc/coc.v1.SandboxService/GetSandboxCapacity';
-/** A GetSandboxCapacity answer for a status (disk fields overridable). */
-const caps = (disk: { freeBytes?: number } = {}, extra: object = {}) => new Response(JSON.stringify(toJson(GetSandboxCapacityResponseSchema,
-    create(GetSandboxCapacityResponseSchema, capacityMessage({
-        version: 1, state: 'ok', enabled: true,
-        capacity: { max: 10, active: 2, preparing: 0, parked: 0 },
-        perRepo: { default: 5, usage: [] },
-        disk: { location: '/data/sandboxes', freeBytes: 42 * GB, minFreeBytes: 5 * GB, cacheBytes: 0, ...disk },
-        cachedRepos: [], auth: [], ...extra,
-    })))), { headers: { 'content-type': 'application/json' } });
+/** A GetSandboxCapacity answer (disk fields and others overridable). */
+const caps = (disk: { freeBytes?: number; cacheBytes?: number } = {}, extra: MessageInitShape<typeof GetSandboxCapacityResponseSchema> = {}) => {
+    const freeBytes = 'freeBytes' in disk ? disk.freeBytes : 42 * GB;
+    return new Response(JSON.stringify(toJson(GetSandboxCapacityResponseSchema, create(GetSandboxCapacityResponseSchema, {
+        state: SandboxCapacityState.OK, enabled: true, max: 10, active: 2, preparing: 0, parked: 0, maxPerRepo: 5,
+        location: '/data/sandboxes', freeBytes: BigInt(freeBytes ?? 0), minFreeBytes: BigInt(5 * GB), cacheBytes: BigInt(disk.cacheBytes ?? 0),
+        ...extra,
+    }))), { headers: { 'content-type': 'application/json' } });
+};
 
 describe('SandboxDiskCard', () => {
     beforeEach(() => {
@@ -45,10 +45,10 @@ describe('SandboxDiskCard', () => {
     });
 
     it('shows the clone cache and sign-ins when the machine reports status', async () => {
-        mocks.fetch.mockResolvedValue(caps({ cacheBytes: 2 * GB } as object, {
-            capacity: { max: 10, active: 2, preparing: 0, parked: 3 },
+        mocks.fetch.mockResolvedValue(caps({ cacheBytes: 2 * GB }, {
+            parked: 3,
             cachedRepos: [{ repo: 'github.com/acme/app' }, { repo: 'dev.azure.com/org/p/_git/r' }],
-            auth: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'github.com', ok: true, how: 'gh' }],
+            signIns: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'github.com', ok: true, how: 'gh' }],
         }));
         render(<SandboxDiskCard />);
         await flush();

@@ -34,7 +34,7 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
-import { sandboxThreadJson } from '@plusplusoneplusplus/coc-api';
+import { sandboxThreadJson } from '../../../src/server/sandboxes/sandbox-messages';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
