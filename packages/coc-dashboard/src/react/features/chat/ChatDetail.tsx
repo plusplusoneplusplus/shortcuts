@@ -153,6 +153,8 @@ import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
 import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
+import { plainNetworkMessage } from '../remote-shell/networkError';
+import { remoteServerLabelForUrl } from '../remote-shell/remoteConnectionStatus';
 import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -348,7 +350,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const currentReadError = readError?.scope === readScope ? readError : null;
     const onNotFoundRef = useRef(onNotFound);
     onNotFoundRef.current = onNotFound;
-    const displayedError = currentReadError?.message ?? error;
+    const displayedError = plainNetworkMessage(currentReadError?.message ?? error, remoteServerLabelForUrl(historyBaseUrl));
     const [sessionExpired, setSessionExpired] = useState(false);
     const [isStreaming, setIsStreaming] = useState(false);
     const [suggestions, setSuggestions] = useState<string[]>([]);

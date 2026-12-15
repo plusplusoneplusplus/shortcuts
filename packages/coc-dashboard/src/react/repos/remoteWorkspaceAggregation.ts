@@ -26,6 +26,7 @@ import { CocClient } from '../api/coc-client';
 import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
+import { NETWORK_ERROR_TEXT } from '../features/remote-shell/networkError';
 import { setRemoteReachability } from '../features/remote-shell/remoteConnectionStatus';
 import {
     loadRemoteWorkspaceCache,
@@ -151,7 +152,6 @@ export function describeRemoteLoadError(error: unknown, serverLabel?: string): {
     return { message: raw.trim() || 'Could not load projects', outdated };
 }
 
-const NETWORK_ERROR_TEXT = /failed to fetch|networkerror|network request failed|load failed|econnrefused|econnreset|enotfound|ehostunreach|etimedout|socket hang up|fetch failed/i;
 
 /** True when the request never got an answer from the server (as opposed to an error the server sent). */
 export function isUnreachableError(error: unknown): boolean {

@@ -58,3 +58,32 @@ export function ServerOfflineNote({ label, state, className }: { label: string; 
         </div>
     );
 }
+
+/** Top of a remote project's page (and the thread open in it): the server is offline and what shows is what was loaded before. */
+export function ProjectServerOfflineBanner({ project, onRetry }: {
+    project: { serverId?: string; serverLabel?: string; connection?: ProjectSection['connection']; baseUrl?: string };
+    onRetry?: () => void | Promise<void>;
+}) {
+    const offline = useServerOffline(project);
+    const [retrying, setRetrying] = useState(false);
+    const mounted = useRef(true);
+    useEffect(() => () => { mounted.current = false; }, []);
+    if (!project.baseUrl || !offline) { return null; }
+    const label = project.serverLabel ?? 'this server';
+    const retry = () => {
+        if (!onRetry || retrying) { return; }
+        setRetrying(true);
+        void Promise.resolve(onRetry()).catch(() => {}).finally(() => { if (mounted.current) { setRetrying(false); } });
+    };
+    return (
+        <div role="alert" data-testid="project-server-offline"
+            className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#e5e5e5] bg-[#fff8e6] px-3.5 py-1.5 text-[12.5px] text-[#5c4300] dark:border-[#2b2b2b] dark:bg-[#2d2616] dark:text-[#e5c77a]">
+            <span className="min-w-0 flex-1">
+                {retrying ? 'Reconnecting…' : `Can't reach ${label}. It is offline, so you see what was loaded before; new changes will not show.`}
+            </span>
+            {onRetry && !retrying && (
+                <button type="button" onClick={retry} data-testid="project-server-offline-retry" className="shrink-0 rounded px-1.5 text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
+            )}
+        </div>
+    );
+}

@@ -121,6 +121,16 @@ export function getRemoteSocketState(baseUrl: string): RemoteSocketState | undef
     return sockets.get(baseUrl);
 }
 
+/** Display label of the registry server at a base URL, when the registry knows it. */
+export function remoteServerLabelForUrl(baseUrl: string | undefined): string | undefined {
+    const wanted = normalizeUrl(baseUrl);
+    if (!wanted) return undefined;
+    for (const entry of servers.values()) {
+        if (normalizeUrl(entry.baseUrl) === wanted) return entry.label;
+    }
+    return undefined;
+}
+
 function normalizeUrl(url: string | undefined): string | undefined {
     return url ? url.replace(/\/+$/, '') : undefined;
 }
