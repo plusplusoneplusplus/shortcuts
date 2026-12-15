@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { plainSnippetText, snippetParts } from '../../../../src/react/layout/quick-switcher/searchSnippets';
+import { leadToFirstHit, plainSnippetText, snippetParts } from '../../../../src/react/layout/quick-switcher/searchSnippets';
 
 const text = (snippet: string) => snippetParts(snippet).map((p) => p.text).join('');
 
@@ -49,5 +49,19 @@ describe('search snippets', () => {
             { text: 'a b ', hit: false },
             { text: 'c', hit: true },
         ]);
+    });
+
+    it('moves the first highlight near the start so one line shows it', () => {
+        const parts = leadToFirstHit(snippetParts('We looked at the store replacement path for a while before the <mark>restart</mark> loop showed up'));
+        const line = parts.map(p => p.text).join('');
+        expect(line.startsWith('…')).toBe(true);
+        expect(line.indexOf('restart')).toBeLessThanOrEqual(26);
+        expect(parts.find(p => p.hit)).toEqual({ text: 'restart', hit: true });
+        expect(parts[0].text).toBe('…for a while before the ');
+    });
+
+    it('keeps a short lead and snippets with no highlight unchanged', () => {
+        expect(leadToFirstHit(snippetParts('a <mark>b</mark> c'))).toEqual(snippetParts('a <mark>b</mark> c'));
+        expect(leadToFirstHit(snippetParts('no highlight here at all, only a long line of text'))).toEqual(snippetParts('no highlight here at all, only a long line of text'));
     });
 });

@@ -11,6 +11,7 @@ let mockProjectsShell = false;
 const summaries = vi.fn();
 const search = vi.fn();
 const getRepoGroup = vi.hoisted(() => vi.fn());
+const listSandboxThreads = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../src/react/utils/config', async () => {
     const actual = await vi.importActual<any>('../../../src/react/utils/config');
@@ -18,6 +19,7 @@ vi.mock('../../../src/react/utils/config', async () => {
 });
 vi.mock('../../../src/react/repos/repoGroupService', () => ({
     getRepoGroup: async (...args: unknown[]) => (await import('../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
+    listSandboxThreads,
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ processes: { summaries, search } }),
@@ -44,6 +46,8 @@ describe('QuickSwitcher', () => {
         mockProjectsShell = false;
         getRepoGroup.mockReset();
         getRepoGroup.mockRejectedValue(new Error('not a project'));
+        listSandboxThreads.mockReset();
+        listSandboxThreads.mockResolvedValue([]);
         search.mockReset();
         search.mockResolvedValue({ results: [] });
         window.location.hash = '';
@@ -305,6 +309,96 @@ describe('QuickSwitcher', () => {
             expect(screen.queryByText('Project chat')).toBeNull();
             fireEvent.click(screen.getByText('Started simple chat in remote sandbox'));
             expect(window.location.hash).toBe('#repos/group-coc/chats/queue_own');
+        });
+    });
+
+    describe('why a result matched', () => {
+        it('shows one line of the matching message with the match highlighted, and the time since last activity', async () => {
+            const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+            summaries.mockResolvedValue({ summaries: [
+                { id: 'stale', workspaceId: 'ws-a', title: 'Preventing Stale Inbound Writes After Store Replacement', activityAt: hoursAgo(3) },
+                { id: 'titled', workspaceId: 'ws-a', title: 'Restart loop after upgrade', activityAt: hoursAgo(30) },
+            ] });
+            search.mockResolvedValue({ results: [
+                { processId: 'stale', workspaceId: 'ws-a', processTitle: 'Preventing Stale Inbound Writes After Store Replacement', snippet: 'We looked at the store replacement path for a while before the <mark>restart</mark> loop showed up', startTime: hoursAgo(80), promptPreview: '' },
+                { processId: 'far', workspaceId: 'ws-b', processTitle: 'Old notes', snippet: 'a <mark>restart</mark> fixed it', startTime: hoursAgo(24 * 20), promptPreview: '' },
+            ] });
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            await waitFor(() => expect(screen.getByText('Restart loop after upgrade')).toBeTruthy());
+            fireEvent.change(screen.getByRole('combobox'), { target: { value: 'restart' } });
+            // Before message results arrive, a chat whose title only holds the letters in order is not listed.
+            expect(screen.queryByText('Preventing Stale Inbound Writes After Store Replacement')).toBeNull();
+            await waitFor(() => expect(screen.getByText('Preventing Stale Inbound Writes After Store Replacement')).toBeTruthy());
+            const rows = screen.getAllByTestId('quick-switcher-item').filter(row => row.dataset.kind === 'chat');
+            // Title match first, then message matches newest first.
+            expect(rows.map(row => row.querySelector('.font-medium')?.textContent)).toEqual(['Restart loop after upgrade', 'Preventing Stale Inbound Writes After Store Replacement', 'Old notes']);
+            const stale = rows[1];
+            const snippet = stale.querySelector('[data-testid="quick-switcher-snippet"]')!;
+            expect(snippet.className).toContain('truncate');
+            expect(snippet.querySelector('mark')?.textContent).toBe('restart');
+            expect(snippet.textContent!.startsWith('…')).toBe(true);
+            expect(stale.querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('3h ago');
+            expect(rows[0].querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('yesterday');
+            // A chat outside the recent list says its time is when it started.
+            expect(rows[2].querySelector('[data-testid="quick-switcher-activity"]')?.textContent).toBe('started 2w ago');
+        });
+    });
+
+    describe('project sandbox threads', () => {
+        const link = (over: Record<string, unknown> = {}) => ({
+            id: 'link1', projectId: 'group-coc', serverId: 'srv-box', serverLabel: 'Box', sandboxId: 'sb1', workspaceId: 'sandbox-sb1',
+            title: 'Restart flake on connected server', chatId: 'remote-chat', sandboxChats: [
+                { chatId: 'child-chat', title: 'Child restart probe' },
+            ], ...over,
+        });
+        let matchMedia: typeof window.matchMedia | undefined;
+        beforeEach(() => {
+            mockProjectsShell = true;
+            matchMedia = window.matchMedia;
+            publishDashboardTopology(null, [
+                { id: 'ws-a', name: 'alpha', rootPath: 'a' } as any,
+                { id: 'group-coc', name: 'CoC', virtual: true } as any,
+                { id: 'group-far', name: 'Far', virtual: true, baseUrl: 'http://remote.test', remote: { serverId: 'srv1', serverLabel: 'Box', baseUrl: 'http://remote.test', serverKind: 'url', connection: 'online' } } as any,
+            ]);
+            listSandboxThreads.mockImplementation(async (id: string) => (id === 'group-coc' ? [link()] : []));
+        });
+        afterEach(() => { (window as any).matchMedia = matchMedia; });
+
+        it('finds a thread that runs on a connected server by title, with one listing per local project and none per result', async () => {
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            fireEvent.change(screen.getByRole('combobox'), { target: { value: 'restart' } });
+            await waitFor(() => expect(screen.getByText('Restart flake on connected server')).toBeTruthy());
+            expect(screen.getByText('Child restart probe')).toBeTruthy();
+            const row = screen.getByText('Restart flake on connected server').closest('[data-testid="quick-switcher-item"]')!;
+            expect(row.querySelector('[data-testid="quick-switcher-detail"]')?.textContent).toBe('CoC · Sandbox on Box');
+            await waitFor(() => expect(search).toHaveBeenCalled());
+            // Only this computer's project is listed (a remote project lists its own), once.
+            expect(listSandboxThreads.mock.calls).toEqual([['group-coc']]);
+            // Narrow (no Threads panel): the thread's own page, as the project page opens it.
+            fireEvent.click(row);
+            expect(window.location.hash).toBe('#repos/group-coc/remote-chats/link1');
+        });
+
+        it('opens the thread in the project\'s Threads panel on wide screens', async () => {
+            (window as any).matchMedia = (query: string) => ({ matches: query === '(min-width: 1024px)', media: query, addEventListener() {}, removeEventListener() {} });
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            fireEvent.change(screen.getByRole('combobox'), { target: { value: 'child restart' } });
+            await waitFor(() => expect(screen.getByText('Child restart probe')).toBeTruthy());
+            fireEvent.click(screen.getByText('Child restart probe'));
+            expect(window.location.hash).toBe('#repos/group-coc/project?thread=sandbox%3Alink1%3Achild-chat');
+        });
+
+        it('lists no sandbox threads in the classic look', async () => {
+            mockProjectsShell = false;
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            fireEvent.change(screen.getByRole('combobox'), { target: { value: 'restart' } });
+            await waitFor(() => expect(search).toHaveBeenCalled());
+            expect(listSandboxThreads).not.toHaveBeenCalled();
+            expect(screen.queryByText('Restart flake on connected server')).toBeNull();
         });
     });
 });
