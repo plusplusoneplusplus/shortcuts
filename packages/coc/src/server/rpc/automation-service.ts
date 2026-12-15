@@ -16,16 +16,20 @@ import { repoOnBlockError } from '../schedule/repo-schedule-on';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
 import type { DreamOps } from '../dreams/dream-ops';
+import { RefineError, type ScheduleExtras } from '../schedule/schedule-extras';
 
 export interface AutomationServiceDeps {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
     manager: Pick<ScheduleManager, 'getSchedules' | 'getSchedule' | 'addSchedule' | 'updateSchedule' | 'removeSchedule'
-        | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>;
+        | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>
+        & Partial<Pick<ScheduleManager, 'moveSchedule' | 'createApiToken' | 'deleteApiToken'>>;
     /** A chat's own loops and pull request watches. */
     chats?: ChatAutomations;
     /** Dream cards and runs (ListDreamCards, UpdateDreamCard, RunAutomation on a dreams id). */
     dreams?: DreamOps;
+    /** Prompt refinement and repo-event status (schedule/schedule-extras.ts). */
+    extras?: ScheduleExtras;
 }
 
 /** The workspace and schedule an automation id names; NotFound when it isn't one. */
@@ -116,7 +120,9 @@ function scheduleBody(a: Automation, paths: readonly string[] | undefined): Reco
     return body;
 }
 
-const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_stop']);
+const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_stop', 'source', 'api_token']);
+/** Paths UpdateAutomation applies itself, not through the schedule update body. */
+const EXTRA_PATHS = new Set(['source', 'api_token']);
 
 /** AutomationService over the schedule manager: one automation = one schedule. */
 export function registerAutomationService(router: ConnectRouter, deps: AutomationServiceDeps): void {
@@ -210,7 +216,16 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             const chat = chatKey(req.id);
             if (chat) {return { automation: await deps.chats!.get(chat.workspaceId, chat.key, req.id) };}
             const { workspaceId, entry } = await find(req.id);
-            return { automation: toAutomation(workspaceId, entry, true) };
+            if (!req.includeEvents) {return { automation: toAutomation(workspaceId, entry, true) };}
+            const events = deps.extras?.events;
+            const source = events?.status(workspaceId) ?? { state: 'idle' as const };
+            return {
+                automation: toAutomation(workspaceId, entry, true),
+                eventSource: { state: source.state, repo: source.repo ?? '', reason: source.reason ?? '', lastPolledAt: ts(source.lastPolledAt) },
+                skippedEvents: (events?.skips(workspaceId, entry.id) ?? []).map(skip => ({
+                    at: ts(skip.at), event: skip.event, action: skip.action, summary: skip.summary, url: skip.url, reason: skip.reason,
+                })),
+            };
         },
 
         async createAutomation(req) {
@@ -245,15 +260,43 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
                 return { automation: await deps.chats!.setState(chat.workspaceId, chat.key, req.automation.id, req.automation.state) };
             }
             const { workspaceId, entry } = await find(req.automation.id);
-            const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, paths));
-            if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
-            if (parsed.value.events !== undefined && entry.source === 'repo') {
-                const onError = repoOnBlockError(parsed.value.events ?? []);
-                if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+            const plain = paths.filter(p => !EXTRA_PATHS.has(p));
+            let updated: ScheduleEntry = entry;
+            if (plain.length > 0) {
+                const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, plain));
+                if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+                if (parsed.value.events !== undefined && entry.source === 'repo') {
+                    const onError = repoOnBlockError(parsed.value.events ?? []);
+                    if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+                }
+                const next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                if (!next) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
+                updated = next;
             }
-            const updated = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
-            if (!updated) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
-            return { automation: toAutomation(workspaceId, updated, true) };
+            let apiToken = '';
+            if (paths.includes('api_token')) {
+                const on = req.automation.triggers.some(t => t.kind.case === 'api');
+                if (!manager.createApiToken || !manager.deleteApiToken) {throw new ConnectError('API triggers are not served here', Code.Unimplemented);}
+                if (on) {apiToken = await manager.createApiToken(workspaceId, updated.id);}
+                else {await manager.deleteApiToken(workspaceId, updated.id);}
+                updated = manager.getSchedule(workspaceId, updated.id) ?? updated;
+            }
+            if (paths.includes('source')) {
+                const source = req.automation.source;
+                if (source !== AutomationSource.USER && source !== AutomationSource.REPO) {throw new ConnectError('source must be USER or REPO', Code.InvalidArgument);}
+                const destination = source === AutomationSource.REPO ? 'repo' : 'user';
+                if (destination === 'repo') {
+                    const onError = repoOnBlockError(updated.events);
+                    if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+                }
+                if (!manager.moveSchedule) {throw new ConnectError('moving automations is not served here', Code.Unimplemented);}
+                try {
+                    updated = await manager.moveSchedule(workspaceId, updated.id, destination);
+                } catch (error) {
+                    throw new ConnectError(error instanceof Error ? error.message : 'Failed to move the automation', Code.InvalidArgument);
+                }
+            }
+            return { automation: toAutomation(workspaceId, updated, true), apiToken };
         },
 
         async deleteAutomation(req) {
@@ -299,6 +342,21 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
         listDreamCards: req => dreams.listDreamCards(req),
         updateDreamCard: req => dreams.updateDreamCard(req),
+
+        async refineAutomationPrompt(req) {
+            if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
+            if (!deps.extras) {throw new ConnectError('prompt refinement is not served here', Code.Unimplemented);}
+            const workspaceId = req.projectId || req.repoId;
+            await ensureLoaded(workspaceId).catch(() => { /* refinement needs only the folder */ });
+            try {
+                const { refined, raw } = await deps.extras.refine(workspaceId, { instructions: req.prompt, hint: req.hint, model: req.model });
+                return { prompt: refined, raw };
+            } catch (error) {
+                if (!(error instanceof RefineError)) {throw error;}
+                const code = { invalid: Code.InvalidArgument, unavailable: Code.Unavailable, timeout: Code.DeadlineExceeded, failed: Code.Internal }[error.kind];
+                throw new ConnectError(error.message, code);
+            }
+        },
     };
     router.service(AutomationService, impl);
 }

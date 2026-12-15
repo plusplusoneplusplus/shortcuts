@@ -157,7 +157,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     };
 
     const handleMove = async (scheduleId: string, destination: 'user' | 'repo') => {
-        await client.schedules.move(workspaceId, scheduleId, destination);
+        await schedulesApi(client).move(workspaceId, scheduleId, destination);
         fetchSchedules();
     };
 
