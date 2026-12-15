@@ -20,7 +20,7 @@ const json = (value: unknown) => new Response(JSON.stringify(value), { headers: 
 function serve(preview = async () => ({ type: 'file', path: artifactPath, resolvedWorkspaceId: 'same' })) {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(String(input), 'http://localhost:4000');
-        return json(url.pathname.endsWith('/health') ? { serverIdentity: 'destination' }
+        return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
             : url.pathname.endsWith('/files/preview') ? await preview()
                 : { process: { id: 'chat', type: 'chat', metadata: { workspaceId: 'same' } } });
     });
@@ -92,6 +92,9 @@ describe('chat reference to a workspace its server no longer lists', () => {
         window.history.replaceState(null, '', gone);
         render(<DashboardChatReferenceRoute hash={gone} />);
         expect((await screen.findByTestId('chat-reference-gone')).textContent).toContain('no longer on Owner');
+        // Laid out like other error states: padded, with a real Retry button.
+        expect(screen.getByTestId('chat-reference-route').className).toContain('p-6');
+        expect(screen.getByTestId('chat-reference-retry').className).toContain('rounded-md');
         expect(fetcher).not.toHaveBeenCalled();
         expect(location.hash).toBe(gone);
     });

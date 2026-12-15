@@ -25,7 +25,7 @@ describe('BackgroundTasksIndicator', () => {
             backgroundTotalActive: 1,
         });
         render(<BackgroundTasksIndicator backgroundTasks={state} />);
-        expect(screen.getByText('Waiting for background tasks')).toBeDefined();
+        expect(screen.getByText('Background tasks running')).toBeDefined();
     });
 
     it('renders the indicator when shells are active', () => {
@@ -34,7 +34,7 @@ describe('BackgroundTasksIndicator', () => {
             backgroundTotalActive: 1,
         });
         render(<BackgroundTasksIndicator backgroundTasks={state} />);
-        expect(screen.getByText('Waiting for background tasks')).toBeDefined();
+        expect(screen.getByText('Background tasks running')).toBeDefined();
     });
 
     it('shows singular agent count label for one agent', () => {
@@ -202,5 +202,40 @@ describe('BackgroundTasksIndicator', () => {
         });
         render(<BackgroundTasksIndicator backgroundTasks={state} />);
         expect(screen.getByText('⏳')).toBeDefined();
+    });
+
+    describe('reply finished, only background tasks left (agentIdle)', () => {
+        const idleState = () => makeState({
+            agentIdle: true,
+            backgroundShells: [{ id: 'b1', description: 'coc serve --port 4917' }, { id: 'b2' }],
+            backgroundTotalActive: 2,
+        });
+
+        it('says the reply is finished and lists every running task without a click', () => {
+            render(<BackgroundTasksIndicator backgroundTasks={idleState()} onStop={() => {}} />);
+            expect(screen.getByText('Reply finished · still running')).toBeDefined();
+            expect(screen.queryByText('Background tasks running')).toBeNull();
+            expect(screen.getByText(/coc serve --port 4917/)).toBeDefined();
+            expect(screen.getByText('"b2"')).toBeDefined();
+            expect(screen.getByText('Messages you send now go to the agent right away.')).toBeDefined();
+            expect(screen.queryByText('⏳')).toBeNull();
+            expect(screen.getByTestId('background-tasks-indicator').getAttribute('data-agent-idle')).toBe('true');
+        });
+
+        it('offers Stop, calls it once and shows that it is stopping', () => {
+            let stops = 0;
+            render(<BackgroundTasksIndicator backgroundTasks={idleState()} onStop={() => { stops++; }} />);
+            const button = screen.getByTestId('background-tasks-stop');
+            fireEvent.click(button);
+            fireEvent.click(button);
+            expect(stops).toBe(1);
+            expect(button.textContent).toBe('Stopping…');
+        });
+
+        it('shows no Stop button while the agent is still working', () => {
+            render(<BackgroundTasksIndicator backgroundTasks={{ ...idleState(), agentIdle: false }} onStop={() => {}} />);
+            expect(screen.queryByTestId('background-tasks-stop')).toBeNull();
+            expect(screen.getByText('Background tasks running')).toBeDefined();
+        });
     });
 });

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CocClient } from '../../../api/coc-client';
 import type { Canvas, CanvasVersion, CanvasVersionMeta } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SaveState } from '../canvas-panel-model';
-import { canvasesApi, isRecordConflict } from '../../../api/canvases';
+import { canvasesApi, isRecordConflict } from '../canvasRecords';
 
 export interface UseCanvasVersionsOptions {
     client: CocClient;

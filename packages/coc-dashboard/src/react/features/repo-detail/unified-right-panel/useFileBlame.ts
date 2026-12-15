@@ -8,15 +8,15 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BlameResponse } from '@plusplusoneplusplus/coc-api';
 import { getGitReviewClient } from '../../git/diff/diffSource';
-import { gitApi } from '../../../api/git';
+import { gitService } from '../../git/gitService';
 
 export type FileBlameState =
     | { status: 'off' }
     | { status: 'loading' }
     | { status: 'error'; message: string; retry: () => void }
-    | { status: 'loaded'; blame: GitFileBlameResponse };
+    | { status: 'loaded'; blame: BlameResponse };
 
 export interface UseFileBlameOptions {
     /** Whether blame is shown; `false` drops any pending answer. */
@@ -39,7 +39,7 @@ export function useFileBlame({ enabled, workspaceId, routingRef, filePath }: Use
             setState({ status: 'error', message: reason instanceof Error ? reason.message : String(reason), retry: load });
         };
         try {
-            gitApi(getGitReviewClient(workspaceId, routingRef)).getFileBlame(workspaceId, filePath).then(
+            gitService(getGitReviewClient(workspaceId, routingRef)).blame({ repoId: workspaceId, path: filePath }).then(
                 blame => { if (request === requestRef.current) setState({ status: 'loaded', blame }); },
                 fail,
             );

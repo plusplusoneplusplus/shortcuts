@@ -175,7 +175,7 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: suggestions       → { suggestions: string[], turnIndex: number }
  *   event: ask-user          → { questionId, question, type, options?, defaultValue?, turnIndex }
  *   event: token-usage       → { turnIndex, tokenUsage, cumulativeTokenUsage?, conversationCostEstimate?, sessionTokenLimit?, sessionCurrentTokens?, sessionSystemTokens?, sessionToolTokens?, sessionConversationTokens? }
- *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain }
+ *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain, agentIdle }
  *   event: compaction        → ProviderCompactionEvent (id, phase, trigger, execution?, tokensBefore?, tokensAfter?, error?)
  *   event: canvas-updated    → { canvasId, title, revision, editor }
  *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
@@ -421,6 +421,7 @@ export async function streamChatActivity(
                 backgroundShells: event.backgroundShells,
                 backgroundTotalActive: event.backgroundTotalActive,
                 backgroundWaitingForDrain: event.backgroundWaitingForDrain,
+                agentIdle: event.backgroundAgentIdle === true,
             });
         } else if (event.type === 'compaction' && event.compaction) {
             send('compaction', event.compaction);
@@ -471,6 +472,7 @@ export async function streamChatActivity(
                 backgroundShells: snapshot.backgroundShells,
                 backgroundTotalActive: snapshot.backgroundTotalActive,
                 backgroundWaitingForDrain: snapshot.backgroundWaitingForDrain,
+                agentIdle: snapshot.agentIdle === true,
             });
         }
     }

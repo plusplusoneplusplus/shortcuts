@@ -12,7 +12,12 @@
  */
 
 import type { editor as monacoEditor, IMarkdownString } from 'monaco-editor';
-import type { GitFileBlameCommit, GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import type { BlameResponse, Commit } from '@plusplusoneplusplus/coc-api';
+
+/** The blame fields these decorations read. */
+export type FileBlameData = Pick<BlameResponse, 'lines' | 'commits'>;
+type BlameCommit = Pick<Commit, 'sha' | 'shortSha' | 'subject' | 'author' | 'committedAt'>;
 import type { EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { NOT_COMMITTED_LABEL, blameRuns, mapBlameToBuffer, splitBufferLines } from './fileBlameModel';
 
@@ -33,14 +38,15 @@ function fit(text: string, width: number): string {
     return text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
 }
 
-function formatDay(date: string): string {
-    const parsed = new Date(date);
-    return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+function formatDay(date: Timestamp | undefined): string {
+    return date ? timestampDate(date).toISOString().slice(0, 10) : '';
 }
 
+const commitsBySha = (blame: FileBlameData) => new Map(blame.commits.map(c => [c.sha, c as BlameCommit]));
+
 /** The compact label shown on the first line of a run. */
-export function formatBlameLabel(commit: GitFileBlameCommit | null): string {
-    const text = commit ? `${fit(commit.author, AUTHOR_WIDTH)} ${formatDay(commit.date)}` : NOT_COMMITTED_LABEL;
+export function formatBlameLabel(commit: BlameCommit | null): string {
+    const text = commit ? `${fit(commit.author, AUTHOR_WIDTH)} ${formatDay(commit.committedAt)}` : NOT_COMMITTED_LABEL;
     return fit(text, FILE_BLAME_LABEL_WIDTH - 2).padEnd(FILE_BLAME_LABEL_WIDTH);
 }
 
@@ -52,16 +58,15 @@ function escapeMarkdown(text: string): string {
  * The hover shown for every line of a run. With `openCommand`, the short hash
  * links to that Monaco command (the only command the hover trusts).
  */
-export function formatBlameHover(commit: GitFileBlameCommit | null, openCommand?: string): IMarkdownString {
+export function formatBlameHover(commit: BlameCommit | null, openCommand?: string): IMarkdownString {
     if (!commit) return { value: escapeMarkdown(NOT_COMMITTED_LABEL) };
-    const date = new Date(commit.date);
-    const when = Number.isNaN(date.getTime()) ? commit.date : date.toLocaleString();
-    const hash = `\`${commit.shortHash}\``;
+    const when = commit.committedAt ? timestampDate(commit.committedAt).toLocaleString() : '';
+    const hash = `\`${commit.shortSha}\``;
     return {
         value: [
             `**${escapeMarkdown(commit.subject)}**`,
             `${escapeMarkdown(commit.author)} · ${escapeMarkdown(when)}`,
-            openCommand ? `[${hash}](command:${openCommand}?${encodeURIComponent(JSON.stringify([commit.hash]))} "Open commit")` : hash,
+            openCommand ? `[${hash}](command:${openCommand}?${encodeURIComponent(JSON.stringify([commit.sha]))} "Open commit")` : hash,
         ].join('\n\n'),
         ...(openCommand ? { isTrusted: { enabledCommands: [openCommand] } } : {}),
     };
@@ -69,15 +74,16 @@ export function formatBlameHover(commit: GitFileBlameCommit | null, openCommand?
 
 /** Builds one decoration per buffer line for the given blame and buffer text. */
 export function buildBlameDecorations(
-    blame: GitFileBlameResponse,
+    blame: FileBlameData,
     text: string,
     cursorStopsNone: monacoEditor.InjectedTextCursorStops,
     openCommand?: string,
 ): monacoEditor.IModelDeltaDecoration[] {
     const blank = ' '.repeat(FILE_BLAME_LABEL_WIDTH);
     const decorations: monacoEditor.IModelDeltaDecoration[] = [];
+    const commits = commitsBySha(blame);
     for (const run of blameRuns(mapBlameToBuffer(blame.lines, splitBufferLines(text)))) {
-        const commit = run.hash ? blame.commits[run.hash] ?? null : null;
+        const commit = run.hash ? commits.get(run.hash) ?? null : null;
         const hoverMessage = formatBlameHover(commit, openCommand);
         const inlineClassName = commit ? FILE_BLAME_LABEL_CLASS : `${FILE_BLAME_LABEL_CLASS} ${FILE_BLAME_UNCOMMITTED_CLASS}`;
         for (let line = run.startLine; line <= run.endLine; line++) {
@@ -91,7 +97,7 @@ export function buildBlameDecorations(
                         content: line === run.startLine ? formatBlameLabel(commit) : blank,
                         inlineClassName,
                         cursorStops: cursorStopsNone,
-                        ...(commit ? { attachedData: commit.hash } : {}),
+                        ...(commit ? { attachedData: commit.sha } : {}),
                     },
                 },
             });
@@ -106,14 +112,15 @@ export function buildBlameDecorations(
  */
 export function attachFileBlameDecorations(
     { editor, monaco, model }: Pick<EditorModelMountContext, 'editor' | 'monaco' | 'model'>,
-    blame: GitFileBlameResponse,
+    blame: FileBlameData,
     onOpenCommit: (hash: string) => void,
 ): () => void {
     const cursorStopsNone = monaco.editor.InjectedTextCursorStops.None;
+    const known = commitsBySha(blame);
     // Monaco commands are global, so each attachment links to its own command.
     const openCommand = `${FILE_BLAME_OPEN_COMMIT_COMMAND}.${++nextAttachmentId}`;
     const command = monaco.editor.registerCommand(openCommand, (_accessor: unknown, hash: unknown) => {
-        if (typeof hash === 'string' && blame.commits[hash]) onOpenCommit(hash);
+        if (typeof hash === 'string' && known.has(hash)) onOpenCommit(hash);
     });
     const build = () => buildBlameDecorations(blame, model.getValue(), cursorStopsNone, openCommand);
     const collection = editor.createDecorationsCollection(build());
@@ -124,7 +131,7 @@ export function attachFileBlameDecorations(
         if (!('detail' in event.target)) return;
         const detail = event.target.detail as { injectedText?: { options: monacoEditor.InjectedTextOptions } };
         const hash = detail?.injectedText?.options.attachedData;
-        if (typeof hash === 'string' && blame.commits[hash]) onOpenCommit(hash);
+        if (typeof hash === 'string' && known.has(hash)) onOpenCommit(hash);
     });
     return () => {
         click.dispose();

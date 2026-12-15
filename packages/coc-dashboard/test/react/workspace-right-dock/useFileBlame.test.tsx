@@ -20,7 +20,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
 
 import { useFileBlame, type UseFileBlameOptions } from '../../../src/react/features/repo-detail/unified-right-panel/useFileBlame';
 
-const BLAME = { lines: [{ hash: 'h1', text: 'x' }], commits: {} };
+const BLAME = { lines: [{ sha: 'h1', text: 'x' }], commits: [] };
 
 function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -83,7 +83,7 @@ describe('useFileBlame', () => {
         getFileBlame.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         const { result, rerender } = renderHook((props: UseFileBlameOptions) => useFileBlame(props), { initialProps: BASE });
         rerender({ ...BASE, filePath: 'src/other.ts' });
-        const fresh = { lines: [], commits: {} };
+        const fresh = { lines: [], commits: [] };
         await act(async () => { second.resolve(fresh); });
         await act(async () => { first.resolve(BLAME); });
         expect(result.current).toEqual({ status: 'loaded', blame: fresh });

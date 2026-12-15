@@ -902,6 +902,9 @@ message StopChatRequest {
 
 message StopChatResponse {
   Chat chat = 1;
+  // Text of the messages that were queued for the chat and not yet sent;
+  // Stop drops them from the queue, so clients put them back in the composer.
+  repeated string restored_messages = 2;
 }
 
 message ListMessagesRequest {

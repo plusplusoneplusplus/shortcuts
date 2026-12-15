@@ -12,7 +12,9 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ProjectService, createCocClient, createCocTransport, createWorkspacesFacade } from '@plusplusoneplusplus/coc-api';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { Client } from '@connectrpc/connect';
+import { ProjectService, createCocClient, createCocTransport, type Repo } from '@plusplusoneplusplus/coc-api';
 
 export interface WorkspaceWireResponse {
     status: number;
@@ -60,7 +62,7 @@ function parse(body: unknown): Record<string, unknown> | undefined {
 export async function workspaceRequest(url: string, options: { method?: string; body?: unknown } = {}): Promise<WorkspaceWireResponse> {
     const parsed = new URL(url);
     const method = (options.method ?? 'GET').toUpperCase();
-    const facade = createWorkspacesFacade(createCocClient(ProjectService, createCocTransport({ baseUrl: parsed.origin })));
+    const facade = workspacesFacade(createCocClient(ProjectService, createCocTransport({ baseUrl: parsed.origin })));
     const body = parse(options.body);
     if (!body) {return reply(400, { error: 'Invalid JSON body' });}
     try {
@@ -99,4 +101,50 @@ export async function workspaceRequest(url: string, options: { method?: string; 
         const status = STATUS[e.code] ?? 500;
         return reply(status, { error: e.rawMessage, code: REST_CODE[status] ?? 'INTERNAL_ERROR' });
     }
+}
+
+/** A Repo in the old workspace JSON shape; empty fields are left out. */
+function workspaceJson(r: Repo): Record<string, unknown> {
+    return {
+        id: r.id, name: r.name, rootPath: r.rootPath,
+        ...(r.color ? { color: r.color } : {}),
+        ...(r.remoteUrl ? { remoteUrl: r.remoteUrl } : {}),
+        ...(r.description ? { description: r.description } : {}),
+        isGitRepo: r.isGitRepo,
+        copyPath: r.copyPath || r.rootPath,
+        ...(r.wsl ? { wsl: { distro: r.wsl.distro || null } } : {}),
+        ...(r.virtual ? { virtual: true } : {}),
+        ...(r.projectIcon ? { projectIcon: r.projectIcon } : {}),
+        ...(r.projectColor ? { projectColor: r.projectColor } : {}),
+        ...(r.archivedAt ? { archivedAt: timestampDate(r.archivedAt).toISOString() } : {}),
+        ...(r.projectPinned !== undefined ? { projectPinned: r.projectPinned } : {}),
+        ...(r.projectSortOrder !== undefined ? { projectSortOrder: r.projectSortOrder } : {}),
+    };
+}
+
+const MASK: Record<string, string> = { name: 'name', color: 'color', rootPath: 'root_path', remoteUrl: 'remote_url', description: 'description' };
+
+/** The old routes' operations over ProjectService. */
+function workspacesFacade(rpc: Client<typeof ProjectService>) {
+    return {
+        list: async () => ({ workspaces: (await rpc.listRepos({ all: true })).repos.map(workspaceJson) }),
+        register: async (req: { id?: string; name?: string; rootPath?: string; color?: string; remoteUrl?: string }) => {
+            const { repo } = await rpc.createRepo({
+                rootPath: req.rootPath ?? '', name: req.name ?? '', color: req.color ?? '', remoteUrl: req.remoteUrl ?? '', id: req.id ?? '',
+            });
+            return workspaceJson(repo!);
+        },
+        update: async (id: string, updates: Record<string, unknown>) => {
+            const keys = Object.keys(MASK).filter(k => updates[k] !== undefined);
+            const { repo } = await rpc.updateRepo({
+                repo: { id, ...Object.fromEntries(keys.map(k => [k, updates[k]])) },
+                updateMask: { paths: keys.map(k => MASK[k]) },
+            });
+            return { workspace: workspaceJson(repo!) };
+        },
+        delete: async (id: string) => { await rpc.deleteRepo({ id }); },
+        discover: async (path: string) => ({ repos: (await rpc.listRepos({ discoverPath: path })).repos.map(r => ({ path: r.rootPath, name: r.name })) }),
+        reportActiveWorkspace: async (req: { clientId: string; workspaceId: string | null }) =>
+            ({ activeWorkspaceIds: (await rpc.reportActiveRepo({ clientId: req.clientId, repoId: req.workspaceId ?? '' })).activeRepoIds }),
+    };
 }

@@ -6,6 +6,7 @@
  * persisted value on (re)mount, and dropdown open/close behaviour.
  */
 
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { GitAutoPullControl, type AutoPullSetting } from '../../../src/react/features/git/GitAutoPullControl';
@@ -227,7 +228,7 @@ describe('server-owned status', () => {
         return {
             enabled: true,
             intervalMinutes: 30,
-            nextRunAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+            nextRunAt: timestampFromDate(new Date(Date.now() + minutes * 60_000)),
             ...extra,
         } as any;
     }
@@ -270,7 +271,7 @@ describe('server-owned status', () => {
         renderControl({
             value: { enabled: true, intervalMinutes: 30 },
             status: statusIn(10, {
-                lastRunAt: new Date(Date.now() - 60_000).toISOString(),
+                lastRunAt: timestampFromDate(new Date(Date.now() - 60_000)),
                 outcome: 'skipped-dirty',
                 message: 'uncommitted changes in the working tree',
             }),
@@ -285,7 +286,7 @@ describe('server-owned status', () => {
         renderControl({
             value: { enabled: true, intervalMinutes: 30 },
             status: statusIn(10, {
-                lastRunAt: new Date(Date.now() - 60_000).toISOString(),
+                lastRunAt: timestampFromDate(new Date(Date.now() - 60_000)),
                 outcome: 'skipped-dirty',
                 message: 'uncommitted changes in the working tree',
             }),
@@ -298,7 +299,7 @@ describe('server-owned status', () => {
     it('shows a last run even when nothing is scheduled', () => {
         renderControl({
             value: { enabled: false, intervalMinutes: 30 },
-            status: { enabled: false, lastRunAt: new Date(Date.now() - 60_000).toISOString(), outcome: 'success' } as any,
+            status: { enabled: false, lastRunAt: timestampFromDate(new Date(Date.now() - 60_000)), outcome: 'success' } as any,
         });
         open();
         expect(screen.queryByTestId('git-autopull-status-next')).toBeNull();

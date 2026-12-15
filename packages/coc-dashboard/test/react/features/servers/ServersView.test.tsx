@@ -90,11 +90,7 @@ vi.mock('../../../../src/react/hooks/useRemoteServerHealth', () => ({
 }));
 
 function jsonResponse(body: unknown, status = 200): Response {
-    return {
-        ok: status >= 200 && status < 300,
-        status,
-        json: () => Promise.resolve(body),
-    } as unknown as Response;
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
 const URL_REMOTE: RemoteServer = {
@@ -136,11 +132,8 @@ beforeEach(() => {
     registryMocks.reconnectServer.mockResolvedValue({ serverId: 'c', kind: 'ssh', status: 'online' });
     registryMocks.restartServer.mockResolvedValue({ ok: true, message: 'Server is restarting...' });
     const fetchMock = vi.fn().mockImplementation((url: string) => {
-        if (url.endsWith('/health') || url.endsWith('/api/health')) {
-            return Promise.resolve(jsonResponse({ uptime: 100, processCount: 2 }));
-        }
-        if (url.endsWith('/admin/version') || url.endsWith('/api/admin/version')) {
-            return Promise.resolve(jsonResponse({ version: '9.9.9' }));
+        if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+            return Promise.resolve(jsonResponse({ server: { startedAt: new Date(Date.now() - 100_000).toISOString(), chatCount: '2', version: '9.9.9' } }));
         }
         if (url.endsWith('/admin/config') || url.endsWith('/api/admin/config')) {
             return Promise.resolve(jsonResponse({ hostname: 'local-host' }));
@@ -541,11 +534,8 @@ describe('ServersView', () => {
     it('re-polls the local server after the 30s interval', async () => {
         vi.useFakeTimers();
         const fetchMock = vi.fn().mockImplementation((url: string) => {
-            if (url.endsWith('/health')) {
-                return Promise.resolve(jsonResponse({ uptime: 1, processCount: 0 }));
-            }
-            if (url.endsWith('/admin/version')) {
-                return Promise.resolve(jsonResponse({ version: 'x' }));
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+                return Promise.resolve(jsonResponse({ server: { startedAt: new Date(Date.now() - 1000).toISOString(), version: 'x' } }));
             }
             return Promise.resolve(jsonResponse({}));
         });

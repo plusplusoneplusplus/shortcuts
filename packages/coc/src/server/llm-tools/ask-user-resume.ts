@@ -47,6 +47,20 @@ function coerceDurableAnswer(value: AskUserAnswerInput['answer']): string | stri
 }
 
 /**
+ * The labels of the options a select answer chose, or undefined when every
+ * chosen value is its own label (or the question has no options). The
+ * resumed turn's bubble shows these instead of option ids.
+ */
+function chosenOptionLabels(question: PendingAskUserQuestion, answer: string | string[]): string | string[] | undefined {
+    const options = question.options;
+    if (!options?.length) return undefined;
+    const labelOf = (value: string) => options.find(option => option.value === value)?.label ?? value;
+    const labels = Array.isArray(answer) ? answer.map(labelOf) : labelOf(answer);
+    const same = Array.isArray(answer) ? answer.every((value, i) => value === labels[i]) : labels === answer;
+    return same ? undefined : labels;
+}
+
+/**
  * Build a durable {@link PendingAskUserAnswer} record from the persisted
  * questions and the submitted answers, validating that the submission matches
  * the pending batch (same count, same questionIds, no duplicates, consistent
@@ -104,10 +118,13 @@ export function buildPendingAskUserAnswerRecord(
         }
 
         const note = typeof answer.note === 'string' ? answer.note.trim() : '';
+        const answerLabel = durableAnswer !== null && question.type !== 'sensitive-input'
+            ? chosenOptionLabels(question, durableAnswer) : undefined;
         entries.push({
             questionId: answer.questionId,
             question: question.question,
             answer: durableAnswer,
+            ...(answerLabel !== undefined ? { answerLabel } : {}),
             skipped,
             deferred,
             ...(question.type === 'textarea' && !skipped && !deferred
@@ -152,7 +169,7 @@ function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
         const note = entry.note ? `\n   Note: "${entry.note}"` : '';
         return `${lead}\n   Answer: (not answered yet, needs more context)${note}`;
     }
-    return `${lead}\n   Answer: ${formatEntryAnswer(entry.answer ?? '')}`;
+    return `${lead}\n   Answer: ${formatEntryAnswer(entry.answerLabel ?? entry.answer ?? '')}`;
 }
 
 /**
@@ -171,6 +188,12 @@ function buildResumeInstructions(record: PendingAskUserAnswer): string {
     if (record.answers.some(entry => entry.deferred)) {
         lines.push(`For a question marked "not answered yet, needs more context": ${NEEDS_CONTEXT_GUIDANCE}`);
     }
+    // The answers show option labels; the values the agent offered stay here, out of the user's bubble.
+    record.answers.forEach((entry, index) => {
+        if (entry.answerLabel !== undefined && entry.answer !== null) {
+            lines.push(`Answer ${index + 1} shows the chosen option label; its option value is: ${formatEntryAnswer(entry.answer)}`);
+        }
+    });
     return lines.join('\n');
 }
 

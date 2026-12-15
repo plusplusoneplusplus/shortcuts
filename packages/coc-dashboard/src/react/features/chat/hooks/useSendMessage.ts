@@ -1,5 +1,5 @@
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips, getBrowserAnnotationChips, type BrowserAnnotationChip } from '../../../shared/file-path/browser-annotation-chips';
-import { extensionCanvasesApi, recordErrorStatus } from '../../../api/canvases';
+import { extensionCanvasesApi, recordErrorStatus } from '../../canvas/canvasRecords';
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -101,6 +101,12 @@ export interface UseSendMessageOptions {
     /** Active provider used to attribute optimistic turns, not to route the request. */
     activeProvider?: ChatProviderId;
     /**
+     * Called once a message passes every check and goes out (not for slash
+     * commands or refused sends): the chat jumps to its newest message and
+     * stays there, even when the user had scrolled up.
+     */
+    onMessageSent?: () => void;
+    /**
      * Optional per-turn reasoning-effort override to include in the POST body.
      * `null` (or omitted) means no override — the executor falls back to the
      * persisted per-model effort, then the SDK default.
@@ -161,6 +167,7 @@ export interface UseSendMessageOptions {
 }
 
 export function useSendMessage({
+    onMessageSent,
     processId,
     taskId,
     inputDisabled,
@@ -369,6 +376,8 @@ export function useSendMessage({
         await compactConversation(processId, undefined);
     }, [processId, inputDisabled, sending, isActiveGeneration, compactDisabled, compactConversation]);
 
+    const onMessageSentRef = useRef(onMessageSent);
+    onMessageSentRef.current = onMessageSent;
     const sendFollowUp = useCallback(async (overrideContent?: string, deliveryMode: DeliveryMode = 'enqueue', options: SendFollowUpOptions = {}) => {
         const rejectSend = (message: string) => {
             setError(message);
@@ -563,6 +572,7 @@ export function useSendMessage({
         }
         slashCommands.dismissMenu();
         setError(null);
+        onMessageSentRef.current?.();
 
         // ── While AI is running or compacting: route through /message, let server decide ──
         if (isActiveGeneration || compactionInFlight) {
