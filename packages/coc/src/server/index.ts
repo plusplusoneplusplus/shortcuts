@@ -898,7 +898,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
-        tokenTtlMs: options.tokenTtlMs,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
         resolvedAiService, getWsServer: () => wsServer,
         decisionService,
@@ -1302,10 +1301,9 @@ export { importData } from './storage/data-importer';
 export type { CoCExportPayload, ImportOptions } from './storage/export-import-types';
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
-// Admin & tokens
+// Admin
 export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, importTokenManager, resetImportToken, validateImportToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
@@ -1348,7 +1346,7 @@ export type { SetupServerLoggingOptions } from './logging/setup-server-logging';
 export { getRepoDataPath } from './paths';
 
 // Heap monitoring
-export { HeapMonitor, getHeapSnapshot, registerHeapRoutes } from './admin/heap-monitor';
+export { HeapMonitor, getHeapSnapshot } from './admin/heap-monitor';
 export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 
 // ============================================================================

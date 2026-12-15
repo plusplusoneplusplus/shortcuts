@@ -24,7 +24,6 @@ import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
@@ -102,7 +101,6 @@ describe('remote project chats', () => {
         registerSandboxRoutes(remoteRoutes, host);
         // The origin reads a finished thread's final reply over the host's ChatService
         // (answered here from the host's process records, see chatRpcOverRest below).
-        registerApiProcessRoutes({ routes: remoteRoutes, store: hostStore } as never);
         registerChatReadTestRoutes(remoteRoutes, { store: hostStore });
         const mcp = createMcpRequestHandler({
             isEnabled: () => true,

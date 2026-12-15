@@ -15,6 +15,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { seedProcess } from '../helpers/seed-process';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
@@ -96,14 +97,8 @@ describe('Concurrent Import Requests — Section 6', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function getImportToken(): Promise<string> {
-        const res = await request(`${baseUrl}/api/admin/import-token`);
-        return JSON.parse(res.body).token;
-    }
-
     async function sendImport(payload: object): Promise<{ status: number; body: any }> {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: JSON.stringify(payload),
             headers: { 'Content-Type': 'application/json' },
@@ -140,17 +135,10 @@ describe('Concurrent Import Requests — Section 6', () => {
 
     it('concurrent wipe + import: both complete without server crash', async () => {
         // Seed some data
-        await request(`${baseUrl}/api/processes`, {
-            method: 'POST',
-            body: JSON.stringify({
-                id: 'seed-p1', type: 'clarification', promptPreview: 'seed', fullPrompt: 'seed full',
-                status: 'completed', startTime: new Date().toISOString(),
-            }),
-            headers: { 'Content-Type': 'application/json' },
+        await seedProcess(server!.store, {
+            id: 'seed-p1', type: 'clarification', promptPreview: 'seed', fullPrompt: 'seed full',
+            status: 'completed', startTime: new Date().toISOString(),
         });
-
-        // Get the import token before starting (so we can race the calls)
-        const importToken = await getImportToken();
 
         // Start wipe and import concurrently
         const [wipeRes, importRes] = await Promise.all([
@@ -159,7 +147,7 @@ describe('Concurrent Import Requests — Section 6', () => {
                 body: '{}',
                 headers: { 'Content-Type': 'application/json' },
             }),
-            request(`${baseUrl}/api/admin/import?confirm=${importToken}`, {
+            request(`${baseUrl}/api/admin/import`, {
                 method: 'POST',
                 body: JSON.stringify(makePayload('concurrent')),
                 headers: { 'Content-Type': 'application/json' },
@@ -173,17 +161,12 @@ describe('Concurrent Import Requests — Section 6', () => {
 
     it('import while using merge mode leaves pre-existing processes intact', async () => {
         // Seed a process directly
-        await request(`${baseUrl}/api/processes`, {
-            method: 'POST',
-            body: JSON.stringify({
-                id: 'existing-p1', type: 'clarification', promptPreview: 'existing',
-                fullPrompt: 'existing full', status: 'completed', startTime: new Date().toISOString(),
-            }),
-            headers: { 'Content-Type': 'application/json' },
+        await seedProcess(server!.store, {
+            id: 'existing-p1', type: 'clarification', promptPreview: 'existing',
+            fullPrompt: 'existing full', status: 'completed', startTime: new Date().toISOString(),
         });
 
-        const token = await getImportToken();
-        const importRes = await request(`${baseUrl}/api/admin/import?confirm=${token}&mode=merge`, {
+        const importRes = await request(`${baseUrl}/api/admin/import?mode=merge`, {
             method: 'POST',
             body: JSON.stringify(makePayload('new')),
             headers: { 'Content-Type': 'application/json' },

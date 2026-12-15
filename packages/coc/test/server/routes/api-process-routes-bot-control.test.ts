@@ -8,7 +8,6 @@ import * as path from 'path';
 import { GitOpsStore, SqliteProcessStore, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
@@ -33,7 +32,7 @@ describe('process REST bot control boundary', () => {
             defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
         }));
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
+            const readCtx: ApiRouteContext = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             bridge: {
                 executeFollowUp: vi.fn(async () => {}),
@@ -43,7 +42,6 @@ describe('process REST bot control boundary', () => {
             },
             getLiveFeatureFlags,
         };
-            registerApiProcessRoutes(readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         registerChatSettingsTestRoutes(routes, ({
@@ -360,19 +358,6 @@ describe('process REST bot control boundary', () => {
         tasks.set(task.id, task);
         const response = await (await request('/api/processes/queue_pending')).json();
         expect(response.process).not.toHaveProperty('botControl');
-    });
-
-    it.each([
-        { botControl: createBotControlMetadata('teams') },
-        { metadata: { type: 'chat', botControl: createBotControlMetadata('teams') } },
-    ])('rejects public creation claims %# without persistence', async claim => {
-        enabled = false;
-        const response = await request('/api/processes', 'POST', {
-            id: 'forged', promptPreview: 'A conversation', status: 'completed',
-            startTime: '2026-01-01T00:00:00Z', ...claim,
-        });
-        expect(response.status).toBe(400);
-        expect(await store.getProcess('forged')).toBeUndefined();
     });
 
     it.each([

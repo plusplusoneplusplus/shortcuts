@@ -3,10 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HeapMonitor, getHeapSnapshot, registerHeapRoutes } from '../../src/server/admin/heap-monitor';
+import { HeapMonitor, getHeapSnapshot } from '../../src/server/admin/heap-monitor';
 import type { HeapSnapshot, HeapMonitorConfig } from '../../src/server/admin/heap-monitor';
-import type { Route } from '../../src/server/shared/router';
-import http from 'http';
 import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
 
 const jobs = new BackgroundScheduler();
@@ -251,51 +249,5 @@ describe('HeapMonitor', () => {
             expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[HeapMonitor]'));
             monitor.dispose();
         });
-    });
-});
-
-// ============================================================================
-// registerHeapRoutes
-// ============================================================================
-
-describe('registerHeapRoutes', () => {
-    it('registers GET /api/admin/heap route', () => {
-        const routes: Route[] = [];
-        registerHeapRoutes(routes);
-        expect(routes).toHaveLength(1);
-        expect(routes[0].method).toBe('GET');
-        expect(routes[0].pattern).toBe('/api/admin/heap');
-    });
-
-    it('handler returns a valid heap snapshot', async () => {
-        const routes: Route[] = [];
-        registerHeapRoutes(routes);
-
-        const responseData: { statusCode?: number; body?: string } = {};
-        const res = {
-            writeHead: vi.fn(),
-            setHeader: vi.fn(),
-            end: vi.fn((body: string) => { responseData.body = body; }),
-        } as unknown as http.ServerResponse;
-
-        // Mock the statusCode setter
-        let capturedStatus = 200;
-        Object.defineProperty(res, 'statusCode', {
-            get: () => capturedStatus,
-            set: (v: number) => { capturedStatus = v; },
-        });
-
-        const req = {} as http.IncomingMessage;
-        await routes[0].handler(req, res);
-
-        expect(responseData.body).toBeDefined();
-        const snapshot = JSON.parse(responseData.body!) as HeapSnapshot;
-        expect(snapshot).toHaveProperty('usedHeapMB');
-        expect(snapshot).toHaveProperty('totalHeapMB');
-        expect(snapshot).toHaveProperty('heapLimitMB');
-        expect(snapshot).toHaveProperty('usagePercent');
-        expect(snapshot).toHaveProperty('externalMB');
-        expect(snapshot).toHaveProperty('timestamp');
-        expect(typeof snapshot.usedHeapMB).toBe('number');
     });
 });

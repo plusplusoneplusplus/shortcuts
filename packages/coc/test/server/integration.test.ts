@@ -14,6 +14,7 @@ import * as path from 'path';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
+import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
@@ -128,14 +129,9 @@ describe('Server Integration', () => {
             expect(res.status).toBe(201);
         });
 
-        it('should create process → 201 with ID', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody(procId, { workspaceId: wsId }),
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.id).toBe(procId);
+        it('should seed a process', async () => {
+            const created = await seedProcess(store, JSON.parse(makeProcessBody(procId, { workspaceId: wsId })));
+            expect(created.id).toBe(procId);
         });
 
         it('should get process → 200 with correct data', async () => {
@@ -145,11 +141,9 @@ describe('Server Integration', () => {
             expect(body.process.id).toBe(procId);
         });
 
-        it('should update process → 200', async () => {
-            const res = await request(`${baseUrl}/api/processes/${procId}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'completed', result: 'done' }),
-            });
+        it('should read a raw field write back', async () => {
+            await patchProcess(store, procId, { status: 'completed', result: 'done' });
+            const res = await request(`${baseUrl}/api/processes/${procId}`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.process.status).toBe('completed');
@@ -187,10 +181,7 @@ describe('Server Integration', () => {
 
                 ws.on('open', () => {
                     // Now create a process via REST to trigger broadcast
-                    request(`${baseUrl}/api/processes`, {
-                        method: 'POST',
-                        body: makeProcessBody('ws-proc-1'),
-                    }).catch(reject);
+                    seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))).catch(reject);
                 });
 
                 ws.on('message', (data: Buffer | string) => {
@@ -240,10 +231,7 @@ describe('Server Integration', () => {
 
         it('should return immediate status + done for completed process', async () => {
             // Create a completed process
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-completed', { status: 'completed', result: 'ok' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-completed', { status: 'completed', result: 'ok' })));
 
             const events = await collectChatActivity(baseUrl, 'sse-completed');
             expect(events.some(e => e.event === 'status')).toBe(true);
@@ -258,10 +246,7 @@ describe('Server Integration', () => {
 
         it('should stream chunks and complete for running process', async () => {
             // Create a running process
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-running', { status: 'running' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-running', { status: 'running' })));
 
             // Collect the chat's activity events
             let emitted = false;
@@ -291,10 +276,7 @@ describe('Server Integration', () => {
         });
 
         it('should return immediate status for failed process', async () => {
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-failed', { status: 'failed', error: 'boom' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-failed', { status: 'failed', error: 'boom' })));
 
             const events = await collectChatActivity(baseUrl, 'sse-failed');
             const statusEvent = events.find(e => e.event === 'status');
@@ -305,10 +287,7 @@ describe('Server Integration', () => {
         });
 
         it('should stream tool events for running process', async () => {
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('sse-tools', { status: 'running' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('sse-tools', { status: 'running' })));
 
             let emitted = false;
             const events = await collectChatActivity(baseUrl, 'sse-tools', {
@@ -419,18 +398,9 @@ describe('Server Integration', () => {
             });
 
             // Create processes in each
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pa1', { workspaceId: 'ws-a' }),
-            });
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pa2', { workspaceId: 'ws-a' }),
-            });
-            await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('pb1', { workspaceId: 'ws-b' }),
-            });
+            await seedProcess(store, JSON.parse(makeProcessBody('pa1', { workspaceId: 'ws-a' })));
+            await seedProcess(store, JSON.parse(makeProcessBody('pa2', { workspaceId: 'ws-a' })));
+            await seedProcess(store, JSON.parse(makeProcessBody('pb1', { workspaceId: 'ws-b' })));
 
             // Query workspace A
             const resA = await request(`${baseUrl}/api/processes?workspace=ws-a`);
@@ -457,23 +427,15 @@ describe('Server Integration', () => {
             await store.clearProcesses();
         });
 
-        it('should handle 10 simultaneous POST requests', async () => {
+        it('should handle 10 simultaneous seeds', async () => {
             const results = await Promise.all(
                 Array.from({ length: 10 }, (_, i) =>
-                    request(`${baseUrl}/api/processes`, {
-                        method: 'POST',
-                        body: makeProcessBody(`conc-${i}`),
-                    })
+                    seedProcess(store, JSON.parse(makeProcessBody(`conc-${i}`)))
                 )
             );
 
-            // All should return 201
-            for (const res of results) {
-                expect(res.status).toBe(201);
-            }
-
             // All IDs should be unique
-            const ids = results.map(r => JSON.parse(r.body).id);
+            const ids = results.map(r => r.id);
             expect(new Set(ids).size).toBe(10);
 
             // List should contain all 10
@@ -487,24 +449,8 @@ describe('Server Integration', () => {
     // Error Handling
     // ------------------------------------------------------------------
     describe('error handling', () => {
-        it('should return 400 for missing required fields', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({ id: 'incomplete' }),
-            });
-            expect(res.status).toBe(400);
-        });
-
         it('should return 404 for GET nonexistent process', async () => {
             const res = await request(`${baseUrl}/api/processes/nonexistent`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for PATCH nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'completed' }),
-            });
             expect(res.status).toBe(404);
         });
 
@@ -513,15 +459,6 @@ describe('Server Integration', () => {
                 method: 'DELETE',
             });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 400 for invalid JSON body', async () => {
-            const res = await request(`${baseUrl}/api/processes`, {
-                method: 'POST',
-                body: 'not json',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
         });
 
         it('should return 404 for unknown API route', async () => {
@@ -536,18 +473,14 @@ describe('Server Integration', () => {
     describe('stub store process tracking', () => {
         it('should store and retrieve processes via the stub store', async () => {
             // Create a process
-            const createRes = await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-proc-1',
-                    type: 'queue-ai-clarification',
-                    promptPreview: 'Test prompt',
-                    fullPrompt: 'Full test prompt',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-proc-1',
+                type: 'queue-ai-clarification',
+                promptPreview: 'Test prompt',
+                fullPrompt: 'Full test prompt',
+                status: 'running',
+                startTime: new Date().toISOString(),
             });
-            expect(createRes.status).toBe(201);
 
             // Retrieve it
             const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-1`);
@@ -560,27 +493,20 @@ describe('Server Integration', () => {
 
         it('should update process status via the stub store', async () => {
             // Create a process
-            await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-proc-2',
-                    type: 'queue-custom',
-                    promptPreview: 'Update test',
-                    fullPrompt: 'Full prompt',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-proc-2',
+                type: 'queue-custom',
+                promptPreview: 'Update test',
+                fullPrompt: 'Full prompt',
+                status: 'running',
+                startTime: new Date().toISOString(),
             });
 
             // Update it
-            const patchRes = await request(`${stubBaseUrl}/api/processes/stub-proc-2`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                    status: 'completed',
-                    result: 'Task completed successfully',
-                }),
+            await patchProcess(stubServer.store, 'stub-proc-2', {
+                status: 'completed',
+                result: 'Task completed successfully',
             });
-            expect(patchRes.status).toBe(200);
 
             // Verify update
             const getRes = await request(`${stubBaseUrl}/api/processes/stub-proc-2`);
@@ -599,18 +525,15 @@ describe('Server Integration', () => {
 
         it('should return SSE stream for a completed process', async () => {
             // Create a completed process
-            await request(`${stubBaseUrl}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'stub-sse-1',
-                    type: 'queue-ai-clarification',
-                    promptPreview: 'SSE test',
-                    fullPrompt: 'Full prompt',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    endTime: new Date().toISOString(),
-                    result: 'Completed result',
-                }),
+            await seedProcess(stubServer.store, {
+                id: 'stub-sse-1',
+                type: 'queue-ai-clarification',
+                promptPreview: 'SSE test',
+                fullPrompt: 'Full prompt',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                endTime: new Date().toISOString(),
+                result: 'Completed result',
             });
 
             // Connect to SSE stream — should get status + done immediately
@@ -636,14 +559,8 @@ describe('Server Integration', () => {
             const { service: s1MockAi } = createMockSDKService();
             const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s1MockAi as any });
 
-            await request(`${server1.url}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('restart-1', { status: 'completed', result: 'done' }),
-            });
-            await request(`${server1.url}/api/processes`, {
-                method: 'POST',
-                body: makeProcessBody('restart-2', { status: 'running' }),
-            });
+            await seedProcess(store1, JSON.parse(makeProcessBody('restart-1', { status: 'completed', result: 'done' })));
+            await seedProcess(store1, JSON.parse(makeProcessBody('restart-2', { status: 'running' })));
 
             await server1.close();
             store1.close();

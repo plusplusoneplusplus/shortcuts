@@ -9,7 +9,6 @@ import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes'
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -115,7 +114,6 @@ describe('auto-compact settings routes', () => {
     beforeAll(async () => {
         store = createMockProcessStore();
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, dataDir: 'test-data', gitOpsStore: {} as any });
         registerChatSettingsTestRoutes(routes, ({ routes, store, dataDir: 'test-data', gitOpsStore: {} as any }) as any);
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', () => resolve()); });

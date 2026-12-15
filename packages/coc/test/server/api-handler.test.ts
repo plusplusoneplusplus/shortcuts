@@ -19,6 +19,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
+import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
@@ -85,7 +86,7 @@ function patchJSON(url: string, data: unknown) {
     });
 }
 
-/** Create a minimal process body for POST /api/processes. */
+/** Create a minimal process body to seed. */
 function makeProcess(overrides: Record<string, any> = {}) {
     return {
         id: `proc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -141,11 +142,11 @@ describe('API Handler', () => {
 
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes/nonexistent-id-12345`, { method: 'PATCH', body: '{}' });
-            expect(res.status).toBe(404);
+            const res = await request(`${srv.url}/api/workspaces/nope/schedules/nope/fire`, { method: 'POST', body: '{}' });
+            expect(res.status).toBe(401);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
-            expect(body.error).toBe('Process not found');
+            expect(body.error).toBe('Invalid or missing API token');
         });
     });
 
@@ -785,11 +786,7 @@ describe('API Handler', () => {
             const srv = await startServer();
 
             // Create
-            const proc = makeProcess({ id: 'p-lifecycle' });
-            const createRes = await postJSON(`${srv.url}/api/processes`, proc);
-            expect(createRes.status).toBe(201);
-            const created = JSON.parse(createRes.body);
-            expect(created.id).toBe('p-lifecycle');
+            await seedProcess(srv.store, makeProcess({ id: 'p-lifecycle' }));
 
             // Get by ID
             const getRes = await request(`${srv.url}/api/processes/p-lifecycle`);
@@ -797,14 +794,13 @@ describe('API Handler', () => {
             const fetched = JSON.parse(getRes.body);
             expect(fetched.process.id).toBe('p-lifecycle');
 
-            // Update via PATCH
-            const patchRes = await patchJSON(`${srv.url}/api/processes/p-lifecycle`, {
+            // Raw field write
+            await patchProcess(srv.store, 'p-lifecycle', {
                 status: 'completed',
                 result: 'Done!',
                 endTime: new Date().toISOString(),
             });
-            expect(patchRes.status).toBe(200);
-            const updated = JSON.parse(patchRes.body);
+            const updated = JSON.parse((await request(`${srv.url}/api/processes/p-lifecycle`)).body);
             expect(updated.process.status).toBe('completed');
             expect(updated.process.result).toBe('Done!');
 
@@ -832,9 +828,9 @@ describe('API Handler', () => {
         it('should filter processes by workspace', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws1-p1', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws1-p2', workspaceId: 'ws-1' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'ws2-p1', workspaceId: 'ws-2' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws1-p1', workspaceId: 'ws-1' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws1-p2', workspaceId: 'ws-1' }));
+            await seedProcess(srv.store, makeProcess({ id: 'ws2-p1', workspaceId: 'ws-2' }));
 
             const res = await request(`${srv.url}/api/processes?workspace=ws-1`);
             expect(res.status).toBe(200);
@@ -857,7 +853,7 @@ describe('API Handler', () => {
 
             // Create 10 processes
             for (let i = 0; i < 10; i++) {
-                await postJSON(`${srv.url}/api/processes`, makeProcess({ id: `pag-${i}` }));
+                await seedProcess(srv.store, makeProcess({ id: `pag-${i}` }));
             }
 
             // First page
@@ -878,7 +874,7 @@ describe('API Handler', () => {
 
         it('should default to limit=100 offset=0', async () => {
             const srv = await startServer();
-            await postJSON(`${srv.url}/api/processes`, makeProcess());
+            await seedProcess(srv.store, makeProcess());
 
             const res = await request(`${srv.url}/api/processes`);
             const body = JSON.parse(res.body);
@@ -895,9 +891,9 @@ describe('API Handler', () => {
         it('should filter by comma-separated statuses', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-run', status: 'running' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-done', status: 'completed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'sf-fail', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-run', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-done', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'sf-fail', status: 'failed' }));
 
             const res = await request(`${srv.url}/api/processes?status=running,failed`);
             const body = JSON.parse(res.body);
@@ -917,8 +913,8 @@ describe('API Handler', () => {
         it('should filter by process type', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'tf-cr', type: 'code-review' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'tf-cl', type: 'clarification' }));
+            await seedProcess(srv.store, makeProcess({ id: 'tf-cr', type: 'code-review' }));
+            await seedProcess(srv.store, makeProcess({ id: 'tf-cl', type: 'clarification' }));
 
             const res = await request(`${srv.url}/api/processes?type=code-review`);
             const body = JSON.parse(res.body);
@@ -938,8 +934,8 @@ describe('API Handler', () => {
             const old = new Date('2025-01-01T00:00:00Z').toISOString();
             const recent = new Date('2026-06-01T00:00:00Z').toISOString();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'since-old', startTime: old }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'since-new', startTime: recent }));
+            await seedProcess(srv.store, makeProcess({ id: 'since-old', startTime: old }));
+            await seedProcess(srv.store, makeProcess({ id: 'since-new', startTime: recent }));
 
             const res = await request(`${srv.url}/api/processes?since=2026-01-01T00:00:00Z`);
             const body = JSON.parse(res.body);
@@ -956,7 +952,7 @@ describe('API Handler', () => {
         it('should cancel a running process', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-1', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-1', status: 'running' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-1/cancel`, {});
             expect(res.status).toBe(200);
@@ -968,7 +964,7 @@ describe('API Handler', () => {
         it('leaves an already-completed process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-2', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-2', status: 'completed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-2/cancel`, {});
             // StopChat leaves a chat that already ended as it is.
@@ -979,7 +975,7 @@ describe('API Handler', () => {
         it('leaves an already-cancelled process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-3/cancel`, {});
             expect(res.status).toBe(200);
@@ -988,7 +984,7 @@ describe('API Handler', () => {
         it('leaves a failed process as it is', async () => {
             const srv = await startServer();
 
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-4', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-4', status: 'failed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-4/cancel`, {});
             expect(res.status).toBe(200);
@@ -1019,23 +1015,10 @@ describe('API Handler', () => {
             expect(JSON.parse(res.body).error).toMatch(/not found/);
         });
 
-        it('should return 400 for process creation with missing fields', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/processes`, { id: 'missing-fields' });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('Missing required fields');
-        });
-
-        it('should return 404 for PATCH on nonexistent process', async () => {
-            const srv = await startServer();
-            const res = await patchJSON(`${srv.url}/api/processes/nope`, { status: 'completed' });
-            expect(res.status).toBe(404);
-        });
-
         it('should update customTitle via PATCH and return updated process', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-patch', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await patchJSON(`${srv.url}/api/processes/p-title-patch`, {
                 customTitle: 'My Custom Name',
@@ -1048,7 +1031,7 @@ describe('API Handler', () => {
         it('should persist customTitle after PATCH (verifiable via GET)', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-persist', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             await patchJSON(`${srv.url}/api/processes/p-title-persist`, {
                 customTitle: 'Persisted Title',
@@ -1062,9 +1045,9 @@ describe('API Handler', () => {
         it('should allow updating customTitle alongside other fields', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'p-title-combo', status: 'running' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
-            expect((await patchJSON(`${srv.url}/api/processes/p-title-combo`, { status: 'completed', result: 'Done' })).status).toBe(200);
+            await patchProcess(srv.store, 'p-title-combo', { status: 'completed', result: 'Done' });
             const res = await patchJSON(`${srv.url}/api/processes/p-title-combo`, { customTitle: 'Combo Title' });
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
@@ -1077,16 +1060,6 @@ describe('API Handler', () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/processes/nope`, { method: 'DELETE' });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 400 for invalid JSON body on process create', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: '{invalid',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
         });
     });
 
@@ -1265,7 +1238,7 @@ describe('API Handler', () => {
         it('should return 400 for missing content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, {});
             expect(res.status).toBe(400);
@@ -1276,7 +1249,7 @@ describe('API Handler', () => {
         it('should return 400 for non-string content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 123 });
             expect(res.status).toBe(400);
@@ -1287,7 +1260,7 @@ describe('API Handler', () => {
         it('should accept follow-up even for process without sdkSessionId', async () => {
             const srv = await startServer();
             const proc = makeProcess(); // no sdkSessionId
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'hello' });
             // Follow-ups now create fresh sessions, so no sdkSessionId gate
@@ -1297,7 +1270,7 @@ describe('API Handler', () => {
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'Follow up question' });
             expect(res.status).toBe(202);
@@ -1318,7 +1291,7 @@ describe('API Handler', () => {
                 status: 'completed',
                 conversationTurns: [],
             });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'First follow-up' });
             expect(res.status).toBe(202);
@@ -1339,10 +1312,10 @@ describe('API Handler', () => {
                 status: 'completed',
                 fullPrompt: 'This is a very long full prompt text',
             });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
 
             // Update with result and structuredResult
-            await patchJSON(`${srv.url}/api/processes/hist-1`, {
+            await patchProcess(srv.store, 'hist-1', {
                 result: 'This is a big result output',
                 structuredResult: '{"key":"value"}',
             });
@@ -1367,10 +1340,10 @@ describe('API Handler', () => {
             const srv = await startServer();
 
             // Create processes with different statuses
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'active-1', status: 'running' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'done-1', status: 'completed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'fail-1', status: 'failed' }));
-            await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-1', status: 'cancelled' }));
+            await seedProcess(srv.store, makeProcess({ id: 'active-1', status: 'running' }));
+            await seedProcess(srv.store, makeProcess({ id: 'done-1', status: 'completed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'fail-1', status: 'failed' }));
+            await seedProcess(srv.store, makeProcess({ id: 'cancel-1', status: 'cancelled' }));
 
             // History query: completed + failed + cancelled, excluding conversation data
             const res = await request(`${srv.url}/api/processes?status=completed,failed,cancelled&exclude=conversation`);
@@ -1392,7 +1365,7 @@ describe('API Handler', () => {
 
             // Create 5 completed processes
             for (let i = 0; i < 5; i++) {
-                await postJSON(`${srv.url}/api/processes`, makeProcess({
+                await seedProcess(srv.store, makeProcess({
                     id: `pag-hist-${i}`,
                     status: 'completed',
                 }));
@@ -1423,7 +1396,7 @@ describe('API Handler', () => {
         it('should include tool calls in conversation turns by default', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-default' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             // Use addProcess to set conversationTurns (API POST doesn't accept them)
             const existing = await srv.store.getProcess('tc-default');
             await srv.store.removeProcess('tc-default');
@@ -1460,7 +1433,7 @@ describe('API Handler', () => {
         it('should exclude tool calls when ?exclude=toolCalls on single process', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-exclude' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-exclude');
             await srv.store.removeProcess('tc-exclude');
             await srv.store.addProcess({
@@ -1488,7 +1461,7 @@ describe('API Handler', () => {
         it('should exclude tool calls from list endpoint when ?exclude=toolCalls', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-list-exclude' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-list-exclude');
             await srv.store.removeProcess('tc-list-exclude');
             await srv.store.addProcess({
@@ -1517,7 +1490,7 @@ describe('API Handler', () => {
         it('should preserve turn structure when excluding toolCalls', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-preserve' });
-            await postJSON(`${srv.url}/api/processes`, proc);
+            await seedProcess(srv.store, proc);
             const existing = await srv.store.getProcess('tc-preserve');
             await srv.store.removeProcess('tc-preserve');
             await srv.store.addProcess({
@@ -1580,8 +1553,7 @@ describe('API Handler', () => {
         it('should log [Process] cancel on POST /api/processes/:id/cancel', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'log-cancel-1', status: 'running' });
-            const createRes = await postJSON(`${srv.url}/api/processes`, proc);
-            expect(createRes.status).toBe(201);
+            await seedProcess(srv.store, proc);
             stderrOutput = [];
 
             const cancelRes = await request(`${srv.url}/api/processes/log-cancel-1/cancel`, { method: 'POST' });
