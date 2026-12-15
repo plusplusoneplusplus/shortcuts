@@ -27,7 +27,8 @@ import { chatSettings } from '../../../api/chatSettings';
 import { backgroundRefreshPaused } from '../../../shared/backgroundRefresh';
 
 /** Polling backstop for missed socket events, while the window is visible. */
-const POLL_MS = 30_000;
+// Cron, trigger and wake-up changes arrive as /ws events; this is only a safety re-read.
+const POLL_MS = 120_000;
 
 export interface ChatAutomationState {
     groups: { group: ChatAutomationGroup; items: ChatAutomationItem[] }[];
