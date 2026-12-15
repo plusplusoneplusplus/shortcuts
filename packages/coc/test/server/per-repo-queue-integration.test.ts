@@ -11,7 +11,6 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
@@ -19,6 +18,7 @@ import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { watchOne } from '../helpers/rpc-watch';
 
 // ============================================================================
 // Helpers
@@ -91,38 +91,25 @@ function waitFor(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/** Listen for WebSocket messages until predicate is true */
-function waitForWSMessage(
-    wsUrl: string,
-    predicate: (msg: any) => boolean,
-    timeoutMs: number = 5000
-): Promise<any> {
-    return new Promise((resolve, reject) => {
-        const ws = new WebSocket(wsUrl);
-        const timeout = setTimeout(() => {
-            ws.close();
-            reject(new Error('Timeout waiting for WebSocket message'));
-        }, timeoutMs);
-
-        ws.on('message', (data: Buffer | string) => {
-            const text = typeof data === 'string' ? data : data.toString('utf-8');
-            try {
-                const msg = JSON.parse(text);
-                if (predicate(msg)) {
-                    clearTimeout(timeout);
-                    ws.close();
-                    resolve(msg);
-                }
-            } catch {
-                // Ignore parsing errors
+/** A new queued chat signals a list invalidation; queue data is read over RPC. */
+async function queueAfterChange(baseUrl: string, enqueue: () => Promise<unknown>) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 5_000);
+    try {
+        for await (const response of watchOne(baseUrl, { case: 'changes', value: { topics: ['chats'] } }, abort.signal)) {
+            if (response.event.case === 'synced') await enqueue();
+            if (response.event.case === 'changed') {
+                expect(response.event.value.topic).toBe('chats');
+                const snapshot = await request(`${baseUrl}/api/queue`);
+                expect(snapshot.status).toBe(200);
+                return JSON.parse(snapshot.body);
             }
-        });
-
-        ws.on('error', (err) => {
-            clearTimeout(timeout);
-            reject(err);
-        });
-    });
+        }
+        throw new Error('Queue change stream ended before invalidation');
+    } finally {
+        clearTimeout(timer);
+        abort.abort();
+    }
 }
 
 // ============================================================================
@@ -133,7 +120,6 @@ describe('Per-Repo Queue Integration', () => {
     let server: ExecutionServer;
     let baseUrl: string;
     let tmpDir: string;
-    let wsUrl: string;
     let sharedMock: ReturnType<typeof createMockSDKService>;
 
     beforeAll(async () => {
@@ -152,9 +138,6 @@ describe('Per-Repo Queue Integration', () => {
         });
         baseUrl = server.url;
 
-        // Extract WebSocket URL
-        const parsed = new URL(baseUrl);
-        wsUrl = `ws://${parsed.hostname}:${parsed.port}/ws`;
     });
 
     afterAll(async () => {
@@ -421,9 +404,6 @@ describe('Per-Repo Queue Integration', () => {
             });
             baseUrl = server.url;
 
-            // Update WebSocket URL after restart
-            const parsed = new URL(baseUrl);
-            wsUrl = `ws://${parsed.hostname}:${parsed.port}/ws`;
 
             // Wait for server initialization
             await waitFor(200);
@@ -465,8 +445,6 @@ describe('Per-Repo Queue Integration', () => {
                 aiService: sharedMock.service as any,
             });
             baseUrl = server.url;
-            const parsedRestore = new URL(baseUrl);
-            wsUrl = `ws://${parsedRestore.hostname}:${parsedRestore.port}/ws`;
         });
     });
 
@@ -500,64 +478,22 @@ describe('Per-Repo Queue Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Scenario 6: WebSocket Events with Repository Context
+    // Scenario 6: Queue invalidations with repository context
     // ------------------------------------------------------------------
-    describe('websocket events with repoId', () => {
-        it('should broadcast queue-updated event with repoId in task data', async () => {
+    describe('queue invalidations with repoId', () => {
+        it('should read repository context after a new queued chat invalidates the list', async () => {
             const repoA = '/repo-ws-a';
-
-            // Set up WebSocket listener FIRST and wait for connection
-            const eventPromise = new Promise<any>((resolve, reject) => {
-                const ws = new WebSocket(wsUrl);
-                const timeout = setTimeout(() => {
-                    ws.close();
-                    reject(new Error('Timeout waiting for WebSocket message'));
-                }, 10000);
-
-                ws.on('open', () => {
-                    // Only enqueue AFTER WebSocket is connected
-                    postJSON(`${baseUrl}/api/queue`, makeTask(repoA, {
-                        displayName: 'WebSocket test',
-                    })).catch(reject);
-                });
-
-                ws.on('message', (data: Buffer | string) => {
-                    const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    try {
-                        const msg = JSON.parse(text);
-                        if (msg.type === 'queue-updated') {
-                            const allTasks = [
-                                ...(msg.queue?.queued || []),
-                                ...(msg.queue?.running || []),
-                            ];
-                            // WS events flatten workingDirectory to top-level
-                            if (allTasks.some((t: any) => t.workingDirectory === repoA)) {
-                                clearTimeout(timeout);
-                                ws.close();
-                                resolve(msg);
-                            }
-                        }
-                    } catch {
-                        // Ignore parsing errors
-                    }
-                });
-
-                ws.on('error', (err) => {
-                    clearTimeout(timeout);
-                    reject(err);
-                });
-            });
-
-            const event = await eventPromise;
-
-            expect(event.type).toBe('queue-updated');
+            await postJSON(`${baseUrl}/api/queue/pause`, {});
+            const snapshot = await queueAfterChange(baseUrl, () =>
+                postJSON(`${baseUrl}/api/queue`, makeTask(repoA, { displayName: 'Live queue test' })));
             const allTasks = [
-                ...(event.queue?.queued || []),
-                ...(event.queue?.running || []),
+                ...(snapshot.queued || []),
+                ...(snapshot.running || []),
             ];
-            const matchingTasks = allTasks.filter((t: any) => t.workingDirectory === repoA);
+            const matchingTasks = allTasks.filter((t: any) => t.payload?.workingDirectory === repoA);
             expect(matchingTasks.length).toBeGreaterThanOrEqual(1);
-            expect(matchingTasks[0].workingDirectory).toBe(repoA);
+            expect(matchingTasks[0].payload.workingDirectory).toBe(repoA);
+            await postJSON(`${baseUrl}/api/queue/resume`, {});
         });
 
         it('should include repoId for tasks from multiple repos in queue snapshot', async () => {
@@ -570,56 +506,14 @@ describe('Per-Repo Queue Integration', () => {
             await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, { displayName: 'WS Multi A' }));
             await postJSON(`${baseUrl}/api/queue`, makeTask(repoB, { displayName: 'WS Multi B' }));
 
-            // Set up WebSocket listener that waits for both repos, then trigger update
-            const eventPromise = new Promise<any>((resolve, reject) => {
-                const ws = new WebSocket(wsUrl);
-                const timeout = setTimeout(() => {
-                    ws.close();
-                    reject(new Error('Timeout waiting for WebSocket message'));
-                }, 10000);
-
-                ws.on('open', () => {
-                    // Trigger a queue update by enqueuing one more task
-                    postJSON(`${baseUrl}/api/queue`, makeTask(repoA, { displayName: 'WS Trigger' })).catch(reject);
-                });
-
-                ws.on('message', (data: Buffer | string) => {
-                    const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    try {
-                        const msg = JSON.parse(text);
-                        if (msg.type === 'queue-updated') {
-                            const allTasks = [
-                                ...(msg.queue?.queued || []),
-                                ...(msg.queue?.running || []),
-                            ];
-                            // WS events flatten workingDirectory to top-level
-                            const hasA = allTasks.some((t: any) => t.workingDirectory === repoA);
-                            const hasB = allTasks.some((t: any) => t.workingDirectory === repoB);
-                            if (hasA && hasB) {
-                                clearTimeout(timeout);
-                                ws.close();
-                                resolve(msg);
-                            }
-                        }
-                    } catch {
-                        // Ignore parsing errors
-                    }
-                });
-
-                ws.on('error', (err) => {
-                    clearTimeout(timeout);
-                    reject(err);
-                });
-            });
-
-            const event = await eventPromise;
-            expect(event.type).toBe('queue-updated');
+            const snapshot = await queueAfterChange(baseUrl, () =>
+                postJSON(`${baseUrl}/api/queue`, makeTask(repoA, { displayName: 'Live queue trigger' })));
 
             const allTasks = [
-                ...(event.queue?.queued || []),
-                ...(event.queue?.running || []),
+                ...(snapshot.queued || []),
+                ...(snapshot.running || []),
             ];
-            const workingDirs = [...new Set(allTasks.map((t: any) => t.workingDirectory).filter(Boolean))].sort();
+            const workingDirs = [...new Set(allTasks.map((t: any) => t.payload?.workingDirectory).filter(Boolean))].sort();
             expect(workingDirs).toContain(repoA);
             expect(workingDirs).toContain(repoB);
 
