@@ -381,6 +381,9 @@ export function createMockFileService(
             }
             return { replacedMatches, replacedFiles, skipped };
         },
+        runCanvas() {
+            throw new ConnectError('canvases run in an artifacts root', Code.InvalidArgument);
+        },
         revealFile(req) {
             if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('files are revealed from repo roots', Code.InvalidArgument);}
             const path = clean(req.path);

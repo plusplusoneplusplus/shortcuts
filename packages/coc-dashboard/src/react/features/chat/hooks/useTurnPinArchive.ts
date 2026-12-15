@@ -5,7 +5,8 @@
 
 import { useCallback, type MutableRefObject } from 'react';
 import type { CocClient } from '../../../api/coc-client';
-import { turnActions } from '../../../api/turnActions';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { chatRpc } from '../../../api/chatRpc';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 
 type TurnsUpdate = ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[]);
@@ -29,15 +30,13 @@ export function useTurnPinArchive({ client, processId, turnsRef, historyRef, set
                 ? { ...t, pinnedAt: pinned ? optimisticPinnedAt : undefined, archived: pinned ? false : t.archived }
                 : t
         ));
-        turnActions(client).pinTurn(processId, turnIndex, pinned).then((result: any) => {
+        chatRpc(client).updateMessage({ message: { id: `t${turnIndex}`, chatId: processId, pinned }, updateMask: { paths: ['pinned'] } }).then(({ message }) => {
             setTurnsAndRef(prev => prev.map(t =>
                 t.turnIndex === turnIndex
                     ? {
                         ...t,
-                        pinnedAt: result?.pinnedAt === null
-                            ? undefined
-                            : (typeof result?.pinnedAt === 'string' ? result.pinnedAt : (pinned ? optimisticPinnedAt : undefined)),
-                        archived: typeof result?.archived === 'boolean' ? result.archived : t.archived,
+                        pinnedAt: message?.pinnedAt ? timestampDate(message.pinnedAt).toISOString() : (message ? undefined : (pinned ? optimisticPinnedAt : undefined)),
+                        archived: message ? message.archived : t.archived,
                     }
                     : t
             ));
@@ -57,10 +56,10 @@ export function useTurnPinArchive({ client, processId, turnsRef, historyRef, set
         setTurnsAndRef(prev => prev.map(t =>
             t.turnIndex === turnIndex ? { ...t, archived } : t
         ));
-        turnActions(client).archiveTurn(processId, turnIndex, archived).then((result: any) => {
-            if (typeof result?.archived !== 'boolean') return;
+        chatRpc(client).updateMessage({ message: { id: `t${turnIndex}`, chatId: processId, archived }, updateMask: { paths: ['archived'] } }).then(({ message }) => {
+            if (!message) return;
             setTurnsAndRef(prev => prev.map(t =>
-                t.turnIndex === turnIndex ? { ...t, archived: result.archived } : t
+                t.turnIndex === turnIndex ? { ...t, archived: message.archived } : t
             ));
         }).catch(() => {
             setTurnsAndRef(prev => prev.map(t =>

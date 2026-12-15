@@ -1967,7 +1967,7 @@ export enum ExtensionKind {
    * Copilot extensions that open canvases ("canvas-extension:<key>"),
    * discovered for repo_id; listed only when asked by kind, and empty while
    * canvas extensions are turned off. List only: open one with
-   * DocumentService.OpenDocument.
+   * FileService.RunCanvas{open_extension}.
    *
    * @generated from enum value: EXTENSION_KIND_CANVAS_EXTENSION = 8;
    */

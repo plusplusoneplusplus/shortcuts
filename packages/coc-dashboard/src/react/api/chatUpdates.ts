@@ -99,7 +99,7 @@ export async function answerDecision(client: CocClient, chatId: string, decision
 
 /** Drop a message waiting in the chat's queue. */
 export async function deleteQueuedMessage(id: string, messageId: string, target?: ChatRpcTarget): Promise<void> {
-    await chatRpc(target, c => c.deleteQueuedMessage({ chatId: id, id: messageId }));
+    await chatRpc(target, c => c.deleteMessage({ chatId: id, messageId }));
 }
 
 /** Fire the chat's pending usage-limit retry now. */

@@ -10,8 +10,8 @@ import { CanvasMutationService } from './canvas-mutation-service';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 
 /**
- * Artifact and canvas records are read and written over DocumentService
- * (`rpc/document-service.ts`) through the mutation service built here; the
+ * Artifact and canvas records are read and written over FileService artifacts roots
+ * (`rpc/artifact-files.ts`) through the mutation service built here; the
  * only HTTP read left serves an artifact's content as a file by URL
  * (`/api/raw?root=artifact`).
  */
@@ -27,7 +27,7 @@ export function registerCanvasRoutes(
 ): CanvasMutationService {
     const store = new CanvasStore(dataDir);
 
-    // One notifier, one mutation service: every canvas write (DocumentService, AI
+    // One notifier, one mutation service: every canvas write (FileService, AI
     // tools) goes through `mutations`, and every success it returns has already announced
     // itself on both realtime channels. No route emits an event on its own.
     const mutations = new CanvasMutationService({

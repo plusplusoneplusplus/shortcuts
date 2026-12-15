@@ -10,7 +10,9 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { FileService, TIMELINE_NOTE_PATH, WorkItemService, WorkItemStatus, createCocClient, createCocTransport, createMyWorkFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, RootKind, WorkItemService, WorkItemStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+
+const TIMELINE_NOTE_PATH = 'Work/timeline.md';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
@@ -173,23 +175,28 @@ describe('My Work over a real server (dashboard facade)', () => {
 
     it('adds, lists, archives and reads the timeline note through WorkItemService and FileService', async () => {
         const transport = createCocTransport({ baseUrl: server.url.replace(/\/+$/, '') });
-        const myWork = createMyWorkFacade(createCocClient(WorkItemService, transport), createCocClient(FileService, transport));
+        const workItems = createCocClient(WorkItemService, transport);
+        const files = createCocClient(FileService, transport);
+        const repoId = 'my_work';
+        const timeline = () => files.getFile({ root: { kind: RootKind.NOTES, id: repoId, name: '' }, path: TIMELINE_NOTE_PATH });
+        const list = async () => (await workItems.listWorkItems({ repoId, pageSize: 200 })).workItems;
 
-        expect(await myWork.getTimeline()).toEqual({ entries: [], total: 0, notePath: TIMELINE_NOTE_PATH });
+        await expect(timeline()).rejects.toMatchObject({ code: Code.NotFound });
 
-        await myWork.addTask({ list: 'action', text: 'Ship it' });
-        await myWork.addTask({ list: 'followup', text: 'Review', person: 'Sam' });
-        const tasks = await myWork.getTasks();
-        expect(tasks.actionItems.map(t => t.text)).toEqual(['Ship it']);
-        expect(tasks.followUps.map(t => [t.text, t.person])).toEqual([['Review', 'Sam']]);
+        await workItems.createWorkItem({ repoId, title: 'Ship it' });
+        await workItems.createWorkItem({ repoId, title: 'Review', person: 'Sam' });
+        const items = await list();
+        expect(items.filter(w => !w.person).map(w => w.title)).toEqual(['Ship it']);
+        expect(items.filter(w => w.person).map(w => [w.title, w.person])).toEqual([['Review', 'Sam']]);
 
-        await myWork.patchTask(tasks.actionItems[0]!.id, { checked: true });
-        expect(await myWork.archiveTasks()).toEqual({ archived: 1 });
-        expect((await myWork.getTasks()).actionItems).toEqual([]);
+        const ship = items.find(w => w.title === 'Ship it')!;
+        await workItems.updateWorkItem({ repoId, workItem: { id: ship.id, status: WorkItemStatus.DONE }, updateMask: { paths: ['status'] } });
+        expect((await workItems.updateWorkItem({ repoId, workItem: { id: '', archived: true }, updateMask: { paths: ['archived'] } })).archivedCount).toBe(1);
+        expect((await list()).filter(w => !w.person)).toEqual([]);
 
         const note = path.join(getRepoDataPath(tmpDir, MY_WORK_WORKSPACE_ID, 'notes'), ...TIMELINE_NOTE_PATH.split('/'));
         fs.mkdirSync(path.dirname(note), { recursive: true });
         fs.writeFileSync(note, '## 2026-08-09\n- 06:00 cutover slipped\n', 'utf-8');
-        expect((await myWork.getTimeline()).entries.map(e => e.text)).toEqual(['cutover slipped']);
+        expect((await timeline()).content).toContain('cutover slipped');
     });
 });

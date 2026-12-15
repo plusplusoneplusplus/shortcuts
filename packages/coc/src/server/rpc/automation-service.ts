@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AutomationActionKind, AutomationChatPolicy, AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService,
+    AutomationActionKind, AutomationActionSchema, AutomationChatPolicy, AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService,
     AutomationSource, AutomationState,
     decodeAutomationId, encodeAutomationId,
     type Automation, type AutomationRun, type AutomationTrigger,
@@ -232,13 +232,19 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
             if (req.chatId) {
+                if (req.validateOnly) {throw new ConnectError('validate_only is not for chat automations', Code.InvalidArgument);}
                 if (!deps.chats) {throw new ConnectError('chat automations are off on this server', Code.Unimplemented);}
                 return { automation: await deps.chats.create(req) };
             }
             if (req.runOnce) {throw new ConnectError('run_once needs chat_id', Code.InvalidArgument);}
             const workspaceId = req.projectId || req.repoId;
+            if (req.refinePrompt) {
+                if (!req.validateOnly) {throw new ConnectError('refine_prompt needs validate_only', Code.InvalidArgument);}
+                return refinePrompt(workspaceId, req.automation, req.refineHint);
+            }
             const parsed = parseScheduleCreateBody(scheduleBody(req.automation, undefined));
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+            if (req.validateOnly) {return { automation: req.automation };}
             await ensureLoaded(workspaceId);
             let entry: ScheduleEntry;
             try {
@@ -342,21 +348,21 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
         listDreamCards: req => dreams.listDreamCards(req),
         updateDreamCard: req => dreams.updateDreamCard(req),
-
-        async refineAutomationPrompt(req) {
-            if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
-            if (!deps.extras) {throw new ConnectError('prompt refinement is not served here', Code.Unimplemented);}
-            const workspaceId = req.projectId || req.repoId;
-            await ensureLoaded(workspaceId).catch(() => { /* refinement needs only the folder */ });
-            try {
-                const { refined, raw } = await deps.extras.refine(workspaceId, { instructions: req.prompt, hint: req.hint, model: req.model });
-                return { prompt: refined, raw };
-            } catch (error) {
-                if (!(error instanceof RefineError)) {throw error;}
-                const code = { invalid: Code.InvalidArgument, unavailable: Code.Unavailable, timeout: Code.DeadlineExceeded, failed: Code.Internal }[error.kind];
-                throw new ConnectError(error.message, code);
-            }
-        },
     };
+    /** CreateAutomation{validate_only, refine_prompt}: the draft with a model's rewrite of its prompt. */
+    async function refinePrompt(workspaceId: string, automation: Automation, hint: string) {
+        if (!deps.extras) {throw new ConnectError('prompt refinement is not served here', Code.Unimplemented);}
+        await ensureLoaded(workspaceId).catch(() => { /* refinement needs only the folder */ });
+        try {
+            const action = automation.action;
+            const { refined, raw } = await deps.extras.refine(workspaceId, { instructions: action?.prompt ?? '', hint, model: action?.model ?? '' });
+            return { automation: { ...automation, action: { ...(action ?? create(AutomationActionSchema)), prompt: refined } }, rawPrompt: raw };
+        } catch (error) {
+            if (!(error instanceof RefineError)) {throw error;}
+            const code = { invalid: Code.InvalidArgument, unavailable: Code.Unavailable, timeout: Code.DeadlineExceeded, failed: Code.Internal }[error.kind];
+            throw new ConnectError(error.message, code);
+        }
+    }
+
     router.service(AutomationService, impl);
 }

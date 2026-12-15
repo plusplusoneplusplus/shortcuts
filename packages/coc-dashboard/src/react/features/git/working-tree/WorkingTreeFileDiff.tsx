@@ -30,10 +30,9 @@ import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc
 import { useCocClient } from '../../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { Spinner, Button, TruncatedPath } from '../../../ui';
-import { UnifiedDiffViewer, HunkNavButtons, computeDiffLines } from '../diff/UnifiedDiffViewer';
+import { HunkNavButtons, computeDiffLines } from '../diff/UnifiedDiffViewer';
 import type { UnifiedDiffViewerHandle, DiffLine } from '../diff/UnifiedDiffViewer';
 import type { DiffSelectionDragSource } from '../diff/diffSelectionContext';
-import { SideBySideDiffViewer } from '../diff/SideBySideDiffViewer';
 import { useDiffViewMode } from '../hooks/useDiffViewMode';
 import { DiffViewToggle, DiffWordWrapToggle } from '../diff/DiffViewToggle';
 import { DiffEngineFallbackBanner } from '../diff/DiffEngineFallbackBanner';
@@ -54,9 +53,6 @@ import { useDiffComments } from '../hooks/useDiffComments';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
 import { FileLevelComments, splitFileComments } from '../diff/FileLevelComments';
 import { workingTreeCommentContext } from './workingTreeCommentContext';
-import { CommentSidebar } from '../../../tasks/comments/CommentSidebar';
-import { CommentPopover } from '../../../tasks/comments/CommentPopover';
-import { InlineCommentPopup } from '../../../tasks/comments/InlineCommentPopup';
 import { useQueue } from '../../../contexts/QueueContext';
 import { useCrossFileNav, type HunkNavigationHandle } from '../hooks/useCrossFileNav';
 import { PreviewPane } from '../../repo-detail/explorer';
@@ -67,6 +63,7 @@ import { copyToClipboard } from '../../../utils/format';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
 import { DiffCommentThread } from '../diff/DiffCommentThread';
 import { useDiffPanelComments, useRevealDiffComment } from '../diff/useDiffPanelComments';
+import { ClassicDiffViewer, DiffCommentOverlays, DiffCommentSidebar, DiffTruncationBanner, SearchOutsidePatchNotice } from '../diff/DiffPanelParts';
 import { useInitialDiffHunk } from '../diff/useInitialDiffHunk';
 import { useCopyChangedFilePath } from '../diff/copyChangedFilePath';
 import { gitApi } from '../../../api/git';
@@ -476,11 +473,9 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const diffContext = workingTreeCommentContext(workspaceId, filePath, stage);
 
     const commentActions = useDiffComments(workspaceId, diffContext, attachmentDestinationId === undefined ? undefined : ownerRoute);
-    const { comments, loading: commentsLoading, addComment, deleteComment, updateComment,
-            resolveComment, unresolveComment, runRelocation, askAI, aiLoadingIds, aiErrors,
-            clearAiError, resolvingIds, deletingIds, copyAllCommentsAsPrompt } = commentActions;
-    const { popupState, setPopupState, activePopoverComment, setActivePopoverComment, popoverPos,
-        handleAddComment, handleCommentClick, handlePopupSubmit } = useDiffPanelComments(panelIdentity, addComment);
+    const { comments, addComment, runRelocation } = commentActions;
+    const panelComments = useDiffPanelComments(panelIdentity, addComment);
+    const { handleAddComment, handleCommentClick } = panelComments;
     const handleSidebarCommentClick = useRevealDiffComment(panelIdentity, scrollContainerRef, monacoViewerRef, showEditor);
     const sendComments = useSendReviewComments(workspaceId, comments, diffContext);
     const { lineComments, fileComments } = useMemo(() => splitFileComments(comments), [comments]);
@@ -532,13 +527,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                 }
             });
     }, [refreshKey, stage, fullRequested, fetchDiff, loadEditorContent, handleRefreshedContent]);
-
-    const handleAskAI = useCallback(
-        (id: string, commandId: string, customQuestion?: string) => {
-            void askAI(id, { commandId, customQuestion });
-        },
-        [askAI],
-    );
 
     const handleAskAIDiff = useCallback(
         (selection: DiffCommentSelection, selectedText: string) => {
@@ -664,12 +652,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         <DiffEngineFallbackBanner reason={fallbackReason} onRetry={retryEditor} />
                     )}
                     {searchOutsidePatch && (
-                        <div className="flex items-center gap-2 px-4 py-2 text-xs" role="status" data-testid="search-outside-patch">
-                            <span>{searchTarget.side.toUpperCase()} line {searchTarget.line} is outside the displayed diff.</span>
-                            <Button variant="secondary" size="sm" onClick={retryEditor}>
-                                Open in Editor view
-                            </Button>
-                        </div>
+                        <SearchOutsidePatchNotice side={searchTarget.side} line={searchTarget.line} onOpenEditor={retryEditor} />
                     )}
                     {stage === 'untracked' && fileMissing ? (
                         <div
@@ -739,53 +722,24 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         </div>
                     ) : diff ? (
                         <>
-                            {viewMode === 'split' ? (
-                                <SideBySideDiffViewer
-                                    ref={viewerRef}
-                                    diff={diff}
-                                    fileName={filePath}
-                                    enableComments={stage !== 'untracked'}
-                                    showLineNumbers
-                                    matchRangesByLine={classicMatchRanges}
-                                    comments={lineComments}
-                                    onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
-                                    onAddComment={stage === 'untracked' ? undefined : handleAddComment}
-                                    onAskAI={handleAskAIDiff}
-                                    onCopyAsContext={handleCopyAsContext}
-                                    onCommentClick={handleCommentClick}
-                                    diffSelectionDragSource={diffSelectionDragSource}
-                                    data-testid="working-tree-file-diff-content"
-                                />
-                            ) : (
-                                <UnifiedDiffViewer
-                                    ref={viewerRef}
-                                    diff={diff}
-                                    fileName={filePath}
-                                    enableComments={stage !== 'untracked'}
-                                    showLineNumbers
-                                    matchRangesByLine={classicMatchRanges}
-                                    comments={lineComments}
-                                    onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
-                                    onAddComment={stage === 'untracked' ? undefined : handleAddComment}
-                                    onAskAI={handleAskAIDiff}
-                                    onCopyAsContext={handleCopyAsContext}
-                                    onCommentClick={handleCommentClick}
-                                    diffSelectionDragSource={diffSelectionDragSource}
-                                    data-testid="working-tree-file-diff-content"
-                                />
-                            )}
-                            {truncated && !fullRequested && (
-                                <div className="flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="diff-truncation-banner">
-                                    <span>Diff truncated (showing first 5,000 of {totalLines.toLocaleString()} lines).</span>
-                                    <button
-                                        className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
-                                        onClick={() => setFullRequested(true)}
-                                        data-testid="load-full-diff-btn"
-                                    >
-                                        Load full diff
-                                    </button>
-                                </div>
-                            )}
+                            <ClassicDiffViewer
+                                viewMode={viewMode}
+                                viewerRef={viewerRef}
+                                diff={diff}
+                                fileName={filePath}
+                                enableComments={stage !== 'untracked'}
+                                showLineNumbers
+                                matchRangesByLine={classicMatchRanges}
+                                comments={lineComments}
+                                onLinesReady={(lines) => { setDiffLines(lines); runRelocation(lines); }}
+                                onAddComment={stage === 'untracked' ? undefined : handleAddComment}
+                                onAskAI={handleAskAIDiff}
+                                onCopyAsContext={handleCopyAsContext}
+                                onCommentClick={handleCommentClick}
+                                diffSelectionDragSource={diffSelectionDragSource}
+                                data-testid="working-tree-file-diff-content"
+                            />
+                            {truncated && !fullRequested && <DiffTruncationBanner totalLines={totalLines} onLoadFull={() => setFullRequested(true)} />}
                         </>
                     ) : (
                         <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">(no changes)</div>
@@ -796,55 +750,18 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                 )}
 
                 {sidebarOpen && stage !== 'untracked' && (
-                    <CommentSidebar
-                        taskId={workspaceId}
+                    <DiffCommentSidebar
+                        workspaceId={workspaceId}
                         filePath={filePath}
-                        comments={comments}
-                        loading={commentsLoading}
-                        onResolve={(id) => { void resolveComment(id); }}
-                        onUnresolve={(id) => { void unresolveComment(id); }}
-                        onDelete={(id) => { void deleteComment(id); }}
-                        onEdit={(id, text) => { void updateComment(id, { comment: text }); }}
-                        onAskAI={handleAskAI}
+                        actions={commentActions}
+                        sendComments={sendComments}
                         onCommentClick={handleSidebarCommentClick}
-                        aiLoadingIds={aiLoadingIds}
-                        aiErrors={aiErrors}
-                        onClearAiError={clearAiError}
-                        resolvingIds={resolvingIds}
-                        deletingIds={deletingIds}
-                        onCopyPrompt={copyAllCommentsAsPrompt}
-                        {...sendComments}
                         onClose={() => setSidebarOpen(false)}
-                        data-testid="diff-comment-sidebar"
                     />
                 )}
             </div>
 
-            {popupState && (
-                <InlineCommentPopup
-                    position={popupState.position}
-                    onSubmit={handlePopupSubmit}
-                    onCancel={() => setPopupState(null)}
-                />
-            )}
-
-            {activePopoverComment && popoverPos && (
-                <CommentPopover
-                    comment={activePopoverComment}
-                    position={popoverPos}
-                    onClose={() => setActivePopoverComment(null)}
-                    onResolve={(id) => { void resolveComment(id); }}
-                    onUnresolve={(id) => { void unresolveComment(id); }}
-                    onDelete={(id) => { void deleteComment(id); setActivePopoverComment(null); }}
-                    onEdit={(id, text) => { void updateComment(id, { comment: text }); }}
-                    onAskAI={handleAskAI}
-                    aiLoading={aiLoadingIds.has(activePopoverComment.id)}
-                    aiError={aiErrors.get(activePopoverComment.id) ?? null}
-                    onClearAiError={clearAiError}
-                    isResolving={resolvingIds.has(activePopoverComment.id)}
-                    isDeleting={deletingIds.has(activePopoverComment.id)}
-                />
-            )}
+            <DiffCommentOverlays actions={commentActions} panel={panelComments} />
             {copyPath.feedback}
         </div>
     );

@@ -39,7 +39,7 @@ message Account {
 }
 
 // Repos whose remote URL matches `pattern` (a glob such as "github.com/acme/*")
-// use the account `login`.
+// use the account `login`. Written as the SERVER setting "accounts.rules".
 message AccountRule {
   string pattern = 1;
   string login = 2;
@@ -51,13 +51,13 @@ enum AccountBindingScope {
   ACCOUNT_BINDING_SCOPE_PROJECT = 2;
 }
 
-// One repo or project uses the account `login` on `host`.
+// One repo or project uses the account `login` on `host`. Written as the
+// WORKSPACE or PROJECT setting "accounts.bindings.<host>".
 message AccountBinding {
   AccountBindingScope scope = 1;
   // Repo or project id.
   string key = 2;
   string host = 3;
-  // Empty clears the binding (UpdateAccounts).
   string login = 4;
 }
 
@@ -171,20 +171,14 @@ message DeleteAccountSignInRequest {
 
 message DeleteAccountSignInResponse {}
 
-message UpdateAccountsRequest {
-  // "rules": replace all rules. "binding": set or clear one binding.
-  // "default_account_id": make that account its host's default.
-  google.protobuf.FieldMask update_mask = 1;
-  repeated AccountRule rules = 2;
-  AccountBinding binding = 3;
-  string default_account_id = 4;
+message UpdateAccountRequest {
+  Account account = 1;
+  // "is_default".
+  google.protobuf.FieldMask update_mask = 2;
 }
 
-message UpdateAccountsResponse {
-  repeated Account accounts = 1;
-  repeated AccountRule rules = 2;
-  repeated AccountBinding bindings = 3;
-  bool github_sign_in = 4;
+message UpdateAccountResponse {
+  Account account = 1;
 }
 
 message DeleteAccountRequest {
