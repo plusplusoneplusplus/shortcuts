@@ -49,6 +49,10 @@ message Provider {
   // Account quota; set only when ListProvidersRequest.quota is set and the
   // server checks this provider's quota.
   optional ProviderQuota quota = 11;
+  // With ListProvidersRequest.check_sdk: the provider's SDK answers, whether
+  // or not the provider is turned on, and why not when it doesn't.
+  bool sdk_available = 12;
+  string sdk_error = 13;
 }
 
 // A provider account's quota, from the server's quota cache.
@@ -105,6 +109,8 @@ message ListProvidersRequest {
   bool quota = 3;
   // With quota: read every provider's quota live now (and update the cache).
   bool refresh_quota = 4;
+  // Also check every provider's SDK, turned-off ones too (Provider.sdk_available).
+  bool check_sdk = 5;
 }
 
 message ListProvidersResponse {

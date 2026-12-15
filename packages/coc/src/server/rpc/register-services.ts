@@ -163,6 +163,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerSettingService(router, {
         ...deps.preferences,
         runtimeConfig: ctx.runtimeConfig,
+        store: ctx.store,
     });
 
     registerWorkItemService(router, {

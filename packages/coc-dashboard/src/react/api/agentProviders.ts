@@ -39,6 +39,8 @@ export interface AgentProvidersApi {
     /** Full-map replace: tiers left out fall back to the provider defaults. */
     replaceEffortTiers(provider: string, effortTiers: EffortTiersInput): Promise<ProviderEffortTiersResponse>;
     queryModel(provider: string, request: ModelQueryRequest): Promise<ProviderModelQueryResponse>;
+    /** Each provider's own SDK check, turned-off providers too, by provider id. */
+    sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>>;
 }
 
 const INSTALL_STATUSES = new Set<string>(['not-installed', 'installing', 'installed', 'install-failed']);
@@ -81,6 +83,13 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
             return call(target,
                 async c => ({ providers: (await c.listProviders({ includeDisabled: true, statusOnly: true })).providers.map(toProviderStatus) }),
                 rest => rest<AgentProvidersResponse>('/agent-providers'));
+        },
+
+        async sdkAvailability() {
+            return call(target,
+                async c => Object.fromEntries((await c.listProviders({ includeDisabled: true, statusOnly: true, checkSdk: true })).providers
+                    .map(p => [p.id, { available: p.sdkAvailable, ...(p.sdkError ? { error: p.sdkError } : {}) }])),
+                rest => rest<Record<string, { available: boolean; error?: string }>>('/admin/providers/availability'));
         },
 
         async installProvider(provider) {

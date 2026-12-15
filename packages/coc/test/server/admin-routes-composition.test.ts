@@ -13,8 +13,6 @@ import * as path from 'path';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
 import { registerDataRoutes } from '../../src/server/admin/admin-data-routes';
 import { createAdminDataOps } from '../../src/server/admin/admin-data-ops';
-import { registerProviderRoutes } from '../../src/server/admin/admin-provider-routes';
-import { registerBrowserRoutes } from '../../src/server/admin/admin-browser-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
 import type { AdminRouteOptions } from '../../src/server/admin/admin-route-types';
@@ -28,10 +26,6 @@ const EXPECTED_ROUTES = [
     'GET /api/admin/import-token',
     'POST /api/admin/import/preview',
     'POST /api/admin/import',
-    'GET /api/admin/providers/availability',
-    'GET /api/admin/browser-approved-sites',
-    'POST /api/admin/browser-approved-sites',
-    'DELETE ^\\/api\\/admin\\/browser-approved-sites\\/([^/]+)$',
 ];
 
 describe('Admin Routes Composition', () => {
@@ -61,8 +55,6 @@ describe('Admin Routes Composition', () => {
 
         const perDomain: Route[] = [];
         registerDataRoutes(perDomain, options, createAdminDataOps(options));
-        registerProviderRoutes(perDomain, options);
-        registerBrowserRoutes(perDomain, options);
 
         expect(new Set(perDomain.map(routeKey))).toEqual(new Set(composed.map(routeKey)));
         expect(perDomain).toHaveLength(composed.length);
@@ -71,8 +63,6 @@ describe('Admin Routes Composition', () => {
     it('each domain module owns a disjoint slice of the route set', () => {
         const domains: Array<[string, (r: Route[], o: AdminRouteOptions) => void, number]> = [
             ['data', (r, o) => registerDataRoutes(r, o, createAdminDataOps(o)), 4],
-            ['provider', registerProviderRoutes, 1],
-            ['browser', registerBrowserRoutes, 3],
         ];
         const seen = new Set<string>();
         for (const [, register, count] of domains) {

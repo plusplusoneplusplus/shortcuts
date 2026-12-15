@@ -612,7 +612,7 @@ its code intact.
 optional base ref/SHA field (empty defaults to `HEAD`), and the
 uncommitted-source-changes warning. State is in `useWorktreeLaunchControls({ open })`;
 per-target support comes from `useWorktreeCapability(apiBase, { enabled })` reading the
-target's `/config/runtime`, so a remote target that does not advertise support disables
+target's runtime config (`api/runtimeConfig.ts` `fetchRuntimeConfig`), so a remote target that does not advertise support disables
 the option. The control renders nothing when the flag is off, the target lacks
 capability, or the workspace is not a Git repo. Checked, it adds
 `worktree: { enabled: true, baseRef? }` to the launch body.

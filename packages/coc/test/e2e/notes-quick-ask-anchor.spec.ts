@@ -21,14 +21,14 @@ function seedTree(): NoteTreeNode[] {
 }
 
 async function enableQuickAsk(page: import('@playwright/test').Page): Promise<void> {
-    await page.route('**/api/config/runtime', async (route) => {
+    await page.route('**/rpc/coc.v1.ServerService/GetServer', async (route) => {
         const response = await route.fetch();
         const json = await response.json();
-        const features = { ...(json.features ?? {}), quickAskSidenotesEnabled: true };
+        const features = { ...(json.server?.features ?? {}), quickAskSidenotesEnabled: true };
         await route.fulfill({
             status: response.status(),
             headers: { ...response.headers(), 'content-type': 'application/json' },
-            body: JSON.stringify({ ...json, features }),
+            body: JSON.stringify({ ...json, server: { ...json.server, features } }),
         });
     });
     await page.route('**/api/quick-ask/answer?**', async (route) => {

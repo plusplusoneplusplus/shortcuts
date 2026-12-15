@@ -668,7 +668,8 @@ describe('focused review source lifetimes', () => {
         ]);
         const client = getCocClientForWorkspace(owner);
         const content = vi.fn().mockResolvedValue(fileContent);
-        (client.pullRequests as unknown as Record<string, unknown>).getFileDiffContentForOrigin = content;
+        // The pull request shim answers from a `client.pullRequests` fake when the client carries one.
+        (client as unknown as { pullRequests: Record<string, unknown> }).pullRequests = { getFileDiffContentForOrigin: content };
         const source = createPrDiffSource('ws1', 'provider-qualified-repo', '42', {
             originId: 'origin-1', routingTarget: owner, baseSha: 'base-one', headSha: 'head',
         });
@@ -681,7 +682,7 @@ describe('focused review source lifetimes', () => {
         }).cacheKey);
         resetCloneRegistryForTests();
         expect(() => source.fetchFileContent?.('src/foo.ts')).toThrow('owner is unavailable');
-        delete (client.pullRequests as unknown as Record<string, unknown>).getFileDiffContentForOrigin;
+        delete (client as unknown as { pullRequests?: unknown }).pullRequests;
     });
 
 });

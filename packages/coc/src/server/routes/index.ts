@@ -67,12 +67,9 @@ import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
-import { registerInstructionRoutes } from '../skills/instruction-handler';
-import { registerProviderRoutes } from '../providers/provider-routes';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
@@ -147,6 +144,7 @@ import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
+import { checkSdkAvailability } from '../agent-providers/sdk-availability';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
@@ -157,7 +155,6 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
@@ -238,7 +235,6 @@ export interface RegisterRoutesOptions {
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     cronEmit?: CronEventEmit;
     hostname?: string;
-    bindAddress?: string;
     syncEngines?: Map<string, SyncEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
@@ -740,7 +736,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    registerProviderRoutes(routes, dataDir);
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -829,17 +824,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
         runtimeConfigService: opts.runtimeConfigService,
         tokenTtlMs,
-        sdkServiceRegistry: sdkServiceRegistry,
     });
-
-    // Runtime config endpoint for SPA feature flag freshness
-    if (opts.runtimeConfigService) {
-        registerRuntimeConfigRoutes(routes, {
-            runtimeConfigService: opts.runtimeConfigService,
-            hostname: opts.hostname ?? '',
-            bindAddress: opts.bindAddress ?? '127.0.0.1',
-        });
-    }
 
     registerScheduleRoutes(routes, scheduleManager, async (repoId) => {
         const workspaces = await store.getWorkspaces();
@@ -988,10 +973,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         opts.onRestartResumesScheduled?.();
     }
 
-    registerMemoryRoutes(routes, dataDir);
 
     registerLogsRoutes(routes);
-    registerInstructionRoutes(routes, store);
     const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     registerHeapRoutes(routes);
     const projectExclusiveWriter = () =>
@@ -1599,6 +1582,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 getDefaultProvider: concreteDefaultProvider,
                 // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
                 cocInstallDir: path.join(__dirname, '../../..'),
+                checkSdks: () => checkSdkAvailability(sdkServiceRegistry),
             } } : {}),
             preferences: {
                 dataDir,
