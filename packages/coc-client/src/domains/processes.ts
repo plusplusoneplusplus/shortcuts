@@ -4,11 +4,10 @@ import type {
   CreatePendingProcessMessageResponse,
   ProcessListQuery,
   PendingProcessMessage,
-  PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
 } from '../contracts';
-import type { CocRequestOptions, NormalizedCocClientOptions, RequestAdapter } from '../types';
+import type { NormalizedCocClientOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 
 /**
@@ -39,13 +38,6 @@ export class ProcessesClient {
       method: 'POST',
       query,
       body: { ...request },
-    });
-  }
-
-  pinnedTurns(processId: string, query?: Pick<ProcessListQuery, 'workspace'>, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> {
-    return this.transport.request<PinnedTurnsResponse>(`/processes/${encodePathSegment(processId)}/turns/pinned`, {
-      query,
-      ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 }

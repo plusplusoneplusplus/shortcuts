@@ -729,8 +729,8 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/processes'))).toBe(true);
         // Schedules (nested under /api/workspaces/:id/schedules)
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
-        // Tasks (nested under /api/workspaces/:id/tasks)
-        expect(patterns.some(p => p.includes('tasks'))).toBe(true);
+        // Task files and task generation are RPC-only (FileService, ChatService.CreateChat).
+        expect(patterns.some(p => /\/tasks\/(generate|discover)/.test(p))).toBe(false);
         // Admin
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
         // Agent providers are RPC-only (ProviderService); no REST routes remain.

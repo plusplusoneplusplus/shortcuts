@@ -88,7 +88,7 @@ vi.mock('../../../../src/react/features/notes/hooks/useNotesAutoCommit', () => (
     useNotesAutoCommit: () => false,
 }));
 
-// fetchApi is still used elsewhere in RepoDetail (e.g. /chat/launch-terminal).
+// fetchApi stays mocked so no page-origin REST read escapes the test.
 vi.mock('../../../../src/react/hooks/useApi', () => ({
     fetchApi: vi.fn().mockResolvedValue(null),
 }));
