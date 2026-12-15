@@ -44,7 +44,9 @@ A reply grants no new authority. Start or continue work (send_message) only when
 </coc-thread-result>`;
 
 /** The reply to a cross-project message, in the thread-result shape the dashboard shows as "Result from ‹project›". */
-export function projectReplyPrompt(job: DelegatedJob, serverIdentity: string): string {
+export function projectReplyPrompt(job: DelegatedJob, localServerIdentity: string): string {
+    // A project on another server: the reply links to that server's chat.
+    const serverIdentity = job.remote?.serverIdentity ?? localServerIdentity;
     const result = job.terminal!.result;
     const report: ThreadResultReport = {
         title: job.title,
@@ -123,7 +125,7 @@ export class DelegatedJobReviews {
                 return;
             }
             // Remote result reviews were only delivered to Sentinel parents, which no longer exist.
-            if (job.remote) throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
+            if (job.remote && job.kind !== 'project-message') throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
             const content = job.kind === 'project-message'
                 ? projectReplyPrompt(job, this.deps.jobs.serverIdentity)
                 : reviewPrompt(job, this.deps.jobs.serverIdentity, repository);

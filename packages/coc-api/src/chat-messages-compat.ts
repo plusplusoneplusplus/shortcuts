@@ -54,7 +54,8 @@ export interface CompatChatNote {
 
 export function createChatMessagesFacade(rpc: Client<typeof ChatService>) {
     return {
-        async sendMessage(chatId: string, request: CompatSendMessageRequest, query?: { workspace?: string }): Promise<CompatSendMessageResponse> {
+        /** `idempotencyKey`: a retry with the same key answers the first result instead of sending twice. */
+        async sendMessage(chatId: string, request: CompatSendMessageRequest, query?: { workspace?: string; idempotencyKey?: string }): Promise<CompatSendMessageResponse> {
             const { content, ...rest } = request;
             try {
                 const res = await rpc.sendMessage({
@@ -63,6 +64,7 @@ export function createChatMessagesFacade(rpc: Client<typeof ChatService>) {
                     options: JSON.parse(JSON.stringify(rest)) as JsonObject,
                     workspaceId: query?.workspace ?? '',
                     deliveryOnly: true,
+                    ...(query?.idempotencyKey ? { idempotencyKey: query.idempotencyKey } : {}),
                 });
                 return (res.delivery ?? {}) as CompatSendMessageResponse;
             } catch (error) {

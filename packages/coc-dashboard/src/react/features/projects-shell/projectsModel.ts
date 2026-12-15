@@ -218,6 +218,8 @@ export interface ProcessSummaryLike {
     activityAt?: string;
     archived?: boolean;
     pendingAskUserCount?: number;
+    /** Open decision cards waiting on the user (whether or not a turn runs). */
+    openDecisionCount?: number;
     /** The chat's last Resolve / Reopen (Projects look). */
     resolution?: ThreadResolution;
     /** Cleaned start of the latest assistant reply (summaries only). */
@@ -302,6 +304,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
+    if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
     if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';

@@ -5,14 +5,14 @@ import * as path from 'path';
 import {
     getClaudeHome,
     getClaudeCommandsDir,
-    getMarkerPath,
-    mirrorBundledSkillToClaude,
-    mirrorBundledSkillsToClaude,
-    syncInstalledSkillsToClaude,
+    CLAUDE_SKILL_MIRROR,
+    mirrorBundledSkill,
+    mirrorBundledSkills,
+    syncInstalledSkills,
     type MirrorResult,
-} from '../../../src/server/skills/claude-skill-mirror';
+} from '../../../src/server/skills/skill-mirror';
 
-describe('claude-skill-mirror', () => {
+describe('skill mirror: Claude', () => {
     let tempDir: string;
     let cocSkillsDir: string;
     let claudeHome: string;
@@ -68,7 +68,7 @@ describe('claude-skill-mirror', () => {
     describe('getMarkerPath', () => {
         it('returns .coc-<name>.json sidecar path', () => {
             const commandsDir = path.join(claudeHome, 'commands');
-            expect(getMarkerPath(commandsDir, 'grill-me')).toBe(
+            expect(CLAUDE_SKILL_MIRROR.markerPath(commandsDir, 'grill-me')).toBe(
                 path.join(commandsDir, '.coc-grill-me.json'),
             );
         });
@@ -100,7 +100,7 @@ describe('claude-skill-mirror', () => {
     }
 
     function markerFile(skillName: string): string {
-        return getMarkerPath(commandsDir(), skillName);
+        return CLAUDE_SKILL_MIRROR.markerPath(commandsDir(), skillName);
     }
 
     function readMarkerJson(skillName: string): Record<string, unknown> {
@@ -108,14 +108,14 @@ describe('claude-skill-mirror', () => {
     }
 
     // -----------------------------------------------------------------------
-    // mirrorBundledSkillToClaude — new skill
+    // mirrorBundledSkill — new skill
     // -----------------------------------------------------------------------
 
-    describe('mirrorBundledSkillToClaude — new skill', () => {
+    describe('mirrorBundledSkill — new skill', () => {
         it('copies SKILL.md as <name>.md and writes sidecar marker', async () => {
             createSkill('grill-me', '1.0.0');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'grill-me');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'grill-me');
 
             expect(result.status).toBe('copied');
             expect(result.skillName).toBe('grill-me');
@@ -136,7 +136,7 @@ describe('claude-skill-mirror', () => {
             // commandsDir does not exist yet
             expect(fs.existsSync(commandsDir())).toBe(false);
 
-            await mirrorBundledSkillToClaude(cocSkillsDir, 'new-skill');
+            await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'new-skill');
 
             expect(fs.existsSync(commandsDir())).toBe(true);
             expect(fs.existsSync(commandFile('new-skill'))).toBe(true);
@@ -145,7 +145,7 @@ describe('claude-skill-mirror', () => {
         it('records undefined version in marker when SKILL.md has no version field', async () => {
             createSkill('no-version-skill');
 
-            await mirrorBundledSkillToClaude(cocSkillsDir, 'no-version-skill');
+            await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'no-version-skill');
 
             const marker = readMarkerJson('no-version-skill');
             expect(marker.version).toBeUndefined();
@@ -153,12 +153,12 @@ describe('claude-skill-mirror', () => {
     });
 
     // -----------------------------------------------------------------------
-    // mirrorBundledSkillToClaude — source validation
+    // mirrorBundledSkill — source validation
     // -----------------------------------------------------------------------
 
-    describe('mirrorBundledSkillToClaude — source validation', () => {
+    describe('mirrorBundledSkill — source validation', () => {
         it('returns failed when source skill directory is missing', async () => {
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'nonexistent');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'nonexistent');
             expect(result.status).toBe('failed');
             expect(result.error).toContain('does not exist');
         });
@@ -166,24 +166,24 @@ describe('claude-skill-mirror', () => {
         it('returns failed when source SKILL.md is missing', async () => {
             // Create directory without SKILL.md
             fs.mkdirSync(path.join(cocSkillsDir, 'bad-skill'), { recursive: true });
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'bad-skill');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'bad-skill');
             expect(result.status).toBe('failed');
             expect(result.error).toContain('does not exist');
         });
 
         it('skips .system skill', async () => {
             createSkill('.system');
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, '.system');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, '.system');
             expect(result.status).toBe('skipped-existing-user-managed');
             expect(result.error).toContain('.system');
         });
     });
 
     // -----------------------------------------------------------------------
-    // mirrorBundledSkillToClaude — user-managed conflict
+    // mirrorBundledSkill — user-managed conflict
     // -----------------------------------------------------------------------
 
-    describe('mirrorBundledSkillToClaude — user-managed conflict', () => {
+    describe('mirrorBundledSkill — user-managed conflict', () => {
         it('skips existing command without marker when replace is false', async () => {
             createSkill('my-skill', '1.0.0');
 
@@ -191,7 +191,7 @@ describe('claude-skill-mirror', () => {
             fs.mkdirSync(commandsDir(), { recursive: true });
             fs.writeFileSync(commandFile('my-skill'), '# My custom command');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'my-skill', false);
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'my-skill', false);
 
             expect(result.status).toBe('skipped-existing-user-managed');
             // Original user content preserved
@@ -204,7 +204,7 @@ describe('claude-skill-mirror', () => {
             fs.mkdirSync(commandsDir(), { recursive: true });
             fs.writeFileSync(commandFile('my-skill'), '# My custom command');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'my-skill', true);
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'my-skill', true);
 
             expect(result.status).toBe('copied');
             expect(fs.readFileSync(commandFile('my-skill'), 'utf-8')).toContain('# my-skill');
@@ -214,10 +214,10 @@ describe('claude-skill-mirror', () => {
     });
 
     // -----------------------------------------------------------------------
-    // mirrorBundledSkillToClaude — CoC-managed version logic
+    // mirrorBundledSkill — CoC-managed version logic
     // -----------------------------------------------------------------------
 
-    describe('mirrorBundledSkillToClaude — CoC-managed version logic', () => {
+    describe('mirrorBundledSkill — CoC-managed version logic', () => {
         function installCoC(skillName: string, version: string): void {
             fs.mkdirSync(commandsDir(), { recursive: true });
             const content = `---\nmetadata:\n  version: ${version}\n---\n\n# ${skillName}`;
@@ -230,7 +230,7 @@ describe('claude-skill-mirror', () => {
             createSkill('grill-me', '2.0.0', 'New content');
             installCoC('grill-me', '1.0.0');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'grill-me');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'grill-me');
 
             expect(result.status).toBe('updated');
             expect(fs.readFileSync(commandFile('grill-me'), 'utf-8')).toContain('2.0.0');
@@ -241,7 +241,7 @@ describe('claude-skill-mirror', () => {
             createSkill('grill-me', '1.0.0');
             installCoC('grill-me', '1.0.0');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'grill-me');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'grill-me');
 
             expect(result.status).toBe('skipped-same-version');
             expect(result.error).toContain('1.0.0');
@@ -251,7 +251,7 @@ describe('claude-skill-mirror', () => {
             createSkill('grill-me', '1.0.0');
             installCoC('grill-me', '2.0.0');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'grill-me');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'grill-me');
 
             expect(result.status).toBe('skipped-newer-target');
         });
@@ -260,7 +260,7 @@ describe('claude-skill-mirror', () => {
             createSkill('grill-me'); // no version
             installCoC('grill-me', '1.0.0');
 
-            const result = await mirrorBundledSkillToClaude(cocSkillsDir, 'grill-me');
+            const result = await mirrorBundledSkill(CLAUDE_SKILL_MIRROR, cocSkillsDir, 'grill-me');
 
             // Cannot compare — falls to skipped-newer-target (target version wins)
             expect(['skipped-newer-target', 'skipped-same-version']).toContain(result.status);
@@ -277,7 +277,7 @@ describe('claude-skill-mirror', () => {
                 createSkill(name, '1.0.0');
             }
 
-            const results = await mirrorBundledSkillsToClaude(
+            const results = await mirrorBundledSkills(CLAUDE_SKILL_MIRROR, 
                 cocSkillsDir,
                 ['skill-a', 'skill-b', 'skill-c'],
             );
@@ -295,7 +295,7 @@ describe('claude-skill-mirror', () => {
             createSkill('valid-skill', '1.0.0');
             // 'invalid-skill' has no SKILL.md
 
-            const results = await mirrorBundledSkillsToClaude(
+            const results = await mirrorBundledSkills(CLAUDE_SKILL_MIRROR, 
                 cocSkillsDir,
                 ['valid-skill', 'invalid-skill'],
             );
@@ -309,12 +309,12 @@ describe('claude-skill-mirror', () => {
     });
 
     // -----------------------------------------------------------------------
-    // syncInstalledSkillsToClaude
+    // syncInstalledSkills
     // -----------------------------------------------------------------------
 
-    describe('syncInstalledSkillsToClaude', () => {
+    describe('syncInstalledSkills', () => {
         it('returns empty results when cocSkillsDir does not exist', async () => {
-            const result = await syncInstalledSkillsToClaude(
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, 
                 path.join(tempDir, 'nonexistent'),
             );
             expect(result.synced).toHaveLength(0);
@@ -322,7 +322,7 @@ describe('claude-skill-mirror', () => {
         });
 
         it('returns empty results when cocSkillsDir is empty', async () => {
-            const result = await syncInstalledSkillsToClaude(cocSkillsDir);
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, cocSkillsDir);
             expect(result.synced).toHaveLength(0);
             expect(result.errors).toHaveLength(0);
         });
@@ -331,7 +331,7 @@ describe('claude-skill-mirror', () => {
             createSkill('alpha', '1.0.0');
             createSkill('beta', '2.0.0');
 
-            const result = await syncInstalledSkillsToClaude(cocSkillsDir);
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, cocSkillsDir);
 
             expect(result.synced.sort()).toEqual(['alpha', 'beta']);
             expect(result.errors).toHaveLength(0);
@@ -343,7 +343,7 @@ describe('claude-skill-mirror', () => {
             createSkill('.system');
             createSkill('real-skill', '1.0.0');
 
-            const result = await syncInstalledSkillsToClaude(cocSkillsDir);
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, cocSkillsDir);
 
             expect(result.synced).toEqual(['real-skill']);
             expect(fs.existsSync(commandFile('.system'))).toBe(false);
@@ -358,7 +358,7 @@ describe('claude-skill-mirror', () => {
             const marker = { source: 'coc-bundled', name: 'skill-a', version: '1.0.0' };
             fs.writeFileSync(markerFile('skill-a'), JSON.stringify(marker, null, 2));
 
-            const result = await syncInstalledSkillsToClaude(cocSkillsDir);
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, cocSkillsDir);
 
             expect(result.synced).toHaveLength(0);
             expect(result.errors).toHaveLength(0);
@@ -369,7 +369,7 @@ describe('claude-skill-mirror', () => {
             fs.writeFileSync(path.join(cocSkillsDir, 'readme.txt'), 'ignore me');
             createSkill('real-skill', '1.0.0');
 
-            const result = await syncInstalledSkillsToClaude(cocSkillsDir);
+            const result = await syncInstalledSkills(CLAUDE_SKILL_MIRROR, cocSkillsDir);
 
             expect(result.synced).toEqual(['real-skill']);
         });

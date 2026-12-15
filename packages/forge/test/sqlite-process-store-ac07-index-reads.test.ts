@@ -27,11 +27,12 @@ type IndexRow = {
     end_time: string | null; prompt_preview: string | null; error: string | null;
     parent_process_id: string | null; title: string | null; custom_title: string | null;
     last_message_preview: string | null; last_event_at: string | null; pinned_at: string | null;
-    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null;
+    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null; open_decision_count?: number | null;
 };
 const summarySelect = `id, workspace_id, status, type, start_time, end_time, prompt_preview, error,
     parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived,
     COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count,
+    (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count,
     json_extract(metadata, '$.compaction') AS compaction_json,
     metadata -> '$.botControl' AS bot_control_json,
     json_extract(metadata, '$.threadResolution') AS thread_resolution_json,
@@ -69,6 +70,7 @@ function originalEntry(row: IndexRow, summary: boolean): ProcessIndexEntry {
     if (summary) {
         const count = typeof row.pending_ask_user_count === 'number' ? row.pending_ask_user_count : 0;
         common.pendingAskUserCount = count > 0 ? count : undefined;
+        if (typeof row.open_decision_count === 'number' && row.open_decision_count > 0) common.openDecisionCount = row.open_decision_count;
     }
     common.compaction = row.compaction_json ? JSON.parse(row.compaction_json) : undefined;
     if (summary) common.botControl = row.bot_control_json ? JSON.parse(row.bot_control_json) : undefined;

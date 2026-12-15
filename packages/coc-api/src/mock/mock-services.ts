@@ -405,6 +405,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockChatList(() => store.data.chats),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
+        getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));

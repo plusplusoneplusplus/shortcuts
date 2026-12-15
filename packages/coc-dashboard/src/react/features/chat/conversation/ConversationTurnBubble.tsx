@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
+import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
 import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
@@ -1768,6 +1769,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         if (isReactToolName(toolCall.toolName)) return null;
         // Hide update_checklist — the latest list renders as one card at the end of the chat.
         if (isChecklistToolName(toolCall.toolName)) return null;
+
+        // A posted decision is a card; closing one shows on that card, not as a tool row.
+        const decision = decisionFromToolCall(toolCall);
+        if (decision) return <DecisionCard key={toolId} decision={decision} />;
+        if (closedDecisionFromToolCall(toolCall)) return null;
 
         if (isProjectInstructionsUpdate(toolCall)) {
             return <ProjectInstructionsLine key={toolId} wsId={wsId} turnIndex={turnIndex} cleared={projectInstructionsCleared(toolCall)} />;

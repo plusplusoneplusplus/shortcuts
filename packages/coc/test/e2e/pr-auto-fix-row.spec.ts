@@ -10,7 +10,7 @@
  * The same prompt typed by the user stays the user's bubble.
  */
 import { test, expect, type Page } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { seedProcess } from './fixtures/seed';
 import { routeChatTurns } from './fixtures/chat-rpc';
 import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../src/server/triggers/ci-failure-prompt';
 
@@ -25,9 +25,7 @@ const CI = buildCiFailurePrompt(1602, [{ name: 'Linux / unit', detailsUrl: 'http
 
 async function open(page: Page, serverUrl: string, width: number): Promise<void> {
     const id = `queue_autofix-${width}-${Date.now().toString(36)}`;
-    await request(`${serverUrl}/api/processes`, { method: 'POST', body: JSON.stringify({
-        id, promptPreview: 'Fix the queue reload', fullPrompt: 'Fix the queue reload', status: 'completed', startTime: now(), type: 'chat',
-    }) });
+    await seedProcess(serverUrl, id, { promptPreview: 'Fix the queue reload', fullPrompt: 'Fix the queue reload', status: 'completed', type: 'chat' });
     const trigger = (prAutoFix: object, i: number) => ({ source: 'trigger', triggerId: 'monitor', deliveryId: `d${i}`, prAutoFix });
     await routeChatTurns(page, id, [
         { role: 'user', content: 'Fix the queue reload', timestamp: now(), turnIndex: 0, timeline: [] },

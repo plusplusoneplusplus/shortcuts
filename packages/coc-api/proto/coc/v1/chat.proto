@@ -314,6 +314,9 @@ message ChatListDetail {
   // Every other field of the chat's process record (pending messages, group
   // metadata, cost estimate, ...), keyed as the process stores them.
   google.protobuf.Struct extra = 43;
+  // Open decision cards (request_decision) waiting on the user. A chat with
+  // one counts as waiting on the user even when no turn is running.
+  int32 open_decision_count = 44;
 }
 
 message ChatCompaction {

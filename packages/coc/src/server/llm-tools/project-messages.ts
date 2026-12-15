@@ -6,8 +6,10 @@
  * - `send_message` with `project` posts to that project's orchestrator. On
  *   this server the message is tracked: the orchestrator's answer comes back
  *   to the sending chat as a "Result from ‹project›" turn (a delegated job
- *   with `kind: 'project-message'`). On a remote server it is delivered, and
- *   the answer stays there (remote result return is off server-wide).
+ *   with `kind: 'project-message'`). On a remote server it is admitted through
+ *   the sender-polling delegation protocol, and this server polls that server
+ *   for the reply (a remote job with the same kind). A server too old for that
+ *   protocol still gets the message, untracked.
  * - Outside `project`, a chat in one project cannot post to, cancel, or start
  *   chats in another project ({@link crossProjectRefusal}).
  */
@@ -142,16 +144,25 @@ export async function sendProjectMessage(params: {
     const remote = parseRemoteCloneKey(row.id);
     if (remote) {
         if (!params.directory.postRemoteChat) return { error: 'Remote follow-up transport is unavailable. Nothing was sent.', dispatchState: 'not-started' };
+        const tracked = !!(callerWorkspaceId && parentProcessId);
         try {
             const result = await params.directory.postRemoteChat({
                 serverId: remote.serverId, workspaceId: remote.workspaceId, processId: row.orchestrator,
-                content: params.content, deliveryMode: 'enqueue',
+                content: tracked ? content : params.content, deliveryMode: 'enqueue',
+                // The caller polls that server for the reply, which comes back as a "Result from" row.
+                ...(tracked ? { resultOrigin: {
+                    parent: { workspaceId: callerWorkspaceId!, processId: parentProcessId! },
+                    title: row.name.slice(0, 80), requestId: randomUUID(), purpose: 'project-message' as const,
+                } } : {}),
             });
             return {
                 project: row.name, processId: result.processId, turnIndex: result.turnIndex,
                 ...(result.delivery ? { delivery: result.delivery } : {}),
                 openLink: buildDashboardChatReference(result.serverIdentity, remote.workspaceId, result.processId),
-                resultDelivery: { status: 'unavailable', reason: 'The project is on another server, so its reply stays there. Use openLink to read it; do not send the message again.' },
+                resultDelivery: result.resultDelivery?.status === 'tracked'
+                    ? { status: 'tracked', jobId: result.resultDelivery.jobId }
+                    : { status: 'unavailable', reason: result.resultDelivery?.reason
+                        ?? 'The reply stays on the other server. Use openLink to read it; do not send the message again.' },
             };
         } catch (error) {
             return error instanceof RemoteChatAdmissionError

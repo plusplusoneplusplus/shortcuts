@@ -26,6 +26,8 @@ export interface RelayTarget {
     title?: string;
     /** Where "View thread" goes, when known; the PR's web page for an auto-fix row. */
     href?: string;
+    /** The other chat's id, when known: a project view names and opens its thread from it. */
+    chatId?: string;
 }
 
 export interface RelayItem {
@@ -103,10 +105,13 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
     const kind: RelayKind = name === CANCEL_TOOL || legacyCancel ? 'stopped' : 'sent';
     const title = str(result.title) ?? str(args.title);
     const href = str(result.openLink);
+    // A failed send has no result to name the thread: the id the call addressed does.
+    const chatId = str(result.processId) ?? str(result.thread) ?? str(args.thread) ?? str(args.processId);
     const target: RelayTarget = {
         orchestrator: result.orchestrator === true,
         ...(title ? { title } : {}),
         ...(href ? { href } : {}),
+        ...(chatId ? { chatId } : {}),
     };
     const content = kind === 'sent' ? str(args.content) ?? str(args.message) : undefined;
     const running = call.status === 'running' || call.status === 'pending';
@@ -180,6 +185,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
                 orchestrator: source.role === 'orchestrator',
                 ...(source.title ? { title: source.title } : {}),
                 ...(href ? { href } : {}),
+                ...(source.chatId ? { chatId: source.chatId } : {}),
             },
             ...(text ? { content: text } : {}),
         };
@@ -284,10 +290,10 @@ export function relayVerb(kind: RelayKind, first: boolean): string {
     return first ? verb : verb.charAt(0).toLowerCase() + verb.slice(1);
 }
 
-/** The words for a target that is not shown as a chip: "orchestrator", or "a thread" when untitled. */
-export function relayTargetText(target: RelayTarget): string {
+/** The words for a target: "orchestrator", its title (or `knownTitle`, what the view lists for it), or "a thread" when untitled. */
+export function relayTargetText(target: RelayTarget, knownTitle?: string): string {
     if (target.orchestrator) return 'orchestrator';
-    return target.title ?? 'a thread';
+    return target.title ?? knownTitle ?? 'a thread';
 }
 
 /** A relayed message without the style/mode/skills blocks the server put ahead of it. */

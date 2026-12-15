@@ -1,13 +1,14 @@
 /**
  * ProjectSettingsDialog — the Projects look's Project settings window, like
- * the Claude app's: a left nav (General, Environment, Advanced) and one page
+ * the Claude app's: a left nav (General, Environment, Usage, Advanced) and one page
  * per section. Each change saves on its own; nothing waits for a Save button
  * except the instructions, which save when the user presses Save.
  *
  * General: name and icon, project instructions (every chat in the project
  * reads them), default models for the orchestrator and for threads, the
  * usage-limit auto-retry override, Archive and Delete. Environment: the repos
- * and where chats run (the same controls as the Context tab). Advanced: ids
+ * and where chats run (the same controls as the Context tab). Usage: tokens,
+ * cost, threads and PRs (ProjectUsageSection). Advanced: ids
  * and paths for reference.
  */
 
@@ -21,17 +22,19 @@ import { AppearancePicker } from './ProjectMenu';
 import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
+import { ProjectUsageSection } from './ProjectUsageSection';
 import { saveProjectSettingsPatch } from './projectActions';
 import { EnvironmentService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
 import { ORCHESTRATOR_EFFORT_NOTE } from '../chat/orchestratorEffort';
 
-export type ProjectSettingsSection = 'general' | 'environment' | 'advanced';
+export type ProjectSettingsSection = 'general' | 'environment' | 'usage' | 'advanced';
 
 const SECTIONS: Array<{ id: ProjectSettingsSection; label: string; icon: ReactNode }> = [
     { id: 'general', label: 'General', icon: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></> },
     { id: 'environment', label: 'Environment', icon: <path d="M4.5 12.5a3.5 3.5 0 1 1 .9-6.9A4 4 0 0 1 13 7a2.75 2.75 0 0 1-.5 5.5z" /> },
+    { id: 'usage', label: 'Usage', icon: <path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" /> },
     { id: 'advanced', label: 'Advanced', icon: <path d="M10 2.5a3 3 0 0 0-3.3 4L2.5 10.7v2.8h2.8l4.2-4.2a3 3 0 0 0 4-3.3l-1.8 1.8-2-.5-.5-2z" /> },
 ];
 
@@ -94,7 +97,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                 </nav>
                 <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
                     {loadError && <div role="alert" className="text-[12px] text-[#dc2626]">{loadError}</div>}
-                    {!loadError && !details && <div className={MUTED}>Loading…</div>}
+                    {!loadError && !details && section !== 'usage' && <div className={MUTED}>Loading…</div>}
                     {details && section === 'general' && (
                         <GeneralSection project={project} details={details} onDetails={setDetails} onAppearanceSaved={onAppearanceSaved} focus={focus}
                             onArchive={() => { onClose(); onArchive(project); }} onDelete={() => { onClose(); onDelete(project); }} />
@@ -107,6 +110,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                             <SavedEnvironmentRow project={project} details={details} onDetails={setDetails} />
                         </div>
                     )}
+                    {section === 'usage' && <ProjectUsageSection project={project} onClose={onClose} />}
                     {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} />}
                 </div>
             </div>
