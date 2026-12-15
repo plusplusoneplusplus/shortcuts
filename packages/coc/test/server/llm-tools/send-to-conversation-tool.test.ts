@@ -24,7 +24,7 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
@@ -1562,6 +1562,14 @@ describe('cancel of a project thread on another server', () => {
         expect(result).not.toHaveProperty('cancelled');
     });
 
+    it('says it is unknown whether the thread stopped when the stop answer was lost', async () => {
+        const cancel = vi.fn().mockRejectedValue(new RemoteStopUnknownError('ubuntu-arm'));
+        const { tool } = fixture({ owner: owned, cancel });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(result).toMatchObject({ outcome: 'unknown', error: expect.stringContaining('unknown whether') });
+        expect((result as { error: string }).error).toContain('project_threads');
+    });
+
     it('refuses a thread that is not a thread of its own project', async () => {
         const { tool, cancelRemoteChat } = fixture({ owner: undefined });
         const result = await tool.handler({ action: 'cancel', processId: 'queue_other', workspaceId: 'remote:srv-1:sandbox-9' }, invocationStub);
@@ -1572,12 +1580,14 @@ describe('cancel of a project thread on another server', () => {
 
 describe('remote stop transport (real directory, isolated HTTP fixtures)', () => {
     const STOP = '/rpc/coc.v1.ChatService/StopChat';
-    function fixture(status: string, options: { servers?: any[]; stopFails?: boolean } = {}) {
+    function fixture(status: string, options: { servers?: any[]; stopFails?: boolean; statusAfterStop?: string | 'down' } = {}) {
         const server = { id: 'alias', label: 'ubuntu-arm', kind: 'url', effectiveUrl: 'http://private-destination:4000', serverIdentity: 'destination-owner' } as any;
+        let stopped = false;
         const fetchImpl = vi.fn(async (url: string) => {
             if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
-            if (url.endsWith(STOP)) return options.stopFails ? new Response('down', { status: 503 }) : Response.json({ chat: { id: 'queue_dup' } });
-            return Response.json({ process: { id: 'queue_dup', type: 'chat', status, metadata: { workspaceId: 'ws-1' } } });
+            if (url.endsWith(STOP)) { stopped = true; return options.stopFails ? new Response('down', { status: 503 }) : Response.json({ chat: { id: 'queue_dup' } }); }
+            if (stopped && options.statusAfterStop === 'down') return new Response('down', { status: 503 });
+            return Response.json({ process: { id: 'queue_dup', type: 'chat', status: stopped && options.statusAfterStop ? options.statusAfterStop : status, metadata: { workspaceId: 'ws-1' } } });
         });
         const directory = createWorkspaceDirectory({ store: makeStore(), remoteServers: { list: () => options.servers ?? [server] }, fetchImpl: fetchImpl as typeof fetch });
         const stops = () => fetchImpl.mock.calls.filter(([url]) => url.endsWith(STOP));
@@ -1599,7 +1609,21 @@ describe('remote stop transport (real directory, isolated HTTP fixtures)', () =>
 
     it('reports an unregistered or unreachable server as offline', async () => {
         await expect(fixture('running', { servers: [] }).directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteServerOfflineError);
-        await expect(fixture('running', { stopFails: true }).directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteServerOfflineError);
+    });
+
+    it('counts a chat that is already cancelling as stopped, without a second stop', async () => {
+        const { directory, stops } = fixture('cancelling');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', status: 'cancelling' });
+        expect(stops()).toHaveLength(0);
+    });
+
+    it('re-reads the status when StopChat fails after it was sent', async () => {
+        const settled = fixture('running', { stopFails: true, statusAfterStop: 'cancelled' });
+        expect(await settled.directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', status: 'cancelled' });
+        const unknown = fixture('running', { stopFails: true, statusAfterStop: 'down' });
+        await expect(unknown.directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteStopUnknownError);
+        const still = fixture('running', { stopFails: true });
+        await expect(still.directory.cancelRemoteChat!(target)).rejects.toThrow('still running');
     });
 });
 

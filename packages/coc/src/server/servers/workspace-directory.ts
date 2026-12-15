@@ -301,6 +301,13 @@ const RPC_HTTP_STATUS: Partial<Record<Code, number>> = {
     [Code.Unimplemented]: 501, [Code.Internal]: 500,
 };
 
+/** A stop was sent but its answer was lost, and the chat's status could not be read afterwards. */
+export class RemoteStopUnknownError extends Error {
+    constructor(readonly server: string) {
+        super(`Remote server "${server}" did not confirm the stop`);
+    }
+}
+
 /** The remote server has no reachable endpoint or did not answer in time. */
 export class RemoteServerOfflineError extends Error {
     /** `detail` is for server-side logs only. */
@@ -879,6 +886,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the request (HTTP ${err.status}).`);
                 throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
             }
+            // A chat already being stopped counts as stopped.
+            if (before === 'cancelling') return { serverIdentity, processId: request.processId, outcome: 'stopped', status: before };
             if (before !== 'running' && before !== 'queued') {
                 return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before };
             }
@@ -886,7 +895,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 await rejectedAsRest(() => service.stopChat({ id: request.processId }));
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the stop (HTTP ${err.status}).`);
-                throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
+                // The stop was sent; the server may have acted on it before the answer was lost.
+                const now = await readStatus().catch(() => undefined);
+                if (now === undefined) throw new RemoteStopUnknownError(serverName(server));
+                if (now === 'running' || now === 'queued') throw new Error(`The stop did not take effect (the thread is still ${now}).`);
+                return { serverIdentity, processId: request.processId, outcome: 'stopped', status: now };
             }
             const after = await readStatus().catch(() => 'cancelled');
             return { serverIdentity, processId: request.processId, outcome: 'stopped', status: after };

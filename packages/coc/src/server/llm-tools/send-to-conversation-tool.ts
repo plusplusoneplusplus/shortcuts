@@ -62,6 +62,7 @@ import {
     parseRemoteCloneKey,
     RemoteChatAdmissionError,
     RemoteServerOfflineError,
+    RemoteStopUnknownError,
     type RemoteChatDispatchState,
     type WorkspaceDirectory,
 } from '../servers/workspace-directory';
@@ -298,7 +299,7 @@ export interface SendToConversationError {
     /** Remote admission only; uncertain execution must be reconciled, never resubmitted blindly. */
     dispatchState?: RemoteChatDispatchState;
     /** Cancel of a thread on another server whose server could not be reached. */
-    outcome?: 'unreachable';
+    outcome?: 'unreachable' | 'unknown';
 }
 
 /** An orchestrator's new thread, started in its own project sandbox. */
@@ -486,6 +487,9 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     } catch (err) {
                         if (err instanceof RemoteServerOfflineError) {
                             return { error: `Server "${err.server}" is not reachable, so the thread was not stopped. It may still be running; try again when the server is back.`, outcome: 'unreachable' };
+                        }
+                        if (err instanceof RemoteStopUnknownError) {
+                            return { error: `The stop was sent, but server "${err.server}" did not confirm it. It is unknown whether the thread stopped; \`project_threads\` shows its current state.`, outcome: 'unknown' };
                         }
                         return { error: `The server refused to stop the thread: ${err instanceof Error ? err.message : String(err)}` };
                     }
