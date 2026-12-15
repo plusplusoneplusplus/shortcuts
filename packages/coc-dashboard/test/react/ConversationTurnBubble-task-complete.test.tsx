@@ -60,8 +60,7 @@ describe('task_complete repeats only text already displayed in this reply', () =
         mount([{ type: 'content', content: 'Rain falls.' }, completion('**Rain** falls. Keep **this note**.')]);
         const message = screen.getByTestId('task-complete-message');
         expect(message.textContent).not.toContain('Rain');
-        expect(message.querySelector('strong')?.textContent).toBe('');
-        expect(message.querySelectorAll('strong')[1]?.textContent).toBe('this note');
+        expect(screen.getByText('this note').tagName).toBe('STRONG');
     });
 
     it('does not suppress content that appears after the completion', () => {

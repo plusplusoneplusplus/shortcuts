@@ -119,7 +119,7 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { skillsApi } from '../../api/skills';
 import { enqueueTask } from '../../queue/queueRpc';
-import { NEW_CHAT_FOCUS_EVENT } from './newChatFocus';
+import { useNewChatFocus } from './newChatFocus';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -446,15 +446,7 @@ export function InitialChatComposer({
     const [settingsEditorOpen, setSettingsEditorOpen] = useState(false);
     const composerRootRef = useRef<HTMLDivElement>(null);
     const richTextRef = useRef<RichTextInputHandle>(null);
-    useEffect(() => {
-        if (!focusOnMount) return;
-        const focus = () => {
-            if (window.innerWidth >= 768) richTextRef.current?.focus();
-        };
-        focus();
-        window.addEventListener(NEW_CHAT_FOCUS_EVENT, focus);
-        return () => window.removeEventListener(NEW_CHAT_FOCUS_EVENT, focus);
-    }, [focusOnMount]);
+    useNewChatFocus(richTextRef, focusOnMount);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const settingsEditorRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);

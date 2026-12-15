@@ -39,6 +39,10 @@ for (const width of [375, 1280]) {
         expect(input!.y + input!.height).toBeLessThanOrEqual(812);
         if (width >= 768) {
             await expect(editor).toBeFocused();
+            await page.getByRole('link', { name: 'Projects', exact: true }).click();
+            await expect(editor).toHaveCount(0);
+            await page.getByTestId('projects-new-chat').click();
+            await expect(editor).toBeFocused();
             await page.getByTestId('projects-new-chat').click();
             await expect(editor).toBeFocused();
         } else {
