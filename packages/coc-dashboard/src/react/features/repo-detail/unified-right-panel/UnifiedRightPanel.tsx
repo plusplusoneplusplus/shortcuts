@@ -633,7 +633,9 @@ export function UnifiedRightPanel({
     // dragged narrow shrinks the navigator first, and below the point where both
     // fit `modeColumnVisible` hides it.
     const treeWidth = clampUnifiedTreeWidth(treeResize.width, width);
-    const [mountedModes, setMountedModes] = useState<ReadonlySet<typeof mode>>(() => new Set([mode]));
+    // A collapsed panel mounts no navigator yet: its tree reads and file watch
+    // start when the panel first opens, then stay for the page's lifetime.
+    const [mountedModes, setMountedModes] = useState<ReadonlySet<typeof mode>>(() => new Set(isOpen ? [mode] : []));
     useEffect(() => {
         if (!isOpen) return;
         setMountedModes(prev => (prev.has(mode) ? prev : new Set(prev).add(mode)));
