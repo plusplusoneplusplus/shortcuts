@@ -3,6 +3,7 @@
  * buildTextAttachmentContext, parseGenericDataUrl, and processMessageAttachments.
  */
 
+import { attachedFileBlocks, visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -520,6 +521,27 @@ describe('processMessageAttachments', () => {
         const result = processMessageAttachments(body, tempDir);
         expect(result.validatedImages).toHaveLength(1);
         expect(result.validatedImages![0]).toBe(PNG_DATA_URL);
+    });
+
+    it('names every non-image file in the context with its type and size, and keeps up to 10 images', () => {
+        const tempDir = makeTempDir();
+        const zip = Buffer.from([0, 1, 2, 3]);
+        const body = {
+            content: 'test',
+            attachments: [
+                makePayload({ name: 'notes.txt' }),
+                { name: 'a.zip', mimeType: 'application/zip', size: zip.length, dataUrl: `data:application/zip;base64,${zip.toString('base64')}` },
+                ...Array.from({ length: 8 }, (_, i) => makePayload({ name: `p${i}.png`, mimeType: 'image/png', dataUrl: PNG_DATA_URL })),
+            ],
+        };
+        const result = processMessageAttachments(body, tempDir);
+        expect(result.validatedImages).toHaveLength(8);
+        expect(result.textContext).toContain(`<attached_file name="notes.txt" type="text/plain" size="${TEXT_CONTENT.length}">`);
+        expect(result.textContext).toMatch(/<attached_file name="a\.zip" path="[^"]+a\.zip" type="application\/zip" size="4">/);
+        expect(attachedFileBlocks(result.textContext).map(b => [b.name, b.type, b.size])).toEqual([
+            ['notes.txt', 'text/plain', TEXT_CONTENT.length], ['a.zip', 'application/zip', 4],
+        ]);
+        expect(visiblePromptText('test' + result.textContext)).toBe('test');
     });
 
     it('returns empty results when no images or attachments', () => {
