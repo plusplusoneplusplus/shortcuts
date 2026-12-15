@@ -4,7 +4,7 @@
  *
  *   - `processId` omitted → **create mode**: start a brand-new chat
  *     (fire-and-forget) through the same in-process queue path that
- *     `POST /api/queue` uses (no HTTP self-call) so the conversation appears in
+ *     ChatService.CreateChat (`task`) uses (no HTTP self-call) so the conversation appears in
  *     the dashboard chat list and is picked up by the queue executor. Returns
  *     immediately with the queued conversation's identity.
  *     With `mode: "ralph"`, create mode instead launches a Ralph session
@@ -13,7 +13,7 @@
  *     `workspaceId` accepts a local ID, a remote clone key
  *     `remote:<serverId>:<workspaceId>`, or a repo name (`name@server` to
  *     disambiguate). Remote targets are started on that server's own
- *     `POST /api/queue` / `POST /api/ralph-launch` via the route-layer
+ *     ChatService.CreateChat `task` / `POST /api/ralph-launch` via the route-layer
  *     {@link WorkspaceDirectory}, with no local fallback.
  *   - `processId` provided → **post mode**: post `content` as a follow-up
  *     message into that existing conversation, wrapping the same delivery path
@@ -133,7 +133,7 @@ export interface SendToConversationArgs {
  * Enqueue capability injected by the server/route layer where the
  * `MultiRepoQueueRouter` and `QueueGlobalState` live. Returns the new task id.
  *
- * The bound callback is expected to run the same machinery `POST /api/queue`
+ * The bound callback is expected to run the same machinery ChatService.CreateChat (`task`)
  * uses (`prepareTaskForEnqueue` + `enqueueViaBridge`) so the conversation shows
  * up in the chat list and is executed by the queue executor.
  */
@@ -978,7 +978,7 @@ async function createNewConversation(params: {
     };
 }
 
-/** The `POST /api/queue` chat task body, shared by local and remote create mode. */
+/** The ChatService.CreateChat (`task`) chat task body, shared by local and remote create mode. */
 export function buildChatTaskSpec(params: {
     workspaceId: string;
     mode: SendToConversationChatMode;

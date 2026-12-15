@@ -7,7 +7,6 @@ import {
   NotesClient,
   ProcessesClient,
   PullRequestsClient,
-  QueueClient,
   WorkspacesClient,
   type CocEventSource,
   type CocRequestOptions,
@@ -93,7 +92,6 @@ describe('CocClient integration wiring', () => {
     expect(client.notes).toBeInstanceOf(NotesClient);
     expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
-    expect(client.queue).toBeInstanceOf(QueueClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -110,7 +108,6 @@ describe('CocClient integration wiring', () => {
       client.notes,
       client.processes,
       client.pullRequests,
-      client.queue,
       client.workspaces,
     ];
 
@@ -124,7 +121,6 @@ describe('CocClient integration wiring', () => {
     await client.notes.listRoots('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.enqueue({ type: 'chat', payload: {} });
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
@@ -133,7 +129,6 @@ describe('CocClient integration wiring', () => {
       '/workspaces/repo-a/notes/roots',
       '/processes',
       '/providers/config',
-      '/queue',
       '/workspaces',
       '/direct',
     ]);
@@ -342,7 +337,6 @@ function typeCheckPublicSurface(): string {
     import {
       CocClient,
       ProcessesClient,
-      QueueClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,
@@ -385,7 +379,6 @@ function typeCheckPublicSurface(): string {
     const constructors = [
       CocClient,
       ProcessesClient,
-      QueueClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,

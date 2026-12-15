@@ -82,6 +82,8 @@ describe('Connect RPC: ChatService', () => {
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
     let queueCalls: unknown[][] = [];
+    /** Task bodies CreateChat enqueued. */
+    let enqueued: unknown[] = [];
     let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
@@ -149,6 +151,7 @@ describe('Connect RPC: ChatService', () => {
         turns = new Map();
         rest = [];
         queueCalls = [];
+        enqueued = [];
         restReplies = {};
         fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
@@ -163,11 +166,6 @@ describe('Connect RPC: ChatService', () => {
                     const reply = canned();
                     res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' });
                     res.end(JSON.stringify(reply.body));
-                    return;
-                }
-                if (req.url === '/api/queue') {
-                    res.writeHead(201, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify({ task: { id: 'task-9' } }));
                     return;
                 }
                 if (req.url?.includes('missing')) {
@@ -257,6 +255,7 @@ describe('Connect RPC: ChatService', () => {
             queue: {
                 task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
                 cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
+                create: async (body: unknown) => { enqueued.push(body); return { task: { id: 'task-9' } }; },
             } as unknown as QueueOps,
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
@@ -385,8 +384,8 @@ describe('Connect RPC: ChatService', () => {
 
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
-        expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(enqueued[0]).toMatchObject({ type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } });
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toBeUndefined();
         expect(chat).toMatchObject({ id: 'queue_task-9', kind: ChatKind.THREAD, state: ChatState.WORKING, parentChatId: 'orch' });
         expect(message?.parts[0].kind.value).toBe('Add tests');
     });
@@ -394,15 +393,16 @@ describe('Connect RPC: ChatService', () => {
     it('makes the first chat of a project without one its project chat', async () => {
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [] }));
         const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Plan the work' });
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toEqual({ orchestrator: true });
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toEqual({ orchestrator: true });
         expect(chat?.kind).toBe(ChatKind.PROJECT_CHAT);
     });
 
     it('keeps a project chat that is still queued, so the next chat becomes a thread', async () => {
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'queue_task-1' }));
         const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Buy seeds' });
-        expect(rest.map(r => [r.method, r.url])).toEqual([['POST', '/api/queue']]);
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(rest).toEqual([]);
+        expect(enqueued).toHaveLength(1);
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toBeUndefined();
         expect(chat).toMatchObject({ kind: ChatKind.THREAD, parentChatId: 'queue_task-1' });
     });
 
@@ -507,7 +507,7 @@ describe('Connect RPC: ChatService', () => {
 
         it('creates a chat with a mode and attachments in the queue payload', async () => {
             await chats().createChat({ text: 'Hi', mode: ChatMode.ASK, attachments: [{ name: 'a.txt', mimeType: 'text/plain', data: new Uint8Array([104, 105]) }] });
-            expect(rest[0].body).toMatchObject({ payload: { mode: 'ask', attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' }] } });
+            expect(enqueued[0]).toMatchObject({ payload: { mode: 'ask', attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' }] } });
         });
 
         it('shows a user turn\'s images as attachments', async () => {
@@ -695,7 +695,7 @@ describe('Connect RPC: ChatService', () => {
             expect(rest.find(r => r.url === '/api/processes/g1/message')?.body).toMatchObject({ content: 'Spec it', skillNames: ['draft'] });
             rest.length = 0;
             await chats().createChat({ text: 'Spec it', skills: ['draft'] });
-            expect(rest[0].body).toMatchObject({ payload: { context: { skills: ['draft'] } } });
+            expect(enqueued[0]).toMatchObject({ payload: { context: { skills: ['draft'] } } });
         });
 
         it('compacts a chat with instructions, and says when it can\'t', async () => {

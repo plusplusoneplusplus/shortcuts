@@ -249,7 +249,7 @@ export interface RegisterRoutesOptions {
      * Publish the bound in-process enqueue capability back to the server layer so
      * the late-bound getter passed to the queue infrastructure (created before
      * routes) can hand it to executors. Powers the `send_message`
-     * tool. The callback runs the same machinery `POST /api/queue` uses
+     * tool. The callback runs the same machinery ChatService.CreateChat (`task`) uses
      * (`prepareTaskForEnqueue` + `enqueueViaBridge`) against the shared global
      * queue state.
      */
@@ -527,7 +527,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Publish the bound enqueue capability so executors (created before routes)
     // can offer the `send_message` tool. Reuses the exact machinery
-    // `POST /api/queue` uses: provider/effort defaults resolution, then route +
+    // ChatService.CreateChat (`task`) uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
     const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);

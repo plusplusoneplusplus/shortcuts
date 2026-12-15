@@ -24,6 +24,7 @@ import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { notesFiles } from '../../api/notesFiles';
 import { workItemsApi } from '../../api/workItems';
+import { queueApi } from '../../api/queue';
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
 type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
@@ -450,7 +451,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
             if (actionKind === 'skill-hardening-task') {
                 const prompt = skillPrompt.trim();
                 if (!prompt) throw new Error('Skill-hardening prompt is required.');
-                const result = await client.queue.enqueue({
+                const result = await queueApi(client).enqueue({
                     type: 'chat',
                     priority: 'normal',
                     repoId: workspaceId,

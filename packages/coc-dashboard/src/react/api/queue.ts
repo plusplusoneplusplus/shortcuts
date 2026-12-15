@@ -2,7 +2,7 @@
  * The queue page's reads and controls (list, stats, history, repos, pause,
  * resume, task delays, pause markers, PR gate, clear, reorder, freeze, admit,
  * force-fail, history delete) and one task's detail, images and resolved
- * prompt, retry, summarize and cancel over ChatService's GetQueue /
+ * prompt, enqueue, retry, summarize and cancel over ChatService's GetQueue /
  * UpdateQueue / GetChat / CreateChat / UpdateChat / StopChat / DeleteChat, aimed at the same server (and through
  * the same fetch) as the clone-aware `CocClient` the caller holds.
  *
@@ -15,6 +15,7 @@ import { ConnectError } from '@connectrpc/connect';
 import { ChatService, createQueueFacade } from '@plusplusoneplusplus/coc-api';
 import type {
     CocClient,
+    EnqueueTaskRequest,
     EnqueueTaskResponse,
     QueueImagesResponse,
     QueueResolvedPromptResponse,
@@ -80,6 +81,7 @@ export function queueApi(client: CocClient) {
         unfreeze: (taskId: string) => call<QueueTaskMutationResponse>(() => q().unfreeze(taskId)),
         admit: (taskId: string) => call<QueueTaskMutationResponse>(() => q().admit(taskId)),
         unadmit: (taskId: string) => call<QueueTaskMutationResponse>(() => q().unadmit(taskId)),
+        enqueue: (request: EnqueueTaskRequest) => call<EnqueueTaskResponse>(() => q().enqueue(request)),
         getTask: (taskId: string) => call<QueueTaskResponse>(() => q().getTask(taskId)),
         images: (taskId: string) => call<QueueImagesResponse>(() => q().images(taskId)),
         resolvedPrompt: (taskId: string) => call<QueueResolvedPromptResponse>(() => q().resolvedPrompt(taskId)),

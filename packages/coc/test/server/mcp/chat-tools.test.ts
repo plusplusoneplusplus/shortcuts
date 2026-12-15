@@ -12,11 +12,8 @@ function apiError(status: number, message = `HTTP ${status}`): CocApiError {
 function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<NonNullable<ChatToolsClient[K]>> }> = {}): ChatToolsClient {
     return {
         workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', extra: 1 }] })), ...overrides.workspaces },
-        queue: {
-            enqueue: vi.fn(async () => ({ task: { id: 't1', status: 'queued' } })),
-            ...overrides.queue,
-        },
         queueRpc: {
+            enqueue: vi.fn(async () => ({ task: { id: 't1', status: 'queued' } })),
             getTask: vi.fn(async () => ({ task: { id: 't1', status: 'queued', displayName: 'Fix' } })),
             cancel: vi.fn(async () => ({})),
             ...overrides.queueRpc,
@@ -120,7 +117,7 @@ describe('CoC MCP chat tools', () => {
         const api = makeClient();
         const { json } = await call(api, 'send_message', { content: 'Fix it', workspaceId: 'ws1', mode: 'ask', title: 'Fix', model: 'm1' });
         expect(json).toEqual({ thread: 'queue_t1', status: 'queued' });
-        expect(api.queue.enqueue).toHaveBeenCalledWith({
+        expect(api.queueRpc!.enqueue).toHaveBeenCalledWith({
             type: 'chat',
             priority: 'normal',
             payload: { kind: 'chat', prompt: 'Fix it', mode: 'ask', workspaceId: 'ws1' },
@@ -251,7 +248,7 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
                 get: vi.fn(async () => ({ process: { ...proc('queue_t9', 'completed'), metadata: { workspaceId: 'wsB' } }, children: [], total: 1 })),
                 search: vi.fn(async () => ({ results: [{ processId: 'p9', processTitle: 'Found', processStatus: 'completed', workspaceId: 'wsB', snippet: 's' }], total: 1, query: 'x', limit: 20, offset: 0 })),
             },
-            queue: { enqueue: vi.fn(async () => ({ task: { id: 't9', status: 'queued' } })) },
+            queueRpc: { enqueue: vi.fn(async () => ({ task: { id: 't9', status: 'queued' } })) },
         });
         return remote;
     }
@@ -304,8 +301,8 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         const { local, b, options } = setup();
         const { json } = await call(local, 'send_message', { content: 'Fix it', workspaceId: `${B}wsB` }, options);
         expect(json).toEqual({ thread: `${B}queue_t9`, status: 'queued' });
-        expect(b.queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ workspaceId: 'wsB' }) }));
-        expect(local.queue.enqueue).not.toHaveBeenCalled();
+        expect(b.queueRpc!.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ workspaceId: 'wsB' }) }));
+        expect(local.queueRpc!.enqueue).not.toHaveBeenCalled();
     });
 
     it('list_chats on a remote workspace qualifies chat and workspace ids', async () => {
@@ -357,6 +354,6 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         const offline = await call(local, 'send_message', { content: 'x', workspaceId: 'remote:srv-c:wsC' }, options);
         expect(offline).toMatchObject({ isError: true });
         expect(offline.text).toContain('"C" is offline');
-        expect(local.queue.enqueue).not.toHaveBeenCalled();
+        expect(local.queueRpc!.enqueue).not.toHaveBeenCalled();
     });
 });

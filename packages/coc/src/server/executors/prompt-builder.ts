@@ -405,7 +405,7 @@ export function buildSearchConversationsAddon(
  * Builds the tools array for the dual-mode `send_message` tool and its
  * read-only companion `list_workspaces` (repo discovery). `send_message`
  * lets an agent either spawn a brand-new chat (fire-and-forget, through the same
- * in-process queue path `POST /api/queue` uses) or post a message into an
+ * in-process queue path ChatService.CreateChat (`task`) uses) or post a message into an
  * existing conversation (through the same delivery path
  * `POST /api/processes/:id/message` uses).
  *

@@ -695,6 +695,12 @@ message CreateChatRequest {
   repeated string summarize_chat_ids = 21;
   // With summarize_chat_ids: the new chat inherits the commit chat lens.
   bool lens_chat = 22;
+  // Enqueue this task as the chat: the queue task body (type, payload,
+  // config, priority, display_name, repo_id, folder_path, client_token...,
+  // in camelCase as the queue stores it). The server validates it like any
+  // queued task; other request fields are ignored. Chat.queue carries the
+  // created task.
+  google.protobuf.Struct task = 23;
 }
 
 message CreateChatResponse {

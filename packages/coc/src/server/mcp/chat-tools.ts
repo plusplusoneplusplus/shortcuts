@@ -23,8 +23,6 @@ import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type Sa
 import type {
     AIProcess,
     ConversationTurnsPage,
-    EnqueueTaskRequest,
-    EnqueueTaskResponse,
     ProcessDetailResponse,
     ProcessListQuery,
     ProcessListResponse,
@@ -47,11 +45,8 @@ export interface ChatToolsClient {
     workspaces: {
         list(): Promise<WorkspacesResponse>;
     };
-    queue: {
-        enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse>;
-    };
-    /** Queue task reads and cancel; defaults to ChatService on the client's server. */
-    queueRpc?: Pick<QueueFacade, 'getTask' | 'cancel'>;
+    /** Queue enqueue, task reads and cancel; defaults to ChatService on the client's server. */
+    queueRpc?: Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'>;
     processes: {
         list(query?: ProcessListQuery): Promise<ProcessListResponse>;
         get(processId: string): Promise<ProcessDetailResponse>;
@@ -78,8 +73,8 @@ function chatRpcOf(client: ChatToolsClient) {
     }));
 }
 
-/** Queue task reads and cancel for `client`'s server. */
-function queueOf(client: ChatToolsClient): Pick<QueueFacade, 'getTask' | 'cancel'> {
+/** Queue enqueue, task reads and cancel for `client`'s server. */
+function queueOf(client: ChatToolsClient): Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'> {
     return client.queueRpc ?? createQueueFacade(chatRpcOf(client));
 }
 
@@ -261,8 +256,8 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             workspaceId: target.id,
             displayName: args.title,
         }, target.client, process.cwd());
-        const { task } = await target.client.queue.enqueue(request);
-        return { thread: target.qualify(toQueueProcessId(task.id)), status: task.status ?? 'queued' };
+        const { task } = await queueOf(target.client).enqueue(request);
+        return { thread: target.qualify(toQueueProcessId(String(task.id))), status: task.status ?? 'queued' };
     }));
     server.registerTool('list_chats', {
         title: 'List chats',

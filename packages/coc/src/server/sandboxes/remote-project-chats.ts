@@ -134,7 +134,7 @@ export interface RemoteProjectChatsOptions {
     serverIdentity: string;
     /** This server's sandboxes, for projects that run on this computer. */
     sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders' | 'remove'>;
-    /** Queue a `POST /api/queue` chat body on this server; resolves to the process id. */
+    /** Queue a ChatService.CreateChat (`task`) chat body on this server; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
     scheduler?: BackgroundScheduler;
     /**
