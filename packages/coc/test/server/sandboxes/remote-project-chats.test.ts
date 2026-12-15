@@ -212,6 +212,17 @@ describe('remote project chats', () => {
         expect(linksChanged).toHaveBeenLastCalledWith(groupId);
     });
 
+    it('lists a thread with its sandbox\'s startup steps, recording time and first-message queue time', async () => {
+        const created = await chats.start(groupId, { content: 'Fix the login bug' });
+        expect(created.recordMs).toEqual(expect.any(Number));
+        await settle(created.sandboxId);
+        const [listed] = await chats.list(groupId);
+        expect(listed.startup?.steps.map(step => step.step)).toEqual(expect.arrayContaining(['slot', 'base', 'worktree']));
+        expect(listed.startup?.totalMs).toEqual(expect.any(Number));
+        expect(listed.recordMs).toEqual(expect.any(Number));
+        expect(Date.parse(listed.chatQueuedAt!)).toBeGreaterThanOrEqual(Date.parse(listed.createdAt));
+    });
+
     it('keeps working when the change signal throws', async () => {
         linksChanged.mockImplementation(() => { throw new Error('feed down'); });
         const created = await chats.start(groupId, { content: 'Fix the login bug' });
@@ -308,7 +319,7 @@ describe('remote project chats', () => {
         expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1, liveStatus: 'Running tests' });
         expect(chat.sandboxChats).toEqual([{
             processId: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1', activityAt: '2026-12-12T10:10:00.000Z',
-            lastReplyPreview: 'Tests added.',
+            lastReplyPreview: 'Tests added.', startedAt: '2026-12-12T10:10:00.000Z',
         }]);
     });
 
@@ -481,7 +492,7 @@ describe('remote project chats', () => {
         expect(remoteStartChat).toHaveBeenCalledTimes(1);
         expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', mode: 'autopilot', provider: 'claude' });
         expect(startRemoteChat).not.toHaveBeenCalled();
-        expect((await host.get(created.sandboxId))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1' });
+        expect((await host.get(created.sandboxId))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1', queuedAt: expect.any(String) });
         expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, state: 'started', processId: 'queue_remote-1' });
     });
 
@@ -501,7 +512,7 @@ describe('remote project chats', () => {
         await host.waitForPrepared(first.id);
         expect(remoteStartChat).toHaveBeenCalledTimes(1);
         expect(remoteStartChat.mock.calls[0][1]).toEqual({ content: 'Go', mode: 'ask' });
-        expect((await host.get(first.id))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1' });
+        expect((await host.get(first.id))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1', queuedAt: expect.any(String) });
     });
 
     it('refuses a first chat without content, or on a server that cannot start chats', async () => {

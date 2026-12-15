@@ -11,6 +11,7 @@
  * Shown in chat headers and beside the time on Threads tab rows. The tip is a
  * hover card that stays open while the pointer is over it, so its text (the
  * sandbox branch above all) can be selected, and the branch has a copy button.
+ * A sandbox thread's card also lists how long its startup took, step by step.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxState, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { cn } from '../../ui/cn';
+import { formatStepDuration, type StartupRow, type ThreadStartupTimes } from '../../shared/sandboxStartup';
 import { getHostname } from '../../utils/config';
 import type { ShellProject } from './projectsModel';
 
@@ -31,6 +33,8 @@ export interface RunLocation {
     branch?: string;
     /** The sandbox is gone: closed (`parked`, work kept on its branch) or deleted (`removed`). */
     closed?: 'parked' | 'removed';
+    /** A sandbox thread's startup timings, when its host kept them. */
+    startup?: ThreadStartupTimes;
 }
 
 type ProjectHost = Pick<ShellProject, 'baseUrl' | 'serverLabel' | 'serverId'>;
@@ -62,6 +66,11 @@ export function sandboxRunLocation(project: ProjectHost | null | undefined, chat
             : { kind: 'local-sandbox', machine: localName(), ...branch };
     }
     return { kind: 'remote-sandbox', machine: chat.serverLabel || chat.serverId, ...branch };
+}
+
+/** A sandbox location with its thread's startup timings (left as is when there are none). */
+export function withStartup(location: RunLocation, startup: ThreadStartupTimes | undefined): RunLocation {
+    return startup ? { ...location, startup } : location;
 }
 
 /** The tip: a heading naming the machine, and a line saying folder or sandbox (with its branch). */
@@ -133,6 +142,32 @@ export function RunLocationCard({ location }: { location: RunLocation }) {
                 </div>
             ) : (
                 <div>{tip.line}</div>
+            )}
+            {sandbox && location.startup ? <StartupTimes startup={location.startup} /> : null}
+        </div>
+    );
+}
+
+function StartupLine({ row, strong, testId }: { row: StartupRow; strong?: boolean; testId: string }) {
+    return (
+        <div data-testid={testId} data-failed={row.failed ? 'true' : undefined}
+            className={cn('flex justify-between gap-4', strong && 'font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]', row.failed && 'text-[#b42318] dark:text-[#ff8a80]')}>
+            <span className="min-w-0 break-words">{row.label}</span>
+            <span className="flex-none tabular-nums">{formatStepDuration(row.ms)}</span>
+        </div>
+    );
+}
+
+/** Startup: milestones from the thread's start, then each sandbox step (the slowest in bold). */
+function StartupTimes({ startup }: { startup: ThreadStartupTimes }) {
+    return (
+        <div data-testid="run-location-startup" className="mt-2 border-t border-black/10 dark:border-white/10 pt-1.5 text-[12px]">
+            <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">Startup</div>
+            {startup.milestones.map(row => <StartupLine key={row.label} row={row} testId="run-location-startup-milestone" />)}
+            {startup.steps.length > 0 && (
+                <div className="mt-1 text-[#6b6b6b] dark:text-[#a0a0a0]">
+                    {startup.steps.map((row, i) => <StartupLine key={`${row.label}-${i}`} row={row} strong={row === startup.slowest} testId="run-location-startup-step" />)}
+                </div>
             )}
         </div>
     );

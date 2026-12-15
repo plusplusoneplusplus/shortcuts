@@ -122,3 +122,5 @@ export { enqueueReviewChat } from './reviewChatRequest';
 export type { ReviewChatComposerSendOptions } from './reviewChatRequest';
 export { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from './canvasLink';
 export { backgroundRefreshPaused } from './backgroundRefresh';
+export { formatStepDuration, startupStepLabel, startupSteps, threadStartupTimes } from './sandboxStartup';
+export type { StartupRow, ThreadStartupTimes } from './sandboxStartup';

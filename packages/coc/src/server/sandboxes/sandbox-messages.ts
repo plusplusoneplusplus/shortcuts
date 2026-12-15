@@ -13,16 +13,16 @@ import {
     SandboxChatSchema, SandboxCloseCheckSchema, SandboxFirstChatSchema, SandboxFirstChatState, SandboxFirstChatStatusSchema,
     SandboxHostSignInSchema, SandboxOriginSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
     SandboxPullRequestState, SandboxArtifactSchema, SandboxRepoCloseStateSchema, SandboxRepoSchema, SandboxRepoSpecSchema, SandboxRepoUsageSchema,
-    SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
+    SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxStartupSchema, SandboxStartupStepSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
     SandboxThreadSchema, SandboxThreadState,
     type CreateSandboxRequest as CreateSandboxRequestMessage, type GetSandboxCapacityResponse, type Sandbox, type SandboxApplyResult as SandboxApplyResultMessage,
     type SandboxChat as SandboxChatMessage, type SandboxArtifact as SandboxArtifactMessage, type SandboxCloseCheck as SandboxCloseCheckMessage,
     type SandboxPullRequest as SandboxPullRequestMessage, type SandboxPullRequestResult as SandboxPullRequestResultMessage,
-    type SandboxRepoSpec, type SandboxThread,
+    type SandboxRepoSpec, type SandboxStartup as SandboxStartupMessage, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import type {
     CreateSandboxRequest, RemoteProjectChat, SandboxApplyResult, SandboxChat, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus,
-    SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest,
+    SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
 } from '@plusplusoneplusplus/coc-shared/coc';
 
 type SandboxArtifactJson = { id: string; title: string; kind: string; updatedAt?: string };
@@ -89,12 +89,38 @@ export function sandboxChatMessage(c: SandboxChat): SandboxChatMessage {
         liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt), usageLimitRetryAt: time(c.usageLimitRetryAt),
         usageLimitProvider: c.usageLimitProvider ?? '',
         artifacts: (c.artifacts ?? []).map(artifactMessage),
+        startedAt: time(c.startedAt),
     });
 }
 
 const artifactMessage = (a: SandboxArtifactJson): SandboxArtifactMessage => create(SandboxArtifactSchema, { id: a.id, title: a.title, kind: a.kind, updatedAt: time(a.updatedAt) });
 const artifactsJson = (list: readonly SandboxArtifactMessage[]): { artifacts?: SandboxArtifactJson[] } =>
     (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind, ...opt('updatedAt', iso(a.updatedAt)) })) } : {});
+
+const STARTUP_STEPS: readonly SandboxStartupStepName[] = ['slot', 'clone', 'fetch', 'base', 'worktree', 'copy', 'setup', 'finish'];
+
+/** Preparation timings; undefined when the sandbox has none. */
+export function startupMessage(s: SandboxStartup | undefined): SandboxStartupMessage | undefined {
+    if (!s) return undefined;
+    return create(SandboxStartupSchema, {
+        steps: s.steps.map(step => create(SandboxStartupStepSchema, {
+            step: step.step, repo: step.repo ?? '', durationMs: BigInt(Math.max(0, Math.round(step.ms))), failed: step.failed === true,
+        })),
+        totalMs: BigInt(Math.max(0, Math.round(s.totalMs ?? 0))),
+    });
+}
+
+/** Preparation timings from a host; steps this server doesn't know are dropped. */
+export function startupJson(s: SandboxStartupMessage | undefined): { startup?: SandboxStartup } {
+    if (!s) return {};
+    const steps = s.steps
+        .filter(step => (STARTUP_STEPS as readonly string[]).includes(step.step))
+        .map(step => ({
+            step: step.step as SandboxStartupStepName, ...opt('repo', step.repo), ms: Number(step.durationMs),
+            ...(step.failed ? { failed: true } : {}),
+        }));
+    return { startup: { steps, ...(s.totalMs ? { totalMs: Number(s.totalMs) } : {}) } };
+}
 
 function pullRequestMessage(repo: string, pr: SandboxPullRequest): SandboxPullRequestMessage {
     return create(SandboxPullRequestSchema, {
@@ -131,8 +157,10 @@ export function sandboxMessage(s: SandboxInfo): Sandbox {
         updatedAt: time(s.updatedAt), requestId: s.requestId ?? '',
         firstChat: s.firstChat ? create(SandboxFirstChatStatusSchema, {
             state: FIRST_CHAT[s.firstChat.state], chatId: s.firstChat.processId ?? '', error: s.firstChat.error ?? '',
+            queuedAt: time(s.firstChat.queuedAt),
         }) : undefined,
         environmentId: s.environmentId ?? '',
+        startup: startupMessage(s.startup),
     });
 }
 
@@ -147,6 +175,7 @@ export function sandboxOverviewMessage(row: SandboxOverviewRow): Sandbox {
         pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url })),
         sizeBytes: bytes(row.sizeBytes), createdAt: time(row.createdAt), activityAt: time(row.activityAt),
         parkedAt: time(row.parkedAt), error: row.error ?? '',
+        startup: startupMessage(row.startup),
     });
 }
 
@@ -215,6 +244,8 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
             serverId: t.serverId, machine: local ? localMachine : t.serverLabel || t.serverId,
             sandboxId: t.sandboxId, branch: t.keptBranches?.length ? t.keptBranches.join(', ') : t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
         }),
+        startup: startupMessage(t.startup), recordMs: BigInt(Math.max(0, Math.round(t.recordMs ?? 0))),
+        chatQueuedAt: time(t.chatQueuedAt), chatStartedAt: time(t.chatStartedAt),
     });
 }
 
@@ -273,7 +304,7 @@ export function sandboxChatJson(c: SandboxChatMessage): SandboxChat {
         ...opt('lastReplyPreview', c.lastReplyPreview), ...opt('liveStatus', c.liveStatus),
         ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)), ...opt('usageLimitRetryAt', iso(c.usageLimitRetryAt)),
         ...opt('usageLimitProvider', c.usageLimitProvider),
-        ...artifactsJson(c.artifacts),
+        ...artifactsJson(c.artifacts), ...opt('startedAt', iso(c.startedAt)),
     };
 }
 
@@ -304,8 +335,9 @@ export function sandboxJson(s: Sandbox): SandboxInfo {
         chats: s.chats.map(sandboxChatJson),
         ...(s.firstChat ? { firstChat: {
             state: FIRST_CHAT_JSON[s.firstChat.state as keyof typeof FIRST_CHAT_JSON] ?? 'pending',
-            ...opt('processId', s.firstChat.chatId), ...opt('error', s.firstChat.error),
+            ...opt('processId', s.firstChat.chatId), ...opt('error', s.firstChat.error), ...opt('queuedAt', iso(s.firstChat.queuedAt)),
         } } : {}),
+        ...startupJson(s.startup),
         ...(s.local ? { local: true } : {}),
         ...opt('environmentId', s.environmentId),
     };
@@ -360,5 +392,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
             state: REPORT_JSON[t.report.state as keyof typeof REPORT_JSON] ?? 'watching',
             ...opt('reportedAt', iso(t.report.reportedAt)), ...opt('reason', t.report.reason),
         } } : {}),
+        ...startupJson(t.startup), ...(t.recordMs ? { recordMs: Number(t.recordMs) } : {}),
+        ...opt('chatQueuedAt', iso(t.chatQueuedAt)), ...opt('chatStartedAt', iso(t.chatStartedAt)),
     };
 }
