@@ -10,3 +10,5 @@ Private React dashboard served by the CoC server.
 - `npm run typecheck -w packages/coc-dashboard`.
 
 Global search uses `layout/quick-switcher/QuickSwitcher` in both shells. Search controls dispatch `OPEN_QUICK_SWITCHER_EVENT`; `#search` deep links use the same dialog. Keep action destinations valid for the active shell. Chat summaries/full-text search use the local server; workspace navigation retains topology selection IDs for remote owners. A project's own chat is found only through the project's `projectChatId`, never by title or text; it opens the project page in the Projects look.
+
+Usage-limit status lines and the retry banner share `formatUsageLimitRetryTime` (coc-shared): viewer-local clock for today, day and date otherwise. Do not format a weekly reset as a clock alone.

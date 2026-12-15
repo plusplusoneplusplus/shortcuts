@@ -40,6 +40,29 @@ export function readUsageLimitRetryState(metadata: Record<string, unknown> | und
     return typeof state.wakeupId === 'string' && typeof state.firesAt === 'string' ? state as UsageLimitRetryState : undefined;
 }
 
+/**
+ * When CoC retries a chat that stopped on a usage limit (ISO), or `undefined`
+ * when the chat is not waiting for one. A chat waits only while its last run
+ * failed, a retry is planned, and the provider named an end to the limit; a
+ * cancelled retry or a limit with no known end needs the user. Every list and
+ * listing derives its "Waiting" status from this one rule.
+ */
+export function usageLimitWaitAt(
+    status: string | undefined,
+    retry: { firesAt?: unknown; resetsAt?: unknown } | undefined | null,
+): string | undefined {
+    if (status !== 'failed' || typeof retry?.firesAt !== 'string' || !retry.resetsAt) return undefined;
+    return Number.isFinite(Date.parse(retry.firesAt)) ? retry.firesAt : undefined;
+}
+
+/** Retry clock in the viewer's time zone, including the day unless it is today. */
+export function formatUsageLimitRetryTime(firesAt: number, now: number): string {
+    const date = new Date(firesAt);
+    return new Date(now).toDateString() === date.toDateString()
+        ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 const USAGE_LIMIT_PATTERNS: readonly RegExp[] = [
     // Codex: "You've hit your usage limit. Upgrade to Pro … or try again in 2 days."
     /hit your usage limit/i,

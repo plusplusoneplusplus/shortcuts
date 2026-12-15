@@ -243,6 +243,8 @@ export interface ConversationAreaProps {
     postConversationContent?: ReactNode;
     /** "Restart with…" control shown on the failure card and interrupted-turn banner. */
     restartAction?: ReactNode;
+    /** The chat waits out a provider usage limit: its banner replaces the error text, the partial notice and the red box. */
+    waitingOnUsageLimit?: boolean;
     /**
      * True while a `/compact` action is running for this conversation (AC-02).
      * Renders a synthetic, user-message-style "Compacting context…" bubble near
@@ -345,6 +347,7 @@ export function ConversationArea({
     onRetrySidenoteTurn,
     postConversationContent,
     restartAction,
+    waitingOnUsageLimit,
     isCompacting,
     compactionQueued,
     onCancelCompaction,
@@ -466,7 +469,7 @@ export function ConversationArea({
                         <Spinner size="sm" /> Loading conversation...
                     </div>
                 ) : turns.length === 0 ? (
-                    processError ? (
+                    processError && !waitingOnUsageLimit ? (
                         <div
                             className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                             data-testid="process-error-banner"
@@ -521,6 +524,7 @@ export function ConversationArea({
                                                 inlineEditor={turn.turnIndex != null ? renderInlineTurnEditor?.(turn.turnIndex) : undefined}
                                                 onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                 processId={processId}
                                                 openNotePath={openNotePath}
                                                 processType={processType}
@@ -692,6 +696,7 @@ export function ConversationArea({
                                                     inlineEditor={renderInlineTurnEditor?.(idx)}
                                                     onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                         processId={processId}
                                                     openNotePath={openNotePath}
                                                     processType={processType}
@@ -736,7 +741,7 @@ export function ConversationArea({
                         {backgroundTasks && backgroundTasks.backgroundTotalActive > 0 && (
                             <BackgroundTasksIndicator backgroundTasks={backgroundTasks} onStop={onStopBackgroundTasks} />
                         )}
-                        {processError && task?.status === 'failed' && (
+                        {processError && !waitingOnUsageLimit && task?.status === 'failed' && (
                             <div
                                 className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                                 data-testid="process-error-banner"

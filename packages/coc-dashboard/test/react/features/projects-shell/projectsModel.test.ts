@@ -28,6 +28,7 @@ import {
     readPinned,
     resolvePinned,
     threadState,
+    usageLimitRetryLine,
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
@@ -118,6 +119,21 @@ describe('threadState', () => {
         expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
         expect(threadState({ id: '1', status: 'cancelled' })).toBe('cancelled');
         expect(threadState({ id: '1', status: 'completed' })).toBe('done');
+    });
+    it('shows a failed chat that waits for a usage limit as waiting, other failures as failed', () => {
+        const retryAt = '2026-12-14T09:07:00Z';
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: retryAt })).toBe('limited');
+        expect(usageLimitRetryLine(retryAt, Date.parse(retryAt))).toMatch(/^Retries at \d{1,2}:07/);
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: 'soon' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'running', usageLimitRetryAt: retryAt })).toBe('working');
+    });
+    it('includes the day for a weekly usage limit', () => {
+        const now = new Date(2026, 11, 11, 8).getTime();
+        const retry = new Date(2026, 11, 18, 9, 7);
+        expect(usageLimitRetryLine(retry.toISOString(), now)).toBe(`Retries at ${retry.toLocaleString([], {
+            weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        })}`);
     });
 });
 

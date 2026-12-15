@@ -34,6 +34,17 @@ describe('buildQuickSwitcherItems', () => {
         expect(byKey.get('page:admin')).toMatchObject({ label: 'Settings', hash: '#admin' });
     });
 
+    it('marks a failed chat as Waiting with its retry time only when the limit has a known end', () => {
+        const items = buildQuickSwitcherItems([ws('ws-1', 'shortcuts')], [
+            { id: 'w', workspaceId: 'ws-1', status: 'failed', usageLimitRetryAt: '2026-12-14T09:07:00Z' },
+            { id: 'f', workspaceId: 'ws-1', status: 'failed' },
+        ]);
+        const w = items.find(i => i.key === 'chat:w');
+        expect(w?.detail).toMatch(/^Waiting · Retries at .*:07/);
+        expect(w?.attention).toBeUndefined();
+        expect(items.find(i => i.key === 'chat:f')?.attention).toBe('Failed');
+    });
+
     it('labels repo groups as projects and falls back to "This machine"', () => {
         const items = buildQuickSwitcherItems([ws('g1', 'Team', { type: 'group' })], [{ id: 'c', workspaceId: 'unknown' }]);
         expect(items.find(i => i.key === 'workspace:g1')).toMatchObject({ kindLabel: 'Project', detail: 'This machine' });

@@ -303,6 +303,10 @@ message ChatListDetail {
   // their state. Full view only. Answer one with AnswerQuestion
   // (question_id = its id).
   repeated ChatDecision decisions = 45;
+  // Set in every view, not only the full one: when CoC retries the chat after
+  // its provider's usage limit ends. Only while the chat is failed with a retry
+  // planned and a known end; a chat that needs the user leaves it unset.
+  google.protobuf.Timestamp usage_limit_retry_at = 46;
 }
 
 message ChatCompaction {

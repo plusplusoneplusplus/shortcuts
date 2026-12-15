@@ -408,6 +408,7 @@ fn with_summary_page<T>(
              metadata -> '$.botControl' AS bot_control_json, \
              json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \
              json_extract(metadata, '$.liveStatus.text') AS live_status, \
+             json_extract(metadata, '$.usageLimitRetry') AS usage_limit_retry_json, \
              (SELECT substr(t.content, 1, 400) FROM conversation_turns t \
               WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> '' \
               ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview, \

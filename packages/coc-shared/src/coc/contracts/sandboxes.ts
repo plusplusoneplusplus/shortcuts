@@ -226,6 +226,10 @@ export interface SandboxChat {
      * this time (ISO): the failed run is not final yet.
      */
     restartResumeAt?: string;
+    /** Its latest run stopped on a usage limit and CoC retries it at this time (ISO); see `usageLimitWaitAt`. */
+    usageLimitRetryAt?: string;
+    /** Provider whose limit stopped this run, supplied with usageLimitRetryAt. */
+    usageLimitProvider?: string;
     /** Artifacts the chat saved (write_artifact), newest first. */
     artifacts?: SandboxChatArtifact[];
 }
@@ -490,6 +494,8 @@ export interface RemoteProjectChat {
     pendingAskUserCount?: number;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
+    /** The linked chat's latest run stopped on a usage limit and CoC retries it at this time (ISO). */
+    usageLimitRetryAt?: string;
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;

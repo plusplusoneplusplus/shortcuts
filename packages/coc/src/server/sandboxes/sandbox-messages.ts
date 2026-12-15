@@ -86,7 +86,8 @@ export function sandboxChatMessage(c: SandboxChat): SandboxChatMessage {
         chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
         parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
         endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
-        liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt),
+        liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt), usageLimitRetryAt: time(c.usageLimitRetryAt),
+        usageLimitProvider: c.usageLimitProvider ?? '',
         artifacts: (c.artifacts ?? []).map(artifactMessage),
     });
 }
@@ -204,7 +205,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
         availableRepos: t.availableRepos ?? [],
         sandboxState: t.sandboxStatus === 'removed' ? SandboxState.REMOVED : t.sandboxStatus ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
         chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0, openDecisions: t.openDecisionCount ?? 0,
-        lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', resolvedAt: time(t.resolvedAt),
+        lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', resolvedAt: time(t.resolvedAt), usageLimitRetryAt: time(t.usageLimitRetryAt),
         sandboxChats: (t.sandboxChats ?? []).map(sandboxChatMessage), parentChatId: t.parentProcessId ?? '',
         artifacts: (t.artifacts ?? []).map(artifactMessage),
         report: t.report ? create(SandboxThreadReportSchema, {
@@ -270,7 +271,8 @@ export function sandboxChatJson(c: SandboxChatMessage): SandboxChat {
         ...(c.pendingQuestions ? { pendingAskUserCount: c.pendingQuestions } : {}),
         ...(c.openDecisions ? { openDecisionCount: c.openDecisions } : {}),
         ...opt('lastReplyPreview', c.lastReplyPreview), ...opt('liveStatus', c.liveStatus),
-        ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)),
+        ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)), ...opt('usageLimitRetryAt', iso(c.usageLimitRetryAt)),
+        ...opt('usageLimitProvider', c.usageLimitProvider),
         ...artifactsJson(c.artifacts),
     };
 }
@@ -350,7 +352,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
         ...opt('chatStatus', t.chatStatus), ...opt('activityAt', iso(t.activityAt)),
         ...(t.pendingQuestions ? { pendingAskUserCount: t.pendingQuestions } : {}),
         ...(t.openDecisions ? { openDecisionCount: t.openDecisions } : {}),
-        ...opt('lastReplyPreview', t.lastReplyPreview), ...opt('liveStatus', t.liveStatus), ...opt('resolvedAt', iso(t.resolvedAt)),
+        ...opt('lastReplyPreview', t.lastReplyPreview), ...opt('liveStatus', t.liveStatus), ...opt('resolvedAt', iso(t.resolvedAt)), ...opt('usageLimitRetryAt', iso(t.usageLimitRetryAt)),
         ...(t.sandboxChats.length ? { sandboxChats: t.sandboxChats.map(sandboxChatJson) } : {}),
         ...opt('parentProcessId', t.parentChatId), ...artifactsJson(t.artifacts),
         ...(t.report ? { report: {

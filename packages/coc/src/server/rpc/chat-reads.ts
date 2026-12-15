@@ -10,7 +10,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
+    ChatKind, ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
     chatDetailToProto, chatMetadataToProto, limitToolOutputs, snippetFromMarked, turnToProto,
     type Chat, type GetChatRequest, type ListChatsRequest, type ListMessagesRequest, type Message, type SearchChatsRequest,
 } from '@plusplusoneplusplus/coc-api';
@@ -47,6 +47,11 @@ const statusFilter = (values: string[]): AIProcessStatus[] | undefined => {
     return valid.length ? valid : undefined;
 };
 
+/** A project's own chat reads as "<project> project chat" unless the user renamed it (toChat sets the title). */
+function nameProjectChat(chat: Chat): void {
+    if (chat.kind === ChatKind.PROJECT_CHAT && chat.detail && !chat.detail.customTitle) {chat.detail.generatedTitle = chat.title;}
+}
+
 export function createChatReadRpc(deps: ChatReadRpcDeps) {
     const { reads } = deps;
 
@@ -55,6 +60,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         const record = process as unknown as Record<string, unknown>;
         const chat = deps.toChat(deps.entryOf(process), process);
         chat.detail = chatDetailToProto(record, { full });
+        nameProjectChat(chat);
         chat.metadata = full ? chatMetadataToProto(record) : undefined;
         return chat;
     }
@@ -141,6 +147,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         const chats = page.summaries.map(entry => {
             const chat = deps.toChat(entry as ProcessIndexEntry);
             chat.detail = chatDetailToProto(entry as unknown as Record<string, unknown>);
+            nameProjectChat(chat);
             chat.folderId = typeof entry.folderId === 'string' ? entry.folderId : '';
             return chat;
         });

@@ -710,6 +710,32 @@ describe('remote project chats', () => {
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
 
+        it('offers one limit notice from a connected host per wait, survives a restart and still reports the final result', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'usage limit', '2026-12-14T01:00:00Z', 'failed');
+            const metadata = { workspaceId: sandbox.workspaceId, type: 'chat', usageLimitRetry: {
+                provider: 'copilot', failedAt: '2026-12-14T01:00:00Z', firesAt: '2026-12-21T09:07:00Z',
+                resetsAt: '2026-12-21T09:06:00Z', resetSource: 'quota', attempt: 1, wakeupId: 'limit-test',
+            } };
+            await hostStore.updateProcess('queue_task-1', { metadata });
+            await reporting.report();
+            await reporting.report();
+            reporting = createReporting();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'waiting', key: 'limit:2026-12-14T01:00:00.000Z',
+                usageLimitRetry: { provider: 'copilot', firesAt: '2026-12-21T09:07:00.000Z' },
+                serverIdentity: 'remote-identity',
+            });
+            await finishRun(sandbox.workspaceId, 'Done after retry', '2026-12-21T09:10:00Z');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'completed', summary: 'Done after retry' });
+            expect(reportRun.mock.calls[1][0].usageLimitRetry).toBeUndefined();
+        });
+
         it('ends each pass with the parent chats whose threads still run, and waits on a held result without a retry', async () => {
             const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
             reportRun.mockImplementation(async () => ({ state: 'wait' as const, reason: 'Held' }));

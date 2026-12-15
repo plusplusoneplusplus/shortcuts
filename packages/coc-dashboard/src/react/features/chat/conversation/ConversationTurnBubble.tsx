@@ -3,7 +3,7 @@ import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
-import { PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { isUsageLimitError, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -110,6 +110,8 @@ interface ConversationTurnBubbleProps {
     onContinueInterrupted?: () => void;
     /** Extra action (e.g. "Restart with…") shown in the interrupted-turn banner. */
     interruptedAction?: React.ReactNode;
+    /** The chat waits out a usage limit: a limit error turn is hidden and a partial one loses its notice (the retry banner says it). */
+    waitingOnUsageLimit?: boolean;
     /** Process type (e.g. 'run-script') — used to label non-AI responses differently. */
     processType?: string;
     /** Workspace ID — stamped as data-ws-id so file-path click handlers can route to the right workspace. */
@@ -1448,6 +1450,13 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
         return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
     }
     if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
+    if (props.waitingOnUsageLimit && props.turn.role === 'assistant' && !props.turn.streaming) {
+        const { turn } = props;
+        if (!turn.interrupted && turn.content.startsWith('Error: ') && isUsageLimitError(turn.content)) return null;
+        if (turn.interrupted && isUsageLimitError(turn.interruptionReason)) {
+            return <TurnBubble {...props} turn={{ ...turn, interrupted: false, interruptionReason: undefined }} />;
+        }
+    }
     return <TurnBubble {...props} />;
 }
 

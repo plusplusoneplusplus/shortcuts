@@ -414,6 +414,8 @@ describe('Connect RPC: ChatService', () => {
             ['t1', ChatKind.THREAD, ChatState.NEEDS_YOU, 'orch'],
             ['orch', ChatKind.PROJECT_CHAT, ChatState.IDLE, ''],
         ]);
+        // The project's own chat is named after the project, not after its first prompt.
+        expect(list.find(c => c.id === 'orch')?.title).toBe('App project chat');
         const all = await chats().listChats({ projectId: PROJECT, includeDone: true, kinds: [ChatKind.THREAD] });
         expect(all.chats.map(c => [c.id, c.state])).toEqual([['t1', ChatState.NEEDS_YOU], ['t-old', ChatState.DONE]]);
         summaryScopes.length = 0;
