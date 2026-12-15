@@ -1,5 +1,5 @@
 /**
- * Tests for AutomationService.RefineAutomationPrompt (AI prompt-instruction
+ * Tests for AutomationService.CreateAutomation{validate_only, refine_prompt} (AI prompt-instruction
  * refinement used by the New/Edit Prompt Routine form), driven over the old
  * POST /schedules/refine wire through withScheduleRpc.
  *

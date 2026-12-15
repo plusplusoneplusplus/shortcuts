@@ -5,13 +5,13 @@
  * whitespace and appends the hint).
  */
 
-import { create } from '@bufbuild/protobuf';
+import { clone, create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { randomBytes } from 'node:crypto';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    AutomationSource, AutomationTriggerSchema, RepoEventSourceSchema, type Automation,
-    type RefineAutomationPromptRequest, type UpdateAutomationRequest,
+    AutomationActionSchema, AutomationSchema, AutomationSource, AutomationTriggerSchema, RepoEventSourceSchema, type Automation,
+    type UpdateAutomationRequest,
 } from '../gen/coc/v1/automation_pb';
 
 export const MOCK_AUTOMATION_EXTRA_PATHS = ['source', 'api_token'];
@@ -44,10 +44,13 @@ export function mockEventStatus(include: boolean) {
     return include ? { eventSource: create(RepoEventSourceSchema, { state: 'idle' }), skippedEvents: [] } : {};
 }
 
-export function mockRefinePrompt(req: RefineAutomationPromptRequest) {
-    if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
-    const prompt = req.prompt.trim().replace(/\s+/g, ' ');
-    if (!prompt) {throw new ConnectError('prompt is required', Code.InvalidArgument);}
-    const refined = req.hint.trim() ? `${prompt}\n\n${req.hint.trim()}` : prompt;
-    return { prompt: refined, raw: refined };
+/** CreateAutomation{validate_only, refine_prompt}: tidies the prompt's whitespace and appends the hint. */
+export function mockRefinePrompt(automation: Automation, hint: string): { automation: Automation; rawPrompt: string } {
+    const prompt = (automation.action?.prompt ?? '').trim().replace(/\s+/g, ' ');
+    if (!prompt) {throw new ConnectError('automation.action.prompt is required', Code.InvalidArgument);}
+    const refined = hint.trim() ? `${prompt}\n\n${hint.trim()}` : prompt;
+    const draft = clone(AutomationSchema, automation);
+    draft.action = automation.action ? clone(AutomationActionSchema, automation.action) : create(AutomationActionSchema);
+    draft.action.prompt = refined;
+    return { automation: draft, rawPrompt: refined };
 }
