@@ -18,7 +18,7 @@
 
 import type { Page } from '@playwright/test';
 
-// ── Contract shapes (mirror coc-client contracts/notes.ts) ───────────────────
+// ── Contract shapes (mirror coc-shared contracts/notes.ts) ───────────────────
 
 export type NoteNodeType = 'notebook' | 'section' | 'page';
 

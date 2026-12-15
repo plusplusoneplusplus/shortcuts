@@ -171,7 +171,7 @@ async function searchRepoGroup(
  * Strict in the same way {@link parseGroupSearchControls} is: a repeated or
  * malformed parameter is the caller's bug, and answering it with a silently
  * different search is worse than a 400. Globs arrive repeated or comma-joined,
- * matching what `buildQueryString` in coc-client emits.
+ * matching what `buildQueryString` in the dashboard client emits.
  */
 function parseGroupContentSearchQuery(req: Parameters<Route['handler']>[0]):
     | { query: string; limit: number; options: Omit<ContentSearchOptions, 'limit'> }
