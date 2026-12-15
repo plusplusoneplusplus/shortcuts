@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import type { AgentProviderId, ProviderQuotaResult, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAnchoredPanelPosition } from './useAnchoredPanelPosition';
 import {
     formatQuotaTypeLabel,
@@ -11,6 +11,8 @@ import {
     getQuotaUsedPercent,
     getTightestFiniteQuotaType,
     getUnlimitedQuotaTypes,
+    providerQuotas,
+    type ProviderQuotaEntry,
 } from './quotaUtils';
 import {
     useAgentProvidersQuota,
@@ -116,12 +118,12 @@ export function renderQuotaPie({ usedPercent, remainingPercent, testId }: { used
     );
 }
 
-function renderProviderQuotaRow(provider: ProviderQuotaResult) {
+function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
     const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-    const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
-    const unlimitedTypes = getUnlimitedQuotaTypes(provider.quotaTypes);
+    const tightest = getTightestFiniteQuotaType(provider.quota.snapshots);
+    const unlimitedTypes = getUnlimitedQuotaTypes(provider.quota.snapshots);
 
-    if (provider.error) {
+    if (provider.quota.error) {
         return (
             <div key={provider.id} className="px-3 py-2 border-b border-[#f0f0f0] dark:border-[#2d2d2d] last:border-b-0" data-testid={`quota-provider-row-${provider.id}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -130,13 +132,13 @@ function renderProviderQuotaRow(provider: ProviderQuotaResult) {
                         Error
                     </span>
                 </div>
-                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{provider.error}</div>
+                <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{provider.quota.error}</div>
             </div>
         );
     }
 
     if (tightest) {
-        const finiteTypes = getFiniteQuotaTypes(provider.quotaTypes);
+        const finiteTypes = getFiniteQuotaTypes(provider.quota.snapshots);
         const remainingPercent = getQuotaPercent(tightest.remainingPercentage);
         const usedPercent = getQuotaUsedPercent(tightest.remainingPercentage);
         const risk = getQuotaRiskClasses(remainingPercent);
@@ -151,7 +153,7 @@ function renderProviderQuotaRow(provider: ProviderQuotaResult) {
                         </div>
                         {finiteTypes.map((quotaType, index) => (
                             <div
-                                key={`${quotaType.type}-${quotaType.resetDate ?? index}`}
+                                key={`${quotaType.type}-${quotaType.resetDate || index}`}
                                 className="mt-1"
                                 data-testid={`quota-provider-window-${provider.id}-${quotaType.type}`}
                             >
@@ -272,11 +274,11 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
     }, [open]);
 
     const constrainedQuota = useMemo(
-        () => getMostConstrainedProviderQuota(quotaData, quotaData?.providers.map(provider => provider.id)),
+        () => getMostConstrainedProviderQuota(quotaData, providerQuotas(quotaData).map(provider => provider.id)),
         [quotaData],
     );
     const unlimitedCount = useMemo(
-        () => quotaData?.providers.flatMap(provider => provider.error ? [] : getUnlimitedQuotaTypes(provider.quotaTypes)).length ?? 0,
+        () => providerQuotas(quotaData).flatMap(provider => provider.quota.error ? [] : getUnlimitedQuotaTypes(provider.quota.snapshots)).length,
         [quotaData],
     );
     const usedPercent = constrainedQuota?.usedPercent ?? 0;
@@ -376,8 +378,8 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                             <div className="px-3 py-4 text-sm text-[#cf222e] dark:text-[#ff938a]" data-testid="agent-provider-quota-error">
                                 {error}
                             </div>
-                        ) : quotaData && quotaData.providers.length > 0 ? (
-                            quotaData.providers.map(renderProviderQuotaRow)
+                        ) : quotaData && providerQuotas(quotaData).length > 0 ? (
+                            providerQuotas(quotaData).map(renderProviderQuotaRow)
                         ) : (
                             <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-empty">
                                 No provider quota data
@@ -393,7 +395,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
 
                     <div className="flex items-center justify-between gap-3 px-3 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-xs">
                         <span className="text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-last-updated">
-                            {formatLastUpdated(quotaData?.lastUpdated)}
+                            {formatLastUpdated(quotaData?.quotaUpdatedAt)}
                         </span>
                         <a
                             href="#admin/agents"

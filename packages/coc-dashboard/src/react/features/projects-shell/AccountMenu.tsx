@@ -15,7 +15,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../ui';
 import { useApp } from '../../contexts/AppContext';
 import { useTheme, type Theme } from '../../layout/ThemeProvider';
@@ -29,6 +28,8 @@ import {
     getQuotaPercent,
     getTightestFiniteQuotaType,
     getUnlimitedQuotaTypes,
+    providerQuotas,
+    type ProviderQuotaList,
 } from '../../shared/quotaUtils';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getServerInfo } from '../../api/server';
@@ -64,22 +65,22 @@ export function usageErrorReason(message: string): string {
  * Turn the quota response into one row per provider (pure, for tests). A
  * provider that reports no usage at all is left out; Usage details lists it.
  */
-export function buildUsageRows(quota: AgentProvidersQuotaResponse | null, now: number = Date.now()): UsageRow[] {
+export function buildUsageRows(quota: ProviderQuotaList | null, now: number = Date.now()): UsageRow[] {
     if (!quota) return [];
-    return quota.providers.flatMap((provider): UsageRow[] => {
-        const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: usageErrorDetail(provider.error), error: usageErrorReason(provider.error) }];
-        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
+    return providerQuotas(quota).flatMap(({ id, quota: { snapshots, error } }): UsageRow[] => {
+        const label = PROVIDER_LABELS[id] ?? id;
+        if (error) return [{ id, label, remainingPercent: null, detail: usageErrorDetail(error), error: usageErrorReason(error) }];
+        const tightest = getTightestFiniteQuotaType(snapshots);
         if (tightest) {
             return [{
-                id: provider.id,
+                id,
                 label,
                 remainingPercent: getQuotaPercent(tightest.remainingPercentage),
                 detail: `${formatQuotaTypeLabel(tightest.type)} · ${formatResetDate(tightest.resetDate, now)}`,
             }];
         }
-        if (getUnlimitedQuotaTypes(provider.quotaTypes).length === 0) return [];
-        return [{ id: provider.id, label, remainingPercent: null, detail: 'Unlimited' }];
+        if (getUnlimitedQuotaTypes(snapshots).length === 0) return [];
+        return [{ id, label, remainingPercent: null, detail: 'Unlimited' }];
     });
 }
 
@@ -111,7 +112,7 @@ export interface AccountMenuViewProps {
     version: string | null;
     commit?: string | null;
     wsStatus: WsStatus;
-    quota: AgentProvidersQuotaResponse | null;
+    quota: ProviderQuotaList | null;
     quotaLoading?: boolean;
     theme: Theme;
     onSelectTheme: (theme: Theme) => void;
@@ -136,7 +137,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
 
     const ws = wsStatusConfig[wsStatus];
     const rows = useMemo(() => buildUsageRows(quota), [quota]);
-    const constrained = useMemo(() => getMostConstrainedProviderQuota(quota, quota?.providers.map(p => p.id)), [quota]);
+    const constrained = useMemo(() => getMostConstrainedProviderQuota(quota, providerQuotas(quota).map(p => p.id)), [quota]);
     const ringTitle = constrained
         ? `${PROVIDER_LABELS[constrained.provider.id] ?? constrained.provider.id} ${formatQuotaTypeLabel(constrained.quotaType.type)}: ${constrained.remainingPercent}% left`
         : 'Provider quota';

@@ -5,8 +5,8 @@
  * re-sent — so this is not gated by `features.chatProviderSwitching`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { getQuotaPercent, getTightestFiniteQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { Dialog } from '../../ui/Dialog';
@@ -29,7 +29,7 @@ export interface RestartOption {
 /** Enabled concrete providers plus the current one, annotated with quota. */
 export function buildRestartOptions(
     providers: readonly AgentProviderStatus[],
-    quotaData: AgentProvidersQuotaResponse | null | undefined,
+    quotaData: ProviderQuotaList | null | undefined,
     currentProvider: ConcreteChatProvider,
 ): RestartOption[] {
     const options: RestartOption[] = [];
@@ -37,8 +37,8 @@ export function buildRestartOptions(
         if (!isConcreteChatProvider(status.id)) continue;
         const isCurrent = status.id === currentProvider;
         if (!isCurrent && !(status.enabled && status.available)) continue;
-        const quota = quotaData?.providers?.find(p => p.id === status.id && !p.error);
-        const tightest = getTightestFiniteQuotaType(quota?.quotaTypes);
+        const quota = providerQuotas(quotaData).find(p => p.id === status.id && !p.quota.error)?.quota;
+        const tightest = getTightestFiniteQuotaType(quota?.snapshots);
         const remainingPercent = tightest ? getQuotaPercent(tightest.remainingPercentage) : null;
         options.push({
             provider: status.id,

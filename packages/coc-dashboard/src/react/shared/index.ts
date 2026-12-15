@@ -89,8 +89,9 @@ export {
     getUnlimitedQuotaTypes,
     getTightestFiniteQuotaType,
     getMostConstrainedProviderQuota,
+    providerQuotas,
 } from './quotaUtils';
-export type { QuotaRiskClasses, MostConstrainedQuota } from './quotaUtils';
+export type { QuotaRiskClasses, MostConstrainedQuota, ProviderQuotaEntry, ProviderQuotaList } from './quotaUtils';
 export { ModalJobAiControls, useModalJobAiSelection, isChatProvider, isSelectableProvider } from './ModalJobAiControls';
 export type {
     ModalJobAiControlsProps,
