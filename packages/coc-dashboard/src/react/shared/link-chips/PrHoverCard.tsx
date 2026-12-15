@@ -190,10 +190,11 @@ export function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }
  * Wraps a trigger (a link) and shows `card()` beside it after a short hover or
  * on focus. The card is built only while open, so its data loads lazily.
  */
-export function HoverCard({ card, children, className }: {
+export function HoverCard({ card, children, className, testId = 'pr-hover-trigger' }: {
     card: () => React.ReactNode;
     children: React.ReactNode;
     className?: string;
+    testId?: string;
 }) {
     const triggerRef = useRef<HTMLSpanElement>(null);
     const [placement, setPlacement] = useState<CardPlacement | null>(null);
@@ -232,7 +233,7 @@ export function HoverCard({ card, children, className }: {
         <span
             ref={triggerRef}
             className={className ?? 'inline-flex min-w-0 max-w-full'}
-            data-testid="pr-hover-trigger"
+            data-testid={testId}
             onMouseEnter={scheduleOpen}
             onMouseLeave={scheduleClose}
             onFocus={scheduleOpen}
