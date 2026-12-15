@@ -89,6 +89,12 @@ message PullRequestTrigger {
   string origin_id = 1;
   string pr_id = 2;
   bool fix_conflicts = 3;
+  // Read-only: the monitor's latest repair status line ("Repairing confirmed
+  // merge conflict", "Conflict repair retry budget exhausted; ...").
+  string repair_status = 4;
+  // Read-only: automatic conflict repair stopped for the PR's current
+  // head/base and needs a person (or a new commit) to go on.
+  bool gave_up = 5;
 }
 
 // A chat's one-time wake-up (the agent's scheduleWakeup tool): sends the

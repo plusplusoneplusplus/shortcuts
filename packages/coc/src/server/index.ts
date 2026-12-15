@@ -557,6 +557,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // lazily through this closure.
         () => triggerInfra ? {
             manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
+            autoRepairProjectThreads: () => runtimeConfigService.config.pullRequests?.autoRepairProjectThreads !== false,
         } : undefined,
         // Late-bound enqueue capability for the `send_message` tool;
         // bound at the route layer below, read here once routes register.

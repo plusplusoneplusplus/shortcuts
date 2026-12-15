@@ -86,6 +86,7 @@ function makeManager(
     opts: {
         action?: ReturnType<typeof fakeActionExecutor>;
         emit?: TriggerManagerDeps['emit'];
+        notify?: TriggerManagerDeps['notify'];
     } = {},
 ): Harness {
     const store = new TriggerStore(new Database(':memory:'));
@@ -98,6 +99,7 @@ function makeManager(
         resolveEvaluator: () => evaluator,
         actionExecutor: action,
         emit: opts.emit,
+        ...(opts.notify ? { notify: opts.notify } : {}),
         now: () => clock.t,
     });
 
@@ -110,6 +112,33 @@ function makeManager(
 
 describe('TriggerManager', () => {
     let h: Harness;
+
+    it('delivers an evaluator notice to the owner thread once, and retries while deferred', async () => {
+        const notify = vi.fn<NonNullable<TriggerManagerDeps['notify']>>()
+            .mockResolvedValueOnce(false)
+            .mockResolvedValue(true);
+        h = makeManager({ evaluate: vi.fn(async t => ({
+            fire: false, event: t.event,
+            ...(t.event.monitor === 'ci-failure' && t.event.conflictNoticeKey === 'k' ? {} : { notice: { key: 'k', text: 'Auto-fix gave up' } }),
+        })) }, { notify });
+        h.store.insert(makeTrigger());
+        h.manager.arm(h.store.getById('trigger_1')!);
+        h.timer._fire('trigger_1');
+        await flush();
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(h.store.getById('trigger_1')!.event).not.toHaveProperty('conflictNoticeKey');
+        h.timer._fire('trigger_1');
+        await flush();
+        expect(notify).toHaveBeenCalledTimes(2);
+        const [trigger, receipt, text] = notify.mock.calls[1];
+        expect(trigger.id).toBe('trigger_1');
+        expect(receipt).toMatch(/^pr-repair-notice:trigger_1:[0-9a-f]{16}$/);
+        expect(text).toBe('Auto-fix gave up');
+        expect(h.store.getById('trigger_1')!.event).toMatchObject({ conflictNoticeKey: 'k' });
+        h.timer._fire('trigger_1');
+        await flush();
+        expect(notify).toHaveBeenCalledTimes(2);
+    });
 
     it('does not release a new PR repair writer on a stale or unqualified completion callback', async () => {
         h = makeManager({ evaluate: vi.fn(async t => ({ fire: true, event: t.event })) });

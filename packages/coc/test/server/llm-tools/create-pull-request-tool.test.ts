@@ -211,6 +211,24 @@ describe('create_pull_request tool', () => {
         });
         afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+        it('turns auto-fix (CI & conflicts) on by default for a sandbox thread PR, once, and not with autoFix=false', async () => {
+            const { tool, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] }))
+                .toMatchObject({ success: true, bound: true, autoFix: { requested: false, enabled: true, scope: 'ci-and-conflicts' } });
+            expect(createTrigger).toHaveBeenCalledExactlyOnceWith(SANDBOX_WS, { processId: PROCESS_ID, event: { type: 'condition-monitor',
+                monitor: 'ci-failure', originId: ORIGIN_ID, prId: '77', repairScope: 'ci-and-conflicts' } }, true);
+            // A later call for the same PR (e.g. after the person turned it off) does not re-arm.
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] })).toMatchObject({ success: true, autoFix: { enabled: false } });
+            expect(createTrigger).toHaveBeenCalledTimes(1);
+        });
+
+        it('leaves auto-fix off for a sandbox thread PR opened with autoFix=false', async () => {
+            const { tool, createTrigger } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'], autoFix: false }))
+                .toMatchObject({ success: true, autoFix: { requested: false, enabled: false } });
+            expect(createTrigger).not.toHaveBeenCalled();
+        });
+
         it.each([true, false])('submits commits from the only writable repo and binds its origin (local sandbox: %s)', async local => {
             record.local = local;
             record.origin = local ? { server: 'local', project: 'group-coc' } : { server: 'other-server', project: 'group-coc' };

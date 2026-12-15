@@ -1055,6 +1055,7 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
+                '  autoRepairProjectThreads: false',
                 'servers:',
                 '  enabled: true',
                 'sandboxes:',
@@ -1410,6 +1411,7 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
+                '  autoRepairProjectThreads: false',
                 'servers:',
                 '  enabled: true',
                 'ralph:',
@@ -1687,6 +1689,7 @@ timeout: 300
                     "enabled": true,
                   },
                   "pullRequests": {
+                    "autoRepairProjectThreads": false,
                     "enabled": true,
                   },
                   "queue": {
@@ -1893,6 +1896,7 @@ timeout: 300
                   "parallel": "file",
                   "persist": "file",
                   "plugins.enabled": "default",
+                  "pullRequests.autoRepairProjectThreads": "file",
                   "pullRequests.enabled": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",

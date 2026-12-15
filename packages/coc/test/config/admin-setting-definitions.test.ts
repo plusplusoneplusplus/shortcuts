@@ -1024,6 +1024,7 @@ describe('feature toggle settings-tab placement', () => {
         'myWork.todayView': 'features',
         'terminal.enabled': 'features',
         'pullRequests.enabled': 'features',
+        'pullRequests.autoRepairProjectThreads': 'features',
         'servers.enabled': 'features',
         'showPlanDepTab': 'features',
         'workItems.hierarchy.enabled': 'features',

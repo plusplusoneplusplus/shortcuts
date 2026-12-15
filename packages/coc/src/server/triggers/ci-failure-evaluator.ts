@@ -10,7 +10,7 @@
 import type { ConditionMonitorEvent, Trigger } from './trigger-types';
 import { MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
 import type { EvaluationOutcome, EventEvaluator } from './trigger-manager';
-import { buildCiFailurePrompt, buildConflictRepairPrompt } from './ci-failure-prompt';
+import { buildCiFailurePrompt, buildConflictGaveUpNotice, buildConflictRepairPrompt } from './ci-failure-prompt';
 
 // ============================================================================
 // Snapshot types (provider-agnostic; mirror the canonical PR check vocabulary)
@@ -184,16 +184,16 @@ export class CiFailureEvaluator implements EventEvaluator {
                 }
                 if (event.conflictBlocked && event.conflictAttemptKey === key) {
                     nextEvent.repairStatus = event.conflictBlocked;
-                    return this.noFire(event, nextEvent);
+                    return this.giveUp(event, nextEvent, key, snapshot);
                 }
                 if (event.conflictAwaitingHead === snapshot.headSha && event.conflictAttemptKey === key) {
                     nextEvent.conflictBlocked = 'Conflict repair produced no new head or an ambiguous resolution; human action required';
                     nextEvent.repairStatus = nextEvent.conflictBlocked;
-                    return this.noFire(event, nextEvent);
+                    return this.giveUp(event, nextEvent, key, snapshot);
                 }
                 if (count >= MAX_CONFLICT_FIX_ATTEMPTS || total >= MAX_CONFLICT_FIX_TOTAL) {
                     nextEvent.repairStatus = 'Conflict repair retry budget exhausted; human action required';
-                    return this.noFire(event, nextEvent);
+                    return this.giveUp(event, nextEvent, key, snapshot);
                 }
                 nextEvent.conflictAttempts = { ...attempts, [key]: count + 1 };
                 nextEvent.conflictAwaitingHead = snapshot.headSha;
@@ -267,6 +267,19 @@ export class CiFailureEvaluator implements EventEvaluator {
                 repairStatus: 'Repairing current-head CI; provider policies still apply' },
             actionPrompt,
         };
+    }
+
+    /**
+     * Conflict repair stopped for this PR/head/base: no fire, plus a one-time
+     * notice for the owner thread (until it is delivered, every tick asks again).
+     */
+    private giveUp(previous: ConditionMonitorEvent, event: ConditionMonitorEvent, key: string, snapshot: CiPrChecksSnapshot): EvaluationOutcome {
+        const outcome = this.noFire(previous, event);
+        if (previous.conflictNoticeKey === key) return outcome;
+        return { ...outcome, notice: { key, text: buildConflictGaveUpNotice({
+            prNumber: snapshot.prNumber, reason: event.repairStatus ?? 'human action required',
+            headRef: snapshot.headRef, baseRef: snapshot.baseRef,
+        }) } };
     }
 
     private noFire(previous: ConditionMonitorEvent, event: ConditionMonitorEvent): EvaluationOutcome {

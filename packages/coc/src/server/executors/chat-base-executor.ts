@@ -507,6 +507,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         return {
             workspaceId, processId, workingDirectory, store: this.store, dataDir: this.dataDir,
             getCreateTrigger: () => this.runtime.getTriggerInfra?.()?.createTrigger,
+            autoRepairProjectThreads: () => this.runtime.getTriggerInfra?.()?.autoRepairProjectThreads?.() ?? true,
         };
     }
 
