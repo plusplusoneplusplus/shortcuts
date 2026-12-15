@@ -31,7 +31,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { File } from '@plusplusoneplusplus/coc-api';
 import { canvasIdOf, canvasTypeOf, chatIdOf, revisionOf, type CanvasDoc } from './canvasRecords';
-import { useCocClient } from '../../repos/cloneRouting';
+import { useCocClient, useUnresolvedRemoteServer } from '../../repos/cloneRouting';
+import { RemoteServerPending } from './components/RemoteServerPending';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { copyImageToClipboard } from '../../utils/format';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -96,7 +97,19 @@ export interface CanvasPanelProps {
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
 }
 
-export function CanvasPanel({
+/**
+ * A `remote:` routing reference whose server is not registered yet shows a wait
+ * state: the routed client would fall back to this machine and answer 404 for a
+ * workspace it does not have.
+ */
+export function CanvasPanel(props: CanvasPanelProps) {
+    const target = props.routingRef === null ? null : props.routingRef ?? props.workspaceId;
+    const pendingServer = useUnresolvedRemoteServer(target);
+    if (pendingServer) return <RemoteServerPending serverId={pendingServer} />;
+    return <CanvasPanelBody {...props} />;
+}
+
+function CanvasPanelBody({
     workspaceId, routingRef, canvasId, liveEvent, onClose, onAskAi, onAttachToChat, onSendToAi, onFullscreenChange,
     onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, onCanvasCreated, reloadNonce, onTitleChange,
     onDirtyChange, onRegisterSave, allowDesktopGuest = false,
