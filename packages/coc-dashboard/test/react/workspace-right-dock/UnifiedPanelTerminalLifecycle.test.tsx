@@ -17,6 +17,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rpcFetch } from '../../helpers/rpc-fetch';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // ---------------------------------------------------------------------------
@@ -95,10 +96,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => ({
         canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
-        workspaces: {
-            listTerminals: (ws: string) => listTerminals(ws),
-            deleteTerminal: (ws: string, id: string) => deleteTerminal(ws, id),
-        },
+        options: { fetch: rpcFetch({ 'ServerService/DeleteTerminal': async req => { await deleteTerminal(req.repoId, req.id); return {}; } }) },
     }),
     lookupCloneBaseUrl: () => null,
 }));
