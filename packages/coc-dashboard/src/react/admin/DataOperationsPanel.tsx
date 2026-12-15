@@ -2,9 +2,10 @@
  * DataOperationsPanel — the admin Data tab: storage backend summary, JSON
  * backup (export / preview / import), and the destructive Danger Zone (wipe).
  *
- * Import and wipe are two-step, token-confirmed flows; that state machine and
- * every button id live here, isolated from the routine settings cards so a
- * change to one high-risk operation can't perturb the other tabs.
+ * The import preview reads the export file's metadata here, in the browser;
+ * wipe is a two-step, token-confirmed flow. That state machine and every
+ * button id live here, isolated from the routine settings cards so a change
+ * to one high-risk operation can't perturb the other tabs.
  */
 import { Suspense, lazy, useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
@@ -14,6 +15,24 @@ import { AdminRow, AdminSeg } from './adminControls';
 import { useAdminServer } from './adminTarget';
 
 const StorageSection = lazy(() => import('./StorageSection'));
+
+/**
+ * What an export file holds, read from its metadata. The server validates the
+ * whole file (schema version included) when it is imported.
+ */
+export function previewExportFile(payload: unknown): { valid: true; lines: string[] } | { valid: false; error: string } {
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        return { valid: false, error: 'Payload must be a non-null object' };
+    }
+    const file = payload as { metadata?: { processCount?: unknown; workspaceCount?: unknown }; processes?: unknown };
+    if (typeof file.metadata !== 'object' || file.metadata === null || !Array.isArray(file.processes)) {
+        return { valid: false, error: 'Not a CoC export file' };
+    }
+    const lines: string[] = [];
+    if (typeof file.metadata.processCount === 'number') lines.push('Processes: ' + file.metadata.processCount);
+    if (typeof file.metadata.workspaceCount === 'number') lines.push('Workspaces: ' + file.metadata.workspaceCount);
+    return { valid: true, lines: lines.length ? lines : ['Processes: ' + file.processes.length] };
+}
 
 export interface DataOperationsPanelProps {
     addToast: (message: string, type: 'success' | 'error') => void;
@@ -67,18 +86,13 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
         setImportStatus('Loading preview…');
         try {
             const text = await importFile.text();
-            const payload = JSON.parse(text);
-            const data = await adminServer.client.admin.previewImport(payload);
-            if (!data.valid) {
-                setImportPreview('Preview failed: ' + (data?.error || 'Invalid file'));
+            const preview = previewExportFile(JSON.parse(text));
+            if (!preview.valid) {
+                setImportPreview('Preview failed: ' + preview.error);
                 setImportStatus('Preview failed.');
                 return;
             }
-            const p = data.preview;
-            const lines: string[] = [];
-            if (p.processCount != null) lines.push('Processes: ' + p.processCount);
-            if (p.workspaceCount != null) lines.push('Workspaces: ' + p.workspaceCount);
-            setImportPreview(lines.length ? lines.join('\n') : JSON.stringify(p, null, 2));
+            setImportPreview(preview.lines.join('\n'));
             setImportStatus('Preview loaded.');
         } catch (err: unknown) {
             if (err instanceof SyntaxError) {
@@ -89,11 +103,10 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
                 setImportStatus('Preview failed.');
             }
         }
-    }, [adminServer, importFile]);
+    }, [importFile]);
 
     const handleImport = useCallback(async () => {
         if (!importFile) { setImportStatus('Please select a JSON file first.'); return; }
-        setImportStatus('Requesting confirmation token…');
         let payload: unknown;
         try {
             const text = await importFile.text();
@@ -102,17 +115,9 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             setImportStatus('Import failed: ' + getSpaCocClientErrorMessage(err, 'Invalid JSON file.'));
             return;
         }
-        let tokenRes: { token?: string } | null = null;
-        try {
-            tokenRes = await adminServer.client.admin.getImportToken();
-        } catch {
-            setImportStatus('Failed to get import token.');
-            return;
-        }
-        if (!tokenRes?.token) { setImportStatus('Failed to get import token.'); return; }
         setImportStatus('Importing…');
         try {
-            await adminServer.client.admin.importData(payload, { token: tokenRes.token, mode: importMode });
+            await adminServer.client.admin.importData(payload, { mode: importMode });
             setImportStatus('Import complete.');
             addToast('Import complete', 'success');
             onDataChanged();

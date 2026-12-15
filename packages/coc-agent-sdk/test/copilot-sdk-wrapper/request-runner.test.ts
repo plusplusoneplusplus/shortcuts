@@ -1566,3 +1566,47 @@ describe('RequestRunner.send() — contextTier', () => {
         expect(mockSession.setModel).not.toHaveBeenCalled();
     });
 });
+
+// ============================================================================
+// send() — unavailable CLI default model
+// ============================================================================
+
+describe('RequestRunner.send() — unavailable default model', () => {
+    const unavailable = new Error('Execution failed: Model "old-model" is not available.');
+
+    it.each([undefined, 'existing-session'])('runs the turn on Auto when no model was chosen (session %s)', async sessionId => {
+        const { runner, mockSession } = makeRunner();
+        mockSession.sendAndWait.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ data: { content: 'reply' } });
+
+        const result = await runner.send({ prompt: 'test', sessionId, loadDefaultMcpConfig: false });
+
+        expect(result).toMatchObject({ success: true, response: 'reply', effectiveModel: 'auto' });
+        expect(mockSession.setModel).toHaveBeenCalledExactlyOnceWith('auto');
+        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ['a chosen model is unavailable', { model: 'old-model' }, unavailable],
+        ['the turn fails for another reason', {}, new Error('rate limited')],
+    ])('keeps the error when %s', async (_name, options, error) => {
+        const { runner, mockSession } = makeRunner();
+        mockSession.sendAndWait.mockRejectedValue(error);
+
+        const result = await runner.send({ prompt: 'test', loadDefaultMcpConfig: false, ...options });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain(error.message);
+        expect(mockSession.setModel).not.toHaveBeenCalled();
+        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the second failure when Auto fails too', async () => {
+        const { runner, mockSession } = makeRunner();
+        mockSession.sendAndWait.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(new Error('Model "auto" is not available.'));
+
+        const result = await runner.send({ prompt: 'test', loadDefaultMcpConfig: false });
+
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining('"auto"') });
+        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(2);
+    });
+});

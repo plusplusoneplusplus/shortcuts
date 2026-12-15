@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
+import { seedProcess } from '../helpers/seed-process';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { validateExportPayload, EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -113,14 +114,10 @@ describe('Export Completeness — Section 7', () => {
         it('export includes all seeded processes (count matches what was inserted)', async () => {
             // Seed 3 processes
             for (const id of ['ep1', 'ep2', 'ep3']) {
-                await request(`${baseUrl}/api/processes`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        id, type: 'clarification', promptPreview: `prompt ${id}`,
-                        fullPrompt: `full ${id}`, status: 'completed',
-                        startTime: new Date().toISOString(),
-                    }),
-                    headers: { 'Content-Type': 'application/json' },
+                await seedProcess(store, {
+                    id, type: 'clarification', promptPreview: `prompt ${id}`,
+                    fullPrompt: `full ${id}`, status: 'completed',
+                    startTime: new Date().toISOString(),
                 });
             }
 

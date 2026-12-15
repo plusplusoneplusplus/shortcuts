@@ -57,6 +57,20 @@ describe('project_threads', () => {
         ]);
     });
 
+    it('lists chats a project pause stopped as paused, not resolved', async () => {
+        const rows = await listProjectThreads({
+            projectId: 'group-p', orchestratorProcessId: 'orch',
+            store: summaryStore([{ id: 'p1', promptPreview: 'Paused one', status: 'cancelled' }, { id: 'c1', promptPreview: 'Cancelled', status: 'cancelled' }]),
+            threads: { list: vi.fn().mockResolvedValue([{ id: 'rc', title: 'Sandbox', state: 'started', processId: 'p2', chatStatus: 'cancelled' }]) },
+            readMarks: () => ({ adoptedAt: ADOPTED, pausedChats: ['p1', 'p2'] }),
+        });
+        expect(rows.map(row => [row.processId, row.status, row.resolved])).toEqual([
+            ['p1', 'paused (continues when the project resumes)', false],
+            ['c1', 'cancelled', true],
+            ['p2', 'paused (continues when the project resumes)', false],
+        ]);
+    });
+
     it('reports questions and the chats a sandbox thread started', async () => {
         const rows = await listProjectThreads({
             projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]),

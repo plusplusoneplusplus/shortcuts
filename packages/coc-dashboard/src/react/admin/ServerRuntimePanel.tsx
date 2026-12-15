@@ -1,26 +1,21 @@
 /**
  * ServerRuntimePanel — the admin Server tab: runtime metadata, display-name
- * save, container-link setup, and the rebuild-and-restart lifecycle control.
+ * save, and the rebuild-and-restart lifecycle control.
  *
  * Restart state is owned by `useServerRuntime` in the host (the sidebar shares
  * the same restart action). The desktop-shell guard hides the restart row here
  * because exit-75 restart has no supervisor in the Electron shell.
  */
-import { Suspense, lazy } from 'react';
 import { Spinner } from '../ui';
 import { AdminRow, SourceBadge } from './adminControls';
-
-const ContainerLinkSection = lazy(() => import('./ContainerLinkSection').then(m => ({ default: m.ContainerLinkSection })));
 
 export interface ServerRuntimePanelProps {
     config: any;
     resolved: any;
     versionInfo: { version: string; commit: string } | null;
-    isContainer: boolean;
     isDesktop: boolean;
     sources: Record<string, string>;
     isDefaultValue: (key: string) => boolean | undefined;
-    addToast: (message: string, type: 'success' | 'error') => void;
     serverName: string;
     serverNameDirty: boolean;
     serverNameSaving: boolean;
@@ -35,11 +30,9 @@ export function ServerRuntimePanel({
     config,
     resolved,
     versionInfo,
-    isContainer,
     isDesktop,
     sources,
     isDefaultValue,
-    addToast,
     serverName,
     serverNameDirty,
     serverNameSaving,
@@ -123,22 +116,6 @@ export function ServerRuntimePanel({
                     </AdminRow>
                 </div>
             </section>
-
-            {!isContainer && (
-                <section className="ar-card">
-                    <header className="ar-card-head">
-                        <div className="min-w-0 flex-1">
-                            <h3>Container Link</h3>
-                            <p className="ar-card-desc">
-                                Connect this agent to a container server using the call-home pattern. The agent connects outbound via WebSocket — no inbound port required.
-                            </p>
-                        </div>
-                    </header>
-                    <Suspense fallback={<div style={{ padding: 16 }}><Spinner size="sm" /></div>}>
-                        <ContainerLinkSection onError={msg => addToast(msg, 'error')} />
-                    </Suspense>
-                </section>
-            )}
 
             <section className="ar-card">
                 <header className="ar-card-head">

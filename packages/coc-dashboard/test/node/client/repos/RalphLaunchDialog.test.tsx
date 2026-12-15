@@ -9,7 +9,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 // ---------------------------------------------------------------------------
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => true,
     getDefaultProvider: () => 'copilot',

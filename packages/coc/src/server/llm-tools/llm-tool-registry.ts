@@ -121,6 +121,13 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'list_projects',
+        label: 'List Projects',
+        description: 'Lists local and remote projects with their project chats, for messaging another project with Send Message.',
+        enabledByDefault: true,
+        readOnly: true,
+    },
+    {
         name: 'list_remote_servers',
         label: 'List Remote Servers',
         description: 'Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.',

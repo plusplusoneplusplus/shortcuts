@@ -57,9 +57,9 @@ import { usePopOut } from '../../contexts/PopOutContext';
 import { openChatPopOut } from '../chat/hooks/useChatWindowActions';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ProjectIcon } from './projectAppearance';
-import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
+import { ProjectMenuButton, type ProjectMenuAction, type ProjectMenuExtra } from './ProjectMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
-import { PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
+import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { ProjectContextPanel } from './ProjectContextPanel';
@@ -122,6 +122,15 @@ function scopeWorkspace(scope: ChatScope): string {
 }
 
 /** A project's members, run-on target and orchestrator; `refreshKey` changes refetch them. */
+/** A paused project: since when, and the chats the pause stopped mid-turn. */
+export interface ProjectPauseState {
+    at: string;
+    chatIds: string[];
+}
+
+/** Second line of a chat the pause stopped: it continues on Resume. */
+export const PAUSED_THREAD_SUBTITLE = 'Paused · continues when you resume the project';
+
 function useGroupMembers(project: ShellProject | null, refreshKey: unknown = null) {
     const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
     const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
@@ -130,6 +139,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [models, setModels] = useState<ProjectModels | undefined>(undefined);
     const [instructions, setInstructions] = useState<string | undefined>(undefined);
+    const [paused, setPaused] = useState<ProjectPauseState | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
@@ -158,6 +168,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
+        setPaused(null);
         setError(null);
     }
     useEffect(() => {
@@ -175,6 +186,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                 setModels(details.models);
                 setInstructions(details.instructions);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
+                setPaused(details.pausedAt ? { at: details.pausedAt, chatIds: details.pausedChatIds ?? [] } : null);
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
                 if (!details.adoptedAt) {
@@ -191,7 +203,13 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    /** Set a thread aside for `days` (0 cancels its reminder). */
+    const remindThread = useCallback((threadId: string, days: number) => {
+        if (!groupId) return;
+        const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
+        updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
+    }, [groupId, baseUrl]);
+    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -309,8 +327,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'sandboxStatus'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
+export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'openDecisionCount' | 'sandboxStatus'>): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount, chat.openDecisionCount);
     if (chat.state === 'preparing') return 'queued';
     if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
     // Nothing runs in a closed or deleted sandbox; an older server lists no chat status for one.
@@ -319,7 +337,8 @@ export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chat
 }
 
 /** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number): ShellChat['state'] {
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number): ShellChat['state'] {
+    if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
     switch (status) {
         case 'queued': return 'queued';
@@ -355,7 +374,7 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
             processId: c.processId,
             title,
             subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingAskUserCount),
+            state: sandboxChatState(c.status, c.pendingAskUserCount, c.openDecisionCount),
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
@@ -405,6 +424,8 @@ export interface PanelThreadsOptions {
     threads?: ProjectThreadsState;
     /** Marks set in this session, ahead of the next chat list refresh. */
     resolutions?: Record<string, ThreadResolution>;
+    /** Chats a project pause stopped: shown as paused (queued), not as cancelled. */
+    pausedChatIds?: readonly string[];
 }
 
 /**
@@ -422,20 +443,24 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     const here = projectRunLocation(project);
     const hereHost = projectHost(project);
     const onHost = hereHost ? { host: hereHost } : {};
+    const pausedIds = new Set(options.pausedChatIds ?? []);
+    // A chat the pause stopped is not cancelled: it waits for Resume.
+    const pausedItem = (item: ThreadItem, processId: string | undefined): ThreadItem =>
+        processId && pausedIds.has(processId) && item.state === 'cancelled' ? { ...item, state: 'queued', subtitle: PAUSED_THREAD_SUBTITLE } : item;
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost });
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost });
+            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
         }
     }
     if (group) {
         for (const link of options.sandbox ?? []) {
             const host = sandboxHost(project, link);
             const artifacts = sandboxArtifacts(project, link, link.artifacts);
-            items.push({
+            items.push(pausedItem({
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
@@ -447,8 +472,8 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
                 location: sandboxRunLocation(project, link),
                 ...(host ? { host } : {}),
-            });
-            items.push(...sandboxChildThreads(link, project));
+            }, link.processId));
+            items.push(...sandboxChildThreads(link, project).map(item => pausedItem(item, item.processId)));
         }
     }
     const marks = options.threads?.threadMarks ?? {};
@@ -457,8 +482,22 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        return isThreadResolved(next, adoptedAt) ? { ...next, resolved: true } : next;
+        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        const remindAt = activeReminder(marks[item.id], item);
+        return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/**
+ * A thread's reminder while it still applies: not yet due, and no activity in
+ * the thread since it was set (new activity brings the thread back early).
+ */
+export function activeReminder(mark: { at: string; remindAt?: string } | undefined, item: Pick<ThreadItem, 'activityAt' | 'state'>, now = Date.now()): string | undefined {
+    if (!mark?.remindAt) return undefined;
+    if (Date.parse(mark.remindAt) <= now) return undefined;
+    if (item.state === 'working' || item.state === 'queued' || item.state === 'needs-you') return undefined;
+    if (item.activityAt && Date.parse(item.activityAt) > Date.parse(mark.at)) return undefined;
+    return mark.remindAt;
 }
 
 /** The later of two Resolve / Reopen marks (a chat's own, and the project's), so a Reopen here outlasts an older Resolve there. */
@@ -517,7 +556,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, paused, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
@@ -527,7 +566,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const summaries = useMemo(() => new Map(chats.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [chats]);
     const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(scope)))], [summaries, scope]);
     const seen = useSeenMap(owners, baseUrlOf(scope), chats.length);
-    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions })
+    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions, ...(paused ? { pausedChatIds: paused.chatIds } : {}) })
         .filter(item => !archived.has(item.id))
         .map(item => {
             const summary = summaries.get(item.id);
@@ -594,6 +633,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
         onOpenArtifact: setOpenArtifact,
+        ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
@@ -838,6 +878,28 @@ function RepoBackBar({ project }: { project: ShellProject }) {
     );
 }
 
+/**
+ * Above a thread opened in a project's center column (where the project chat
+ * normally is): which project it belongs to, its title, and a way back.
+ */
+export function ProjectThreadBar({ project, title, onBack }: { project: ShellProject; title: string | null; onBack: () => void }) {
+    return (
+        <nav aria-label="Thread" className="flex h-9 flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]" data-testid="projects-thread-bar">
+            <button type="button" onClick={onBack} aria-label={`Back to ${project.name} chat`} title={`Back to ${project.name} chat (Esc)`} data-testid="projects-thread-bar-back"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+            </button>
+            <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
+                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
+                <ProjectIcon icon={project.icon} color={project.color} size="sm" />
+                <span className="max-w-[160px] truncate">{project.name}</span>
+            </button>
+            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
+            <span className="min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]" aria-current="page" data-testid="projects-thread-bar-title">{title || 'Thread'}</span>
+        </nav>
+    );
+}
+
 /** Most rows the repo home renders; search narrows the rest. */
 const REPO_HOME_ROWS = 200;
 
@@ -963,12 +1025,12 @@ export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
 ];
 
 /** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
-function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+function ProjectChatHeader({ project, menu, extra }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra }) {
     return (
         <div className="flex h-[52px] flex-none items-center gap-2.5 border-b border-[#e5e5e5] px-3.5 dark:border-[#2b2b2b]" data-testid="projects-orchestrator-header">
             <ProjectIcon icon={project.icon} color={project.color} size="lg" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
-            {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" />}
+            {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" extra={extra} />}
             <RunLocationIcon location={projectRunLocation(project)} size={14} focusable testId="projects-orchestrator-location" />
             <span className="flex-1" />
             {menu && (
@@ -990,8 +1052,63 @@ function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: Pr
  * orchestrator chat (which plans and starts threads but never changes anything
  * itself), or a greeting with ways to begin above the unchanged composer.
  */
+/** The orchestrator header's Pause / Resume and Restart items (pure, for tests). */
+export function projectRunMenuItems(paused: boolean, hasProjectChat: boolean): ProjectMenuExtra['items'] {
+    return [
+        { id: paused ? 'resume' : 'pause', label: paused ? 'Resume project' : 'Pause project', key: 'u', separatorBefore: true },
+        ...(hasProjectChat ? [{ id: 'restart', label: 'Restart project chat', key: 't' }] : []),
+    ];
+}
+
+/** Pause / Resume / Restart for the open project, with what to show while each runs. */
+function useProjectRunControls(project: ShellProject, paused: ProjectPauseState | null, hasProjectChat: boolean, reload: () => void) {
+    const [busy, setBusy] = useState<'pause' | 'resume' | 'restart' | null>(null);
+    const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+    const run = useCallback((id: string) => {
+        if (busy || (id !== 'pause' && id !== 'resume' && id !== 'restart')) return;
+        setBusy(id);
+        setNote(null);
+        const done = id === 'restart'
+            ? restartProjectChat(project.workspaceId, project.baseUrl)
+            : setProjectPaused(project.workspaceId, id === 'pause', project.baseUrl);
+        done
+            .then(() => {
+                if (id === 'restart') setNote({ text: 'Project chat restarted. Its next message starts a new process on the same conversation.' });
+                reload();
+            })
+            .catch(err => setNote({
+                text: getSpaCocClientErrorMessage(err, id === 'restart' ? 'Could not restart the project chat.' : id === 'pause' ? 'Could not pause the project.' : 'Could not resume the project.'),
+                error: true,
+            }))
+            .finally(() => setBusy(null));
+    }, [busy, project.workspaceId, project.baseUrl, reload]);
+    const extra = useMemo<ProjectMenuExtra>(() => ({ items: projectRunMenuItems(!!paused, hasProjectChat), onSelect: run }), [paused, hasProjectChat, run]);
+    return { extra, run, busy, note, clearNote: () => setNote(null) };
+}
+
+/** The bar under a paused project's header: what pausing did, and Resume. */
+export function ProjectPausedBanner({ paused, busy, onResume }: { paused: ProjectPauseState; busy: boolean; onResume: () => void }) {
+    const stopped = paused.chatIds.length;
+    return (
+        <div role="status" data-testid="projects-paused-banner"
+            className="flex flex-none items-center gap-3 border-b border-[#f0d58a] bg-[#fff8e1] px-3.5 py-2 text-[13px] text-[#5c4400] dark:border-[#5c4a14] dark:bg-[#3a3214] dark:text-[#f0dca0]">
+            <span aria-hidden="true">⏸</span>
+            <span className="min-w-0 flex-1">
+                <span className="font-medium">Project paused.</span>{' '}
+                New messages, wake-ups and thread results wait until you resume.
+                {stopped > 0 && ` ${stopped === 1 ? '1 chat was' : `${stopped} chats were`} stopped and will continue then.`}
+            </span>
+            <button type="button" onClick={onResume} disabled={busy} data-testid="projects-resume"
+                className="flex-none rounded-md border border-[#d9b84a] bg-white px-3 py-1 text-[12.5px] font-medium text-[#5c4400] hover:bg-[#fff3c4] disabled:opacity-60 dark:border-[#7a6420] dark:bg-transparent dark:text-[#f0dca0] dark:hover:bg-[#4a3f18]">
+                {busy ? 'Resuming…' : 'Resume'}
+            </button>
+        </div>
+    );
+}
+
 export function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
-    const { members, orchestratorId, models, error, reload } = useGroupMembers(project);
+    const { members, orchestratorId, models, paused, error, reload } = useGroupMembers(project);
+    const controls = useProjectRunControls(project, paused, !!orchestratorId, reload);
     let body: JSX.Element;
     if (members === null && !error) {
         body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
@@ -1042,7 +1159,15 @@ export function OrchestratorPane({ project, menu }: { project: ShellProject; men
     }
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
-            <ProjectChatHeader project={project} menu={menu} />
+            <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} />
+            {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
+            {controls.note && (
+                <div role={controls.note.error ? 'alert' : 'status'} data-testid="projects-run-note"
+                    className={cn('flex flex-none items-center gap-2 border-b border-[#e5e5e5] px-3.5 py-1.5 text-[12.5px] dark:border-[#2b2b2b]', controls.note.error ? 'text-[#dc2626]' : 'text-[#616161] dark:text-[#a0a0a0]')}>
+                    <span className="min-w-0 flex-1">{controls.note.text}</span>
+                    <button type="button" onClick={controls.clearNote} aria-label="Dismiss" className="flex-none px-1 hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]">×</button>
+                </div>
+            )}
             {body}
         </div>
     );
@@ -1105,6 +1230,24 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
+    // A thread opened where the project chat normally is: say so, and offer the way back.
+    const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
+    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject && remoteChatId ? groupProject.workspaceId : null, groupProject?.baseUrl);
+    const centerThreadTitle = useMemo(() => {
+        if (!showsThread) return null;
+        if (taskId) {
+            const found = findChatForTask(chats, taskId);
+            return found ? (found.thread ?? found.chat).title : null;
+        }
+        const link = sandboxLinks?.find(c => c.id === remoteChatId);
+        if (!link) return null;
+        const child = remoteChatProcessId && remoteChatProcessId !== link.processId ? link.sandboxChats?.find(c => c.processId === remoteChatProcessId) : undefined;
+        return child ? sandboxChatTitle(child) : link.title;
+    }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
+    const backToProjectChat = useCallback(() => {
+        window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
+    }, [selection]);
     // "View thread" (and other chat links) in a project open the thread in the
     // Threads tab, where the project's threads live, instead of leaving the project.
     const onChatLinkClick = (event: ReactMouseEvent) => {
@@ -1136,7 +1279,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
                         : taskId

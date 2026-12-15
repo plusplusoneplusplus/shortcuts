@@ -96,7 +96,6 @@ beforeEach(() => {
     mockAppState = {
         activeTab: 'repos',
         selectedRepoId: 'a',
-        currentAgentId: null,
         lastWorkspaceRepoId: 'a',
         repoTabState: {},
         repoRouteState: {},

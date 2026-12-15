@@ -74,6 +74,10 @@ export interface RepoGroupDetails {
     memberChatsInRepos?: boolean;
     /** Saved environment (Settings > Sandboxes > Environments) every chat here uses. */
     environmentId?: string;
+    /** When the project was paused; absent = running. */
+    pausedAt?: string;
+    /** Chats the pause stopped mid-turn; they continue on Resume. */
+    pausedChatIds?: string[];
 }
 
 /** Longest project instructions, mirrored from the server. */
@@ -88,6 +92,8 @@ export interface ProjectThreadMark {
     resolved: boolean;
     /** When it was marked: later activity reopens a resolved thread. */
     at: string;
+    /** An open thread set aside until this time ("Reminder set"). */
+    remindAt?: string;
 }
 
 export type ProjectThreadsState = Pick<RepoGroupDetails, 'adoptedAt' | 'threadMarks'>;
@@ -95,7 +101,7 @@ export type ProjectThreadsState = Pick<RepoGroupDetails, 'adoptedAt' | 'threadMa
 /** Stamp the project's adoptedAt (once), or resolve / reopen one thread. */
 export function updateProjectThreads(
     groupId: string,
-    body: { adopt: true } | { threadId: string; resolved: boolean },
+    body: { adopt: true } | { threadId: string; resolved: boolean; remindAt?: string },
     baseUrl?: string,
 ): Promise<ProjectThreadsState> {
     return repoGroupsApi(getCocClientFor(baseUrl)).updateThreads(groupId, body) as Promise<ProjectThreadsState>;

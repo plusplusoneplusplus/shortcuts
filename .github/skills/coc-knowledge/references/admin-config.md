@@ -267,7 +267,7 @@ The page is a two-column shell (`.ar-shell` grid: `var(--ar-sidebar-w)` + `1fr`)
 
 ### Navigation
 
-Sidebar tabs are `.ar-nav-item` buttons grouped by user task: Configure (settings entry, AI Provider, Browser, Sandboxes, Servers; Browser shows everywhere because its feature card is server config), Knowledge, Connections, Operations, Developer / Internals. On normal CoC, Connections has separate Teams (`admin/messaging`) and WhatsApp (`admin/whatsapp`) rows; container mode shows one combined WhatsApp/Teams Messaging section (`admin/whatsapp` falls back to it); container Agents also lives in Connections. The nav mixes admin sections (`admin-tab-*` testids), promoted settings sections (`settings-subtab-*` testids), and embedded tool routes (`skills-toggle`, `logs-toggle`, `stats-toggle`, `servers-toggle`). Under `@container ar-shell (max-width: 600px)` the sidebar is replaced by a grouped `.ar-mobile-tab-select`.
+Sidebar tabs are `.ar-nav-item` buttons grouped by user task: Configure (settings entry, AI Provider, Browser, Sandboxes, Servers; Browser shows everywhere because its feature card is server config), Knowledge, Connections, Operations, Developer / Internals. Connections has separate Teams (`admin/messaging`) and WhatsApp (`admin/whatsapp`) rows. The nav mixes admin sections (`admin-tab-*` testids), promoted settings sections (`settings-subtab-*` testids), and embedded tool routes (`skills-toggle`, `logs-toggle`, `stats-toggle`, `servers-toggle`). Under `@container ar-shell (max-width: 600px)` the sidebar is replaced by a grouped `.ar-mobile-tab-select`.
 
 The `settings` section promotes `ai`, `chat`, `appearance`, `editors`, `features`, `integrations`, `providers`, and `advanced` from `SETTINGS_SUBTABS` in `adminNavigation.ts`.
 

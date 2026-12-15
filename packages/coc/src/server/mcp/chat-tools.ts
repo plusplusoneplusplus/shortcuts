@@ -16,7 +16,6 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
@@ -149,15 +148,13 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
     const startProjectThread = options.startProjectThread;
     server.registerTool('send_message', {
         title: 'Send message',
-        description: 'Start a thread or continue one. With `thread`, posts a follow-up (`delivery`: steer, the default, joins the running turn; queue runs after it. '
-            + 'Changing mode, model or reasoningEffort queues unless you pass steer; providers that cannot steer queue). '
+        description: 'Start a thread or continue one. With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). '
             + 'Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; '
             + 'on `server` or the project\'s "Run chats on"), or, with `repos` alone, in a fresh sandbox on this server. '
             + 'New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.',
         inputSchema: {
             content: z.string().min(1).describe('The message.'),
             thread: z.string().optional().describe('Chat id to continue (local, or remote:<serverId>:<id>). Omit to start a new thread.'),
-            delivery: z.enum(['queue', 'steer']).optional().describe('Follow-ups only. Default steer.'),
             workspaceId: z.string().optional().describe('New thread in place: workspace id from list_workspaces, local or remote.'),
             project: z.string().optional().describe('New sandbox thread for this project (its id on this server).'),
             server: z.string().optional().describe('With project: `local` or a server id from list_remote_servers.'),
@@ -184,11 +181,10 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
             const target = route(args.thread);
-            const steer = (args.delivery ?? defaultFollowUpDelivery({ mode: args.mode, model: args.model, effort: args.reasoningEffort })) === 'steer';
             const { message, chat } = await target.client.chat.sendMessage({
                 chatId: target.id,
                 text: args.content,
-                delivery: steer ? DeliveryMode.STEER : DeliveryMode.QUEUE,
+                delivery: DeliveryMode.STEER,
                 ...(args.mode ? { mode: args.mode === 'ask' ? ChatMode.ASK : ChatMode.AUTOPILOT } : {}),
                 ...(args.model || args.reasoningEffort ? { model: { model: args.model ?? '', effort: args.reasoningEffort ?? '' } } : {}),
             });
@@ -196,7 +192,6 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             const queued = !message || !!chat?.queued.some(q => q.id === message.id);
             return { thread: args.thread, delivery: queued ? 'queued' : 'steered' };
         }
-        if (args.delivery !== undefined) {throw new Error('delivery applies to follow-ups only; pass thread or omit delivery.');}
         const places = [args.workspaceId !== undefined, args.project !== undefined, args.repos !== undefined && args.project === undefined].filter(Boolean).length;
         if (places !== 1) {throw new Error('A new thread needs exactly one place: workspaceId, project, or repos.');}
         if (args.server !== undefined && args.project === undefined) {throw new Error('server applies with project only.');}

@@ -103,7 +103,6 @@ vi.mock('../../src/react/shared/SourceEditor', () => ({
 
 /* ── Mock getApiBase ── */
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
 }));

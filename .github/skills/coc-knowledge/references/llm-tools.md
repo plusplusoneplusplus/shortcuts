@@ -38,7 +38,7 @@ via `GET/PUT /api/workspaces/:id/llm-tools-config`. Responses also carry
 session-context attachments can be dropped into composers. Names in `REMOVED_LLM_TOOL_NAMES`
 (`create_bug`, `get_work_item`, `create_update_work_item`) are filtered out of config responses
 and out of preferences when those are rewritten. Work items are managed exclusively through
-`WorkItemService` (`work-item-routes.ts` handlers run in process) and the dashboard; the shared `work-items/work-item-commands.ts` service
+`WorkItemService` (over the `work-items/work-item-*-ops.ts` functions) and the dashboard; the shared `work-items/work-item-commands.ts` service
 owns hierarchy validation, provider sync, cache invalidation, and broadcasts for that path.
 
 ## Tool Factories
@@ -271,20 +271,26 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   `ThreadResultBatch` JSON (combined `title`/`summary`, so search indexes it unchanged, plus
   `results[]` each with its own `receipt`; a later report finds its receipt in the turn and
   answers `reported`). The dashboard shows a batch as `ThreadBatchRow`: "Results from" + a
-  violet "N threads" chip listing the threads, chevron opens each result on the relay rail.
+  violet "N threads" chip listing the threads (plus results steered into that reply later,
+  `steeredThreadResults`), chevron opens each result on the relay rail. A running thread with
+  `pendingAskUserCount` is reported once per question set as outcome `waiting` (key
+  `ask:<endTime>:<count>`), posts at once and doesn't count as running; the dashboard shows an
+  orange dot and "Needs your answer".
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
   sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
   in-place threads are not reported.
-- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "steer"`
-  maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
-  unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
-  queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
-  into a provider that cannot steer (OpenCode, ACP) is buffered as a pending message;
-  an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
-  the capability emits the same SSE delivery events as `POST /message`. `delivery` without
-  `thread`, and `repos`/`server` with `thread`, are errors.
+- `send_message` with `thread` posts a follow-up (engine post mode), always as a steer
+  (`deliveryMode: "steer"`, immediate); the tool has no queue option, and the /mcp
+  `send_message` does the same. A `mode`, `model` or `effortTier` change rides along for the
+  target's next turn. Remote follow-ups (plain and receipt-tracked) steer on the destination
+  too. A steer into a provider that cannot steer (OpenCode, ACP) is buffered as a pending
+  message; an idle target starts a turn. Results carry `delivery: steered | queued`, and
+  the capability emits the same SSE delivery events as `POST /message`. `repos`/`server`
+  with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) tells it to reuse
+  the open thread that owns a topic, and to send a quick related second message to the
+  thread the first one started, instead of starting a duplicate.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).

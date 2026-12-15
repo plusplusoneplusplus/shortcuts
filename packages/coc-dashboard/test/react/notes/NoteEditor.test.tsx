@@ -119,7 +119,6 @@ vi.mock('../../../src/react/features/notes/editor/RichEditorCore', () => ({
 // Mock config for isRalphEnabled
 let mockRalphEnabled = true;
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
     // NoteEditor mounts NoteQuickAskLayer, whose feature-flag hook reads these.

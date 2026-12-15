@@ -19,7 +19,6 @@ const mockFetch = vi.fn().mockResolvedValue({
 vi.stubGlobal('fetch', mockFetch);
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

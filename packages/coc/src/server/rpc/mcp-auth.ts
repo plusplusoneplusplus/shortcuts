@@ -1,9 +1,8 @@
 /**
  * ExtensionService MCP sign-in RPCs (List/Get/Create/Update/DeleteMcpAuthRequest).
  *
- * The handlers in `mcp-oauth/mcp-oauth-routes.ts` register into a private
- * route table (never on the HTTP router) and run in process, so their
- * validation, Teams native sign-in checks and auto-retry stay as they were.
+ * Calls the ops in `mcp-oauth/mcp-oauth-ops.ts`, which keep the validation,
+ * Teams native sign-in checks and auto-retry.
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -11,8 +10,8 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     McpAuthRequestSchema, McpAuthStatus, type ExtensionService, type McpAuthRequest,
 } from '@plusplusoneplusplus/coc-api';
-import { createInProcessRoutes } from './in-process-routes';
-import type { Route } from '../types';
+import type { McpOauthOps } from '../mcp-oauth/mcp-oauth-ops';
+import { toConnectError } from './api-error';
 
 export type McpAuthRpcs = Pick<ServiceImpl<typeof ExtensionService>,
     'listMcpAuthRequests' | 'getMcpAuthRequest' | 'createMcpAuthRequest' | 'updateMcpAuthRequest' | 'deleteMcpAuthRequest'>;
@@ -37,43 +36,45 @@ export function toMcpAuthRequest(r: PendingRecord): McpAuthRequest {
     });
 }
 
-function query(entries: Record<string, string | undefined>): string {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(entries)) {if (v) {params.set(k, v);}}
-    const text = params.toString();
-    return text ? `?${text}` : '';
+/** The chat owner guard: both ids, or neither. */
+const ownerOf = (req: { repoId: string; chatId: string }) => ({ workspaceId: req.repoId || undefined, processId: req.chatId || undefined });
+
+async function connect<T>(work: () => T | Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        throw toConnectError(error);
+    }
 }
 
 /**
- * MCP sign-in RPCs over the private route table `routes` (filled by
- * `registerMcpOauthRoutes`). Without it (MCP OAuth off) every call is
- * FailedPrecondition.
+ * MCP sign-in RPCs over `ops` (from `createMcpOauthOps`). Without them (MCP
+ * OAuth off) every call is FailedPrecondition.
  */
-export function createMcpAuthRpcs(routes: readonly Route[] | undefined): McpAuthRpcs {
-    const table = routes ? createInProcessRoutes(routes) : undefined;
+export function createMcpAuthRpcs(ops: McpOauthOps | undefined): McpAuthRpcs {
     const api = () => {
-        if (!table) {throw new ConnectError('MCP sign-in is not available on this server', Code.FailedPrecondition);}
-        return table;
+        if (!ops) {throw new ConnectError('MCP sign-in is not available on this server', Code.FailedPrecondition);}
+        return ops;
     };
-    const item = (id: string) => `/api/mcp-oauth/pending/${encodeURIComponent(id)}`;
-    const owner = (req: { repoId: string; chatId: string }) => query({ workspaceId: req.repoId, processId: req.chatId });
 
     return {
         async listMcpAuthRequests(req) {
-            const answer = await api().json<{ items: PendingRecord[] }>('GET', `/api/mcp-oauth/pending${query({
-                status: STATUS_NAME[req.status], workspaceId: req.repoId, processId: req.chatId,
-            })}`);
-            return { requests: answer.items.map(toMcpAuthRequest) };
+            const items = api().listPending({
+                status: STATUS_NAME[req.status] as 'pending' | 'completed' | 'failed' | undefined,
+                workspaceId: req.repoId || undefined, processId: req.chatId || undefined,
+            });
+            return { requests: items.map(toMcpAuthRequest) };
         },
 
         async getMcpAuthRequest(req) {
-            return { request: toMcpAuthRequest(await api().json<PendingRecord>('GET', `${item(req.id)}${owner(req)}`)) };
+            return { request: toMcpAuthRequest(await connect(() => api().getPending(req.id, ownerOf(req)))) };
         },
 
         async createMcpAuthRequest(req) {
             if (!req.serverName) {throw new ConnectError('server_name is required', Code.InvalidArgument);}
-            const answer = await api().json<{ requestId?: string; authorizationUrl?: string; alreadyAuthenticated?: boolean }>(
-                'POST', '/api/mcp-oauth/start', { serverName: req.serverName, workspaceId: req.repoId || undefined, force: req.force });
+            const start = api().start;
+            if (!start) {throw new ConnectError('MCP sign-in can not start flows on this server', Code.NotFound);}
+            const answer = await connect(() => start({ serverName: req.serverName, workspaceId: req.repoId || undefined, force: req.force }));
             if (answer.alreadyAuthenticated || !answer.requestId) {return { alreadyAuthenticated: true };}
             return {
                 request: create(McpAuthRequestSchema, {
@@ -85,17 +86,17 @@ export function createMcpAuthRpcs(routes: readonly Route[] | undefined): McpAuth
 
         async updateMcpAuthRequest(req) {
             if (req.retry) {
-                const answer = await api().json<PendingRecord & { retryEnqueued?: boolean }>('POST', `${item(req.id)}/complete-and-retry${owner(req)}`);
+                const answer = await connect(() => api().completeAndRetry(req.id, ownerOf(req)));
                 return { request: toMcpAuthRequest(answer), retryEnqueued: answer.retryEnqueued === true };
             }
             const status = STATUS_NAME[req.status];
             if (status !== 'completed' && status !== 'failed') {throw new ConnectError('status must be COMPLETED or FAILED', Code.InvalidArgument);}
-            const answer = await api().json<PendingRecord>('POST', `${item(req.id)}/resolve`, { status, ...(req.error ? { error: req.error } : {}) });
+            const answer = await connect(() => api().resolvePending(req.id, { status, ...(req.error ? { error: req.error } : {}) }));
             return { request: toMcpAuthRequest(answer) };
         },
 
         async deleteMcpAuthRequest(req) {
-            await api().json('DELETE', `${item(req.id)}${owner(req)}`);
+            await connect(() => api().removePending(req.id, ownerOf(req)));
             return {};
         },
     };

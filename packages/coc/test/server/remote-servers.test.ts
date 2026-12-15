@@ -221,13 +221,12 @@ describe('RemoteServerService', () => {
         expect(health).toMatchObject({ kind: RemoteServerKind.DEV_TUNNEL, online: false, error: 'devtunnel CLI is not installed or not on PATH' });
     });
 
-    it('rejects manual connect and disconnect for direct URL entries', async () => {
+    it('rejects reconnect for direct URL entries', async () => {
         const client = startApi(new DevTunnelConnector());
         const created = (await client.addRemoteServer({ kind: RemoteServerKind.URL, label: 'Lab', address: 'http://lab.example.com' })).server!;
 
-        await expect(client.connectRemoteServer({ id: created.id })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(client.disconnectRemoteServer({ id: created.id })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(client.connectRemoteServer({ id: 'gone' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(client.reconnectRemoteServer({ id: created.id })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client.reconnectRemoteServer({ id: 'gone' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     describe('url-kind runtime reachability', () => {

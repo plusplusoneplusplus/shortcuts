@@ -21,7 +21,7 @@ CoC's API is a set of Protobuf services served with Connect RPC. A few REST rout
 
 ### Transport
 
-Every RPC is `POST /rpc/coc.v1.<Service>/<Method>` (Connect JSON or binary). Server-streaming RPCs use the Connect streaming protocol over the same path. `/rpc` applies the REST CORS policy and answers preflights. The coccontainer proxy maps `/api/agent/:id/rpc/*` to an agent's `/rpc/*`.
+Every RPC is `POST /rpc/coc.v1.<Service>/<Method>` (Connect JSON or binary). Server-streaming RPCs use the Connect streaming protocol over the same path. `/rpc` applies the REST CORS policy and answers preflights.
 
 ### Versioning and feature detection
 
@@ -47,7 +47,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 
 | Service | Proto | Handler | Covers |
 |---------|-------|---------|--------|
-| `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals, container link and container sessions |
+| `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals |
 | `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, order, `usage_limit_auto_retry`, `environment_id`), repos (`ListRepos` with git summaries, `CreateRepo`/`UpdateRepo`/`DeleteRepo`, discovery, access), environments, context items, chat folders, group placements, chat list state (pin order, read-at, unread counts), badge counts |
 | `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments |
 | `EventService` | `event.proto` | `coc-api/src/events.ts` | `Watch`: one stream multiplexing subscriptions (see [EventService](#eventservice)) |
@@ -57,7 +57,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | `CommentService` | `comment.proto` | `rpc/comment-service.ts` | Inline comments on files, diffs, notes and tasks (opaque ids via `comment-ids.ts`), counts, resolve, Ask AI |
 | `DocumentService` | `document.proto` | `rpc/document-service.ts` | Artifacts, canvases (Kusto, Copilot extension) and notes as documents: versions, revisions, search, run (Kusto), open (extension canvases) |
 | `AutomationService` | `automation.proto` | `rpc/automation-service.ts` | Schedules, chat crons and CI triggers as automations (`encodeAutomationId`), runs, dream cards, prompt refinement |
-| `WorkItemService` | `work_item.proto` | `rpc/work-item-service.ts` | Work items (`my_work` = My Work Today lists): views, plans, chat bindings, changes, `RunWorkItem` actions; handlers run in process via `rpc/in-process-routes.ts` |
+| `WorkItemService` | `work_item.proto` | `rpc/work-item-service.ts` | Work items (`my_work` = My Work Today lists): views, plans, chat bindings, changes, `RunWorkItem` actions; calls the `work-items/work-item-*-ops.ts` functions |
 | `ProviderService` | `provider.proto` | `rpc/provider-service.ts` | Agent providers, models, efforts and effort tiers, quota (`ListProviders.quota`), SDK install, one-off `QueryModel` |
 | `ExtensionService` | `extension.proto` | `rpc/extension-service.ts` | Plugins and marketplaces, skills and skill folders, MCP servers (see [mcp-settings.md](mcp-settings.md#api-extensionservice)) and MCP sign-in requests, prompts (read-only), LLM tool policy, canvas extensions, language servers |
 | `SettingService` | `setting.proto` | `rpc/setting-service.ts` | Setting definitions and values by scope (global, workspace, repo), accounts and sign-ins, repo instructions, integration credentials, browser approved sites |
@@ -87,21 +87,15 @@ These are every REST route the server registers (`registerAllRoutes` in `package
 | Method | Path | Why it stays REST |
 |--------|------|-------------------|
 | GET | `/api/health` | Liveness probe for scripts and service managers |
-| GET | `/api/openapi.json`, `/api/docs` | OpenAPI document for the REST routes (`packages/coc/src/server/openapi.yaml`) |
 | GET | `/api/admin/export` | Full data export as a file download |
-| GET | `/api/admin/import-token` | One-time token for the import upload |
-| POST | `/api/admin/import/preview`, `/api/admin/import` | Data import as a file upload |
-| GET | `/api/admin/heap` | Heap snapshot download |
+| POST | `/api/admin/import?mode=replace\|merge` | Data import as a file upload. Takes only an `application/json` body, so a cross-site page can't send one without a CORS preflight; the dashboard previews the file itself |
 | POST | `/api/workspaces/:id/schedules/:scheduleId/fire` | Fires a schedule with its bearer API token (external callers) |
-| POST | `/api/processes` | Seeds a process record (imports, tests) |
-| PATCH | `/api/processes/:id` | Patches raw process fields (no `customTitle` or `metadata`) |
 | GET | `/api/workspaces/:id/files/preview` | File download (`?download=true`) |
 | GET | `/api/workspaces/:id/files/html`, `/files/image` | Raw HTML and image bytes for previews |
 | GET/POST | `/api/workspaces/:id/notes/image` | Note image bytes; image upload |
 | GET | `/api/workspaces/:id/notes/local-image` | Image bytes from a local path a note links to |
 | GET | `/api/workspaces/:id/artifacts/:artifactId/raw` | Artifact bytes by URL |
 | GET | `/api/repo-groups/:id/files/content` | Project file bytes by URL |
-| GET | `/api/fs/browse-helper` | Native folder picker helper |
 
 ### Other endpoints
 

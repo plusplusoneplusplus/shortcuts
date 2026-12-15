@@ -35,7 +35,6 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
 });
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

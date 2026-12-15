@@ -34,7 +34,6 @@ function queueAnnotation(comment = 'Look here', owner = annotationOwner, request
 // ── Mocks ────────────────────────────────────────────────────────────
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

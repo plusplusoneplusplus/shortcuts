@@ -12,7 +12,8 @@ import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes'
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
+import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -122,14 +123,13 @@ describe('POST /api/processes/:id/compact', () => {
 
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
+            const readCtx: ApiRouteContext = {
             routes,
-            chatMessageRoutes: routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         };
-            registerApiProcessRoutes(readCtx);
+            registerChatMessageTestRoutes(routes, readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         registerChatSettingsTestRoutes(routes, ({
@@ -814,8 +814,8 @@ describe('queued compact REST lifecycle', () => {
         };
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, chatMessageRoutes: routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
-            registerApiProcessRoutes(readCtx);
+            const readCtx: ApiRouteContext = { routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
+            registerChatMessageTestRoutes(routes, readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         registerChatSettingsTestRoutes(routes, ({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any }) as any);

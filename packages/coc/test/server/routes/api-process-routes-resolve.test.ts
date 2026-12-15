@@ -8,7 +8,7 @@ import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes'
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -108,13 +108,12 @@ describe('Process ID resolution: queue_ prefix fallback', () => {
 
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
+            const readCtx: ApiRouteContext = {
             routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         };
-            registerApiProcessRoutes(readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         registerChatSettingsTestRoutes(routes, ({

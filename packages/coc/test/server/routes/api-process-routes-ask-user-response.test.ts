@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
@@ -85,13 +84,6 @@ describe('api-process-routes ask-user response', () => {
         };
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
-            routes,
-            store,
-            bridge,
-            dataDir: '/tmp/test-coc',
-            gitOpsStore: {} as any,
-        });
         registerTurnActionTestRoutes(routes, { store, answerAskUserQuestions: (id, batchId, answers) => bridge.answerAskUserQuestions!(id, batchId, answers) });
 
         server = http.createServer(createRouter({ routes }));

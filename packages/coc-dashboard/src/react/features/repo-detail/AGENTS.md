@@ -5,7 +5,6 @@ Top bar and the per-repo detail view. Classic tab order. Workspace accepts `acti
 ## Repo tabs
 
 - `repoTabModel.ts` — pure overflow, visibility, labels, drag helpers.
-- `useRepoTabSelection.ts` — the only `selectRepo(wsId, agentId?)`. Falsy `agentId` means no agent. `onRefresh` runs only when the same workspace id is re-selected under a different agent.
 - `useRepoTabOrdering.ts` — persisted order. Pass the flat id list via `allRepoIdsRef`. Order math is `../../repos/repoOrder`.
 - `RepoTabStrip.tsx` re-exports the symbols tests and TopBar import.
 - Skills UI shares `useWorkspaceSkillsController` with settings. Do not copy it into the tab.

@@ -5,6 +5,7 @@ import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
+import { steeredThreadResults } from './conversation/relayMessages';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
@@ -529,6 +530,7 @@ export function ConversationArea({
                                 .filter(t => !t.deletedAt && (!t.archived || showArchived || !onArchiveTurn))
                                 .sort(compareConversationTurns));
                             const sortedTurns = sections.map(section => section.turn);
+                            const steeredResults = steeredThreadResults(sortedTurns);
                             return sections.map(({ turn, key, logicalTurn }, i) => {
                                 const idx = turn.turnIndex ?? i;
                                 const isSelected = isSelecting && selectedTurns?.has(idx);
@@ -633,6 +635,7 @@ export function ConversationArea({
                                             )}
                                             <div className="flex-1 min-w-0">
                                                 <ConversationTurnBubble
+                                                    steeredResults={steeredResults[i]}
                                                     sourceSelectionId={sourceSelectionId}
                                                     sourceBaseUrl={sourceBaseUrl}
                                                     conversationMode={conversationMode}

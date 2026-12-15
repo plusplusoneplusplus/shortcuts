@@ -146,13 +146,12 @@ there are no `/api/servers` REST routes.
 | `UpdateRemoteServer` | Edit label, address or local port (field mask) |
 | `RemoveRemoteServer` | Remove a server; unused tunnel connections are disconnected |
 | `TestRemoteServer` | Test an input before saving |
-| `ConnectRemoteServer` / `DisconnectRemoteServer` | Open or close a DevTunnel or SSH connection |
 | `ReconnectRemoteServer` | Kill and recreate the managed `devtunnel connect` / `ssh -N` process |
 | `RestartRemoteServer` | Ask the remote CoC to restart |
 | `GetRemoteServerHealth` | Connect if needed, then probe health |
 | `TransferCommits` | Export commits from a repo on one server (this one or a remote) and apply them on another, server to server |
 
-Direct URL servers do not support connect/disconnect/reconnect — there is no managed process.
+Direct URL servers do not support reconnect — there is no managed process.
 
 `TransferCommits` names the source and target repo ids plus server ids (empty means the current
 CoC) and the commits, oldest first. It does one ExportPatch on the source and one
@@ -193,8 +192,8 @@ unexpected SSH exits retain their exponential-backoff recovery.
 
 ## Implementation map
 
-Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`, shared by
-`coc` and `coccontainer`; coc server files re-export from forge.
+Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`;
+coc server files re-export from forge.
 
 - `scripts/config-devtunnel.ps1` — tunnel and HTTP port binding.
 - `scripts/coc-serve-loop.ps1` — hosts the tunnel and runs `coc serve`.
@@ -215,4 +214,3 @@ Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`
 - `packages/coc/src/server/servers/remote-servers.ts` — builds the runtime and transfer; `rpc/remote-server-service.ts` serves them.
 - `packages/coc-api/src/remote-server-compat.ts` — `cherryPickTransfer` in the old REST response shape for the dashboard.
 - `packages/coc-dashboard/src/react/features/servers/` — dashboard UI.
-- `packages/coccontainer/src/proxy/ssh-bridge.ts` — container SSH bridge over forge's `SshConnector`.

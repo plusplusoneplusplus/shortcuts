@@ -327,10 +327,7 @@ export async function requestForWorkspace<T = unknown>(
  * process stream, which cannot use the client's fetch).
  *
  *   • Remote clone → `${baseUrl}${apiBasePath}` (e.g. `http://127.0.0.1:4000/api`).
- *   • Local clone  → `getApiBase()` (unchanged; honors container agent prefix).
- *
- * Remote CoC servers are never in container mode, so the agent prefix is not
- * applied to the remote base — it uses the plain configured `apiBasePath`.
+ *   • Local clone  → `getApiBase()`.
  */
 export function cloneApiBase(workspaceId: string | null | undefined): string {
     const baseUrl = lookupCloneBaseUrl(workspaceId);

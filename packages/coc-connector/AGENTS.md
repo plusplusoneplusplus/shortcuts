@@ -33,4 +33,4 @@ One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and
 
 ## Build / test
 
-`npm run build -w packages/coc-connector` before `coc` or `coccontainer` compile. `npm run test:run -w packages/coc-connector` checks native facade type equality before running Vitest. `npm run test:types -w packages/coc-connector` runs only that type check.
+`npm run build -w packages/coc-connector` before `coc` compiles. `npm run test:run -w packages/coc-connector` checks native facade type equality before running Vitest. `npm run test:types -w packages/coc-connector` runs only that type check.

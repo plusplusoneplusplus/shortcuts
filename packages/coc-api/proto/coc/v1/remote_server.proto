@@ -16,9 +16,6 @@ service RemoteServerService {
   rpc RemoveRemoteServer(RemoveRemoteServerRequest) returns (RemoveRemoteServerResponse);
   // TestRemoteServer checks a server before adding it.
   rpc TestRemoteServer(TestRemoteServerRequest) returns (TestRemoteServerResponse);
-  // ConnectRemoteServer opens the tunnel or forward, or reopens a stale one.
-  rpc ConnectRemoteServer(ConnectRemoteServerRequest) returns (ConnectRemoteServerResponse);
-  rpc DisconnectRemoteServer(DisconnectRemoteServerRequest) returns (DisconnectRemoteServerResponse);
   // RestartRemoteServer asks the remote CoC process to restart itself.
   rpc RestartRemoteServer(RestartRemoteServerRequest) returns (RestartRemoteServerResponse);
   // ReconnectRemoteServer drops and re-opens the connection (tunnel or
@@ -136,22 +133,6 @@ message TestRemoteServerResponse {
   string error = 4;
   // The whole check.
   RemoteServerHealth health = 5;
-}
-
-message ConnectRemoteServerRequest {
-  string id = 1;
-}
-
-message ConnectRemoteServerResponse {
-  RemoteServer server = 1;
-}
-
-message DisconnectRemoteServerRequest {
-  string id = 1;
-}
-
-message DisconnectRemoteServerResponse {
-  RemoteServer server = 1;
 }
 
 message RestartRemoteServerRequest {

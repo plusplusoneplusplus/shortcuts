@@ -136,6 +136,7 @@ export function serializeProcess(process: AIProcess & Partial<TrackedProcessFiel
         pendingMessages: process.pendingMessages,
         pendingAskUser: process.pendingAskUser,
         pendingAskUserAnswer: process.pendingAskUserAnswer,
+        decisions: process.decisions,
         lastEventAt: process.lastEventAt?.toISOString(),
     };
 }
@@ -267,6 +268,7 @@ export function deserializeProcess(serialized: SerializedAIProcess): AIProcess {
         pendingMessages: serialized.pendingMessages,
         pendingAskUser: serialized.pendingAskUser,
         pendingAskUserAnswer: serialized.pendingAskUserAnswer,
+        decisions: serialized.decisions,
         lastEventAt: serialized.lastEventAt ? new Date(serialized.lastEventAt) : undefined,
     };
 }

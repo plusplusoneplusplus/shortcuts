@@ -697,6 +697,28 @@ export interface PendingAskUserAnswerEntry {
  * by a server restart. A resume task reads this to continue the conversation;
  * it survives further restarts until the resume succeeds (or honestly fails).
  */
+/**
+ * A decision card a chat posted with `request_decision`: one question, two to
+ * four options, one recommended. Unlike ask_user it does not block the turn;
+ * the user's pick arrives as a message. `closed` is withdrawn by the agent
+ * (the question no longer matters); `answered` holds the chosen option, by the
+ * user (a tap) or by the agent (the user answered in words).
+ */
+export interface ProcessDecision {
+    id: string;
+    question: string;
+    options: Array<{ label: string; consequence: string }>;
+    /** Index of the recommended option. */
+    recommended: number;
+    reason?: string;
+    state: 'open' | 'answered' | 'closed';
+    /** Index of the chosen option when answered. */
+    chosen?: number;
+    answeredBy?: 'user' | 'agent';
+    createdAt: string;
+    settledAt?: string;
+}
+
 export interface PendingAskUserAnswer {
     batchId: string;
     answers: PendingAskUserAnswerEntry[];
@@ -826,6 +848,9 @@ export interface AIProcess {
      */
     pendingAskUserAnswer?: PendingAskUserAnswer;
 
+    /** Decision cards the chat posted (`request_decision`), open or settled. */
+    decisions?: ProcessDecision[];
+
     /** True when the stale task detector has flagged this process as stale (running past timeout) */
     stale?: boolean;
 
@@ -934,6 +959,9 @@ export interface SerializedAIProcess {
 
     /** Durable answer to a pending ask-user batch submitted after a server restart. */
     pendingAskUserAnswer?: PendingAskUserAnswer;
+
+    /** Decision cards the chat posted (`request_decision`), open or settled. */
+    decisions?: ProcessDecision[];
 
     /** Timestamp of the last conversation event (turn completion). ISO string. */
     lastEventAt?: string;

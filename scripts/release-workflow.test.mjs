@@ -46,13 +46,12 @@ test("release workflow heredoc content stays inside the YAML run block", () => {
     assert.doesNotMatch(workflow, /^EOF$/m);
 });
 
-test("release workflow builds the native addon on all six supported targets", () => {
+test("release workflow builds the native addon on the five supported targets", () => {
     const job = jobBlock("build-native");
     const targets = [
         ["ubuntu-latest", "linux-x64-gnu"],
         ["ubuntu-24.04-arm", "linux-arm64-gnu"],
         ["macos-latest", "darwin-arm64"],
-        ["macos-15-intel", "darwin-x64"],
         ["windows-latest", "win32-x64-msvc"],
         ["windows-11-arm", "win32-arm64-msvc"],
     ];
@@ -64,6 +63,19 @@ test("release workflow builds the native addon on all six supported targets", ()
             `${triple} must build on ${runner}`,
         );
     }
+    assert.doesNotMatch(job, /macos-15-intel|darwin-x64/, "Intel Mac is no longer a release target");
+});
+
+// Tag runs can only restore caches from their own ref or the default branch.
+// The nightly main run of build-native saves the Rust cache the next tag uses.
+test("a nightly main run warms the release Rust cache and publishes nothing", () => {
+    assert.match(workflow, /\n  schedule:\n\s+- cron: '[^']+'/);
+    assert.match(jobBlock("build-native"), /uses: Swatinem\/rust-cache@v2[\s\S]*key: \$\{\{ matrix\.triple \}\}/);
+    assert.doesNotMatch(jobBlock("build-native"), /^    if:/m);
+    for (const name of ["build-mac", "build-win", "build-docker"]) {
+        assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
+    }
+    assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win\]$/m);
 });
 
 // The auth and messaging SDKs and the skiff browser helper are tested in their
@@ -132,12 +144,12 @@ test("release image smoke requires both native indexes", () => {
 
 // The release page ships installers and their checksums. The coc-native-* artifacts are the
 // raw N-API binaries the build jobs feed to electron-builder (already packed
-// inside each installer), and CoCContainer is an internal variant.
+// inside each installer).
 test("release attaches only the CoC installers and their checksums", () => {
     assert.match(workflow, /pattern: coc-\{mac,win\}/);
     assert.match(workflow, /find artifacts -type f \\\( -name '\*\.dmg' -o -name '\*\.exe' \\\)/);
-    assert.match(workflow, /! -name 'CoCContainer\*' ! -name '\*\.node'/);
-    assert.doesNotMatch(workflow, /### Windows — CoCContainer/);
+    assert.match(workflow, /! -name '\*\.node'/);
+    assert.doesNotMatch(workflow, /CoCContainer/);
 });
 
 // Execute the actual release shell with fixture artifacts and a local gh stub.
@@ -177,7 +189,6 @@ test("release uploads matching SHA-256 sidecars for every installer and excludes
     const installers = { "CoC-3.5.2-arm64.dmg": "mac installer", "CoC.Setup.3.5.2.exe": "windows installer" };
     const { dir, result } = runRelease(t, {
         "CoC-3.5.2-arm64.dmg": "mac installer", "CoC Setup 3.5.2.exe": "windows installer",
-        "CoCContainer.Setup.exe": "private", "CoCContainer.dmg": "private mac",
         "coc.node": "native", "latest.yml": "metadata", "CoC Setup 3.5.2.exe.sha256": "stale",
     });
     assert.equal(result.status, 0, result.stderr);
@@ -189,11 +200,11 @@ test("release uploads matching SHA-256 sidecars for every installer and excludes
         assert.equal(readFileSync(path.join(dir, "artifacts", `${name}.sha256`), "utf8"), `${digest}  ${name}\n`);
     }
     assert.ok(args.includes("--draft"));
-    assert.equal(existsSync(path.join(dir, "artifacts", "CoCContainer.Setup.exe.sha256")), false);
+    assert.equal(existsSync(path.join(dir, "artifacts", "coc.node.sha256")), false);
 });
 
 test("release refuses to publish without eligible installers", { skip: process.platform !== "linux" }, t => {
-    const { dir, result } = runRelease(t, { "CoCContainer.Setup.exe": "private", "coc.node": "native" });
+    const { dir, result } = runRelease(t, { "coc.node": "native", "latest.yml": "metadata" });
     assert.notEqual(result.status, 0);
     assert.match(result.stdout, /No artifacts were downloaded/);
     assert.equal(existsSync(path.join(dir, "args")), false);

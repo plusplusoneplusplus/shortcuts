@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
 }));

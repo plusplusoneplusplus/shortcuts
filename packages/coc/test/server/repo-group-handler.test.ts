@@ -120,7 +120,6 @@ describe('Project Handler', () => {
         const handler = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
         const handleRpc = createRpcHandler(router => {
             registerFileService(router, {
-                getLocalBaseUrl: () => baseUrl,
                 notes: {} as never,
                 repos: { tree: repoTreeService, isDeleteEnabled: () => true },
                 projectFiles: createProjectFileOps({ dataDir }),

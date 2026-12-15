@@ -6,10 +6,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import * as http from 'http';
 import { EventEmitter } from 'node:events';
 import { SqliteProcessStore, toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
-import type { Route } from '../../../src/server/types';
+import { messagingOpsFetch } from '../helpers/messaging-ops-fetch';
 import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
@@ -822,9 +821,9 @@ describe('TeamsMessagingManager', () => {
     });
 });
 
-describe('Teams messaging routes (integration)', () => {
+describe('Teams messaging ops (integration)', () => {
     it('validates channel bindings and routes channel messages through the bound Sentinel', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-binding-api-'));
         const manager = new TeamsMessagingManager(dir, { homeDir: path.join(dir, 'home') });
         const sentinel = {
@@ -843,24 +842,15 @@ describe('Teams messaging routes (integration)', () => {
         const setMessageHandler = vi.spyOn(manager, 'setMessageHandler');
         const relayQueue = Object.assign(new EventEmitter(), { getTask: vi.fn() });
         const follow = vi.fn(async (_process, _message, _request, _mode, taskId) => ({ taskId }));
-        const routes: Route[] = [];
-        registerTeamsMessagingRoutes(routes, {
+        const { ops } = createTeamsMessaging({
             dataDir: dir, manager, store, relayQueue,
             getAnswerRelayEnabled: () => true,
             enqueueChat: vi.fn(), executeFollowUp: vi.fn(), enqueueRelayChat: vi.fn(),
             admitRelayFollowUp: follow,
         });
-        const server = http.createServer((req, res) => {
-            const pathname = new URL(req.url!, 'http://localhost').pathname;
-            const route = routes.find(r => r.method === req.method && r.pattern.test(pathname));
-            if (route) void Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!));
-            else { res.writeHead(404); res.end(); }
-        });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const fetch = messagingOpsFetch({ teams: ops });
         try {
-            const address = server.address();
-            if (!address || typeof address === 'string') throw new Error('Expected TCP address');
-            const url = `http://127.0.0.1:${address.port}/api/messaging/teams/channel-binding`;
+            const url = '/api/messaging/teams/channel-binding';
             const post = (body: object) => fetch(url, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
             });
@@ -892,14 +882,13 @@ describe('Teams messaging routes (integration)', () => {
             'hello', expect.any(String), undefined, expect.any(String));
         } finally {
             manager.dispose();
-            await new Promise<void>(resolve => server.close(() => resolve()));
             store.close();
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
 
     it('retains the original receipt and pauses delivery when relay is disabled', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-opt-out-test-'));
         const manager = new TeamsMessagingManager(dir);
         const tasks = new Map<string, QueuedTask>();
@@ -925,7 +914,7 @@ describe('Teams messaging routes (integration)', () => {
             return { taskId };
         });
         try {
-            registerTeamsMessagingRoutes([], { dataDir: dir, manager, store, relayQueue: queue,
+            createTeamsMessaging({ dataDir: dir, manager, store, relayQueue: queue,
                 getAnswerRelayEnabled: () => enabled, enqueueChat: vi.fn(), executeFollowUp: vi.fn(),
                 enqueueRelayChat: vi.fn(), admitRelayFollowUp: follow });
             const handle = setHandler.mock.calls[0][0];
@@ -955,7 +944,7 @@ describe('Teams messaging routes (integration)', () => {
     });
 
     it('deduplicates Sentinel thread follow-ups and relays their answer to the original root', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-replay-test-'));
         const manager = new TeamsMessagingManager(dir);
         const tasks = new Map<string, QueuedTask>();
@@ -981,7 +970,7 @@ describe('Teams messaging routes (integration)', () => {
             return { taskId };
         });
         try {
-            registerTeamsMessagingRoutes([], { dataDir: dir, manager, store, relayQueue: queue,
+            createTeamsMessaging({ dataDir: dir, manager, store, relayQueue: queue,
                 getAnswerRelayEnabled: () => true, getMessageReactionEnabled: () => true,
                 enqueueChat: vi.fn(), executeFollowUp: vi.fn(), enqueueRelayChat: vi.fn(), admitRelayFollowUp: follow });
             const handle = setHandler.mock.calls[0][0];
@@ -1002,14 +991,14 @@ describe('Teams messaging routes (integration)', () => {
     });
 
     it('records rejected replies without interrupting command routing or disconnecting', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-reply-test-'));
         try {
             const db = new SqliteProcessStore({ dbPath: ':memory:' });
             const manager = new TeamsMessagingManager(dir, {
                 homeDir: path.join(dir, 'home'), getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase(),
             });
-            registerTeamsMessagingRoutes([], {
+            createTeamsMessaging({
                 dataDir: dir, manager,
                 store: { getWorkspaces: vi.fn().mockResolvedValue([]) } as any,
                 enqueueChat: vi.fn(), executeFollowUp: vi.fn(),
@@ -1031,56 +1020,37 @@ describe('Teams messaging routes (integration)', () => {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
-    // Lightweight route test — we simulate the handler functions directly
-    it('registerTeamsMessagingRoutes exports a function', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
-        expect(typeof registerTeamsMessagingRoutes).toBe('function');
+    it('createTeamsMessaging exports a function', async () => {
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
+        expect(typeof createTeamsMessaging).toBe('function');
     });
 
-    it('registers normal-CoC routes separately from the container endpoints', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+    it('builds the connection ops, without sign-in when there is no OAuth manager', async () => {
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-routes-test-'));
         try {
-            const routes: any[] = [];
-            registerTeamsMessagingRoutes(routes, { dataDir: tmpDir });
-            expect(routes.length).toBe(8);
-            expect(routes[0].method).toBe('GET');
-            expect(routes[0].pattern).toEqual(/^\/api\/messaging\/teams\/channel-binding$/);
-            expect(routes[1].method).toBe('POST');
-            expect(routes[1].pattern).toEqual(/^\/api\/messaging\/teams\/channel-binding$/);
-            expect(routes[2].pattern).toEqual(/^\/api\/messaging\/teams\/channel-binding\/sentinels$/);
-            expect(routes[3].pattern).toEqual(/^\/api\/messaging\/teams\/status$/);
-            expect(routes[4].pattern).toEqual(/^\/api\/messaging\/teams\/attempts$/);
-            expect(routes[5].pattern).toEqual(/^\/api\/messaging\/teams\/attempts\/([^/]+)$/);
-            expect(routes[6].method).toBe('POST');
-            expect(routes[6].pattern).toEqual(/^\/api\/messaging\/teams\/config$/);
-            expect(routes[7].pattern).toEqual(/^\/api\/messaging\/teams\/reconnect$/);
+            const { ops } = createTeamsMessaging({ dataDir: tmpDir });
+            expect(Object.keys(ops).sort()).toEqual([
+                'getAttempt', 'getChannelBinding', 'getStatus', 'listAttempts', 'listSentinels',
+                'reconnect', 'setChannelBinding', 'updateConfig',
+            ]);
+            expect(ops.startSignIn).toBeUndefined();
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
     it('exposes the Teams sign-in flow only when the OAuth manager is available', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-auth-routes-'));
         try {
-            const routes: Route[] = [];
             const manager = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
             const oauthManager = new McpOauthManager();
-            registerTeamsMessagingRoutes(routes, { dataDir: tmpDir, manager, oauthManager });
-            const start = routes.find(r => r.method === 'POST' && r.pattern.test('/api/messaging/teams/auth/start'));
-            expect(start).toBeDefined();
-            const server = http.createServer((req, res) => {
-                const pathname = new URL(req.url!, 'http://localhost').pathname;
-                const route = routes.find(r => r.method === req.method && r.pattern.test(pathname));
-                if (route) void Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!));
-                else { res.writeHead(404); res.end(); }
-            });
-            await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-            try {
-                const addr = server.address();
-                if (!addr || typeof addr === 'string') throw new Error('Expected TCP address');
-                const base = `http://127.0.0.1:${addr.port}`;
+            const { ops } = createTeamsMessaging({ dataDir: tmpDir, manager, oauthManager });
+            expect(ops.startSignIn).toBeDefined();
+            const fetch = messagingOpsFetch({ teams: ops });
+            {
+                const base = '';
                 expect((await fetch(`${base}/api/messaging/teams/auth/start`, { method: 'POST' })).status).toBe(400);
                 await manager.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
                 const response = await fetch(`${base}/api/messaging/teams/auth/start`, { method: 'POST' });
@@ -1093,8 +1063,6 @@ describe('Teams messaging routes (integration)', () => {
                 expect(oauthManager.getPending(body.requestId)?.status).toBe('pending');
                 manager.cancelOAuth(body.requestId);
                 expect(nativeCredential.cancelSignIn).toHaveBeenCalled();
-            } finally {
-                await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
             }
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1102,22 +1070,13 @@ describe('Teams messaging routes (integration)', () => {
     });
 
     it('saves messaging tenant/channel settings, exposes OAuth availability, and rejects disabled reconnect', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
+        const { createTeamsMessaging } = await import('../../../src/server/messaging/teams-messaging-handler');
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-api-test-'));
         const manager = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
-        const routes: Route[] = [];
-        registerTeamsMessagingRoutes(routes, { dataDir: tmpDir, manager, oauthAvailable: false });
-        const server = http.createServer((req, res) => {
-            const pathname = new URL(req.url!, 'http://localhost').pathname;
-            const route = routes.find(r => r.method === req.method && r.pattern.test(pathname));
-            if (route) void Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!));
-            else { res.writeHead(404); res.end(); }
-        });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const { ops } = createTeamsMessaging({ dataDir: tmpDir, manager, oauthAvailable: false });
+        const fetch = messagingOpsFetch({ teams: ops });
         try {
-            const address = server.address();
-            if (!address || typeof address === 'string') throw new Error('Expected TCP address');
-            const base = `http://127.0.0.1:${address.port}/api/messaging/teams`;
+            const base = '/api/messaging/teams';
             const post = (path: string, body: object) => fetch(base + path, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
             });
@@ -1169,7 +1128,6 @@ describe('Teams messaging routes (integration)', () => {
             expect((await post('/config', { enabled: false })).status).toBe(200);
             expect((await (await fetch(base + '/status')).json()).status).toBe('disconnected');
         } finally {
-            await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });

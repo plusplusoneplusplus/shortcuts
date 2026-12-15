@@ -9,7 +9,6 @@ import "google/protobuf/timestamp.proto";
 // ProjectService lists and edits projects: a named set of repos with one
 // orchestrator chat (the project chat) and its threads.
 service ProjectService {
-  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
@@ -89,6 +88,9 @@ service ProjectService {
   // one call: each scope's unread chat count (as GetChatList) and its Ralph
   // sessions awaiting input. Unknown scopes count 0. At most 500 scope_ids.
   rpc GetBadgeCounts(GetBadgeCountsRequest) returns (GetBadgeCountsResponse);
+  // Stop the project chat's turn and close its warm provider process: its
+  // next turn starts a new process on the same session.
+  rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
 }
 
 message Project {
@@ -124,7 +126,7 @@ message Project {
   // its setup prepares this server's sandboxes and its variables and secrets
   // reach the agent. Empty = none.
   string saved_environment_id = 16;
-  // Place in the user's project order, from 0: ListProjects sorts by it.
+  // Place in the user's project order, from 0: project lists sort by it.
   // Pinned projects come before the rest. Projects created since the last
   // reorder come first, by name. Counts archived projects too, so values can
   // skip numbers.
@@ -144,13 +146,24 @@ message Project {
   bool member_chats_in_repos = 21;
   // Project files (relative to its files folder) named in every chat's context.
   repeated string pinned_files = 22;
+  // When the project was paused; unset = running. While paused, new turns in
+  // the project chat and its local threads wait in their queues. UpdateProject
+  // with "paused_at" in the mask pauses (any value; the server stamps it, and
+  // stops every running turn) or, with paused_at unset, resumes.
+  google.protobuf.Timestamp paused_at = 23;
+  // Chats the pause stopped mid-turn; Resume tells each to continue.
+  repeated string paused_chat_ids = 24;
 }
 
-// A thread's Resolve / Reopen mark.
+// A thread's Resolve / Reopen mark, or a reminder that sets it aside.
 message ThreadMark {
   bool resolved = 1;
   // Later activity in a resolved thread opens it again.
   google.protobuf.Timestamp marked_at = 2;
+  // When a set-aside (open) thread comes back; unset = no reminder. Activity
+  // after marked_at cancels it; the server clears it when it is due and marks
+  // the thread unread.
+  google.protobuf.Timestamp remind_at = 3;
 }
 
 // How one repo's fresh sandbox is prepared.
@@ -231,18 +244,6 @@ message RepoGit {
   bool error = 9;
 }
 
-message ListProjectsRequest {
-  bool include_archived = 1;
-  int32 page_size = 2;
-  string page_token = 3;
-}
-
-message ListProjectsResponse {
-  // By sort_order: pinned first, then the rest, each in the user's order.
-  repeated Project projects = 1;
-  string next_page_token = 2;
-}
-
 message GetProjectRequest {
   string id = 1;
 }
@@ -295,7 +296,7 @@ message ReorderProjectsRequest {
 }
 
 message ReorderProjectsResponse {
-  // Every project that isn't archived, in the new order (as ListProjects).
+  // Every project that isn't archived, in the new order (as the projects watch lists them).
   repeated Project projects = 1;
 }
 
@@ -745,3 +746,9 @@ message RepoWriter {
   // "writer-exists" or "unresolved-membership".
   string reason = 4;
 }
+
+message RestartProjectChatRequest {
+  string project_id = 1;
+}
+
+message RestartProjectChatResponse {}

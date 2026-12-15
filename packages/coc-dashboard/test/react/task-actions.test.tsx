@@ -14,7 +14,6 @@ import { TaskProvider, useTaskContext } from '../../src/react/contexts/TaskConte
 import { TaskActions } from '../../src/react/tasks/TaskActions';
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

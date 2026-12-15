@@ -24,7 +24,6 @@ vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
 }));
 vi.mock('../../src/react/utils/config', () => ({
     applyRuntimeConfigPatch,
-    isContainerMode: () => false,
 }));
 
 import { TabFeatureSettingsCard, dataDirPath } from '../../src/react/admin/FeatureSettingsCard';

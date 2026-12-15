@@ -1014,9 +1014,8 @@ describe('ReposContext — async git-info', () => {
     it('fetches git-info via batch endpoint in phase 2', () => {
         const phase2Idx = source.indexOf('Phase 2');
         expect(phase2Idx).toBeGreaterThan(-1);
-        // Window widened so container-mode branching (added in a0bc2fb40) and the
-        // git-info batch `trigger` argument don't push the non-container batch call
-        // out of range.
+        // Window wide enough that the git-info batch `trigger` argument doesn't
+        // push the batch call out of range.
         const phase2Body = source.substring(phase2Idx, phase2Idx + 3000);
         expect(phase2Body).toContain('getWorkspaceGitInfoBatch');
     });

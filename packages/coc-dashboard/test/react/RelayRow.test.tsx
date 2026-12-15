@@ -14,6 +14,7 @@ import {
     relayItemFromTurn,
     relayItemsFromTurn,
     relayPreview,
+    steeredThreadResults,
 } from '../../src/react/features/chat/conversation/relayMessages';
 import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
@@ -319,5 +320,39 @@ describe('thread results posted together', () => {
         expect(screen.getAllByTestId('relay-item')).toHaveLength(2);
         expect(screen.getAllByTestId('relay-view-link').map(link => link.getAttribute('href')))
             .toEqual(['#chat-references/s/w/q1', '#chat-references/s/w/q2']);
+    });
+});
+
+describe('results steered into a reply', () => {
+    const result = (title: string, turnIndex: number, steered = false) => ({ role: 'user', turnIndex, timeline: [], ...(steered ? { steered: true } : {}),
+        content: `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title, outcome: 'completed', summary: 'Done.', links: [`#t/${turnIndex}`] })}` });
+
+    it('counts steered results with the turn that started the reply, until the next turn starts one', () => {
+        const turns = [result('A', 0), { role: 'assistant', turnIndex: 1 }, result('B', 2, true), { role: 'assistant', turnIndex: 3 },
+            { role: 'user', turnIndex: 4, content: 'hi' }, result('C', 5, true), result('D', 6)];
+        const extra = steeredThreadResults(turns as never);
+        expect(extra.map(items => items.map(item => item.target.title))).toEqual([['B'], [], [], [], [], [], []]);
+    });
+
+    it('shows a single result with steered ones as a "N threads" row', () => {
+        const steered = relayItemsFromTurn(result('Add dark mode', 2, true));
+        render(<ConversationTurnBubble turn={result('Fix Safari export', 0) as any} steeredResults={steered} />);
+        fireEvent.click(screen.getByTestId('threads-chip'));
+        expect(screen.getByTestId('threads-chip').textContent).toContain('2 threads');
+        expect(screen.getAllByTestId('threads-chip-item').map(item => item.textContent)).toEqual(['Fix Safari export', 'Add dark mode']);
+        fireEvent.click(screen.getByTestId('thread-batch-toggle'));
+        expect(screen.getAllByTestId('relay-item')).toHaveLength(1);
+    });
+});
+
+describe('a thread waiting on the user', () => {
+    it('shows an orange dot and "Needs your answer" with the thread\'s question', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Pick a DB', outcome: 'waiting', summary: 'Postgres or SQLite?', reason: 'Waiting for the user\'s answer.', links: ['#t/1'] })}`;
+        render(<ConversationTurnBubble turn={{ role: 'user', content, timeline: [] } as any} />);
+        expect(document.querySelector('[data-mark="waiting"]')).not.toBeNull();
+        expect(screen.getByTestId('relay-row-waiting').textContent).toContain('Needs your answer');
+        expect(screen.getByTestId('relay-item-text').textContent).toContain('Postgres or SQLite?');
+        expect(screen.queryByTestId('relay-row-error')).toBeNull();
     });
 });

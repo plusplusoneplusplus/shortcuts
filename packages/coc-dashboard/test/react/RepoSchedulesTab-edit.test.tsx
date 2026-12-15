@@ -65,7 +65,6 @@ vi.mock('../../src/react/api/cocClient', () => ({
 }));
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
     getActiveProvider: () => 'copilot' as const,

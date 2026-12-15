@@ -67,10 +67,6 @@ export function createEnvironmentService(deps: EnvironmentServiceDeps): ServiceI
             return { environments: (await environments.list()).map(record => toSavedEnvironment(record, used.get(record.id) ?? [])) };
         },
 
-        async getSavedEnvironment(req) {
-            return { environment: await load(req.id) };
-        },
-
         async createSavedEnvironment(req) {
             const input = req.environment;
             if (!input) throw new ConnectError('environment is required', Code.InvalidArgument);

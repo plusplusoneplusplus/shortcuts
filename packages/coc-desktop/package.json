@@ -13,7 +13,6 @@
     "pack": "electron-builder --dir",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win nsis --x64 -c.npmRebuild=false",
-    "dist:win:container": "electron-builder --config electron-builder.container.cjs --win nsis --x64 -c.npmRebuild=false",
     "dist": "npm run dist:mac && npm run dist:win",
     "lint": "eslint src",
     "test": "vitest",
@@ -23,7 +22,6 @@
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc": "^1.2.0",
-    "@plusplusoneplusplus/coccontainer": "^0.1.0",
     "@plusplusoneplusplus/devtunnel": "^0.1.0"
   },
   "devDependencies": {

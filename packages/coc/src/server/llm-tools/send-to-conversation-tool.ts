@@ -38,6 +38,7 @@
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
+import { crossProjectRefusal, projectRowsFor, resolveProjectRow, sendProjectMessage, type ProjectMessagesCapability } from './project-messages';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import type { AttachmentPayload } from '../core/attachment-utils';
 import { createHash } from 'node:crypto';
@@ -127,6 +128,8 @@ export interface SendToConversationArgs {
     server?: string;
     /** Image ids (`img_…`) from the invoking chat to attach to the message. */
     attachments?: string[];
+    /** Message another project's orchestrator: a project id from `list_projects`, a name, or `name@server`. */
+    project?: string;
 }
 
 /**
@@ -159,6 +162,8 @@ export type SendMessageFn = (input: {
     relayFrom?: ChatRelaySource;
     /** Images from the invoking chat, in wire (`dataUrl`) form. */
     attachments?: AttachmentPayload[];
+    /** Correlates the queued turn with a tracked request whose answer returns to the sender. */
+    relayRequestId?: string;
 }) => Promise<{ turnIndex: number; delivery?: 'steered' | 'queued'; resultDelivery?: TrackedResultDelivery }>;
 
 /** Post mode: this request's terminal result returns to the invoking Sentinel. */
@@ -222,6 +227,8 @@ export interface SendToConversationRuntimeOptions {
     startSandboxThread?: (request: import('@plusplusoneplusplus/coc-shared/coc').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */
     sandboxRepos?: import('./add-sandbox-repo-tool').SandboxReposCapability;
+    /** Local project orchestrators and tracked cross-project messages; powers `list_projects` and `send_message` `project`. */
+    projectMessages?: ProjectMessagesCapability;
 }
 
 export interface SendToConversationToolOptions {
@@ -273,6 +280,8 @@ export interface SendToConversationSuccess {
     title?: string;
     /** Post mode: true when the target is the project's orchestrator chat. */
     orchestrator?: true;
+    /** `project` sends: the project messaged. */
+    project?: string;
 }
 
 export interface SendToConversationError {
@@ -443,6 +452,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (!runtime?.cancelConversation) {
                     return { error: 'Cancellation is not available in this context (no cancellation capability was wired).' };
                 }
+                const cancelTarget = await resolveProcessForTool(store, processId);
+                const cancelRefusal = cancelTarget ? await crossProjectRefusal(store, callerWorkspaceId, parentProcessId,
+                    { workspaceId: cancelTarget.metadata?.workspaceId, process: cancelTarget }) : undefined;
+                if (cancelRefusal) return { error: cancelRefusal };
                 try {
                     const result = await runtime.cancelConversation(processId, args.workspaceId);
                     return { ...result, ...(result.workspaceId && runtime.serverIdentity ? {
@@ -475,6 +488,27 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             const images = await resolveChatImages(store, parentProcessId, args.attachments ?? []);
             if ('error' in images) return { error: images.error, dispatchState: 'not-started' };
             const imageIds = images.attachments.length > 0 ? [...new Set(args.attachments!)] : undefined;
+
+            // --- project: message another project's orchestrator ---------------
+            if (args.project !== undefined) {
+                if (typeof args.project !== 'string' || !args.project.trim()) return { error: 'project must be a project id from list_projects, a name, or name@server.' };
+                if ((['processId', 'workspaceId', 'repos', 'server', 'title', 'provider', 'priority', 'entryPoint'] as const).some(field => args[field] !== undefined)
+                    || args.mode === 'ralph' || images.attachments.length > 0) {
+                    return { error: 'project takes only content; omit thread, workspaceId, repos, server, mode ralph and attachments. Nothing was sent.', dispatchState: 'not-started' };
+                }
+                const rows = await projectRowsFor(directory, runtime?.projectMessages, callerWorkspaceId);
+                if ('error' in rows) return { error: rows.error, dispatchState: 'not-started' };
+                const row = resolveProjectRow(rows, args.project.trim());
+                if ('error' in row) return { error: row.error, dispatchState: 'not-started' };
+                return await sendProjectMessage({
+                    row, rows, content, store, directory,
+                    capability: runtime?.projectMessages,
+                    serverIdentity: runtime?.serverIdentity,
+                    callerWorkspaceId, parentProcessId,
+                    relayFrom: await resolveRelaySender(store, parentProcessId, callerWorkspaceId),
+                    ...(sendMessage ? { send: sendMessage } : {}),
+                });
+            }
 
             // --- mode (restricted to ask|autopilot) ---------------------------
             if (args.mode !== undefined && !ALLOWED_MODES.has(args.mode)) {
@@ -732,6 +766,8 @@ async function postToExistingConversation(params: {
 
         const target = await resolveProcessForTool(store, processId);
         if (!target) return { error: `Conversation '${processId}' not found; no message was sent.` };
+        const refusal = await crossProjectRefusal(store, callerWorkspaceId, parentProcessId, { workspaceId: target.metadata?.workspaceId, process: target });
+        if (refusal) return { error: refusal };
         const openLink = buildDashboardChatReference(params.serverIdentity, target.metadata?.workspaceId, target.id);
         const relayFrom = await resolveRelaySender(store, parentProcessId, callerWorkspaceId);
         const targetTitle = relayChatTitle(target);
@@ -832,6 +868,8 @@ async function createNewConversation(params: {
     if ('error' in target) {
         return target;
     }
+    const createRefusal = target.kind === 'local' ? await crossProjectRefusal(store, callerWorkspaceId, undefined, { workspaceId: target.workspaceId }) : undefined;
+    if (createRefusal) return { error: createRefusal };
 
     // --- priority (default normal) ----------------------------------------
     const priority = args.priority ?? DEFAULT_PRIORITY;

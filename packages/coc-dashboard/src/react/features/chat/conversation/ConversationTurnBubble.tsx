@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
+import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
 import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
@@ -96,6 +97,8 @@ function escapeAttr(value: string): string {
 
 interface ConversationTurnBubbleProps {
     turn: ClientConversationTurn;
+    /** Thread results that steered into the reply this thread result turn started (counted in its chip). */
+    steeredResults?: RelayItem[];
     /** Full canonical response when this bubble displays one steering section. */
     logicalTurn?: ClientConversationTurn;
     /** Queue task ID — when provided, enables lazy image fetching for turns with imagesCount */
@@ -1396,7 +1399,10 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     // not something the user typed: one quiet "From …" row, not a user bubble.
     // Several thread results posted together get one "Results from N threads" row.
     const relays = relayItemsFromTurn(props.turn);
-    if (relays.length > 1) return <ThreadBatchRow items={relays} wsId={props.wsId} />;
+    const steered = props.steeredResults ?? [];
+    if (relays.length > 1 || (relays.length === 1 && steered.length)) {
+        return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
+    }
     if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
     return <TurnBubble {...props} />;
 }
@@ -1763,6 +1769,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         if (isReactToolName(toolCall.toolName)) return null;
         // Hide update_checklist — the latest list renders as one card at the end of the chat.
         if (isChecklistToolName(toolCall.toolName)) return null;
+
+        // A posted decision is a card; closing one shows on that card, not as a tool row.
+        const decision = decisionFromToolCall(toolCall);
+        if (decision) return <DecisionCard key={toolId} decision={decision} />;
+        if (closedDecisionFromToolCall(toolCall)) return null;
 
         if (isProjectInstructionsUpdate(toolCall)) {
             return <ProjectInstructionsLine key={toolId} wsId={wsId} turnIndex={turnIndex} cleared={projectInstructionsCleared(toolCall)} />;

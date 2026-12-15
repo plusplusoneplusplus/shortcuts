@@ -22,7 +22,8 @@ import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
+import { DecisionHostProvider, settledFromStored, settledFromTurns, type DecisionHost } from './conversation/tool-calls/DecisionCard';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
@@ -627,6 +628,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [renameOpen, setRenameOpen] = useState(false);
 
     const bareTaskId = isQueueProcessId(taskId) ? toTaskId(taskId) : taskId;
+    // Decision cards: stored state, close_decision calls in the conversation, and taps made here.
+    const decisionHost = useMemo<DecisionHost>(() => ({
+        settled: { ...settledFromStored(processDetails?.decisions), ...settledFromTurns(turns) },
+        ...(processId ? { answer: (id: string, _option: number, label: string) => answerDecision(client, processId, id, label) } : {}),
+    }), [processDetails?.decisions, turns, processId, client]);
     // Conversation identity used to key the per-chat open-view memory and the
     // quick-ask sidenotes: `processId ?? bareTaskId`, so a chat is one identity
     // whether or not its process has resolved yet.
@@ -2884,6 +2890,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     <AgentCanvas root={agentRoot} onOpenAgentDetail={openAgentDetail} />
                     ) : (
                     <>
+                    <DecisionHostProvider value={decisionHost}>
                     <ConversationArea
                         conversationMode={effectiveConversationMode}
                         conversationOwnerKey={JSON.stringify([historyOwner, historyBaseUrl])}
@@ -2962,6 +2969,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         compactInstructions={compactInstructions}
                         searchHighlightQuery={searchHighlightQuery}
                     />
+                    </DecisionHostProvider>
                     {chatPadEnabled && processId && !loading && (
                         <ChatPadCard
                             pad={chatPad.pad}

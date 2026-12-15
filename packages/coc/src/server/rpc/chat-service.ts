@@ -1,3 +1,4 @@
+import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
@@ -16,8 +17,8 @@ import {
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
-import { connectCodeForStatus, dispatchInProcess } from './in-process-routes';
-import type { Route } from '../types';
+import { connectCodeForStatus } from './api-error';
+import type { ChatMessageOps } from '../processes/chat-message-ops';
 import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
@@ -58,8 +59,6 @@ export interface ChatServiceDeps {
     store: ProcessStore;
     /** This server's name for Chat.run_location (its configured name or short host name). */
     machineName?: () => string;
-    /** This server's own origin (unused since sends run in process; kept for callers). */
-    getLocalBaseUrl?: () => string;
     /** Least time between two re-reads of a watch stream, ms. Default 1000. */
     pollMs?: number;
     /** Change signals: WatchChats re-reads only after a chats change (plus a slow resync). Without it, it re-reads every pollMs. */
@@ -98,8 +97,8 @@ export interface ChatServiceDeps {
     chatTerminal?: LaunchChatTerminal;
     /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
     sideNotes?: SideNoteOps;
-    /** Private table of the follow-up message and note retarget handlers; SendMessage and UpdateChat "note" are Unimplemented without it. */
-    messageRoutes?: Route[];
+    /** Follow-up message and note retarget ops; SendMessage and UpdateChat "note" are Unimplemented without it. */
+    messages?: ChatMessageOps;
     /** Projects' aggregated chat feed (ListChats project_feed); Unimplemented without it. */
     projectActivity?: Pick<ProjectActivityOps, 'chatFeed'>;
 }
@@ -260,7 +259,7 @@ export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefi
 }
 
 function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): ChatState {
-    if ((entry.pendingAskUserCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
+    if ((entry.pendingAskUserCount ?? 0) > 0 || (entry.openDecisionCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
     switch (entry.status) {
         case 'running': case 'cancelling': case 'queued': return ChatState.WORKING;
         default: break;
@@ -711,20 +710,20 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return settingsOrThrow(() => turnActions().rewind(chatId, turnIndex));
     }
 
-    /** Runs one of the private message handlers (send, note retarget); error answers become ConnectErrors carrying the HTTP status and error code. */
-    async function messageRoute(method: string, target: string, body: unknown): Promise<Record<string, unknown>> {
-        if (!deps.messageRoutes) {throw new ConnectError('this server can\'t send messages', Code.Unimplemented);}
-        const answer = await dispatchInProcess(deps.messageRoutes, method, target, body);
-        const json = (answer.body && typeof answer.body === 'object' ? answer.body : {}) as Record<string, unknown>;
-        if (answer.status >= 400) {
-            const message = typeof json.error === 'string' && json.error ? json.error : `HTTP ${answer.status}`;
-            const code = answer.status === 410 ? Code.FailedPrecondition : connectCodeForStatus(answer.status);
+    /** Runs a message op (send, note retarget); an APIError becomes a ConnectError carrying the HTTP status and error code. */
+    async function messageOp<T>(run: (ops: ChatMessageOps) => Promise<T>): Promise<T> {
+        if (!deps.messages) {throw new ConnectError('this server can\'t send messages', Code.Unimplemented);}
+        try {
+            return await run(deps.messages);
+        } catch (error) {
+            const status = error instanceof APIError ? error.statusCode : 500;
+            const message = error instanceof Error && error.message ? error.message : `HTTP ${status}`;
+            const code = status === 410 ? Code.FailedPrecondition : connectCodeForStatus(status);
             throw new ConnectError(message, code, {
-                [HTTP_STATUS_HEADER]: String(answer.status),
-                ...(typeof json.code === 'string' && json.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: json.code } : {}),
+                [HTTP_STATUS_HEADER]: String(status),
+                ...(error instanceof APIError && error.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: error.code } : {}),
             });
         }
-        return json;
     }
 
     /** Sends a follow-up and answers with the user message as stored (or as queued), the chat and how it was delivered. */
@@ -736,8 +735,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const extra = options.extra ?? {};
         const delivery = options.delivery === DeliveryMode.STEER ? 'immediate'
             : options.delivery === DeliveryMode.QUEUE || typeof extra.deliveryMode !== 'string' ? 'enqueue' : undefined;
-        const query = options.workspaceId ? `?workspaceId=${encodeURIComponent(options.workspaceId)}` : '';
-        const result = await messageRoute('POST', `/api/processes/${encodeURIComponent(chatId)}/message${query}`, {
+        const result = await messageOp(ops => ops.sendMessage(chatId, {
             ...extra,
             content: text,
             ...(options.model?.provider ? { provider: options.model.provider } : {}),
@@ -748,8 +746,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ...(options.attachments?.length ? { attachments: options.attachments } : {}),
             ...(options.images?.length ? { images: options.images } : {}),
             ...(options.skills?.length ? { skillNames: options.skills } : {}),
-        });
-        const deliveryInfo = result as JsonObject;
+        }, options.workspaceId));
+        const deliveryInfo = result as unknown as JsonObject;
         if (options.deliveryOnly) {return { delivery: deliveryInfo };}
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
@@ -958,9 +956,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
             if (paths.includes('note')) {
                 if (!input.note?.path) {throw new ConnectError('note.path is required', Code.InvalidArgument);}
-                await messageRoute('POST', `/api/processes/${encodeURIComponent(input.id)}/note`, {
-                    notePath: input.note.path, ...(input.note.title ? { noteTitle: input.note.title } : {}),
-                });
+                const note = input.note;
+                await messageOp(ops => ops.retargetNote(input.id, {
+                    notePath: note.path, ...(note.title ? { noteTitle: note.title } : {}),
+                }));
                 if (paths.length === 1) {return { chat: await loadFull(input.id) };}
             }
             const queuePaths = paths.filter(isChatQueuePath);
@@ -1117,6 +1116,25 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async answerQuestion(req) {
             const { process } = await load(req.chatId);
+            // A decision card (request_decision): record the pick, then tell the chat.
+            if (!req.batchId && req.questionId.startsWith(DECISION_ID_PREFIX)) {
+                const decision = process.decisions?.find(d => d.id === req.questionId);
+                if (!decision) {throw new ConnectError(`decision ${req.questionId} not found`, Code.NotFound);}
+                const label = req.answer || req.answers[0]?.options[0] || '';
+                const chosen = decision.options.findIndex(o => o.label === label);
+                if (chosen < 0) {throw new ConnectError(`"${label}" is not an option of decision ${decision.id}`, Code.InvalidArgument);}
+                try {
+                    await updateDecisions(deps.store, process.id, decisions => {
+                        settleDecision(decisions, decision.id, { chosen, by: 'user' }, new Date().toISOString());
+                        return { decisions, result: undefined };
+                    });
+                } catch (err) {
+                    throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+                }
+                // Steers a running turn, else starts the next one.
+                await send(process.id, decisionMessage(decision, chosen), { delivery: DeliveryMode.STEER });
+                return { chat: (await load(req.chatId)).chat };
+            }
             if (req.batchId) {
                 // The batch as the client sends it: skips, deferrals, receipts and partial sets pass through.
                 await settingsOrThrow(() => turnActions().answerQuestions(process.id, req.batchId, req.answers.map(a => rawAnswer(a, process.pendingAskUser?.find(q => q.questionId === a.questionId)))));

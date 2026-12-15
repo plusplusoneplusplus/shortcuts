@@ -2,8 +2,7 @@
  * Section 3: Sends raw HTTP requests to POST /api/admin/import with various
  * corrupt or malformed bodies and verifies appropriate error responses.
  *
- * Endpoint: POST /api/admin/import?confirm=<token>
- * Token source: GET /api/admin/import-token (fresh token per test)
+ * Endpoint: POST /api/admin/import
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -73,15 +72,8 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    /** Get a fresh import confirmation token. Each test needs its own token (one-time use). */
-    async function getImportToken(): Promise<string> {
-        const res = await request(`${baseUrl}/api/admin/import-token`);
-        return JSON.parse(res.body).token;
-    }
-
     it('truncated JSON body → 400 INVALID_JSON', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: '{"version": 1, "exportedAt":',
             headers: { 'Content-Type': 'application/json' },
@@ -91,19 +83,17 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
         expect(body.code).toBe('INVALID_JSON');
     });
 
-    it('binary data body → 400', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+    it('binary data body → 415 (application/json only)', async () => {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]),
             headers: { 'Content-Type': 'application/octet-stream' },
         });
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(415);
     });
 
     it('root type is array [] → 400 (object required)', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: JSON.stringify([{ id: 'p1' }]),
             headers: { 'Content-Type': 'application/json' },
@@ -112,8 +102,7 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
     });
 
     it('empty object {} → 400 (missing required fields)', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: '{}',
             headers: { 'Content-Type': 'application/json' },
@@ -126,8 +115,7 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
     });
 
     it('JSON string root "just a string" → 400', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: '"just a string"',
             headers: { 'Content-Type': 'application/json' },
@@ -136,8 +124,7 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
     });
 
     it('JSON number root 42 → 400', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: '42',
             headers: { 'Content-Type': 'application/json' },
@@ -146,8 +133,7 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
     });
 
     it('JSON null root → 400', async () => {
-        const token = await getImportToken();
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: 'null',
             headers: { 'Content-Type': 'application/json' },
@@ -156,13 +142,12 @@ describe('Import Corrupt / Malformed Payload (HTTP) — Section 3', () => {
     });
 
     it('very deeply nested object (1000 levels) → handled without stack overflow', async () => {
-        const token = await getImportToken();
         // Build a deeply nested object to check for stack overflow / crash
         let nested: any = { value: 'leaf' };
         for (let i = 0; i < 1000; i++) {
             nested = { child: nested };
         }
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: JSON.stringify(nested),
             headers: { 'Content-Type': 'application/json' },

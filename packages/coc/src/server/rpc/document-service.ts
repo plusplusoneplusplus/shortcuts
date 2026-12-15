@@ -2,8 +2,8 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    DocumentKind, DocumentSchema, DocumentService, encodeDocumentId, parseDocumentId, snippetAround,
-    type Document, type DocumentRef, type DocumentSearchResult,
+    createCocClient, createCocTransport, DocumentKind, DocumentSchema, DocumentService, encodeDocumentId, parseDocumentId,
+    type Document, type DocumentRef,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { artifactKindOf } from '../artifacts/artifact-types';
@@ -23,7 +23,16 @@ export interface DocumentServiceDeps {
     notes: NotesFileOps;
     /** Copilot extension canvases (OpenDocument); OpenDocument is NotFound without it. */
     canvasExtensions?: CanvasExtensionOps;
+    /**
+     * Sandbox threads on other servers, by chat id: where a bare record id
+     * from such a chat is read (proxied to that server's DocumentService).
+     */
+    remoteChats?: { remoteChatHost(chatId: string): { baseUrl: string; chatId: string } | undefined };
+    /** For the proxied reads (tests replace it). */
+    fetch?: typeof fetch;
 }
+
+const REMOTE_TIMEOUT_MS = 10_000;
 
 /** Formats a phone can edit as text. */
 const EDITABLE_FORMATS = new Set(['markdown', 'code', 'svg', 'html']);
@@ -64,8 +73,7 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
     async function scopeOf(req: { projectId: string; repoId: string; chatId: string }): Promise<{ workspaceId: string; chatId: string }> {
         const named = req.projectId || req.repoId;
         if (req.chatId && !named) {
-            const process = await deps.store.getProcess(req.chatId);
-            const workspaceId = (process?.metadata as { workspaceId?: string } | undefined)?.workspaceId;
+            const workspaceId = await chatWorkspace(req.chatId);
             if (!workspaceId) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             return { workspaceId, chatId: req.chatId };
         }
@@ -102,6 +110,46 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
         return { document: fromNote(workspaceId, notePath, note.mtime), content: note.content };
     }
 
+    /** A chat's workspace on this server, if the chat is here. */
+    async function chatWorkspace(chatId: string): Promise<string | undefined> {
+        const process = await deps.store.getProcess(chatId);
+        return (process?.metadata as { workspaceId?: string } | undefined)?.workspaceId;
+    }
+
+    /**
+     * Where a bare record id (from an `artifact://<id>` link) lives: the
+     * chat's workspace, else a remote sandbox's server (`remote`), else any
+     * workspace here (the chat's own record first). Undefined when none has it.
+     */
+    async function locateRecord(recordId: string, chatId: string): Promise<
+        { ref: Extract<DocumentRef, { kind: 'artifact' }> } | { remote: { baseUrl: string; chatId: string } } | undefined
+    > {
+        if (!isValidCanvasId(recordId)) {return undefined;}
+        const ref = (workspaceId: string) => ({ ref: { kind: 'artifact' as const, workspaceId, artifactId: recordId } });
+        if (chatId) {
+            const workspaceId = await chatWorkspace(chatId);
+            if (workspaceId && records().getCanvas(workspaceId, recordId)) {return ref(workspaceId);}
+            const remote = deps.remoteChats?.remoteChatHost(chatId);
+            if (remote) {return { remote };}
+        }
+        const found = records().findWorkspaceIds(recordId)
+            .map(workspaceId => records().getCanvas(workspaceId, recordId))
+            .filter((r): r is CanvasRecord => !!r);
+        const best = found.find(r => chatId && r.processId === chatId) ?? found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+        return best ? ref(best.workspaceId) : undefined;
+    }
+
+    /** A document id, or a bare record id resolved to one (or to a remote server). */
+    async function resolveId(id: string, chatId: string): Promise<{ id: string } | { remote: { baseUrl: string; chatId: string } }> {
+        if (parseDocumentId(id)) {return { id };}
+        const found = await locateRecord(id, chatId);
+        if (!found) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
+        return 'remote' in found ? found : { id: encodeDocumentId(found.ref) };
+    }
+
+    const remoteDocuments = (baseUrl: string) =>
+        createCocClient(DocumentService, createCocTransport({ baseUrl, ...(deps.fetch ? { fetch: deps.fetch } : {}) }));
+
     function recordOf(id: string): { ref: Extract<DocumentRef, { kind: 'artifact' }>; record: CanvasRecord } {
         const ref = decodeDocumentId(id);
         if (ref.kind !== 'artifact') {throw new ConnectError('notes have no saved versions or runs', Code.InvalidArgument);}
@@ -120,7 +168,12 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
     const impl: ServiceImpl<typeof DocumentService> = {
         async listDocuments(req) {
             if (req.versionsOf) {
-                const { ref, record } = recordOf(req.versionsOf);
+                const resolved = await resolveId(req.versionsOf, req.chatId);
+                if ('remote' in resolved) {
+                    return remoteDocuments(resolved.remote.baseUrl).listDocuments(
+                        { versionsOf: req.versionsOf, chatId: resolved.remote.chatId }, { timeoutMs: REMOTE_TIMEOUT_MS });
+                }
+                const { ref, record } = recordOf(resolved.id);
                 const head = fromRecord(record);
                 return {
                     documents: records().listVersions(ref.workspaceId, ref.artifactId)
@@ -145,12 +198,17 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
         },
 
         async getDocument(req) {
-            const ref = decodeDocumentId(req.id);
+            const resolved = await resolveId(req.id, req.chatId);
+            if ('remote' in resolved) {
+                return remoteDocuments(resolved.remote.baseUrl).getDocument(
+                    { id: req.id, revision: req.revision, chatId: resolved.remote.chatId }, { timeoutMs: REMOTE_TIMEOUT_MS });
+            }
+            const ref = decodeDocumentId(resolved.id);
             if (ref.kind === 'note') {
                 if (req.revision) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
                 return readNote(ref.workspaceId, ref.path);
             }
-            const { record } = recordOf(req.id);
+            const { record } = recordOf(resolved.id);
             if (!req.revision) {return { document: fromRecord(record), content: record.content };}
             const version = /^\d+$/.test(req.revision) ? records().getVersion(ref.workspaceId, ref.artifactId, Number(req.revision)) : null;
             if (!version) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
@@ -209,39 +267,6 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
                     title: req.title.trim() || 'Untitled artifact', content: req.content, ...chat,
                 })),
             };
-        },
-
-        async searchDocuments(req) {
-            const query = req.query.trim();
-            if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const scope = await scopeOf(req);
-            const result = (document: Document, line: number, text: string): DocumentSearchResult[] => {
-                const hit = snippetAround(text, query, 10_000);
-                return hit ? [{ $typeName: 'coc.v1.DocumentSearchResult', document, line, snippet: hit.snippet, highlights: hit.highlights.map(h => ({ $typeName: 'coc.v1.TextRange', ...h })) }] : [];
-            };
-            const byName = listRecords(scope.workspaceId, scope.chatId, { artifacts: true, canvases: false }).flatMap(d => result(d, 0, d.title));
-            const byText: DocumentSearchResult[] = [];
-            let truncated = false;
-            if (!scope.chatId) {
-                const notes = await deps.notes.search(scope.workspaceId, query).catch(() => ({ results: [], truncated: false }));
-                truncated = notes.truncated;
-                for (const r of notes.results) {
-                    const document = fromNote(scope.workspaceId, r.path, undefined);
-                    for (const m of r.matches) {
-                        (m.line === 0 ? byName : byText).push(...result(document, m.line, m.line === 0 ? document.title : m.text));
-                    }
-                }
-            }
-            const all = [...byName, ...byText];
-            return { results: all.slice(0, limit), truncated: truncated || all.length > limit };
-        },
-
-        async deleteDocument(req) {
-            const ref = decodeDocumentId(req.id);
-            if (ref.kind !== 'note') {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
-            await notesCall(() => deps.notes.remove(ref.workspaceId, ref.path));
-            return {};
         },
 
         async runDocument(req, context) {

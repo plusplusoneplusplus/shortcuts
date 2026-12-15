@@ -118,7 +118,7 @@ describe('chat activity over RPC', () => {
             store.processes.set('p5', createProcessFixture({ id: 'p5', status: 'completed', conversationTurns: [turn('user', 'q', 0)] }));
             const handler = createRpcHandler(router => {
                 const chat = registerChatService(router, {
-                    dataDir: '/nonexistent', store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: -1,
+                    dataDir: '/nonexistent', store, searchWarmupMs: -1,
                     activity: createChatActivityWatch({ store }),
                 });
                 router.service(EventService, createEventService({ watchChat: chat.watchChat }));

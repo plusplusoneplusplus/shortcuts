@@ -213,6 +213,8 @@ export interface SandboxChat {
     endTime?: string;
     /** Unanswered ask-user questions: the chat is waiting on the user. */
     pendingAskUserCount?: number;
+    /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
+    openDecisionCount?: number;
     /** Start of the chat's latest reply. */
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
@@ -484,6 +486,8 @@ export interface RemoteProjectChat {
     activityAt?: string;
     /** The linked chat's unanswered ask-user questions (waiting on the user). */
     pendingAskUserCount?: number;
+    /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
+    openDecisionCount?: number;
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;

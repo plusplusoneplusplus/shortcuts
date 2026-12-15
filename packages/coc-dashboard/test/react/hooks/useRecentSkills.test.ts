@@ -13,7 +13,6 @@ global.fetch = fetchMock as any;
 
 // Mock getApiBase
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
 }));
