@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { FileSchema, FileService, createCocClient, createCocTransport, createProjectFilesFacade, createProjectSearchFacade, createRepoFilesFacade, createServerFilesFacade, ProjectService, repoTreeOf } from '../src';
+import { FileSchema, FileService, createCocClient, createCocTransport, createProjectSearchFacade, createRepoFilesFacade, ProjectService, repoTreeOf } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
 
 describe('files compat facades', () => {
@@ -52,29 +52,6 @@ describe('files compat facades', () => {
         await expect(repo.fileIdentity('repo-shortcuts', 'PACKAGES/coc-api/readme.md')).resolves.toEqual({ path: 'packages/coc-api/README.md' });
     });
 
-    it('browses the server folder picker in the old shape and refuses untrusted reads', async () => {
-        const files = createServerFilesFacade(rpc());
-        const home = await files.browseFolders('~');
-        expect(home.path).toBe('/home/mock');
-        expect(home.entries.map(e => [e.name, e.type])).toContainEqual(['code', 'directory']);
-        const code = await files.browseFolders('/home/mock/code');
-        expect(code.parent).toBe('/home/mock');
-        expect(code.entries.find(e => e.name === 'api')?.isGitRepo).toBe(true);
-        await expect(files.readTrustedBlob('/etc/passwd')).rejects.toThrow(/outside trusted/);
-    });
-
-    it('lists, writes, pins, moves and deletes project files', async () => {
-        const files = createProjectFilesFacade(rpc());
-        await files.createFolder('proj-coc', 'docs');
-        const written = await files.write('proj-coc', 'docs/a.txt', Buffer.from('hi').toString('base64'));
-        expect(written.entry).toMatchObject({ path: 'docs/a.txt', type: 'file' });
-        expect((await files.pin('proj-coc', 'docs/a.txt', true)).pinnedFiles).toContain('docs/a.txt');
-        expect((await files.move('proj-coc', 'docs/a.txt', 'docs/b.txt')).pinnedFiles).toContain('docs/b.txt');
-        const listed = await files.list('proj-coc', 'docs');
-        expect(listed.entries.map(e => e.path)).toEqual(['docs/b.txt']);
-        expect(listed.pinnedFiles).toContain('docs/b.txt');
-        expect((await files.remove('proj-coc', 'docs/b.txt')).pinnedFiles).not.toContain('docs/b.txt');
-    });
     it('searches a project across member repos in the old repo-group shapes', async () => {
         const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
         const { project } = await projects.createProject({ name: 'Search compat', repoIds: ['repo-shortcuts'] });

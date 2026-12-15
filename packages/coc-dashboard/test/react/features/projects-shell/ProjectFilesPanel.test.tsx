@@ -2,6 +2,7 @@
  * Tests for the Context tab's instructions card, pinned files and project files browser.
  */
 
+import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
@@ -24,18 +25,18 @@ import { ProjectInstructionsOpenerProvider } from '../../../../src/react/feature
 import { buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const project = buildProjectSections([{ id: 'group-a', name: 'A', virtual: true }])[0].projects[0];
-const now = new Date().toISOString();
+const now = timestampNow();
 
 function listing(overrides: Record<string, unknown> = {}) {
     return {
         root: '/data/repos/group-a/files',
         path: '',
         entries: [
-            { path: 'specs', name: 'specs', type: 'folder', modifiedAt: now },
-            { path: 'design.md', name: 'design.md', type: 'file', size: 2048, modifiedAt: now },
+            { path: 'specs', name: 'specs', isDir: true, size: 0n, updatedAt: now },
+            { path: 'design.md', name: 'design.md', isDir: false, size: 2048n, updatedAt: now },
         ],
         pinnedFiles: ['design.md'],
-        storage: { usedBytes: 2048, freeBytes: 5 * 1024 ** 3 },
+        storage: { usedBytes: 2048n, freeBytes: 5n * 1024n ** 3n },
         ...overrides,
     };
 }
@@ -96,7 +97,7 @@ describe('ProjectFilesPanel', () => {
 
     it('pins, unpins, renames and deletes from the row menu', async () => {
         service.listProjectFiles.mockResolvedValue(listing({
-            entries: [{ path: 'notes.md', name: 'notes.md', type: 'file', size: 10, modifiedAt: now }],
+            entries: [{ path: 'notes.md', name: 'notes.md', isDir: false, size: 10n, updatedAt: now }],
             pinnedFiles: [],
         }));
         render(<ProjectFilesPanel project={project} canEdit />);
