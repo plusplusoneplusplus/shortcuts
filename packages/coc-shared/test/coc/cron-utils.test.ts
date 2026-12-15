@@ -210,6 +210,15 @@ describe('nextCronTime', () => {
         expect(next!.getDay()).toBeLessThanOrEqual(5);
     });
 
+    it('treats day-of-week 7 as Sunday', () => {
+        const after = new Date(2025, 5, 11, 8, 0, 0, 0); // Wed June 11 2025 local
+        const next = nextCronTime('0 12 * * 7', after);
+        expect(next).not.toBeNull();
+        expect(next!.getDay()).toBe(0);
+        expect(next!.getDate()).toBe(15);
+        expect(parseCron('0 12 * * 7').daysOfWeek.has(0)).toBe(true);
+    });
+
     it('skips non-matching months', () => {
         // After March, next match should be in June for month 6
         const after = new Date(2025, 2, 31, 23, 59, 0, 0); // March 31 2025 local

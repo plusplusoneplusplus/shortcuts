@@ -131,3 +131,18 @@ fn descriptions_read_day_ranges_and_hourly_schedules() {
         assert_eq!(describe_cron(expr), text, "{expr:?}");
     }
 }
+
+#[test]
+fn day_of_week_seven_runs_on_sunday() {
+    let tz = resolve_time_zone("UTC");
+    // Wed 2025-01-01 00:00 UTC -> Sun 2025-01-05 12:00 UTC.
+    let after = 1_735_689_600_000;
+    for expr in ["0 12 * * 7", "0 12 * * 6-7", "0 12 * * 5,7"] {
+        let sunday = next_cron_time("0 12 * * 0", after, &tz).unwrap();
+        assert_eq!(sunday, Some(1_736_078_400_000));
+        let got = next_cron_time(expr, after, &tz).unwrap().unwrap();
+        assert!(got <= 1_736_078_400_000, "{expr}");
+    }
+    assert_eq!(next_cron_time("0 12 * * 7", after, &tz).unwrap(), Some(1_736_078_400_000));
+    assert_eq!(validate_cron("0 12 * * 7"), Ok(()));
+}
