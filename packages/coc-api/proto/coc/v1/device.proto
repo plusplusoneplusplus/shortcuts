@@ -4,25 +4,7 @@ package coc.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// DeviceService pairs phones with this server by QR code and keeps track of
-// them. The server opens a short pairing window and shows a QR code that
-// carries a PairingPayload; the phone scans it, reaches the server over SSH or
-// a Dev Tunnel, and calls RegisterDevice. The phone never signs in anywhere:
-// for Dev Tunnels the server mints and renews its connect tokens.
-service DeviceService {
-  // Opens a pairing window (10 minutes) and returns the QR code's contents.
-  rpc StartPairing(StartPairingRequest) returns (StartPairingResponse);
-  // Closes a pairing window early and removes its one-time SSH key.
-  rpc CancelPairing(CancelPairingRequest) returns (CancelPairingResponse);
-  // Called by the phone with the secret from the QR code. Ends the window.
-  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
-  // Called by a Dev Tunnel phone before its token expires.
-  rpc RenewTunnelAccess(RenewTunnelAccessRequest) returns (RenewTunnelAccessResponse);
-  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
-  // Removes a phone: its SSH key leaves authorized_keys and its tunnel token
-  // is no longer renewed (a token already issued lasts until it expires).
-  rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse);
-}
+// Phones paired with this server by QR code, served by ServerService.
 
 enum PairingMode {
   PAIRING_MODE_UNSPECIFIED = 0;
@@ -30,7 +12,7 @@ enum PairingMode {
   PAIRING_MODE_DEV_TUNNEL = 2;
 }
 
-message StartPairingRequest {
+message CreatePairingRequest {
   PairingMode mode = 1;
   // SSH only: the host name or public IP the phone dials. Required.
   string ssh_host = 2;
@@ -40,7 +22,7 @@ message StartPairingRequest {
   string ssh_user = 4;
 }
 
-message StartPairingResponse {
+message CreatePairingResponse {
   string pairing_id = 1;
   // Text to show as the QR code: "coc-pair:" + base64url(PairingPayload JSON).
   string qr_text = 2;
@@ -53,7 +35,7 @@ message PairingPayload {
   // Server name and identity (ServerService.GetServer), to label the entry.
   string server_name = 2;
   string server_identity = 3;
-  // One-time secret for RegisterDevice.
+  // One-time secret for CreateDevice.
   string pairing_secret = 4;
   google.protobuf.Timestamp expires_at = 5;
   oneof connection {
@@ -85,13 +67,13 @@ message TunnelPairing {
   google.protobuf.Timestamp token_expires_at = 3;
 }
 
-message CancelPairingRequest {
+message DeletePairingRequest {
   string pairing_id = 1;
 }
 
-message CancelPairingResponse {}
+message DeletePairingResponse {}
 
-message RegisterDeviceRequest {
+message CreateDeviceRequest {
   string pairing_secret = 1;
   // Shown in the server's device list, for example "Yiheng's iPhone".
   string name = 2;
@@ -100,7 +82,7 @@ message RegisterDeviceRequest {
   string public_key = 3;
 }
 
-message RegisterDeviceResponse {
+message CreateDeviceResponse {
   Device device = 1;
   // Kept by the phone; proves it is this device to RenewTunnelAccess.
   string device_secret = 2;
@@ -133,8 +115,8 @@ message ListDevicesResponse {
   repeated Device devices = 1;
 }
 
-message RemoveDeviceRequest {
+message DeleteDeviceRequest {
   string id = 1;
 }
 
-message RemoveDeviceResponse {}
+message DeleteDeviceResponse {}

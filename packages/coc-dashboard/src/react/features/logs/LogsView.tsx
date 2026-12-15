@@ -1,7 +1,7 @@
 /**
  * LogsView — top-level route component for #logs.
  *
- * Streams live server logs (AdminService.WatchLogs, api/logs.ts) and supports:
+ * Streams live server logs (ServerService.WatchLogs, api/logs.ts) and supports:
  * - Level threshold filter (All / Debug+ / Info+ / Warn+ / Error+)
  * - Free-text search (client-side, highlights matches)
  * - Pause / Resume auto-scroll

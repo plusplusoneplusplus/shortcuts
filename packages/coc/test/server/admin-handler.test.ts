@@ -1,5 +1,5 @@
 /**
- * Tests for admin endpoints: data stats and wipe (AdminService), export and
+ * Tests for admin endpoints: data stats and wipe (ServerService), export and
  * import (REST, application/json only), version (ServerService).
  */
 
@@ -100,10 +100,10 @@ describe('Admin Handler', () => {
     }
 
     // ========================================================================
-    // AdminService.GetDataStats
+    // ServerService.GetServer data_stats
     // ========================================================================
 
-    describe('AdminService.GetDataStats', () => {
+    describe('ServerService.GetServer data_stats', () => {
         it('should return what a wipe would delete and the storage backend', async () => {
             const srv = await startServer();
 
@@ -117,10 +117,10 @@ describe('Admin Handler', () => {
                 type: 'clarification',
             });
 
-            const res = await rpc(srv.url, 'AdminService/GetDataStats');
+            const res = await rpc(srv.url, 'ServerService/GetServer', { readMask: 'dataStats' });
             expect(res.status).toBe(200);
 
-            const body = JSON.parse(res.body);
+            const body = JSON.parse(res.body).server.dataStats;
             expect(body.stats.processes).toBe('1');
             expect(body.stats.workspaces).toBe('2'); // includes auto-registered global + my_work workspaces
             expect(body.stats.errors ?? []).toEqual([]);
@@ -129,10 +129,10 @@ describe('Admin Handler', () => {
     });
 
     // ========================================================================
-    // AdminService.WipeData
+    // ServerService.WipeData
     // ========================================================================
 
-    describe('AdminService.WipeData', () => {
+    describe('ServerService.WipeData', () => {
         it('should wipe data', async () => {
             const srv = await startServer();
 
@@ -157,7 +157,7 @@ describe('Admin Handler', () => {
                 headers: { 'Content-Type': 'application/json' },
             });
 
-            const wipeRes = await rpc(srv.url, 'AdminService/WipeData');
+            const wipeRes = await rpc(srv.url, 'ServerService/WipeData');
 
             expect(wipeRes.status).toBe(200);
             const result = JSON.parse(wipeRes.body).deleted;
@@ -181,7 +181,7 @@ describe('Admin Handler', () => {
             const prefsPath = path.join(dataDir, 'preferences.json');
             fs.writeFileSync(prefsPath, JSON.stringify({ lastModel: 'gpt-4' }), 'utf-8');
 
-            const wipeRes = await rpc(srv.url, 'AdminService/WipeData');
+            const wipeRes = await rpc(srv.url, 'ServerService/WipeData');
 
             expect(wipeRes.status).toBe(200);
             expect(JSON.parse(wipeRes.body).deleted.preferences).toBe(true);
@@ -201,10 +201,10 @@ describe('Admin Handler', () => {
                  VALUES (?, ?, ?, ?, ?, ?)`,
             ).run('t1', 'abc123', 'chat', 'normal', 'queued', Date.now());
 
-            const stats = JSON.parse((await rpc(srv.url, 'AdminService/GetDataStats')).body);
+            const stats = JSON.parse((await rpc(srv.url, 'ServerService/GetServer', { readMask: 'dataStats' })).body).server.dataStats;
             expect(stats.dbPath).toBe(path.join(dataDir, 'processes.db'));
 
-            const wipeRes = await rpc(srv.url, 'AdminService/WipeData');
+            const wipeRes = await rpc(srv.url, 'ServerService/WipeData');
 
             expect(wipeRes.status).toBe(200);
             expect(Number(JSON.parse(wipeRes.body).deleted.queues)).toBeGreaterThanOrEqual(1);
@@ -216,7 +216,7 @@ describe('Admin Handler', () => {
             const configPath = path.join(dataDir, 'config.yaml');
             fs.writeFileSync(configPath, 'model: gpt-4\n', 'utf-8');
 
-            await rpc(srv.url, 'AdminService/WipeData');
+            await rpc(srv.url, 'ServerService/WipeData');
 
             expect(fs.existsSync(configPath)).toBe(true);
         });

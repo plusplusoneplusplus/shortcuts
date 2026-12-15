@@ -114,7 +114,7 @@ export type Project = Message<"coc.v1.Project"> & {
   /**
    * Where new chats run: empty = in the project's own folders on this
    * server, "local" = a fresh sandbox on this server, otherwise the id of a
-   * remote server (RemoteServerService.ListRemoteServers).
+   * remote server (ServerService.ListRemoteServers).
    *
    * @generated from field: string run_server_id = 15;
    */

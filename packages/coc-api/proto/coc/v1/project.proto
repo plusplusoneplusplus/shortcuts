@@ -115,7 +115,7 @@ message Project {
   optional bool usage_limit_auto_retry = 14;
   // Where new chats run: empty = in the project's own folders on this
   // server, "local" = a fresh sandbox on this server, otherwise the id of a
-  // remote server (RemoteServerService.ListRemoteServers).
+  // remote server (ServerService.ListRemoteServers).
   string run_server_id = 15;
   // Saved environment (ListSavedEnvironments) every chat in the project uses:
   // its setup prepares this server's sandboxes and its variables and secrets

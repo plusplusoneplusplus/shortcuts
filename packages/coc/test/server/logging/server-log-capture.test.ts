@@ -1,6 +1,6 @@
 /**
  * Tests for server-log-capture: entry building, the ring buffer and history
- * filters (AdminService WatchLogs reads the same buffer).
+ * filters (ServerService.WatchLogs reads the same buffer).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';

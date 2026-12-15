@@ -8,7 +8,7 @@ import {
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
-import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
+import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
@@ -44,14 +44,12 @@ import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-project-groups';
 import { createMockDelegationMethods } from './mock-delegation';
-import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
-import { AdminService } from '../gen/coc/v1/admin_pb';
-import { createMockAdminService, defaultMockLogs } from './mock-admin';
+import { createMockAdmin, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
-import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { createMockRemoteServers, defaultMockRemoteServers } from './mock-remote-servers';
 import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mockRefinePrompt } from './mock-automation-extras';
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
@@ -387,8 +385,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
-    const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [] }) }),
+    const server: Partial<ServiceImpl<typeof ServerService>> = {
+        getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
+            dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined }) }),
         // The mock keeps no usage history: empty aggregates.
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
@@ -961,8 +960,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const pairings = new Map<string, { id: string; mode: PairingMode; expiresAt: Date }>();
     const devices: (Device & { secret: string })[] = [];
     const tunnelToken = () => ({ token: `mock-token-${store.id('tok')}`, expiresAt: timestampFromDate(new Date(Date.now() + 24 * 3_600_000)) });
-    const device: ServiceImpl<typeof DeviceService> = {
-        startPairing: (req) => {
+    const device: Partial<ServiceImpl<typeof ServerService>> = {
+        createPairing: (req) => {
             if (req.mode === PairingMode.UNSPECIFIED) {throw new ConnectError('mode is required', Code.InvalidArgument);}
             if (req.mode === PairingMode.SSH && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
             const id = store.id('pair');
@@ -977,11 +976,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             });
             return { pairingId: id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
         },
-        cancelPairing: (req) => {
+        deletePairing: (req) => {
             for (const [secret, p] of pairings) {if (p.id === req.pairingId) {pairings.delete(secret);}}
             return {};
         },
-        registerDevice: (req) => {
+        createDevice: (req) => {
             const pairing = pairings.get(req.pairingSecret);
             if (!pairing || pairing.expiresAt.getTime() < Date.now()) {throw new ConnectError('pairing code is unknown or expired', Code.PermissionDenied);}
             if (pairing.mode === PairingMode.SSH && !/^(ecdsa-sha2-nistp256|ssh-ed25519) \S+/.test(req.publicKey)) {
@@ -1001,7 +1000,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return tunnelToken();
         },
         listDevices: () => ({ devices: devices.map(d => clone(DeviceSchema, d)) }),
-        removeDevice: (req) => {
+        deleteDevice: (req) => {
             const index = devices.findIndex(d => d.id === req.id);
             if (index < 0) {throw new ConnectError(`device ${req.id} not found`, Code.NotFound);}
             devices.splice(index, 1);
@@ -1175,9 +1174,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         return runChat.id;
     });
     const skills = createMockSkills(defaultMockSkills());
+    const remoteServers = createMockRemoteServers(defaultMockRemoteServers());
+    const admin = createMockAdmin(defaultMockLogs());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
-    const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
-    const admin = createMockAdminService(defaultMockLogs());
     const settings = createMockSettingService(defaultMockSettingDefinitions(), () => store.data.repos.map(r => r.id));
     const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const comments = createMockCommentService();
@@ -1201,11 +1200,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const routes = (router: ConnectRouter) => {
         served = router;
         // One service per line, alphabetical.
-        router.service(AdminService, admin);
         router.service(AutomationService, automation);
         router.service(ChatService, chat);
         router.service(CommentService, comments);
-        router.service(DeviceService, device);
         router.service(DocumentService, documents);
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
@@ -1215,19 +1212,16 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProjectService, project);
         router.service(ProviderService, provider);
         router.service(PullRequestService, pullRequests);
-        router.service(RemoteServerService, remoteServers);
         router.service(SandboxService, sandboxes);
-        router.service(ServerService, server);
+        router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
         router.service(SettingService, settings);
         router.service(WorkItemService, workItems);
     };
 
     return { store, messaging: messagingState, routes, services: [
-        AdminService,
         AutomationService,
         ChatService,
         CommentService,
-        DeviceService,
         DocumentService,
         EventService,
         ExtensionService,
@@ -1237,7 +1231,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ProjectService,
         ProviderService,
         PullRequestService,
-        RemoteServerService,
         SandboxService,
         ServerService,
         SettingService,

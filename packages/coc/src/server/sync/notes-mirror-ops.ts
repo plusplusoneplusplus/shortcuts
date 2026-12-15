@@ -1,6 +1,6 @@
 /**
  * The notes mirror of a virtual workspace (My Work): its sync state and a
- * sync-now, served by GitService.GetNotesMirror / SyncNotesMirror.
+ * sync-now, served by GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror}.
  */
 
 import type { SyncEngine, SyncStatus } from './sync-engine';
