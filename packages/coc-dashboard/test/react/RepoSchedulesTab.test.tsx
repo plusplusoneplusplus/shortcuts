@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { AppProvider } from '../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../src/react/contexts/ToastContext';
-import { SCHEDULE_TEMPLATES, describeCron, CRON_EXAMPLES } from '../../src/react/features/schedules/RepoSchedulesTab';
+import { describeCron, CRON_EXAMPLES } from '../../src/react/features/schedules/RepoSchedulesTab';
 
 const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
@@ -91,238 +91,6 @@ async function renderSchedulesTab() {
     });
     return result;
 }
-
-// ============================================================================
-// SCHEDULE_TEMPLATES data shape tests
-// ============================================================================
-
-describe('SCHEDULE_TEMPLATES', () => {
-    it('exports 2 templates', () => {
-        expect(SCHEDULE_TEMPLATES).toHaveLength(2);
-    });
-
-    it('every template has required fields', () => {
-        for (const tpl of SCHEDULE_TEMPLATES) {
-            expect(tpl.id).toBeTruthy();
-            expect(tpl.label).toBeTruthy();
-            expect(tpl.emoji).toBeTruthy();
-            expect(tpl.name).toBeTruthy();
-            // Script templates intentionally have an empty target (user fills it in)
-            if (tpl.targetType !== 'script') {
-                expect(tpl.target).toBeTruthy();
-            }
-            expect(tpl.cronExpr).toBeTruthy();
-            expect(tpl.hint).toBeTruthy();
-            expect(['cron', 'interval']).toContain(tpl.mode);
-            expect(tpl.intervalValue).toBeTruthy();
-            expect(tpl.intervalUnit).toBeTruthy();
-            expect(Array.isArray(tpl.params)).toBe(true);
-        }
-    });
-
-    it('all template ids are unique', () => {
-        const ids = SCHEDULE_TEMPLATES.map(t => t.id);
-        expect(new Set(ids).size).toBe(ids.length);
-    });
-
-    it('every param has key and placeholder', () => {
-        for (const tpl of SCHEDULE_TEMPLATES) {
-            for (const p of tpl.params) {
-                expect(p.key).toBeTruthy();
-                expect(p.placeholder).toBeTruthy();
-            }
-        }
-    });
-
-    it('intervalUnit is a valid unit string', () => {
-        const validUnits = ['minutes', 'hours', 'days'];
-        for (const tpl of SCHEDULE_TEMPLATES) {
-            expect(validUnits).toContain(tpl.intervalUnit);
-        }
-    });
-
-    it('contains expected template ids', () => {
-        const ids = SCHEDULE_TEMPLATES.map(t => t.id);
-        expect(ids).not.toContain('run-workflow');
-        expect(ids).toContain('run-script');
-        expect(ids).toContain('notes-auto-commit');
-        expect(ids).not.toContain('auto-commit');
-        expect(ids).not.toContain('pull-sync');
-        expect(ids).not.toContain('clean-outputs');
-    });
-});
-
-// ============================================================================
-// CreateScheduleForm action-card UI tests
-// ============================================================================
-
-describe('CreateScheduleForm action-card UI', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        mockSchedulesClient.list.mockResolvedValue([]);
-        mockSchedulesClient.history.mockResolvedValue([]);
-        mockSchedulesClient.create.mockResolvedValue({});
-        mockModelsClient.list.mockResolvedValue([]);
-        mockFetchApi.mockResolvedValue({ schedules: [] });
-        mockFetch.mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({ schedules: [] }),
-        });
-    });
-
-    it('renders action cards when form is open', async () => {
-        await renderSchedulesTab();
-
-        // Click "+ New" to open the form
-        const newBtn = screen.getByText('+ New');
-        fireEvent.click(newBtn);
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        expect(screen.getByTestId('schedule-action-cards')).toBeTruthy();
-        expect(screen.queryByTestId('schedule-action-workflow')).toBeNull();
-        expect(screen.getByTestId('schedule-action-prompt')).toBeTruthy();
-        expect(screen.getByTestId('schedule-action-script')).toBeTruthy();
-        expect(screen.getByTestId('schedule-action-notes-auto-commit')).toBeTruthy();
-    });
-
-    it('clicking a Script action card pre-fills the schedule name', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-
-        const tpl = SCHEDULE_TEMPLATES.find(t => t.id === 'run-script')!;
-
-        // Check name input is pre-filled
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
-        expect(nameInput.value).toBe(tpl.name);
-    });
-
-    it('clicking a template shows dynamic params fields', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-        fireEvent.click(screen.getByTestId('advanced-options-toggle'));
-
-        const paramsSection = screen.getByTestId('template-params');
-        expect(paramsSection).toBeTruthy();
-
-        // run-script has workingDirectory param
-        expect(screen.getByTestId('param-workingDirectory')).toBeTruthy();
-    });
-
-    it('clicking a template shows the hint text', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        const tpl = SCHEDULE_TEMPLATES.find(t => t.id === 'run-script')!;
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-        fireEvent.click(screen.getByTestId('advanced-options-toggle'));
-
-        const hint = screen.getByTestId('template-hint');
-        expect(hint.textContent).toBe(tpl.hint);
-    });
-
-    it('switching back to Prompt resets script-only fields', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-        expect(screen.getByTestId('working-directory-input')).toBeTruthy();
-
-        fireEvent.click(screen.getByTestId('schedule-action-prompt'));
-
-        expect(screen.queryByTestId('working-directory-input')).toBeNull();
-
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
-        expect(nameInput.value).toBe('Recurring Prompt');
-    });
-
-    it('switching between templates updates form fields', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        // Select run-script
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
-        expect(nameInput.value).toBe('Run Script');
-
-        // Switch to notes-auto-commit
-        fireEvent.click(screen.getByTestId('schedule-action-notes-auto-commit'));
-        expect(nameInput.value).toBe('Notes Auto-Commit');
-
-        expect(screen.getByTestId('notes-auto-commit-info').textContent).toContain('Automatically commit notes');
-    });
-
-    it('script working directory is editable', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-
-        const wdInput = screen.getByTestId('working-directory-input') as HTMLInputElement;
-        fireEvent.change(wdInput, { target: { value: './lib' } });
-        expect(wdInput.value).toBe('./lib');
-    });
-
-    it('Create button has type="submit" so it triggers form submission', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        const createBtn = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
-        expect(createBtn.type).toBe('submit');
-    });
-
-    it('submitting with template sends params in the request body', async () => {
-        mockFetch.mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({}),
-        });
-
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-
-        // run-script has empty target — fill the script command input
-        const targetInput = screen.getByTestId('target-input') as HTMLInputElement;
-        fireEvent.change(targetInput, { target: { value: 'echo hello' } });
-
-        // Submit by clicking the Create button (type="submit")
-        const createBtn = screen.getByRole('button', { name: 'Create' });
-        fireEvent.click(createBtn);
-
-        // Wait for the POST call (form submits asynchronously)
-        await waitFor(() => {
-            expect(mockSchedulesClient.create).toHaveBeenCalled();
-        });
-
-        const [, body] = mockSchedulesClient.create.mock.calls[0];
-        expect(body.params).toEqual({
-            workingDirectory: '.',
-        });
-        expect(body.name).toBe('Run Script');
-        expect(body.target).toBe('echo hello');
-    });
-
-    it('notes auto-commit action selects the 30-minute preset', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-notes-auto-commit'));
-
-        const preset = screen.getByTestId('schedule-preset-every-30-minutes');
-        expect(preset.className).toContain('border-[#5b4bdb]');
-    });
-});
 
 // ============================================================================
 // Split-panel layout tests
@@ -411,7 +179,7 @@ describe('Split-panel layout', () => {
         fireEvent.click(screen.getByText('+ New'));
 
         await waitFor(() => {
-            expect(screen.getByText('New Prompt Routine')).toBeTruthy();
+            expect(screen.getByText('New Routine')).toBeTruthy();
             expect(screen.getByText(MOCK_SCHEDULE.name)).toBeTruthy();
         });
     });
@@ -587,9 +355,8 @@ describe('Cron hint panel UI', () => {
     it('shows cron hint panel when cron mode is active', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
 
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
         fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
 
         expect(screen.getByTestId('cron-hint-panel')).toBeTruthy();
@@ -600,19 +367,17 @@ describe('Cron hint panel UI', () => {
     it('does not show cron hint panel in interval mode', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
 
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
+        fireEvent.click(screen.getByTestId('schedule-trigger-mode-interval'));
 
-        // Custom schedule starts in interval mode
         expect(screen.queryByTestId('cron-hint-panel')).toBeNull();
     });
 
     it('field legend displays all 5 cron field badges', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
         fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
 
         const legend = screen.getByTestId('cron-field-legend');
@@ -626,20 +391,18 @@ describe('Cron hint panel UI', () => {
     it('shows human-readable description for default cron value', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
         fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
 
-        // Default cron is "0 * * * *" which should produce "Every hour"
+        // The custom schedule starts from "0 9 * * *"
         const desc = screen.getByTestId('cron-description');
-        expect(desc.textContent).toBe('Every hour');
+        expect(desc.textContent).toBe('Every day at 09:00');
     });
 
     it('clicking an example populates the cron input', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
         fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
 
         // Click "Every 5 minutes" example
@@ -653,8 +416,7 @@ describe('Cron hint panel UI', () => {
     it('renders example buttons for all CRON_EXAMPLES', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-preset-custom-interval'));
+        fireEvent.click(screen.getByTestId('prompt-preset-custom'));
         fireEvent.click(screen.getByTestId('schedule-trigger-mode-cron'));
 
         for (const ex of CRON_EXAMPLES) {

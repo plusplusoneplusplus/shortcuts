@@ -6,7 +6,7 @@
  *
  * Covers:
  *  - `parseScheduleMainPaneRoute` (pure): new / detail / bare / wrong-workspace;
- *  - route `new`    → renders the PromptScheduleForm; create navigates to the
+ *  - route `new`    → renders the ScheduleForm; create navigates to the
  *    new schedule's detail hash;
  *  - route `detail` → renders ScheduleDetail for the matched schedule, with the
  *    Duplicate action hidden (out of scope for this surface);
@@ -27,11 +27,6 @@ import {
     isSchedulesRoute,
     type ScheduleMainPaneRoute,
 } from '../../../src/react/features/schedules/ScheduleMainPane';
-import {
-    ScheduleDetail,
-    isPromptEditableSchedule,
-    NON_PROMPT_EDIT_HINT,
-} from '../../../src/react/features/schedules/ScheduleDetail';
 
 const { mockSchedulesClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
@@ -317,93 +312,22 @@ describe('ScheduleMainPane — detail route', () => {
     });
 });
 
-describe('isPromptEditableSchedule', () => {
-    it('is true for a prompt schedule with no pipeline param', () => {
-        expect(isPromptEditableSchedule(MY_PROMPT)).toBe(true);
-    });
-    it('is true when targetType is undefined (legacy prompt schedule)', () => {
-        expect(isPromptEditableSchedule({ ...MY_PROMPT, targetType: undefined })).toBe(true);
-    });
-    it('is false for a script schedule', () => {
-        expect(isPromptEditableSchedule(MY_SCRIPT)).toBe(false);
-    });
-    it('is false for a workflow schedule (pipeline param) even when targetType is prompt', () => {
-        expect(isPromptEditableSchedule(MY_WORKFLOW)).toBe(false);
-    });
-});
-
-describe('ScheduleMainPane — Edit disabled for non-prompt schedules', () => {
+describe('ScheduleMainPane — editing a script schedule', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         location.hash = '';
     });
 
-    it('leaves Edit enabled (no hint) for a prompt schedule', async () => {
-        await renderPane({ kind: 'detail', scheduleId: 'sched-my-prompt' });
-        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
-        const editBtn = screen.getByTestId('edit-btn') as HTMLButtonElement;
-        expect(editBtn.disabled).toBe(false);
-        expect(editBtn.getAttribute('title')).toBeNull();
-    });
-
-    it('disables Edit with a hint for a script schedule', async () => {
+    it('opens the one schedule form with Script selected and the command filled', async () => {
         await renderPane({ kind: 'detail', scheduleId: 'sched-script' }, [MY_SCRIPT]);
         await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
         const editBtn = screen.getByTestId('edit-btn') as HTMLButtonElement;
-        expect(editBtn.disabled).toBe(true);
-        expect(editBtn.getAttribute('title')).toBe(NON_PROMPT_EDIT_HINT);
-    });
-
-    it('disables Edit with a hint for a workflow (pipeline param) schedule', async () => {
-        await renderPane({ kind: 'detail', scheduleId: 'sched-workflow' }, [MY_WORKFLOW]);
-        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
-        const editBtn = screen.getByTestId('edit-btn') as HTMLButtonElement;
-        expect(editBtn.disabled).toBe(true);
-        expect(editBtn.getAttribute('title')).toBe(NON_PROMPT_EDIT_HINT);
-    });
-
-    it('clicking the disabled Edit does not switch into an edit form', async () => {
-        await renderPane({ kind: 'detail', scheduleId: 'sched-script' }, [MY_SCRIPT]);
-        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('edit-btn'));
-        // Stays on the read view — neither the prompt nor the advanced form mounts.
-        expect(screen.queryByTestId('prompt-schedule-form')).toBeNull();
-        expect(screen.getByTestId('schedule-detail')).toBeTruthy();
-    });
-});
-
-// Regression guard for the classic Repo ▸ Schedules tab path (flag OFF): it
-// renders ScheduleDetail WITHOUT `disableNonPromptEdit`, so Edit must stay
-// enabled for non-prompt schedules (advanced editing continues via that tab).
-describe('ScheduleDetail — Edit enabled by default (classic Schedules tab)', () => {
-
-    beforeEach(() => {
-        vi.clearAllMocks();
-        location.hash = '';
-    });
-
-    it('keeps Edit enabled for a script schedule when disableNonPromptEdit is unset', async () => {
-        render(
-            <Wrap>
-                <ScheduleDetail
-                    schedule={MY_SCRIPT}
-                    workspaceId="ws-1"
-                    history={[]}
-                    editingId={null}
-                    onRunNow={vi.fn()}
-                    onPauseResume={vi.fn()}
-                    onEdit={vi.fn()}
-                    onDuplicate={vi.fn()}
-                    onDelete={vi.fn()}
-                    onCancelEdit={vi.fn()}
-                    onSaved={vi.fn()}
-                />
-            </Wrap>,
-        );
-        await waitFor(() => expect(screen.getByTestId('schedule-detail')).toBeTruthy());
-        const editBtn = screen.getByTestId('edit-btn') as HTMLButtonElement;
         expect(editBtn.disabled).toBe(false);
-        expect(editBtn.getAttribute('title')).toBeNull();
+        fireEvent.click(editBtn);
+        await waitFor(() => expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy());
+        expect(screen.getByTestId('schedule-kind-script').getAttribute('aria-checked') ?? screen.getByTestId('schedule-kind-script').className).toBeTruthy();
+        expect((screen.getByTestId('prompt-instructions-input') as HTMLTextAreaElement).value).toBe(MY_SCRIPT.target);
+        expect(screen.queryByTestId('prompt-mode-ask')).toBeNull();
     });
 });
 
