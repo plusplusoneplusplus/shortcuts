@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // SandboxService covers the sandboxes this server hosts: fresh checkouts
@@ -10,25 +11,23 @@ import "google/protobuf/timestamp.proto";
 service SandboxService {
   // ListSandboxes is every sandbox with what uses it, newest activity first.
   rpc ListSandboxes(ListSandboxesRequest) returns (ListSandboxesResponse);
-  // GetSandboxCapacity is how many more sandboxes fit, and why not when none do.
-  rpc GetSandboxCapacity(GetSandboxCapacityRequest) returns (GetSandboxCapacityResponse);
-  // RestoreSandbox brings a parked sandbox back.
-  rpc RestoreSandbox(RestoreSandboxRequest) returns (RestoreSandboxResponse);
-  // AddSandboxRepo checks out one more of the project's repos in it.
-  rpc AddSandboxRepo(AddSandboxRepoRequest) returns (AddSandboxRepoResponse);
-  // CreateSandboxPullRequests pushes each repo's branch and opens its pull request.
-  rpc CreateSandboxPullRequests(CreateSandboxPullRequestsRequest) returns (CreateSandboxPullRequestsResponse);
-  // DeleteSandbox discards it; force also when chats still run in it.
-  rpc DeleteSandbox(DeleteSandboxRequest) returns (DeleteSandboxResponse);
-  // CreateSandbox makes a sandbox for another server's project (or one of
-  // this server's) and answers at once with it preparing.
-  rpc CreateSandbox(CreateSandboxRequest) returns (CreateSandboxResponse);
   // GetSandbox is one sandbox with its chats; with close_check also what
   // closing it would cut short.
   rpc GetSandbox(GetSandboxRequest) returns (GetSandboxResponse);
-  // ParkSandbox closes it: the checkout goes, the branch is kept, and a new
-  // message in one of its chats restores it.
-  rpc ParkSandbox(ParkSandboxRequest) returns (ParkSandboxResponse);
+  // CreateSandbox makes a sandbox for another server's project (or one of
+  // this server's) and answers at once with it preparing.
+  rpc CreateSandbox(CreateSandboxRequest) returns (CreateSandboxResponse);
+  // UpdateSandbox parks or restores it (state) or checks out more of the
+  // project's repos (repos).
+  rpc UpdateSandbox(UpdateSandboxRequest) returns (UpdateSandboxResponse);
+  // DeleteSandbox discards it; force also when chats still run in it.
+  rpc DeleteSandbox(DeleteSandboxRequest) returns (DeleteSandboxResponse);
+  // GetSandboxCapacity is how many more sandboxes fit, and why not when none
+  // do: this server's sandbox hosting as one read-only resource.
+  rpc GetSandboxCapacity(GetSandboxCapacityRequest) returns (GetSandboxCapacityResponse);
+  // CreateSandboxPullRequests pushes each repo's branch and opens its pull request.
+  rpc CreateSandboxPullRequests(CreateSandboxPullRequestsRequest) returns (CreateSandboxPullRequestsResponse);
+
   // ListSandboxThreads is a project's threads running in sandboxes, here or
   // on a remote server, with their live state.
   rpc ListSandboxThreads(ListSandboxThreadsRequest) returns (ListSandboxThreadsResponse);
@@ -185,9 +184,10 @@ message SandboxFirstChatStatus {
 message Sandbox {
   string id = 1;
   string title = 2;
+  // UpdateSandbox "state" parks (PARKED) or restores (READY) it.
   SandboxState state = 3;
   string branch = 4;
-  // Repo names checked out in it.
+  // Repo names checked out in it. UpdateSandbox "repos" adds to it.
   repeated string repos = 5;
   // The project's other repos it can add.
   repeated string available_repos = 6;
@@ -284,24 +284,6 @@ message SandboxHostSignIn {
   string how = 3;
 }
 
-message RestoreSandboxRequest {
-  string id = 1;
-}
-
-message RestoreSandboxResponse {
-  Sandbox sandbox = 1;
-}
-
-message AddSandboxRepoRequest {
-  string id = 1;
-  // A repo name from available_repos.
-  string repo = 2;
-}
-
-message AddSandboxRepoResponse {
-  Sandbox sandbox = 1;
-}
-
 enum SandboxPullRequestOutcome {
   SANDBOX_PULL_REQUEST_OUTCOME_UNSPECIFIED = 0;
   SANDBOX_PULL_REQUEST_OUTCOME_CREATED = 1;
@@ -387,13 +369,22 @@ message SandboxRepoCloseState {
   int32 unpushed_commits = 3;
 }
 
-message ParkSandboxRequest {
-  string id = 1;
-  // Stop chats still running first; without it a busy sandbox is refused.
-  bool stop_chats = 2;
+message UpdateSandboxRequest {
+  // id plus the fields to change.
+  Sandbox sandbox = 1;
+  // One of:
+  // "state": SANDBOX_STATE_PARKED closes it (the checkout goes, the branch is
+  // kept, and a new message in one of its chats restores it);
+  // SANDBOX_STATE_READY brings a parked sandbox back.
+  // "repos": the repo names it should have; names from available_repos are
+  // checked out. Repos can't be taken out.
+  google.protobuf.FieldMask update_mask = 2;
+  // With "state" PARKED: stop chats still running first; without it a busy
+  // sandbox is refused.
+  bool stop_chats = 3;
 }
 
-message ParkSandboxResponse {
+message UpdateSandboxResponse {
   Sandbox sandbox = 1;
 }
 

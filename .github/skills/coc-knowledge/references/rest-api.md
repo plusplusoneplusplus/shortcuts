@@ -61,7 +61,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | `ProviderService` | `provider.proto` | `rpc/provider-service.ts` | Agent providers, models, efforts and effort tiers, quota (`ListProviders.quota`), SDK install, one-off `QueryModel` |
 | `ExtensionService` | `extension.proto` | `rpc/extension-service.ts` | Plugins and marketplaces, skills and skill folders, MCP servers (see [mcp-settings.md](mcp-settings.md#api-extensionservice)) and MCP sign-in requests, prompts (read-only), LLM tool policy, canvas extensions, language servers |
 | `SettingService` | `setting.proto` | `rpc/setting-service.ts` | Setting values by scope (server, user, workspace, project) through `GetSettings`/`UpdateSettings`, including typed keys kept outside the config files (`integrations.*`, `browser.approvedSites`, `accounts.rules`, `accounts.bindings.<host>`, `instructions.<mode>`, `tasks.*`; see `setting.proto`); accounts (`List`/`Create`/`Update` (`is_default`)/`DeleteAccount`) and their device-code sign-ins |
-| `SandboxService` | `sandbox.proto` | `rpc/sandbox-service.ts` | Sandboxes this server hosts (create, get, park, restore, add repo, PRs, delete, capacity) and project sandbox threads (list, create, apply, delete) |
+| `SandboxService` | `sandbox.proto` | `rpc/sandbox-service.ts` | Sandboxes this server hosts (list, get, create, `UpdateSandbox` state park/restore and repos, delete, capacity, PRs) and project sandbox threads (list, create, apply, delete) |
 
 | `MessagingService` | `messaging.proto` | `rpc/messaging-service.ts` | Teams and WhatsApp: conversations, messages, reactions, connection and sign-in, groups, channel bindings, channels and posts |
 

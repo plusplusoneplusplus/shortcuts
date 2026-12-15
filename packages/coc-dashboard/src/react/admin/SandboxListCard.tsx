@@ -117,7 +117,7 @@ export function SandboxListCard() {
         setBusy(row.id);
         setActionError(null);
         try {
-            if (kind === 'restore') {await sandboxes.restoreSandbox({ id: row.id });}
+            if (kind === 'restore') {await sandboxes.updateSandbox({ sandbox: { id: row.id, state: SandboxState.READY }, updateMask: { paths: ['state'] } });}
             else {await sandboxes.deleteSandbox({ id: row.id, force: true });}
             setRefresh(value => value + 1);
         } catch (err) {
