@@ -6,12 +6,12 @@
  * except CreateDevice, which proves itself with the one-time pairing secret.
  * Tailscale encrypts the traffic, so the listener is plain http.
  */
-import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { Duplex } from 'stream';
+import { createDeviceCheck as createNativeDeviceCheck, hasPairedDevices } from '@plusplusoneplusplus/coc-native';
 
 export const DEVICE_HEADER = 'x-coc-device';
 const OPEN_PATHS = new Set(['/rpc/coc.v1.ServerService/CreateDevice']);
@@ -28,40 +28,24 @@ export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterface
     return undefined;
 }
 
-interface StoredDevice { id: string; mode: string; secretHash: string }
-
-/** Checks `X-Coc-Device` against devices.json, re-reading it only when it changes. */
+/** Checks `X-Coc-Device` against the paired Tailscale phones (auth-sdk pairing). */
 export function createDeviceCheck(dataDir: string): (header: string | undefined) => boolean {
-    const file = path.join(dataDir, 'devices.json');
-    let cached: { mtimeMs: number; devices: StoredDevice[] } | undefined;
-    const devices = (): StoredDevice[] => {
-        try {
-            const { mtimeMs } = fs.statSync(file);
-            if (cached?.mtimeMs !== mtimeMs) {
-                const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { devices?: StoredDevice[] };
-                cached = { mtimeMs, devices: Array.isArray(parsed.devices) ? parsed.devices : [] };
-            }
-            return cached.devices;
-        } catch {
-            cached = undefined;
-            return [];
-        }
-    };
+    // Built on first request; without the pairing capability nobody gets in.
+    let check: ((header: string | undefined) => boolean) | undefined;
     return header => {
-        const [id, secret] = (header ?? '').trim().split(/\s+/);
-        if (!id || !secret) {return false;}
-        const found = devices().find(d => d.id === id && d.mode === 'tailscale');
-        if (!found) {return false;}
-        const hash = crypto.createHash('sha256').update(secret).digest('hex');
-        return found.secretHash.length === hash.length && crypto.timingSafeEqual(Buffer.from(found.secretHash), Buffer.from(hash));
+        try {
+            check ??= createNativeDeviceCheck(dataDir, 'tailscale');
+        } catch {
+            return false;
+        }
+        return check(header);
     };
 }
 
 /** True when any Tailscale phone is paired, so the listener should be up. */
 export function hasTailscaleDevices(dataDir: string): boolean {
     try {
-        const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, 'devices.json'), 'utf8')) as { devices?: StoredDevice[] };
-        return (parsed.devices ?? []).some(d => d.mode === 'tailscale');
+        return hasPairedDevices(dataDir, 'tailscale');
     } catch {
         return false;
     }
