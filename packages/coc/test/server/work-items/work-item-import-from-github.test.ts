@@ -3,9 +3,9 @@ import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemSyncOps } from '../../../src/server/work-items/work-item-sync-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
@@ -145,11 +145,10 @@ function makeTransport(issues: Map<number, GitHubWorkItemIssue>): GitHubWorkItem
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
-function makeServer(issues: Map<number, GitHubWorkItemIssue>, providerAvailable = true): http.Server {
-    const routes: Route[] = [];
+function makeOps(issues: Map<number, GitHubWorkItemIssue>, providerAvailable = true): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
     const provider = providerAvailable ? makeFakeProvider() : {
         ...makeFakeProvider(),
         async getStatus() {
@@ -161,8 +160,7 @@ function makeServer(issues: Map<number, GitHubWorkItemIssue>, providerAvailable 
             };
         },
     };
-    registerWorkItemSyncRoutes({
-        routes,
+    Object.assign(ops, createWorkItemSyncOps({
         workItemStore: store,
         processStore: {
             getWorkspaces: async () => [{
@@ -177,52 +175,18 @@ function makeServer(issues: Map<number, GitHubWorkItemIssue>, providerAvailable 
         getSyncEnabled: () => true,
         providers: [provider],
         githubTransport: makeTransport(issues),
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(issues: Map<number, GitHubWorkItemIssue>, providerAvailable = true): Promise<void> {
-    server = makeServer(issues, providerAvailable);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+async function useOps(issues: Map<number, GitHubWorkItemIssue>, providerAvailable = true): Promise<void> {
+    ops = makeOps(issues, providerAvailable);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-}
 
 async function post(urlPath: string, body: unknown = {}): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const payload = JSON.stringify(body);
-        const req = http.request({
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname,
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        req.write(payload);
-        req.end();
-    });
+    // The query string was not sent along.
+    return callWorkItemOp(ops!, 'POST', new URL(urlPath, 'http://localhost').pathname, body);
 }
 
 function importUrl(repoId: string = REPO_ID): string {
@@ -239,7 +203,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -273,7 +236,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 })}`,
             })],
         ]);
-        await startServer(issues);
+        await useOps(issues);
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/${issueNumber}`,
@@ -318,7 +281,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     });
 
     it('invalid URL format → 400', async () => {
-        await startServer(new Map());
+        await useOps(new Map());
 
         const res = await post(importUrl(), { issueUrl: 'not-a-github-url' });
 
@@ -334,7 +297,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 body: 'Epic body imported by number',
             })],
         ]);
-        await startServer(issues);
+        await useOps(issues);
 
         const res = await post(importUrl(), { issueNumber });
 
@@ -368,7 +331,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 body: 'Epic body imported through origin route',
             })],
         ]);
-        await startServer(issues);
+        await useOps(issues);
 
         const missingWorkspace = await post(originImportUrl(), { issueNumber });
         expect(missingWorkspace.status).toBe(400);
@@ -393,7 +356,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
 
     it('rejects mismatched issueUrl and issueNumber payloads', async () => {
         const issueNumber = 88;
-        await startServer(new Map([
+        await useOps(new Map([
             [issueNumber, makeMockIssue(issueNumber, 'Mismatch Epic')],
         ]));
 
@@ -407,7 +370,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     });
 
     it('missing issueUrl and issueNumber fields → 400', async () => {
-        await startServer(new Map());
+        await useOps(new Map());
 
         const res = await post(importUrl(), {});
 
@@ -416,7 +379,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     });
 
     it('wrong owner/repo → 400', async () => {
-        await startServer(new Map());
+        await useOps(new Map());
 
         const res = await post(importUrl(), {
             issueUrl: 'https://github.com/other-owner/other-repo/issues/1',
@@ -429,7 +392,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     it('duplicate import → 409 with existingWorkItemId', async () => {
         const issueNumber = 99;
         const issues = new Map([[issueNumber, makeMockIssue(issueNumber)]]);
-        await startServer(issues);
+        await useOps(issues);
 
         // First import
         const first = await post(importUrl(), {
@@ -448,7 +411,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     });
 
     it('issue not found in transport → 404', async () => {
-        await startServer(new Map()); // empty transport
+        await useOps(new Map()); // empty transport
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/1234`,
@@ -463,7 +426,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
         const issues = new Map([[issueNumber, makeMockIssue(issueNumber, 'Bug root', 'open', {
             labels: ['coc:type:bug'],
         })]]);
-        await startServer(issues);
+        await useOps(issues);
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/${issueNumber}`,
@@ -474,7 +437,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
     });
 
     it('provider unavailable → 409', async () => {
-        await startServer(new Map(), false); // providerAvailable = false
+        await useOps(new Map(), false); // providerAvailable = false
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/1`,
@@ -494,7 +457,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 { name: 'coc:priority:high' },
             ],
         })]]);
-        await startServer(issues);
+        await useOps(issues);
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/${issueNumber}`,
@@ -518,7 +481,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 { name: 'coc:priority:high' },
             ],
         })]]);
-        await startServer(issues);
+        await useOps(issues);
 
         const res = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/${issueNumber}`,
@@ -824,7 +787,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
                 })}`,
             })],
         ]);
-        await startServer(issues);
+        await useOps(issues);
 
         const imported = await post(importUrl(), {
             issueUrl: `https://github.com/${CONFIGURED_OWNER}/${CONFIGURED_REPO}/issues/90`,
@@ -854,7 +817,7 @@ describe('POST /api/workspaces/:id/work-items/import-from-github', () => {
             updatedAt: NOW,
             source: 'manual',
         });
-        await startServer(new Map());
+        await useOps(new Map());
 
         const res = await post(`/api/workspaces/${encodeURIComponent(REPO_ID)}/work-items/local-epic/sync-from-github`);
 

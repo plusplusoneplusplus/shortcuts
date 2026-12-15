@@ -3,9 +3,9 @@ import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemSyncOps } from '../../../src/server/work-items/work-item-sync-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
 import { type WorkItem } from '../../../src/server/work-items/types';
@@ -166,13 +166,11 @@ function makeWorkItem(overrides: WorkItemOverrides): WorkItem {
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
-function makeServer(mock: MockTransport): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemSyncRoutes({
-        routes,
+function makeOps(mock: MockTransport): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemSyncOps({
         workItemStore: store,
         processStore: {
             getWorkspaces: async () => [{
@@ -187,50 +185,17 @@ function makeServer(mock: MockTransport): http.Server {
         getSyncEnabled: () => true,
         providers: [makeProvider()],
         githubTransport: mock.transport,
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(mock: MockTransport): Promise<void> {
-    server = makeServer(mock);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+async function useOps(mock: MockTransport): Promise<void> {
+    ops = makeOps(mock);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-}
 
 async function post(urlPath: string): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const req = http.request({
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method: 'POST',
-            headers: { 'Content-Length': 0 },
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        req.end();
-    });
+    return callWorkItemOp(ops!, 'POST', urlPath);
 }
 
 function convertToGitHubUrl(workItemId: string): string {
@@ -257,7 +222,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -294,7 +258,7 @@ describe('GitHub-backed Epic tracker conversion routes', () => {
             parentId: 'feature-1',
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await post(convertToGitHubUrl('epic-1'));
 
@@ -380,7 +344,7 @@ describe('GitHub-backed Epic tracker conversion routes', () => {
             tracker: { kind: 'local-only' },
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const missingWorkspace = await post(`/api/origins/${encodeURIComponent(ORIGIN_ID)}/work-items/origin-epic/convert-to-github`);
         expect(missingWorkspace.status).toBe(400);
@@ -454,7 +418,7 @@ describe('GitHub-backed Epic tracker conversion routes', () => {
             }],
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await post(convertToLocalUrl('epic-1'));
 
@@ -506,7 +470,7 @@ describe('GitHub-backed Epic tracker conversion routes', () => {
             githubMirror: { issueNumber: 10 },
         }));
         const mock = makeMockTransport();
-        await startServer(mock);
+        await useOps(mock);
 
         const localToLocal = await post(convertToLocalUrl('local-epic'));
         const githubToGithub = await post(convertToGitHubUrl('github-epic'));

@@ -4,18 +4,17 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { registerWorkItemExecutionRoutes } from '../../../src/server/routes/work-item-execution-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
+import { createWorkItemExecutionOps } from '../../../src/server/work-items/work-item-execution-ops';
 import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { createTestDatabase } from '../../helpers/test-database';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
 const mockProcessStore = {
     getProcess: vi.fn(),
@@ -51,11 +50,10 @@ function fakePullRequestsApi(prUrl: string) {
     }) as any);
 }
 
-function makeServer(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: boolean; gitWorktreeEnabled?: boolean; runCommand?: any; pullRequestsApi?: any } = {}): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({ routes, workItemStore: store, processStore: mockProcessStore, enqueue });
-    registerWorkItemExecutionRoutes({
-        routes,
+function makeOps(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: boolean; gitWorktreeEnabled?: boolean; runCommand?: any; pullRequestsApi?: any } = {}): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({ workItemStore: store, processStore: mockProcessStore, enqueue }));
+    Object.assign(ops, createWorkItemExecutionOps({
         workItemStore: store,
         processStore: mockProcessStore,
         enqueue,
@@ -64,54 +62,18 @@ function makeServer(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: b
         getGitWorktreeExecutionEnabled: () => opts.gitWorktreeEnabled === true,
         runCommand: opts.runCommand,
         pullRequestsApi: opts.pullRequestsApi,
-    });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+    }));
+    return ops;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
-}
 
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
 
 async function request(
     method: string,
     urlPath: string,
     body?: unknown,
 ): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const opts: http.RequestOptions = {
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        };
-        const req = http.request(opts, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = null;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (body) req.write(JSON.stringify(body));
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 const REPO_ID = 'test-repo';
@@ -135,12 +97,10 @@ describe('Work Item Execution Routes', () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-routes-'));
             store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const enqueue = vi.fn().mockResolvedValue('task-abc');
-            server = makeServer(enqueue);
-            await startServer();
+            ops = makeOps(enqueue);
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -184,7 +144,7 @@ describe('Work Item Execution Routes', () => {
             const id = list.body.items[0].id;
             await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/${id}`, { status: 'readyToExecute' });
 
-            // The default makeServer leaves the feature flag off: a shape-valid
+            // The default makeOps leaves the feature flag off: a shape-valid
             // worktree request must be refused, not silently executed in-place.
             const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items/${id}/execute`, {
                 worktree: { enabled: true, baseRef: 'main' },
@@ -318,12 +278,10 @@ describe('Work Item Execution Routes', () => {
             workspaces = [{ id: REPO_ID, rootPath: sourceRepo }];
 
             enqueueMock = vi.fn().mockResolvedValue('task-wt');
-            server = makeServer(enqueueMock, { dataDir: tmpDir, gitWorktreeEnabled: true });
-            await startServer();
+            ops = makeOps(enqueueMock, { dataDir: tmpDir, gitWorktreeEnabled: true });
         });
 
         afterEach(async () => {
-            await stopServer();
             try { git(sourceRepo, 'worktree', 'prune'); } catch { /* ignore */ }
             await fs.rm(tmpDir, { recursive: true, force: true });
             await fs.rm(sourceRepo, { recursive: true, force: true });
@@ -431,12 +389,10 @@ describe('Work Item Execution Routes', () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-skill-'));
             store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             enqueueMock = vi.fn().mockResolvedValue('task-skill');
-            server = makeServer(enqueueMock);
-            await startServer();
+            ops = makeOps(enqueueMock);
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -513,9 +469,7 @@ describe('Work Item Execution Routes', () => {
         });
 
         it('defaults local-only Goals to Ralph execution when the workflow flag is enabled', async () => {
-            await stopServer();
-            server = makeServer(enqueueMock, { dataDir: tmpDir, workflowEnabled: true });
-            await startServer();
+            ops = makeOps(enqueueMock, { dataDir: tmpDir, workflowEnabled: true });
 
             await store.addWorkItem({
                 id: 'goal-route-1',
@@ -565,9 +519,7 @@ describe('Work Item Execution Routes', () => {
         });
 
         it('rejects Ralph execution for remote-backed items', async () => {
-            await stopServer();
-            server = makeServer(enqueueMock, { dataDir: tmpDir, workflowEnabled: true });
-            await startServer();
+            ops = makeOps(enqueueMock, { dataDir: tmpDir, workflowEnabled: true });
             await store.addWorkItem({
                 id: 'wi-remote-ralph',
                 repoId: REPO_ID,
@@ -624,15 +576,13 @@ describe('Work Item Execution Routes', () => {
             });
             enqueueMock = vi.fn().mockResolvedValue('task-origin');
             runCommand = fakePrServiceRunner();
-            server = makeServer(enqueueMock, {
+            ops = makeOps(enqueueMock, {
                 dataDir: tmpDir, workflowEnabled: true, runCommand,
                 pullRequestsApi: fakePullRequestsApi('https://github.com/plusplusoneplusplus/shortcuts/pull/77'),
             });
-            await startServer();
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -819,12 +769,10 @@ describe('Work Item Execution Routes', () => {
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-fromchat-'));
             store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
-            server = makeServer();
-            await startServer();
+            ops = makeOps();
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -949,12 +897,10 @@ describe('Work Item Execution Routes', () => {
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
             runCommand = fakePrServiceRunner();
-            server = makeServer(undefined, { workflowEnabled: true, runCommand, pullRequestsApi: fakePullRequestsApi('https://github.com/example/repo/pull/123') });
-            await startServer();
+            ops = makeOps(undefined, { workflowEnabled: true, runCommand, pullRequestsApi: fakePullRequestsApi('https://github.com/example/repo/pull/123') });
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -1023,9 +969,7 @@ describe('Work Item Execution Routes', () => {
         });
 
         it('rejects PR submission when the workflow flag is disabled', async () => {
-            await stopServer();
-            server = makeServer(undefined, { workflowEnabled: false, runCommand });
-            await startServer();
+            ops = makeOps(undefined, { workflowEnabled: false, runCommand });
             await addReviewItem();
 
             const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items/wi-submit-pr/submit-pr`, {});
@@ -1095,10 +1039,8 @@ describe('Work Item Execution Routes', () => {
 
         it('returns 400 with the connect-an-account hint when no GitHub account is connected', async () => {
             await addReviewItem();
-            await stopServer();
             // Real provider API lookup against an empty data directory.
-            server = makeServer(undefined, { workflowEnabled: true, runCommand, dataDir: tmpDir });
-            await startServer();
+            ops = makeOps(undefined, { workflowEnabled: true, runCommand, dataDir: tmpDir });
 
             const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items/wi-submit-pr/submit-pr`, {});
 
@@ -1115,12 +1057,10 @@ describe('Work Item Execution Routes', () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-review-'));
             store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             enqueue = vi.fn().mockResolvedValue('task-ai-review');
-            server = makeServer(enqueue, { workflowEnabled: true });
-            await startServer();
+            ops = makeOps(enqueue, { workflowEnabled: true });
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -1218,9 +1158,7 @@ describe('Work Item Execution Routes', () => {
         });
 
         it('rejects AI review when the workflow flag is disabled', async () => {
-            await stopServer();
-            server = makeServer(enqueue, { workflowEnabled: false });
-            await startServer();
+            ops = makeOps(enqueue, { workflowEnabled: false });
             await addReviewItem();
 
             const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items/wi-ai-review/ai-review`, {});
@@ -1257,12 +1195,10 @@ describe('Work Item Execution Routes', () => {
                 return 'task-xyz';
             });
             // dataDir is set so the placeholder file mechanism is active
-            server = makeServer(enqueue, { dataDir: tmpDir });
-            await startServer();
+            ops = makeOps(enqueue, { dataDir: tmpDir });
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 
@@ -1303,10 +1239,8 @@ describe('Work Item Execution Routes', () => {
         });
 
         it('does not create a task file when dataDir is not provided', async () => {
-            // Rebuild server WITHOUT dataDir
-            await stopServer();
-            server = makeServer(enqueue);
-            await startServer();
+            // Rebuild ops WITHOUT dataDir
+            ops = makeOps(enqueue);
 
             const id = await createAndReadyWorkItem('No DataDir Task');
 
@@ -1321,9 +1255,7 @@ describe('Work Item Execution Routes', () => {
         it('still executes successfully even if task file creation fails', async () => {
             // dataDir points to a non-existent read-only path — file creation will fail
             const readOnlyDir = path.join(tmpDir, 'nonexistent', 'no-perms');
-            await stopServer();
-            server = makeServer(enqueue, { dataDir: readOnlyDir });
-            await startServer();
+            ops = makeOps(enqueue, { dataDir: readOnlyDir });
 
             const id = await createAndReadyWorkItem('Resilient Task');
 
@@ -1346,12 +1278,10 @@ describe('Work Item Execution Routes', () => {
                 capturedEnqueuePayload = task;
                 return 'task-resolve-abc';
             });
-            server = makeServer(enqueue, { dataDir: tmpDir });
-            await startServer();
+            ops = makeOps(enqueue, { dataDir: tmpDir });
         });
 
         afterEach(async () => {
-            await stopServer();
             await fs.rm(tmpDir, { recursive: true, force: true });
         });
 

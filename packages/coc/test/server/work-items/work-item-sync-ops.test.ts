@@ -5,9 +5,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemSyncOps } from '../../../src/server/work-items/work-item-sync-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
 import {
@@ -34,8 +34,7 @@ const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 let hierarchyEnabled = true;
 let syncEnabled = true;
 
@@ -130,7 +129,7 @@ class FakeAzureBoardsTransport implements AzureBoardsWorkItemTransport {
     }
 }
 
-function makeServer(
+function makeOps(
     providers: WorkItemSyncProviderAdapter[] = [],
     options: {
         githubTransport?: GitHubWorkItemIssueTransport;
@@ -139,8 +138,8 @@ function makeServer(
         onGitHubBackedEpicTreeChanged?: (workspaceId: string) => void | Promise<void>;
         onAzureBoardsBackedEpicTreeChanged?: (workspaceId: string) => void | Promise<void>;
     } = {},
-): http.Server {
-    const routes: Route[] = [];
+): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
     let workspaces = options.workspaces ?? [
         {
             id: REPO_ID,
@@ -155,8 +154,7 @@ function makeServer(
             remoteUrl: 'https://github.com/plusplusoneplusplus/other.git',
         },
     ];
-    registerWorkItemSyncRoutes({
-        routes,
+    Object.assign(ops, createWorkItemSyncOps({
         workItemStore: store,
         processStore: {
             getWorkspaces: async () => workspaces,
@@ -179,11 +177,11 @@ function makeServer(
         azureBoardsTransport: options.azureBoardsTransport,
         onGitHubBackedEpicTreeChanged: options.onGitHubBackedEpicTreeChanged,
         onAzureBoardsBackedEpicTreeChanged: options.onAzureBoardsBackedEpicTreeChanged,
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(
+async function useOps(
     providers: WorkItemSyncProviderAdapter[] = [],
     options: {
         githubTransport?: GitHubWorkItemIssueTransport;
@@ -194,47 +192,12 @@ async function startServer(
     } = {},
 ): Promise<void> {
     clearWorkItemResponseCache();
-    server = makeServer(providers, options);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+    ops = makeOps(providers, options);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-    clearWorkItemResponseCache();
-}
 
 async function request(method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const req = http.request({
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (body) req.write(JSON.stringify(body));
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 beforeEach(async () => {
@@ -246,7 +209,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     clearWorkItemResponseCache();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
@@ -262,7 +224,7 @@ describe('Work Item Sync Routes', () => {
                 };
             },
         };
-        await startServer([provider]);
+        await useOps([provider]);
         const result = await request('POST', `/api/workspaces/${REPO_ID}/work-items/import-from-github`, { issueNumber: 12 });
         expect(result.status).toBe(409);
         expect(result.body.code).toBe('WORK_ITEM_SYNC_PROVIDER_UNAVAILABLE');
@@ -291,7 +253,7 @@ describe('Work Item Sync Routes', () => {
         writeRepoPreferences(tmpDir, SECOND_REPO_ID, {
             workItems: { sync: { github: { host: 'github.example', login: 'account-b' } } },
         });
-        await startServer([createGitHubWorkItemSyncProviderAdapter({ transport })], {
+        await useOps([createGitHubWorkItemSyncProviderAdapter({ transport })], {
             githubTransport: transport,
             workspaces: [REPO_ID, SECOND_REPO_ID].map(id => ({
                 id, name: 'Example', rootPath: tmpDir, remoteUrl: 'https://github.example/example-org/example-repo.git',
@@ -323,7 +285,7 @@ describe('Work Item Sync Routes', () => {
     it('reports disabled status when hierarchy is disabled', async () => {
         hierarchyEnabled = false;
         syncEnabled = true;
-        await startServer([makeFakeProvider()]);
+        await useOps([makeFakeProvider()]);
 
         const status = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status`);
         expect(status.status).toBe(200);
@@ -339,7 +301,7 @@ describe('Work Item Sync Routes', () => {
     it('reports sync-disabled status when hierarchy is enabled but sync is disabled', async () => {
         hierarchyEnabled = true;
         syncEnabled = false;
-        await startServer([makeFakeProvider()]);
+        await useOps([makeFakeProvider()]);
 
         const status = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status`);
         expect(status.status).toBe(200);
@@ -353,7 +315,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('reports only the repo remote provider status without exposing credentials', async () => {
-        await startServer([makeFakeProvider()]);
+        await useOps([makeFakeProvider()]);
 
         const status = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status`);
         expect(status.status).toBe(200);
@@ -375,7 +337,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('serves origin sync status only when a matching concrete workspace is selected', async () => {
-        await startServer([makeFakeProvider()]);
+        await useOps([makeFakeProvider()]);
 
         const missingWorkspace = await request('GET', `/api/origins/${ORIGIN_ID}/work-items/sync/status`);
         expect(missingWorkspace.status).toBe(400);
@@ -420,7 +382,7 @@ describe('Work Item Sync Routes', () => {
                     };
             },
         };
-        await startServer([provider]);
+        await useOps([provider]);
 
         const first = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status`);
         expect(first.status).toBe(200);
@@ -450,7 +412,7 @@ describe('Work Item Sync Routes', () => {
                 },
             },
         });
-        await startServer([makeFakeProvider(), makeAzureProvider()], {
+        await useOps([makeFakeProvider(), makeAzureProvider()], {
             workspaces: [{
                 id: REPO_ID,
                 name: 'Sync Test',
@@ -482,7 +444,7 @@ describe('Work Item Sync Routes', () => {
             updatedAt: '2026-06-03T01:00:00Z',
             url: 'https://dev.azure.com/octo-org/Project%20Alpha/_workitems/edit/100',
         }]);
-        await startServer([makeAzureProvider()], {
+        await useOps([makeAzureProvider()], {
             azureBoardsTransport: azureTransport,
             workspaces: [{
                 id: REPO_ID,
@@ -535,7 +497,7 @@ describe('Work Item Sync Routes', () => {
         await writeProvidersConfig(savedProviders, tmpDir);
         writeRepoPreferences(tmpDir, REPO_ID, savedPreferences);
         const azureTransport = new FakeAzureBoardsTransport();
-        await startServer([makeAzureProvider()], {
+        await useOps([makeAzureProvider()], {
             azureBoardsTransport: azureTransport,
             workspaces: [{
                 id: REPO_ID,
@@ -574,7 +536,7 @@ describe('Work Item Sync Routes', () => {
 
     it('rejects pasted Azure Boards work item URLs from a different org or project than the workspace remote', async () => {
         const azureTransport = new FakeAzureBoardsTransport();
-        await startServer([makeAzureProvider()], {
+        await useOps([makeAzureProvider()], {
             azureBoardsTransport: azureTransport,
             workspaces: [{
                 id: REPO_ID,
@@ -608,7 +570,7 @@ describe('Work Item Sync Routes', () => {
                 },
             },
         });
-        await startServer([makeFakeProvider(), makeAzureProvider()], {
+        await useOps([makeFakeProvider(), makeAzureProvider()], {
             workspaces: [{
                 id: REPO_ID,
                 name: 'Sync Test',
@@ -631,7 +593,7 @@ describe('Work Item Sync Routes', () => {
             cwd: tmpDir,
             stdio: 'ignore',
         });
-        await startServer([makeFakeProvider()], {
+        await useOps([makeFakeProvider()], {
             workspaces: [{
                 id: REPO_ID,
                 name: 'Sync Test',
@@ -654,7 +616,7 @@ describe('Work Item Sync Routes', () => {
             cwd: tmpDir,
             stdio: 'ignore',
         });
-        await startServer([makeAzureProvider()], {
+        await useOps([makeAzureProvider()], {
             workspaces: [{
                 id: REPO_ID,
                 name: 'Sync Test',
@@ -690,7 +652,7 @@ describe('Work Item Sync Routes', () => {
                 },
             },
         });
-        await startServer([makeFakeProvider(), makeAzureProvider()]);
+        await useOps([makeFakeProvider(), makeAzureProvider()]);
 
         const status = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=azure-boards`);
         expect(status.status).toBe(200);
@@ -711,7 +673,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('reports Azure Boards unavailable with explicit sanitized missing-config and auth reasons', async () => {
-        await startServer([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
+        await useOps([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
 
         const missingOrg = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=azure-boards`);
         expect(missingOrg.status).toBe(200);
@@ -722,13 +684,12 @@ describe('Work Item Sync Routes', () => {
             auth: { mode: 'external', authenticated: false },
         });
 
-        await stopServer();
         await writeProvidersConfig({
             providers: {
                 ado: { orgUrl: 'https://dev.azure.com/octo-org' },
             },
         }, tmpDir);
-        await startServer([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
+        await useOps([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
 
         const missingProject = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=azure-boards`);
         expect(missingProject.status).toBe(200);
@@ -743,7 +704,6 @@ describe('Work Item Sync Routes', () => {
             auth: { mode: 'external', authenticated: false },
         });
 
-        await stopServer();
         writeRepoPreferences(tmpDir, REPO_ID, {
             workItems: {
                 sync: {
@@ -751,7 +711,7 @@ describe('Work Item Sync Routes', () => {
                 },
             },
         });
-        await startServer([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
+        await useOps([makeFakeProvider(), makeAzureProvider(async () => undefined)]);
 
         const authMissing = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=azure-boards`);
         expect(authMissing.status).toBe(200);
@@ -788,7 +748,7 @@ describe('Work Item Sync Routes', () => {
                 },
             },
         });
-        await startServer([makeFakeProvider(), makeAzureProvider()]);
+        await useOps([makeFakeProvider(), makeAzureProvider()]);
 
         const first = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=azure-boards`);
         const second = await request('GET', `/api/workspaces/${SECOND_REPO_ID}/work-items/sync/status?provider=azure-boards`);
@@ -867,7 +827,7 @@ describe('Work Item Sync Routes', () => {
                 ],
             },
         ]);
-        await startServer([makeFakeProvider(), makeAzureProvider()], { azureBoardsTransport: azureTransport });
+        await useOps([makeFakeProvider(), makeAzureProvider()], { azureBoardsTransport: azureTransport });
 
         const imported = await request('POST', `/api/workspaces/${REPO_ID}/work-items/import-from-azure-boards`, {
             workItemUrl: 'https://dev.azure.com/octo-org/Project%20Alpha/_workitems/edit/100',
@@ -1039,7 +999,7 @@ describe('Work Item Sync Routes', () => {
             },
         ]);
         const onAzureBoardsBackedEpicTreeChanged = vi.fn();
-        await startServer([makeFakeProvider(), makeAzureProvider()], {
+        await useOps([makeFakeProvider(), makeAzureProvider()], {
             azureBoardsTransport: azureTransport,
             onAzureBoardsBackedEpicTreeChanged,
         });
@@ -1053,7 +1013,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('reports GitHub unavailable when no adapter is registered', async () => {
-        await startServer([]);
+        await useOps([]);
 
         const status = await request('GET', `/api/workspaces/${REPO_ID}/work-items/sync/status?provider=github`);
         expect(status.status).toBe(200);
@@ -1065,7 +1025,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('does not register legacy per-item preview/apply endpoints', async () => {
-        await startServer([makeFakeProvider()]);
+        await useOps([makeFakeProvider()]);
 
         const preview = await request('POST', `/api/workspaces/${REPO_ID}/work-items/sync/preview`, {
             operation: 'sync-linked',
@@ -1080,7 +1040,7 @@ describe('Work Item Sync Routes', () => {
     });
 
     it('does not register manual per-Epic pull endpoints', async () => {
-        await startServer([makeFakeProvider(), makeAzureProvider()]);
+        await useOps([makeFakeProvider(), makeAzureProvider()]);
 
         const github = await request('POST', `/api/workspaces/${REPO_ID}/work-items/root-1/sync-from-github`);
         const azure = await request('POST', `/api/workspaces/${REPO_ID}/work-items/root-1/sync-from-azure-boards`);

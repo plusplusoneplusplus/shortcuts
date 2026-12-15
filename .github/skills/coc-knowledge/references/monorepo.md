@@ -538,5 +538,5 @@ protocol-sensitive semantics; do not substitute it for canonical identity.
 Work-item storage mutations go through `WorkItemService` (origin scope) and the
 server's command/write-queue boundary, never direct JSON writes.
 Execution supplies a concrete workspace. Handler ownership is in
-`packages/coc/src/server/routes/work-item-routes.ts` (run in process by `rpc/work-item-service.ts`); cross-server client routing
+`packages/coc/src/server/work-items/work-item-*-ops.ts` (called by `rpc/work-item-service.ts`); cross-server client routing
 belongs in [clone routing](spa/clone-routing.md).

@@ -1,5 +1,3 @@
-import * as http from 'http';
-import * as url from 'url';
 import {
     type ProcessStore,
     type WorkspaceInfo,
@@ -10,26 +8,22 @@ import {
 } from '../repos/origin-scope';
 import { badRequest } from '../errors';
 
-export type WorkItemRouteScopeKind = 'workspaces' | 'origins';
+export type WorkItemScopeKind = 'workspaces' | 'origins';
 
 /**
- * Build a route pattern for an origin-scoped persistent API. Both the
- * `/api/workspaces/<id>/...` and `/api/origins/<id>/...` families are matched so
- * new handlers do not hand-roll the `(workspaces|origins)` scope segment.
- *
- * Capture group 1 is the scope kind (`workspaces`/`origins`), group 2 is the
- * scope id; any capture groups inside `tail` follow. `tail` is appended raw and
- * the pattern is anchored at both ends.
- *
- * @example scopedRoutePattern('/work-items/([^/]+)') // → /api/(workspaces|origins)/<id>/work-items/<id>
+ * The scope a work item operation is called with: the item family's owner
+ * (a workspace id, or an origin id) and, for an origin, the checkout to run
+ * commands in.
  */
-export function scopedRoutePattern(tail = ''): RegExp {
-    return new RegExp(`^/api/(workspaces|origins)/([^/]+)${tail}$`);
+export interface WorkItemOpScope {
+    kind: WorkItemScopeKind;
+    scopeId: string;
+    workspaceId?: string;
 }
 
-export interface WorkItemRouteScope {
-    kind: WorkItemRouteScopeKind;
-    routeScopeId: string;
+export interface ResolvedWorkItemScope {
+    kind: WorkItemScopeKind;
+    scopeId: string;
     storageRepoId: string;
     commandRepoId: string;
     workspaceId?: string;
@@ -38,12 +32,6 @@ export interface WorkItemRouteScope {
 export function bodyWorkspaceId(body: unknown): string | undefined {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
     const raw = (body as Record<string, unknown>).workspaceId;
-    return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
-}
-
-export function queryWorkspaceId(req: http.IncomingMessage): string | undefined {
-    const parsed = url.parse(req.url || '/', true);
-    const raw = parsed.query.workspaceId;
     return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
 }
 
@@ -75,19 +63,19 @@ export async function legacyWorkspaceIdsForWorkItemOrigin(
     return sameOriginWorkspaceIds(processStore, originId);
 }
 
-export async function resolveWorkItemRouteScope(
+export async function resolveWorkItemScope(
     ctx: Pick<{ processStore: ProcessStore }, 'processStore'>,
-    kind: WorkItemRouteScopeKind,
-    routeScopeId: string,
+    kind: WorkItemScopeKind,
+    scopeId: string,
     workspaceId?: string,
-): Promise<WorkItemRouteScope> {
+): Promise<ResolvedWorkItemScope> {
     if (kind === 'origins') {
         if (!workspaceId) {
             return {
                 kind,
-                routeScopeId,
-                storageRepoId: routeScopeId,
-                commandRepoId: routeScopeId,
+                scopeId,
+                storageRepoId: scopeId,
+                commandRepoId: scopeId,
             };
         }
 
@@ -97,28 +85,28 @@ export async function resolveWorkItemRouteScope(
             throw badRequest(`workspaceId '${workspaceId}' is not registered`);
         }
         const resolvedOriginId = await workspaceOriginId(workspace, ctx.processStore);
-        if (resolvedOriginId !== routeScopeId) {
-            throw badRequest(`workspaceId '${workspaceId}' resolves to origin '${resolvedOriginId}', not '${routeScopeId}'`);
+        if (resolvedOriginId !== scopeId) {
+            throw badRequest(`workspaceId '${workspaceId}' resolves to origin '${resolvedOriginId}', not '${scopeId}'`);
         }
         return {
             kind,
-            routeScopeId,
-            storageRepoId: routeScopeId,
+            scopeId,
+            storageRepoId: scopeId,
             commandRepoId: workspaceId,
             workspaceId,
         };
     }
 
     const workspaces = await ctx.processStore?.getWorkspaces?.() ?? [];
-    const workspace = workspaces.find(entry => entry.id === routeScopeId);
+    const workspace = workspaces.find(entry => entry.id === scopeId);
     const storageRepoId = workspace
         ? await workspaceOriginId(workspace, ctx.processStore)
-        : routeScopeId;
+        : scopeId;
     return {
         kind,
-        routeScopeId,
+        scopeId,
         storageRepoId,
-        commandRepoId: routeScopeId,
-        workspaceId: routeScopeId,
+        commandRepoId: scopeId,
+        workspaceId: scopeId,
     };
 }

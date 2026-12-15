@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import type { WorkItemSyncStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { warmWorkItemWorkspaceCache } from '../../../src/server/routes/work-item-cache-warming';
-import type { WorkItemGroupedRouteResponse, WorkItemListRouteResponse } from '../../../src/server/routes/work-item-routes';
-import type { WorkItemTreeRouteResponse } from '../../../src/server/routes/work-item-hierarchy-routes';
+import type { WorkItemGroupedRouteResponse, WorkItemListRouteResponse } from '../../../src/server/work-items/work-item-crud-ops';
+import type { WorkItemTreeRouteResponse } from '../../../src/server/work-items/work-item-tree-ops';
 import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import {

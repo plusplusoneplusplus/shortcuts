@@ -2,41 +2,34 @@
  * AI-assisted creation, improvement, and explicit draft application for work
  * items, goals, and child tasks. Persistent item reads/writes are origin-scoped;
  * workspaceId is required to select the concrete clone used by the AI generator.
- * The draft endpoints are review-before-save; the apply endpoint persists only
+ * The draft ops are review-before-save; the apply op persists only
  * when the user explicitly invokes it against a fresh saved item snapshot.
  *
- * Routes (all gated behind the `workItems.aiAuthoring` feature flag):
- *   POST /api/origins/:originId/work-items/ai-draft
- *     — Generate a draft for a new work item from a free-text prompt.
- *
- *   POST /api/origins/:originId/work-items/:workItemId/ai-draft
- *     — Generate an improvement draft for an existing work item.
- *
- *   POST /api/origins/:originId/work-items/:workItemId/ai-draft/apply
- *     — Generate and apply an AI draft to an existing local-only work-item,
- *       creating the next immutable plan/content version.
+ * Ops, called by WorkItemService (all gated behind the `workItems.aiAuthoring`
+ * feature flag):
+ *   draftNewItem      — Generate a draft for a new work item from a free-text prompt.
+ *   draftImprovement  — Generate an improvement draft for an existing work item.
+ *   applyDraft        — Generate and apply an AI draft to an existing local-only
+ *                       work-item, creating the next immutable plan/content version.
  *
  * Response shape:
  *   { kind: 'clarification', questions: string[], clarificationCount: number }
  *   { kind: 'draft', workItem: WorkItemDraftFields, goal?: string, childTasks?: ChildTaskDraft[] }
  *
- * Draft data is ephemeral unless the caller uses the explicit apply route.
+ * Draft data is ephemeral unless the caller uses the explicit apply op.
  *
  * NOTE: LLM integration is injected via `generateNewItemDraft` / `generateImproveDraft`.
- * The routes return 503 when no generator is provided (pre-LLM-integration state).
+ * The ops fail with a 500 when no generator is provided.
  */
 
-import * as http from 'http';
 import * as crypto from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { Route } from '../types';
-import { sendJSON, parseBody } from '../core/api-handler';
-import { APIError, handleAPIError, badRequest, forbidden, internalError, notFound } from '../errors';
-import type { WorkItem, WorkItemChange, WorkItemPlanVersion, WorkItemStore, WorkItemType } from '../work-items/types';
-import { WORK_ITEM_TYPES, HIERARCHY_CONTAINER_TYPES } from '../work-items/types';
+import { APIError, badRequest, forbidden, internalError, notFound } from '../errors';
+import type { WorkItem, WorkItemChange, WorkItemPlanVersion, WorkItemStore, WorkItemType } from './types';
+import { WORK_ITEM_TYPES, HIERARCHY_CONTAINER_TYPES } from './types';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import { clearWorkItemResponseCacheForWorkspace } from '../work-items/work-item-response-cache';
-import { bodyWorkspaceId, resolveWorkItemRouteScope, type WorkItemRouteScope } from './work-item-route-scope';
+import { clearWorkItemResponseCacheForWorkspace } from './work-item-response-cache';
+import { resolveWorkItemScope, type ResolvedWorkItemScope, type WorkItemOpScope } from './work-item-scope';
 
 // ============================================================================
 // Public Types
@@ -91,7 +84,7 @@ export type AiDraftResponse = ClarificationResponse | DraftResponse;
 // ============================================================================
 
 /**
- * Body for POST /api/origins/:originId/work-items/ai-draft
+ * Input of `draftNewItem`.
  */
 export interface NewWorkItemAiDraftRequest {
     /** Free-text user prompt describing the feature / problem. Required. */
@@ -110,7 +103,7 @@ export interface NewWorkItemAiDraftRequest {
 }
 
 /**
- * Body for POST /api/origins/:originId/work-items/:workItemId/ai-draft
+ * Input of `draftImprovement`.
  */
 export interface ImproveWorkItemAiDraftRequest {
     /** Instruction for what to improve / what to generate. Required. */
@@ -126,7 +119,7 @@ export interface ImproveWorkItemAiDraftRequest {
 }
 
 /**
- * Body for POST /api/origins/:originId/work-items/:workItemId/ai-draft/apply.
+ * Input of `applyDraft`.
  *
  * The base fields are optimistic concurrency guards captured from the item
  * detail before the AI request starts. They are checked before and after the AI
@@ -187,11 +180,10 @@ export type GenerateNewItemDraftFn = (ctx: NewItemDraftContext) => Promise<AiDra
 export type GenerateImproveItemDraftFn = (ctx: ImproveItemDraftContext) => Promise<AiDraftResponse>;
 
 // ============================================================================
-// Route Context
+// Ops Context
 // ============================================================================
 
-export interface WorkItemAiRouteContext {
-    routes: Route[];
+export interface WorkItemAiOpsContext {
     workItemStore: WorkItemStore;
     processStore: ProcessStore;
     /** Returns true when the workItems.aiAuthoring feature flag is enabled. */
@@ -218,9 +210,6 @@ const VALID_TARGETS = new Set<string>(['fields', 'goal', 'childTasks']);
 const VALID_PRIORITIES = new Set<string>(['high', 'normal', 'low']);
 const ALL_VALID_TYPES = new Set<string>(WORK_ITEM_TYPES);
 const WORKFLOW_AI_APPLY_TYPES = new Set<WorkItemType>(['work-item']);
-const WORK_ITEM_AI_DRAFT_PATTERN = /^\/api\/origins\/([^/]+)\/work-items\/ai-draft$/;
-const WORK_ITEM_AI_IMPROVE_PATTERN = /^\/api\/origins\/([^/]+)\/work-items\/([^/]+)\/ai-draft$/;
-const WORK_ITEM_AI_APPLY_PATTERN = /^\/api\/origins\/([^/]+)\/work-items\/([^/]+)\/ai-draft\/apply$/;
 
 type AiDraftTarget = 'fields' | 'goal' | 'childTasks';
 
@@ -311,84 +300,80 @@ function optionalTrimmedString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-async function resolveAiRouteScope(
-    ctx: WorkItemAiRouteContext,
-    originId: string,
-    body: unknown,
-): Promise<WorkItemRouteScope> {
-    const workspaceId = bodyWorkspaceId(body);
-    if (!workspaceId) {
+async function resolveAiScope(
+    ctx: WorkItemAiOpsContext,
+    op: WorkItemOpScope,
+): Promise<ResolvedWorkItemScope> {
+    if (op.kind !== 'origins') {
+        throw badRequest('Work Item AI authoring is origin-scoped');
+    }
+    if (!op.workspaceId) {
         throw badRequest('workspaceId is required for origin-scoped Work Item AI authoring routes');
     }
-    return resolveWorkItemRouteScope(ctx, 'origins', originId, workspaceId);
+    return resolveWorkItemScope(ctx, 'origins', op.scopeId, op.workspaceId);
+}
+
+function clarificationCountOf(body: { clarificationCount?: number }): number {
+    return typeof body.clarificationCount === 'number'
+        ? Math.max(0, Math.floor(body.clarificationCount))
+        : 0;
+}
+
+/** A clarification answer, refusing one past the round limit. */
+function checkedClarification(result: ClarificationResponse, clarificationCount: number): ClarificationResponse {
+    if (clarificationCount >= MAX_CLARIFICATION_ROUNDS - 1) {
+        // Should not happen if generator respects the limit, but enforce defensively
+        throw internalError('Clarification limit exceeded; generator must return a draft');
+    }
+    return result;
+}
+
+function requirePrompt(body: { prompt?: unknown }): void {
+    if (!body.prompt || typeof body.prompt !== 'string' || !body.prompt.trim()) {
+        throw badRequest('prompt is required');
+    }
 }
 
 // ============================================================================
-// Route Registration
+// Ops
 // ============================================================================
 
-export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
-    const { routes, workItemStore } = ctx;
-    const isAiAuthoringEnabled = () => ctx.getAiAuthoringEnabled();
+export function createWorkItemAiOps(ctx: WorkItemAiOpsContext) {
+    const { workItemStore } = ctx;
     const isWorkflowEnabled = () => ctx.getWorkflowEnabled?.() ?? false;
     const isHierarchyEnabled = () => ctx.getHierarchyEnabled?.() ?? false;
+    const requireAiAuthoring = () => {
+        if (!ctx.getAiAuthoringEnabled()) {
+            throw forbidden('workItems.aiAuthoring feature flag is not enabled');
+        }
+    };
 
-    // POST /api/origins/:originId/work-items/ai-draft — generate draft for a new work item
-    // NOTE: this pattern must be registered BEFORE /:workItemId routes to avoid matching "ai-draft" as an ID
-    routes.push({
-        method: 'POST',
-        pattern: WORK_ITEM_AI_DRAFT_PATTERN,
-        handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-            if (!isAiAuthoringEnabled()) {
-                return handleAPIError(res, forbidden('workItems.aiAuthoring feature flag is not enabled'));
-            }
-
-            const originId = decodeURIComponent(match![1]);
-
-            let body: NewWorkItemAiDraftRequest;
-            try {
-                body = await parseBody(req) as NewWorkItemAiDraftRequest;
-            } catch {
-                return handleAPIError(res, badRequest('Invalid JSON body'));
-            }
-
-            if (!body.prompt || typeof body.prompt !== 'string' || !body.prompt.trim()) {
-                return handleAPIError(res, badRequest('prompt is required'));
-            }
+    return {
+        /** Generates a draft for a new work item from a free-text prompt. */
+        async draftNewItem(op: WorkItemOpScope, body: NewWorkItemAiDraftRequest): Promise<AiDraftResponse> {
+            requireAiAuthoring();
+            requirePrompt(body);
 
             const requestedType = body.type;
             if (requestedType && !ALL_VALID_TYPES.has(requestedType)) {
-                return handleAPIError(res, badRequest(`Invalid work item type: ${requestedType}`));
+                throw badRequest(`Invalid work item type: ${requestedType}`);
             }
 
             if (requestedType && HIERARCHY_CONTAINER_TYPES.has(requestedType as WorkItemType) && !isHierarchyEnabled()) {
-                return handleAPIError(
-                    res,
-                    badRequest(`Type '${requestedType}' requires the workItems.hierarchy feature flag to be enabled`),
-                );
+                throw badRequest(`Type '${requestedType}' requires the workItems.hierarchy feature flag to be enabled`);
             }
 
-            const clarificationCount = typeof body.clarificationCount === 'number'
-                ? Math.max(0, Math.floor(body.clarificationCount))
-                : 0;
-
-            if (clarificationCount >= MAX_CLARIFICATION_ROUNDS) {
-                // Force draft generation — no more clarification allowed
-            }
+            const clarificationCount = clarificationCountOf(body);
 
             if (!ctx.generateNewItemDraft) {
-                return handleAPIError(res, internalError('AI authoring generator is not available'));
+                throw internalError('AI authoring generator is not available');
             }
 
-            let scope: WorkItemRouteScope;
-            try {
-                scope = await resolveAiRouteScope(ctx, originId, body);
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
+            const scope = await resolveAiScope(ctx, op);
 
+            let result: AiDraftResponse;
             try {
-                const result = await ctx.generateNewItemDraft({
+                result = await ctx.generateNewItemDraft({
                     workspaceId: scope.commandRepoId,
                     prompt: body.prompt.trim(),
                     type: (requestedType as WorkItemType) ?? 'work-item',
@@ -397,75 +382,35 @@ export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
                     clarificationCount,
                     hierarchyEnabled: isHierarchyEnabled(),
                 });
-
-                // Enforce clarification round limit
-                if (result.kind === 'clarification') {
-                    if (clarificationCount >= MAX_CLARIFICATION_ROUNDS - 1) {
-                        // Should not happen if generator respects the limit, but enforce defensively
-                        return handleAPIError(res, internalError('Clarification limit exceeded; generator must return a draft'));
-                    }
-                    return sendJSON(res, 200, result);
-                }
-
-                sendJSON(res, 200, result);
             } catch (err) {
-                return handleAPIError(res, err instanceof Error ? err : internalError('Failed to generate draft'));
+                throw err instanceof Error ? err : internalError('Failed to generate draft');
             }
+            // Enforce clarification round limit
+            return result.kind === 'clarification' ? checkedClarification(result, clarificationCount) : result;
         },
-    });
 
-    // POST /api/origins/:originId/work-items/:workItemId/ai-draft — generate improvement draft for existing work item
-    routes.push({
-        method: 'POST',
-        pattern: WORK_ITEM_AI_IMPROVE_PATTERN,
-        handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-            if (!isAiAuthoringEnabled()) {
-                return handleAPIError(res, forbidden('workItems.aiAuthoring feature flag is not enabled'));
-            }
+        /** Generates an improvement draft for an existing work item. */
+        async draftImprovement(op: WorkItemOpScope, workItemId: string, body: ImproveWorkItemAiDraftRequest): Promise<AiDraftResponse> {
+            requireAiAuthoring();
+            requirePrompt(body);
 
-            const originId = decodeURIComponent(match![1]);
-            const workItemId = decodeURIComponent(match![2]);
-
-            let body: ImproveWorkItemAiDraftRequest;
-            try {
-                body = await parseBody(req) as ImproveWorkItemAiDraftRequest;
-            } catch {
-                return handleAPIError(res, badRequest('Invalid JSON body'));
-            }
-
-            if (!body.prompt || typeof body.prompt !== 'string' || !body.prompt.trim()) {
-                return handleAPIError(res, badRequest('prompt is required'));
-            }
-
-            let targets: AiDraftTarget[];
-            try {
-                targets = parseTargets(body.targets);
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
-
-            const clarificationCount = typeof body.clarificationCount === 'number'
-                ? Math.max(0, Math.floor(body.clarificationCount))
-                : 0;
+            const targets = parseTargets(body.targets);
+            const clarificationCount = clarificationCountOf(body);
 
             if (!ctx.generateImproveItemDraft) {
-                return handleAPIError(res, internalError('AI authoring generator is not available'));
+                throw internalError('AI authoring generator is not available');
             }
 
-            let scope: WorkItemRouteScope;
-            try {
-                scope = await resolveAiRouteScope(ctx, originId, body);
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
+            const scope = await resolveAiScope(ctx, op);
 
             const item = await workItemStore.getWorkItem(workItemId, scope.storageRepoId);
             if (!item) {
-                return handleAPIError(res, notFound('Work item'));
+                throw notFound('Work item');
             }
 
+            let result: AiDraftResponse;
             try {
-                const result = await ctx.generateImproveItemDraft({
+                result = await ctx.generateImproveItemDraft({
                     workspaceId: scope.commandRepoId,
                     workItemId,
                     title: item.title,
@@ -478,83 +423,44 @@ export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
                     clarificationCount,
                     hierarchyEnabled: isHierarchyEnabled(),
                 });
-
-                // Enforce clarification round limit
-                if (result.kind === 'clarification') {
-                    if (clarificationCount >= MAX_CLARIFICATION_ROUNDS - 1) {
-                        return handleAPIError(res, internalError('Clarification limit exceeded; generator must return a draft'));
-                    }
-                    return sendJSON(res, 200, result);
-                }
-
-                sendJSON(res, 200, result);
             } catch (err) {
-                return handleAPIError(res, err instanceof Error ? err : internalError('Failed to generate improvement draft'));
+                throw err instanceof Error ? err : internalError('Failed to generate improvement draft');
             }
+            // Enforce clarification round limit
+            return result.kind === 'clarification' ? checkedClarification(result, clarificationCount) : result;
         },
-    });
 
-    // POST /api/origins/:originId/work-items/:workItemId/ai-draft/apply — generate and persist AI draft to a saved local work-item
-    routes.push({
-        method: 'POST',
-        pattern: WORK_ITEM_AI_APPLY_PATTERN,
-        handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-            if (!isAiAuthoringEnabled()) {
-                return handleAPIError(res, forbidden('workItems.aiAuthoring feature flag is not enabled'));
-            }
+        /** Generates and persists an AI draft to a saved local work-item. */
+        async applyDraft(op: WorkItemOpScope, workItemId: string, body: ApplyWorkItemAiDraftRequest): Promise<ApplyWorkItemAiDraftResponse> {
+            requireAiAuthoring();
             if (!isWorkflowEnabled()) {
-                return handleAPIError(res, forbidden('workItems.workflow feature flag is not enabled'));
+                throw forbidden('workItems.workflow feature flag is not enabled');
             }
+            requirePrompt(body);
 
-            const originId = decodeURIComponent(match![1]);
-            const workItemId = decodeURIComponent(match![2]);
-
-            let body: ApplyWorkItemAiDraftRequest;
-            try {
-                body = await parseBody(req) as ApplyWorkItemAiDraftRequest;
-            } catch {
-                return handleAPIError(res, badRequest('Invalid JSON body'));
-            }
-
-            if (!body.prompt || typeof body.prompt !== 'string' || !body.prompt.trim()) {
-                return handleAPIError(res, badRequest('prompt is required'));
-            }
-
-            let targets: AiDraftTarget[];
-            let baseSnapshot: ApplyBaseSnapshot;
-            try {
-                targets = parseTargets(body.targets, { requireGoal: true, disallowChildTasks: true });
-                baseSnapshot = parseApplyBaseSnapshot(body);
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
+            const targets = parseTargets(body.targets, { requireGoal: true, disallowChildTasks: true });
+            const baseSnapshot = parseApplyBaseSnapshot(body);
 
             if (!ctx.generateImproveItemDraft) {
-                return handleAPIError(res, internalError('AI authoring generator is not available'));
+                throw internalError('AI authoring generator is not available');
             }
+            const generateImproveItemDraft = ctx.generateImproveItemDraft;
 
-            let scope: WorkItemRouteScope;
-            try {
-                scope = await resolveAiRouteScope(ctx, originId, body);
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
+            const scope = await resolveAiScope(ctx, op);
 
             try {
                 const item = await workItemStore.getWorkItem(workItemId, scope.storageRepoId);
                 if (!item) {
-                    return handleAPIError(res, notFound('Work item'));
+                    throw notFound('Work item');
                 }
                 if (!isLocalOnlyWorkflowAiApplyItem(item)) {
-                    return handleAPIError(res, badRequest('AI draft apply is only available for local-only work-item items'));
+                    throw badRequest('AI draft apply is only available for local-only work-item items');
                 }
                 assertFreshApplyBase(item, baseSnapshot);
 
-                const clarificationCount = typeof body.clarificationCount === 'number'
-                    ? Math.max(0, Math.floor(body.clarificationCount))
-                    : 0;
+                const clarificationCount = clarificationCountOf(body);
 
-                const result = await ctx.generateImproveItemDraft({
+                const result = await generateImproveItemDraft({
                     workspaceId: scope.commandRepoId,
                     workItemId,
                     title: item.title,
@@ -569,20 +475,17 @@ export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
                 });
 
                 if (result.kind === 'clarification') {
-                    if (clarificationCount >= MAX_CLARIFICATION_ROUNDS - 1) {
-                        return handleAPIError(res, internalError('Clarification limit exceeded; generator must return a draft'));
-                    }
-                    return sendJSON(res, 200, result);
+                    return checkedClarification(result, clarificationCount);
                 }
 
                 const planContent = extractPlanContent(result);
                 if (!planContent) {
-                    return handleAPIError(res, internalError('AI draft did not include plan content to apply'));
+                    throw internalError('AI draft did not include plan content to apply');
                 }
 
                 const latestItem = await workItemStore.getWorkItem(workItemId, scope.storageRepoId);
                 if (!latestItem) {
-                    return handleAPIError(res, notFound('Work item'));
+                    throw notFound('Work item');
                 }
                 assertFreshApplyBase(latestItem, baseSnapshot);
 
@@ -636,7 +539,7 @@ export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
 
                 const updated = await workItemStore.updateWorkItem(workItemId, updates, scope.storageRepoId);
                 if (!updated) {
-                    return handleAPIError(res, notFound('Work item'));
+                    throw notFound('Work item');
                 }
 
                 const change: WorkItemChange = {
@@ -650,20 +553,22 @@ export function registerWorkItemAiRoutes(ctx: WorkItemAiRouteContext): void {
 
                 clearWorkItemResponseCacheForWorkspace(scope.storageRepoId);
                 ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'work-item-updated', workspaceId: scope.storageRepoId, item: updated });
-                sendJSON(res, 200, {
+                return {
                     kind: 'applied',
                     item: updated,
                     plan: planVersion,
                     version: newVersion,
                     ...(previousVersion ? { previousVersion } : {}),
-                } satisfies AppliedWorkItemAiDraftResponse);
+                } satisfies AppliedWorkItemAiDraftResponse;
             } catch (err) {
-                return handleAPIError(res, err instanceof APIError
+                throw err instanceof APIError
                     ? err
                     : err instanceof Error
                         ? internalError(err.message)
-                        : internalError('Failed to apply AI draft'));
+                        : internalError('Failed to apply AI draft');
             }
         },
-    });
+    };
 }
+
+export type WorkItemAiOps = ReturnType<typeof createWorkItemAiOps>;

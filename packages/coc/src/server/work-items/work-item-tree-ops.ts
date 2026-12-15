@@ -1,34 +1,20 @@
 /**
- * Provides the hierarchy tree read API for the work item board.
+ * The hierarchy tree read for the work item board: the full tree with rollup
+ * counts.
  *
- * Routes:
- *   GET /api/origins/:originId/work-items/tree — Full hierarchy tree with rollup counts
- *
- * All routes are gated by the workItems.hierarchy.enabled feature flag.
- * When the flag is false the endpoints return a `{ disabled: true }` response
- * so the SPA can gracefully degrade.
+ * Gated by the workItems.hierarchy.enabled feature flag. When the flag is
+ * false it answers `{ disabled: true }` so the SPA can gracefully degrade.
  */
 
-import * as http from 'http';
-import * as url from 'url';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { Route } from '../types';
-import { sendJSON } from '../core/api-handler';
-import { handleAPIError } from '../errors';
-import {
-    queryWorkspaceId,
-    resolveWorkItemRouteScope,
-    type WorkItemRouteScopeKind,
-} from './work-item-route-scope';
-import type { WorkItemStore, WorkItemIndexEntry, WorkItemTrackerKind, WorkItemType } from '../work-items/types';
-import { WORK_ITEM_TYPES, WORK_ITEM_STATUSES, WORK_ITEM_TRACKER_KINDS, getOwnWorkItemTrackerKind } from '../work-items/types';
+import { resolveWorkItemScope, type WorkItemOpScope } from './work-item-scope';
+import type { WorkItemStore, WorkItemIndexEntry, WorkItemTrackerKind, WorkItemType } from './types';
+import { WORK_ITEM_TYPES, WORK_ITEM_STATUSES, WORK_ITEM_TRACKER_KINDS, getOwnWorkItemTrackerKind } from './types';
 import {
     getOrRefreshWorkItemResponseCacheEntry,
     makeWorkItemTreeResponseCacheKey,
     type WorkItemTreeCacheOptions,
-} from '../work-items/work-item-response-cache';
-
-const WORK_ITEM_TREE_PATTERN = /^\/api\/(workspaces|origins)\/([^/]+)\/work-items\/tree$/;
+} from './work-item-response-cache';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -46,15 +32,26 @@ export interface WorkItemTreeNode {
     rollup: WorkItemRollup;
 }
 
-/** Response shape from GET /work-items/tree. */
+/** The tree read's answer. */
 export interface WorkItemTreeRouteResponse {
     roots: WorkItemTreeNode[];
     total: number;
     disabled?: boolean;
 }
 
-export interface WorkItemHierarchyRouteContext {
-    routes: Route[];
+/** Tree filters, as query-string values. */
+export interface WorkItemTreeQuery {
+    q?: string;
+    type?: string;
+    status?: string;
+    tracker?: string;
+    includeArchived?: string;
+    includeDone?: string;
+    /** `'true'` skips the response cache. */
+    force?: string;
+}
+
+export interface WorkItemTreeOpsContext {
     workItemStore: WorkItemStore;
     processStore: ProcessStore;
     /** Returns true when the hierarchy feature flag is enabled. */
@@ -257,32 +254,15 @@ export async function buildWorkItemTreeRouteResponse(
     return { roots, total: filtered.length };
 }
 
-// ── Route registration ─────────────────────────────────────────────────────────
-
-export function registerWorkItemHierarchyRoutes(ctx: WorkItemHierarchyRouteContext): void {
-    const { routes, workItemStore, getHierarchyEnabled } = ctx;
-
-    // GET /api/origins/:originId/work-items/tree
-    // Must be registered BEFORE the generic /:workItemId route to win the match.
-    routes.push({
-        method: 'GET',
-        pattern: WORK_ITEM_TREE_PATTERN,
-        handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-            const routeKind = match![1] as WorkItemRouteScopeKind;
-            const routeScopeId = decodeURIComponent(match![2]);
-            let scope;
-            try {
-                scope = await resolveWorkItemRouteScope(ctx, routeKind, routeScopeId, queryWorkspaceId(req));
-            } catch (err) {
-                return handleAPIError(res, err);
-            }
+export function createWorkItemTreeOps(ctx: WorkItemTreeOpsContext) {
+    const { workItemStore, getHierarchyEnabled } = ctx;
+    return {
+        async getWorkItemTree(op: WorkItemOpScope, query: WorkItemTreeQuery = {}): Promise<WorkItemTreeRouteResponse> {
+            const scope = await resolveWorkItemScope(ctx, op.kind, op.scopeId, op.workspaceId);
 
             if (!getHierarchyEnabled()) {
-                return sendJSON(res, 200, { disabled: true, roots: [], total: 0 } satisfies WorkItemTreeRouteResponse);
+                return { disabled: true, roots: [], total: 0 };
             }
-
-            const parsed = url.parse(req.url || '/', true);
-            const query = parsed.query;
 
             const q = typeof query.q === 'string' ? query.q.trim() || undefined : undefined;
             const typeFilter = typeof query.type === 'string' ? query.type : undefined;
@@ -290,26 +270,24 @@ export function registerWorkItemHierarchyRoutes(ctx: WorkItemHierarchyRouteConte
             const trackerFilter = typeof query.tracker === 'string' && WORK_ITEM_TRACKER_KINDS.includes(query.tracker as WorkItemTrackerKind)
                 ? query.tracker as WorkItemTrackerKind
                 : undefined;
-            const includeArchived = query.includeArchived === 'true';
-            const includeDone = query.includeDone === 'true';
-            const force = query.force === 'true';
 
             const options: WorkItemTreeCacheOptions = {
                 q,
                 type: typeFilter,
                 status: statusFilter,
                 tracker: trackerFilter,
-                includeArchived,
-                includeDone,
+                includeArchived: query.includeArchived === 'true',
+                includeDone: query.includeDone === 'true',
             };
-            const response = await getOrRefreshWorkItemResponseCacheEntry(
+            return getOrRefreshWorkItemResponseCacheEntry(
                 makeWorkItemTreeResponseCacheKey(scope.storageRepoId, options),
                 scope.storageRepoId,
                 'tree',
-                force,
+                query.force === 'true',
                 () => buildWorkItemTreeRouteResponse(workItemStore, scope.storageRepoId, options),
             );
-            sendJSON(res, 200, response);
         },
-    });
+    };
 }
+
+export type WorkItemTreeOps = ReturnType<typeof createWorkItemTreeOps>;
