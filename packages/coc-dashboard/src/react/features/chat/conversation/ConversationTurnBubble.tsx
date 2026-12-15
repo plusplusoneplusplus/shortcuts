@@ -96,6 +96,8 @@ function escapeAttr(value: string): string {
 
 interface ConversationTurnBubbleProps {
     turn: ClientConversationTurn;
+    /** Thread results that steered into the reply this thread result turn started (counted in its chip). */
+    steeredResults?: RelayItem[];
     /** Full canonical response when this bubble displays one steering section. */
     logicalTurn?: ClientConversationTurn;
     /** Queue task ID — when provided, enables lazy image fetching for turns with imagesCount */
@@ -1396,7 +1398,10 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     // not something the user typed: one quiet "From …" row, not a user bubble.
     // Several thread results posted together get one "Results from N threads" row.
     const relays = relayItemsFromTurn(props.turn);
-    if (relays.length > 1) return <ThreadBatchRow items={relays} wsId={props.wsId} />;
+    const steered = props.steeredResults ?? [];
+    if (relays.length > 1 || (relays.length === 1 && steered.length)) {
+        return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
+    }
     if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
     return <TurnBubble {...props} />;
 }

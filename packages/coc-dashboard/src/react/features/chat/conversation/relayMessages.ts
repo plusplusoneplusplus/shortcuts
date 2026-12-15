@@ -40,6 +40,8 @@ export interface RelayItem {
     fileServerIdentity?: string;
     /** A thread result's first pull request and its state, e.g. "PR 12 merged". */
     pullRequest?: string;
+    /** The thread is still running but waits for the user's answer. */
+    waiting?: boolean;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -138,6 +140,9 @@ export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
     return item ? [item] : [];
 }
 
+/** Shown beside a thread result that waits for the user's answer. */
+export const WAITING_LABEL = 'Needs your answer';
+
 /** A user turn another chat posted, or a delegated result, as a relay item; null for a typed message. */
 export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     if (turn.role !== 'user') return null;
@@ -173,7 +178,8 @@ function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
         ...(delegated.summary ? { content: delegated.summary } : {}),
         ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
         ...(delegated.pullRequest ? { pullRequest: delegated.pullRequest } : {}),
-        ...(delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
+        ...(delegated.outcome === 'waiting' ? { waiting: true }
+            : delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
 
@@ -217,8 +223,9 @@ export function parseDelegatedResultJson(content: string | undefined): Delegated
 function threadResultFields(parsed: Record<string, unknown> | null): DelegatedResultJson {
     if (!parsed) return { title: null };
     const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
-    const summary = str(parsed.reason) ?? str(parsed.summary);
     const outcome = str(parsed.outcome);
+    // A waiting thread's latest reply is its question; otherwise a failure reason wins.
+    const summary = outcome === 'waiting' ? str(parsed.summary) ?? str(parsed.reason) : str(parsed.reason) ?? str(parsed.summary);
     // Paths in the summary are on the thread's server, not this one.
     const serverIdentity = str(parseObject(parsed.thread)?.serverIdentity);
     const pullRequest = pullRequestLabel(Array.isArray(parsed.pullRequests) ? parseObject(parsed.pullRequests[0]) : null);
@@ -289,4 +296,25 @@ export function relayPreview(content: string | undefined): string | undefined {
 /** "View thread" / "View orchestrator" link text. */
 export function relayViewLabel(target: RelayTarget): string {
     return target.orchestrator ? 'View orchestrator' : 'View thread';
+}
+
+/**
+ * For each turn, the thread results that steered into the reply it started:
+ * a thread result turn (not itself steered) collects the steered result turns
+ * that follow it, up to the next turn the user or another chat started. The
+ * reply's "N threads" chip counts them with the turn's own results.
+ */
+export function steeredThreadResults(turns: readonly (RelayTurnLike & { steered?: boolean })[]): RelayItem[][] {
+    const extra: RelayItem[][] = turns.map(() => []);
+    let owner = -1;
+    turns.forEach((turn, i) => {
+        if (turn.role !== 'user') return;
+        const items = relayItemsFromTurn(turn).filter(item => item.kind === 'result');
+        if (turn.steered) {
+            if (owner >= 0) extra[owner].push(...items);
+            return;
+        }
+        owner = items.length ? i : -1;
+    });
+    return extra;
 }
