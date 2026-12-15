@@ -1,4 +1,4 @@
-import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError, badRequest, notFound } from '../errors';
 import { processOperationAdmission } from './process-operation-admission';
@@ -26,8 +26,8 @@ export async function cancelConversation(
     if (workspaceId !== undefined && (!workspaceId.trim() || workspaceId.startsWith('remote:') || workspaceId.includes('@'))) {
         throw badRequest('Cancel requires an exact local workspace ID, not a remote route.');
     }
-    let existing = await store.getProcess(processId);
-    if (!existing && isQueueProcessId(processId)) existing = await store.getProcess(toTaskId(processId));
+    let existing = await getProcessInfo(store, processId);
+    if (!existing && isQueueProcessId(processId)) existing = await getProcessInfo(store, toTaskId(processId));
     const taskId = isQueueProcessId(processId) ? toTaskId(processId) : processId;
     const queueTaskId = existing && !isQueueProcessId(existing.id) ? undefined : taskId;
     const task = queueTaskId === undefined ? undefined : bridge?.getTask?.(queueTaskId);
@@ -38,7 +38,7 @@ export async function cancelConversation(
     }
     const canonicalId = existing?.id ?? toQueueProcessId(taskId);
     return processOperationAdmission.runExclusive(canonicalId, async () => {
-        const current = await store.getProcess(canonicalId);
+        const current = await getProcessInfo(store, canonicalId);
         const queuedTask = queueTaskId === undefined ? undefined : bridge?.getTask?.(queueTaskId);
         if (!current && !queuedTask) throw notFound('Conversation');
         const owner = current?.metadata?.workspaceId ?? queuedTask?.repoId;
@@ -78,14 +78,14 @@ export async function cancelConversation(
         } finally {
             if (timer !== undefined) clearTimeout(timer);
         }
-        const updated = await store.getProcess(canonicalId);
+        const updated = await getProcessInfo(store, canonicalId);
         for (const message of updated?.pendingMessages ?? []) {
             await store.removePendingMessage(canonicalId, message.id);
         }
         if (updated && !TERMINAL_STATUSES.has(updated.status)) {
             await store.updateProcess(canonicalId, { status: 'cancelled', endTime: new Date() });
         }
-        const finalProcess = await store.getProcess(canonicalId);
+        const finalProcess = await getProcessInfo(store, canonicalId);
         const finalTask = queueTaskId === undefined ? undefined : bridge.getTask?.(queueTaskId);
         const remainingTask = bridge.findTaskByProcessId?.(canonicalId);
         if ((!finalProcess && finalTask?.status !== 'cancelled')
