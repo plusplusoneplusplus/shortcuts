@@ -189,7 +189,13 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    /** Set a thread aside for `days` (0 cancels its reminder). */
+    const remindThread = useCallback((threadId: string, days: number) => {
+        if (!groupId) return;
+        const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
+        updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
+    }, [groupId, baseUrl]);
+    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -455,8 +461,22 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        return isThreadResolved(next, adoptedAt) ? { ...next, resolved: true } : next;
+        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        const remindAt = activeReminder(marks[item.id], item);
+        return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/**
+ * A thread's reminder while it still applies: not yet due, and no activity in
+ * the thread since it was set (new activity brings the thread back early).
+ */
+export function activeReminder(mark: { at: string; remindAt?: string } | undefined, item: Pick<ThreadItem, 'activityAt' | 'state'>, now = Date.now()): string | undefined {
+    if (!mark?.remindAt) return undefined;
+    if (Date.parse(mark.remindAt) <= now) return undefined;
+    if (item.state === 'working' || item.state === 'queued' || item.state === 'needs-you') return undefined;
+    if (item.activityAt && Date.parse(item.activityAt) > Date.parse(mark.at)) return undefined;
+    return mark.remindAt;
 }
 
 /** The later of two Resolve / Reopen marks (a chat's own, and the project's), so a Reopen here outlasts an older Resolve there. */
@@ -515,7 +535,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
@@ -592,6 +612,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
         onOpenArtifact: setOpenArtifact,
+        ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
