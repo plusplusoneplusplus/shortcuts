@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { quickAskApi } from '../../../../api/quickAsk';
+import { quickAskAnswer } from '../../../chat/quick-ask/sideNoteRpc';
 import { useCloneBaseUrl } from '../../../../repos/cloneRouting';
 import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskPill } from '../../../chat/quick-ask/QuickAskPill';
@@ -75,7 +75,7 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
     ) => {
         if (!workspaceId) {return;}
         const request = beginRequest(noteId, turnIndex);
-        quickAskApi(workspaceId).answer({
+        quickAskAnswer(workspaceId, {
             selectedText: sel.selectedText,
             contextBefore: sel.contextBefore,
             contextAfter: sel.contextAfter,

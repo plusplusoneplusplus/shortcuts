@@ -780,7 +780,8 @@ Once answered the popover is a multi-turn thread: `QuickAskTurnLayer` passes
 `QuickAskSidenotePopover`'s `reply` control whenever the host wires `onFollowUp`. Follow-ups
 go through
 `useQuickAskSidenotes.followUpSidenote(id, question)` →
-`POST /api/processes/:id/sidenotes/:noteId/follow-up`, which persists the turn so the
+ChatService `SendMessage` with `side_note.side_note_id` (side notes are `ROLE_SIDE_NOTE`
+Messages), which persists the turn so the
 thread survives reload. `retrySidenoteTurn(id, turnIndex)` re-runs a failed turn, index 0
 falling back to the original lookup. The live thread is `ClientSideNote.thread`, derived
 from persisted `turns` on hydrate; a follow-up in flight marks only its own turn `asking`.

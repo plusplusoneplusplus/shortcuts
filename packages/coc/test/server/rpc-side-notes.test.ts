@@ -12,6 +12,8 @@ const KNOWN_PROCESS = 'queue_p1';
 function makeStore(knownIds: string[] = [KNOWN_PROCESS, 'p1']): ProcessStore {
     return {
         getProcess: async (id: string) => (knownIds.includes(id) ? ({ id } as any) : undefined),
+        // DeleteMessage reads the chat when the id isn't a side note: no chat here.
+        getProcessHistory: async () => undefined,
     } as unknown as ProcessStore;
 }
 

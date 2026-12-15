@@ -64,8 +64,14 @@ describe('member ancillary reads', () => {
         expect(JSON.parse(calls[0].body).root).toEqual({ kind: 'ROOT_KIND_REPO', id: 'member' });
     });
     it('hydrates quick-ask side notes on the owner with raw wire workspace identity', async () => {
-        const request = vi.spyOn(getCocClientFor(owner.baseUrl), 'request').mockResolvedValue({ sidenotes: [] });
+        const calls: Array<{ url: string; body: string }> = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            calls.push({ url: String(input), body: new TextDecoder().decode(init?.body as Uint8Array) });
+            return new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
         renderHook(() => useQuickAskSidenotes('chat', 'member'), { wrapper });
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/api/processes/chat/sidenotes?workspace=member'));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        expect(calls[0].url).toBe('https://owner.test/rpc/coc.v1.ChatService/ListMessages');
+        expect(JSON.parse(calls[0].body)).toEqual({ chatId: 'chat', workspaceId: 'member', sideNotesOnly: true });
     });
 });

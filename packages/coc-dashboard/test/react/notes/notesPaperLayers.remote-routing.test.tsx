@@ -4,7 +4,7 @@
  * Regression tests: the notes PDF layers must route their workspace-scoped
  * REST calls through the clone's OWN server, not the local origin.
  *
- *   (B) POST /api/quick-ask/answer?workspace= only validates the id SHAPE, then
+ *   (B) Quick Ask (ChatService SendMessage side_note) only validates the id SHAPE, then
  *       resolves the model config and runs the AI invocation against the LOCAL
  *       dataDir. A local-origin request for a remote clone answered 200 from the
  *       WRONG host with the wrong workspace's model config.
@@ -98,7 +98,7 @@ async function askAboutARegion(workspaceId: string) {
     const field = screen.getByTestId('quick-ask-input-field') as HTMLInputElement;
     fireEvent.change(field, { target: { value: 'what does this show?' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(urls.some(u => u.includes('/quick-ask/answer'))).toBe(true));
+    await waitFor(() => expect(urls.some(u => u.endsWith(".ChatService/SendMessage"))).toBe(true));
 }
 
 const find = (fragment: string) => urls.find(u => u.includes(fragment));
@@ -113,8 +113,8 @@ beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
         const url = String(input);
         urls.push(url);
-        if (url.includes('/quick-ask/answer')) {
-            return Promise.resolve(jsonResponse({ answer: 'A throughput chart.', model: 'm1' }));
+        if (url.endsWith('.ChatService/SendMessage')) {
+            return Promise.resolve(jsonResponse({ message: { role: 'ROLE_SIDE_NOTE', parts: [{ id: 'p1', text: 'A throughput chart.' }], sideNote: { model: 'm1' } } }));
         }
         return Promise.resolve(jsonResponse({}));
     }));
@@ -135,8 +135,8 @@ describe('quick-ask — remote-clone request routing', () => {
 
         // (B) The AI invocation must run on the workspace's OWN host — a
         // local-origin POST answers 200 from the wrong machine.
-        const answer = find('/quick-ask/answer')!;
-        expect(answer).toBe(`${REMOTE_BASE}/api/quick-ask/answer?workspace=${REMOTE_WS}`);
+        const answer = find('.ChatService/SendMessage')!;
+        expect(answer).toBe(`${REMOTE_BASE}/rpc/coc.v1.ChatService/SendMessage`);
         // No local fallthrough anywhere in the flow.
         expect(urls.every(u => u.startsWith(REMOTE_BASE))).toBe(true);
     });
@@ -144,7 +144,7 @@ describe('quick-ask — remote-clone request routing', () => {
     it('a local (unregistered) workspace keeps posting to relative local-origin URLs', async () => {
         await askAboutARegion(LOCAL_WS);
 
-        expect(find('/quick-ask/answer')!).toBe(`/api/quick-ask/answer?workspace=${LOCAL_WS}`);
+        expect(find('.ChatService/SendMessage')!.startsWith(REMOTE_BASE)).toBe(false);
     });
 });
 

@@ -398,14 +398,15 @@ workspace-based lookup and attachment fallback.
 ### Notes, PDFs, and quick ask
 
 `PdfQuickAskLayer`, `PdfRegionAskLayer`, and `NoteQuickAskLayer` call
-`requestForWorkspace(workspaceId, path, opts)`.
+`quickAskAnswer(workspaceId, …)` (features/chat/quick-ask/sideNoteRpc.ts), which
+sends ChatService `SendMessage` with `side_note` on the workspace's own client.
 
 The dangerous case is the routes that only validate the id **shape**:
-`POST /api/quick-ask/answer?workspace=` never looks the workspace up, so a local-origin
-call runs the model on the **wrong host** with the wrong workspace's model config and
-returns 200. `/api/processes/:id/sidenotes` behaves the same (`isValidWorkspaceId`
-only) — hence `useQuickAskSidenotes` routes its hydrate GET, lookup POST, and DELETE
-through `requestForWorkspace` rather than writing a
+Quick Ask (`SendMessage` with `side_note`, no chat) never looks the workspace up, so a
+local-origin call runs the model on the **wrong host** with the wrong workspace's model
+config. Side notes behave the same (`isValidWorkspaceId` only) — hence
+`useQuickAskSidenotes` sends its ListMessages (`side_notes_only`), SendMessage and
+DeleteMessage through `sideNoteRpc(workspaceId, owner)` rather than writing a
 `{dataDir}/repos/<remote-id>/chat-sidenotes/<sha256(processId)>.json` tree to local
 disk.
 

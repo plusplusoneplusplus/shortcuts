@@ -90,12 +90,6 @@ service ChatService {
   // default provider's CLI (the desktop's Launch CLI button). Nothing is
   // tracked as a chat.
   rpc LaunchTerminal(LaunchTerminalRequest) returns (LaunchTerminalResponse);
-  // Quick Ask side-notes on a chat's assistant turns (side_note.proto).
-  rpc ListSideNotes(ListSideNotesRequest) returns (ListSideNotesResponse);
-  rpc CreateSideNote(CreateSideNoteRequest) returns (CreateSideNoteResponse);
-  rpc ReplySideNote(ReplySideNoteRequest) returns (ReplySideNoteResponse);
-  rpc DeleteSideNote(DeleteSideNoteRequest) returns (DeleteSideNoteResponse);
-  rpc QuickAsk(QuickAskRequest) returns (QuickAskResponse);
 }
 
 enum ChatKind {
@@ -452,6 +446,8 @@ enum Role {
   ROLE_UNSPECIFIED = 0;
   ROLE_USER = 1;
   ROLE_ASSISTANT = 2;
+  // A Quick Ask side note (Message.side_note); never part of the conversation.
+  ROLE_SIDE_NOTE = 3;
 }
 
 message Message {
@@ -479,6 +475,8 @@ message Message {
   bool archived = 11;
   // When it was pinned; unset when not pinned.
   google.protobuf.Timestamp pinned_at = 12;
+  // ROLE_SIDE_NOTE messages: the selection and the thread (side_note.proto).
+  SideNote side_note = 16;
 }
 
 // The chat a message came from.
@@ -935,6 +933,9 @@ message ListMessagesRequest {
   bool pinned_only = 11;
   // Workspace that owns the chat, when the id alone is ambiguous (as GetChat's).
   string workspace_id = 12;
+  // Only the chat's side notes (ROLE_SIDE_NOTE), oldest first, all in one
+  // page; needs workspace_id.
+  bool side_notes_only = 13;
 }
 
 message GetAttachmentRequest {
@@ -982,6 +983,9 @@ message SendMessageRequest {
   string workspace_id = 10;
   // Answer with delivery only: message and chat stay unset.
   bool delivery_only = 11;
+  // Ask a Quick Ask side note about a selection instead (side_note.proto):
+  // the answer comes back as a ROLE_SIDE_NOTE message and chat stays unset.
+  SideNoteRequest side_note = 12;
 }
 
 message SendMessageResponse {
@@ -1049,8 +1053,10 @@ message UpdateMessageResponse {
 
 message DeleteMessageRequest {
   string chat_id = 1;
-  // A user message's id, or a QueuedMessage.id.
+  // A user message's id, a QueuedMessage.id, or a side note's id.
   string message_id = 2;
+  // The chat's workspace; needed to delete a side note (chat stays unset then).
+  string workspace_id = 3;
 }
 
 message DeleteMessageResponse {
@@ -1149,7 +1155,7 @@ message WatchChatResponse {
     PartUpdate part = 3;
     // Sent every 15 seconds while nothing else is sent.
     bool heartbeat = 4;
-    // A message removed by EditMessage or RetryLastTurn.
+    // A message removed by an edit or retry (UpdateMessage "text") or a rewind.
     string removed_message_id = 5;
     // With WatchChatRequest.activity: one live event.
     ChatActivity activity = 6;

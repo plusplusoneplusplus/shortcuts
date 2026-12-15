@@ -289,6 +289,26 @@ describe('mock CoC server', () => {
         expect(b.message?.id).toBe(a.message?.id);
     });
 
+    it('asks, follows up, lists and deletes side notes as ROLE_SIDE_NOTE messages', async () => {
+        const chats = client(ChatService);
+        const base = { chatId: 'chat-global-2', workspaceId: 'global-workspace-00' };
+        const created = await chats.sendMessage({ ...base, text: '', sideNote: { turnIndex: 1, anchor: { selectedText: 'Daly formula' } } });
+        const note = created.message!;
+        expect(note.role).toBe(Role.SIDE_NOTE);
+        expect(note.sideNote?.label).toBe('Daly formula');
+        expect(created.chat).toBeUndefined();
+        const reply = await chats.sendMessage({ ...base, text: 'why?', sideNote: { sideNoteId: note.id } });
+        expect(reply.message?.sideNote?.turns.map(t => t.question)).toEqual([undefined, 'why?']);
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages.map(m => m.id)).toEqual([note.id]);
+        await chats.deleteMessage({ ...base, messageId: note.id });
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages).toEqual([]);
+        const quick = await chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'tensor' } } });
+        expect(quick.message?.id).toBe('');
+        expect(quick.message?.parts[0]?.kind.value).toContain('tensor');
+        await expect(chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'a' } } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('answers a pending question and clears it', async () => {
         const chats = client(ChatService);
         const { chat } = await chats.answerQuestion({ chatId: 'chat-coc-icon', questionId: 'q-icon', answer: 'Monogram' });

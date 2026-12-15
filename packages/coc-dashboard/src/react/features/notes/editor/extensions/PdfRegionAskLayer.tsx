@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import { quickAskApi } from '../../../../api/quickAsk';
+import { quickAskAnswer } from '../../../chat/quick-ask/sideNoteRpc';
 import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
@@ -91,7 +91,7 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
         noteId: string,
     ) => {
         if (!workspaceId) {return;}
-        quickAskApi(workspaceId).answer({
+        quickAskAnswer(workspaceId, {
             image: capture.image,
             question,
             // Loose grounding: the selectable text on the region's page, if any.

@@ -575,6 +575,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const sideNotes = createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId));
     const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
         listChats: (req) => {
             if (req.projectFeed) {
@@ -680,6 +681,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         listMessages: (req) => {
             store.chat(req.chatId);
+            if (req.sideNotesOnly) {return { messages: sideNotes.list(req.chatId), nextPageToken: '' };}
             if (req.pinnedOnly) {
                 const pinned = store.data.messages.filter(m => m.chatId === req.chatId && m.pinned)
                     .sort((a, b) => Number((b.pinnedAt?.seconds ?? 0n) - (a.pinnedAt?.seconds ?? 0n)));
@@ -698,6 +700,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return { attachment };
         },
         sendMessage: (req) => {
+            if (req.sideNote) {return { message: sideNotes.send(req) };}
             const previous = store.sentFor(req.idempotencyKey);
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
@@ -802,6 +805,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 const [queued] = target.queued.splice(queuedAt, 1);
                 return { text: queued.text, images: [], messagesRemoved: 0, chat: store.touch(target) };
             }
+            if (sideNotes.delete(target.id, req.messageId)) {return { text: '', images: [], messagesRemoved: 0 };}
             idleOrThrow(target);
             const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
             if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
@@ -848,7 +852,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock runs no Ralph loops or dreams, so no chat groups.
         listChatGroups: () => ({ groups: [] }),
         // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
-        ...createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId)),
         launchTerminal: (req) => ({
             workingDirectory: req.workingDirectory || '/', provider: 'copilot', launched: false, terminal: '',
             reason: 'The mock server has no terminal.', command: 'copilot --yolo',

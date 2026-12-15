@@ -2,12 +2,17 @@ syntax = "proto3";
 
 package coc.v1;
 
-import "google/protobuf/timestamp.proto";
-
-// Quick Ask side-notes: a cheap one-shot AI lookup on a text selection inside
-// an assistant turn of a chat. Side-notes never enter the conversation. The
-// ChatService side-note RPCs and QuickAsk answer FailedPrecondition while the
-// admin features.quickAskSidenotes flag is off.
+// Quick Ask side notes: a cheap one-shot AI lookup on a text selection inside
+// an assistant turn of a chat. Side notes are Messages with role
+// ROLE_SIDE_NOTE that never enter the conversation:
+// - ListMessages side_notes_only lists a chat's side notes.
+// - SendMessage with side_note asks (and, with chat_id, saves) one; with
+//   side_note.side_note_id it adds a follow-up to that side note's thread.
+// - SendMessage with side_note and no chat_id is Quick Ask on a note or PDF
+//   selection: answered, nothing saved.
+// - DeleteMessage with a side note's id deletes it.
+// These answer FailedPrecondition while the admin features.quickAskSidenotes
+// flag is off.
 
 // Where the selection sits in the turn, kept for fuzzy relocation.
 message SideNoteAnchor {
@@ -20,7 +25,7 @@ message SideNoteAnchor {
   string fingerprint = 4;
 }
 
-// One question and answer of a side-note thread or a QuickAsk history.
+// One question and answer of a side note thread or a Quick Ask history.
 message SideNoteTurn {
   // Unset on the first turn's default "explain this" lookup.
   optional string question = 1;
@@ -28,85 +33,35 @@ message SideNoteTurn {
   string answer = 2;
 }
 
+// Message.side_note: what a ROLE_SIDE_NOTE message is about. The message's
+// text part is the first answer (Markdown).
 message SideNote {
-  string id = 1;
-  string chat_id = 2;
   // Index of the assistant turn the selection is in.
-  int32 turn_index = 3;
-  SideNoteAnchor anchor = 4;
-  optional string question = 5;
-  // Markdown answer of the first turn.
-  string answer = 6;
+  int32 turn_index = 1;
+  SideNoteAnchor anchor = 2;
+  optional string question = 3;
   // Chip label: the start of the selection.
-  string label = 7;
-  optional string model = 8;
+  string label = 4;
+  optional string model = 5;
   // The whole thread once a follow-up was answered; turn 0 mirrors
-  // question/answer. Empty means a single turn.
-  repeated SideNoteTurn turns = 9;
-  google.protobuf.Timestamp created_at = 10;
+  // question and the message text. Empty means a single turn.
+  repeated SideNoteTurn turns = 6;
+  // Quick Ask on an image crop: a vision model answered.
+  bool used_vision = 7;
 }
 
-message ListSideNotesRequest {
-  string chat_id = 1;
-  string workspace_id = 2;
-}
-
-message ListSideNotesResponse {
-  repeated SideNote side_notes = 1;
-}
-
-// CreateSideNote runs the lookup and saves the answer.
-message CreateSideNoteRequest {
-  string chat_id = 1;
-  string workspace_id = 2;
-  int32 turn_index = 3;
-  SideNoteAnchor anchor = 4;
-  // Unset or blank asks for a brief explanation of the selection.
-  optional string question = 5;
-}
-
-message CreateSideNoteResponse {
-  SideNote side_note = 1;
-}
-
-// ReplySideNote answers a follow-up question with the saved thread as history
-// and appends the turn. ResourceExhausted once the thread has 10 turns.
-message ReplySideNoteRequest {
-  string chat_id = 1;
-  string workspace_id = 2;
-  string side_note_id = 3;
-  string question = 4;
-}
-
-message ReplySideNoteResponse {
-  SideNote side_note = 1;
-}
-
-message DeleteSideNoteRequest {
-  string chat_id = 1;
-  string workspace_id = 2;
-  string side_note_id = 3;
-}
-
-message DeleteSideNoteResponse {}
-
-// QuickAsk is the same grounded lookup for a note or PDF selection, with no
-// chat and nothing saved. The client sends the earlier turns as history.
-message QuickAskRequest {
-  string workspace_id = 1;
-  string selected_text = 2;
-  string context_before = 3;
-  string context_after = 4;
-  optional string question = 5;
-  // At most the last 10 turns are used.
-  repeated SideNoteTurn history = 6;
-  // A base64 image data URL of a region crop: a vision model reads it, and
-  // selected_text may be empty.
-  string image = 7;
-}
-
-message QuickAskResponse {
-  string answer = 1;
-  string model = 2;
-  bool used_vision = 3;
+// SendMessageRequest.side_note: ask about a selection instead of sending into
+// the conversation. SendMessageRequest.text is the question (blank asks for a
+// brief explanation); workspace_id is required.
+message SideNoteRequest {
+  // Follow-up in this saved side note's thread (ResourceExhausted once it has
+  // 10 turns); the fields below are ignored.
+  string side_note_id = 1;
+  int32 turn_index = 2;
+  SideNoteAnchor anchor = 3;
+  // Quick Ask (no chat_id) only: earlier turns, at most the last 10 used.
+  repeated SideNoteTurn history = 4;
+  // Quick Ask only: a base64 image data URL of a region crop; a vision model
+  // reads it and anchor.selected_text may be empty.
+  string image = 5;
 }
