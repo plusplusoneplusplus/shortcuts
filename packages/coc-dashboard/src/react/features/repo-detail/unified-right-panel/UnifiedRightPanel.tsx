@@ -1968,8 +1968,14 @@ export function UnifiedRightPanel({
         return switched;
     }, [dock.setTarget]);
 
-    const toggleMenu = useCallback(() => {
-        menuTriggerRef.current = document.activeElement as HTMLElement | null;
+    // The menu drops down under whichever button opened it. Read the button
+    // off the click itself: Safari does not focus buttons on click, so
+    // document.activeElement is not reliably the trigger.
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    const toggleMenu = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
+        const trigger = event?.currentTarget ?? null;
+        menuTriggerRef.current = trigger ?? document.activeElement as HTMLElement | null;
+        setMenuAnchor(trigger);
         setMenuOpen(prev => !prev);
     }, []);
 
@@ -2065,6 +2071,7 @@ export function UnifiedRightPanel({
                 {menuOpen && (
                     <div ref={menuRef} className="contents">
                         <UnifiedPanelOpenMenu
+                            anchor={menuAnchor}
                             settingsAvailable={settingsAvailable}
                             onOpenCocAddress={openCocPage}
                             gitAvailable={gitMenuTarget !== null || groupRootGitAvailable}
