@@ -12,7 +12,7 @@ vi.mock('../../src/react/api/serverChanges', async (importOriginal) => {
     return {
         ...actual,
         subscribeServerChanges: (client: unknown, topic: string, listener: (workspaceIds: string[], ids: string[]) => void) => serverChangesFake.subscribe(topic, listener, serverKeyOf(client)),
-        subscribeServerConnected: (client: unknown, listener: () => void) => serverChangesFake.subscribeConnected(listener, serverKeyOf(client)),
+        subscribeServerConnected: (client: unknown, listener: (reconnect: boolean) => void) => serverChangesFake.subscribeConnected(listener, serverKeyOf(client)),
         serverChangesLive: () => serverChangesFake.live,
         resetServerChanges: () => serverChangesFake.reset(),
     };

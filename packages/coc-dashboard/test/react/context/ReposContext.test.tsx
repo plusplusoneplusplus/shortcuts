@@ -17,6 +17,11 @@ const webSocketMock = vi.hoisted(() => ({
     disconnect: vi.fn(),
 }));
 const groupBadgeMocks = vi.hoisted(() => ({ enabled: false, getRepoGroupChats: vi.fn() }));
+vi.mock('../../../src/react/repos/repoGitRead', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../src/react/repos/repoGitRead')>();
+    return { ...actual, listRepoGit: vi.fn(actual.listRepoGit) };
+});
+
 vi.mock('../../../src/react/hooks/feature-flags/useRepoGroupAggregatedChatsEnabled', () => ({
     useRepoGroupAggregatedChatsEnabled: () => groupBadgeMocks.enabled,
 }));
@@ -102,7 +107,9 @@ import { getCocClientFor } from '../../../src/react/api/cocClient';
 import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { emitChatChange } from '../../helpers/chat-changes';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
+import { listRepoGit } from '../../../src/react/repos/repoGitRead';
 import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
+import { holdBackgroundReads, releaseBackgroundReads } from '../../../src/react/api/backgroundReads';
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -555,6 +562,87 @@ describe('ReposContext', () => {
         expect(vi.mocked(fetchBadgeCounts)).toHaveBeenCalledWith(undefined, ['ws-1', 'ws-2']);
         expect(fetchUnseenCount).not.toHaveBeenCalled();
         expect(attention).not.toHaveBeenCalled();
+    });
+
+    describe('one server with 13 repos', () => {
+        const remoteUrl = 'http://127.0.0.1:4100';
+        const names = Array.from({ length: 13 }, (_, i) => `r${i}`);
+        const manyRepos = () => {
+            const aggregate = remoteAggregate('srv-13', remoteUrl, names[0]);
+            aggregate.workspaces = tagRemoteWorkspaces(
+                { id: 'srv-13', label: 'srv-13' }, remoteUrl,
+                names.map(id => ({ id, name: id, rootPath: `/repos/${id}` })), false, { connection: 'online' },
+            );
+            aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate);
+        };
+        const batchFake = () => {
+            const batch = vi.fn(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, id === 'r4' ? 2 : 0])));
+            (getCocClientFor(remoteUrl).workspaces as unknown as Record<string, unknown>).ralphAttentionBatch = batch;
+            return batch;
+        };
+
+        it('refreshes ralph attention with one request for the server and gives the badge to the right repo', async () => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const batch = batchFake();
+            const perRepo = fakeRalphAttention(getCocClientFor(remoteUrl)).mockResolvedValue({ count: 0 });
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
+            await act(async () => emitServerChange('ralph', [], [], remoteUrl));
+            await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+            expect(batch.mock.calls[0][0]).toEqual(names);
+            const badges = () => JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts;
+            await waitFor(() => expect(badges()[buildRemoteCloneKey('srv-13', 'r4')]).toBe(2));
+            expect(badges()[buildRemoteCloneKey('srv-13', 'r5')]).toBe(0);
+            expect(perRepo).not.toHaveBeenCalled();
+        });
+
+        it('does not refresh again on the first stream connect, only on a reconnect', async () => {
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const batch = batchFake();
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
+            await act(async () => emitServerConnected(remoteUrl, false));
+            expect(batch).not.toHaveBeenCalled();
+            await act(async () => emitServerConnected(remoteUrl, true));
+            await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+        });
+
+        it('refreshes git info in small groups, so one slow repo holds back only its own group', async () => {
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const asked: string[][] = [];
+            vi.mocked(listRepoGit).mockImplementation(async (_client, ids) => {
+                asked.push(ids);
+                return Object.fromEntries(ids.map(id => [id, null]));
+            });
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
+            await act(async () => emitServerChange('git', [], [], remoteUrl));
+            await waitFor(() => expect(asked.length).toBe(3));
+            expect(asked.flat()).toEqual(names);
+            expect(Math.max(...asked.map(group => group.length))).toBeLessThanOrEqual(5);
+        });
+    });
+
+    it('holds badge, git and attention reads until the open chat has loaded', async () => {
+        holdBackgroundReads('#repos/ws-1');
+        try {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map([['ws-1', { unread: 0, ralphAwaitingInput: 1 }]]));
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalled());
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(fetchBadgeCounts).not.toHaveBeenCalled();
+            expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+            await act(async () => releaseBackgroundReads());
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalledTimes(1));
+            expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).toHaveBeenCalledTimes(1);
+        } finally {
+            releaseBackgroundReads();
+        }
     });
 
     it('routes clone attention by owner when local and remote workspaces share an id', async () => {

@@ -197,7 +197,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
     const impl: ServiceImpl<typeof AutomationService> = {
         async listAutomations(req) {
-            if (req.ralph) {return { automations: await ralph.list(req.repoId, req.awaitingInputOnly) };}
+            if (req.ralph) {return { automations: await ralph.list(req.repoId, req.awaitingInputOnly, req.repoIds) };}
             let workspaceIds: string[];
             if (req.projectId) {
                 const members = req.projectOnly ? [] : await resolveRepoGroupMembers(deps.dataDir, deps.store as ProcessStore, req.projectId);

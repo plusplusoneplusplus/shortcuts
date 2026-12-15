@@ -53,6 +53,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
+import { afterOpenChat } from '../../api/backgroundReads';
 import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
@@ -568,29 +569,39 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         }
     }, [queueDispatch, routeId]);
 
+    const probedChatRef = useRef('');
+    useEffect(() => () => { probedChatRef.current = ''; }, [selectedTaskId, routeId]);
     // Clear selection if the selected task is no longer reachable.
     // Tasks from deep-links may not appear in the paginated history list,
     // so we verify via the API before clearing.
     useEffect(() => {
         if (!selectedTaskId || loading || unresolvedRemote) return;
         const allTasks = [...running, ...queued, ...history];
-        if (findBySelectedId(allTasks, selectedTaskId)) return;
+        if (findBySelectedId(allTasks, selectedTaskId)) {
+            probedChatRef.current = '';
+            return;
+        }
 
-        let cancelled = false;
+        // One probe per chat: the lists change many times while they load, and each
+        // change used to start another GetChat for the chat that is already open.
+        const probeKey = `${routeId}|${selectedTaskId}`;
+        if (probedChatRef.current === probeKey) return;
+        probedChatRef.current = probeKey;
+        const cancelled = () => probedChatRef.current !== probeKey;
         // selectedTaskId is always a processId; probe /processes/ first, fall back to /queue/
-        const probeProcess = chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' })
+        const probeProcess = afterOpenChat(() => chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' }))
             .then((data: any) => {
-                if (cancelled) return;
+                if (cancelled()) return;
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
                 return readQueueTask(cloneClient, bareId).then((qData: any) => {
-                    if (cancelled) return;
+                    if (cancelled()) return;
                     if (!qData?.task) throw new Error('not found');
                 });
             })
             .catch(() => {
-                if (cancelled) return;
+                if (cancelled()) return;
                 // An explicit URL is the requested identity even if the owner
                 // cannot find it. Keep ChatDetail mounted to show its read error.
                 // A route restored from memory is not a request: the chat may
@@ -601,7 +612,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 leaveMissingChat();
             });
         void probeProcess;
-        return () => { cancelled = true; };
     }, [selectedTaskId, running, queued, history, loading, unresolvedRemote, leaveMissingChat, routeId, cloneClient]);
 
     // The list probe above cannot see every stale chat: a remembered route can

@@ -1,6 +1,6 @@
 /** Test double behind test/shims/server-changes.ts. */
 type ChangeListener = ((workspaceIds: string[], ids: string[]) => void) & { server?: string };
-type ConnectListener = (() => void) & { server?: string };
+type ConnectListener = ((reconnect: boolean) => void) & { server?: string };
 
 export const serverChangesFake = {
     live: false,
@@ -13,8 +13,8 @@ export const serverChangesFake = {
         set.add(own);
         return () => { set!.delete(own); };
     },
-    subscribeConnected(listener: () => void, server = ''): () => void {
-        const own: ConnectListener = Object.assign(() => listener(), { server });
+    subscribeConnected(listener: (reconnect: boolean) => void, server = ''): () => void {
+        const own: ConnectListener = Object.assign((reconnect: boolean) => listener(reconnect), { server });
         this.connectListeners.add(own);
         return () => { this.connectListeners.delete(own); };
     },
@@ -42,8 +42,8 @@ export function emitServerChange(topic: string, workspaceIds: string[] = [], ids
 }
 
 /** Tell subscribers the change stream (re)connected: all, or only those of `server` when given. */
-export function emitServerConnected(server?: string): void {
+export function emitServerConnected(server?: string, reconnect = true): void {
     for (const listener of [...serverChangesFake.connectListeners]) {
-        if (server === undefined || listener.server === server) listener();
+        if (server === undefined || listener.server === server) listener(reconnect);
     }
 }

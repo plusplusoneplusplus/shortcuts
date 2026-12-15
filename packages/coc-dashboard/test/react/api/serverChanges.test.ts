@@ -142,6 +142,27 @@ describe('subscribeServerChanges', () => {
         }
     });
 
+    it('keeps the stream open when the last listener leaves and another joins in the same tick', async () => {
+        let release!: () => void;
+        const hold = new Promise<void>(r => { release = r; });
+        const fetchMock = vi.fn().mockResolvedValue(streamResponse([{ heartbeat: true }, { subscriptionId: 'changes', synced: true }], {}, hold));
+        const client = clientAt('https://swap.test', fetchMock);
+        const first = vi.fn();
+        const stopFirst = subscribeServerChanges(client, 'chats', first);
+        await vi.waitFor(() => expect(serverChangesLive(client)).toBe(true));
+        stopFirst();
+        const second = vi.fn();
+        const stopSecond = subscribeServerChanges(client, 'chats', second);
+        await Promise.resolve();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+        expect(serverChangesLive(client)).toBe(true);
+        stopSecond();
+        await Promise.resolve();
+        expect(serverChangesLive(client)).toBe(false);
+        release();
+    });
+
     it('opens one changes stream per server and calls listeners of the changed topic', async () => {
         let release!: () => void;
         const hold = new Promise<void>(r => { release = r; });
@@ -165,6 +186,7 @@ describe('subscribeServerChanges', () => {
         expect(new TextDecoder().decode((init.body as Uint8Array).subarray(5))).toContain('"changes"');
         stopChats();
         stopProjects();
+        await Promise.resolve();
         expect(serverChangesLive(client)).toBe(false);
         expect(init.signal.aborted).toBe(true);
         release();
