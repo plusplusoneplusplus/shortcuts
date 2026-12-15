@@ -21,7 +21,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 
 let cronsEnabledValue = false;
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isFeatureEnabled: () => false,
     isChatFoldersEnabled: () => false,
     getApiBase: () => '',

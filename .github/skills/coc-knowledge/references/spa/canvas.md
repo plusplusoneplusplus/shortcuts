@@ -690,7 +690,7 @@ tables, and canvas embeds stay inline. CSV files render as text; PDF, Office, me
 and archives have no general file viewer. File tabs offer Download for unsupported,
 oversized, and binary previews through the same owning server's authorized endpoint.
 
-With `features.htmlPageTab` on in the desktop host, assistant `.html`/`.htm`
+In the desktop host, assistant `.html`/`.htm`
 links resolve through `resolveSourceCanvasTarget` and open through
 `window.cocDesktop.htmlPage.open`; repo-group relative paths first use the
 preview endpoint to identify the owning member. The owning local server then

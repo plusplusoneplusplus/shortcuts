@@ -101,7 +101,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.workItemsWorkflowEnabled).toBe(false);
         expect(result.features.gitWorktreeExecutionEnabled).toBe(false);
         expect(result.features.explorerEditorTabsEnabled).toBe(true);
-        expect(result.features.schedulerDelayHintEnabled).toBe(true);
         expect(result.features.chatFoldersEnabled).toBe(false);
         expect(result.features.repoGroupAggregatedChatsEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
@@ -111,11 +110,8 @@ describe('buildRuntimeDashboardConfig', () => {
         ]) {
             expect(result.features).not.toHaveProperty(retired);
         }
-        expect(result.features.browserTabShortcutsEnabled).toBe(true);
         expect(result.features.explorerDeleteEnabled).toBe(true);
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
-        expect(result.features.railManualRefreshEnabled).toBe(true);
-        expect(result.features.railStatusActionsEnabled).toBe(true);
     });
 
     it('exposes annotation changes live without enabling AI browser control', () => {
@@ -137,15 +133,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(features).not.toHaveProperty('binaryFileRevealEnabled');
     });
 
-    it.each([false, true])('retains explicit collapsed-sidebar settings in runtime config (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({
-            features: { railManualRefresh: enabled, railStatusActions: !enabled },
-        });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.railManualRefreshEnabled).toBe(enabled);
-        expect(result.features.railStatusActionsEnabled).toBe(!enabled);
-    });
-
     it('always advertises chat history paging, even when an old config file sets it false', () => {
         expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('chatHistoryPagingEnabled');
         const svc = createMockRuntimeConfigService({
@@ -158,24 +145,10 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             features: {
                 explorerEditorTabs: false,
-                schedulerDelayHint: false,
             },
         });
         const features = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features;
         expect(features.explorerEditorTabsEnabled).toBe(false);
-        expect(features.schedulerDelayHintEnabled).toBe(false);
-    });
-
-    it('exposes the diff file picker flag, on by default and live-toggleable off', () => {
-        expect(buildRuntimeDashboardConfig(createMockRuntimeConfigService({}), 'my-host', '127.0.0.1').features.diffFilePickerEnabled).toBe(true);
-        const svc = createMockRuntimeConfigService({ features: { diffFilePicker: false } });
-        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.diffFilePickerEnabled).toBe(false);
-    });
-
-    it('exposes the HTML page tab flag, on by default and live-toggleable off', () => {
-        expect(buildRuntimeDashboardConfig(createMockRuntimeConfigService({}), 'my-host', '127.0.0.1').features.htmlPageTabEnabled).toBe(true);
-        const svc = createMockRuntimeConfigService({ features: { htmlPageTab: false } });
-        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.htmlPageTabEnabled).toBe(false);
     });
 
     it('reflects features.gitWorktreeExecution = true from config (AC-01 capability flag)', () => {
@@ -462,7 +435,6 @@ describe('AC-01: workItems.hierarchy.enabled live enablement end-to-end', () => 
     });
 });
 
-
 describe('AC-01 effortLevels.enabled live opt-out end-to-end', () => {
     it('effortLevels.enabled=false update through service is reflected in runtime dashboard config', async () => {
         const fs = await import('fs');
@@ -526,7 +498,6 @@ describe('commit chat lens feature flag', () => {
         }
     });
 });
-
 
 describe('AC-05: ralph.enabled live enablement end-to-end', () => {
     it('ralph.enabled update through service is reflected in runtime dashboard config', async () => {
@@ -668,7 +639,6 @@ describe('AC-08: live-classified route registration', () => {
         expect(cronField!.runtime).toBe('restartRequired');
     });
 });
-
 
 describe('graduated layout settings', () => {
     it('accepts saved false values without publishing retired runtime switches', () => {

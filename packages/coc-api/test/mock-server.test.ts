@@ -134,19 +134,19 @@ describe('mock CoC server', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('serves the project settings: repos to add, environments, auto-continue', async () => {
+    it('serves the project settings: repos to add, saved environments, auto-continue, where chats run', async () => {
         const projects = client(ProjectService);
         const { repos } = await projects.listRepos({});
         expect(repos.map(r => r.name)).toEqual(['blog', 'coc-ios', 'notes', 'shortcuts']);
-        const { environments } = await projects.listEnvironments({});
-        expect(environments.map(e => e.id)).toEqual(['', 'local', 'server-devbox']);
+        const { environments } = await projects.listSavedEnvironments({});
+        expect(environments.map(e => e.name)).toEqual(['Node app']);
         const { project } = await projects.updateProject({
-            project: { id: 'proj-blog', usageLimitAutoRetry: true, environmentId: 'server-devbox' },
-            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+            project: { id: 'proj-blog', usageLimitAutoRetry: true, runServerId: 'server-devbox' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] },
         });
         expect(project?.usageLimitAutoRetry).toBe(true);
-        expect(project?.environmentId).toBe('server-devbox');
-        await expect(projects.updateProject({ project: { id: 'proj-blog', environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+        expect(project?.runServerId).toBe('server-devbox');
+        await expect(projects.updateProject({ project: { id: 'proj-blog', runServerId: 'nope' }, updateMask: { paths: ['run_server_id'] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
@@ -1175,10 +1175,10 @@ describe('mock CoC server: project context', () => {
     });
 });
 
-describe('mock EnvironmentService', () => {
+describe('mock ProjectService saved environments', () => {
     it('lists, creates, updates and deletes saved environments', async () => {
-        const { createMockEnvironmentService, defaultMockEnvironments } = await import('../src/mock/mock-environments');
-        const svc = createMockEnvironmentService(defaultMockEnvironments()) as any;
+        const { createMockEnvironments, defaultMockEnvironments } = await import('../src/mock/mock-environments');
+        const svc = createMockEnvironments(defaultMockEnvironments()) as any;
         expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.name)).toEqual(['Node app']);
         const { environment } = await svc.createSavedEnvironment({ environment: { name: 'Py', repos: [], variables: {} }, secrets: { KEY: 'v' } });
         expect(environment.secretNames).toEqual(['KEY']);

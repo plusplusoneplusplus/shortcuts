@@ -138,8 +138,8 @@ describe('owner-qualified artifacts', () => {
                 if (process.platform !== 'win32') throw error;
             }
             const store = createMockProcessStore({ initialWorkspaces: [{ id: 'same', name: 'Repo', rootPath: root }] });
-            // The shim answers ResolveFile through client.request on the old path; serve it
-            // with the real server-side resolve (the FileService ResolveFile handler's ops).
+            // The shim answers the GetFile stat through client.request on the old path; serve it
+            // with the real server-side resolve (the FileService GetFile stat handler's ops).
             const previews = createFilePreviewOps(store, dataDir);
             publishDashboardTopology('viewer', rows());
             serve(async url => {

@@ -12,7 +12,6 @@ const prefsMocks = vi.hoisted(() => ({
 
 // Mock getApiBase so fetch URLs are predictable.
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',

@@ -214,8 +214,7 @@ close only the menu session that admitted them.
 The ALL and AP pause pills share per-scope repeating delay settings: presets, Off,
 and custom integer minutes from 1 through 1440. `RepoChatTab` reads queue stats and
 writes through the workspace-routed `QueueClient.setTaskDelay`, refreshing after success;
-failures retain confirmed configuration. With live Appearance flag
-`features.schedulerDelayHint` enabled (default on), `SchedulerDelayHint` displays each
+failures retain confirmed configuration. `SchedulerDelayHint` displays each
 scope's confirmed interval, independent of pause state and active cooldowns. Unknown,
 invalid or mixed aggregate values produce no hint. Narrow containers retain the clock
 and accessible interval while hiding interval text.
@@ -230,8 +229,6 @@ use the existing one-second clock, with manual pause taking precedence over coun
 
 ### Sidebar refresh ownership
 
-`features.railManualRefresh` is a default-on live Appearance setting. Missing
-config or SPA bootstrap flags enable it; explicit saved false disables it.
 `RepoChatTab.handleRefresh` admits one manual refresh at a time and shares the
 expanded list's queue, history, workflow-run and group-pin scope. Collapsed
 surfaces also await `RailPinnedJobs`' full pinned read; aggregate groups supply

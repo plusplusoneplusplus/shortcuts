@@ -23,7 +23,6 @@ import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySetting
 import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../../utils/config';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
-import { useQuickAskSidenotesEnabled } from '../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
@@ -169,8 +168,7 @@ interface ConversationTurnBubbleProps {
     openNotePath?: string;
     /**
      * Quick Ask side-notes for this process (persisted + optimistic), filtered
-     * per turn inside the bubble. Only used on assistant turns when the
-     * admin `features.quickAskSidenotes` flag is on.
+     * per turn inside the bubble. Only used on assistant turns.
      */
     sidenotes?: ClientSideNote[];
     /** Run a Quick Ask lookup for a captured selection in this turn. */
@@ -1448,7 +1446,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const assistantProvider = turn.provider ?? provider;
     const assistantProviderLabel = getProviderLabel(assistantProvider);
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
-    const quickAskSidenotesEnabled = useQuickAskSidenotesEnabled();
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
@@ -2469,21 +2466,20 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
                     )}
-                    {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
+                    {!isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}
                             turnIndex={turnIndex}
                             streaming={turn.streaming}
-                            askEnabled={quickAskSidenotesEnabled}
                             onReply={onReplyToSelection}
-                            notes={quickAskSidenotesEnabled ? (sidenotes ?? []).filter(n => n.turnIndex === turnIndex) : []}
+                            notes={(sidenotes ?? []).filter(n => n.turnIndex === turnIndex)}
                             onAsk={(sel, question) => onCreateSidenote?.(sel, question)}
                             onRetry={id => onRetrySidenote?.(id)}
                             onDelete={id => onDeleteSidenote?.(id)}
                             onCopy={(note, text) => onCopySidenote?.(note, text)}
                             onFollowUp={onFollowUpSidenote}
                             onRetryTurn={onRetrySidenoteTurn}
-                            onAttachContext={quickAskSidenotesEnabled ? onAttachContext : undefined}
+                            onAttachContext={onAttachContext}
                         />
                     )}
                     {!isUser && turn.streaming && (

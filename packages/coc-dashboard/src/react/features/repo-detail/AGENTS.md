@@ -23,8 +23,8 @@ Call `useWorkspaceDock` once per workspace view. `workspaceId` is panel scope (s
 - Target switches call `confirmDiscardExplorerEditsOnSwitch`. A declined `setTarget()` leaves storage and Quick Open untouched. Only an explicit `setTarget` persists. Fallback is first enabled non-deprioritized target, then first enabled, then scope.
 - One control cycles hidden, docked, expanded, hidden. Expansion is in-memory, so reload restores docked. Expanded layout keeps chats mounted with `display:none`. Escape restores docked size unless an editor, terminal, dialog, or menu owns it. Mobile clears expansion. Ctrl/Cmd+\\ toggles visibility and does not advance the cycle.
 - Widths persist through temporary clamps. The dock maximum subtracts live left width, both 8px handles, and a 360px middle reserve.
-- Collapsed rail: owner-verified modes, unknown modes omitted, Ralph identity kept. Refresh (`features.railManualRefresh`, default on) reads queue, pins, and Git and never fetch, pull, or mutate. Groups read live members, never the virtual root. Hover never mutates Git. Missing upstream stays visible. Commit navigation uses `openPanelGitCommit` and does not touch the URL hash.
-- `features.railStatusActions` (default on) portals the footer's Admin gear and quota ring. The rail has no quota hook of its own.
+- Collapsed rail: owner-verified modes, unknown modes omitted, Ralph identity kept. Refresh reads queue, pins, and Git and never fetch, pull, or mutate. Groups read live members, never the virtual root. Hover never mutates Git. Missing upstream stays visible. Commit navigation uses `openPanelGitCommit` and does not touch the URL hash.
+- The collapsed rail portals the footer's Admin gear and quota ring. The rail has no quota hook of its own.
 - Aggregated group chats keep the raw member workspace apart from its clone route via `WorkspaceOwnerContext`.
 
 ## Explorer
