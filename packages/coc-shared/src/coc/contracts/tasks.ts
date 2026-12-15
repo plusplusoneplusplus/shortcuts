@@ -150,9 +150,6 @@ export interface ResolveWorkspaceHtmlResponse {
   path: string;
 }
 
-export interface OpenTaskFileRequest {
-  path: string;
-}
 
 export interface CommentSelection {
   text?: string;

@@ -62,8 +62,9 @@ import {
     validateSessionContextDrop,
 } from '../chat/sessionContextDrop';
 import { resolveRepoWorkItemOriginScope } from '../work-items/workItemOriginScope';
-import { queueApi } from '../../api/queue';
+import { chatRpc } from '../../api/chatRpc';
 import { workspacesApi } from '../../api/workspaces';
+import { setQueuePaused } from '../../queue/queueControls';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -371,7 +372,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     async function handleResumeQueue() {
         setIsPauseResumeLoading(true);
         try {
-            await queueApi(getCocClientForWorkspace(ws.id)).resume({ repoId: ws.id });
+            await setQueuePaused(chatRpc(getCocClientForWorkspace(ws.id)), ws.id, false);
         } finally {
             setIsPauseResumeLoading(false);
         }

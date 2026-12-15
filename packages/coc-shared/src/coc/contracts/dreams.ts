@@ -1,5 +1,4 @@
 import type { ChatProvider, ReasoningEffort } from './common';
-import type { QueueTaskSummary } from './queue';
 
 export const DREAM_CARD_CATEGORIES = [
   'skill-or-prompt-improvement',
@@ -90,15 +89,6 @@ export interface DreamRunRecord {
   error?: string;
 }
 
-export interface ListDreamCardsOptions {
-  includeHidden?: boolean;
-  statuses?: DreamCardStatus | DreamCardStatus[];
-}
-
-export interface ListDreamCardsResponse {
-  cards: DreamCard[];
-}
-
 export interface DreamConversationSelectionSummary {
   workspaceId: string;
   conversationCount: number;
@@ -121,21 +111,8 @@ export interface DreamAnalysisSummary {
   rejectedCandidateCount: number;
 }
 
-export interface DreamRunResponse {
-  task: QueueTaskSummary;
-}
-
-export interface DismissDreamCardRequest {
-  dedupRationale?: string;
-}
-
 export interface ConvertDreamCardRequest {
   artifactType: DreamConversionArtifactType;
   artifactId: string;
   artifactUrl?: string;
-}
-
-export interface SupersedeDreamCardRequest {
-  supersededByCardId?: string;
-  dedupRationale: string;
 }

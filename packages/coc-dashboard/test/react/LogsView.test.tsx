@@ -23,66 +23,69 @@ interface LogEntry {
 
 const BASE_TS = '2024-01-01T00:00:00.000Z';
 
-// ── FakeEventSource ────────────────────────────────────────────────────────
+// ── FakeLogStream ──────────────────────────────────────────────────────────
+// Each `openLogStream` call (ServerService.WatchLogs) is one fake stream the
+// test drives through the handlers LogsView passed in.
 
-class FakeEventSource extends EventTarget {
-    static CONNECTING = 0;
-    static OPEN = 1;
-    static CLOSED = 2;
+type StreamHandlers = { onHistory(lines: LogEntry[]): void; onEntries(lines: LogEntry[]): void; onAlive(): void; onClosed(): void };
 
-    readyState = FakeEventSource.CONNECTING;
-    url: string;
-    withCredentials = false;
-    onerror: ((e: Event) => void) | null = null;
-    onopen: ((e: Event) => void) | null = null;
+class FakeLogStream {
+    static instances: FakeLogStream[] = [];
     closed = false;
 
-    static instances: FakeEventSource[] = [];
-
-    constructor(url: string) {
-        super();
-        this.url = url;
-        FakeEventSource.instances.push(this);
+    constructor(
+        readonly target: { apiBase: string },
+        readonly filter: { sessionId?: string },
+        private readonly handlers: StreamHandlers,
+    ) {
+        FakeLogStream.instances.push(this);
     }
 
     close() {
-        this.readyState = FakeEventSource.CLOSED;
         this.closed = true;
     }
 
     emitOpen() {
-        this.readyState = FakeEventSource.OPEN;
-        this.onopen?.(new Event('open'));
+        this.handlers.onAlive();
     }
 
+    /** The stream failed: it is closed, and LogsView hears it. */
     emitError() {
-        this.onerror?.(new Event('error'));
+        this.closed = true;
+        this.handlers.onClosed();
     }
 
     emitHistory(entries: LogEntry[]) {
-        const evt = Object.assign(new Event('history'), { data: JSON.stringify(entries) });
-        this.dispatchEvent(evt);
+        this.handlers.onHistory(entries);
+        this.handlers.onAlive();
     }
 
     emitLogEntry(entry: LogEntry) {
-        const evt = Object.assign(new Event('log-entry'), { data: JSON.stringify(entry) });
-        this.dispatchEvent(evt);
+        this.handlers.onEntries([entry]);
+        this.handlers.onAlive();
     }
 
     emitHeartbeat() {
-        this.dispatchEvent(new Event('heartbeat'));
+        this.handlers.onAlive();
     }
 
-    static latest(): FakeEventSource {
-        return FakeEventSource.instances[FakeEventSource.instances.length - 1];
+    static latest(): FakeLogStream {
+        return FakeLogStream.instances[FakeLogStream.instances.length - 1];
     }
 }
+
+vi.mock('../../src/react/api/logs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../src/react/api/logs')>()),
+    openLogStream: (target: { apiBase: string }, filter: { sessionId?: string }, handlers: StreamHandlers) => {
+        const stream = new FakeLogStream(target, filter, handlers);
+        return () => stream.close();
+    },
+}));
 
 // ── Setup / Teardown ───────────────────────────────────────────────────────
 
 beforeEach(() => {
-    FakeEventSource.instances = [];
-    (globalThis as any).EventSource = FakeEventSource;
+    FakeLogStream.instances = [];
     location.hash = '';
 });
 
@@ -109,19 +112,19 @@ function getFooterText(): string {
 // ── SSE connection lifecycle ───────────────────────────────────────────────
 
 describe('LogsView — SSE connection lifecycle', () => {
-    it('opens EventSource on mount', () => {
+    it('opens a log stream on mount', () => {
         render(<LogsView />);
-        expect(FakeEventSource.instances).toHaveLength(1);
+        expect(FakeLogStream.instances).toHaveLength(1);
     });
 
-    it('connects to /api/logs/stream', () => {
+    it('watches the connected server\'s log', () => {
         render(<LogsView />);
-        expect(FakeEventSource.latest().url).toBe('/api/logs/stream');
+        expect(FakeLogStream.latest().target.apiBase).toBe('/api');
     });
 
-    it('closes EventSource on unmount', () => {
+    it('closes the log stream on unmount', () => {
         const { unmount } = render(<LogsView />);
-        const es = FakeEventSource.latest();
+        const es = FakeLogStream.latest();
         expect(es.closed).toBe(false);
         unmount();
         expect(es.closed).toBe(true);
@@ -134,7 +137,7 @@ describe('LogsView — incoming log events', () => {
     it('appends entries from history event', () => {
         render(<LogsView />);
         act(() => {
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'first' }),
                 makeEntry({ msg: 'second' }),
             ]);
@@ -144,7 +147,7 @@ describe('LogsView — incoming log events', () => {
 
     it('appends single entry from log-entry event', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitLogEntry(makeEntry({ msg: 'live entry' })));
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'live entry' })));
         const rows = getRows();
         expect(rows).toHaveLength(1);
         expect(rows[0].textContent).toContain('live entry');
@@ -152,7 +155,7 @@ describe('LogsView — incoming log events', () => {
 
     it('preserves order across multiple events', () => {
         render(<LogsView />);
-        const es = FakeEventSource.latest();
+        const es = FakeLogStream.latest();
         act(() => es.emitLogEntry(makeEntry({ msg: 'alpha' })));
         act(() => es.emitLogEntry(makeEntry({ msg: 'beta' })));
         act(() => es.emitLogEntry(makeEntry({ msg: 'gamma' })));
@@ -168,7 +171,7 @@ describe('LogsView — incoming log events', () => {
         const batch: LogEntry[] = Array.from({ length: 2100 }, (_, i) =>
             makeEntry({ msg: `e${i}` }),
         );
-        act(() => FakeEventSource.latest().emitHistory(batch));
+        act(() => FakeLogStream.latest().emitHistory(batch));
         const rows = getRows();
         expect(rows).toHaveLength(2000);
         // oldest 100 entries should be dropped
@@ -178,7 +181,7 @@ describe('LogsView — incoming log events', () => {
 
     it('combines history and live entries', () => {
         render(<LogsView />);
-        const es = FakeEventSource.latest();
+        const es = FakeLogStream.latest();
         act(() => es.emitHistory([makeEntry({ msg: 'hist' })]));
         act(() => es.emitLogEntry(makeEntry({ msg: 'live' })));
         const rows = getRows();
@@ -194,7 +197,7 @@ describe('LogsView — level filter', () => {
     function seedAllLevels() {
         render(<LogsView />);
         act(() => {
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'trace-msg', level: 'trace' }),
                 makeEntry({ msg: 'debug-msg', level: 'debug' }),
                 makeEntry({ msg: 'info-msg', level: 'info' }),
@@ -268,7 +271,7 @@ describe('LogsView — search filter', () => {
     function seedAndSearch(query: string) {
         render(<LogsView />);
         act(() => {
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'server started', component: 'http' }),
                 makeEntry({ msg: 'database connected', component: 'db' }),
                 makeEntry({ msg: 'request handled', component: 'http' }),
@@ -328,7 +331,7 @@ describe('LogsView — search filter', () => {
 describe('LogsView — clear', () => {
     it('removes all entries', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitHistory([makeEntry({ msg: 'hello' })]));
+        act(() => FakeLogStream.latest().emitHistory([makeEntry({ msg: 'hello' })]));
         expect(getRows()).toHaveLength(1);
         fireEvent.click(document.querySelector('[data-testid="clear-btn"]')!);
         expect(getRows()).toHaveLength(0);
@@ -336,7 +339,7 @@ describe('LogsView — clear', () => {
 
     it('does not close SSE connection', () => {
         render(<LogsView />);
-        const es = FakeEventSource.latest();
+        const es = FakeLogStream.latest();
         act(() => es.emitHistory([makeEntry({ msg: 'hello' })]));
         fireEvent.click(document.querySelector('[data-testid="clear-btn"]')!);
         expect(es.closed).toBe(false);
@@ -344,7 +347,7 @@ describe('LogsView — clear', () => {
 
     it('still receives new entries after clear', () => {
         render(<LogsView />);
-        const es = FakeEventSource.latest();
+        const es = FakeLogStream.latest();
         act(() => es.emitHistory([makeEntry({ msg: 'old' })]));
         fireEvent.click(document.querySelector('[data-testid="clear-btn"]')!);
         act(() => es.emitLogEntry(makeEntry({ msg: 'new' })));
@@ -388,7 +391,7 @@ describe('LogsView — pause/resume', () => {
     it('still appends entries when paused (auto-scroll stops, not ingestion)', () => {
         render(<LogsView />);
         fireEvent.click(document.querySelector('[data-testid="pause-btn"]')!);
-        act(() => FakeEventSource.latest().emitLogEntry(makeEntry({ msg: 'while-paused' })));
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'while-paused' })));
         const rows = getRows();
         expect(rows).toHaveLength(1);
         expect(rows[0].textContent).toContain('while-paused');
@@ -406,21 +409,21 @@ describe('LogsView — SSE connection status', () => {
 
     it('shows Live after onopen fires', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitOpen());
+        act(() => FakeLogStream.latest().emitOpen());
         const status = document.querySelector('[data-testid="sse-status"]')!;
         expect(status.textContent).toContain('Live');
     });
 
     it('shows Live after history event', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitHistory([makeEntry({ msg: 'x' })]));
+        act(() => FakeLogStream.latest().emitHistory([makeEntry({ msg: 'x' })]));
         const status = document.querySelector('[data-testid="sse-status"]')!;
         expect(status.textContent).toContain('Live');
     });
 
     it('shows Live after heartbeat', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitHeartbeat());
+        act(() => FakeLogStream.latest().emitHeartbeat());
         const status = document.querySelector('[data-testid="sse-status"]')!;
         expect(status.textContent).toContain('Live');
     });
@@ -428,7 +431,7 @@ describe('LogsView — SSE connection status', () => {
     it('shows Disconnected after error', () => {
         vi.useFakeTimers();
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitError());
+        act(() => FakeLogStream.latest().emitError());
         const status = document.querySelector('[data-testid="sse-status"]')!;
         expect(status.textContent).toContain('Disconnected');
     });
@@ -436,26 +439,26 @@ describe('LogsView — SSE connection status', () => {
     it('reconnects 3 s after error', () => {
         vi.useFakeTimers();
         render(<LogsView />);
-        const firstEs = FakeEventSource.latest();
+        const firstEs = FakeLogStream.latest();
         act(() => firstEs.emitError());
         expect(firstEs.closed).toBe(true);
-        expect(FakeEventSource.instances).toHaveLength(1);
+        expect(FakeLogStream.instances).toHaveLength(1);
 
         act(() => {
             vi.advanceTimersByTime(3000);
         });
-        expect(FakeEventSource.instances).toHaveLength(2);
-        expect(FakeEventSource.instances[1].closed).toBe(false);
+        expect(FakeLogStream.instances).toHaveLength(2);
+        expect(FakeLogStream.instances[1].closed).toBe(false);
     });
 
     it('new events work after reconnect', () => {
         vi.useFakeTimers();
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitError());
+        act(() => FakeLogStream.latest().emitError());
         act(() => {
             vi.advanceTimersByTime(3000);
         });
-        const newEs = FakeEventSource.latest();
+        const newEs = FakeLogStream.latest();
         act(() => newEs.emitLogEntry(makeEntry({ msg: 'post-reconnect' })));
         const rows = getRows();
         expect(rows).toHaveLength(1);
@@ -469,7 +472,7 @@ describe('LogsView — entry count footer', () => {
     it('shows entry count', () => {
         render(<LogsView />);
         act(() =>
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'a' }),
                 makeEntry({ msg: 'b' }),
             ]),
@@ -479,14 +482,14 @@ describe('LogsView — entry count footer', () => {
 
     it('uses singular "entry" for one entry', () => {
         render(<LogsView />);
-        act(() => FakeEventSource.latest().emitLogEntry(makeEntry({ msg: 'only' })));
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'only' })));
         expect(getFooterText()).toContain('1 entry shown');
     });
 
     it('shows total when filtered', () => {
         render(<LogsView />);
         act(() =>
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'info-msg', level: 'info' }),
                 makeEntry({ msg: 'warn-msg', level: 'warn' }),
                 makeEntry({ msg: 'error-msg', level: 'error' }),
@@ -502,10 +505,10 @@ describe('LogsView — entry count footer', () => {
 // ── Session filter ─────────────────────────────────────────────────────────
 
 describe('LogsView — session filter', () => {
-    it('passes sessionId query param to SSE URL', () => {
+    it('passes the session filter to the log stream', () => {
         location.hash = '#logs?sessionId=abc123';
         render(<LogsView />);
-        expect(FakeEventSource.latest().url).toContain('sessionId=abc123');
+        expect(FakeLogStream.latest().filter.sessionId).toBe('abc123');
     });
 
     it('shows session filter chip when sessionId present', () => {
@@ -522,10 +525,10 @@ describe('LogsView — session filter', () => {
         expect(document.querySelector('[data-testid="session-filter-chip"]')).toBeNull();
     });
 
-    it('omits query param when no sessionId', () => {
+    it('watches every session when no sessionId', () => {
         location.hash = '#logs';
         render(<LogsView />);
-        expect(FakeEventSource.latest().url).toBe('/api/logs/stream');
+        expect(FakeLogStream.latest().filter.sessionId).toBeUndefined();
     });
 });
 
@@ -542,7 +545,7 @@ describe('LogsView — empty state', () => {
     it('empty state disappears after receiving entries', () => {
         render(<LogsView />);
         expect(document.querySelector('[data-testid="log-empty-state"]')).not.toBeNull();
-        act(() => FakeEventSource.latest().emitLogEntry(makeEntry({ msg: 'hello' })));
+        act(() => FakeLogStream.latest().emitLogEntry(makeEntry({ msg: 'hello' })));
         expect(document.querySelector('[data-testid="log-empty-state"]')).toBeNull();
     });
 });
@@ -553,7 +556,7 @@ describe('LogsView — combined filters', () => {
     it('applies both level and search filters simultaneously', () => {
         render(<LogsView />);
         act(() => {
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'trace request', level: 'trace' }),
                 makeEntry({ msg: 'info request', level: 'info' }),
                 makeEntry({ msg: 'warn request', level: 'warn' }),
@@ -572,7 +575,7 @@ describe('LogsView — combined filters', () => {
     it('shows correct footer when both filters active', () => {
         render(<LogsView />);
         act(() => {
-            FakeEventSource.latest().emitHistory([
+            FakeLogStream.latest().emitHistory([
                 makeEntry({ msg: 'debug x', level: 'debug' }),
                 makeEntry({ msg: 'info x', level: 'info' }),
                 makeEntry({ msg: 'info y', level: 'info' }),
