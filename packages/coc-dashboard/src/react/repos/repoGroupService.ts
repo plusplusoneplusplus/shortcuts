@@ -34,6 +34,7 @@ import type {
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { sandboxesApi } from '../api/sandboxes';
+import { projectActivity } from '../api/projectActivity';
 import { repoGroupsApi } from '../api/repoGroups';
 import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
 
@@ -179,7 +180,7 @@ export interface RepoGroupPullResult {
 
 /** Pull --rebase (current branch only) every live member on the group's owning server. */
 export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ results: RepoGroupPullResult[] }> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/git/pull-all`, { method: 'POST', body: {} });
+    return projectActivity(getCocClientFor(baseUrl)).pullAll(groupId) as Promise<{ results: RepoGroupPullResult[] }>;
 }
 
 export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: ProjectRunOn | null }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
@@ -202,15 +203,7 @@ export function getRepoGroupChats(
     baseUrl?: string,
     signal?: AbortSignal,
 ): Promise<RepoGroupChatFeedResponse> {
-    const params: Record<string, string | number> = {};
-    if (query.limit !== undefined) params.limit = query.limit;
-    if (query.cursor) params.cursor = query.cursor;
-    if (query.owners && query.owners.length > 0) params.owners = query.owners.join(',');
-    if (query.statuses && query.statuses.length > 0) params.statuses = query.statuses.join(',');
-    if (query.archived) params.archived = query.archived;
-    if (query.type) params.type = query.type;
-    if (query.q) params.q = query.q;
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/chats`, { query: params, signal });
+    return projectActivity(getCocClientFor(baseUrl)).chats(groupId, query, { signal });
 }
 
 export function searchRepoGroupFiles(

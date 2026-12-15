@@ -35,6 +35,7 @@ import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
 import { NotesMirrorError, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncStatus } from '../sync/sync-engine';
+import { ProjectNotFoundError, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
@@ -52,6 +53,8 @@ export interface GitServiceDeps {
     getGitWorktreeExecutionEnabled?: () => boolean;
     /** Virtual workspaces' notes mirrors (GetNotesMirror, SyncNotesMirror); Unimplemented without it. */
     notesMirror?: NotesMirrorOps;
+    /** Projects' Pull all (Run{pull_all}); the op is Unimplemented without it. */
+    projectActivity?: Pick<ProjectActivityOps, 'pullAll'>;
 }
 
 /** One patch source commit in the git-op metadata shape the patch transfer records. */
@@ -199,6 +202,25 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         return deps.notesMirror;
     };
     const notesOnly = new Set(['init', 'deinit', 'sync', 'resetFromOrigin', 'restoreFile']);
+
+    /** Run{pull_all}: every live member of a project, pulled with the unattended safe pull. */
+    async function pullAll(projectId: string): Promise<RunAnswer> {
+        if (!projectId.trim()) {throw new ConnectError('repo_id (the project id) is required', Code.InvalidArgument);}
+        if (!deps.projectActivity) {throw new ConnectError('project pull is not available on this server', Code.Unimplemented);}
+        try {
+            const results = await deps.projectActivity.pullAll(projectId);
+            return {
+                success: true,
+                memberPulls: results.map(r => ({
+                    repoId: r.workspaceId, name: r.name ?? '', outcome: r.outcome, message: r.message ?? '',
+                    ...(r.updated !== undefined ? { updated: r.updated } : {}),
+                })),
+            };
+        } catch (err) {
+            if (err instanceof ProjectNotFoundError) {throw new ConnectError(err.message, Code.NotFound);}
+            throw err;
+        }
+    }
     const notesOps = new Set([...notesOnly, 'commit']);
 
     async function runNotes(repoId: string, op: RunRequest['op']): Promise<RunAnswer> {
@@ -801,6 +823,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             if (req.notes) {return runNotes(req.repoId, req.op);}
             if (req.op.case && notesOnly.has(req.op.case)) {throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);}
             if (req.op.case === 'clone') {return clone(req.op.value);}
+            if (req.op.case === 'pullAll') {return pullAll(req.repoId);}
             const ws = await workspace(req.repoId);
             try {
                 return await run(ws, req.op);
