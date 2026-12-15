@@ -16,7 +16,8 @@ import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveA
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity, WatchedPrStatus } from './trigger-types';
 import { AccountNotSignedInError, getAccountsService, type AccountsService } from '../accounts/accounts-service';
-export { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
+export { parsePullRequestUrl };
 
 export interface PrStatusSnapshot {
     status: WatchedPrStatus;
