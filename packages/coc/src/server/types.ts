@@ -36,7 +36,7 @@ export interface ServeCommandOptions {
     logLevel?: string;
     /** Directory for .ndjson log files. Defaults to <dataDir>/logs for serve. */
     logDir?: string;
-    /** Exit code to use when a restart is requested via AdminService.RestartServer (default: 75). */
+    /** Exit code to use when a restart is requested via ServerService.RestartServer (default: 75). */
     restartExitCode?: number;
     /** Serve the local MCP endpoint at `/mcp` for this run, whatever `features.mcpServer` says. */
     mcp?: boolean;

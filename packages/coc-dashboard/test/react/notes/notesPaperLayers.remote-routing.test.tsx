@@ -32,9 +32,6 @@ vi.mock('../../../src/react/features/notes/editor/extensions/paperRegionCapture'
     captureRegion: (...args: unknown[]) => captureMock(...(args as [])),
     MIN_REGION_PX: 8,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => enabledMock(),
-}));
 
 import {
     registerCloneBaseUrls,

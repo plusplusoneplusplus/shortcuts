@@ -1,5 +1,5 @@
 /**
- * Server data and lifecycle operations behind AdminService (and the export /
+ * Server data and lifecycle operations behind ServerService (and the export /
  * import REST routes, which share the wiper): data stats, wipe, restart.
  */
 
@@ -52,7 +52,7 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
         restart() {
             const exitCode = options.restartExitCode ?? 75;
             // Before anything stops: the runs this restart cuts off resume after startup.
-            const intent = recordRestartIntent(dataDir, options.getQueueManager?.(), 'restart');
+            const intent = recordRestartIntent(dataDir, options.getQueueManager?.(), 'restart', Date.now(), options.getLiveTurns);
             if (intent?.runs.length) {
                 process.stderr.write(`[Admin] Restart requested with ${intent.runs.length} run(s) in flight; they resume after startup\n`);
             }

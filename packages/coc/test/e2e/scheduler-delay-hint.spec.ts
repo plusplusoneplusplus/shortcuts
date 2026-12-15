@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Real hint, live flag hook and built CSS; no server/settings writes.
+// Real hint and built CSS; no server/settings writes.
 let script: string;
 let css: string;
 test.beforeAll(async () => {
@@ -14,18 +14,13 @@ test.beforeAll(async () => {
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
                 import { SchedulerDelayHint, schedulerDelayLabel } from '../coc-dashboard/src/react/features/chat/SchedulerDelayHint';
-                import { useSchedulerDelayHintEnabled } from '../coc-dashboard/src/react/hooks/feature-flags/useSchedulerDelayHintEnabled';
-                import { applyRuntimeConfigPatch } from '../coc-dashboard/src/react/utils/config';
-                window.flag = enabled => applyRuntimeConfigPatch({ schedulerDelayHintEnabled: enabled });
-                window.flag(true);
                 function Fixture() {
-                    const enabled = useSchedulerDelayHintEnabled();
                     const [minutes, setMinutes] = React.useState({ all: 15, autopilot: 7 });
                     window.delays = setMinutes;
                     return <div id="toolbar" className="scheduler-delay-toolbar" style={{ width: '100%' }}>
                         <div className="inline-flex h-7 rounded-md border bg-white dark:bg-[#1e1e1e]">
                             {['all', 'autopilot'].map(scope => {
-                                const label = enabled && schedulerDelayLabel(minutes[scope], scope);
+                                const label = schedulerDelayLabel(minutes[scope], scope);
                                 return <button key={scope} title={label || undefined} aria-label={label || undefined}
                                     className="inline-flex items-center gap-1.5 px-2" data-scope={scope}>
                                     <span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />
@@ -68,8 +63,6 @@ for (const theme of ['light', 'dark']) {
         await page.evaluate(() => (window as any).delays({ all: 0, autopilot: 90 }));
         await expect(hint).toHaveCount(0);
         await expect(page.locator('[data-scope="autopilot"]')).toHaveAttribute('title', 'Delay between tasks: 90 minutes (AP scope: autopilot tasks)');
-        await page.evaluate(() => (window as any).flag(false));
-        await expect(page.getByTestId('scheduler-delay-hint-autopilot')).toHaveCount(0);
         expect(errors).toEqual([]);
     });
 }

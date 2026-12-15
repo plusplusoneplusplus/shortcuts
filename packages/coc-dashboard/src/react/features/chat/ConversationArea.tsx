@@ -212,8 +212,7 @@ export interface ConversationAreaProps {
     };
     /**
      * Quick Ask side-notes for this process (persisted + optimistic). Forwarded
-     * to {@link ConversationTurnBubble}; only rendered on assistant turns when
-     * the admin `features.quickAskSidenotes` flag is on.
+     * to {@link ConversationTurnBubble}; only rendered on assistant turns.
      */
     sidenotes?: ClientSideNote[];
     /** Run a Quick Ask lookup for a captured selection. */

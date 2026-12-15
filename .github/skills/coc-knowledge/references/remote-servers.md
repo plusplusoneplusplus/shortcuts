@@ -124,7 +124,7 @@ running server and returned by the API:
 | `lastError` | Last connector error, if any |
 
 Health checks call `ServerService.GetServer` (name, version, commit, identity, chat count,
-start time for uptime); restart is `AdminService.RestartServer`. With no effective local endpoint, health is offline and the error
+start time for uptime); restart is `ServerService.RestartServer`. With no effective local endpoint, health is offline and the error
 surfaces the underlying connector failure (auth, missing CLI, readiness timeout).
 
 Direct URL servers have no managed connector, so their `status` is the last health-probe result
@@ -136,7 +136,7 @@ contributes its clones to the dashboard.
 
 ## API
 
-Clients use `RemoteServerService` (Connect RPC, `packages/coc-api/proto/coc/v1/remote_server.proto`);
+Clients use `ServerService` remote-server methods (Connect RPC, `packages/coc-api/proto/coc/v1/server.proto`, messages in `remote_server.proto`);
 there are no `/api/servers` REST routes.
 
 | RPC | Description |

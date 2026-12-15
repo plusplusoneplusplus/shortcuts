@@ -184,6 +184,13 @@ the hook is mounted by surfaces with no slash-command UI (Resolve Context, the
 markdown editors, PR panels), and a render-time flag read makes every one of
 those suites depend on the config module.
 
+### Popup shell
+
+`SlashCommandMenu`, `ModelCommandMenu`, `RepoMentionMenu` and `FileMentionMenu` render
+inside `ComposerPopup` (anchored above the input, outside-click dismiss, highlighted
+`[data-menu-item]` scrolled into view) and share `popupRowClass` / `PopupGlyph`. They hold
+no selection state; the composer owns the highlight and the key chain.
+
 ### Repo mentions (`#`)
 
 In a repo-group chat, `#` opens `RepoMentionMenu` (`useRepoMentions`, trigger

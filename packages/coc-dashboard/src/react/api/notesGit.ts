@@ -140,8 +140,8 @@ export function notesGit(client: CocClient) {
             };
         },
         async getFileContentAtRevision(ws: string, hash: string, notePath: string): Promise<NoteFileContentAtRevisionResponse> {
-            const r = await call(() => rpc.readRevision({ repoId: ws, notes: true, sha: hash, path: notePath }));
-            return { content: r.content, hash, path: notePath };
+            const r = await call(() => rpc.diff({ repoId: ws, notes: true, sides: true, path: notePath, source: { case: 'commitSha', value: hash } }));
+            return { content: r.head?.content ?? '', hash, path: notePath };
         },
         /** A named checkpoint is a commit of just this note, titled `[v] <name>`. */
         async saveCheckpoint(ws: string, notePath: string, name: string): Promise<SaveNoteCheckpointResponse> {

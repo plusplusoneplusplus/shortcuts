@@ -131,6 +131,8 @@ export interface QueueExecutorBridge {
     recoverPendingMessages?(workspaceId: string, processId: string): Promise<void>;
     executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: string, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void>;
     isSessionAlive(processId: string): Promise<boolean>;
+    /** Chats with a provider turn running now. Synchronous (read on shutdown). */
+    getLiveTurns?(): Array<{ processId: string; provider: string }>;
     cancelProcess?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
     /**
@@ -802,6 +804,15 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const completion = record.completion!;
         this.broadcastRalphSessionComplete(payload.workspaceId, ctx.sessionId, completion.processId,
             completion.totalIterations, completion.reason);
+    }
+
+    /**
+     * Chats with a provider turn running now, whatever their queue task says.
+     * A chat continued after Stop, or one run without a queue task, still has
+     * a live turn here. Synchronous: the restart record reads it on shutdown.
+     */
+    getLiveTurns(): Array<{ processId: string; provider: string }> {
+        return [...this.inFlightTurns].map(([processId, turn]) => ({ processId, provider: turn.provider }));
     }
 
     cancel(taskId: string): void {

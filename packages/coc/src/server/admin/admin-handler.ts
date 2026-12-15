@@ -6,7 +6,7 @@
  * Settings (the config file) are SettingService over /rpc.
  *
  * Domains:
- *   - data      → admin-data-ops.ts (stats / wipe / restart, AdminService)
+ *   - data      → admin-data-ops.ts (stats / wipe / restart, ServerService)
  *                 + admin-data-routes.ts (export / import file transfers)
  *   - prompts   → admin-prompt-catalog.ts
  */
@@ -31,7 +31,7 @@ export { getBuiltInPrompts } from './admin-prompt-catalog';
 
 /**
  * Mutates the `routes` array in-place by composing per-domain route modules,
- * and returns the data ops AdminService serves.
+ * and returns the data ops ServerService serves.
  */
 export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): AdminDataOps {
     const ops = createAdminDataOps(options);

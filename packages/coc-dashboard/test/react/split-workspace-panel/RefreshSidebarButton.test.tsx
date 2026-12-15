@@ -42,17 +42,3 @@ it('shows refresh by default, keeps expand, plus, refresh ordering and preserves
     expect(screen.getByTestId('split-workspace-left-rail')).toBe(rail);
 });
 
-it('preserves explicit disablement and follows live refresh setting updates', () => {
-    applyRuntimeConfigPatch({ railManualRefreshEnabled: false });
-    const onRefresh = vi.fn(async () => {});
-    render(<RefreshSidebarButton busy={false} onRefresh={onRefresh} />);
-    expect(screen.queryByRole('button', { name: 'Refresh sidebar' })).toBeNull();
-
-    act(() => applyRuntimeConfigPatch({ railManualRefreshEnabled: true }));
-    expect(screen.getByRole('button', { name: 'Refresh sidebar' })).toBeTruthy();
-    expect(onRefresh).not.toHaveBeenCalled();
-
-    act(() => applyRuntimeConfigPatch({ railManualRefreshEnabled: false }));
-    expect(screen.queryByRole('button', { name: 'Refresh sidebar' })).toBeNull();
-    expect(onRefresh).not.toHaveBeenCalled();
-});

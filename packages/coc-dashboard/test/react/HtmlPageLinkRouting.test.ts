@@ -12,7 +12,6 @@ vi.mock('../../src/react/repos/workspacesWithRemote', () => ({
 }));
 vi.mock('../../src/react/utils/config', async (importOriginal) => ({
     ...await importOriginal<object>(),
-    isHtmlPageTabEnabled: flagEnabled,
 }));
 
 const root = '/workspace/repo';
@@ -183,13 +182,6 @@ describe('assistant HTML link routing', () => {
         expect(open).toHaveBeenCalledOnce();
         expect(events[0].type).toBe('coc-open-source-canvas');
         expect(events[0].detail.filePath).toBe(htmlPath);
-    });
-
-    it('respects the live feature flag', async () => {
-        flagEnabled.mockReturnValue(false);
-        const { events, open } = await setup();
-        expect(open).not.toHaveBeenCalled();
-        expect(events[0].type).toBe('coc-open-source-canvas');
     });
 
     it('leaves non-html links unchanged', async () => {

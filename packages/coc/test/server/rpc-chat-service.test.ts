@@ -708,12 +708,13 @@ describe('Connect RPC: ChatService', () => {
 
         it('deletes a queued message, and refuses an unknown one', async () => {
             processes.get('t1')!.pendingMessages = [{ id: 'pm-1', content: 'Later', createdAt: '2026-12-12T22:31:00Z' }] as AIProcess['pendingMessages'];
-            await chats().deleteQueuedMessage({ chatId: 't1', id: 'pm-1' });
+            const dropped = await chats().deleteMessage({ chatId: 't1', messageId: 'pm-1' });
+            expect(dropped).toMatchObject({ text: 'Later', messagesRemoved: 0 });
             expect(updates).toEqual([['deleteQueued', 't1', 'pm-1']]);
-            await expect(chats().deleteQueuedMessage({ chatId: 't1', id: 'pm-2' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().deleteMessage({ chatId: 't1', messageId: 'pm-2' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('retries the last turn and edits a message by rewinding, then sending again', async () => {
+        it('edits a message (and retries with the same text) by rewinding, then sending again', async () => {
             const rewindTo = (index: number) => () => {
                 turns.set('g1', turns.get('g1')!.filter(t => t.turnIndex < index));
                 return { body: { ok: true } };
@@ -723,8 +724,10 @@ describe('Connect RPC: ChatService', () => {
                 list.push(turn(list.length, 'user', text));
                 return { body: { turnIndex: list.length - 1 } };
             };
+            // Only your own messages can be edited.
+            await expect(chats().updateMessage({ message: { id: 't1', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
             restReplies['POST /api/processes/g1/message'] = reply('Plan a trip');
-            const retried = await chats().retryLastTurn({ chatId: 'g1' });
+            const retried = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a trip' } }] }, updateMask: { paths: ['text'] } });
             expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
             expect(rest.map(r => r.url)).toEqual(['/api/processes/g1/message']);
             expect(retried.message?.id).toBe('t0');
@@ -733,17 +736,17 @@ describe('Connect RPC: ChatService', () => {
             rest.length = 0;
             turnCalls.length = 0;
             restReplies['POST /api/processes/g1/message'] = reply('Plan a beach trip');
-            const edited = await chats().editMessage({ chatId: 'g1', messageId: 't0', text: 'Plan a beach trip' });
+            const edited = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a beach trip' } }] }, updateMask: { paths: ['text'] } });
             expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
             expect(rest.map(r => [r.url, (r.body as { content?: string }).content])).toEqual([['/api/processes/g1/message', 'Plan a beach trip']]);
             expect(edited.message?.parts[0].kind.value).toBe('Plan a beach trip');
-            await expect(chats().editMessage({ chatId: 'g1', messageId: 't9', text: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
-            await expect(chats().retryLastTurn({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            await expect(chats().updateMessage({ message: { id: 't9', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().updateMessage({ message: { id: 't0', chatId: 'g1', pinned: true }, updateMask: { paths: ['text', 'pinned'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
         it('turns a refused rewind into FailedPrecondition', async () => {
             rewindFailure = new APIError(409, 'Conversation must be idle', 'CONVERSATION_NOT_IDLE');
-            const error = await chats().retryLastTurn({ chatId: 'g1' }).catch(e => e as ConnectError);
+            const error = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a trip' } }] }, updateMask: { paths: ['text'] } }).catch(e => e as ConnectError);
             expect(error).toMatchObject({ code: Code.FailedPrecondition });
             expect(error.metadata.get('coc-error-code')).toBe('CONVERSATION_NOT_IDLE');
             expect(rest.some(r => r.url === '/api/processes/g1/message')).toBe(false);

@@ -10,9 +10,6 @@
  * back to the detached "💡 Side notes (N)" footer row. Both kinds of chip run
  * the same click behavior: scroll-to + persistently highlight the source (or,
  * when unresolved, flash the whole turn) and open the answer popover.
- *
- * All rendering is gated by the admin `features.quickAskSidenotes` flag at the
- * call site, so this component is only mounted when the feature is enabled.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -61,11 +58,6 @@ export interface QuickAskTurnLayerProps {
     /**
      * Attach the current selection as chat context. When supplied, the selection
      * pill gains a "📎 Attach" action beside "✨ Ask AI".
-     *
-     * NOTE: this layer is mounted only under the admin `features.quickAskSidenotes`
-     * flag, so the Attach action rides on that flag too — it is invisible when
-     * side-notes are disabled. The right-click "Attach as context" menu item is
-     * unaffected and remains available either way.
      */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
     /**
@@ -74,11 +66,6 @@ export interface QuickAskTurnLayerProps {
      * inline reply box quoting the selection.
      */
     onReply?: (selectedText: string, reply: string) => void;
-    /**
-     * Show "✨ Ask AI" and side-note chips (the admin `features.quickAskSidenotes`
-     * flag). Default true; false leaves only Reply/Attach on the pill.
-     */
-    askEnabled?: boolean;
 }
 
 interface OpenReply {
@@ -117,7 +104,6 @@ export function QuickAskTurnLayer({
     onRetryTurn,
     onAttachContext,
     onReply,
-    askEnabled = true,
 }: QuickAskTurnLayerProps) {
     const [selection, setSelection] = useState<QuickAskSelection | null>(null);
     // Selection whose Ask AI pill has been triggered and expanded into the
@@ -176,7 +162,7 @@ export function QuickAskTurnLayer({
 
     // Keyboard alternative: Cmd/Ctrl+J on an active selection in this turn.
     useEffect(() => {
-        if (streaming || !askEnabled) {return;}
+        if (streaming) {return;}
         const onKey = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && (e.key === 'j' || e.key === 'J')) {
                 const container = containerRef.current;
@@ -194,7 +180,7 @@ export function QuickAskTurnLayer({
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [containerRef, streaming, turnIndex, askEnabled]);
+    }, [containerRef, streaming, turnIndex]);
 
     // Close the reply box on an outside pointer-down, like the Ask input. A
     // typed reply is dropped, as Escape does.
@@ -401,10 +387,10 @@ export function QuickAskTurnLayer({
 
     return (
         <>
-            {selection && !input && !reply && (onReply || askEnabled || onAttachContext) && (
+            {selection && !input && !reply && (
                 <QuickAskPill
                     rect={selection.rect}
-                    onAsk={askEnabled ? handleAsk : undefined}
+                    onAsk={handleAsk}
                     onDismiss={clearSelection}
                     onAttach={onAttachContext ? handleAttach : undefined}
                     onReply={onReply ? handleReply : undefined}

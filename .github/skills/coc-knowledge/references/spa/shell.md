@@ -81,8 +81,7 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
 
-`layout/quick-switcher/QuickSwitcher` (mounted in `App`, behind the live
-`features.quickSwitcher` flag) opens the shared Search CoC palette on Ctrl+K /
+`layout/quick-switcher/QuickSwitcher` (mounted in `App`) opens the shared Search CoC palette on Ctrl+K /
 Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
 open it without changing routes; `#search` deep links render the same dialog.
 Category filters cover chats, projects/repos and actions. Empty queries group
@@ -1153,7 +1152,7 @@ remain accessible in the picker and existing Git links remain available.
 
 ### Collapsed-rail Admin and quota
 
-`features.railStatusActions` (default on, live Appearance setting) adds a bottom
+The collapsed rail adds a bottom
 rail group below a separator, only when the panel has a docked `footer`. `SplitWorkspacePanel`
 provides that node through `RailStatusSlotContext` to the footer while collapsed;
 the footer's `StatusActions` portals a rail Admin gear (same `handleAdmin`, no
@@ -1209,13 +1208,10 @@ features default off.
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
-| `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |
-| `features.htmlPageTab` | `htmlPageTabEnabled` | on |
 | `features.fileHistory` | `isFileHistoryEnabled()` | off |
 | `features.fileBlame` | `isFileBlameEnabled()` | off |
 | `features.browserFavorites` | `isBrowserFavoritesEnabled()` | off |
 | `features.browserSearchEngine` | `getBrowserSearchEngine()` (`off`/`google`/`bing`/`duckduckgo`) | off |
-| `features.quickAskSidenotes` | live server flag | — |
 ### Unified right panel
 
 The desktop workspace header's single resource-panel control cycles hidden →
@@ -1241,7 +1237,7 @@ Restores reopen the last URL and title through `browserOpenInput` with a fresh
 view id and drop entries whose owner is no longer a target; native hosts forward
 source-qualified `onReopenClosedRequested` like the add-tab request. Each
 keypress restores at most one tab; repeats restore nothing.
-Default-on `features.browserTabShortcuts` adds Ctrl/Cmd+1–9 web-tab
+The panel adds Ctrl/Cmd+1–9 web-tab
 switching (1–8 by visible strip position, 9 the last; other tab kinds are not
 numbered) with the Ctrl/Cmd+T focus ownership. Holding the platform modifier
 reveals trailing, aria-hidden `Ctrl+N`/`⌘N` pills overlaid on the label tail;

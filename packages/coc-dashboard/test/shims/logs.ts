@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// The live log goes over AdminService.WatchLogs (api/logs). Component tests
+// The live log goes over ServerService.WatchLogs (api/logs). Component tests
 // fake it the REST-era way: an EventSource on `${apiBase}/logs/stream`
 // emitting `history`, `log-entry` and `heartbeat` events. Route
 // `openLogStream` there. Tests of api/logs itself call `vi.unmock` on this

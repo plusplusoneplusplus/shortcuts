@@ -10,20 +10,21 @@
  * ISO date and the server owns the token.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
+import type { WorkItem } from '@plusplusoneplusplus/coc-api';
+import { addedDay, isDone } from './myWorkItems';
 import { ageInDays, formatAge, formatDue, snoozeOptions } from './taskBuckets';
 
 /**
  * Age badge for a synced item. Renders nothing for undated or recent items, so
  * it can be dropped beside any task line unconditionally.
  */
-export function AgeBadge({ task }: { task: MyWorkTask }) {
-    const label = formatAge(ageInDays(task.addedAt, new Date()));
+export function AgeBadge({ task }: { task: WorkItem }) {
+    const label = formatAge(ageInDays(addedDay(task), new Date()));
     if (!label) return null;
     return (
         <span
             className="shrink-0 text-[10px] leading-4 px-1 rounded text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700/60"
-            title={`Synced ${task.addedAt}`}
+            title={`Synced ${addedDay(task)}`}
             data-testid={`my-work-today-age-${task.id}`}
         >
             {label}
@@ -40,7 +41,7 @@ const DUE_TONE_CLASS = {
 } as const;
 
 /** Due-date chip. Renders nothing when the item has no `@due(...)`. */
-export function DueChip({ task }: { task: MyWorkTask }) {
+export function DueChip({ task }: { task: WorkItem }) {
     const label = formatDue(task.due, new Date());
     if (!label) return null;
     return (
@@ -56,7 +57,7 @@ export function DueChip({ task }: { task: MyWorkTask }) {
 }
 
 /** Topic tags as pills. Renders nothing when the item carries no `#tag`. */
-export function TagPills({ task }: { task: MyWorkTask }) {
+export function TagPills({ task }: { task: WorkItem }) {
     if (!task.tags?.length) return null;
     return (
         <>
@@ -82,15 +83,15 @@ export function TagPills({ task }: { task: MyWorkTask }) {
  * It sits outside the row's `<label>` on purpose: inside, a click would
  * activate the label and toggle the checkbox on the way to the link.
  */
-export function SourceLink({ task }: { task: MyWorkTask }) {
-    if (!task.sourceUrl) return null;
+export function SourceLink({ task }: { task: WorkItem }) {
+    if (!task.externalUrl) return null;
     return (
         <a
-            href={task.sourceUrl}
+            href={task.externalUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="shrink-0 touch-target inline-flex items-center justify-center px-2 py-0.5 -my-0.5 rounded text-sm leading-5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"
-            title={task.sourceUrl}
+            title={task.externalUrl}
             aria-label="Open source"
             data-testid={`my-work-today-source-${task.id}`}
         >
@@ -110,11 +111,11 @@ export function SourceLink({ task }: { task: MyWorkTask }) {
  * setters, so the two input paths cannot disagree about what is open.
  */
 export interface TaskRowActions {
-    onToggle: (task: MyWorkTask) => void;
+    onToggle: (task: WorkItem) => void;
     /** Rewrite the item's display text. */
-    onEdit: (task: MyWorkTask, text: string) => void;
+    onEdit: (task: WorkItem, text: string) => void;
     /** Bump the item's due date to an ISO `YYYY-MM-DD`. */
-    onSnooze: (task: MyWorkTask, due: string) => void;
+    onSnooze: (task: WorkItem, due: string) => void;
     /** True while a mutation is in flight — disables both row actions. */
     busy?: boolean;
     /** Id of the keyboard-selected row; drives the selection ring. */
@@ -143,8 +144,8 @@ const ACTION_BTN_CLASS =
  * weekly summary built from these same files.
  */
 function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
-    task: MyWorkTask;
-    onSnooze: (task: MyWorkTask, due: string) => void;
+    task: WorkItem;
+    onSnooze: (task: WorkItem, due: string) => void;
     busy?: boolean;
     open: boolean;
     setOpen: (open: boolean) => void;
@@ -216,11 +217,11 @@ function SnoozeMenu({ task, onSnooze, busy, open, setOpen }: {
  * item wholesale takes no extra click.
  */
 function TaskTextEditor({ task, onEdit, onCancel }: {
-    task: MyWorkTask;
-    onEdit: (task: MyWorkTask, text: string) => void;
+    task: WorkItem;
+    onEdit: (task: WorkItem, text: string) => void;
     onCancel: () => void;
 }) {
-    const [draft, setDraft] = useState(task.text);
+    const [draft, setDraft] = useState(task.title);
     const inputRef = useRef<HTMLInputElement>(null);
     useEffect(() => { inputRef.current?.select(); }, []);
 
@@ -255,7 +256,7 @@ function TaskTextEditor({ task, onEdit, onCancel }: {
 }
 
 export interface TaskRowProps {
-    task: MyWorkTask;
+    task: WorkItem;
     /** `my-work-today-action` or `my-work-today-followup` — the row's testid stem. */
     testIdPrefix: string;
     actions: TaskRowActions;
@@ -306,7 +307,7 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
             <label className="flex-1 min-w-0 flex flex-wrap items-start gap-2 text-sm cursor-pointer">
                 <input
                     type="checkbox"
-                    checked={task.checked}
+                    checked={isDone(task)}
                     onChange={() => onToggle(task)}
                     data-testid={`my-work-today-check-${task.id}`}
                 />
@@ -314,10 +315,10 @@ export function TaskRow({ task, testIdPrefix, actions }: TaskRowProps) {
                     path. `onDoubleClick` on the span alone would still toggle
                     the checkbox via the label, hence the preventDefault. */}
                 <span
-                    className={`min-w-0 break-words ${task.checked ? 'line-through text-gray-400' : ''}`}
+                    className={`min-w-0 break-words ${isDone(task) ? 'line-through text-gray-400' : ''}`}
                     onDoubleClick={e => { e.preventDefault(); if (!busy) setEditingId(task.id); }}
                 >
-                    {task.text}
+                    {task.title}
                 </span>
                 <DueChip task={task} />
                 <TagPills task={task} />

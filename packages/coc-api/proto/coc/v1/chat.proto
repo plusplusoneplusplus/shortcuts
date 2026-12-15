@@ -35,18 +35,15 @@ service ChatService {
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
-  // UpdateMessage pins or archives one message (masks "pinned", "archived").
+  // UpdateMessage changes one message. Masks: "pinned", "archived", and
+  // "text" on a user message: the chat rewinds to it and sends the new text in
+  // its place (the same text retries it). Files and git state are not reverted.
   rpc UpdateMessage(UpdateMessageRequest) returns (UpdateMessageResponse);
-  // DeleteMessage rewinds the chat to a user message: it and everything after
-  // it leave the chat and the provider session. Its text and images come back
-  // so a client can refill the composer. Files and git state are not reverted.
+  // DeleteMessage removes a message. A user message rewinds the chat: it and
+  // everything after it leave the chat and the provider session, and its text
+  // and images come back so a client can refill the composer. A queued
+  // message's id (QueuedMessage.id) drops it from the queue.
   rpc DeleteMessage(DeleteMessageRequest) returns (DeleteMessageResponse);
-  // DeleteQueuedMessage drops a message waiting for the current turn to end.
-  rpc DeleteQueuedMessage(DeleteQueuedMessageRequest) returns (DeleteQueuedMessageResponse);
-  // RetryLastTurn rewinds the last user message and sends it again.
-  rpc RetryLastTurn(RetryLastTurnRequest) returns (RetryLastTurnResponse);
-  // EditMessage rewinds the chat to a user message and sends new text in its place.
-  rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
   // ForkChat copies a chat into a new one.
   rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
   // RetryNow sends a chat that waits for a usage limit to reset, or to resume
@@ -1045,23 +1042,27 @@ message SensitiveInputReceipt {
 }
 
 message UpdateMessageRequest {
-  // id and chat_id pick the message; pinned and archived carry the new values.
+  // id and chat_id pick the message; pinned, archived and the text part carry
+  // the new values. For "text", the message's text parts are joined.
   Message message = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
 
 message UpdateMessageResponse {
+  // The message as stored; for "text", the user message sent in its place.
   Message message = 1;
+  Chat chat = 2;
 }
 
 message DeleteMessageRequest {
   string chat_id = 1;
-  // A user message's id.
+  // A user message's id, or a QueuedMessage.id.
   string message_id = 2;
 }
 
 message DeleteMessageResponse {
-  // The deleted message's text and images, to refill the composer.
+  // The deleted message's text and images, to refill the composer (for a
+  // queued message, its text).
   string text = 1;
   repeated string images = 2;
   // How many messages left the chat.
@@ -1165,38 +1166,6 @@ message WatchChatResponse {
 message PartUpdate {
   string message_id = 1;
   Part part = 2;
-}
-
-message DeleteQueuedMessageRequest {
-  string chat_id = 1;
-  // QueuedMessage.id.
-  string id = 2;
-}
-
-message DeleteQueuedMessageResponse {
-  Chat chat = 1;
-}
-
-message RetryLastTurnRequest {
-  string chat_id = 1;
-}
-
-message RetryLastTurnResponse {
-  // The user message, sent again.
-  Message message = 1;
-  Chat chat = 2;
-}
-
-message EditMessageRequest {
-  string chat_id = 1;
-  // A user message; it and everything after it are replaced.
-  string message_id = 2;
-  string text = 3;
-}
-
-message EditMessageResponse {
-  Message message = 1;
-  Chat chat = 2;
 }
 
 message ForkChatRequest {

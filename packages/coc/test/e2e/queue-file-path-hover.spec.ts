@@ -197,14 +197,14 @@ test.describe('File Path Hover Tooltip', () => {
                     { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
                 ]),
             );
-            await page.route('**/rpc/coc.v1.FileService/PreviewFile', (route) =>
+            await page.route('**/rpc/coc.v1.FileService/GetFile', (route) => route.request().postDataJSON()?.view !== 'FILE_VIEW_PREVIEW' ? route.fallback() :
                 route.fulfill({
                     status: 200,
-                    body: JSON.stringify({
+                    body: JSON.stringify({ preview: {
                         kind: 'PREVIEW_KIND_FILE',
                         lines: ['line 1', 'line 2', 'line 3'],
                         totalLines: 3,
-                    }),
+                    } }),
                     contentType: 'application/json',
                 }),
             );
@@ -246,14 +246,14 @@ test.describe('File Path Hover Tooltip', () => {
                     { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
                 ]),
             );
-            await page.route('**/rpc/coc.v1.FileService/PreviewFile', (route) =>
+            await page.route('**/rpc/coc.v1.FileService/GetFile', (route) => route.request().postDataJSON()?.view !== 'FILE_VIEW_PREVIEW' ? route.fallback() :
                 route.fulfill({
                     status: 200,
-                    body: JSON.stringify({
+                    body: JSON.stringify({ preview: {
                         kind: 'PREVIEW_KIND_FILE',
                         lines: ['line 1'],
                         totalLines: 1,
-                    }),
+                    } }),
                     contentType: 'application/json',
                 }),
             );

@@ -7,15 +7,17 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { readRestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     classifyRestartIntent,
     clearRestartIntent,
     clearStaleRestartError,
     collectRestartIntentRuns,
+    mergeRestartCandidates,
     readRestartIntent,
     recordRestartIntent,
+    recordStartupRecovery,
     RESTART_INTENT_FILE,
     RESTART_INTERRUPTED_ERROR,
     writeRestartIntent,
@@ -151,6 +153,60 @@ describe('restart intent', () => {
             ], SHUTDOWN);
             expect(runs.map(r => r.processId)).toEqual(['queue_just-failed']);
         });
+
+        it('lists a chat continued after Stop: its task is in history but its turn is live', () => {
+            // Stop moves the running task to history at once. "Continue" runs the
+            // next turn while that task id stays cancelled, so only the live turn shows it.
+            const queue = new TaskQueueManager();
+            const taskId = queue.enqueue({ type: 'chat', priority: 'normal', payload: { kind: 'chat', prompt: 'go', workspaceId: SANDBOX_WS }, config: {} } as any);
+            queue.markStarted(taskId);
+            queue.cancelTask(taskId);
+            const other = queue.enqueue({ type: 'chat', priority: 'normal', payload: { kind: 'chat', prompt: 'b', workspaceId: SANDBOX_WS }, config: {} } as any);
+            queue.markStarted(other);
+            expect(queue.getRunning().map(t => t.id)).toEqual([other]);
+
+            const live = [
+                { processId: `queue_${taskId}`, provider: 'claude' },
+                { processId: `queue_${other}`, provider: 'claude' },
+            ];
+            const queueOnly = collectRestartIntentRuns(queue.getRunning(), queue.getHistory(), SHUTDOWN);
+            expect(queueOnly.map(r => r.processId)).toEqual([`queue_${other}`]);
+            const runs = collectRestartIntentRuns(queue.getRunning(), queue.getHistory(), SHUTDOWN, live);
+            expect(runs.map(r => r.processId)).toEqual([`queue_${other}`, `queue_${taskId}`]);
+            expect(runs[1]).toEqual({ processId: `queue_${taskId}`, taskId: `queue_${taskId}`, provider: 'claude', interruptedAt: new Date(SHUTDOWN).toISOString() });
+        });
+
+        it('records live turns even when the queue cannot be read, and the queue when live turns throw', () => {
+            const broken = { getRunning: () => { throw new Error('disposed'); }, getHistory: () => [] };
+            expect(recordRestartIntent(dir, broken, 'shutdown', SHUTDOWN, () => [{ processId: 'queue_live' }])?.runs.map(r => r.processId))
+                .toEqual(['queue_live']);
+            fs.rmSync(path.join(dir, RESTART_INTENT_FILE));
+            const queue = { getRunning: () => [task({ id: 'a' })], getHistory: () => [] };
+            expect(recordRestartIntent(dir, queue, 'shutdown', SHUTDOWN, () => { throw new Error('gone'); })?.runs.map(r => r.processId))
+                .toEqual(['queue_a']);
+        });
+    });
+
+    describe('recordStartupRecovery', () => {
+        it('saves swept chats into the intent once, keeping the runs already there', () => {
+            expect(recordStartupRecovery(dir, [], SHUTDOWN)).toBeUndefined();
+            expect(fs.existsSync(path.join(dir, RESTART_INTENT_FILE))).toBe(false);
+
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'a' })], getHistory: () => [] }, 'restart', SHUTDOWN);
+            const saved = recordStartupRecovery(dir, ['queue_swept', 'queue_a', 'queue_swept'], SHUTDOWN + 60_000);
+            expect(saved?.runs.map(r => r.processId)).toEqual(['queue_a', 'queue_swept']);
+            expect(saved?.runs[0].interruptedAt).toBe(new Date(SHUTDOWN).toISOString());
+            expect(saved?.runs[1].interruptedAt).toBe(new Date(SHUTDOWN + 60_000).toISOString());
+            expect(saved?.reason).toBe('restart');
+            expect(readRestartIntent(dir)?.id).toBe(saved?.id);
+
+            // A second save with nothing new keeps the same intent (same id to clear).
+            expect(recordStartupRecovery(dir, ['queue_swept'], SHUTDOWN + 90_000)?.id).toBe(saved?.id);
+        });
+
+        it('merges candidates each once, in order', () => {
+            expect(mergeRestartCandidates(['a', 'b'], ['b', 'c', 'a'])).toEqual(['a', 'b', 'c']);
+        });
     });
 
     describe('intent file', () => {
@@ -277,17 +333,23 @@ describe('restart intent', () => {
             now: () => now,
         });
 
-        /** What `createExecutionServer` does at startup: sweep, classify, schedule, clear. */
-        async function startup(): Promise<string[]> {
-            const { failedIds } = await sweepOrphanedRunningProcesses(store);
-            const intent = readRestartIntent(dir);
-            const ids = new Set(failedIds);
+        /**
+         * What `createExecutionServer` does at startup: sweep, save the swept
+         * chats into the intent, classify, schedule, clear. `crash` stops after
+         * the given step, like a server that died during recovery.
+         */
+        async function startup(crash?: 'after-sweep' | 'after-schedule', wakeups = service()): Promise<string[]> {
+            const { failedIds } = await sweepOrphanedRunningProcesses(store, { error: 'Process orphaned by server restart' });
+            const intent = recordStartupRecovery(dir, failedIds, now);
+            if (crash === 'after-sweep') return failedIds;
+            let ids = failedIds;
             if (intent) {
-                for (const id of (await classifyRestartIntent(intent, { store, workspaceExists: () => true })).interrupted) ids.add(id);
+                ids = mergeRestartCandidates(failedIds, (await classifyRestartIntent(intent, { store, workspaceExists: () => true })).interrupted);
             }
-            await service().scheduleInterrupted([...ids]);
+            await wakeups.scheduleInterrupted(ids);
+            if (crash === 'after-schedule') return ids;
             if (intent) clearRestartIntent(dir, intent.id);
-            return [...ids];
+            return ids;
         }
 
         beforeEach(() => {
@@ -351,6 +413,105 @@ describe('restart intent', () => {
                 }
             }
             expect(enqueued).toHaveLength(MAX_RESTART_RESUMES);
+        });
+
+        it('resumes a running chat the intent missed, and a chat both list only once', async () => {
+            // The intent lists one chat; the stopped-then-continued chat is missing
+            // from it but still `running` in the store.
+            await store.addProcess(chat('queue_listed'));
+            await store.addProcess(chat('queue_missed', { status: 'running', endTime: undefined, error: undefined }));
+            await store.addProcess(chat('queue_both', { status: 'running', endTime: undefined, error: undefined }));
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'listed' }), task({ id: 'both' })], getHistory: () => [] }, 'shutdown', SHUTDOWN);
+
+            const ids = await startup();
+
+            expect(ids.sort()).toEqual(['queue_both', 'queue_listed', 'queue_missed']);
+            expect(enqueued.map(w => w.processId).sort()).toEqual(['queue_both', 'queue_listed', 'queue_missed']);
+            expect(cancelled).toEqual([]);
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+
+        it('resumes with no intent at all (a crash wrote none)', async () => {
+            await store.addProcess(chat('queue_running', { status: 'running', endTime: undefined, error: undefined }));
+            expect(await startup()).toEqual(['queue_running']);
+            expect(enqueued.map(w => w.processId)).toEqual(['queue_running']);
+        });
+
+        it('a startup that dies after its sweep: the next startup still resumes the swept chat', async () => {
+            // Incident 2026-12-15: a startup failed the chat as orphaned and died
+            // before scheduling; the next startup only saw the old intent.
+            await store.addProcess(chat('queue_listed'));
+            await store.addProcess(chat('queue_missed', { status: 'running', endTime: undefined, error: undefined }));
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'listed' })], getHistory: () => [] }, 'shutdown', SHUTDOWN);
+
+            expect(await startup('after-sweep')).toEqual(['queue_missed']);
+            expect((await store.getProcess('queue_missed'))?.status).toBe('failed');
+            expect(enqueued).toHaveLength(0);
+
+            now += 14 * 60_000;
+            const ids = await startup();
+
+            expect(ids.sort()).toEqual(['queue_listed', 'queue_missed']);
+            expect(enqueued.map(w => w.processId).sort()).toEqual(['queue_listed', 'queue_missed']);
+            expect((await store.getProcess('queue_missed'))?.error).toMatch(/^Interrupted by server restart/);
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+
+        it('a startup that dies after scheduling: the next one re-plans without a second resume', async () => {
+            await store.addProcess(chat('queue_missed', { status: 'running', endTime: undefined, error: undefined }));
+            const statuses = new Map<string, 'pending' | 'fired' | 'cancelled'>();
+            const tracked = () => new RestartResumeService({
+                store,
+                getWakeups: () => ({
+                    enqueue: (o: WakeupEnqueueOptions) => { enqueued.push(o); statuses.set(o.wakeupId, 'pending'); },
+                    cancel: (id: string) => {
+                        if (statuses.get(id) !== 'pending') return false;
+                        cancelled.push(id); statuses.set(id, 'cancelled'); return true;
+                    },
+                    status: (id: string) => statuses.get(id),
+                }),
+                isEnabled: () => true,
+                now: () => now,
+            });
+
+            await startup('after-schedule', tracked());
+            expect(enqueued).toHaveLength(1);
+            expect(readRestartIntent(dir)?.runs.map(r => r.processId)).toEqual(['queue_missed']);
+
+            // Its wakeup fired before this startup re-read the intent: no second resume.
+            statuses.set(enqueued[0].wakeupId, 'fired');
+            await startup(undefined, tracked());
+            expect(enqueued).toHaveLength(1);
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+
+        it('a lost wakeup is planned again as the same attempt', async () => {
+            await store.addProcess(chat('queue_missed', { status: 'running', endTime: undefined, error: undefined }));
+            const lost = new RestartResumeService({
+                store,
+                getWakeups: () => ({ enqueue: (o: WakeupEnqueueOptions) => { enqueued.push(o); }, cancel: () => false, status: () => undefined }),
+                isEnabled: () => true,
+                now: () => now,
+            });
+            await startup('after-schedule', lost);
+            await startup(undefined, lost);
+            expect(enqueued).toHaveLength(2);
+            expect(readRestartResumeState((await store.getProcess('queue_missed'))?.metadata)).toMatchObject({ attempt: 1, wakeupId: enqueued[1].wakeupId });
+        });
+
+        it('does not resume archived chats or chats the user stopped, completed or cancelled', async () => {
+            await store.addProcess(chat('queue_archived', { status: 'running', endTime: undefined, error: undefined, archived: true } as Partial<AIProcess>));
+            await store.addProcess(chat('queue_stopping', { status: 'cancelling', endTime: undefined, error: undefined }));
+            await store.addProcess(chat('queue_stopped', { status: 'cancelled', error: undefined }));
+            await store.addProcess(chat('queue_done', { status: 'completed', error: undefined }));
+            recordRestartIntent(dir, { getRunning: () => [], getHistory: () => [] }, 'shutdown', SHUTDOWN, () => [
+                { processId: 'queue_stopping' }, { processId: 'queue_stopped' }, { processId: 'queue_done' },
+            ]);
+
+            await startup();
+
+            expect(enqueued).toHaveLength(0);
+            expect((await store.getProcess('queue_stopping'))?.status).toBe('cancelled');
         });
 
         it('does not resume a chat the user cancelled during shutdown', async () => {

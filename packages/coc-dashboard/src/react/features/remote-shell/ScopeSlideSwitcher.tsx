@@ -10,8 +10,7 @@
  * (WI/PR tabs, clone tabs, virtual sub-tabs + actions) stay in their headers, to
  * the right.
  *
- * The pin segments between the virtual scopes and the chip are behind the
- * separate `features.pinnedScopes` flag; they are user-ordered, persisted
+ * The pin segments between the virtual scopes and the chip are user-ordered, persisted
  * globally (`usePinnedScopes`), and toggled from the picker rows in
  * `WorkspaceIdentityChip`.
  */
@@ -23,7 +22,6 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
 import { openScopePopOut } from '../scope-window/scopeWindow';
 import { useMyWorkEnabled } from '../../hooks/feature-flags/useMyWorkEnabled';
-import { usePinnedScopesEnabled } from '../../hooks/feature-flags/usePinnedScopesEnabled';
 import { useScopeNavigation } from '../../hooks/useScopeNavigation';
 import { MY_WORK_WORKSPACE_ID } from '../../repos/MyWorkView';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
@@ -80,7 +78,6 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const { remoteGroupWorkspaces, badgeCounts, badgePartial, unseenCounts: processUnseenCounts } = useRepos();
     const unseenCounts = badgeCounts ?? processUnseenCounts;
     const myWorkEnabled = useMyWorkEnabled();
-    const pinnedScopesEnabled = usePinnedScopesEnabled();
     const { goToMyWork } = useScopeNavigation();
     const { selectClone } = useShellNavigation();
     const prefetchHandlersFor = useRepoHoverPrefetch();
@@ -179,17 +176,15 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     // rendered set only — the stored list is never rewritten, so they come back
     // when their target does.
     const pinSegments = useMemo(
-        () => (pinnedScopesEnabled
-            ? resolvePinnedScopes(pins, {
-                groups,
-                groupWorkspaces,
-                cloneStatus,
-                unseenCounts: unseenCounts ?? {},
-                badgePartial,
-                lastCloneByRemote: state.lastCloneByRemote,
-            })
-            : []),
-        [pinnedScopesEnabled, pins, groups, groupWorkspaces, cloneStatus, unseenCounts, badgePartial, state.lastCloneByRemote],
+        () => resolvePinnedScopes(pins, {
+            groups,
+            groupWorkspaces,
+            cloneStatus,
+            unseenCounts: unseenCounts ?? {},
+            badgePartial,
+            lastCloneByRemote: state.lastCloneByRemote,
+        }),
+        [pins, groups, groupWorkspaces, cloneStatus, unseenCounts, badgePartial, state.lastCloneByRemote],
     );
 
     // A repo group is a virtual scope without its own segment: unless pinned it

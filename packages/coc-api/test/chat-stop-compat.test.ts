@@ -1,11 +1,12 @@
 /**
  * StopChat hands back the user's queued text (`restored_messages`), and the
- * generated chat schema keeps it next to the decision cards added alongside
- * it (both sides of the generated chat_pb.ts must survive regeneration).
+ * generated chat schema keeps it next to fields main added alongside it
+ * (decision cards, DeleteMessage for queued messages): both sides of the
+ * generated chat_pb.ts must survive regeneration.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { ChatDecisionSchema, ChatListDetailSchema, StopChatResponseSchema, ChatSchema, ChatState } from '../src/gen/coc/v1/chat_pb';
+import { ChatDecisionSchema, ChatListDetailSchema, DeleteMessageResponseSchema, StopChatResponseSchema, ChatSchema, ChatState } from '../src/gen/coc/v1/chat_pb';
 import { createChatSettingsFacade } from '../src/chat-settings-compat';
 
 describe('StopChat restored messages', () => {
@@ -14,6 +15,10 @@ describe('StopChat restored messages', () => {
         expect(fromBinary(StopChatResponseSchema, toBinary(StopChatResponseSchema, stop)).restoredMessages).toEqual(['fix the docs', 'run lint']);
         const detail = create(ChatListDetailSchema, { decisions: [create(ChatDecisionSchema, { id: 'dec_1', question: 'Ship?', state: 'open' })] });
         expect(fromBinary(ChatListDetailSchema, toBinary(ChatListDetailSchema, detail)).decisions.map(d => d.id)).toEqual(['dec_1']);
+        // DeleteMessage now also drops one queued message and returns its text
+        // (main folded DeleteQueuedMessage into it); Stop's field sits beside it.
+        const dropped = create(DeleteMessageResponseSchema, { text: 'Later', messagesRemoved: 0 });
+        expect(fromBinary(DeleteMessageResponseSchema, toBinary(DeleteMessageResponseSchema, dropped))).toMatchObject({ text: 'Later', messagesRemoved: 0 });
     });
 
     it('returns the restored text from cancel, and none when Stop dropped nothing', async () => {
