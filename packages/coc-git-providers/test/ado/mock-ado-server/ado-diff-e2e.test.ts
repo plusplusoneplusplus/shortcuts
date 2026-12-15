@@ -115,7 +115,7 @@ describe('Mock ADO server diff integration', () => {
         expect(server.requests.some(r => r.path.toLowerCase().includes('/items'))).toBe(false);
     });
 
-    it('uses the latest iteration and pins current empty-diff behavior when commonRefCommit is missing', async () => {
+    it('uses the latest iteration and fails when its commonRefCommit is missing', async () => {
         server.setScenario({
             expectedRepositoryId: REAL_REPO,
             iterations: new Map([[PR_ID, [
@@ -124,9 +124,7 @@ describe('Mock ADO server diff integration', () => {
             ]]]),
         });
 
-        const diff = await makeAdapter(REAL_REPO).getDiff(WORKSPACE_REPO, PR_ID);
-
-        expect(diff).toBe('');
+        await expect(makeAdapter(REAL_REPO).getDiff(WORKSPACE_REPO, PR_ID)).rejects.toThrow(/iteration 2 has no base commit/);
         expect(server.requests.some(r => r.path.toLowerCase().includes('/changes'))).toBe(false);
     });
 
@@ -143,7 +141,7 @@ describe('Mock ADO server diff integration', () => {
         expect(server.requests.some(r => r.path.toLowerCase().includes('/items'))).toBe(false);
     });
 
-    it('does not fabricate an addition when a required content read fails', async () => {
+    it('fails instead of fabricating an addition when a required content read keeps failing', async () => {
         server.setScenario({
             expectedRepositoryId: REAL_REPO,
             iterations: latestIteration(),
@@ -156,11 +154,7 @@ describe('Mock ADO server diff integration', () => {
             ]),
         });
 
-        const diff = await makeAdapter(REAL_REPO).getDiff(WORKSPACE_REPO, PR_ID);
-        const { files } = await parseFullDiffAsync(diff);
-
-        expect(diff).toBe('');
-        expect(files).toEqual([]);
+        await expect(makeAdapter(REAL_REPO).getDiff(WORKSPACE_REPO, PR_ID)).rejects.toThrow(/Could not load the changes of PR/);
     });
 
     it('handles large files and provider-level line truncation without losing file boundaries', async () => {
@@ -220,7 +214,7 @@ describe('Mock ADO server diff integration', () => {
             ]),
         });
 
-        await expect(makeAdapter().getDiff(WORKSPACE_REPO, PR_ID)).resolves.toBe('');
+        await expect(makeAdapter().getDiff(WORKSPACE_REPO, PR_ID)).rejects.toThrow(/Could not load the changes of PR/);
         await expect(makeAdapter(REAL_REPO).getDiff(WORKSPACE_REPO, PR_ID)).resolves.toContain('src/file.ts');
     });
 

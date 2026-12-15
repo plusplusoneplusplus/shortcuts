@@ -375,6 +375,8 @@ export class AdoPullRequestsService {
         pullRequestId: number,
         iterationId: number,
         project?: string,
+        top?: number,
+        skip?: number,
     ): Promise<GitPullRequestIterationChanges> {
         const api = await this.getGitApi();
         try {
@@ -387,6 +389,8 @@ export class AdoPullRequestsService {
                 pullRequestId,
                 iterationId,
                 project,
+                top,
+                skip,
             );
             return result ?? { changeEntries: [] };
         } catch (error) {
