@@ -352,8 +352,15 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     const groups = groupThreads(items, query, view);
     const motion = useThreadRowMotion(items);
 
+    // A search shows its matches in every group, Resolved too: groups start
+    // open while searching, and toggling one then lasts only for that search.
+    const searching = query.trim() !== '';
+    const [searchCollapsed, setSearchCollapsed] = useState<Set<string>>(() => new Set());
+    useEffect(() => { if (!searching) setSearchCollapsed(new Set()); }, [searching]);
+    const isCollapsed = (label: string) => (searching ? searchCollapsed : collapsed).has(label);
+
     const changeView = (next: ThreadViewOptions) => { setView(next); writeThreadView(next); };
-    const toggleGroup = (label: string) => setCollapsed(prev => {
+    const toggleGroup = (label: string) => (searching ? setSearchCollapsed : setCollapsed)(prev => {
         const next = new Set(prev);
         if (next.has(label)) next.delete(label); else next.add(label);
         return next;
@@ -383,13 +390,13 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                 {groups.map(group => (
                     <div key={group.label || 'all'} data-testid="projects-panel-group">
                         {group.label && (
-                            <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!collapsed.has(group.label)}
+                            <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed(group.label)}
                                 className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                 <span>{group.label} · {group.items.length}{moreResolved && group.label === 'Resolved' ? '+' : ''}</span>
-                                <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
+                                <span aria-hidden="true" className="text-[10px]">{isCollapsed(group.label) ? '›' : '⌄'}</span>
                             </button>
                         )}
-                        {!(group.label && collapsed.has(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
+                        {!(group.label && isCollapsed(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
                             const pinned = pins && isLocalChat(item) ? pins.pinned.includes(pinKey({ kind: 'chat', taskId: item.id })) : null;
                             const menuItems = threadMenuItems(item, actions, pinned);
                             return (
@@ -427,7 +434,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                 </div>
                             );
                         })}
-                        {!(group.label && collapsed.has(group.label)) && group.items.length > GROUP_PAGE_SIZE && (
+                        {!(group.label && isCollapsed(group.label)) && group.items.length > GROUP_PAGE_SIZE && (
                             <button type="button" onClick={() => showAll(group.label, !expanded.has(group.label))} data-testid="projects-thread-show-more"
                                 className="mx-auto block rounded-md px-2 py-1 text-[12.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
                                 {expanded.has(group.label) ? 'Show less' : 'Show more'}

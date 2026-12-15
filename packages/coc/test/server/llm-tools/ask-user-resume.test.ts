@@ -169,6 +169,46 @@ describe('buildAskUserResumeMessage', () => {
     });
 });
 
+describe('late answers to select questions', () => {
+    const questions = [
+        question({
+            questionId: 'q1', question: 'Which PR?', type: 'select', index: 0, batchSize: 2,
+            options: [{ value: 'close1659', label: 'Close #1659' }, { value: 'keep', label: 'keep' }],
+        }),
+        question({
+            questionId: 'q2', question: 'Which repos?', type: 'multi-select', index: 1, batchSize: 2,
+            options: [{ value: 'r1', label: 'Repo one' }, { value: 'r2', label: 'Repo two' }],
+        }),
+    ];
+
+    it('shows the chosen option labels and gives the agent the values out of sight', () => {
+        const record = buildPendingAskUserAnswerRecord(questions, 'batch-1', [
+            { questionId: 'q1', answer: 'close1659' },
+            { questionId: 'q2', answer: ['r1', 'r2'] },
+        ], 'ts');
+        expect(record?.answers.map(a => [a.answer, a.answerLabel])).toEqual([
+            ['close1659', 'Close #1659'],
+            [['r1', 'r2'], ['Repo one', 'Repo two']],
+        ]);
+        const message = buildAskUserResumeMessage(record!);
+        const visible = visiblePromptText(message);
+        expect(visible).toContain('   Answer: Close #1659');
+        expect(visible).toContain('   Answer: Repo one; Repo two');
+        expect(visible).not.toContain('close1659');
+        expect(message).toContain('Answer 1 shows the chosen option label; its option value is: close1659');
+        expect(message).toContain('Answer 2 shows the chosen option label; its option value is: r1; r2');
+    });
+
+    it('adds no label when the chosen value is its own label', () => {
+        const record = buildPendingAskUserAnswerRecord(questions, 'batch-1', [
+            { questionId: 'q1', answer: 'keep' },
+            { questionId: 'q2', skipped: true },
+        ], 'ts');
+        expect(record?.answers[0].answerLabel).toBeUndefined();
+        expect(buildAskUserResumeMessage(record!)).not.toContain('option value');
+    });
+});
+
 describe('ASK_USER_RESUME_FAILED_MESSAGE', () => {
     it('is a clear, user-visible resume-failure message', () => {
         expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('resume');
