@@ -303,8 +303,8 @@ describe('useSendMessage — /compact interception', () => {
 
         expect(compactSpy).toHaveBeenCalledTimes(1);
         expect(sendSpy.mock.calls.map(call => [call[0], call[1].content, call[2]])).toEqual([
-            [PROCESS, 'first follow-up', { workspace: WORKSPACE }],
-            [PROCESS, 'second follow-up', { workspace: WORKSPACE }],
+            [PROCESS, 'first follow-up', { workspace: WORKSPACE, idempotencyKey: expect.any(String) }],
+            [PROCESS, 'second follow-up', { workspace: WORKSPACE, idempotencyKey: expect.any(String) }],
         ]);
         // Queued, not streamed: no optimistic user/assistant or steer turns and
         // no follow-up stream; the server-queued entries load via refresh.
@@ -363,7 +363,7 @@ describe('useSendMessage — /compact interception', () => {
         expect(sendSpy).toHaveBeenCalledTimes(1);
         expect(sendSpy.mock.calls[0][0]).toBe('proc-b');
         expect(sendSpy.mock.calls[0][1].optimisticId).toBeUndefined();
-        expect(sendSpy.mock.calls[0][2]).toEqual({ workspace: 'ws-b' });
+        expect(sendSpy.mock.calls[0][2]).toEqual({ workspace: 'ws-b', idempotencyKey: expect.any(String) });
         expect(getClientSpy).toHaveBeenCalledWith('ws-b');
         expect(options.setTurnsAndRef).not.toHaveBeenCalled();
         expect(options.queueDispatch).not.toHaveBeenCalled();

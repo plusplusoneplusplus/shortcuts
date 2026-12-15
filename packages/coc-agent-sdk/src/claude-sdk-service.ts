@@ -372,6 +372,8 @@ const CLAUDE_TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set(['completed',
 /** Active background task tracked for keep-alive + `onBackgroundTasksChanged`. */
 interface ClaudeBackgroundTaskEntry {
     id: string;
+    /** The tool call that launched it, when known: the same task is also named by this id. */
+    toolUseId?: string;
     kind: 'agent' | 'shell';
     type?: string;
     description?: string;
@@ -1295,13 +1297,31 @@ export class ClaudeSDKService implements ISDKService {
             kind: ClaudeBackgroundTaskEntry['kind'],
             type?: string,
             description?: string,
+            toolUseId?: string,
         ) => {
-            if (!id || backgroundTasks.has(id)) return;
+            if (!id) return;
+            // One task is named twice: by its launching tool call (toolu_...) and by
+            // its task id. Both frames describe the same entry.
+            const names = [id, toolUseId].filter((n): n is string => !!n);
+            const known = Array.from(backgroundTasks.values()).find(e => names.some(n => n === e.id || n === e.toolUseId));
             // Background work settles through drain/idle frames that span turns,
             // which a live session cannot attribute: finish this turn the classic
             // way and close the live session after it.
             if (live) live.retire = true;
-            backgroundTasks.set(id, { id, kind, ...(type ? { type } : {}), ...(description ? { description } : {}) });
+            if (known) {
+                const merged: ClaudeBackgroundTaskEntry = {
+                    id: known.id === known.toolUseId || known.id === toolUseId ? id : known.id,
+                    kind: known.kind === 'agent' || kind === 'agent' ? 'agent' : 'shell',
+                    ...(toolUseId ?? known.toolUseId ? { toolUseId: toolUseId ?? known.toolUseId } : {}),
+                    ...(type || known.type ? { type: type ?? known.type } : {}),
+                    ...(description || known.description ? { description: description ?? known.description } : {}),
+                };
+                if (JSON.stringify(merged) === JSON.stringify(known) && merged.id === known.id) return;
+                backgroundTasks.delete(known.id);
+                backgroundTasks.set(merged.id, merged);
+            } else {
+                backgroundTasks.set(id, { id, kind, ...(toolUseId ? { toolUseId } : {}), ...(type ? { type } : {}), ...(description ? { description } : {}) });
+            }
             emitBackgroundTasksChanged();
         };
         // Idle watchdog for the turn: aborts the controller when the stream goes
@@ -1356,7 +1376,13 @@ export class ClaudeSDKService implements ISDKService {
         const settleBackgroundTasks = (...ids: Array<string | undefined>) => {
             let changed = false;
             for (const id of ids) {
-                if (id && backgroundTasks.delete(id)) changed = true;
+                if (!id) continue;
+                for (const [key, entry] of backgroundTasks) {
+                    if (key === id || entry.toolUseId === id) {
+                        backgroundTasks.delete(key);
+                        changed = true;
+                    }
+                }
             }
             if (changed) emitBackgroundTasksChanged();
         };
@@ -1750,7 +1776,7 @@ export class ClaudeSDKService implements ISDKService {
                             // session alive until its task_notification settles.
                             if (isClaudeBackgroundToolUse(block)) {
                                 const toolName = normalizeClaudeToolName(block.name ?? '');
-                                registerBackgroundTask(block.id, toolName === 'task' ? 'agent' : 'shell', toolName);
+                                registerBackgroundTask(block.id, toolName === 'task' ? 'agent' : 'shell', toolName, undefined, block.id);
                             }
                         }
                     }
@@ -1821,6 +1847,7 @@ export class ClaudeSDKService implements ISDKService {
                         msg.subagent_type ? 'agent' : 'shell',
                         msg.task_type ?? msg.subagent_type,
                         msg.description,
+                        msg.tool_use_id,
                     );
                 } else if (this.isClaudeSystemSubtype(msg, 'task_updated')) {
                     const status = msg.patch?.status;
@@ -1945,6 +1972,12 @@ export class ClaudeSDKService implements ISDKService {
             clearDrainCap();
             clearPostDrainSettle();
             midTurnUsagePoll.dispose();
+            // The turn is over (stopped, aborted or failed), so no task is still its own.
+            if (backgroundTasks.size > 0) {
+                backgroundTasks.clear();
+                agentIdle = false;
+                emitBackgroundTasksChanged();
+            }
             abortController.signal.removeEventListener('abort', onTurnAbort);
             // Stop reports done only once this chat's processes are gone.
             if (treeCleanup) await treeCleanup;
