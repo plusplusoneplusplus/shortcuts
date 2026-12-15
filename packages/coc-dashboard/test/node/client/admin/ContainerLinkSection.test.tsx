@@ -14,20 +14,14 @@ vi.mock('../../../../src/react/ui', () => ({
     Spinner: () => <div data-testid="spinner">Loading...</div>,
 }));
 
+/** Stands in for ServerService.GetContainerLink (one call per status read). */
 const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
+vi.mock('../../../../src/react/api/container', () => ({
+    containerLinkApi: () => ({ get: () => mockFetch(), update: vi.fn() }),
+}));
 
 function mockContainerResponse(status = 'disconnected', overrides: Record<string, unknown> = {}) {
-    return {
-        ok: true,
-        json: async () => ({
-            status,
-            containerUrl: null,
-            agentId: null,
-            agentName: null,
-            ...overrides,
-        }),
-    };
+    return { status, containerUrl: null, agentId: null, agentName: null, ...overrides };
 }
 
 import { ContainerLinkSection } from '../../../../src/react/admin/ContainerLinkSection';
@@ -50,7 +44,7 @@ describe('ContainerLinkSection', () => {
     it('fetches status on mount', async () => {
         mockFetch.mockResolvedValue(mockContainerResponse());
         render(<ContainerLinkSection />);
-        await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/config/container'));
+        await waitFor(() => expect(mockFetch).toHaveBeenCalled());
     });
 
     it('shows disconnected status after fetch', async () => {

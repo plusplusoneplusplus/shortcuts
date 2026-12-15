@@ -180,7 +180,7 @@ import { createTeamsReactionExecution } from '../messaging/teams-reaction-execut
 import { createTeamsReactionRuntime } from '../messaging/teams-reaction-runtime';
 import { sendTeamsReactionResult } from '../messaging/teams-reaction-reply';
 import { resolveTeamsReactionOutcome } from '../messaging/teams-reaction-outcome';
-import { registerContainerSessionRoutes } from '../container-sessions/container-session-handler';
+import { createContainerSessionOps, type ContainerSessionOps } from '../container-sessions/container-session-ops';
 import { ContainerSessionStore } from '../container-sessions/container-session-store';
 import type { ContainerAgentInfo } from '../container-sessions/container-session-types';
 import type { ResolveDefaultProviderOptions } from './queue-shared';
@@ -285,6 +285,7 @@ export interface RpcRouteDeps {
     chatSettings: ChatSettingsOps;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
+    containerSessions: () => ContainerSessionOps | undefined;
     delegation: RemoteDelegationOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
@@ -1045,12 +1046,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
-    // Container default agent session routes (feature-flagged)
+    // Container default agent sessions (feature-flagged), served by ServerService.
+    let containerSessions: ContainerSessionOps | undefined;
     if (opts.resolvedConfig?.containerDefaultAgent?.enabled) {
         fs.mkdirSync(path.join(dataDir, 'container-sessions'), { recursive: true });
         const containerDb = new NativeDatabase(path.join(dataDir, 'container-sessions', 'sessions.db'));
         const containerSessionStore = new ContainerSessionStore(containerDb);
-        registerContainerSessionRoutes(routes, {
+        containerSessions = createContainerSessionOps({
             store: containerSessionStore,
             classifierDeps: {
                 invokeClassifier: async (systemPrompt: string, userPrompt: string) => {
@@ -1561,6 +1563,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
             sandboxes: sandboxRpc,
             delegation: remoteDelegation,
+            containerSessions: () => containerSessions,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
