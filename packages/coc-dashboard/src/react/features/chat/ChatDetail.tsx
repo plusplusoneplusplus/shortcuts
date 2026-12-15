@@ -28,7 +28,7 @@ import { DecisionHostProvider, settledFromStored, settledFromTurns, type Decisio
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider, isStopSettling } from './conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling, keepLongerTurns } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -159,6 +159,9 @@ const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
 const CANCELLING_REFRESH_MS = 1000;
 const CANCELLING_REFRESH_LIMIT = 30;
+
+/** Waits before reading again when the stored reply is shorter than the one on screen. */
+const STALE_READ_RETRY_MS = [500, 1_500, 4_000];
 
 function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
     return {
@@ -1476,7 +1479,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setLocalCompactInstructions(running ? instructions : undefined);
     }, []);
 
-    const refreshConversation = useCallback(async (pid: string, accept?: () => boolean) => {
+    const refreshConversation = useCallback(async (pid: string, accept?: () => boolean, staleReads = 0) => {
         try {
             const pending = getOwnerProcess(pid, accept);
             const request = readScope.request;
@@ -1496,7 +1499,21 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             // each setter is type-guarded so absent fields never clobber live
             // SSE values.
             seedSessionTokensFromProcess(data?.process);
-            const refreshedTurns = getConversationTurns(data);
+            // A stored reply that is only the start of the one on screen (a
+            // streaming write that stopped early) must not shrink the page.
+            // After the last re-read the stored copy stands: the server rewrote it.
+            const storedTurns = getConversationTurns(data);
+            const { turns: refreshedTurns, stale } = staleReads < STALE_READ_RETRY_MS.length
+                ? keepLongerTurns(turnsRef.current, storedTurns)
+                : { turns: storedTurns, stale: [] };
+            if (stale.length) {
+                // Read again until the store has the whole reply.
+                const timer = setTimeout(() => {
+                    staleReadTimers.current.delete(timer);
+                    void refreshConversationRef.current?.(pid, accept, staleReads + 1);
+                }, STALE_READ_RETRY_MS[staleReads]);
+                staleReadTimers.current.add(timer);
+            }
             // Preserve client-only costTimeMs across server refresh
             setTurnsAndRef(prev => {
                 const costTimeMap = new Map<number, number>();
@@ -1526,6 +1543,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
+    const refreshConversationRef = useRef(refreshConversation);
+    refreshConversationRef.current = refreshConversation;
+    const staleReadTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+    useEffect(() => () => {
+        for (const timer of staleReadTimers.current) clearTimeout(timer);
+        staleReadTimers.current.clear();
+    }, []);
 
     // A chat read while a Stop is still being saved gets no more stream
     // events, so re-read it until the server has written the stopped turn;
@@ -1834,7 +1858,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setTurnsAndRef,
         refreshConversation,
         onConversationSnapshot: (snapshotTurns, page) => {
-            setTurnsAndRef(historyRef.current?.acceptSnapshot(snapshotTurns, page) ?? snapshotTurns);
+            const accepted = historyRef.current?.acceptSnapshot(snapshotTurns, page) ?? snapshotTurns;
+            setTurnsAndRef(keepLongerTurns(turnsRef.current, accepted).turns);
         },
         onSendComplete,
         onAskUserBatch: setPendingAskUserBatch,

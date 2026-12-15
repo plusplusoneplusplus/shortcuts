@@ -19,7 +19,8 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
-import { steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
+import { canSteerPendingMessage, steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
+import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { compactProcess } from '../processes/compact-process';
 import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
 import { APIError } from '../errors';
@@ -77,6 +78,9 @@ function withFinalCheckRepairFlag(
 export const DEFAULT_FOLLOW_UP_SUGGESTIONS = { enabled: true, count: 3 } as const;
 
 export type ResolveDefaultProviderForExecution = (options?: { forceAuto?: boolean }) => Promise<AutoProviderResolutionResult>;
+
+/** Waits before asking again to deliver queued messages to an idle chat. */
+const IDLE_DELIVERY_RETRY_MS = [300, 1_000, 3_000, 8_000];
 
 export type GetEffortTiersForProvider = (provider: import('../tasks/task-types').ChatProvider) => StoredEffortTiersMap | undefined;
 
@@ -1150,8 +1154,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * steer the chat's queued messages into it instead of leaving them behind
      * the tasks. Messages a steer cannot carry stay queued for the normal drain.
      */
-    private async deliverPendingWhileIdle(processId: string): Promise<void> {
+    private async deliverPendingWhileIdle(processId: string, attempt = 0): Promise<void> {
         try {
+            let stillQueued = false;
             await processOperationAdmission.runExclusive(processId, async () => {
                 const delivered = await steerPendingMessagesWhileIdle({
                     store: this.store,
@@ -1161,7 +1166,16 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 if (delivered > 0) {
                     getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
                 }
+                const left = (await this.store.getProcess(processId))?.pendingMessages?.[0];
+                stillQueued = !!left && canSteerPendingMessage(left, this.inFlightTurns.get(processId)?.provider);
             });
+            // A steer can be refused for a moment (the turn is settling, a send is
+            // in flight). The idle signal fires once, so ask again a few times
+            // while the agent is still idle rather than leave the message queued.
+            const wait = IDLE_DELIVERY_RETRY_MS[attempt];
+            if (stillQueued && wait !== undefined && isAgentIdleOnBackgroundTasks(processId)) {
+                setTimeout(() => { void this.deliverPendingWhileIdle(processId, attempt + 1); }, wait).unref?.();
+            }
         } catch (err) {
             getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
         }

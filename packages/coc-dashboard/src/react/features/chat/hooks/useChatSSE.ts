@@ -378,14 +378,15 @@ export function useChatSSE({
             if (eventSourceRef.current !== es) return;
             try {
                 const payload = JSON.parse((event as MessageEvent).data);
-                setTurnsAndRef(prev => reconcileSteering(prev, payload, runningTurn?.turnIndex));
                 // A queued message steered in while only background tasks ran
-                // keeps its queue id as the steering id: leave the queue.
+                // keeps its queue id as the steering id: leave the queue first,
+                // so a problem placing the turn cannot leave it showing as queued.
                 if (typeof payload?.optimisticId === 'string') {
                     setPendingQueue(prev => prev.some(m => m.id === payload.optimisticId)
                         ? prev.filter(m => m.id !== payload.optimisticId)
                         : prev);
                 }
+                setTurnsAndRef(prev => reconcileSteering(prev, payload, runningTurn?.turnIndex));
             } catch { /* ignore */ }
         });
 
