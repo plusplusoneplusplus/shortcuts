@@ -40,6 +40,16 @@ export interface CommentThread {
         /** Diff side the line belongs to: right/new file or left/old file. */
         side?: 'right' | 'left' | 'unknown';
     };
+    /**
+     * What the thread is: `discussion` (a comment thread people reply to and
+     * resolve: GitHub line comments, every ADO text thread), `review-summary`
+     * (a GitHub review's body), `comment` (a GitHub conversation comment) or
+     * `system` (an ADO event such as a vote or policy note). Absent = `discussion`.
+     */
+    kind?: 'discussion' | 'review-summary' | 'comment' | 'system';
+    /** Whether `replyToThread` / `setThreadResolved` accept it; absent = true. */
+    canReply?: boolean;
+    canResolve?: boolean;
 }
 
 /** Where a new review comment goes: a file and 1-based lines on one side of the diff. */

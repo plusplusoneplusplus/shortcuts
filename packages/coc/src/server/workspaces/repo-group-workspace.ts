@@ -216,7 +216,7 @@ export interface RepoGroupThreadMark {
     at: string;
 }
 
-/** See `ProjectSandboxSetup` in coc-client. */
+/** See `ProjectSandboxSetup` in coc-shared. */
 export interface RepoGroupSandboxSetup {
     command?: string;
     copy?: string[];

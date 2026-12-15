@@ -15,7 +15,7 @@ import {
 
 /**
  * The per-style prompt text — built-in defaults plus any admin override — lives
- * in coc-client's `chat-style-prompts.ts` so the admin SPA can render the same
+ * in coc-shared's `chat-style-prompts.ts` so the admin SPA can render the same
  * strings. Re-exported here because this module is the historical home and
  * every server import points at it.
  */

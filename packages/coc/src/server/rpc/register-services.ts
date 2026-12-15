@@ -9,6 +9,7 @@
  *   (routes/index.ts), also one field per line.
  */
 
+import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
 import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
@@ -57,6 +58,8 @@ export interface RpcServerContext {
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
+    /** Chat and project change signals for the watch streams; without it they re-list on a timer. */
+    changes?: ChangeFeed;
     deps: RpcRouteDeps;
 }
 
@@ -80,6 +83,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         dataDir: ctx.dataDir,
         store: ctx.store,
         getLocalBaseUrl: ctx.getLocalBaseUrl,
+        changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
         canvasExtensions: ctx.canvasExtensions,
@@ -149,7 +153,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
 
-    const projectRpc = registerProjectService(router, deps.projects);
+    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
 
     if (deps.providers) {
         registerProviderService(router, deps.providers);

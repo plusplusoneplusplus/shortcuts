@@ -48,6 +48,42 @@ function trimNonEmpty(value: string | null | undefined): string | undefined {
     return trimmed || undefined;
 }
 
+/** How long a checkout with no detectable remote is remembered as having none. */
+export const NO_REMOTE_TTL_MS = 10 * 60_000;
+
+const detectedRemotes = new Map<string, { url?: string; at: number }>();
+const detecting = new Map<string, Promise<string | undefined>>();
+
+/**
+ * `detectRemoteUrl` for a checkout, remembered per root. Origin scopes walk
+ * every registered workspace on each pull request state read, and folders,
+ * sandboxes and deleted paths have no remote to store, so without this every
+ * call re-opened each of them in git (hundreds of native git tasks per call,
+ * queued on the same thread pool as SQLite). A root with no remote is asked
+ * again after {@link NO_REMOTE_TTL_MS}; concurrent callers share one read.
+ */
+export function detectRemoteUrlCached(root: string): Promise<string | undefined> {
+    const known = detectedRemotes.get(root);
+    if (known && (known.url || Date.now() - known.at < NO_REMOTE_TTL_MS)) return Promise.resolve(known.url);
+    const pending = detecting.get(root);
+    if (pending) return pending;
+    const read = detectRemoteUrl(root)
+        .then(url => trimNonEmpty(url), () => undefined)
+        .then(url => {
+            detectedRemotes.set(root, { url, at: Date.now() });
+            return url;
+        })
+        .finally(() => detecting.delete(root));
+    detecting.set(root, read);
+    return read;
+}
+
+/** Forget remembered remotes (tests). */
+export function clearDetectedRemotes(): void {
+    detectedRemotes.clear();
+    detecting.clear();
+}
+
 /**
  * Resolve the remote URL for a workspace, detecting it from the checkout when
  * the stored record has none and backfilling the detected value via the process
@@ -61,7 +97,7 @@ export async function resolveWorkspaceRemoteUrl(
     if (existing) return existing;
     const root = trimNonEmpty(workspace.rootPath);
     if (!root) return undefined;
-    const detected = trimNonEmpty(await detectRemoteUrl(root));
+    const detected = await detectRemoteUrlCached(root);
     if (detected && typeof processStore?.updateWorkspace === 'function') {
         await processStore.updateWorkspace(workspace.id, { remoteUrl: detected });
     }

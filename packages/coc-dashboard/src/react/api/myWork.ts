@@ -10,7 +10,8 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { FileService, WorkItemService, createMyWorkFacade } from '@plusplusoneplusplus/coc-api';
-import type { AddMyWorkTaskInput, CocClient, MyWorkTaskPatch, MyWorkTasks, MyWorkTimeline } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { AddMyWorkTaskInput, MyWorkTaskPatch, MyWorkTasks, MyWorkTimeline } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

@@ -10,7 +10,7 @@
  * Expansion state lives in the parent so the keyboard layer's nav order can
  * match what is actually on screen.
  */
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
 import { TaskRow, type TaskRowActions } from './TaskRow';
 
 export interface EverythingElseSectionProps {

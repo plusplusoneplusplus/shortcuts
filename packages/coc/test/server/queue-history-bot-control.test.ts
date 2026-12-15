@@ -5,7 +5,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { RepoQueueRegistry, SqliteProcessStore, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
 import { createRepoChatHistoryOps } from '../../src/server/processes/repo-chat-history-ops';
@@ -160,8 +159,6 @@ describe('queue and history bot control read boundary', () => {
         enqueue('teams');
         await addProcess('queue_saved', 'whatsapp');
         const other = await serve();
-        const ownerClient = new CocClient({ baseUrl });
-        const otherClient = new CocClient({ baseUrl: other });
         // Queue lists go over ChatService.GetQueue, which answers from these ops.
         expect((await opsByOrigin.get(baseUrl)!.list()).queued[0].botControl).toEqual(presentation('teams'));
         expect((await opsByOrigin.get(other)!.list()).queued[0]).not.toHaveProperty('botControl');

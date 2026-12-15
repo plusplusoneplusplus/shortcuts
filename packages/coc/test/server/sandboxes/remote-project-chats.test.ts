@@ -16,7 +16,7 @@ import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
-import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../../src/server/workspaces/repo-group-workspace';
@@ -329,6 +329,25 @@ describe('remote project chats', () => {
         const [chat] = await chats.list(groupId);
         expect(chat).toMatchObject({ id: created.id, state: 'started', online: false });
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Again' })).status).toBe(409);
+    });
+
+    it('answers from a slow host\'s last listing instead of waiting, with one shared read for concurrent lists', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, online: true, sandboxStatus: 'ready' });
+
+        const realList = host.list.bind(host);
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const slow = vi.spyOn(host, 'list').mockImplementation(async origin => { await gate; return realList(origin); });
+        const started = Date.now();
+        const [first, second] = await Promise.all([chats.list(groupId), chats.list(groupId)]);
+        expect(Date.now() - started).toBeLessThan(LISTING_WAIT_MS + 1_000);
+        expect(first[0]).toMatchObject({ id: created.id, online: true, sandboxStatus: 'ready' });
+        expect(second[0]).toMatchObject({ id: created.id, online: true });
+        expect(slow).toHaveBeenCalledTimes(1);
+        release();
+        slow.mockRestore();
     });
 
     it.each([
