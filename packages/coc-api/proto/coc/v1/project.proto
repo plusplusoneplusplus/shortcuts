@@ -32,8 +32,16 @@ service ProjectService {
   // ReportActiveRepo records which repo a dashboard client has open, so the
   // server refreshes that repo's git state in the background.
   rpc ReportActiveRepo(ReportActiveRepoRequest) returns (ReportActiveRepoResponse);
-  // ListEnvironments returns where a project's chats can run.
-  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
+
+  // Saved environments: per-repo setup steps for fresh sandboxes, plus
+  // variables and secrets that setup steps and the agent's process get.
+  // Projects and sandboxes refer to one by id (Project.saved_environment_id).
+  // Secret values are write-only: they are listed by name and never returned.
+  rpc ListSavedEnvironments(ListSavedEnvironmentsRequest) returns (ListSavedEnvironmentsResponse);
+  rpc CreateSavedEnvironment(CreateSavedEnvironmentRequest) returns (CreateSavedEnvironmentResponse);
+  rpc UpdateSavedEnvironment(UpdateSavedEnvironmentRequest) returns (UpdateSavedEnvironmentResponse);
+  // DeleteSavedEnvironment detaches the projects that use it.
+  rpc DeleteSavedEnvironment(DeleteSavedEnvironmentRequest) returns (DeleteSavedEnvironmentResponse);
 
   // Context: the folders and GitHub / Azure DevOps / git repos a project's
   // chats work on. Every change returns the project's whole list.
@@ -107,9 +115,9 @@ message Project {
   optional bool usage_limit_auto_retry = 14;
   // Where new chats run: empty = in the project's own folders on this
   // server, "local" = a fresh sandbox on this server, otherwise the id of a
-  // remote server from ListEnvironments.
-  string environment_id = 15;
-  // Saved environment (EnvironmentService) every chat in the project uses:
+  // remote server (RemoteServerService.ListRemoteServers).
+  string run_server_id = 15;
+  // Saved environment (ListSavedEnvironments) every chat in the project uses:
   // its setup prepares this server's sandboxes and its variables and secrets
   // reach the agent. Empty = none.
   string saved_environment_id = 16;
@@ -262,8 +270,8 @@ message CreateProjectRequest {
   // read_only; unset read_only lets the server choose). Each id must be in
   // repo_ids.
   repeated Repo repos = 5;
-  // Where new chats run, as Project.environment_id.
-  string environment_id = 6;
+  // Where new chats run, as Project.run_server_id.
+  string run_server_id = 6;
 }
 
 message CreateProjectResponse {
@@ -388,21 +396,71 @@ message DeleteRepoRequest {
 
 message DeleteRepoResponse {}
 
-message Environment {
-  // Value for Project.environment_id.
+// How a fresh checkout of one repo is prepared.
+message RepoSetup {
+  // Repo URL; stored by host/owner/repo, so any clone URL form matches.
+  string repo_url = 1;
+  // Run in the checkout once it exists, e.g. `npm ci`.
+  string command = 2;
+  // Ignored files to copy from the project's own folder (local sandboxes only).
+  repeated string copy = 3;
+}
+
+message SavedEnvironment {
+  // `env_` + hex.
   string id = 1;
   string name = 2;
-  // False when a remote server can't be reached right now.
-  bool available = 3;
+  repeated RepoSetup repos = 3;
+  // Plain variables.
+  map<string, string> variables = 4;
+  // Names of the secrets; values are never returned.
+  repeated string secret_names = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  // Projects that use it, by id.
+  repeated string project_ids = 8;
 }
 
-message ListEnvironmentsRequest {}
+message ListSavedEnvironmentsRequest {}
 
-message ListEnvironmentsResponse {
-  // "This server's folders" (empty id) first, then a local sandbox ("local"),
-  // then remote servers.
-  repeated Environment environments = 1;
+message ListSavedEnvironmentsResponse {
+  // By name.
+  repeated SavedEnvironment environments = 1;
 }
+
+message CreateSavedEnvironmentRequest {
+  // name is required; repos and variables are optional. id, secret_names and
+  // the times are ignored.
+  SavedEnvironment environment = 1;
+  // Secret values by name.
+  map<string, string> secrets = 2;
+}
+
+message CreateSavedEnvironmentResponse {
+  SavedEnvironment environment = 1;
+}
+
+message UpdateSavedEnvironmentRequest {
+  // id plus the fields named in update_mask: name, repos (replaces the whole
+  // list), variables (replaces the whole map).
+  SavedEnvironment environment = 1;
+  google.protobuf.FieldMask update_mask = 2;
+  // Secrets to set, by name. Not covered by update_mask.
+  map<string, string> set_secrets = 3;
+  // Secret names to remove.
+  repeated string remove_secrets = 4;
+}
+
+message UpdateSavedEnvironmentResponse {
+  SavedEnvironment environment = 1;
+}
+
+message DeleteSavedEnvironmentRequest {
+  // Projects that use it are detached.
+  string id = 1;
+}
+
+message DeleteSavedEnvironmentResponse {}
 
 enum ContextKind {
   CONTEXT_KIND_UNSPECIFIED = 0;

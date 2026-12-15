@@ -48,7 +48,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | Service | Proto | Handler | Covers |
 |---------|-------|---------|--------|
 | `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals |
-| `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, order, `usage_limit_auto_retry`, `environment_id`), repos (`ListRepos` with git summaries, `CreateRepo`/`UpdateRepo`/`DeleteRepo`, discovery, access), environments, context items, chat folders, group placements, chat list state (pin order, read-at, unread counts), badge counts |
+| `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, `sort_order`, `usage_limit_auto_retry`, `run_server_id`), repos (`ListRepos` with git summaries, `discover_path`, `access`, `badges`; `CreateRepo`/`UpdateRepo`/`DeleteRepo`), saved environments (`*SavedEnvironment*`), context items, chat folders, group placements, chat list state (pin order, read-at, unread counts) |
 | `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments |
 | `EventService` | `event.proto` | `coc-api/src/events.ts` | `Watch`: one stream multiplexing subscriptions (see [EventService](#eventservice)) |
 | `FileService` | `file.proto` | `rpc/file-service.ts` | Files in a `Root`: `REPO`, `NOTES`, `PROJECT_FILES`, `TASKS` (see [FileService](#fileservice)); roots, previews, resolve, replace text, reveal |
@@ -63,7 +63,6 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | `SettingService` | `setting.proto` | `rpc/setting-service.ts` | Setting definitions and values by scope (global, workspace, repo), accounts and sign-ins, repo instructions, integration credentials, browser approved sites |
 | `SandboxService` | `sandbox.proto` | `rpc/sandbox-service.ts` | Sandboxes this server hosts (create, get, park, restore, add repo, PRs, delete, capacity) and project sandbox threads (list, create, apply, delete) |
 | `RemoteServerService` | `remote_server.proto` | `rpc/remote-server-service.ts` | Remote CoC servers: add, update (mask), connect, reconnect, health, restart, commit transfer |
-| `EnvironmentService` | `environment.proto` | `rpc/environment-service.ts` | Saved sandbox host environments |
 | `DeviceService` | `device.proto` | `rpc/device-service.ts` | Phone pairing by QR (SSH bootstrap key or Dev Tunnel connect token), device registration, tunnel token renewal |
 | `MessagingService` | `messaging.proto` | `rpc/messaging-service.ts` | Teams and WhatsApp: conversations, messages, reactions, connection and sign-in, groups, channel bindings, channels and posts |
 | `AdminService` | `admin.proto` | `rpc/admin-service.ts` | Logs (list, watch), restart, data stats, wipe |

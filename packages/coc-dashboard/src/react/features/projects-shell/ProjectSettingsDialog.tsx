@@ -27,7 +27,7 @@ import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectUsageSection } from './ProjectUsageSection';
 import { saveProjectSettingsPatch } from './projectActions';
-import { EnvironmentService } from '@plusplusoneplusplus/coc-api';
+import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
 import { ORCHESTRATOR_EFFORT_NOTE } from '../chat/orchestratorEffort';
@@ -152,7 +152,7 @@ function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellPr
     const [options, setOptions] = useState<Array<{ id: string; name: string }> | null>(null);
     useEffect(() => {
         const controller = new AbortController();
-        createRpcClient(EnvironmentService, rpcTargetForBaseUrl(project.baseUrl))
+        createRpcClient(ProjectService, rpcTargetForBaseUrl(project.baseUrl))
             .listSavedEnvironments({}, { signal: controller.signal })
             .then(body => { if (!controller.signal.aborted) setOptions(body.environments.map(e => ({ id: e.id, name: e.name }))); })
             .catch(() => { if (!controller.signal.aborted) setOptions([]); });
