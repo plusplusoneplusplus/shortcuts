@@ -423,7 +423,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 }}
                 onDelete={target => setDeleteFor(target)}
                 onAppearanceSaved={refreshProjects}
-                renderEnvironment={target => <ContextTab scope={{ kind: 'project', project: target }} taskId={null} choices={[]} />}
+                renderEnvironment={target => <ContextTab scope={{ kind: 'project', project: target }} taskId={null} choices={[]}
+                    onOpenFileInPanel={() => { setSettingsFor(null); window.location.hash = projectHash(target.selectionId); }} />}
             />
             <DeleteProjectDialog
                 project={deleteFor}

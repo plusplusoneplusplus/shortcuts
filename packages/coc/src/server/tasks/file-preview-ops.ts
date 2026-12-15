@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveTaskRoot } from './task-root-resolver';
 import { resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS } from './tasks-handler-utils';
@@ -45,13 +46,6 @@ const IMAGE_PREVIEW_TYPES: Record<string, string> = {
     '.bmp': 'image/bmp',
     '.ico': 'image/x-icon',
 };
-const BINARY_EXTS = new Set([
-    '.mp3', '.mp4', '.avi', '.mov', '.mkv', '.wav', '.flac',
-    '.zip', '.tar', '.gz', '.bz2', '.7z', '.rar',
-    '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
-    '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.a',
-    '.woff', '.woff2', '.ttf', '.eot', '.otf',
-]);
 
 /** A preview failure with the HTTP status the old route answered. */
 export class FilePreviewError extends Error {
@@ -289,7 +283,7 @@ export function createFilePreviewOps(store: ProcessStore, dataDir: string): File
                     return { type: 'image', path: resolvedPath, resolvedWorkspaceId, fileName, mimeType: imageMime, content, size: stat.size };
                 }
 
-                if (BINARY_EXTS.has(ext)) {throw new FilePreviewError(400, 'Binary files are not supported');}
+                if (isUnsupportedWorkspacePreviewFile(resolvedPath)) {throw new FilePreviewError(400, 'Binary files are not supported');}
 
                 // Default 20 lines; 0 = all; at most 500.
                 let maxLines = lines ?? 20;
