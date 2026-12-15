@@ -1153,7 +1153,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
     const repos = mockReposFor(store.data.repos, options.repos ?? defaultMockRepos());
-    const files = createMockFileService(repos);
+    const files = createMockFileService(repos, undefined, undefined, projectId => {
+        const project = store.data.projects.find(p => p.id === projectId);
+        return project?.repos.map(r => ({ id: r.id, name: r.name }));
+    });
     const git = createMockGitService(repos);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.

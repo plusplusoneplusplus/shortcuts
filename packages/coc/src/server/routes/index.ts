@@ -1007,7 +1007,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
-        repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({
             bridge,
             store,

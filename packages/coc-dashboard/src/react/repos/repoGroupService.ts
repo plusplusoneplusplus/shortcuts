@@ -15,6 +15,7 @@
  * members are always ids from the one server that owns the group.
  */
 import { fetchRemoteServers } from '../utils/serverRegistry';
+import { projectSearch } from '../api/projectSearch';
 import type {
     SandboxApplyResult,
     CocRequestOptions,
@@ -218,7 +219,7 @@ export function searchRepoGroupFiles(
     options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupFiles(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchFiles(groupId, query, options);
 }
 
 /**
@@ -235,7 +236,7 @@ export function searchRepoGroupContent(
     options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupContentSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupContent(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchContent(groupId, query, options);
 }
 
 /**

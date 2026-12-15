@@ -22,6 +22,7 @@ import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspac
 import { safeRmSync } from '../helpers/safe-rm';
 import { FileService, createCocClient, createCocTransport, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
 import { repoFilesWire } from './helpers/file-rpc';
+import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
@@ -38,6 +39,10 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
 function request(url: string, method = 'GET', data?: unknown): Promise<{ status: number; json: any }> {
     if (isWorkspaceWireRequest(url, method)) {
         return workspaceRequest(url, { method, body: data }).then(r => ({ status: r.status, json: r.body ? JSON.parse(r.body) : r.body }));
+    }
+    // Project search is FileService on a project root now.
+    if (isProjectSearchWireRequest(url, method)) {
+        return projectSearchRequest(url).then(r => ({ status: r.status, json: JSON.parse(r.body) }));
     }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
