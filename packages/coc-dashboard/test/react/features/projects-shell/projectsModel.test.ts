@@ -353,3 +353,33 @@ describe('"View thread" links in a project', () => {
         expect(projectThreadIdForChat('queue_linked', rows)).toBeNull();
     });
 });
+
+describe('buildProjectSections with remote read failures', () => {
+    const failure = { serverId: 'arm-id', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'This server runs an older CoC version. Update it to see its projects.', outdated: true };
+
+    it('keeps an online server section with no projects when its list failed', () => {
+        const sections = buildProjectSections([{ id: 'ws-a', name: 'alpha' }], [], [failure]);
+        expect(sections.map(s => s.label)).toEqual(['Local', 'ubuntu-arm']);
+        expect(sections[1]).toEqual({
+            label: 'ubuntu-arm', remote: true, serverId: 'arm-id', baseUrl: 'http://arm', connection: 'online',
+            projects: [], error: { message: failure.message, outdated: true },
+        });
+    });
+
+    it('attaches the error to a section that still has cached projects', () => {
+        const sections = buildProjectSections([], [
+            { id: 'group-g', name: 'Cached', virtual: true, baseUrl: 'http://arm', remote: { serverId: 'arm-id', serverLabel: 'ubuntu-arm', connection: 'online' } },
+        ], [{ ...failure, message: 'database is locked', outdated: false }]);
+        expect(sections[1].projects.map(p => p.name)).toEqual(['Cached']);
+        expect(sections[1].error).toEqual({ message: 'database is locked', outdated: false });
+    });
+
+    it('adds no section or error for servers without failures', () => {
+        const sections = buildProjectSections([], [
+            { id: 'group-g', name: 'G', virtual: true, baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox', connection: 'offline' } },
+        ]);
+        expect(sections.map(s => s.label)).toEqual(['Local', 'devbox']);
+        expect(sections[1].error).toBeUndefined();
+        expect(sections[1].connection).toBe('offline');
+    });
+});

@@ -76,6 +76,16 @@ message SandboxChat {
   google.protobuf.Timestamp resolved_at = 12;
   // A restart cut off its latest run and a "continue" is scheduled then.
   google.protobuf.Timestamp restart_resume_at = 13;
+  // Artifacts it saved, newest first.
+  repeated SandboxArtifact artifacts = 14;
+}
+
+// An artifact a sandbox chat saved.
+message SandboxArtifact {
+  string id = 1;
+  string title = 2;
+  // markdown, code, svg, excalidraw, html or image.
+  string kind = 3;
 }
 
 enum SandboxPullRequestState {
@@ -443,6 +453,8 @@ message SandboxThread {
   SandboxThreadReport report = 28;
   // Where the thread runs, the same shape as Chat.run_location.
   RunLocation run_location = 29;
+  // Artifacts its chat saved, newest first.
+  repeated SandboxArtifact artifacts = 30;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

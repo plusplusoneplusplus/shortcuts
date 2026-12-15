@@ -1077,6 +1077,7 @@ timeout: 300
                 '  enabled: true',
                 'voice:',
                 '  enabled: true',
+                '  sounds: false',
                 '  engine: foundry-local',
                 '  model: small.en',
                 '  whisperPath: /opt/whisper/whisper-cli',
@@ -1764,6 +1765,7 @@ timeout: 300
                     "foundryModel": "whisper-tiny",
                     "language": "auto",
                     "model": "base.en",
+                    "sounds": true,
                     "whisperPath": undefined,
                   },
                   "workItems": {
@@ -1930,6 +1932,7 @@ timeout: 300
                   "voice.foundryModel": "default",
                   "voice.language": "default",
                   "voice.model": "default",
+                  "voice.sounds": "default",
                   "voice.whisperPath": "default",
                   "workItems.aiAuthoring.enabled": "default",
                   "workItems.hierarchy.enabled": "default",

@@ -55,6 +55,21 @@ export interface ProjectSection {
     baseUrl?: string;
     connection?: RemoteServerRuntimeStatus;
     projects: ShellProject[];
+    /** The server is online but its project list failed to load (remote sections only). */
+    error?: ProjectSectionError;
+}
+
+export interface ProjectSectionError {
+    message: string;
+    /** The server lacks the RPC or route we call: it runs older CoC. */
+    outdated: boolean;
+}
+
+/** An online remote server whose project list failed to load. */
+export interface RemoteSectionFailure extends ProjectSectionError {
+    serverId: string;
+    serverLabel: string;
+    baseUrl?: string;
 }
 
 function compareProjects(a: ShellProject, b: ShellProject): number {
@@ -94,10 +109,13 @@ function toProject(ws: any): ShellProject | null {
  * Build the sidebar's project sections from the local workspace list plus the
  * remote repos and groups that ReposContext aggregates. Local comes first;
  * remote servers follow in label order. Duplicate selection ids are dropped.
+ * An online server whose list failed to load (`failures`) keeps its section,
+ * with no projects or its cached ones, carrying the error.
  */
 export function buildProjectSections(
     localWorkspaces: readonly any[],
     remoteWorkspaces: readonly any[] = [],
+    failures: readonly RemoteSectionFailure[] = [],
 ): ProjectSection[] {
     const seen = new Set<string>();
     const local: ShellProject[] = [];
@@ -114,17 +132,27 @@ export function buildProjectSections(
         list.push(project);
         remote.set(project.serverLabel, list);
     }
+    const failureByLabel = new Map<string, RemoteSectionFailure>();
+    for (const failure of failures) {
+        failureByLabel.set(failure.serverLabel, failure);
+        if (!remote.has(failure.serverLabel)) {remote.set(failure.serverLabel, []);}
+    }
     const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
     for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
         const projects = remote.get(label)!.sort(compareProjects);
         const first = projects[0];
+        const failure = failureByLabel.get(label);
+        const serverId = first?.serverId ?? failure?.serverId;
+        const baseUrl = first?.baseUrl ?? failure?.baseUrl;
         sections.push({
             label,
             remote: true,
-            ...(first?.serverId ? { serverId: first.serverId } : {}),
-            ...(first?.baseUrl ? { baseUrl: first.baseUrl } : {}),
-            ...(first?.connection ? { connection: first.connection } : {}),
+            ...(serverId ? { serverId } : {}),
+            ...(baseUrl ? { baseUrl } : {}),
+            // A failed read means the server answered, so it is online.
+            ...(failure ? { connection: 'online' as const } : first?.connection ? { connection: first.connection } : {}),
             projects,
+            ...(failure ? { error: { message: failure.message, outdated: failure.outdated } } : {}),
         });
     }
     return sections;

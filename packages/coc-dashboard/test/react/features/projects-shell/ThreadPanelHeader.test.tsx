@@ -52,7 +52,7 @@ describe('ThreadPanelHeader', () => {
         const onOpenArtifact = vi.fn();
         renderHeader(vi.fn(), onOpenArtifact);
         fireEvent.click(screen.getByTestId('projects-thread-outputs-artifact'));
-        expect(onOpenArtifact).toHaveBeenCalledWith('a1', 'Login mock');
+        expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'a1', title: 'Login mock' });
     });
 
     it('has no outputs bar for a thread without outputs', () => {

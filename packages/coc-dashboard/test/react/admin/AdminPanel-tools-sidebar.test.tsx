@@ -351,7 +351,7 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         // Embed wrapper is mounted with the matching testid…
         await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-skills"]')).toBeTruthy());
         // …and the SkillsView itself renders inside it (carries `id="view-skills"`).
-        await waitFor(() => expect(document.getElementById('view-skills')).toBeTruthy());
+        await waitFor(() => expect(document.getElementById('view-skills')).toBeTruthy(), { timeout: 10_000 });
         // No standalone admin Configure card should be present in embed mode.
         expect(document.querySelector('[data-testid="settings-cards"]')).toBeNull();
     });

@@ -36,7 +36,7 @@ export interface ThreadItem {
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
     boundPrs?: Array<{ workspaceId: string; number: string }>;
     /** Artifacts the thread saved, newest first: a count chip on the row that lists them. */
-    artifacts?: Array<{ id: string; title: string }>;
+    artifacts?: ThreadArtifact[];
     /** The thread's last Resolve / Reopen. */
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
@@ -198,7 +198,7 @@ export interface ThreadActions {
     /** Mark a finished local chat read or unread. */
     onMarkRead?: (id: string, read: boolean) => void;
     /** Open an artifact shown on a row. */
-    onOpenArtifact?: (id: string, title: string) => void;
+    onOpenArtifact?: (artifact: ThreadArtifact) => void;
 }
 
 /** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
@@ -395,10 +395,33 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     );
 }
 
+/** An artifact a thread saved, as its row lists it. */
+export interface ThreadArtifact {
+    id: string;
+    title: string;
+    /** markdown, code, svg, excalidraw, html or image; picks the icon. */
+    kind?: string;
+    /** Where it is stored when not in the project's own workspace: a sandbox's workspace, and the server that hosts it. */
+    source?: { workspaceId: string; baseUrl?: string; selectionId?: string };
+}
+
 const ARTIFACT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="5" y="2" width="8.5" height="10" rx="1.5" /><path d="M3 5v8a1.5 1.5 0 0 0 1.5 1.5H10" /></svg>;
+const KIND_ICONS: Record<string, React.ReactNode> = {
+    markdown: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M4 1.75h5.5L12.5 4.75v9.5H4z" /><path d="M6 7.5h4.5M6 10h4.5" /></svg>,
+    html: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><path d="M1.75 5.75h12.5" /></svg>,
+    code: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" /></svg>,
+    image: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><circle cx="5.5" cy="6.25" r="1.25" /><path d="m2 12 4-4 3 3 2-2 3 3" /></svg>,
+};
+KIND_ICONS.svg = KIND_ICONS.image;
+KIND_ICONS.excalidraw = KIND_ICONS.image;
+
+/** The icon for an artifact's kind (the generic artifact icon when unknown). */
+export function artifactIcon(kind?: string): React.ReactNode {
+    return (kind && KIND_ICONS[kind]) || ARTIFACT_ICON;
+}
 
 /** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
-function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
+function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const prs = [
         ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } })),
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
@@ -414,8 +437,8 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
             )}
             {artifacts.length > 0 && (
                 <div className="relative h-5 w-fit">
-                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled' }))} name={`${item.title} artifacts`}
-                        onSelect={id => onOpenArtifact!(id, artifacts.find(a => a.id === id)?.title || 'Untitled')}
+                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled', icon: artifactIcon(a.kind) }))} name={`${item.title} artifacts`}
+                        onSelect={id => { const artifact = artifacts.find(a => a.id === id); if (artifact) onOpenArtifact!(artifact); }}
                         buttonTestId="projects-thread-artifacts" menuTestId="projects-thread-artifacts-menu" itemTestIdPrefix="projects-thread-artifact-"
                         trigger={{
                             label: artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`,
@@ -432,16 +455,16 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
  * An opened thread's outputs bar: one pill per artifact, or nothing. Its pull
  * requests stay on its row in the list; the opened header leaves them out.
  */
-export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
+export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
     if (artifacts.length === 0) return null;
     return (
         <div role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
             {artifacts.map(a => (
                 <span role="listitem" key={a.id} className="min-w-0">
-                    <button type="button" onClick={() => onOpenArtifact!(a.id, a.title || 'Untitled')} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
+                    <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
                         className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
-                        {ARTIFACT_ICON}<span className="truncate">{a.title || 'Untitled'}</span>
+                        {artifactIcon(a.kind)}<span className="truncate">{a.title || 'Untitled'}</span>
                     </button>
                 </span>
             ))}
