@@ -299,10 +299,12 @@ pub fn commit_patch_args(commit: &str, path: Option<&str>, context: Option<u32>)
     args
 }
 
-/// Route comparison uses git-show's combined merge behavior, not first parent.
+/// A commit's own diff as git-show prints it (textconv included), against its
+/// first parent: a clean merge's combined diff is empty, while the commit's
+/// file list (`commit_files_args`) is first-parent, so the two must agree.
 pub fn show_patch_args(commit: &str, path: Option<&str>, context: Option<u32>) -> Vec<String> {
     let mut args = patch_args("show", &[commit.into()], path, context);
-    args.splice(2..2, ["--format=", "--patch"].map(String::from));
+    args.splice(2..2, ["--format=", "--patch", "--diff-merges=first-parent"].map(String::from));
     args
 }
 
