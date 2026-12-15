@@ -90,6 +90,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
+import { resolveReplyText } from './reply-text';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
@@ -1509,7 +1510,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             });
 
             return {
-                response: result.response || '(Task completed via tool execution — no text response produced)',
+                response: resolveReplyText(result.response, result.toolCalls) || '(Task completed via tool execution — no text response produced)',
                 sessionId: result.sessionId,
                 toolCalls: result.toolCalls,
                 timeline: finalTimeline,
