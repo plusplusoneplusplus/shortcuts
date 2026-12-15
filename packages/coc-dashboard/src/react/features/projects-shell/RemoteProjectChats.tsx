@@ -817,7 +817,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const slot = embedded ? headerActions : undefined;
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.sandboxState === SandboxState.REMOVED);
     return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             {showActions
                 ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} slot={slot} />
                 : slot
