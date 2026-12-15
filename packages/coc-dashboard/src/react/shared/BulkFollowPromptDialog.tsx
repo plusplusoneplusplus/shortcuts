@@ -20,7 +20,7 @@ import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { skillsApi } from '../api/skills';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { queueApi } from '../api/queue';
 
 export interface BulkFollowPromptDialogProps {

@@ -6,7 +6,7 @@
 
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { CocApiError } from '../../api/coc-client';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../tasksRpc';
 
 export interface FolderActionsResult {
     renameFolder:    (folderPath: string, newName: string) => Promise<void>;
