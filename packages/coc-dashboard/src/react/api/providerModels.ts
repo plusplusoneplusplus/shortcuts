@@ -1,13 +1,14 @@
 /**
- * A provider's model catalog and model settings over ProviderService RPC.
+ * A provider's model catalog and model settings over ExtensionService
+ * (EXTENSION_KIND_PROVIDER, ids `provider:<id>`).
  *
  * Answers keep the shapes the dashboard cached from the old
  * `/api/agent-providers/:provider/models*` routes, so the hooks' session
  * cache and their model mapping stay as they were.
  */
 
-import { Code, ConnectError } from '@connectrpc/connect';
-import { ProviderService, type Model } from '@plusplusoneplusplus/coc-api';
+import { ConnectError } from '@connectrpc/connect';
+import { ExtensionService, type AgentProvider, type Model } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
 
@@ -60,56 +61,55 @@ export function toCatalogModel(m: Model): CatalogModel {
     };
 }
 
-/**
- * Run an RPC; on a server too old to have it (HTTP 404, which Connect reports as
- * Unimplemented) quietly use the REST route that server still has instead.
- */
-export async function call<T>(
-    target: ProviderRpcTarget | undefined,
-    run: (client: ReturnType<typeof clientFor>) => Promise<T>,
-    legacy: (rest: <R>(path: string, init?: { method: string; body: unknown }) => Promise<R>) => Promise<T>,
-): Promise<T> {
+/** Runs an RPC; a Connect error becomes a plain Error with the server's message. */
+export async function call<T>(target: ProviderRpcTarget | undefined, run: (client: ReturnType<typeof clientFor>) => Promise<T>): Promise<T> {
     try {
         return await run(clientFor(target));
     } catch (error) {
-        if (error instanceof ConnectError && error.code === Code.Unimplemented) {return legacy((path, init) => legacyRest(target, path, init));}
         if (error instanceof ConnectError) {throw new Error(error.rawMessage || error.message);}
         throw error;
     }
 }
 
-/** A REST call to `/api<path>` on the target's server (servers older than API 17). */
-async function legacyRest<R>(target: ProviderRpcTarget | undefined, path: string, init?: { method: string; body: unknown }): Promise<R> {
-    const base = (target ?? providerTargetFor()).apiBase.replace(/\/+$/, '');
-    const url = `${/\/api$/.test(base) ? base : `${base}/api`}${path}`;
-    const doFetch = target?.fetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
-    const response = await doFetch(url, init ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) } : undefined);
-    if (!response.ok) {throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`);}
-    return await response.json() as R;
+export function clientFor(target: ProviderRpcTarget | undefined) {
+    return createRpcClient(ExtensionService, target ?? providerTargetFor());
 }
 
-const restPath = (provider: string, suffix = '') => `/agent-providers/${encodeURIComponent(provider)}/models${suffix}`;
+export const providerId = (provider: string) => `provider:${provider}`;
 
-function clientFor(target: ProviderRpcTarget | undefined) {
-    return createRpcClient(ProviderService, target ?? providerTargetFor());
+/** A provider's whole catalog and model settings (GetExtension "provider:<id>"). */
+export async function getAgentProvider(c: ReturnType<typeof clientFor>, provider: string): Promise<AgentProvider> {
+    const { extension } = await c.getExtension({ id: providerId(provider) });
+    if (!extension?.agentProvider) {throw new Error(`Unknown provider: ${provider}`);}
+    return extension.agentProvider;
+}
+
+/** Writes the named agent_provider fields and answers the provider after the write. */
+export async function updateAgentProvider(
+    c: ReturnType<typeof clientFor>, provider: string, fields: Partial<Pick<AgentProvider, 'enabledModels' | 'modelEfforts' | 'effortTiers'>>, path: string,
+): Promise<AgentProvider> {
+    const { extension } = await c.updateExtension({ extension: { id: providerId(provider), agentProvider: fields }, updateMask: { paths: [`agent_provider.${path}`] } });
+    if (!extension?.agentProvider) {throw new Error(`Unknown provider: ${provider}`);}
+    return extension.agentProvider;
 }
 
 export async function listProviderModels(provider: string, target?: ProviderRpcTarget): Promise<{ provider: string; models: CatalogModel[] }> {
-    return call(target, async c => ({ provider, models: (await c.listModels({ provider })).models.map(toCatalogModel) }),
-        rest => rest(restPath(provider)));
+    return call(target, async c => ({ provider, models: (await getAgentProvider(c, provider)).models.map(toCatalogModel) }));
 }
 
 export async function setEnabledModels(provider: string, modelIds: string[], target?: ProviderRpcTarget): Promise<{ provider: string; enabledModels: string[] }> {
-    return call(target, async c => ({ provider, enabledModels: (await c.setEnabledModels({ provider, modelIds })).modelIds }),
-        rest => rest(restPath(provider, '/enabled'), { method: 'PUT', body: { enabledModels: modelIds } }));
+    return call(target, async c => ({ provider, enabledModels: (await updateAgentProvider(c, provider, { enabledModels: modelIds }, 'enabled_models')).enabledModels }));
 }
 
 export async function getModelEfforts(provider: string, target?: ProviderRpcTarget): Promise<{ provider: string; reasoningEfforts: Record<string, string> }> {
-    return call(target, async c => ({ provider, reasoningEfforts: (await c.listModelEfforts({ provider })).efforts }),
-        rest => rest(restPath(provider, '/reasoning-efforts')));
+    return call(target, async c => ({ provider, reasoningEfforts: (await getAgentProvider(c, provider)).modelEfforts }));
 }
 
+/** Saves (or, with an empty effort, clears) one model's default effort. */
 export async function setModelEffort(provider: string, modelId: string, effort: string, target?: ProviderRpcTarget): Promise<{ provider: string; reasoningEfforts: Record<string, string> }> {
-    return call(target, async c => ({ provider, reasoningEfforts: (await c.setModelEffort({ provider, modelId, effort })).efforts }),
-        rest => rest(restPath(provider, '/reasoning-efforts'), { method: 'PUT', body: { modelId, effort } }));
+    return call(target, async c => {
+        const next = { ...(await getAgentProvider(c, provider)).modelEfforts };
+        if (effort) {next[modelId] = effort;} else {delete next[modelId];}
+        return { provider, reasoningEfforts: (await updateAgentProvider(c, provider, { modelEfforts: next }, 'model_efforts')).modelEfforts };
+    });
 }

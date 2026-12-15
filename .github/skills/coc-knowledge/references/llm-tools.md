@@ -397,7 +397,7 @@ unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).
 Remote Auto preflights the remote's runtime config (`fetchRuntimeConfig`: `Server.features`, or `/api/config/runtime` on older servers); a disabled/missing routing flag or a 404
 capability endpoint selects the local parent's concrete provider, validated through the remote's
-`ProviderService.ListProviders` (`/api/agent-providers` on older servers). Other capability request failures abort. Only that fallback provider and
+`ExtensionService.ListExtensions` (EXTENSION_KIND_PROVIDER). Other capability request failures abort. Only that fallback provider and
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
 spawn link, messaging origin, or parent configuration travels. Dispatch is attempted once;
 the returned owning identity qualifies `openLink`.
@@ -413,8 +413,8 @@ verifies health identity and exact chat/workspace metadata before one scoped
 `POST /api/processes/:id/message?workspace=...`, then verifies the acknowledgment's owner.
 Remote-prefixed process IDs are ambiguous and rejected; repo names are create-only.
 The destination preserves its current provider and mode rules. Explicit effort tiers read
-that active provider's remote `ProviderService.GetEffortTiers` mapping (the old
-effort-tiers route on older servers);
+that active provider's remote effort tiers (`ExtensionService.GetExtension`
+`provider:<id>`, `agent_provider.effort_tiers`);
 explicit models win, and origin defaults/origins never travel. `steer` maps to `immediate`;
 `enqueue` is the default. Buffered admission retains `turnIndex: -1`. Remote post responses
 use the same tracked/unavailable result contract. Admission errors use the same dispatch

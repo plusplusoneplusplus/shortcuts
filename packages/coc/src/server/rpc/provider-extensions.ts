@@ -1,18 +1,29 @@
-import { create } from '@bufbuild/protobuf';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier, type Model, type Provider, type ProviderQuota } from '@plusplusoneplusplus/coc-api';
+/**
+ * ExtensionService's agent providers (EXTENSION_KIND_PROVIDER, ids
+ * `provider:<id>`): status, model catalog, model settings, SDK installs and
+ * one-off model queries, over `agent-providers/agent-providers-routes.ts`.
+ */
+
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import {
+    AgentProviderSchema, EffortTierSchema, ExtensionKind, ExtensionSchema, ModelSchema, ProviderQuotaSchema,
+    type EffortTier, type Extension, type ExtensionService, type ListExtensionsRequest, type ListExtensionsResponseSchema, type Model,
+    type ProviderQuota, type UpdateExtensionRequest,
+} from '@plusplusoneplusplus/coc-api';
 import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import {
     buildAgentProvidersResponse,
     getProviderEffortTiers,
+    getProviderEnabledModels,
     getProviderModelEfforts,
     listProviderModels,
     listProviderModelsWithEnabled,
     queryProviderModel,
     replaceProviderEffortTiers,
+    replaceProviderModelEfforts,
     setProviderEnabledModels,
-    setProviderModelEffort,
     type AgentProvidersRouteContext,
     type EffortTiersMap,
     type ProviderEffortTiers,
@@ -20,7 +31,7 @@ import {
 import { getResolvedInstallState, installProviderSdk } from '../providers/provider-install';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 
-export interface ProviderServiceDeps {
+export interface ProviderExtensionDeps {
     agentProviders: AgentProvidersRouteContext;
     /** The provider a new chat uses when none is picked. */
     getDefaultProvider: () => string;
@@ -28,7 +39,7 @@ export interface ProviderServiceDeps {
     cocInstallDir?: string;
     /** Tests: how long a built provider list is served before a background refresh. */
     providersFreshMs?: number;
-    /** ListProviders check_sdk: every registered SDK's own availability check, by provider id. */
+    /** ListExtensions check_sdk: every registered SDK's own availability check, by provider id. */
     checkSdks?: () => Promise<Record<string, { available: boolean; error?: string }>>;
 }
 
@@ -97,8 +108,26 @@ export const PROVIDERS_FRESH_MS = 30_000;
 
 const EFFORT_NAMES: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 
-/** ProviderService over the agent-provider status, model catalog, model settings and SDK installs. */
-export function registerProviderService(router: ConnectRouter, deps: ProviderServiceDeps): void {
+export const providerExtensionId = (id: string) => `provider:${id}`;
+const PATHS = ['agent_provider.enabled_models', 'agent_provider.model_efforts', 'agent_provider.effort_tiers'];
+
+type AgentProviderInit = MessageInitShape<typeof AgentProviderSchema>;
+
+/** A provider as an Extension (name = label, enabled = turned on). */
+const providerExtension = (id: string, name: string, enabled: boolean, agentProvider: AgentProviderInit): Extension => create(ExtensionSchema, {
+    id: providerExtensionId(id), kind: ExtensionKind.PROVIDER, name, installed: true, supported: true, enabled, agentProvider,
+});
+
+export interface ProviderExtensions {
+    list(req: ListExtensionsRequest): Promise<MessageInitShape<typeof ListExtensionsResponseSchema>>;
+    get(provider: string): Promise<Extension>;
+    install(provider: string): Promise<Extension>;
+    update(req: UpdateExtensionRequest, provider: string): Promise<Extension>;
+    queryModel: NonNullable<ServiceImpl<typeof ExtensionService>['queryModel']>;
+}
+
+/** ExtensionService's provider methods over the agent-provider status, model catalog, model settings and SDK installs. */
+export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderExtensions {
     const ctx = deps.agentProviders;
     const requireProvider = (provider: string) => {
         if (!provider) {throw new ConnectError('provider is required', Code.InvalidArgument);}
@@ -106,14 +135,11 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
     };
 
     /** Every provider's status (turned-off ones too), without models. */
-    async function statuses(): Promise<Provider[]> {
+    async function statuses(): Promise<Extension[]> {
         const { providers } = await buildAgentProvidersResponse(ctx);
-        return providers.map(p => create(ProviderSchema, {
-            id: p.id,
-            name: p.label,
+        return providers.map(p => providerExtension(p.id, p.label, p.enabled, {
             available: p.available,
             unavailableReason: p.available ? '' : p.reason ?? '',
-            enabled: p.enabled,
             locked: p.locked === true,
             installStatus: p.installStatus ?? '',
             installError: p.installStatus === 'install-failed' ? getResolvedInstallState(p.id).error ?? '' : '',
@@ -123,106 +149,116 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
     // Building the list with models reads every provider's model catalog (~0.5 s on a
     // small VM). Answer from the last build and refresh in the background once it is
     // older than PROVIDERS_FRESH_MS; model setting changes drop it right away.
-    let cached: { at: number; value: Provider[] } | undefined;
-    let building: Promise<Provider[]> | undefined;
+    let cached: { at: number; value: Extension[] } | undefined;
+    let building: Promise<Extension[]> | undefined;
     const rebuild = () => building ??= buildProviders().then(value => {
         cached = { at: Date.now(), value };
         return value;
     }).finally(() => { building = undefined; });
-    const providers = async (): Promise<Provider[]> => {
+    const withModels = async (): Promise<Extension[]> => {
         if (!cached) {return rebuild();}
         if (Date.now() - cached.at > (deps.providersFreshMs ?? PROVIDERS_FRESH_MS)) {rebuild().catch(() => { /* keep the last answer */ });}
         return cached.value;
     };
     const invalidate = () => { cached = undefined; };
 
-    async function buildProviders(): Promise<Provider[]> {
+    async function buildProviders(): Promise<Extension[]> {
         return Promise.all((await statuses()).map(async p => {
-            if (!p.available) {return p;}
-            const models = await listProviderModels(ctx, p.id);
-            return create(ProviderSchema, {
+            if (!p.agentProvider?.available) {return p;}
+            const models = await listProviderModels(ctx, keyOf(p));
+            return create(ExtensionSchema, {
                 ...p,
-                models: models.map(m => create(ModelSchema, {
-                    id: m.id,
-                    name: m.name || m.id,
-                    efforts: (getSupportedReasoningEfforts(m as Parameters<typeof getSupportedReasoningEfforts>[0]) ?? [])
-                        .map(e => ({ id: e, name: EFFORT_NAMES[e] ?? e })),
-                })),
+                agentProvider: create(AgentProviderSchema, {
+                    ...p.agentProvider,
+                    models: models.map(m => create(ModelSchema, {
+                        id: m.id,
+                        name: m.name || m.id,
+                        efforts: (getSupportedReasoningEfforts(m as Parameters<typeof getSupportedReasoningEfforts>[0]) ?? [])
+                            .map(e => ({ id: e, name: EFFORT_NAMES[e] ?? e })),
+                    })),
+                }),
             });
         }));
     }
+
+    const keyOf = (x: Extension) => x.id.slice('provider:'.length);
+    const patch = (x: Extension, fields: AgentProviderInit) => create(ExtensionSchema, { ...x, agentProvider: create(AgentProviderSchema, { ...x.agentProvider, ...fields } as AgentProviderInit) });
 
     // Quota reads go through the server's quota cache (single-flighted, refreshed on a timer).
     let quotaCache = ctx.quotaCache;
     const readQuota = (refresh: boolean) => (quotaCache ??= new AgentProvidersQuotaCache(ctx)).get({ force: refresh });
 
-    const impl: ServiceImpl<typeof ProviderService> = {
-        async listProviders(req) {
+    async function status(provider: string): Promise<Extension> {
+        const found = (await statuses()).find(p => keyOf(p) === provider);
+        if (!found) {throw new ConnectError(`unknown provider ${provider}`, Code.NotFound);}
+        return found;
+    }
+
+    async function get(provider: string): Promise<Extension> {
+        const base = await status(provider);
+        const models = await listProviderModelsWithEnabled(ctx, provider);
+        const { tiers, defaults } = toEffortTiers(getProviderEffortTiers(ctx, provider));
+        return patch(base, {
+            models: models.map(m => toModel(m as CatalogModel)),
+            enabledModels: getProviderEnabledModels(ctx, provider),
+            modelEfforts: getProviderModelEfforts(ctx, provider),
+            effortTiers: tiers,
+            effortTierDefaults: defaults,
+        });
+    }
+
+    return {
+        async list(req) {
             const [list, quota] = await Promise.all([
-                req.statusOnly ? statuses() : providers(),
-                req.quota ? readQuota(req.refreshQuota) : undefined,
+                req.providerModels ? withModels() : statuses(),
+                req.providerQuota ? readQuota(req.refresh) : undefined,
             ]);
-            let listed = req.includeDisabled ? list : list.filter(p => p.enabled);
+            let listed = list;
             if (req.checkSdk) {
                 const sdks = await (deps.checkSdks?.() ?? Promise.resolve({} as Record<string, { available: boolean; error?: string }>));
-                listed = listed.map(p => create(ProviderSchema, {
-                    ...p,
-                    sdkAvailable: sdks[p.id]?.available ?? false,
-                    sdkError: sdks[p.id]?.error ?? '',
-                }));
+                listed = listed.map(p => patch(p, { sdkAvailable: sdks[keyOf(p)]?.available ?? false, sdkError: sdks[keyOf(p)]?.error ?? '' }));
             }
             if (quota) {
                 const byId = new Map(quota.providers.map(q => [q.id as string, q]));
                 listed = listed.map(p => {
-                    const entry = byId.get(p.id);
-                    return entry ? create(ProviderSchema, { ...p, quota: toProviderQuota(entry) }) : p;
+                    const entry = byId.get(keyOf(p));
+                    return entry ? patch(p, { quota: toProviderQuota(entry) }) : p;
                 });
             }
             return {
-                providers: listed,
+                extensions: listed,
                 defaultProvider: deps.getDefaultProvider(),
                 quotaUpdatedAt: quota?.lastUpdated ?? '',
             };
         },
 
-        async listModels(req) {
-            const models = await listProviderModelsWithEnabled(ctx, requireProvider(req.provider));
-            return { models: models.map(m => toModel(m as CatalogModel)) };
-        },
+        get,
 
-        async setEnabledModels(req) {
-            const modelIds = setProviderEnabledModels(ctx, requireProvider(req.provider), req.modelIds);
-            invalidate();
-            return { modelIds };
-        },
-
-        async listModelEfforts(req) {
-            return { efforts: getProviderModelEfforts(ctx, requireProvider(req.provider)) };
-        },
-
-        async setModelEffort(req) {
-            const efforts = setProviderModelEffort(ctx, requireProvider(req.provider), req.modelId, req.effort);
-            invalidate();
-            return { efforts };
-        },
-
-        async getEffortTiers(req) {
-            return toEffortTiers(getProviderEffortTiers(ctx, requireProvider(req.provider)));
-        },
-
-        async setEffortTiers(req) {
-            const tiers: EffortTiersMap = {};
-            for (const [key, entry] of Object.entries(req.tiers)) {
-                tiers[key as keyof EffortTiersMap] = { model: entry.model, reasoningEffort: entry.effort || null };
-            }
-            return toEffortTiers(await replaceProviderEffortTiers(ctx, requireProvider(req.provider), tiers));
-        },
-
-        async installProvider(req) {
+        async install(provider) {
             if (!deps.cocInstallDir) {throw new ConnectError('provider installs are not available on this server', Code.Unimplemented);}
-            const result = installProviderSdk(requireProvider(req.provider), deps.cocInstallDir);
+            const result = installProviderSdk(requireProvider(provider), deps.cocInstallDir);
             invalidate();
-            return result;
+            return patch(await status(provider), { installStatus: result.status === 'installed' ? 'installed' : 'installing' });
+        },
+
+        async update(req, provider) {
+            const paths = req.updateMask?.paths ?? [];
+            if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const bad = paths.find(p => !PATHS.includes(p));
+            if (bad) {throw new ConnectError(`cannot update ${bad} of a provider`, Code.InvalidArgument);}
+            await status(provider);
+            const fields = req.extension?.agentProvider;
+            if (paths.includes('agent_provider.enabled_models')) {setProviderEnabledModels(ctx, provider, fields?.enabledModels ?? []);}
+            if (paths.includes('agent_provider.model_efforts')) {replaceProviderModelEfforts(ctx, provider, { ...fields?.modelEfforts });}
+            if (paths.includes('agent_provider.effort_tiers')) {
+                const tiers: EffortTiersMap = {};
+                for (const [key, entry] of Object.entries(fields?.effortTiers ?? {})) {
+                    tiers[key as keyof EffortTiersMap] = { model: entry.model, reasoningEffort: entry.effort || null };
+                }
+                await replaceProviderEffortTiers(ctx, provider, tiers);
+            }
+            invalidate();
+            return get(provider);
         },
 
         async queryModel(req) {
@@ -234,5 +270,4 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
             return { response: result.response, model: result.model ?? '', sessionId: result.sessionId ?? '', durationMs: BigInt(result.durationMs) };
         },
     };
-    router.service(ProviderService, impl);
 }

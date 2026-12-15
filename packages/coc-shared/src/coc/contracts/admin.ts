@@ -357,7 +357,7 @@ export interface ProviderQuotaType {
   resetDate?: string;
 }
 
-/** Quota information for one provider (server quota cache; ProviderService.ListProviders `quota`). */
+/** Quota information for one provider (server quota cache; ExtensionService.ListExtensions `provider_quota`). */
 export interface ProviderQuotaResult {
   id: AgentProviderId;
   quotaTypes: ProviderQuotaType[];
@@ -365,7 +365,7 @@ export interface ProviderQuotaResult {
   error?: string;
 }
 
-/** The server quota cache's answer (ProviderService.ListProviders `quota` on the wire). */
+/** The server quota cache's answer (ExtensionService.ListExtensions `provider_quota` on the wire). */
 export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[];
   /** ISO 8601 timestamp for the cache refresh that produced this response, or null before any refresh. */

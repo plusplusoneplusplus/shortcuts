@@ -27,7 +27,6 @@ import { registerGitService, type GitServiceDeps } from './git-service';
 import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService, watchProjectNotifications } from './project-service';
-import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
 import { createRemoteServerMethods } from './remote-server-service';
 import { registerSandboxService } from './sandbox-service';
@@ -103,6 +102,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerExtensionService(router, {
         ...deps.extensions,
         canvasExtensions: ctx.canvasExtensions,
+        providers: deps.providers,
     });
 
     registerFileService(router, {
@@ -137,10 +137,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
-
-    if (deps.providers) {
-        registerProviderService(router, deps.providers);
-    }
 
     registerPullRequestService(router, {
         actions: deps.pullRequestActions,

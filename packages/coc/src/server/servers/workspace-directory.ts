@@ -341,10 +341,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
     }
 
-    /** A remote server's provider statuses over ProviderService (only turned-on providers are listed, so all are enabled). */
+    /** A remote server's provider statuses over ExtensionService (EXTENSION_KIND_PROVIDER, ids "provider:<id>"). */
     async function remoteProviderStatuses(baseUrl: string): Promise<Array<{ id: string; enabled?: boolean; available?: boolean }>> {
-        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/ListProviders`, listTimeoutMs, { method: 'POST', body: { statusOnly: true } });
-        return ((body?.providers ?? []) as Array<{ id: string; available?: boolean }>).map(p => ({ id: p.id, enabled: true, available: p.available === true }));
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, listTimeoutMs, { method: 'POST', body: { kinds: ['EXTENSION_KIND_PROVIDER'] } });
+        return ((body?.extensions ?? []) as Array<{ id: string; enabled?: boolean; agentProvider?: { available?: boolean } }>)
+            .map(p => ({ id: p.id.replace(/^provider:/, ''), enabled: p.enabled === true, available: p.agentProvider?.available === true }));
     }
 
     /** Whether a remote server can launch Ralph (ChatService.StartRalph `capabilities`). */
@@ -379,10 +380,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         };
     }
 
-    /** The model (and effort) a remote server runs one effort tier on, over ProviderService.GetEffortTiers. */
+    /** The model (and effort) a remote server runs one effort tier on (ExtensionService.GetExtension "provider:<id>"). */
     async function remoteEffortTier(baseUrl: string, provider: string, tierKey: string): Promise<{ model?: unknown; reasoningEffort?: string } | undefined> {
-        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/GetEffortTiers`, listTimeoutMs, { method: 'POST', body: { provider } });
-        const tier = Object.prototype.hasOwnProperty.call(body?.tiers ?? {}, tierKey) ? body.tiers[tierKey] : undefined;
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ExtensionService/GetExtension`, listTimeoutMs, { method: 'POST', body: { id: `provider:${provider}` } });
+        const tiers = body?.extension?.agentProvider?.effortTiers ?? {};
+        const tier = Object.prototype.hasOwnProperty.call(tiers, tierKey) ? tiers[tierKey] : undefined;
         return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
     }
 

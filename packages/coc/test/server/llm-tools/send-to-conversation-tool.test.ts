@@ -1580,9 +1580,9 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
     function fixture(options: {
         remote?: boolean; knownIdentity?: string; startTimeoutMs?: number;
         detail?: (proc: any) => unknown;
-        /** The destination's tiers in the old effort-tiers shape, answered over ProviderService.GetEffortTiers (codex only). */
+        /** The destination's tiers in the old effort-tiers shape, answered over ExtensionService.GetExtension ("provider:codex" only). */
         tiers?: { provider: string; effortTiers: Record<string, { model?: string; reasoningEffort?: string }> };
-        /** The destination's raw GetEffortTiers answer (wins over `tiers`); 404 = a server without ProviderService. */
+        /** The destination's raw effort tiers (wins over `tiers`); 404 = a server without provider extensions. */
         rpcTiers?: unknown;
         respond?: (url: string, init: RequestInit | undefined, next: () => Response) => Promise<Response>;
     } = {}) {
@@ -1590,14 +1590,14 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
             serverIdentity: options.knownIdentity ?? 'destination-owner' } as any;
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
             const next = () => {
-                if (url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers')) {
+                if (url.endsWith('/rpc/coc.v1.ExtensionService/GetExtension')) {
                     if (options.rpcTiers === 404) return new Response('not found', { status: 404 });
-                    if (options.rpcTiers) return Response.json(options.rpcTiers);
+                    if (options.rpcTiers) return Response.json({ extension: { agentProvider: { effortTiers: (options.rpcTiers as { tiers: unknown }).tiers } } });
                     const legacy = options.tiers ?? { provider: 'codex', effortTiers: { high: { model: 'gpt-5.5', reasoningEffort: 'xhigh' } } };
-                    const requested = JSON.parse(String(init?.body ?? '{}')).provider;
+                    const requested = String(JSON.parse(String(init?.body ?? '{}')).id).replace(/^provider:/, '');
                     const tiers = legacy.provider === requested ? Object.fromEntries(Object.entries(legacy.effortTiers)
                         .map(([k, t]) => [k, { model: t.model, ...(t.reasoningEffort ? { effort: t.reasoningEffort } : {}) }])) : {};
-                    return Response.json({ tiers });
+                    return Response.json({ extension: { agentProvider: { effortTiers: tiers } } });
                 }
                 if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
                 if (url.endsWith(SEND_MESSAGE)) return Response.json({ delivery: { processId: 'queue_target', turnIndex: 7 } });
@@ -1655,18 +1655,18 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         h.assertNoLocal();
     });
 
-    it('resolves effort from the destination ProviderService tiers', async () => {
+    it('resolves effort from the destination provider tiers', async () => {
         const h = fixture({ rpcTiers: { tiers: { high: { model: 'gpt-5.5', effort: 'xhigh', source: 'config' } } } });
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
-        const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers'));
-        expect(JSON.parse(rpc![1]!.body as string)).toEqual({ provider: 'codex' });
+        const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ExtensionService/GetExtension'));
+        expect(JSON.parse(rpc![1]!.body as string)).toEqual({ id: 'provider:codex' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
         expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
 
-    it('refuses a tier the destination ProviderService does not have', async () => {
+    it('refuses a tier the destination provider does not have', async () => {
         const h = fixture({ rpcTiers: { tiers: {} } });
         expect(await h.call({ effortTier: 'high' })).toHaveProperty('error');
         expect(h.posts()).toHaveLength(0);
@@ -1675,7 +1675,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
     it('resolves effort against the destination active binding and configured tiers', async () => {
         const h = fixture();
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
-        expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ProviderService/GetEffortTiers');
+        expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ExtensionService/GetExtension');
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
         expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
@@ -1700,7 +1700,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         { name: 'missing process', options: { detail: () => undefined } },
         { name: 'incompatible explicit model', options: {}, args: { model: 'claude-sonnet-4-6' } },
         { name: 'missing tier', options: { tiers: { provider: 'codex', effortTiers: {} } }, args: { effortTier: 'high' } },
-        { name: 'tier on a destination without ProviderService', options: { rpcTiers: 404 }, args: { effortTier: 'high' } },
+        { name: 'tier on a destination without provider extensions', options: { rpcTiers: 404 }, args: { effortTier: 'high' } },
         { name: 'wrong tier provider', options: { tiers: { provider: 'copilot', effortTiers: { high: { model: 'gpt-5.5' } } } }, args: { effortTier: 'high' } },
         { name: 'incompatible tier model', options: { tiers: { provider: 'codex', effortTiers: { high: { model: 'claude-sonnet-4-6' } } } }, args: { effortTier: 'high' } },
         { name: 'invalid tier effort', options: { tiers: { provider: 'codex', effortTiers: { high: { model: 'gpt-5.5', reasoningEffort: 'ultra' } } } }, args: { effortTier: 'high' } },
@@ -2041,7 +2041,7 @@ describe('Auto delegation capability fallback', () => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return Response.json({ server: { features: { autoAgentProviderRoutingEnabled: false } } });
-            if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: true, available: true }] }));
+            if (url.endsWith('/rpc/coc.v1.ExtensionService/ListExtensions')) return new Response(JSON.stringify({ extensions: [{ id: 'provider:codex', enabled: true, agentProvider: { available: true } }] }));
             return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
@@ -2051,7 +2051,7 @@ describe('Auto delegation capability fallback', () => {
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
         expect(fetchImpl).toHaveBeenCalledTimes(5);
-        const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/') && !url.includes('/rpc/coc.v1.ServerService/'))![1]!.body as string);
+        const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ExtensionService/') && !url.includes('/rpc/coc.v1.ServerService/'))![1]!.body as string);
         const body = posted.task ?? posted;
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
         expect(mode === 'ralph' ? body.autoProviderRouting : body.payload.context).toBeUndefined();
@@ -2068,7 +2068,7 @@ describe('Auto delegation capability fallback', () => {
             if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? new Response('not found', { status: 404 })
                 : scenario === 'capability-error' ? new Response('unavailable', { status: 503 })
                     : Response.json({ server: { features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } } });
-            if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: scenario === 'disabled-provider' ? [] : [{ id: 'codex', enabled: true, available: true }] }));
+            if (url.endsWith('/rpc/coc.v1.ExtensionService/ListExtensions')) return new Response(JSON.stringify({ extensions: scenario === 'disabled-provider' ? [] : [{ id: 'provider:codex', enabled: true, agentProvider: { available: true } }] }));
             return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
@@ -2078,7 +2078,7 @@ describe('Auto delegation capability fallback', () => {
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
         if (scenario === 'missing-endpoint') asSuccess(result);
         else expect(result).toHaveProperty('error');
-        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/') && !url.includes('/rpc/coc.v1.ServerService/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
+        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ExtensionService/') && !url.includes('/rpc/coc.v1.ServerService/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });

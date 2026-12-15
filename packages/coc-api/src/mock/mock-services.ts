@@ -9,7 +9,6 @@ import {
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
-import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { parseDocumentId } from '../document-ids';
@@ -37,6 +36,7 @@ import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-ite
 import { commandsFor } from '../commands';
 import { ExtensionService } from '../gen/coc/v1/extension_pb';
 import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
+import { createMockProviders } from './mock-providers';
 import { createMockEnvironments, defaultMockEnvironments } from './mock-environments';
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
@@ -501,69 +501,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 store.touch(chat, { projectId: '', kind: ChatKind.CHAT, parentChatId: '' });
             }
             return {};
-        },
-    };
-
-    /** Per provider: the models turned off, and saved efforts (model id -> effort). */
-    const disabledModels = new Map<string, Set<string>>();
-    const modelEfforts = new Map<string, Record<string, string>>();
-    const providerById = (id: string) => {
-        const found = store.data.providers.find(p => p.id === id);
-        if (!found) {throw new ConnectError(`unknown provider ${id}`, Code.InvalidArgument);}
-        return found;
-    };
-    const effortsOf = (id: string) => modelEfforts.get(id) ?? {};
-    const effortTiers = new Map<string, Record<string, EffortTier>>();
-    const provider: ServiceImpl<typeof ProviderService> = {
-        listProviders: (req) => ({
-            providers: store.data.providers.map(p => create(ProviderSchema, {
-                ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
-                ...(req.checkSdk ? { sdkAvailable: p.available, sdkError: p.available ? '' : p.unavailableReason } : {}),
-                // The mock's account quota: Copilot only, like a server with Codex and Claude off.
-                ...(req.quota && p.id === 'copilot' ? { quota: create(ProviderQuotaSchema, { snapshots: [
-                    { type: 'premium_interactions', usedRequests: 120, entitlementRequests: 300, remainingPercentage: 0.6 },
-                ] }) } : {}),
-            })),
-            defaultProvider: store.data.defaultProvider,
-            ...(req.quota ? { quotaUpdatedAt: timestampDate(startedAt).toISOString() } : {}),
-        }),
-        listModels: (req) => {
-            const off = disabledModels.get(req.provider) ?? new Set<string>();
-            return { models: providerById(req.provider).models.map(m => create(ModelSchema, {
-                ...clone(ModelSchema, m), enabled: !off.has(m.id), contextWindowTokens: 200_000n, maxPromptTokens: 180_000n, vision: true, billingMultiplier: 1,
-            })) };
-        },
-        setEnabledModels: (req) => {
-            const ids = new Set(req.modelIds);
-            disabledModels.set(req.provider, new Set(providerById(req.provider).models.map(m => m.id).filter(id => !ids.has(id))));
-            return { modelIds: req.modelIds };
-        },
-        listModelEfforts: (req) => { providerById(req.provider); return { efforts: effortsOf(req.provider) }; },
-        setModelEffort: (req) => {
-            providerById(req.provider);
-            if (!req.modelId) {throw new ConnectError('model_id is required', Code.InvalidArgument);}
-            const next = { ...effortsOf(req.provider) };
-            if (req.effort) {next[req.modelId] = req.effort;} else {delete next[req.modelId];}
-            modelEfforts.set(req.provider, next);
-            return { efforts: next };
-        },
-        getEffortTiers: (req) => { providerById(req.provider); return { tiers: effortTiers.get(req.provider) ?? {}, defaults: {} }; },
-        setEffortTiers: (req) => {
-            const known = new Set(providerById(req.provider).models.map(m => m.id));
-            const next: Record<string, EffortTier> = {};
-            for (const [key, tier] of Object.entries(req.tiers)) {
-                if (!['very-low', 'low', 'medium', 'high'].includes(key)) {throw new ConnectError(`Invalid tier key: ${key}`, Code.InvalidArgument);}
-                if (!known.has(tier.model)) {throw new ConnectError(`Model "${tier.model}" is not in the ${req.provider} catalog`, Code.InvalidArgument);}
-                next[key] = create(EffortTierSchema, { model: tier.model, effort: tier.effort, source: 'config' });
-            }
-            effortTiers.set(req.provider, next);
-            return { tiers: next, defaults: {} };
-        },
-        installProvider: (req) => { providerById(req.provider); return { status: 'installed', message: `${req.provider} is already installed` }; },
-        queryModel: (req) => {
-            providerById(req.provider);
-            if (!req.prompt.trim()) {throw new ConnectError('prompt is required', Code.InvalidArgument);}
-            return { response: `Mock answer to: ${req.prompt.trim()}`, model: req.model, sessionId: 'mock-session', durationMs: 1n };
         },
     };
 
@@ -1180,7 +1117,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const admin = createMockAdmin(defaultMockLogs());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const settings = createMockSettingService(defaultMockSettingDefinitions(), () => store.data.repos.map(r => r.id));
-    const extensions = createMockExtensionService(defaultMockExtensions(), skills);
+    const pluginExtensions = createMockExtensionService(defaultMockExtensions(), skills);
+    const extensions = {
+        ...pluginExtensions,
+        ...createMockProviders(store.data.providers, store.data.defaultProvider, () => timestampDate(startedAt).toISOString(), pluginExtensions),
+    };
     const comments = createMockCommentService();
     // Change signals for the `changes` Watch target, from the store's own events.
     const changes = new ServerChangeFeed();
@@ -1211,7 +1152,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(GitService, git);
         router.service(MessagingService, messaging);
         router.service(ProjectService, project);
-        router.service(ProviderService, provider);
         router.service(PullRequestService, pullRequests);
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
@@ -1229,7 +1169,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         GitService,
         MessagingService,
         ProjectService,
-        ProviderService,
         PullRequestService,
         SandboxService,
         ServerService,
