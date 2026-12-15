@@ -12,8 +12,25 @@ import type { ConnectRouter } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '@plusplusoneplusplus/coc-api';
 import { applyCorsHeaders, getDefaultCorsPolicy, type CorsPolicy } from '../shared/cors';
+import { getServerLogger } from '../logging/server-logger';
 
 export type RpcRoutes = (router: ConnectRouter) => void;
+
+/** Unary calls at or over this are logged as slow, like the REST router's. */
+export const SLOW_RPC_MS = 500;
+
+/**
+ * Logs a finished unary call that took {@link SLOW_RPC_MS} or more. Streams
+ * (Watch*, whose content type is `application/connect+...`) stay open by
+ * design, so they are never slow.
+ */
+function logSlowCall(req: http.IncomingMessage, res: http.ServerResponse, startTime: number): void {
+    const durationMs = Date.now() - startTime;
+    const type = String(res.getHeader('content-type') ?? req.headers['content-type'] ?? '');
+    if (durationMs < SLOW_RPC_MS || type.startsWith('application/connect+')) {return;}
+    const path = (req.url ?? '').split('?')[0];
+    getServerLogger().warn({ method: req.method, path, status: res.statusCode, durationMs }, 'slow request');
+}
 
 /** Request headers the Connect protocol sends besides Content-Type. */
 const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms'];
@@ -39,6 +56,8 @@ export function createRpcHandler(
             res.end();
             return true;
         }
+        const startTime = Date.now();
+        res.on('finish', () => logSlowCall(req, res, startTime));
         adapter(req, res);
         return true;
     };
