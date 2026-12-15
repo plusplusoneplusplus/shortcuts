@@ -295,4 +295,12 @@ describe('a bare project id that exists locally AND on a remote server', () => {
         unsubscribe();
         expect(seen).toEqual([REMOTE, undefined]);
     });
+
+    it('routes an unregistered workspace key (a sandbox\'s) to the server it names, and never to this machine', () => {
+        registerCloneBaseUrls([{ workspaceId: 'group-coc', serverId: 'ubuntu-arm', baseUrl: REMOTE, cloneKey: remoteKey }]);
+        expect(lookupCloneBaseUrl('remote:ubuntu-arm:sandbox-s1')).toBe(REMOTE);
+        expect(lookupCloneBaseUrl({ serverId: 'ubuntu-arm', workspaceId: 'sandbox-s1' })).toBe(REMOTE);
+        expect(lookupCloneBaseUrl('remote:other:sandbox-s1')).toBeUndefined();
+        expect(resolveCloneRoute('remote:other:sandbox-s1')).toEqual({ kind: 'unresolved-remote' });
+    });
 });
