@@ -376,6 +376,8 @@ export interface ProcessIndexEntry {
      * views to surface an "awaiting input" indicator without loading the full process.
      */
     pendingAskUserCount?: number;
+    /** Open decision cards (`request_decision`) waiting on the user. */
+    openDecisionCount?: number;
     /**
      * In-progress `/compact` lifecycle, forwarded from the process metadata
      * (`GenericProcessMetadata.compaction`). Lets list/sidebar views bucket a

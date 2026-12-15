@@ -14,7 +14,9 @@
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
 import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
+import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
@@ -257,6 +259,12 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             threads: input.sendToConversationRuntime.projectThreads,
             ...(input.dataDir ? { readMarks: () => readRepoGroup(input.dataDir!, input.workspaceId!) } : {}),
         }));
+    }
+
+    // Decision cards: the project chat and every chat in a project (its folder or a sandbox).
+    if (input.processId && input.workspaceId && (orchestrator || isRepoGroupWorkspaceId(input.workspaceId) || isSandboxWorkspaceId(input.workspaceId))) {
+        const decisionDeps = { processId: input.processId, store: input.store };
+        toolBundle.tools.push(createRequestDecisionTool(decisionDeps), createCloseDecisionTool(decisionDeps));
     }
 
     if (orchestrator && input.workspaceId && input.dataDir) {

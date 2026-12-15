@@ -59,7 +59,7 @@ const TYPED_PROCESS_KEYS = new Set([
     'lastMessagePreview', 'conversationTurns', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens',
     'conversationTokens', 'cumulativeTokenUsage', 'lastEventAt', 'pinnedAt', 'archived', 'botControl', 'jobPreview',
     'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode', 'workItemId',
-    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction',
+    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount',
 ]);
 
 export interface ChatDetailOptions {
@@ -90,6 +90,9 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
     const session = obj(record.activeProviderSession);
     const job = obj(record.jobPreview);
     const pendingAsk = Array.isArray(record.pendingAskUser) ? record.pendingAskUser.length : num(record.pendingAskUserCount);
+    const openDecisions = Array.isArray(record.decisions)
+        ? record.decisions.filter(d => obj(d)?.state === 'open').length
+        : num(record.openDecisionCount);
     const detail = create(ChatListDetailSchema, {
         type: str(record.type),
         status: str(record.status),
@@ -112,6 +115,7 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
         compaction: chatCompactionToProto(compaction),
         resolution: resolution ? { resolved: resolution.resolved === true, at: ts(resolution.at) } : undefined,
         pendingQuestionCount: pendingAsk ?? 0,
+        openDecisionCount: openDecisions ?? 0,
         workspaceId: str(record.workspaceId) || str(meta.workspaceId),
         durationMs: num(record.duration),
     });
@@ -224,6 +228,7 @@ export function summaryFromChat(chat: Chat): Rec {
         sessionCategory: d?.sessionCategory,
         folderId: chat.folderId || undefined,
         pendingAskUserCount: d?.pendingQuestionCount || undefined,
+        openDecisionCount: d?.openDecisionCount || undefined,
         compaction: d?.compaction ? compact({
             state: d.compaction.state, taskId: d.compaction.taskId || undefined, priorStatus: d.compaction.priorStatus,
             startedAt: iso(d.compaction.startedAt) ?? '', completedAt: iso(d.compaction.completedAt),

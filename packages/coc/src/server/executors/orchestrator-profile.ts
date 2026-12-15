@@ -55,6 +55,7 @@ export const ORCHESTRATOR_GUIDANCE = [
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',
     'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
+    "When a choice would change the user's goal or a step cannot be undone, put it in front of them once with `request_decision` (2-4 options, one recommended) and keep working on the recommended option meanwhile; when they answer in words or the question goes away, call `close_decision`.",
 ].join('\n');
 
 /** Whether `processId` is a project orchestrator. Never throws. */

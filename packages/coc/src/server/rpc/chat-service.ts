@@ -1,3 +1,4 @@
+import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
@@ -258,7 +259,7 @@ export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefi
 }
 
 function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): ChatState {
-    if ((entry.pendingAskUserCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
+    if ((entry.pendingAskUserCount ?? 0) > 0 || (entry.openDecisionCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
     switch (entry.status) {
         case 'running': case 'cancelling': case 'queued': return ChatState.WORKING;
         default: break;
@@ -1115,6 +1116,25 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async answerQuestion(req) {
             const { process } = await load(req.chatId);
+            // A decision card (request_decision): record the pick, then tell the chat.
+            if (!req.batchId && req.questionId.startsWith(DECISION_ID_PREFIX)) {
+                const decision = process.decisions?.find(d => d.id === req.questionId);
+                if (!decision) {throw new ConnectError(`decision ${req.questionId} not found`, Code.NotFound);}
+                const label = req.answer || req.answers[0]?.options[0] || '';
+                const chosen = decision.options.findIndex(o => o.label === label);
+                if (chosen < 0) {throw new ConnectError(`"${label}" is not an option of decision ${decision.id}`, Code.InvalidArgument);}
+                try {
+                    await updateDecisions(deps.store, process.id, decisions => {
+                        settleDecision(decisions, decision.id, { chosen, by: 'user' }, new Date().toISOString());
+                        return { decisions, result: undefined };
+                    });
+                } catch (err) {
+                    throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+                }
+                // Steers a running turn, else starts the next one.
+                await send(process.id, decisionMessage(decision, chosen), { delivery: DeliveryMode.STEER });
+                return { chat: (await load(req.chatId)).chat };
+            }
             if (req.batchId) {
                 // The batch as the client sends it: skips, deferrals, receipts and partial sets pass through.
                 await settingsOrThrow(() => turnActions().answerQuestions(process.id, req.batchId, req.answers.map(a => rawAnswer(a, process.pendingAskUser?.find(q => q.questionId === a.questionId)))));

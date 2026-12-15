@@ -35,7 +35,7 @@ export interface SandboxRepoJson {
 export interface SandboxOriginJson { server: string; project?: string; instructions?: string }
 export interface SandboxChatJson {
     processId: string; title?: string; status: string; promptPreview?: string; parentProcessId?: string; activityAt?: string;
-    endTime?: string; pendingAskUserCount?: number; lastReplyPreview?: string; liveStatus?: string; resolvedAt?: string; restartResumeAt?: string;
+    endTime?: string; pendingAskUserCount?: number; openDecisionCount?: number; lastReplyPreview?: string; liveStatus?: string; resolvedAt?: string; restartResumeAt?: string;
     artifacts?: SandboxArtifactJson[];
 }
 export interface SandboxArtifactJson { id: string; title: string; kind: string }
@@ -85,7 +85,7 @@ export interface RemoteProjectChatJson {
     online?: boolean; baseUrl?: string; branch?: string;
     pullRequests?: Array<{ name: string; url: string; state?: PullRequestStateJson }>;
     setupFailures?: Array<{ name: string; output?: string }>; availableRepos?: string[]; sandboxStatus?: SandboxStatusJson;
-    chatStatus?: string; activityAt?: string; pendingAskUserCount?: number; lastReplyPreview?: string; liveStatus?: string;
+    chatStatus?: string; activityAt?: string; pendingAskUserCount?: number; openDecisionCount?: number; lastReplyPreview?: string; liveStatus?: string;
     resolvedAt?: string; sandboxChats?: SandboxChatJson[]; parentProcessId?: string; artifacts?: SandboxArtifactJson[];
     report?: { state: 'watching' | 'reported' | 'failed' | 'stopped'; reportedAt?: string; reason?: string };
 }
@@ -154,7 +154,7 @@ export function sandboxChatMessage(c: SandboxChatJson): SandboxChat {
     return create(SandboxChatSchema, {
         chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
         parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
-        endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
+        endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
         liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt),
         artifacts: (c.artifacts ?? []).map(artifactMessage),
     });
@@ -272,7 +272,7 @@ export function sandboxThreadMessage(t: RemoteProjectChatJson, localMachine = ''
         setupFailures: (t.setupFailures ?? []).map(f => create(SandboxSetupFailureSchema, { repo: f.name, output: f.output ?? '' })),
         availableRepos: t.availableRepos ?? [],
         sandboxState: t.sandboxStatus === 'removed' ? SandboxState.REMOVED : t.sandboxStatus ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
-        chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0,
+        chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0, openDecisions: t.openDecisionCount ?? 0,
         lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', resolvedAt: time(t.resolvedAt),
         sandboxChats: (t.sandboxChats ?? []).map(sandboxChatMessage), parentChatId: t.parentProcessId ?? '',
         artifacts: (t.artifacts ?? []).map(artifactMessage),
@@ -337,6 +337,7 @@ export function sandboxChatJson(c: SandboxChat): SandboxChatJson {
         processId: c.chatId, ...opt('title', c.title), status: c.status, ...opt('promptPreview', c.promptPreview),
         ...opt('parentProcessId', c.parentChatId), ...opt('activityAt', iso(c.activityAt)), ...opt('endTime', iso(c.endTime)),
         ...(c.pendingQuestions ? { pendingAskUserCount: c.pendingQuestions } : {}),
+        ...(c.openDecisions ? { openDecisionCount: c.openDecisions } : {}),
         ...opt('lastReplyPreview', c.lastReplyPreview), ...opt('liveStatus', c.liveStatus),
         ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)),
         ...artifactsJson(c.artifacts),
@@ -428,6 +429,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChatJson {
             : t.sandboxState ? { sandboxStatus: STATE_JSON[t.sandboxState as keyof typeof STATE_JSON] } : {}),
         ...opt('chatStatus', t.chatStatus), ...opt('activityAt', iso(t.activityAt)),
         ...(t.pendingQuestions ? { pendingAskUserCount: t.pendingQuestions } : {}),
+        ...(t.openDecisions ? { openDecisionCount: t.openDecisions } : {}),
         ...opt('lastReplyPreview', t.lastReplyPreview), ...opt('liveStatus', t.liveStatus), ...opt('resolvedAt', iso(t.resolvedAt)),
         ...(t.sandboxChats.length ? { sandboxChats: t.sandboxChats.map(sandboxChatJson) } : {}),
         ...opt('parentProcessId', t.parentChatId), ...artifactsJson(t.artifacts),

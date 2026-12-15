@@ -78,6 +78,8 @@ message SandboxChat {
   google.protobuf.Timestamp restart_resume_at = 13;
   // Artifacts it saved, newest first.
   repeated SandboxArtifact artifacts = 14;
+  // Open decision cards (request_decision) waiting on the user.
+  int32 open_decisions = 15;
 }
 
 // An artifact a sandbox chat saved.
@@ -455,6 +457,8 @@ message SandboxThread {
   RunLocation run_location = 29;
   // Artifacts its chat saved, newest first.
   repeated SandboxArtifact artifacts = 30;
+  // Open decision cards its chat posted, waiting on the user.
+  int32 open_decisions = 31;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

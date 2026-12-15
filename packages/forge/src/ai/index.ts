@@ -72,6 +72,7 @@ export {
     PendingFileAttachmentMeta,
     PendingAskUserQuestion,
     PendingAskUserAnswer,
+    ProcessDecision,
     PendingAskUserAnswerEntry,
     SerializedAIProcess,
     TrackedProcessFields,
