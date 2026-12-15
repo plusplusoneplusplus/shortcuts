@@ -62,6 +62,7 @@ vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => {
 });
 
 import { TeamsBridge, extractTimelineContentChunks, type TeamsBridgeOptions } from '../../src/messaging/teams-bridge';
+import { chatRpcOverRest } from '../helpers/chat-rpc-over-rest';
 
 function createMockAgentStore() {
     return {
@@ -247,7 +248,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // Emit via SSE relay instead of WS relay
             sseRelay.emit('event', {
@@ -366,7 +367,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -409,7 +410,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -448,7 +449,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch1);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch1));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -473,7 +474,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch2);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch2));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -508,7 +509,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // First completion event
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
@@ -580,7 +581,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -626,7 +627,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -797,7 +798,7 @@ describe('TeamsBridge', () => {
                 }
                 return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // Simulate inbound message — this stores sender info
             const bot = lastBot();
@@ -852,7 +853,7 @@ describe('TeamsBridge', () => {
                     },
                 }),
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -899,7 +900,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'First response' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -918,7 +919,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'Second response' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', mockFetch2);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch2));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -944,7 +945,7 @@ describe('TeamsBridge', () => {
                     process: { id: 'proc-lock', status: 'completed', conversationTurns: [] },
                 }),
             });
-            vi.stubGlobal('fetch', emptyFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(emptyFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -959,7 +960,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'Now I have something' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', goodFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(goodFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -980,7 +981,7 @@ describe('TeamsBridge', () => {
 
             // First event: fetch fails
             const failFetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
-            vi.stubGlobal('fetch', failFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(failFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -995,7 +996,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'Recovered!' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', goodFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(goodFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1016,7 +1017,7 @@ describe('TeamsBridge', () => {
 
             // First event: fetch throws
             const throwFetch = vi.fn().mockRejectedValue(new Error('Network error'));
-            vi.stubGlobal('fetch', throwFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(throwFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1031,7 +1032,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'After error' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', goodFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(goodFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1053,7 +1054,7 @@ describe('TeamsBridge', () => {
             const mockFetch = mockProcessFetch([
                 { role: 'assistant', content: 'Streaming done' },
             ]);
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // First running event — only assistant turn, should be skipped
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
@@ -1068,7 +1069,7 @@ describe('TeamsBridge', () => {
                 { role: 'assistant', content: 'Streaming done' },
                 { role: 'assistant', content: 'More content' },
             ]);
-            vi.stubGlobal('fetch', mockFetch2);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch2));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1087,7 +1088,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'Final answer' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', mockFetch3);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch3));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1113,7 +1114,7 @@ describe('TeamsBridge', () => {
                     { name: 'task_complete', args: { summary: 'Should not arrive' }, status: 'completed' },
                 ] },
             ]);
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1157,7 +1158,7 @@ describe('TeamsBridge', () => {
                     }),
                 });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
                 type: 'process-updated',
@@ -1225,7 +1226,7 @@ describe('TeamsBridge', () => {
                 }
                 return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // Emit outbound to create binding in store
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
@@ -1288,7 +1289,7 @@ describe('TeamsBridge', () => {
                 }
                 return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // Create binding via outbound message
             emitProcessUpdate(wsRelay, 'agent-a', 'Agent-A', {
@@ -1343,7 +1344,7 @@ describe('TeamsBridge', () => {
                     }),
                 });
             });
-            vi.stubGlobal('fetch', mockFetch1);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch1));
 
             // Emit a completion and let it send to Teams (creates message binding in store)
             // This sends both user turn forwarding + assistant completion = 2 bot.send calls
@@ -1391,7 +1392,7 @@ describe('TeamsBridge', () => {
                     }),
                 });
             });
-            vi.stubGlobal('fetch', mockFetch2);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch2));
 
             // Simulate agent reconnection
             lastBot().send.mockClear();
@@ -1430,7 +1431,7 @@ describe('TeamsBridge', () => {
                     }),
                 });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             // Send via normal WS flow — this adds proc-already-sent to _completionSent
             // (also sends user turn forwarding, so expect 2 bot.send calls: user + assistant)
@@ -1478,7 +1479,7 @@ describe('TeamsBridge', () => {
                     }),
                 });
             });
-            vi.stubGlobal('fetch', mockFetch);
+            vi.stubGlobal('fetch', chatRpcOverRest(mockFetch));
 
             agentManager.emit('agent-connected', { id: 'agent-a', name: 'Agent-A' });
             await new Promise(resolve => setTimeout(resolve, 100));

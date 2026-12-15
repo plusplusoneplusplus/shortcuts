@@ -5,7 +5,7 @@
  * the folder list in `useChatFolders`: a remote SSH clone's processes never
  * enter the page-origin summaries index, so deriving the map from
  * `AppContext.state.processes` leaves remote folders permanently empty. This
- * hook fetches `processes.summaries({ workspace })` through the clone registry
+ * hook reads the workspace's chat summaries (ChatService) through the clone registry
  * instead — a local id resolves to the default client, so the local path keeps
  * its existing origin.
  *
@@ -59,8 +59,8 @@ export function useChatFolderMembership(workspaceId: string | undefined, enabled
         }
         // Membership lives on the server that owns the workspace; a remote
         // clone's process ids do not exist on the page-origin server.
-        const client = getCocClientForWorkspace(workspaceId) as any;
-        if (typeof client?.processes?.summaries !== 'function') {
+        const client = getCocClientForWorkspace(workspaceId);
+        if (!client) {
             setBaseMap(EMPTY_MAP);
             setOverrides(EMPTY_OVERRIDES);
             return;

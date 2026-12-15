@@ -26,11 +26,13 @@ import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
 import { createWorkspaceDirectory as createRealWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
+import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
-// Remote Ralph launches go over ChatService.StartRalph; these fakes model the
-// old REST wire, so StartRalph calls reach them translated (see helper).
+// Remote Ralph launches go over ChatService.StartRalph and chat reads over
+// ChatService; these fakes model the old REST wire, so those calls reach them
+// translated (see helpers).
 const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
-    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(options.fetchImpl) } : {}),
+    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}),
 });
 
 function admissionCandidate(parent: string, workspace: string, call: string): string {

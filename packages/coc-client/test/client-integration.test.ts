@@ -116,14 +116,12 @@ describe('CocClient integration wiring', () => {
 
     await client.request('/health');
     await client.notes.listChatBindings('repo-a');
-    await client.processes.list();
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
       '/workspaces/repo-a/notes/chat-bindings',
-      '/processes',
       '/workspaces',
       '/direct',
     ]);
@@ -191,7 +189,7 @@ describe('CocClient integration wiring', () => {
     await domainAssertion;
   });
 
-  it('propagates realtime WebSocket and EventSource options from the top-level client', () => {
+  it('propagates realtime WebSocket options from the top-level client', () => {
     const client = new CocClient({
       baseUrl: 'http://example.test/root/',
       apiBasePath: 'custom-api',
@@ -207,39 +205,6 @@ describe('CocClient integration wiring', () => {
     });
     expect(RecordingWebSocket.urls).toEqual(['ws://example.test/socket?workspaceId=repo%2Fa']);
     connection.close();
-
-    const stream = client.processes.stream('proc/1', {
-      workspaceId: 'repo/a',
-      withCredentials: true,
-      onEvent: vi.fn(),
-    });
-    expect(RecordingEventSource.instances).toHaveLength(1);
-    expect(RecordingEventSource.instances[0].url).toBe(
-      'http://example.test/root/custom-api/processes/proc%2F1/stream?workspace=repo%2Fa',
-    );
-    expect(RecordingEventSource.instances[0].init).toEqual({ withCredentials: true });
-    stream.close();
-    expect(RecordingEventSource.instances[0].closed).toBe(true);
-  });
-
-  it('threads AbortSignal through stream-capable domains', () => {
-    const client = new CocClient({
-      baseUrl: 'http://example.test',
-      fetch: resolvedFetch,
-      EventSource: RecordingEventSource,
-    });
-    const controller = new AbortController();
-
-    const stream = client.processes.stream('proc-1', {
-      signal: controller.signal,
-      onEvent: vi.fn(),
-    });
-
-    expect(RecordingEventSource.instances).toHaveLength(1);
-    expect(RecordingEventSource.instances[0].closed).toBe(false);
-    controller.abort();
-    expect(RecordingEventSource.instances[0].closed).toBe(true);
-    stream.close();
   });
 
   it('pins the current lifecycle surface without top-level dispose or close methods', () => {
@@ -334,7 +299,6 @@ function typeCheckPublicSurface(): string {
       ProcessesClient,
       WorkspacesClient,
       EventsClient,
-      ProcessSseClient,
       ProcessWebSocketConnection,
       HttpTransport,
       CocApiError,
@@ -359,7 +323,6 @@ function typeCheckPublicSurface(): string {
       type HealthResponse,
       type ModelInfo,
       type NormalizedCocClientOptions,
-      type ProcessStreamOptions,
       type QueueListResponse,
       type RequestAdapter,
       type SeenStateEntry,
@@ -375,7 +338,6 @@ function typeCheckPublicSurface(): string {
       ProcessesClient,
       WorkspacesClient,
       EventsClient,
-      ProcessSseClient,
       ProcessWebSocketConnection,
       HttpTransport,
       CocApiError,
@@ -460,7 +422,6 @@ function typeCheckPublicSurface(): string {
     const wsConstructor: WebSocketConstructor | undefined = normalized.WebSocket;
     const eventSourceConstructor: EventSourceConstructor | undefined = normalized.EventSource;
     const connectOptions: ConnectEventsOptions = { onMessage: () => undefined };
-    const streamOptions: ProcessStreamOptions = { onEvent: () => undefined };
     const url: string = buildApiUrl(normalized.baseUrl, normalized.apiBasePath, '/health');
     const query: string = buildQueryString({ workspace: 'repo-a' });
     const wsUrl: string = buildWebSocketUrl(normalized.baseUrl, normalized.wsPath);
@@ -488,7 +449,6 @@ function typeCheckPublicSurface(): string {
       wsConstructor,
       eventSourceConstructor,
       connectOptions,
-      streamOptions,
       url,
       query,
       wsUrl,

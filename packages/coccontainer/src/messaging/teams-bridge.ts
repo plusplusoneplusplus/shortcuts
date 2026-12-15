@@ -24,6 +24,7 @@ import { MessagingStore } from './messaging-store';
 import { TeamsCommandExecutor, type ProcessInfo } from './teams-command-executor';
 import type { TeamsConfigPatch } from '../server/messaging-config';
 import { isIc3DirectMessageRegion } from '@plusplusoneplusplus/coc-connector/teams';
+import { agentChatReads } from './agent-chat-reads';
 
 export interface TeamsBridgeOptions {
     getCredential: () => TeamsOAuthCredential;
@@ -81,11 +82,7 @@ export class TeamsBridge {
             messagingStore: this.store,
             fetchProcess: async (agentId, processId, workspaceId) => {
                 try {
-                    const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
-                    const res = await this.fetchFromAgent(agentId, `/api/processes/${processId}${wsParam}`);
-                    if (!res.ok) return null;
-                    const body = await res.json() as Record<string, unknown>;
-                    const pd = (body.process ?? body) as Record<string, unknown>;
+                    const { process: pd } = await this.chatReads(agentId).get(processId, { workspace: workspaceId || undefined, exclude: 'conversation' });
                     return {
                         id: pd.id as string,
                         status: pd.status as string,
@@ -98,11 +95,8 @@ export class TeamsBridge {
             },
             listProcesses: async (agentId, workspaceId) => {
                 try {
-                    const wsParam = workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}&limit=10` : '?limit=10';
-                    const res = await this.fetchFromAgent(agentId, `/api/processes${wsParam}`);
-                    if (!res.ok) return [];
-                    const body = await res.json() as { processes?: Array<Record<string, unknown>> };
-                    return (body.processes ?? []).map(p => ({
+                    const { summaries } = await this.chatReads(agentId).summaries({ workspace: workspaceId || undefined, limit: 10 });
+                    return summaries.map(p => ({
                         id: p.id as string,
                         status: p.status as string,
                         title: p.title as string | undefined,
@@ -436,12 +430,8 @@ export class TeamsBridge {
             if (this.store!.isCompletionSent(processId)) continue;
 
             try {
-                const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
-                const res = await this.fetchFromAgent(agentId, `/api/processes/${processId}${wsParam}`);
-                if (!res.ok) continue;
-
-                const body = await res.json() as Record<string, unknown>;
-                const processData = (body.process ?? body) as Record<string, unknown>;
+                const processData = await this.readProcess(agentId, processId, workspaceId);
+                if (!processData) continue;
                 const status = processData.status as string;
 
                 if (status !== 'completed') continue;
@@ -582,16 +572,12 @@ export class TeamsBridge {
         const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
 
         try {
-            const apiPath = `/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`;
-            console.log(`[teams-bridge] 🔍 Fetching process: ${apiPath} (agent=${agentId})`);
-            const res = await this.fetchFromAgent(agentId, apiPath);
-            if (!res.ok) {
-                console.log(`[teams-bridge] ⚠️ Fetch failed: ${res.status}`);
+            console.log(`[teams-bridge] 🔍 Fetching process ${processId} (agent=${agentId})`);
+            const processData = await this.readProcess(agentId, processId, workspaceId);
+            if (!processData) {
+                console.log(`[teams-bridge] ⚠️ Fetch failed for ${processId}`);
                 return;
             }
-
-            const body = await res.json() as Record<string, unknown>;
-            const processData = (body.process ?? body) as Record<string, unknown>;
             const turns = (processData.conversationTurns ?? processData.conversation ?? processData.turns) as Array<{ role: string; content?: string; text?: string; streaming?: boolean }> | undefined;
             if (!turns || turns.length === 0) {
                 console.log(`[teams-bridge] ⚠️ No turns in response for ${processId}`);
@@ -675,16 +661,12 @@ export class TeamsBridge {
         const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
 
         try {
-            const apiPath = `/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`;
             console.log(`[teams-bridge] 🏁 Completion: fetching process ${processId}`);
-            const res = await this.fetchFromAgent(agentId, apiPath);
-            if (!res.ok) {
-                console.log(`[teams-bridge] ⚠️ Completion fetch failed: ${res.status}`);
+            const processData = await this.readProcess(agentId, processId, workspaceId);
+            if (!processData) {
+                console.log(`[teams-bridge] ⚠️ Completion fetch failed for ${processId}`);
                 return;
             }
-
-            const body = await res.json() as Record<string, unknown>;
-            const processData = (body.process ?? body) as Record<string, unknown>;
             const turns = (processData.conversationTurns ?? processData.conversation ?? processData.turns) as Array<{ role: string; content?: string; text?: string; streaming?: boolean; toolCalls?: Array<{ name: string; toolName?: string; args?: { summary?: string } }>; timeline?: Array<{ type: string; content?: string }> }> | undefined;
             if (!turns || turns.length === 0) {
                 console.log(`[teams-bridge] ⚠️ No turns in completion response for ${processId}`);
@@ -854,12 +836,8 @@ export class TeamsBridge {
         let title = '';
         if (agentId) {
             try {
-                const res = await this.fetchFromAgent(agentId, `/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`);
-                if (res.ok) {
-                    const body = await res.json() as Record<string, unknown>;
-                    const pd = (body.process ?? body) as Record<string, unknown>;
-                    title = (pd.title ?? '') as string;
-                }
+                const { process: pd } = await this.chatReads(agentId).get(processId, { workspace: workspaceId || undefined, exclude: 'conversation' });
+                title = (pd.title ?? '') as string;
             } catch { /* ignore */ }
         }
 
@@ -1205,6 +1183,24 @@ export class TeamsBridge {
     }
 
     /** Proxy an HTTP request to an agent via WSRelay → AgentManager. */
+    /** ChatService reads on the agent, through {@link fetchFromAgent}. */
+    private chatReads(agentId: string) {
+        return agentChatReads(async (method, path, init) => {
+            const res = await this.fetchFromAgent(agentId, path, { method, headers: init.headers, body: init.body });
+            return { status: res.status, body: await res.text() };
+        });
+    }
+
+    /** A chat with its whole conversation (`conversationTurns`); undefined when the agent can't answer. */
+    private async readProcess(agentId: string, processId: string, workspaceId: string | undefined): Promise<Record<string, unknown> | undefined> {
+        try {
+            return (await this.chatReads(agentId).get(processId, { workspace: workspaceId || undefined })).process;
+        } catch (err) {
+            console.log(`[teams-bridge] ⚠️ Chat read failed for ${processId}: ${(err as Error).message}`);
+            return undefined;
+        }
+    }
+
     private async proxyViaRelay(agentId: string, apiPath: string, options?: { method?: string; body?: string; headers?: Record<string, string> }): Promise<{ ok: boolean; status: number; json: () => Promise<any>; text: () => Promise<string> }> {
         try {
             const resp = await this.opts.wsRelay.proxyToAgent(

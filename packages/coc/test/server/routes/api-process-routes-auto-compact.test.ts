@@ -38,7 +38,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
 
 // Stub SSE handler (unused by this route but imported by the module).
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),

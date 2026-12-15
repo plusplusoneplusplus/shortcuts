@@ -13,6 +13,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Mock forge git services
@@ -74,6 +75,7 @@ function rawRequest(
 function makeServer(store: MockProcessStore): http.Server {
     const routes: Route[] = [];
     registerApiRoutes(routes, store);
+    registerChatReadTestRoutes(routes, { store: store });
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }

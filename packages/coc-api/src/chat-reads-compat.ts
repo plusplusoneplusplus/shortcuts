@@ -239,6 +239,9 @@ export interface ChatReadsListQuery {
     limit?: number;
     offset?: number;
     archived?: boolean;
+    /** Only chats started at or after / before these times (summaries). */
+    since?: DateLike;
+    until?: DateLike;
     exclude?: 'conversation' | 'toolCalls' | Array<'conversation' | 'toolCalls'>;
 }
 
@@ -335,6 +338,7 @@ export function createChatReadsFacade(chats: Client<typeof ChatService>) {
             const res = await chats.listChats({
                 allWorkspaces: true, includeDetail: true, workspaceId: query.workspace ?? '',
                 statusIn: statuses(query.status), type: query.type ?? '', archived: query.archived,
+                since: ts(query.since), until: ts(query.until),
                 pageSize: limit, offset,
             }, { signal: options.signal });
             return { summaries: res.chats.map(summaryFromChat), total: res.total, limit, offset };

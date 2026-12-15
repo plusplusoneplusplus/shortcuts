@@ -7,7 +7,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { GitOpsStore, SqliteProcessStore, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
@@ -16,6 +15,7 @@ import { createBotControlMetadata } from '../../../src/server/messaging/bot-cont
 import { processOperationAdmission } from '../../../src/server/processes/process-operation-admission';
 import { createRepoChatHistoryOps } from '../../../src/server/processes/repo-chat-history-ops';
 import { sendJSON } from '../../../src/server/core/api-handler';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 describe('process REST bot control boundary', () => {
     let dir: string;
@@ -32,7 +32,8 @@ describe('process REST bot control boundary', () => {
             chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
             defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
         }));
-        registerApiProcessRoutes({
+        {
+            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             bridge: {
                 executeFollowUp: vi.fn(async () => {}),
@@ -41,7 +42,10 @@ describe('process REST bot control boundary', () => {
                 cancelProcess: vi.fn(async () => {}),
             },
             getLiveFeatureFlags,
-        });
+        };
+            registerApiProcessRoutes(readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         registerChatSettingsTestRoutes(routes, ({
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             bridge: {
@@ -152,19 +156,17 @@ describe('process REST bot control boundary', () => {
         expect(response.process.metadata).not.toHaveProperty('botControl');
     });
 
-    it('carries the safe contract through the clone-qualified client without the local gate', async () => {
+    it('carries the safe contract to each server\'s own reads without the local gate', async () => {
         await add('teams');
         const other = await serve(() => false);
-        const ownerClient = new CocClient({ baseUrl });
-        const localClient = new CocClient({ baseUrl: other });
-        const owner = await ownerClient.processes.get('managed', { workspace: 'ws-first' });
-        const local = await localClient.processes.get('managed', { workspace: 'ws-first' });
+        const owner = await (await request('/api/processes/managed?workspace=ws-first')).json();
+        const local = await (await request('/api/processes/managed?workspace=ws-first', 'GET', undefined, other)).json();
         expect(owner.process.botControl).toEqual({
             state: 'active', source: 'teams', controllerLabel: 'Teams bridge',
         });
         expect(owner.process.metadata).not.toHaveProperty('botControl');
         expect(local.process).not.toHaveProperty('botControl');
-        expect((await ownerClient.processes.list({ workspace: 'ws-first' })).processes[0].botControl)
+        expect((await (await request('/api/processes?workspace=ws-first')).json()).processes[0].botControl)
             .toEqual(owner.process.botControl);
     });
 
@@ -208,19 +210,17 @@ describe('process REST bot control boundary', () => {
         expect(allRead).not.toHaveBeenCalled();
     });
 
-    it('samples summary and pinned gates independently through clone-qualified clients', async () => {
+    it('samples summary and pinned gates independently per server', async () => {
         await add('whatsapp');
         store.pinProcess('managed', '2026-02-01T00:00:00Z');
         const defaultOff = await serve();
-        const ownerClient = new CocClient({ baseUrl });
-        const otherClient = new CocClient({ baseUrl: defaultOff });
         for (const gate of [true, false, true]) {
             enabled = gate;
-            const summaries = await ownerClient.processes.summaries({ workspace: 'ws-first' });
+            const summaries = await (await request('/api/processes/summaries?workspace=ws-first')).json();
             expect(Boolean(summaries.summaries[0].botControl)).toBe(gate);
             const pinned = await (await request('/api/workspaces/ws-first/pinned')).json();
             expect(Boolean(pinned.entries[0].botControl)).toBe(gate);
-            expect((await otherClient.processes.summaries()).summaries[0]).not.toHaveProperty('botControl');
+            expect((await (await request('/api/processes/summaries', 'GET', undefined, defaultOff)).json()).summaries[0]).not.toHaveProperty('botControl');
             const otherPinned = await (await request('/api/workspaces/ws-first/pinned', 'GET', undefined, defaultOff)).json();
             expect(otherPinned.entries[0]).not.toHaveProperty('botControl');
         }
@@ -322,14 +322,6 @@ describe('process REST bot control boundary', () => {
             expect((await request(`/api/processes/${id}?workspace=ws-second`)).status).toBe(404);
             expect((await request(`/api/processes/${id}?workspace=ws-first`)).status).toBe(200);
         }
-    });
-
-    it('projects SDK session lookup and rejects a mismatched workspace', async () => {
-        await add('teams', { sdkSessionId: 'test-session' });
-        const response = await (await request('/api/processes?sdkSessionId=test-session&workspace=ws-first')).json();
-        expect(response.process.botControl.source).toBe('teams');
-        expect(response.process.metadata).not.toHaveProperty('botControl');
-        expect((await request('/api/processes?sdkSessionId=test-session&workspace=ws-second')).status).toBe(404);
     });
 
     function queued(source: BotControlSource): QueuedTask {

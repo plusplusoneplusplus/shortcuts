@@ -597,6 +597,9 @@ message ListChatsRequest {
   optional bool archived = 17;
   // With all_workspaces: only this repo or project workspace's chats.
   string workspace_id = 18;
+  // With all_workspaces: only chats started at or after / before these times.
+  google.protobuf.Timestamp since = 19;
+  google.protobuf.Timestamp until = 20;
 }
 
 message SearchChatsRequest {

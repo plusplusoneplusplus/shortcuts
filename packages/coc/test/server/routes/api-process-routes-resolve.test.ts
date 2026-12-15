@@ -14,6 +14,7 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
 import { estimateCopilotTokenCost } from '@plusplusoneplusplus/forge';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 // ============================================================================
 // Mocks
@@ -28,7 +29,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
 });
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),
@@ -107,12 +107,16 @@ describe('Process ID resolution: queue_ prefix fallback', () => {
         store = createMockProcessStore();
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
-        });
+        };
+            registerApiProcessRoutes(readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         registerChatSettingsTestRoutes(routes, ({
             routes,
             store,

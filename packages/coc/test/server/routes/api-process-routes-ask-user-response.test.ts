@@ -30,7 +30,6 @@ vi.mock('../../../src/server/core/image-utils', async importOriginal => ({
 }));
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),

@@ -45,7 +45,6 @@ vi.mock('../../../src/server/core/image-utils', async importOriginal => ({
 
 // Stub SSE handler
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),

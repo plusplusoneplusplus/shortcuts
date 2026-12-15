@@ -1,11 +1,8 @@
 /**
- * Server-Sent Events endpoint for real-time process output streaming.
- * Clients connect to `GET /api/processes/:id/stream` to receive output chunks
- * as they arrive, followed by a status + done event on completion.
+ * A chat's live activity stream (output chunks, tool calls, status, done),
+ * served as ChatActivity events on ChatService.WatchChat / EventService.Watch.
  */
 
-import { writeNamedEvent, writeSseHeaders } from '../shared/sse-writer';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProcessStore, ProcessOutputEvent, ConversationTurnsPage } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
@@ -211,44 +208,9 @@ export interface ChatActivityDeps {
 }
 
 /**
- * SSE transport of {@link streamChatActivity}: `GET /api/processes/:id/stream`.
- */
-export async function handleProcessStream(
-    req: IncomingMessage,
-    res: ServerResponse,
-    processId: string,
-    store: ProcessStore,
-    warmBridge: WarmStatusBridge = warmStatusBridge,
-    backgroundTasks: BackgroundTasksRegistry = backgroundTasksRegistry,
-    botManagedConversationsEnabled: () => boolean = () => false,
-): Promise<void> {
-    // Parse workspaceId hint from the query string for direct-path lookup
-    const parsed = new URL(req.url ?? '/', 'http://x');
-    const sink: ChatActivitySink = {
-        send: (kind, data) => writeNamedEvent(res, kind, data),
-        end: () => res.end(),
-        onClose: cleanup => req.on('close', cleanup),
-    };
-    const started = await streamChatActivity(processId, {
-        workspaceId: parsed.searchParams.get('workspace') ?? parsed.searchParams.get('workspaceId') ?? undefined,
-        // Warm-only mode: the SPA opens this lightweight stream purely to receive
-        // `warm_status` pushes (AC-02).
-        warmOnly: parsed.searchParams.get('warm') === '1',
-        warmProvider: parsed.searchParams.get('provider') ?? undefined,
-    }, { store, warmBridge, backgroundTasks, botManagedConversationsEnabled }, sink, () => {
-        writeSseHeaders(res);
-        res.flushHeaders();
-    });
-    if (!started) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Process not found' }));
-    }
-}
-
-/**
  * A chat's live activity: a conversation snapshot, then every provider event
  * (chunks, tool calls, token usage, questions, ...) until the turn finishes.
- * Shared by the SSE route and ChatService.WatchChat(activity). Returns false,
+ * Served by ChatService.WatchChat(activity) and EventService.Watch. Returns false,
  * having sent nothing, when the chat does not exist; `onStart` runs right
  * before the first event.
  */
