@@ -41,6 +41,7 @@ import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { createMockContainerMethods } from './mock-container';
+import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-project-groups';
 import { createMockDelegationMethods } from './mock-delegation';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
@@ -408,9 +409,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getProject: (req) => ({ project: store.project(req.id) }),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
-            const known = store.data.repos;
-            const repos = req.repoIds.map(id => clone(RepoSchema, known.find(r => r.id === id) ?? create(RepoSchema, { id, name: id, missing: true })));
-            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, updatedAt: timestampFromDate(new Date()) });
+            const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
+            if (unknownRepo) {throw new ConnectError(`repos names ${unknownRepo.id}, which is not in repo_ids`, Code.InvalidArgument);}
+            if (req.environmentId && !store.data.environments.some(e => e.id === req.environmentId)) {
+                throw new ConnectError(`unknown environment ${req.environmentId}`, Code.InvalidArgument);
+            }
+            const repos = mockCreateProjectRepos(req.repoIds, req.repos, store.data.repos);
+            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, environmentId: req.environmentId, updatedAt: timestampFromDate(new Date()) });
             store.data.projects.push(created);
             return { project: changedProject(created) };
         },
@@ -421,7 +426,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 throw new ConnectError(`unknown environment ${req.project.environmentId}`, Code.InvalidArgument);
             }
             const wasPinned = target.pinned;
-            applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId']);
+            const before = clone(ProjectSchema, target);
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
+            const handled = applyMockProjectGroupMask(target, before, req.project, paths, store.data.repos);
+            applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p)) }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId', 'savedEnvironmentId']);
             if (target.pinned !== wasPinned) {
                 // A pin or unpin lands the project on top of its new section.
                 projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
@@ -476,6 +485,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         listEnvironments: () => ({ environments: store.data.environments }),
+        listRepoAccess: (req) => {
+            if (req.projectId) {store.project(req.projectId);}
+            return { enabled: false, repos: [] };
+        },
         reorderProjects: (req) => {
             if (req.projectIds.length > MAX_REORDER_PROJECTS) {throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);}
             const current = sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RepoGroupAccessResponse } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroupAccess } from './repoGroupAccess';
+import { repoGroupsApi } from '../api/repoGroups';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
 
 export function useRepoGroupAccess(groupId: string | undefined, baseUrl: string | undefined, enabled = true) {
@@ -15,7 +16,7 @@ export function useRepoGroupAccess(groupId: string | undefined, baseUrl: string 
         if (!enabled) return;
         let cancelled = false;
         Promise.resolve().then(() => client
-            ? client.request<RepoGroupAccessResponse>(`/repo-groups/access${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ''}`)
+            ? repoGroupsApi(client).access(groupId) as Promise<RepoGroupAccessResponse>
             : getRepoGroupAccess(groupId, baseUrl)).then(value => {
             if (!cancelled) setAccess(value);
         }).catch((err: unknown) => {

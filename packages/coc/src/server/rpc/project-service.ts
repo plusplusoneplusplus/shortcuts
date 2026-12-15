@@ -4,7 +4,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoSchema,
+    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
     type ModelChoice, type Project, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
@@ -22,9 +22,11 @@ import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git
 import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
+import { getRepoGroupAccess, withRepoGroupMutation, type RepoGroupWriterConflict } from '../workspaces/repo-group-exclusive-writer';
+import { APIError } from '../errors';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
-    readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
+    readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreads,
     type RepoGroupFile, type RepoGroupModelChoice,
 } from '../workspaces/repo-group-workspace';
 
@@ -71,7 +73,38 @@ function fullRepo(w: WorkspaceListEntry) {
 }
 
 /** Fields UpdateProject may write, by proto field name. */
-const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model', 'usage_limit_auto_retry', 'environment_id', 'saved_environment_id']);
+const UPDATABLE = new Set([
+    'adopted_at',
+    'archived_at',
+    'color',
+    'environment_id',
+    'icon',
+    'instructions',
+    'member_chats_in_repos',
+    'name',
+    'pinned',
+    'project_chat_model',
+    'repos',
+    'sandbox_setup',
+    'saved_environment_id',
+    'thread_marks',
+    'thread_model',
+    'usage_limit_auto_retry',
+]);
+
+/** Per-repo description and read-only patches from the repos a client sent (unset = keep). */
+function repoPatches(repos: readonly { id: string; description?: string; readOnly?: boolean }[]) {
+    const descriptions: Record<string, string> = {};
+    const readOnly: Record<string, boolean> = {};
+    for (const r of repos) {
+        if (r.description !== undefined) {descriptions[r.id] = r.description;}
+        if (r.readOnly !== undefined) {readOnly[r.id] = r.readOnly;}
+    }
+    return {
+        ...(Object.keys(descriptions).length ? { descriptions } : {}),
+        ...(Object.keys(readOnly).length ? { readOnly } : {}),
+    };
+}
 
 function toModelChoice(choice: RepoGroupModelChoice | undefined): ModelChoice | undefined {
     if (!choice) {return undefined;}
@@ -80,6 +113,7 @@ function toModelChoice(choice: RepoGroupModelChoice | undefined): ModelChoice | 
         model: choice.model ?? '',
         effort: choice.reasoningEffort ?? '',
         auto: choice.autoProviderRouting === true,
+        effortTier: choice.effortTier ?? '',
     });
 }
 
@@ -91,6 +125,7 @@ function fromModelChoice(choice: ModelChoice | undefined): RepoGroupModelChoice 
         provider: choice.provider,
         ...(choice.model ? { model: choice.model } : {}),
         ...(choice.effort ? { reasoningEffort: choice.effort } : {}),
+        ...(choice.effortTier ? { effortTier: choice.effortTier } : {}),
     };
 }
 
@@ -113,8 +148,26 @@ async function checkSavedEnvironment(dataDir: string, id: string): Promise<strin
     return id;
 }
 
+/** Writer conflicts as RepoAccess details: one per repo, with the projects that already write it. */
+function conflictDetails(details: unknown) {
+    const conflicts = (details as { conflicts?: RepoGroupWriterConflict[] } | undefined)?.conflicts ?? [];
+    const byRepo = new Map<string, RepoGroupWriterConflict[]>();
+    for (const c of conflicts) {byRepo.set(c.workspaceId, [...(byRepo.get(c.workspaceId) ?? []), c]);}
+    return [...byRepo].map(([repoId, writers]) => ({ desc: RepoAccessSchema, value: {
+        repoId,
+        shared: true,
+        writers: writers.map(w => ({ repoId: w.writerWorkspaceId ?? '', projectId: w.writerGroupId, projectName: w.writerGroupName, reason: w.reason })),
+    } }));
+}
+
+const API_ERROR_CODES: Record<number, Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
+
 function rethrow(err: unknown): never {
     if (err instanceof RepoGroupValidationError) {throw new ConnectError(err.message, Code.InvalidArgument);}
+    // Exclusive-writer admission: FAILED_PRECONDITION with the conflicting writers as RepoAccess details.
+    if (err instanceof APIError && API_ERROR_CODES[err.statusCode] !== undefined) {
+        throw new ConnectError(err.message, API_ERROR_CODES[err.statusCode], undefined, conflictDetails(err.details));
+    }
     throw err;
 }
 
@@ -153,6 +206,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 description: m.description ?? '',
                 readOnly: m.readOnly,
                 missing: m.stale,
+                missingReason: m.staleReason ?? '',
             })),
             instructions: file.instructions ?? '',
             projectChatModel: toModelChoice(file.models?.orchestrator),
@@ -163,6 +217,13 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             projectChatId: file.orchestratorProcessId ?? '',
             updatedAt: updated ? timestampFromDate(updated) : undefined,
             sortOrder: sortOrder ?? orderEntries(workspaces.keys()).findIndex(e => e.id === id),
+            adoptedAt: toTimestamp(file.adoptedAt),
+            threadMarks: Object.fromEntries(Object.entries(file.threadMarks ?? {}).map(([threadId, mark]) =>
+                [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at) })])),
+            sandboxSetup: Object.fromEntries(Object.entries(file.sandboxSetup ?? {}).map(([repoId, setup]) =>
+                [repoId, create(RepoSandboxSetupSchema, { command: setup.command ?? '', copy: setup.copy ?? [] })])),
+            memberChatsInRepos: file.memberChatsInRepos === true,
+            pinnedFiles: file.pinnedFiles ?? [],
         });
     }
 
@@ -229,8 +290,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     throw new ConnectError(`${field} must be a short lowercase key`, Code.InvalidArgument);
                 }
             }
+            const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
+            if (unknownRepo) {throw new ConnectError(`repos names ${unknownRepo.id}, which is not in repo_ids`, Code.InvalidArgument);}
+            if (req.environmentId && !environments().some(e => e.id === req.environmentId)) {
+                throw new ConnectError(`unknown environment ${req.environmentId}`, Code.InvalidArgument);
+            }
             try {
-                const ws = await createRepoGroup(dataDir, store, { name: req.name, members: req.repoIds }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
+                const ws = await createRepoGroup(dataDir, store, {
+                    name: req.name,
+                    members: req.repoIds,
+                    ...repoPatches(req.repos),
+                    ...(req.environmentId ? { runOn: { serverId: req.environmentId } } : {}),
+                }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 await deps.onProjectCreated?.(ws);
                 if (req.icon || req.color) {
                     await updateRepoGroup(dataDir, store, ws.id, { ...(req.icon ? { icon: req.icon } : {}), ...(req.color ? { color: req.color } : {}) });
@@ -259,11 +330,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(has('thread_model') ? { threads: fromModelChoice(input.threadModel) } : {}),
                 }
                 : undefined;
-            const wasPinned = isRepoGroupWorkspaceId(input.id) && !!readRepoGroup(dataDir, input.id)?.pinnedAt;
+            const current = isRepoGroupWorkspaceId(input.id) ? readRepoGroup(dataDir, input.id) : undefined;
+            const wasPinned = !!current?.pinnedAt;
+            const sandboxSetup = has('sandbox_setup')
+                ? Object.fromEntries(Object.entries(input.sandboxSetup).map(([repoId, setup]) =>
+                    [repoId, setup.command || setup.copy.length ? { ...(setup.command ? { command: setup.command } : {}), ...(setup.copy.length ? { copy: setup.copy } : {}) } : null]))
+                : undefined;
             try {
                 const updated = await updateRepoGroup(dataDir, store, input.id, {
                     ...(has('name') ? { name: input.name } : {}),
-                    ...(has('repos') ? { members: input.repos.map(r => r.id) } : {}),
+                    ...(has('repos') ? { members: input.repos.map(r => r.id), ...repoPatches(input.repos) } : {}),
+                    ...(sandboxSetup ? { sandboxSetup } : {}),
+                    ...(has('member_chats_in_repos') ? { memberChatsInRepos: input.memberChatsInRepos } : {}),
                     ...(has('icon') ? { icon: input.icon || null } : {}),
                     ...(has('color') ? { color: input.color || null } : {}),
                     ...(has('pinned') ? { pinned: input.pinned } : {}),
@@ -275,6 +353,14 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(has('saved_environment_id') ? { environmentId: await checkSavedEnvironment(dataDir, input.savedEnvironmentId) } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
+                const markEntries = has('thread_marks') ? Object.entries(input.threadMarks) : [];
+                if (has('adopted_at') || markEntries.length > 0) {
+                    // One stamp per call: a mark carries the server's time, and the first adopt or mark adopts the project.
+                    if (markEntries.length === 0) {await updateRepoGroupThreads(dataDir, input.id, { adopt: true });}
+                    for (const [threadId, mark] of markEntries) {
+                        await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved } });
+                    }
+                }
             } catch (err) {
                 rethrow(err);
             }
@@ -413,6 +499,27 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
             }
             return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
+        },
+
+        async listRepoAccess(req) {
+            const projectId = req.projectId.trim();
+            if (projectId && !readRepoGroup(dataDir, projectId)) {throw new ConnectError(`project ${projectId} not found`, Code.NotFound);}
+            const access = await withRepoGroupMutation(dataDir, () =>
+                getRepoGroupAccess(dataDir, store, deps.exclusiveWriter?.() === true, projectId || undefined));
+            return {
+                enabled: access.enabled,
+                repos: access.members.map(m => ({
+                    repoId: m.workspaceId,
+                    shared: m.shared,
+                    unresolved: m.unresolved,
+                    writers: m.writers.map(w => ({
+                        repoId: w.writerWorkspaceId ?? '',
+                        projectId: w.writerGroupId,
+                        projectName: w.writerGroupName,
+                        reason: w.reason,
+                    })),
+                })),
+            };
         },
 
         listEnvironments() {

@@ -5,7 +5,7 @@
  * The project id is bound by the server, never taken from the model. The repo
  * reference resolves like `send_message` `workspaceId` (an id from
  * `list_workspaces`, or a repo name), and the change goes through the same
- * server path as `PATCH /api/repo-groups/:id`, which validates the member.
+ * server path as UpdateProject (repo-group update), which validates the member.
  * It only adds: it never removes members or registers new repos.
  */
 
