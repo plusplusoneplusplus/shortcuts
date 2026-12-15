@@ -41,6 +41,7 @@ import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
 import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
+import { createListProjectsTool } from '../llm-tools/project-messages';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createGetConversationTool } from '../llm-tools/get-conversation-tool';
@@ -451,9 +452,10 @@ export function buildSendToConversationAddon(
     const serverTools = runtime?.listServers
         ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
     const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
+    const listProjects = createListProjectsTool({ directory, projects: runtime?.projectMessages, workspaceId });
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [sendMessageTool, cancelThread, listTool, ...serverTools, ...sandboxTools], suffix: '' };
+    return { tools: [sendMessageTool, cancelThread, listTool, listProjects, ...serverTools, ...sandboxTools], suffix: '' };
 }
 
 /** `add_sandbox_repo`, for a chat in a sandbox that still has repos to add. */

@@ -34,14 +34,14 @@ describe('buildSendToConversationAddon', () => {
 
     it('builds send_message and list_workspaces when store + enqueue capability are present', () => {
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn());
-        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces']);
+        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces', 'list_projects']);
     });
 
     it('adds list_remote_servers when the runtime lists servers', async () => {
         const rows = [{ id: 'local', name: 'laptop', kind: 'local' as const, connection: 'online' as const }];
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { listServers: async () => rows });
-        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces', 'list_remote_servers']);
-        expect(await addon.tools[3].handler({}, {} as never)).toEqual({ servers: rows });
+        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces', 'list_projects', 'list_remote_servers']);
+        expect(await addon.tools[4].handler({}, {} as never)).toEqual({ servers: rows });
     });
 
     it('forwards cancellation through the existing runtime without changing registration gates', async () => {
