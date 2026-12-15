@@ -45,7 +45,7 @@ describe('TaskActions — toolbar', () => {
         expect(screen.queryByTestId('generate-with-ai-btn')).toBeNull();
     });
 
-    it('renders copy path and open in editor when file is open', () => {
+    it('renders copy path when file is open, and no Open in editor button (its route is gone)', () => {
         render(
             <Wrap>
                 <TaskActions
@@ -58,7 +58,7 @@ describe('TaskActions — toolbar', () => {
             </Wrap>
         );
         expect(screen.getByText('Copy path')).toBeTruthy();
-        expect(screen.getByText('Open in editor')).toBeTruthy();
+        expect(screen.queryByText('Open in editor')).toBeNull();
     });
 
     it('copies path relative to git root (tasksFolderPath/openFilePath)', async () => {
