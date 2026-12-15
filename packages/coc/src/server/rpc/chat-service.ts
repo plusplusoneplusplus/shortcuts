@@ -1,17 +1,18 @@
 import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
+import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
-import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { attachedFileBlocks, chatDisplayTitle, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
+    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
@@ -131,6 +132,33 @@ function imageAttachment(dataUrl: string, index: number): Attachment | undefined
     const data = match[2] ? Buffer.from(match[3], 'base64') : Buffer.from(decodeURIComponent(match[3]));
     const ext = match[1].split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'img';
     return create(AttachmentSchema, { name: `image-${index + 1}.${ext}`, mimeType: match[1], sizeBytes: BigInt(data.length), data: new Uint8Array(data) });
+}
+
+/** A file block's attachment: name, type and size (bytes come from GetAttachment). */
+function fileBlockAttachment(block: AttachedFileBlock): Attachment {
+    const size = block.size >= 0 ? block.size : Buffer.byteLength(block.content);
+    // Blocks from before the type was recorded were text files.
+    return create(AttachmentSchema, { name: block.name, mimeType: block.type || 'text/plain', sizeBytes: BigInt(size) });
+}
+
+/** A user turn's attachments: every image, then every other file, in the order sent. */
+function turnAttachments(turn: ConversationTurn): Attachment[] {
+    if (turn.role !== 'user') {return [];}
+    const images = (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a);
+    return [...images, ...attachedFileBlocks(turn.content).map(fileBlockAttachment)];
+}
+
+/** The bytes of a non-image file a user turn carried: the inlined text, or the saved file. */
+function fileBlockData(turn: ConversationTurn, fileIndex: number): Uint8Array | undefined {
+    const block = attachedFileBlocks(turn.content)[fileIndex];
+    if (!block) {return undefined;}
+    if (!block.path) {return new Uint8Array(Buffer.from(block.content, 'utf8'));}
+    try {
+        const stat = fs.statSync(block.path);
+        return stat.isFile() && stat.size <= MAX_ATTACHMENT_BYTES ? new Uint8Array(fs.readFileSync(block.path)) : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** A user message's parts: one text part, or none for an attachments-only message. */
@@ -421,7 +449,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         parts,
         createdAt: ts(turn.timestamp),
         streaming: turn.streaming === true,
-        attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
+        attachments: turnAttachments(turn),
         usage,
         relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
             ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
@@ -1110,8 +1138,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1, light: true });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const turn = history.page.turns.find(t => t.turnIndex === index);
-            const attachment = turn ? findAttachment(turnToMessage(req.chatId, turn), req.attachmentId) : undefined;
+            const message = turn ? turnToMessage(req.chatId, turn) : undefined;
+            const attachment = message ? findAttachment(message, req.attachmentId) : undefined;
             if (!attachment) {throw new ConnectError(`attachment ${req.attachmentId} of message ${req.messageId} not found`, Code.NotFound);}
+            if (turn && attachment.data.length === 0) {
+                // A file other than an image: its bytes are read on demand.
+                const imageCount = (turn.images ?? []).map(imageAttachment).filter(Boolean).length;
+                const index = message!.attachments.findIndex((a, i) => (a.id || attachmentIdOf(i)) === attachment.id);
+                const data = index >= imageCount ? fileBlockData(turn, index - imageCount) : undefined;
+                if (data) {attachment.data = data;}
+            }
             return { attachment };
         },
 

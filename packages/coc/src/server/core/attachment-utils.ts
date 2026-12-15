@@ -56,7 +56,7 @@ export function parseGenericDataUrl(
  */
 export const MAX_ATTACHMENT_SIZE = MAX_IMAGE_BYTES;
 /** Max number of attachments per message */
-const MAX_ATTACHMENTS = 10;
+export const MAX_ATTACHMENTS = 10;
 
 /**
  * Minimum character count before text attachment content is externalized
@@ -104,9 +104,10 @@ export function validateAttachments(
 export function saveAttachmentsToTempFiles(
     payloads: AttachmentPayload[],
     tempDir: string,
-): { attachments: Attachment[]; textContents: Array<{ name: string; content: string; filePath: string }> } {
+): { attachments: Attachment[]; textContents: AttachedTextFile[]; binaryFiles: AttachedBinaryFile[] } {
     const attachments: Attachment[] = [];
-    const textContents: Array<{ name: string; content: string; filePath: string }> = [];
+    const textContents: AttachedTextFile[] = [];
+    const binaryFiles: AttachedBinaryFile[] = [];
 
     fs.mkdirSync(tempDir, { recursive: true });
 
@@ -155,7 +156,9 @@ export function saveAttachmentsToTempFiles(
 
         if (category === 'text') {
             const content = parsed.buffer.toString('utf-8');
-            textContents.push({ name: payload.name, content, filePath });
+            textContents.push({ name: payload.name, content, filePath, mimeType: payload.mimeType, size: parsed.buffer.length });
+        } else {
+            binaryFiles.push({ name: payload.name, filePath, mimeType: payload.mimeType, size: parsed.buffer.length });
         }
 
         attachments.push({
@@ -165,24 +168,44 @@ export function saveAttachmentsToTempFiles(
         });
     }
 
-    return { attachments, textContents };
+    return { attachments, textContents, binaryFiles };
+}
+
+/** A text file sent with a message: its content goes into the prompt. */
+export interface AttachedTextFile { name: string; content: string; filePath?: string; mimeType?: string; size?: number }
+/** A non-text, non-image file sent with a message: the prompt names its path. */
+export interface AttachedBinaryFile { name: string; filePath: string; mimeType: string; size: number }
+
+/** Escape a value for an `<attached_file>` attribute. */
+const attr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function openTag(name: string, filePath: string | undefined, mimeType: string | undefined, size: number | undefined): string {
+    return `<attached_file name="${attr(name)}"`
+        + (filePath ? ` path="${attr(filePath)}"` : '')
+        + (mimeType ? ` type="${attr(mimeType)}"` : '')
+        + (size !== undefined ? ` size="${size}"` : '')
+        + '>';
 }
 
 /**
- * Build prompt context for text file attachments.
+ * Build prompt context for file attachments, one `<attached_file>` block per
+ * file (name, path, type and size as attributes; the stored user turn keeps
+ * them, so reads list every file the message carried).
  * Small text (≤ TEXT_EXTERNALIZE_THRESHOLD) is inlined in the prompt.
  * Large text (> TEXT_EXTERNALIZE_THRESHOLD) is referenced by file path
  * so the AI can read the file on demand without bloating the context.
+ * Other files (PDFs, archives...) are referenced by path.
  */
 export function buildTextAttachmentContext(
-    textContents: Array<{ name: string; content: string; filePath?: string }>,
+    textContents: AttachedTextFile[],
+    binaryFiles: AttachedBinaryFile[] = [],
 ): string {
-    if (textContents.length === 0) return '';
+    if (textContents.length === 0 && binaryFiles.length === 0) return '';
 
-    const sections = textContents.map(({ name, content, filePath }) => {
+    const sections = textContents.map(({ name, content, filePath, mimeType, size }) => {
         if (content.length > TEXT_EXTERNALIZE_THRESHOLD && filePath) {
             return [
-                `<attached_file name="${name}" path="${filePath}">`,
+                openTag(name, filePath, mimeType, size),
                 `This file contains approximately ${content.length} characters.`,
                 `Read it at the path above to examine its contents.`,
                 `</attached_file>`,
@@ -191,8 +214,15 @@ export function buildTextAttachmentContext(
         const truncated = content.length > 50_000
             ? content.slice(0, 50_000) + '\n... (truncated)'
             : content;
-        return `<attached_file name="${name}">\n${truncated}\n</attached_file>`;
+        return `${openTag(name, undefined, mimeType, size)}\n${truncated}\n</attached_file>`;
     });
+    for (const file of binaryFiles) {
+        sections.push([
+            openTag(file.name, file.filePath, file.mimeType, file.size),
+            `A ${file.mimeType} file of ${file.size} bytes. Read it at the path above if you need its contents.`,
+            `</attached_file>`,
+        ].join('\n'));
+    }
 
     return '\n\n' + sections.join('\n\n');
 }
@@ -279,14 +309,14 @@ export function processMessageAttachments(
             fs.mkdirSync(tempDir, { recursive: true });
             const result = saveAttachmentsToTempFiles(payloads, tempDir);
             sdkAttachments = result.attachments;
-            textContext = buildTextAttachmentContext(result.textContents);
+            textContext = buildTextAttachmentContext(result.textContents, result.binaryFiles);
             fileAttachmentMeta = meta;
 
             // Extract image data URLs for backward-compatible persistence
             validatedImages = payloads
                 .filter(p => isImageDataUrl(p.dataUrl))
                 .map(p => p.dataUrl)
-                .slice(0, 5);
+                .slice(0, MAX_ATTACHMENTS);
             if (validatedImages.length === 0) validatedImages = undefined;
         }
     }
@@ -295,7 +325,7 @@ export function processMessageAttachments(
     if (!validatedImages && Array.isArray(body.images) && body.images.length > 0) {
         const filtered = (body.images as unknown[])
             .filter((img: unknown): img is string => typeof img === 'string' && isImageDataUrl(img as string))
-            .slice(0, 5);
+            .slice(0, MAX_ATTACHMENTS);
         if (filtered.length > 0) {
             validatedImages = filtered;
         }
