@@ -36,6 +36,8 @@ export interface ThreadItem {
     linkId?: string;
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
+    /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
+    fixLink?: { label: string; href: string };
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
@@ -488,9 +490,13 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
     ];
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
-    if (prs.length === 0 && artifacts.length === 0) return null;
+    if (prs.length === 0 && artifacts.length === 0 && !item.fixLink) return null;
     return (
         <div className="-mt-1 flex flex-col gap-1 pb-2 pr-2" data-testid="projects-thread-outputs">
+            {item.fixLink && (
+                <a href={item.fixLink.href} data-testid="projects-thread-fix-link"
+                    className="w-fit text-[11.5px] text-[#0066b8] underline hover:text-[#005a9e] dark:text-[#4fc1ff]">{item.fixLink.label}</a>
+            )}
             {prs.length > 0 && (
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
                     <ThreadPrList prs={prs} />

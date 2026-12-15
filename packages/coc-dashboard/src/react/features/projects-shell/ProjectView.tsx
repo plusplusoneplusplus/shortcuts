@@ -400,6 +400,12 @@ export function sandboxHost(project: ShellProject | null | undefined, link: Pick
     return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), online: link.online };
 }
 
+/** Where to fix a refused push: Settings > Accounts of the server that runs the thread. */
+export function accountsFixLink(host: Pick<ThreadHost, 'baseUrl'> | undefined, needsYouNote: string | undefined): Pick<ThreadItem, 'fixLink'> {
+    if (!needsYouNote) return {};
+    return { fixLink: { label: 'Open Settings > Accounts', href: `${host?.baseUrl ?? ''}/#admin/settings/providers`.replace(/^\/#/, '#') } };
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: SandboxThread, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats;
@@ -415,6 +421,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             processId: c.chatId,
             title,
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
+            ...accountsFixLink(host, c.needsYouNote),
             state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
@@ -447,7 +454,9 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
  * start of its latest reply; else nothing. Who started a thread or where it
  * runs is context the list already gives, so it is not repeated here.
  */
-export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string }): string {
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string; needsYouNote?: string }): string {
+    // Why the thread needs the user (GitHub refused its push) beats the latest reply.
+    if (chat.needsYouNote) return chat.needsYouNote;
     if (chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt)) return usageLimitRetryLine(chat.usageLimitRetryAt);
     const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
     return live || statusLine(chat.lastReplyPreview);
@@ -506,7 +515,8 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt) }),
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
+                ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
