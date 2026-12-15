@@ -480,6 +480,30 @@ describe('QueueExecutor', () => {
     // ========================================================================
 
     describe('task cancellation', () => {
+        it('leaves no cancel mark for an id with no queued or running task', async () => {
+            executor = new QueueExecutor(queueManager, taskExecutor);
+
+            executor.cancelTask('chat-1');
+            expect(executor.isTaskCancelled('chat-1')).toBe(false);
+
+            queueManager.enqueue(createTestTask({ id: 'chat-1' }));
+            await waitFor(() => queueManager.getTask('chat-1')?.status === 'completed');
+            expect(queueManager.getTask('chat-1')?.status).toBe('completed');
+        });
+
+        it('runs a new task that reuses the id of a cancelled queued task', async () => {
+            executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: false });
+            queueManager.enqueue(createTestTask({ id: 'chat-1' }));
+            executor.cancelTask('chat-1');
+            expect(queueManager.getTask('chat-1')?.status).toBe('cancelled');
+
+            queueManager.enqueue(createTestTask({ id: 'chat-1' }));
+            expect(executor.isTaskCancelled('chat-1')).toBe(false);
+            executor.start();
+            await waitFor(() => queueManager.getTask('chat-1')?.status === 'completed');
+            expect(queueManager.getTask('chat-1')?.status).toBe('completed');
+        });
+
         it('cancels queued task', async () => {
             executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: false });
 

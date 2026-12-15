@@ -53,6 +53,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 const LIST_SERVERS = '/rpc/coc.v1.ServerService/ListRemoteServers';
+const GET_SERVER = '/rpc/coc.v1.ServerService/GetServer';
 const KIND: Record<string, string> = { url: 'REMOTE_SERVER_KIND_URL', devtunnel: 'REMOTE_SERVER_KIND_DEV_TUNNEL', ssh: 'REMOTE_SERVER_KIND_SSH' };
 
 /** A registry entry as ServerService's RemoteServer (Connect JSON). */
@@ -76,8 +77,8 @@ beforeEach(() => {
     registry = [server('a', 'build-box', A), server('b', 'build-box', B), server('c', 'laptop', 'http://127.0.0.1:5003', { kind: 'ssh', host: 'laptop', status: 'offline', effectiveUrl: undefined, localPort: 5003 })];
     routes = {
         [`POST ${LIST_SERVERS}`]: () => ({ servers: registry.map(remoteServer) }),
-        [`GET ${A}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-a', uptime: 1, processCount: 0 }),
-        [`GET ${B}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-b', uptime: 1, processCount: 0 }),
+        [`POST ${A}${GET_SERVER}`]: () => ({ server: { identity: 'identity-a' } }),
+        [`POST ${B}${GET_SERVER}`]: () => ({ server: { identity: 'identity-b' } }),
         [`GET ${A}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: true } }),
         [`GET ${B}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: false } }),
         'GET /api/admin/config': () => ({ resolved: { serve: { serverName: 'local' } } }),
@@ -292,7 +293,7 @@ describe('AC-02 routing and ownership', () => {
     });
 
     it('shows an identity mismatch as unavailable without mounting content', async () => {
-        routes[`GET ${A}/api/health`] = () => ({ status: 'ok', serverIdentity: 'someone-else', uptime: 1, processCount: 0 });
+        routes[`POST ${A}${GET_SERVER}`] = () => ({ server: { identity: 'someone-else' } });
         render(<Shell><ConfigProbe /></Shell>);
         await selectMachine('server:a');
         expect(await screen.findByTestId('admin-target-unavailable')).toBeTruthy();
@@ -381,7 +382,7 @@ describe('AC-03 dirty edits and unavailable targets', () => {
         expect(screen.queryByTestId('probe')).toBeNull();
         const before = calls.filter(c => c.url === '/api/admin/config').length;
         registry[2] = { ...registry[2], status: 'online', effectiveUrl: 'http://127.0.0.1:5003', serverIdentity: undefined };
-        routes['GET http://127.0.0.1:5003/api/health'] = () => ({ status: 'ok', uptime: 1, processCount: 0 });
+        routes[`POST http://127.0.0.1:5003${GET_SERVER}`] = () => ({ server: {} });
         routes['GET http://127.0.0.1:5003/api/admin/config'] = () => ({ resolved: { serve: { serverName: 'laptop-cfg' } } });
         fireEvent.click(screen.getByTestId('admin-target-retry'));
         expect(await screen.findByText('laptop-cfg|remote')).toBeTruthy();
@@ -427,7 +428,7 @@ describe('Admin shell integration', () => {
     it('loads the real Admin panel from the selected machine and labels it', async () => {
         renderWithProviders(<AdminDialog open onClose={vi.fn()} />);
         await waitFor(() => expect(calls.some(c => c.url === '/api/admin/config')).toBe(true));
-        routes[`GET ${A}/api/admin/version`] = () => ({ version: '9.9.9', commit: 'abc' });
+        routes[`POST ${A}${GET_SERVER}`] = () => ({ server: { identity: 'identity-a', version: '9.9.9', commit: 'abc' } });
         const localReads = calls.filter(c => c.url.startsWith('/api/admin/')).length;
         await selectMachine('server:a');
         await waitFor(() => expect(calls.some(c => c.url === `${A}/api/admin/config`)).toBe(true));
@@ -460,7 +461,7 @@ describe('owner-scoped Configure tiers entry', () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByText('remote-b|remote')).toBeTruthy();
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
-        expect(calls.every(call => call.method === 'GET' || call.url === LIST_SERVERS)).toBe(true);
+        expect(calls.every(call => call.method === 'GET' || call.url === LIST_SERVERS || call.url.endsWith(GET_SERVER))).toBe(true);
         expect(screen.getByTestId('admin-machine-select')).toHaveValue('server:b');
     });
 

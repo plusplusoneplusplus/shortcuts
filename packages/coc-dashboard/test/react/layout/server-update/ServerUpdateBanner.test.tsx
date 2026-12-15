@@ -1,15 +1,18 @@
 /**
  * The reload notice end to end in the browser: page build id from the
- * bootstrap config, server build id from /api/health, banner actions.
+ * bootstrap config, server build id from ServerService.GetServer, banner actions.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
+/** `health.get` answers GetServer's `server` (or rejects). */
 const health = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ health }),
-}));
+vi.mock('../../../../src/react/api/cocClient', async () => {
+    const { rpcFetch } = await import('../../../helpers/rpc-fetch');
+    const fetch = rpcFetch({ 'ServerService/GetServer': async () => ({ server: await health.get() }) });
+    return { getSpaCocClient: () => ({ options: { baseUrl: '', apiBasePath: '/api', fetch } }) };
+});
 
 import { ServerUpdateBanner } from '../../../../src/react/layout/server-update/ServerUpdateBanner';
 import { useServerUpdateNotice, VISIBLE_CHECK_MIN_MS } from '../../../../src/react/layout/server-update/useServerUpdateNotice';
@@ -44,7 +47,7 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
     });
 
     it('stays hidden when the restarted server serves the same build', async () => {
-        health.get.mockResolvedValue({ status: 'ok', dashboardBuild: 'page-build' });
+        health.get.mockResolvedValue({ dashboardBuild: 'page-build' });
         render(<Harness />);
         await act(() => notice.check());
         expect(screen.queryByTestId('server-update-banner')).toBeNull();
@@ -58,7 +61,7 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
     });
 
     it('offers a reload for a changed build and never reloads on its own', async () => {
-        health.get.mockResolvedValue({ status: 'ok', dashboardBuild: 'server-build' });
+        health.get.mockResolvedValue({ dashboardBuild: 'server-build' });
         render(<Harness />);
         await act(() => notice.check());
         expect(screen.getByTestId('server-update-banner').textContent).toContain('CoC was updated');
@@ -68,7 +71,7 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
     });
 
     it('hides on Later and does not come back for the same build', async () => {
-        health.get.mockResolvedValue({ status: 'ok', dashboardBuild: 'server-build' });
+        health.get.mockResolvedValue({ dashboardBuild: 'server-build' });
         render(<Harness />);
         await act(() => notice.check());
         fireEvent.click(screen.getByTestId('server-update-dismiss'));
@@ -80,7 +83,7 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
 
     it('rechecks when the tab becomes visible, at most once a minute', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
-        health.get.mockResolvedValue({ status: 'ok', dashboardBuild: 'page-build' });
+        health.get.mockResolvedValue({ dashboardBuild: 'page-build' });
         render(<Harness />);
         await act(() => notice.check());
         expect(health.get).toHaveBeenCalledTimes(1);
@@ -89,7 +92,7 @@ describe('ServerUpdateBanner with useServerUpdateNotice', () => {
         expect(health.get).toHaveBeenCalledTimes(1);
 
         vi.setSystemTime(Date.now() + VISIBLE_CHECK_MIN_MS + 1);
-        health.get.mockResolvedValue({ status: 'ok', dashboardBuild: 'server-build' });
+        health.get.mockResolvedValue({ dashboardBuild: 'server-build' });
         await act(async () => { setVisibility('hidden'); });
         expect(health.get).toHaveBeenCalledTimes(1);
         await act(async () => { setVisibility('visible'); });

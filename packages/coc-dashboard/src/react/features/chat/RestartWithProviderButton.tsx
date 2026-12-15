@@ -1,6 +1,6 @@
 /**
  * "Restart with… ▾" split button for failed chats. Starts the same job over in
- * a new chat on a chosen provider via `POST /api/queue/:id/retry { provider }`.
+ * a new chat on a chosen provider via CreateChat retry_chat_id (+ model.provider).
  * Nothing is handed over between providers — only the original message is
  * re-sent — so this is not gated by `features.chatProviderSwitching`.
  */

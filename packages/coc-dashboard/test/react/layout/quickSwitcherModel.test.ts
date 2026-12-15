@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
     applyQuickSwitcherRecents,
     buildQuickSwitcherItems,
+    chatTitleMatches,
+    sandboxThreadHash,
     QUICK_SWITCHER_RECENT_LIMIT,
     recentBoost,
     isEditableTarget,
@@ -189,5 +191,79 @@ describe('keyboard helpers', () => {
         expect(isEditableTarget(inner)).toBe(true);
         expect(isEditableTarget(div)).toBe(false);
         expect(isEditableTarget(null)).toBe(false);
+    });
+});
+
+describe('typed search ranking', () => {
+    const now = Date.UTC(2026, 11, 15);
+    const chat = (id: string, label: string, hoursAgo: number) => ({ key: `chat:${id}`, kind: 'chat' as const, label, detail: 'shortcuts · MBP', hash: `#c/${id}`, recency: now - hoursAgo * HOUR });
+
+    it('lists a chat only when its title holds every word, not loose letters in order', () => {
+        expect(chatTitleMatches('restart', 'Preventing Stale Inbound Writes After Store Replacement')).toBe(false);
+        expect(chatTitleMatches('store repl', 'Preventing Stale Inbound Writes After Store Replacement')).toBe(true);
+        expect(chatTitleMatches('replacement store', 'Preventing Stale Inbound Writes After Store Replacement')).toBe(true);
+        const items = [chat('stale', 'Preventing Stale Inbound Writes After Store Replacement', 1)];
+        expect(rankQuickSwitcherItems(items, 'restart', undefined, now)).toEqual([]);
+    });
+
+    it('puts title matches above message matches, newest first in each', () => {
+        const items = [
+            chat('title-old', 'Restart the server', 50),
+            chat('title-new', 'Server restart loop', 2),
+            chat('msg-new', 'Fix login', 1),
+            chat('msg-old', 'Tidy imports', 30),
+        ];
+        const hits = [
+            { item: items[3], snippet: 'then <mark>restart</mark> it' },
+            { item: items[2], snippet: 'after a <mark>restart</mark> the token' },
+            // A title match with a message hit stays a title match, and carries its snippet.
+            { item: items[0], snippet: 'we <mark>restart</mark> nightly' },
+        ];
+        const ranked = rankQuickSwitcherItems(items, 'restart', undefined, now, hits);
+        expect(ranked.map(r => r.item.key)).toEqual(['chat:title-new', 'chat:title-old', 'chat:msg-new', 'chat:msg-old']);
+        expect(ranked[1].item.snippet).toBe('we <mark>restart</mark> nightly');
+        expect(ranked[2].item.snippet).toBe('after a <mark>restart</mark> the token');
+    });
+
+    it('keeps strong workspace matches first and adds message hits for chats not listed', () => {
+        const items = [
+            ...buildQuickSwitcherItems([ws('w', 'restart-svc')], [], { localMachine: 'MBP' }).filter(i => i.kind === 'workspace'),
+            chat('t', 'Restart notes', 5),
+        ];
+        const unlisted = { key: 'chat:far', kind: 'chat' as const, label: 'Old chat', hash: '#c/far', recency: now - 900 * HOUR, recencyIsStart: true };
+        const ranked = rankQuickSwitcherItems(items, 'restart', undefined, now, [{ item: unlisted, snippet: '<mark>restart</mark>' }]);
+        expect(ranked.map(r => r.item.key)).toEqual(['workspace:w', 'chat:t', 'chat:far']);
+        expect(ranked[2].item).toMatchObject({ snippet: '<mark>restart</mark>', recencyIsStart: true });
+    });
+});
+
+describe('project sandbox threads', () => {
+    const threads = [
+        { projectSelectionId: 'group-coc', projectName: 'CoC', threadId: 'sandbox:link1', chatId: 'remote-chat', title: 'Restart flake on Box', activityAt: '2026-12-14T00:00:00Z', where: 'Sandbox on Box' },
+        { projectSelectionId: 'group-coc', projectName: 'CoC', threadId: 'sandbox:link1:child', chatId: 'child', title: 'Child thread', activityAt: '2026-12-13T00:00:00Z', where: 'Sandbox on Box' },
+    ];
+
+    it('opens a sandbox thread in the project\'s Threads panel when wide, and its own page when narrow', () => {
+        expect(sandboxThreadHash('group-coc', 'sandbox:link1', true)).toBe('#repos/group-coc/project?thread=sandbox%3Alink1');
+        expect(sandboxThreadHash('group-coc', 'sandbox:link1', false)).toBe('#repos/group-coc/remote-chats/link1');
+        expect(sandboxThreadHash('group-coc', 'sandbox:link1:child', false)).toBe('#repos/group-coc/remote-chats/link1/child');
+    });
+
+    it('lists threads by title with project, where and activity, scoped to the project', () => {
+        const items = buildQuickSwitcherItems([], [], { sandboxThreads: threads, wide: true });
+        expect(items.find(i => i.key === 'chat:remote-chat')).toMatchObject({
+            kind: 'chat', label: 'Restart flake on Box', detail: 'CoC · Sandbox on Box',
+            hash: '#repos/group-coc/project?thread=sandbox%3Alink1', recency: Date.parse('2026-12-14T00:00:00Z'),
+        });
+        const narrow = buildQuickSwitcherItems([], [], { sandboxThreads: threads, wide: false });
+        expect(narrow.find(i => i.key === 'chat:child')?.hash).toBe('#repos/group-coc/remote-chats/link1/child');
+        expect(rankQuickSwitcherItems(items, 'restart').map(r => r.item.key)).toEqual(['chat:remote-chat']);
+    });
+
+    it('opens a local sandbox chat as the project\'s thread instead of its sandbox workspace', () => {
+        const items = buildQuickSwitcherItems([], [{ id: 'child', workspaceId: 'sandbox-abc', title: 'Child thread' }], { sandboxThreads: threads, wide: true });
+        const rows = items.filter(i => i.key === 'chat:child');
+        expect(rows).toHaveLength(1);
+        expect(rows[0].hash).toBe('#repos/group-coc/project?thread=sandbox%3Alink1%3Achild');
     });
 });

@@ -35,7 +35,7 @@ import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistC
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
-import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
+import { PROMPT_NOT_DELIVERED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     getLogger,
     LogCategory,
@@ -959,8 +959,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
             const partial = this.capturePartialTurn(processId);
             // A reply the user stopped is kept (even empty) with the Stopped
-            // marker, never as an "Error: … aborted" line.
-            const keepPartial = partial.hasPartial || turnAbort.signal.aborted;
+            // marker, never as an "Error: … aborted" line. A message the agent
+            // never took gets the same marker with its reason, which the chat
+            // shows as "not delivered" with Retry.
+            const notDelivered = errorMsg === PROMPT_NOT_DELIVERED_REASON;
+            const keepPartial = partial.hasPartial || turnAbort.signal.aborted || notDelivered;
 
             await this.appendFinalConversationTurn(
                 processId,
