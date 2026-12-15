@@ -3,7 +3,7 @@
  *
  * Renders a Kusto canvas: an editable KQL query, editable cluster/database
  * fields, a Run button that executes the query server-side (no AI turn) via
- * DocumentService `RunDocument`, run status, and the result rows in the shared
+ * FileService `RunCanvas`, run status, and the result rows in the shared
  * InteractiveTable. Results are CSV-exportable from the stored rows.
  *
  * The full Kusto state rides in the canvas `content` string as JSON, so this

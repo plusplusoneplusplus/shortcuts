@@ -1,5 +1,6 @@
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import type { ServerService } from '@plusplusoneplusplus/coc-api';
+import { DelegationCapabilitiesSchema, type DelegationCapabilities, type ServerService } from '@plusplusoneplusplus/coc-api';
+import { create } from '@bufbuild/protobuf';
 import { RemoteDelegationRequestError, type RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 
 const CODE: Record<RemoteDelegationRequestError['status'], Code> = {
@@ -16,16 +17,19 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
     }
 }
 
+/** Server.delegation: what remote delegation this server takes; undefined when none. */
+export function delegationCapabilities(ops: RemoteDelegationOps | undefined): DelegationCapabilities | undefined {
+    const caps = ops?.capabilities();
+    return caps ? create(DelegationCapabilitiesSchema, {
+        version: caps.version, results: caps.results, senderPolling: caps.senderPolling, serverIdentity: caps.serverIdentity,
+    }) : undefined;
+}
+
 /** ServerService's remote delegation RPCs (destination side, sender polling). */
 export function createDelegationMethods(ops: RemoteDelegationOps | undefined):
-    Pick<ServiceImpl<typeof ServerService>, 'getDelegationCapabilities' | 'admitDelegation' | 'getDelegationReceipt'> {
+    Pick<ServiceImpl<typeof ServerService>, 'admitDelegation' | 'getDelegationReceipt'> {
     const unavailable = () => new ConnectError('Remote delegation is unavailable.', Code.NotFound);
     return {
-        getDelegationCapabilities() {
-            const caps = ops?.capabilities();
-            if (!caps) {throw unavailable();}
-            return { version: caps.version, results: caps.results, senderPolling: caps.senderPolling, serverIdentity: caps.serverIdentity };
-        },
         admitDelegation: req => run(async () => {
             if (!ops) {throw unavailable();}
             return { receiptJson: JSON.stringify(await ops.admit(req.claimJson, req.intentJson)) };

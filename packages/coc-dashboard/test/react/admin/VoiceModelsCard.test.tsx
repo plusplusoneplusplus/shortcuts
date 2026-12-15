@@ -18,11 +18,12 @@ function list(selected: string, models: VoiceModelEntry[], extra: Partial<VoiceM
     return { selected, engine: 'whisper-cpp', binary: '/usr/local/bin/whisper-cli', models, ...extra };
 }
 
-/** The legacy card shape as a ServerService Voice response (Connect JSON). */
+/** The legacy card shape as a ServerService Voice response (Connect JSON): `voice` for the Voice
+ * actions, `server.voice` for GetServer (each response ignores the other field). */
 function json(status: number, body: VoiceModelsResponse) {
     const { selected, ...rest } = body;
     const voice = { ...rest, model: selected, models: body.models.map(({ sizeMB, ...m }) => ({ ...m, sizeMb: sizeMB })) };
-    return new Response(JSON.stringify({ voice }), { status: status === 202 ? 200 : status, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ voice, server: { voice } }), { status: status === 202 ? 200 : status, headers: { 'content-type': 'application/json' } });
 }
 
 const RPC = '/rpc/coc.v1.ServerService/';
@@ -73,7 +74,7 @@ describe('VoiceModelsCard', () => {
         expect(screen.getByTestId('voice-model-use-small')).toBeDefined();
         expect(screen.getByTestId('voice-model-download-large-v3-turbo')).toBeDefined();
         expect(screen.getByTestId('voice-models-binary')).toBeDefined();
-        expect(rpcCall(fetchMock, 'GetVoice')).toEqual({});
+        expect(rpcCall(fetchMock, 'GetServer')).toEqual({ readMask: 'voice' });
     });
 
     it('starts a download and shows its progress', async () => {

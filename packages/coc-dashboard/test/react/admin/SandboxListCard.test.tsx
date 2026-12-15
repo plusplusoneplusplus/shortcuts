@@ -99,7 +99,7 @@ describe('SandboxListCard', () => {
     });
 
     it('shows the server error when an action fails', async () => {
-        mocks.fetch.mockImplementation(async (url: string) => String(url).endsWith('/RestoreSandbox')
+        mocks.fetch.mockImplementation(async (url: string) => String(url).endsWith('/UpdateSandbox')
             ? new Response(JSON.stringify({ code: 'failed_precondition', message: 'disk is full' }), { status: 400, headers: { 'content-type': 'application/json' } })
             : listBody([ROWS[2]]));
         render(<SandboxListCard />);

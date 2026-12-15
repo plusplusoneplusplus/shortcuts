@@ -74,21 +74,36 @@ export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxT
                 enabled: true, repoUsage: [], cacheBytes: BigInt(0), cachedRepos: [], signIns: [],
             };
         },
-        restoreSandbox: (req) => {
-            const s = find(req.id);
-            if (s.state !== SandboxState.PARKED) {throw new ConnectError(`sandbox ${req.id} is not parked`, Code.FailedPrecondition);}
-            s.state = SandboxState.READY;
-            s.parkedAt = undefined;
-            touch(s);
-            return { sandbox: clone(SandboxSchema, s) };
-        },
-        addSandboxRepo: (req) => {
-            const s = find(req.id);
-            const at = s.availableRepos.indexOf(req.repo);
-            if (at < 0) {throw new ConnectError(`repo ${req.repo} can't be added to ${req.id}`, Code.InvalidArgument);}
-            s.availableRepos.splice(at, 1);
-            s.repos.push(req.repo);
-            touch(s);
+        updateSandbox: (req) => {
+            const s = find(req.sandbox?.id ?? '');
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length !== 1 || !['state', 'repos'].includes(paths[0])) {throw new ConnectError('update_mask must name state or repos', Code.InvalidArgument);}
+            if (paths[0] === 'repos') {
+                const wanted = req.sandbox!.repos;
+                if (s.repos.some(r => !wanted.includes(r))) {throw new ConnectError(`repos can't be taken out of ${s.id}`, Code.InvalidArgument);}
+                for (const repo of wanted.filter(r => !s.repos.includes(r))) {
+                    const at = s.availableRepos.indexOf(repo);
+                    if (at < 0) {throw new ConnectError(`repo ${repo} can't be added to ${s.id}`, Code.InvalidArgument);}
+                    s.availableRepos.splice(at, 1);
+                    s.repos.push(repo);
+                }
+                touch(s);
+                return { sandbox: clone(SandboxSchema, s) };
+            }
+            if (req.sandbox!.state === SandboxState.READY) {
+                if (s.state !== SandboxState.PARKED) {throw new ConnectError(`sandbox ${s.id} is not parked`, Code.FailedPrecondition);}
+                s.state = SandboxState.READY;
+                s.parkedAt = undefined;
+                touch(s);
+                return { sandbox: clone(SandboxSchema, s) };
+            }
+            if (req.sandbox!.state !== SandboxState.PARKED) {throw new ConnectError('state can be set to PARKED or READY', Code.InvalidArgument);}
+            if (s.state !== SandboxState.READY) {throw new ConnectError(`sandbox ${s.id} is not ready`, Code.FailedPrecondition);}
+            if (!req.stopChats && s.chats.some(c => c.status === 'running')) {
+                throw new ConnectError(`sandbox ${s.id} has running chats; pass stop_chats`, Code.FailedPrecondition);
+            }
+            s.state = SandboxState.PARKED;
+            s.parkedAt = timestampFromDate(new Date());
             return { sandbox: clone(SandboxSchema, s) };
         },
         createSandboxPullRequests: (req) => {
@@ -145,16 +160,6 @@ export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxT
                     repos: s.repos.map(name => create(SandboxRepoCloseStateSchema, { name })),
                 }) : undefined,
             };
-        },
-        parkSandbox: (req) => {
-            const s = find(req.id);
-            if (s.state !== SandboxState.READY) {throw new ConnectError(`sandbox ${req.id} is not ready`, Code.FailedPrecondition);}
-            if (!req.stopChats && s.chats.some(c => c.status === 'running')) {
-                throw new ConnectError(`sandbox ${req.id} has running chats; pass stop_chats`, Code.FailedPrecondition);
-            }
-            s.state = SandboxState.PARKED;
-            s.parkedAt = timestampFromDate(new Date());
-            return { sandbox: clone(SandboxSchema, s) };
         },
         listSandboxThreads: (req) => ({
             threads: !req.projectId ? invalid('a project id is required') : threads.filter(t => t.projectId === req.projectId).map(t => clone(SandboxThreadSchema, t)),

@@ -1,7 +1,7 @@
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
-    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage, SandboxService,
+    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage, SandboxService, SandboxState,
 } from '@plusplusoneplusplus/coc-api';
 import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
@@ -99,11 +99,29 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             };
         }),
 
-        restoreSandbox: req => run(async () => ({ sandbox: await full(await host().restore(sandboxId(req.id))) })),
-
-        addSandboxRepo: req => run(async () => {
-            if (!req.repo) {throw new ConnectError('a repo is required', Code.InvalidArgument);}
-            return { sandbox: await full((await host().addRepo(sandboxId(req.id), req.repo)).sandbox) };
+        updateSandbox: req => run(async () => {
+            const id = sandboxId(req.sandbox?.id ?? '');
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length !== 1 || !['state', 'repos'].includes(paths[0])) {
+                throw new ConnectError('update_mask must name state or repos', Code.InvalidArgument);
+            }
+            if (paths[0] === 'repos') {
+                const current = await host().get(id);
+                if (!current || current.status === 'removed') {throw new ConnectError('Sandbox not found', Code.NotFound);}
+                const wanted = req.sandbox!.repos;
+                const have = current.repos.map(r => r.name);
+                if (have.some(name => !wanted.includes(name))) {throw new ConnectError('repos can\'t be taken out of a sandbox', Code.InvalidArgument);}
+                const added = wanted.filter(name => !have.includes(name));
+                if (added.length === 0) {return { sandbox: await full(current) };}
+                let sandbox = current;
+                for (const repo of added) {sandbox = (await host().addRepo(id, repo)).sandbox;}
+                return { sandbox: await full(sandbox) };
+            }
+            switch (req.sandbox!.state) {
+                case SandboxState.READY: return { sandbox: await full(await host().restore(id)) };
+                case SandboxState.PARKED: return { sandbox: sandboxMessage(await host().park(id, { stopChats: req.stopChats })) };
+                default: throw new ConnectError('state can be set to SANDBOX_STATE_PARKED or SANDBOX_STATE_READY', Code.InvalidArgument);
+            }
         }),
 
         createSandboxPullRequests: req => run(async () => {
@@ -112,10 +130,6 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             });
             return { sandbox: sandboxMessage(sandbox), results: results.map(pullRequestResultMessage) };
         }),
-
-        parkSandbox: req => run(async () => ({
-            sandbox: sandboxMessage(await host().park(sandboxId(req.id), { stopChats: req.stopChats })),
-        })),
 
         deleteSandbox: req => run(async () => ({
             sandbox: sandboxMessage(await host().remove(sandboxId(req.id), { force: req.force, purge: req.purge })),
