@@ -14,15 +14,8 @@ export async function stopChatAndCollectRestored(rpc: Pick<ChatRpc, 'stopChat'>,
  * so it goes back into the composer: after any draft already there, oldest
  * first, one blank line apart.
  */
-export function composerTextAfterStop(draft: string, restored: readonly string[], unconfirmedSend?: string): string {
-    const messages = restored.map(text => text.trim());
-    // Stop can restore a queued send before SendMessage acknowledges it. That
-    // text is still in the composer; remove just its one duplicate from Stop.
-    if (unconfirmedSend?.trim() === draft.trim()) {
-        const index = messages.indexOf(draft.trim());
-        if (index !== -1) messages.splice(index, 1);
-    }
-    return [draft.trim(), ...messages].filter(Boolean).join('\n\n');
+export function composerTextAfterStop(draft: string, restored: readonly string[]): string {
+    return [draft.trim(), ...restored.map(text => text.trim())].filter(Boolean).join('\n\n');
 }
 
 /** Toast shown when Stop put queued messages back in the composer. */

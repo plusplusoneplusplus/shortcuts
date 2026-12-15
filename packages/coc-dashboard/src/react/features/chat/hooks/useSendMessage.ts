@@ -5,7 +5,7 @@ import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { observeChatRequest } from '../observeChatRequest';
 import { clearDraft, setDraft } from './useDraftStore';
-import { savePendingSend, removePendingSend } from './pendingSendStore';
+import { savePendingSend, removePendingSend, releasePendingSend, keepPendingAttachments, type ComposerAttachments } from './pendingSendStore';
 import { reconcileSteering } from '../conversation/reconcileSteering';
 import { useChatPrefs } from '../../../contexts/ChatPreferencesContext';
 import { CLIENT_PASTE_THRESHOLD } from './useTextPaste';
@@ -91,6 +91,8 @@ export interface UseSendMessageOptions {
     browserAnnotationOwner?: BrowserDemoOwner | null;
     /** Returns the currently attached context items. */
     getAttachedContext?: () => AttachedContextItem[];
+    getComposerAttachments?: () => ComposerAttachments;
+    restoreComposerAttachments?: (attachments: ComposerAttachments) => void;
     /** Clears attached context after send. */
     clearAttachedContext?: () => void;
     /** Optional model override to include in the POST body. */
@@ -196,6 +198,8 @@ export function useSendMessage({
     lastFailedMessageRef,
     setTask,
     getAttachedContext,
+    getComposerAttachments,
+    restoreComposerAttachments,
     browserAnnotationOwner,
     clearAttachedContext,
     modelOverride,
@@ -575,13 +579,9 @@ export function useSendMessage({
             if (options.throwOnError) throw new Error('This message is still awaiting confirmation.');
             return;
         }
-        let pendingId: string;
-        try {
-            pendingId = savePendingSend(draftKey, rawContent);
-        } catch (error) {
-            rejectSend(getSpaCocClientErrorMessage(error, 'Could not save the pending message. Your draft has not been sent.'));
-            return;
-        }
+        const composerAttachments = includeComposerContext ? getComposerAttachments?.() : undefined;
+        const recoveryText = composerAttachments ? userText : rawContent;
+        const pendingId = savePendingSend(draftKey, rawContent);
         sendScope.pending.set(identity, { text: rawContent, slow: false, id: pendingId, restored: false });
         if (includeComposerContext) {
             followUpInputRef.current = '';
@@ -615,12 +615,16 @@ export function useSendMessage({
             } catch (error) {
                 if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted && !sendScope.pending.get(identity)?.restored) {
                     if (includeComposerContext) {
-                        const next = [followUpInputRef.current, rawContent].filter(Boolean).join('\n\n');
+                        const next = [followUpInputRef.current, recoveryText].filter(Boolean).join('\n\n');
                         followUpInputRef.current = next;
                         setFollowUpInput(next);
+                        if (composerAttachments) restoreComposerAttachments?.(composerAttachments);
                         setDraft(draftKey, next, selectedMode);
                     }
                     removePendingSend(pendingId);
+                } else if (!sendScope.pending.get(identity)?.restored) {
+                    if (composerAttachments) keepPendingAttachments(draftKey, composerAttachments);
+                    releasePendingSend(pendingId, recoveryText);
                 }
                 throw error;
             } finally {
@@ -727,7 +731,7 @@ export function useSendMessage({
                 void refreshConversation(processId);
             }
         }
-    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner, getComposerAttachments, restoreComposerAttachments]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete,
         onQueuedMessagesRestored: messages => {

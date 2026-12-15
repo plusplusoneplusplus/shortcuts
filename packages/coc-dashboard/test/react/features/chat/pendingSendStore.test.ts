@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
     sessionStorage.clear();
@@ -7,6 +9,22 @@ beforeEach(() => {
 });
 
 describe('pending send recovery', () => {
+    it('keeps recovery in memory when storage throws, including acknowledgement cleanup', async () => {
+        const store = await import('../../../../src/react/features/chat/hooks/pendingSendStore');
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Full'); });
+        const id = store.savePendingSend('chat', 'in memory');
+        store.releasePendingSend(id);
+        const recover = vi.fn();
+        store.recoverPendingSends('chat', recover);
+        expect(recover).toHaveBeenCalledWith(['in memory']);
+        recover.mockClear();
+        store.recoverPendingSends('chat', recover);
+        expect(recover).not.toHaveBeenCalled();
+        const sent = store.savePendingSend('chat', 'sent');
+        store.removePendingSend(sent);
+        store.recoverPendingSends('chat', recover);
+        expect(recover).not.toHaveBeenCalled();
+    });
     it('recovers unconfirmed text after a reload after the newer saved draft, once', async () => {
         const store = await import('../../../../src/react/features/chat/hooks/pendingSendStore');
         const drafts = await import('../../../../src/react/features/chat/hooks/useDraftStore');

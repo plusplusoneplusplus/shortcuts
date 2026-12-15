@@ -45,6 +45,7 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
+import { takePendingAttachments, type ComposerAttachments } from './hooks/pendingSendStore';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
@@ -452,12 +453,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         tier: EffortTierKey;
     }>>>({});
 
-    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, error: attachmentError, toPayload } = useFileAttachments();
+    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, appendRestoredAttachments, error: attachmentError, toPayload } = useFileAttachments();
     // AC-04: receive desktop-shell screenshot pushes into this conversation's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const { toasts, addToast, removeToast } = useToast();
     const textPaste = useTextPaste();
     const attachedContext = useAttachedContext();
+    const restoreComposerAttachments = useCallback((snapshot: ComposerAttachments) => {
+        appendRestoredAttachments(snapshot.files);
+        textPaste.restorePaste(snapshot.paste);
+        attachedContext.restore(snapshot.context);
+    }, [appendRestoredAttachments, textPaste.restorePaste, attachedContext.restore]);
     useEffect(() => {
         for (const item of attachedContext.getItems()) {
             // Turn snippets reference this conversation's turnIndex; never carry them to another chat.
@@ -1646,6 +1652,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         browserAnnotationOwner: browserWorkspaceId && browserRoutingRef && processId
             ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef, processId } : null,
         getAttachedContext: attachedContext.getItems,
+        getComposerAttachments: () => ({ files: attachments, paste: textPaste.pastedContent, context: attachedContext.getItems() }),
+        restoreComposerAttachments,
         clearAttachedContext: attachedContext.clear,
         modelOverride: effectiveFollowUpModelOverride,
         activeProvider: conversationProvider,
@@ -2118,6 +2126,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
         if (!reloading) {
             const draft = getDraft(conversationStateKey);
+            for (const snapshot of takePendingAttachments(conversationStateKey)) restoreComposerAttachments(snapshot);
             if (draft) {
                 setFollowUpInput(draft.text);
                 const draftMode = normalizeChatMode(draft.mode);
@@ -2507,7 +2516,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // the composer (after any draft) so nothing the user typed is lost.
         if (restored.length > 0) {
             onQueuedMessagesRestored?.(restored);
-            const next = composerTextAfterStop(followUpInputRef.current, restored, pendingSend?.text);
+            const next = composerTextAfterStop(followUpInputRef.current, restored);
             setFollowUpInput(next);
             richTextRef.current?.setValue(next, next.length);
             // Only the user's own queued messages came back; ones CoC queued
@@ -2516,7 +2525,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
             addToast(stopRestoreNotice(restored.length), 'info');
         }
-    }, [client, processId, addToast, stopScope, pendingSend, onQueuedMessagesRestored]);
+    }, [client, processId, addToast, stopScope, onQueuedMessagesRestored]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.

@@ -8,10 +8,8 @@ describe('Stop restores queued messages to the composer', () => {
         expect(composerTextAfterStop('  half typed ', ['fix the docs', ' run lint '])).toBe('half typed\n\nfix the docs\n\nrun lint');
     });
 
-    it('keeps one copy when Stop restores a send that is still awaiting confirmation', () => {
-        expect(composerTextAfterStop('draft', ['draft', 'next'], 'draft')).toBe('draft\n\nnext');
-        expect(composerTextAfterStop('new draft', ['sent'], 'sent')).toBe('new draft\n\nsent');
-        expect(composerTextAfterStop('same', ['same', 'same'], 'same')).toBe('same\n\nsame');
+    it('preserves identical text that the user typed again after sending', () => {
+        expect(composerTextAfterStop('draft', ['draft', 'next'])).toBe('draft\n\ndraft\n\nnext');
     });
 
     it('uses only the queued text when the composer is empty, skipping blanks', () => {

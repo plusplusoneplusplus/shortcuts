@@ -139,7 +139,11 @@ is held in the composer.
 
 Send saves pending text in tab-scoped sessionStorage before clearing the composer
 immediately. Failure or reload restores it after any newer draft; acknowledgement
-removes the saved copy without touching the composer. Different messages can queue
+removes the saved copy without touching the composer. Saving is best-effort: IDs
+work on plain HTTP, and blocked/full storage falls back to in-memory recovery
+(not reload recovery). Failed sends restore files/images, large paste and context
+after newer composer attachments; failed requests from another chat become
+recoverable when that chat opens again. Different messages can queue
 while acknowledgements wait; only identical pending content/attachments are blocked.
 Send and Stop show nothing initially, then one short status line above the composer
 after five seconds. They keep waiting without cancelling or replaying the write.
