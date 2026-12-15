@@ -46,13 +46,12 @@ test("release workflow heredoc content stays inside the YAML run block", () => {
     assert.doesNotMatch(workflow, /^EOF$/m);
 });
 
-test("release workflow builds the native addon on all six supported targets", () => {
+test("release workflow builds the native addon on the five supported targets", () => {
     const job = jobBlock("build-native");
     const targets = [
         ["ubuntu-latest", "linux-x64-gnu"],
         ["ubuntu-24.04-arm", "linux-arm64-gnu"],
         ["macos-latest", "darwin-arm64"],
-        ["macos-15-intel", "darwin-x64"],
         ["windows-latest", "win32-x64-msvc"],
         ["windows-11-arm", "win32-arm64-msvc"],
     ];
@@ -64,6 +63,19 @@ test("release workflow builds the native addon on all six supported targets", ()
             `${triple} must build on ${runner}`,
         );
     }
+    assert.doesNotMatch(job, /macos-15-intel|darwin-x64/, "Intel Mac is no longer a release target");
+});
+
+// Tag runs can only restore caches from their own ref or the default branch.
+// The nightly main run of build-native saves the Rust cache the next tag uses.
+test("a nightly main run warms the release Rust cache and publishes nothing", () => {
+    assert.match(workflow, /\n  schedule:\n\s+- cron: '[^']+'/);
+    assert.match(jobBlock("build-native"), /uses: Swatinem\/rust-cache@v2[\s\S]*key: \$\{\{ matrix\.triple \}\}/);
+    assert.doesNotMatch(jobBlock("build-native"), /^    if:/m);
+    for (const name of ["build-mac", "build-win", "build-docker"]) {
+        assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
+    }
+    assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win\]$/m);
 });
 
 // The auth and messaging SDKs and the skiff browser helper are tested in their
