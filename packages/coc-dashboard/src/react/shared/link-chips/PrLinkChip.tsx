@@ -23,6 +23,7 @@ export function PrLinkChip({ url, name, testId }: { url: string; name: string; t
         : `Open ${label}`;
     const link = (
         <a href={url} target="_blank" rel="noreferrer" aria-label={ariaLabel} data-testid={testId} data-state={state ?? ''}
+            data-hover-card={ref ? '' : undefined}
             className="inline-flex max-w-[180px] flex-none items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[12px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:bg-[#f5f5f5] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:border-[#5a5a5a] dark:hover:bg-[#2a2a2a]">
             <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
             <span className="truncate">{label}</span>

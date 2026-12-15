@@ -205,7 +205,11 @@ export function useLinkChips(containerRef: React.RefObject<HTMLElement | null>, 
             if (!ref) {return;}
             if (ref.kind === 'pr' && isBareLink(anchor.textContent ?? '', anchor.getAttribute('href') ?? '')) {
                 anchor.textContent = prShortLabel(ref);
-                anchor.title = ref.url;
+            }
+            // The PR card shows where the link goes, so skip the URL hint and native tooltip.
+            if (ref.kind === 'pr') {
+                anchor.setAttribute('data-hover-card', '');
+                anchor.removeAttribute('title');
             }
             anchor.classList.add('coc-link-chip', ref.kind === 'pr' ? 'coc-link-chip-pr' : 'coc-link-chip-chat');
             const mount = document.createElement('span');
