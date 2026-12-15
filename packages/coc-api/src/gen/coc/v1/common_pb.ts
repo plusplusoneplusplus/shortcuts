@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/common.proto.
  */
 export const file_coc_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiTAoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBWIGcHJvdG8z");
+  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiYQoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgSEwoLZWZmb3J0X3RpZXIYBSABKAkiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBWIGcHJvdG8z");
 
 /**
  * A provider, model and effort choice, as the composer's model picker makes it.
@@ -45,6 +45,14 @@ export type ModelChoice = Message<"coc.v1.ModelChoice"> & {
    * @generated from field: bool auto = 4;
    */
   auto: boolean;
+
+  /**
+   * The effort tier the pick came from (for example "deep"), when the client
+   * chose a tier rather than a raw effort. Empty = none.
+   *
+   * @generated from field: string effort_tier = 5;
+   */
+  effortTier: string;
 };
 
 /**

@@ -102,7 +102,6 @@ describe('CocClient integration wiring', () => {
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
       client.notes,
-      client.workspaces,
     ];
 
     for (const domain of httpDomains) {

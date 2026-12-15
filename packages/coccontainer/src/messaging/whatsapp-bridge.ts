@@ -16,6 +16,7 @@ import type { TunnelBridge } from '../proxy/tunnel-bridge';
 import type { ResolvedWhatsAppConfig } from '../config';
 import { MessagingStore } from './messaging-store';
 import { agentChatReadsAt } from './agent-chat-reads';
+import { listAgentWorkspaces } from '../proxy/agent-workspace-list';
 
 export interface WhatsAppBridgeOptions {
     config: ResolvedWhatsAppConfig;
@@ -446,10 +447,12 @@ export class WhatsAppBridge {
         if (cached) return cached;
 
         try {
-            const res = await fetch(`${agentAddr}/api/workspaces`, { signal });
-            if (res.ok) {
-                const data = await res.json() as { workspaces?: Array<{ id: string; name: string }> };
-                for (const ws of data.workspaces ?? []) {
+            const workspaces = await listAgentWorkspaces(async (method, path, body) => {
+                const res = await fetch(`${agentAddr}${path}`, { method, signal, ...(body ? { body, headers: { 'Content-Type': 'application/json' } } : {}) });
+                return { status: res.status, body: await res.text() };
+            });
+            if (workspaces) {
+                for (const ws of workspaces) {
                     if (ws.name) this._workspaceNameCache.set(JSON.stringify([agentAddr, ws.id]), ws.name);
                 }
                 const name = this._workspaceNameCache.get(cacheKey);

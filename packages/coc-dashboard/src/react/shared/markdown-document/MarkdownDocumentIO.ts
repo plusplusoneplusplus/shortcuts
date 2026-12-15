@@ -11,19 +11,6 @@ export interface MarkdownDocumentSaveResult {
 }
 
 /**
- * Result of ingesting a pasted arXiv URL: the PDF has been fetched and cached
- * locally under the notes root (`.papers/<id>.pdf`).
- */
-export interface PaperIngestResult {
-    /** Canonical arXiv identifier (e.g. "1802.05799v3"). */
-    arxivId: string;
-    /** Cached PDF path relative to the notes root (e.g. ".papers/1802.05799v3.pdf"). */
-    pdfPath: string;
-    /** True when the PDF was already cached (no re-fetch happened). */
-    cached: boolean;
-}
-
-/**
  * Generic markdown-document I/O contract for editor surfaces.
  *
  * Notes, task files, workspace previews, and future markdown hosts should
@@ -55,14 +42,4 @@ export interface MarkdownDocumentIO {
 
     localImageApiUrl(workspaceId: string, absolutePath: string): string;
 
-    /**
-     * Ingest a pasted arXiv URL: fetch + cache the PDF and extract its text
-     * server-side. Optional — surfaces that do not support paper ingest (task
-     * files, previews) omit it.
-     */
-    ingestPaper?(
-        workspaceId: string,
-        url: string,
-        root?: string,
-    ): Promise<PaperIngestResult>;
 }

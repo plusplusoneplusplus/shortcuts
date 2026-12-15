@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { browseDirectory } from '../../src/server/routes/api-fs-routes';
+import { browseDirectory } from '../../src/server/workspaces/server-fs';
 
 let tmpDir: string;
 

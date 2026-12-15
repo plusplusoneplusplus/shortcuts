@@ -65,13 +65,12 @@ import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import { registerRepoRoutes } from '../repos/repo-routes';
 import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
@@ -154,7 +153,7 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerSyncRoutes } from '../sync/sync-handler';
+import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
@@ -295,6 +294,7 @@ export interface RpcRouteDeps {
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
     messagingRoutes: Route[];
+    notesMirror: NotesMirrorOps;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
@@ -660,7 +660,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); }, chatMessageRoutes);
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
-    registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
@@ -1008,7 +1007,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
-        repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({
             bridge,
             store,
@@ -1438,13 +1436,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         getEnabled: getQuickAskSidenotesEnabled,
     });
-    // arXiv PDF cache for the notes paper-link viewer (Open inline / Popout
-    // need a same-origin copy pdf.js can load).
-    registerPaperIngestRoutes({
-        routes,
-        store,
-        dataDir,
-    });
 
     const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
 
@@ -1511,9 +1502,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Wire queue task completion → work item status update + commit collection
     wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
-    // Sync routes (notes git sync — per-workspace)
-    registerSyncRoutes(
-        routes,
+    // Notes mirror of virtual workspaces (GitService.GetNotesMirror / SyncNotesMirror)
+    const notesMirror = createNotesMirrorOps(
         (workspaceId) => opts.syncEngines?.get(workspaceId),
         (workspaceId) => {
             try {
@@ -1551,6 +1541,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            notesMirror,
             notesRoots: createNotesRootOps(store, dataDir),
             filePreviews: createFilePreviewOps(store, dataDir),
             noteChats: createNoteChatOps(() => store.getDatabase()),

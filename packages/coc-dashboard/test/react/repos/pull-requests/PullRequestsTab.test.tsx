@@ -165,7 +165,6 @@ describe('successful fetch', () => {
             String(call[0]).includes('workspaceId=ws-1') &&
             String(call[0]).includes('repoId=repo-1'),
         )).toBe(true));
-        expect(fetchMock.mock.calls.some(call => String(call[0]).includes('coworker-roster'))).toBe(false);
         expect(fetchMock.mock.calls.some(call =>
             String(call[0]).includes('/repos/repo-1/pull-requests/recent-opened'),
         )).toBe(false);

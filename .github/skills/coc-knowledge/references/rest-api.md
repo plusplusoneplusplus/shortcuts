@@ -301,10 +301,9 @@ Read/write/search/image endpoints (and note comments, see [Comments](#comments))
 | GET | `/api/workspaces/:id/notes-git/status` | Default-root Git status/divergence, no fetch. `hasUpstream` is a local ref check; push/sync additionally require configured `notesGit.remoteUrl` |
 | POST | `/api/workspaces/:id/notes-git/commit` | Git commit (default root only) |
 | GET/POST/DELETE | `/api/workspaces/:id/notes/roots` | List configured + task-derived roots; add / remove a repo-folder root |
-| POST/GET | `/api/workspaces/:id/notes/image` | Upload/serve images ≤10 MB or PDFs ≤50 MB; serve cached paper PDFs, never text extraction sidecars |
+| POST/GET | `/api/workspaces/:id/notes/image` | Upload/serve images ≤10 MB or PDFs ≤50 MB |
 | GET | `/api/workspaces/:id/notes/chat-bindings` | Bindings keyed by note or section folder |
 | GET/PUT/DELETE | `/api/workspaces/:id/notes/chat-bindings/by-path?path=` | Read/remove binding; PUT widens existing chat to section scope, without enqueue |
-| POST | `/api/workspaces/:id/notes/paper-ingest` | Cache arXiv PDF/text in selected root; UI auto-interception flag does not gate this route |
 
 ### Multi-Root Notes
 

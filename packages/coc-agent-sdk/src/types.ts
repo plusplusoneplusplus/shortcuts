@@ -586,6 +586,13 @@ export interface SendMessageOptions {
     environmentVariables?: Record<string, string>;
 
     /**
+     * Codex-only config overrides for the turn's thread (`thread/start` and
+     * `thread/resume` `config`), e.g. `features.async_compaction` and
+     * `model_auto_compact_token_limit`. Merged with CoC's own thread config.
+     */
+    codexThreadConfig?: Record<string, unknown>;
+
+    /**
      * Handler for permission requests from the Copilot CLI.
      * Without a handler, all permission requests are denied by default.
      */

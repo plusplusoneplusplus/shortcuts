@@ -25,6 +25,7 @@ import { TeamsCommandExecutor, type ProcessInfo } from './teams-command-executor
 import type { TeamsConfigPatch } from '../server/messaging-config';
 import { isIc3DirectMessageRegion } from '@plusplusoneplusplus/coc-connector/teams';
 import { agentChatReads } from './agent-chat-reads';
+import { listAgentWorkspaces } from '../proxy/agent-workspace-list';
 
 export interface TeamsBridgeOptions {
     getCredential: () => TeamsOAuthCredential;
@@ -933,10 +934,12 @@ export class TeamsBridge {
 
         if (!agentId) return workspaceId;
         try {
-            const res = await this.fetchFromAgent(agentId, '/api/workspaces');
-            if (res.ok) {
-                const data = await res.json() as { workspaces?: Array<{ id: string; name: string }> };
-                for (const ws of data.workspaces ?? []) {
+            const workspaces = await listAgentWorkspaces(async (method, path, body) => {
+                const res = await this.fetchFromAgent(agentId, path, { method, ...(body ? { body, headers: { 'Content-Type': 'application/json' } } : {}) });
+                return { status: res.status, body: await res.text() };
+            });
+            if (workspaces) {
+                for (const ws of workspaces) {
                     if (ws.name) this._workspaceNameCache.set(ws.id, ws.name);
                 }
                 const name = this._workspaceNameCache.get(workspaceId);

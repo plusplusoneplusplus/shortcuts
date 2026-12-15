@@ -22,6 +22,7 @@ import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspac
 import { safeRmSync } from '../helpers/safe-rm';
 import { FileService, createCocClient, createCocTransport, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
 import { repoFilesWire } from './helpers/file-rpc';
+import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
@@ -38,6 +39,10 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
 function request(url: string, method = 'GET', data?: unknown): Promise<{ status: number; json: any }> {
     if (isWorkspaceWireRequest(url, method)) {
         return workspaceRequest(url, { method, body: data }).then(r => ({ status: r.status, json: r.body ? JSON.parse(r.body) : r.body }));
+    }
+    // Project search is FileService on a project root now.
+    if (isProjectSearchWireRequest(url, method)) {
+        return projectSearchRequest(url).then(r => ({ status: r.status, json: JSON.parse(r.body) }));
     }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
@@ -91,9 +96,8 @@ describe('repository files — functional multi-repo walk-through', () => {
     const A = 'ws-functional-a';
     const B = 'ws-functional-b';
     const api = (p: string) => `${server.url}${p}`;
-    const repo = (id: string, p: string) => api(`/api/repos/${id}${p}`);
     /** An old `/api/repos/:id/<file route>` request, answered over FileService. */
-    const fileReq = (id: string, p: string, method = 'GET', data?: { content?: string }) =>
+    const fileReq = (id: string, p: string, method = 'GET', data?: Parameters<typeof repoFilesWire>[4]) =>
         repoFilesWire(createRepoFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: server.url }))), id, p, method, data)
             .then(r => ({ status: r.status, json: r.body as any }));
     const q = (s: string) => encodeURIComponent(s);
@@ -201,7 +205,7 @@ describe('repository files — functional multi-repo walk-through', () => {
         // notes.txt changes after the search, so its target no longer matches.
         fs.writeFileSync(path.join(repoB, 'notes.txt'), 'edited elsewhere shared-token\n');
         const files = hits.map(h => ({ path: h.path, targets: [{ line: h.line, text: h.text, startColumn: h.startColumn, endColumn: h.endColumn }] }));
-        const replaced = await request(repo(B, '/search/replace'), 'POST', { query: 'shared-token', replacement: 'SHARED', files });
+        const replaced = await fileReq(B, '/search/replace', 'POST', { query: 'shared-token', replacement: 'SHARED', files } as never);
         expect(replaced.status).toBe(200);
         expect(replaced.json.replacedFiles).toBe(1);
         expect(replaced.json.replacedMatches).toBe(1);

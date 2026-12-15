@@ -36,14 +36,12 @@ describe('WorkspaceAggregationService', () => {
         expect(proxy.proxy).toHaveBeenCalledTimes(1);
     });
 
-    it('falls back to GET /api/workspaces for agents without the RPC', async () => {
-        const proxy = { proxy: vi.fn() };
-        proxy.proxy.mockResolvedValueOnce({ status: 404, body: '{"code":"unimplemented"}', headers: {} });
-        proxy.proxy.mockResolvedValueOnce({ status: 200, body: JSON.stringify({ workspaces: [{ id: 'old', rootPath: '/o' }] }), headers: {} });
+    it('does not fall back to GET /api/workspaces when the agent lacks the RPC', async () => {
+        const proxy = { proxy: vi.fn().mockResolvedValue({ status: 404, body: '{"code":"unimplemented"}', headers: {} }) };
         const svc = new WorkspaceAggregationService(proxy as any, {} as any);
-        const res = await svc.aggregate([agent({})]);
-        expect(proxy.proxy).toHaveBeenLastCalledWith(expect.anything(), 'GET', '/api/workspaces', undefined);
-        expect(res.map(w => w.id)).toEqual(['old']);
+        await svc.aggregate([agent({})]);
+        expect(proxy.proxy).toHaveBeenCalledTimes(1);
+        expect(proxy.proxy).not.toHaveBeenCalledWith(expect.anything(), 'GET', '/api/workspaces', undefined);
     });
 
     it('accepts the { workspaces: [...] } response shape', async () => {

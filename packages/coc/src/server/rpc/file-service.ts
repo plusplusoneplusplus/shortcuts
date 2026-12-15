@@ -19,6 +19,8 @@ import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
 import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { projectFileMimeType, type ProjectFileEntry } from '../workspaces/project-files';
 import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
+import { ProjectSearchNotFoundError, type ProjectSearchOps } from '../workspaces/project-search-ops';
+import { RepoGroupContentSearchAbortedError } from '../workspaces/repo-group-content-search';
 import { createTaskFiles } from './task-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
@@ -26,6 +28,8 @@ import type { TreeNode } from '../notes/notes-tree';
 import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
 import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
 import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
+import { ServerFsError, browseServerFolder, readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
 import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
 
 export interface FileServiceDeps {
@@ -45,6 +49,34 @@ export interface FileServiceDeps {
     previews?: FilePreviewOps;
     /** Notes roots' chat bindings (ListFiles note_chats, UpdateFile note_chat); Unimplemented without it. */
     noteChats?: NoteChatOps;
+    /** The server root (ROOT_KIND_SERVER): trusted reads need the data folder and the registered repos. */
+    serverFs?: ServerFsOptions;
+    /** SearchFiles on project roots; without it they are Unimplemented. */
+    projectSearch?: ProjectSearchOps;
+}
+
+const SERVER_FS_CODES: Record<ServerFsError['status'], Code> = {
+    403: Code.PermissionDenied,
+    404: Code.NotFound,
+    413: Code.InvalidArgument,
+};
+
+async function serverFsCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof ServerFsError) {throw new ConnectError(err.message, SERVER_FS_CODES[err.status]);}
+        throw err;
+    }
+}
+
+async function repoActionCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof RepoFileActionError) {throw new ConnectError(err.message, err.kind === 'invalid' ? Code.InvalidArgument : Code.NotFound);}
+        throw err;
+    }
 }
 
 const PREVIEW_CODES: Record<FilePreviewError['status'], Code> = {
@@ -479,12 +511,80 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
     const pathIn = (root: Root | undefined, p: string) => (root?.kind === RootKind.NOTES && isAbsolutePath(p) ? p : clean(p));
 
     function opsFor(root: Root | undefined, showIgnored = false): RootOps {
+        if (root?.kind === RootKind.SERVER) {throw new ConnectError('the server root is read-only: ListFiles and GetFile only', Code.InvalidArgument);}
         const id = required(root?.id, 'root.id');
         switch (root?.kind) {
             case RootKind.REPO: return repoRoot(id, showIgnored);
             case RootKind.NOTES: return notesRoot(id, root.name);
             case RootKind.PROJECT_FILES: return projectFilesRoot(id);
+            case RootKind.PROJECT: throw new ConnectError('project roots are searched only (SearchFiles)', Code.InvalidArgument);
             default: throw new ConnectError('root.kind is required', Code.InvalidArgument);
+        }
+    }
+
+    /** SearchFiles on a project root: every live member repo, member-tagged rows plus a summary. */
+    async function searchProject(req: Parameters<NonNullable<ServiceImpl<typeof FileService>['searchFiles']>>[0], signal: AbortSignal) {
+        const search = deps.projectSearch;
+        if (!search) {throw new ConnectError('project search is not served here', Code.Unimplemented);}
+        const projectId = required(req.root?.id, 'root.id');
+        const query = required(req.query, 'query');
+        try {
+            if (!req.content) {
+                const res = await search.searchNames(projectId, query, { limit: req.limit, showIgnored: req.showIgnored });
+                const { results, status, memberCount, searchableMemberCount, searchedMemberCount, unavailableMemberCount, failedMemberCount } = res;
+                return {
+                    results: results.map(r => ({ path: r.path, line: 0, text: nameOf(r.path), highlights: codePointRangesOf(r.path, r.indices ?? []), score: r.score, repoId: r.workspaceId, repoName: r.repoName })),
+                    truncated: false,
+                    project: { status, memberCount, searchableMemberCount, searchedMemberCount, unavailableMemberCount, failedMemberCount },
+                };
+            }
+            const res = await search.searchContent(projectId, query, {
+                caseSensitive: req.caseSensitive, wholeWord: req.wholeWord, regex: req.regex, includeUntracked: req.includeUntracked,
+                ...(req.trackedOnly ? { fileScope: 'tracked' as const } : {}),
+                ...(req.include.length > 0 ? { include: [...req.include] } : {}),
+                ...(req.exclude.length > 0 ? { exclude: [...req.exclude] } : {}),
+                limit: Math.max(req.limit, 0),
+                signal,
+            });
+            const results: SearchResult[] = [];
+            for (const member of res.members) {
+                // One row per line (a multi-line piece stays its own), like a repo root.
+                const byLine = new Map<string, SearchResult>();
+                for (const m of member.matches) {
+                    const key = `${m.path}\n${m.line}\n${m.group ?? ''}`;
+                    const entry: SearchResult = byLine.get(key) ?? {
+                        path: m.path, line: m.line, text: m.text, highlights: [], before: m.before ?? [], after: m.after ?? [], group: m.group,
+                        repoId: member.workspaceId, repoName: member.repoName,
+                    };
+                    entry.highlights.push(codePointRange(m.text, m.startColumn, m.endColumn));
+                    byLine.set(key, entry);
+                }
+                results.push(...byLine.values());
+            }
+            return {
+                results,
+                truncated: res.truncated,
+                project: {
+                    status: res.status,
+                    memberCount: res.memberCount,
+                    searchableMemberCount: res.searchableMemberCount,
+                    searchedMemberCount: res.searchedMemberCount,
+                    unavailableMemberCount: res.unavailableMemberCount,
+                    failedMemberCount: res.failedMemberCount,
+                    members: res.members.map(m => ({ repoId: m.workspaceId, repoName: m.repoName, totalMatches: m.totalMatches, truncated: m.truncated })),
+                    failures: res.failures.map(f => ({ repoId: f.workspaceId, repoName: f.repoName, reason: f.reason, message: f.message })),
+                    totalMatches: res.totalMatches,
+                    limit: res.limit,
+                },
+            };
+        } catch (err) {
+            if (err instanceof ProjectSearchNotFoundError) {throw new ConnectError(err.message, Code.NotFound);}
+            if (err instanceof RepoGroupContentSearchAbortedError) {throw new ConnectError(err.message, Code.Canceled);}
+            // A bad regex or glob is the caller's mistake (the addon reports InvalidArg).
+            if ((err as { code?: unknown } | null)?.code === 'InvalidArg') {
+                throw new ConnectError(err instanceof Error ? err.message : String(err), Code.InvalidArgument);
+            }
+            throw err;
         }
     }
 
@@ -529,6 +629,16 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
 
     return {
         async listFiles(req, ctx) {
+            if (req.root?.kind === RootKind.SERVER) {
+                const listed = await serverFsCall(() => browseServerFolder(req.path, req.showHidden));
+                return {
+                    files: listed.entries.map(e => file({ path: `${listed.path.replace(/[\\/]+$/, '')}/${e.name}`.replace(/\\/g, '/'), name: e.name, isDir: true, isGitRepo: e.isGitRepo })),
+                    rootPath: listed.path,
+                    parent: listed.parent ?? '',
+                    drives: listed.drives ?? [],
+                    browseRoots: listed.browseRoots ?? [],
+                };
+            }
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.listFiles(req, ctx);}
             if (req.noteChats) {
@@ -541,6 +651,15 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return opsFor(req.root, req.showIgnored).list(clean(req.path), req.recursive, req.depth);
         },
         async getFile(req, ctx) {
+            if (req.root?.kind === RootKind.SERVER) {
+                const read = await serverFsCall(() => readTrustedServerFile(required(req.path, 'path'), deps.serverFs));
+                return {
+                    file: file({ path: read.path, name: nameOf(read.path.replace(/\\/g, '/')), size: BigInt(read.size) }),
+                    content: read.content,
+                    binary: read.encoding === 'base64',
+                    mimeType: read.mimeType,
+                };
+            }
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.getFile(req, ctx);}
             return opsFor(req.root).get(required(pathIn(req.root, req.path), 'path'));
@@ -583,6 +702,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return {};
         },
         async searchFiles(req, ctx) {
+            if (req.root?.kind === RootKind.PROJECT) {return searchProject(req, ctx.signal);}
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.searchFiles(req, ctx);}
             return opsFor(req.root, req.showIgnored).search({ ...req, query: required(req.query, 'query') });
@@ -592,12 +712,36 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return previewCall(async () => toPreviewFile(await previews.preview(required(req.repoId, 'repo_id'), required(req.path, 'path'), req.lines)));
         },
         async resolveFile(req) {
+            if (req.identity) {
+                const repoId = required(req.repoId, 'repo_id');
+                const path = required(req.path, 'path');
+                return { path: await repoActionCall(() => repoFileIdentity(deps.repos.tree, repoId, path)) };
+            }
             const previews = previewsOf();
             const repoId = required(req.repoId, 'repo_id');
             const path = required(req.path, 'path');
             if (req.html) {return { path: await previewCall(() => previews.resolveHtml(repoId, path)) };}
             const res = await previewCall(() => previews.resolve(repoId, path));
             return { isDir: res.type === 'directory', path: res.path, resolvedRepoId: res.resolvedWorkspaceId, name: res.fileName, size: BigInt(res.size) };
+        },
+        async replaceText(req) {
+            if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('text is replaced in repo roots', Code.InvalidArgument);}
+            const repoId = required(req.root.id, 'root.id');
+            const result = await repoActionCall(() => replaceRepoText(deps.repos.tree, repoId, req.query, req.replacement, req.files.map(f => ({
+                path: f.path,
+                targets: f.targets.map(t => ({ line: t.line, text: t.text, startColumn: t.startColumn, endColumn: t.endColumn })),
+            })), { caseSensitive: req.caseSensitive, wholeWord: req.wholeWord, regex: req.regex, preserveCase: req.preserveCase }));
+            return {
+                replacedMatches: result.replacedMatches,
+                replacedFiles: result.replacedFiles,
+                skipped: result.skipped.map(s => ({ path: s.path, reason: s.reason, message: s.message })),
+            };
+        },
+        async revealFile(req) {
+            if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('files are revealed from repo roots', Code.InvalidArgument);}
+            const repoId = required(req.root.id, 'root.id');
+            await repoActionCall(() => revealRepoFile(deps.repos.tree, repoId, required(req.path, 'path')));
+            return {};
         },
         async listRoots(req) {
             const roots = notesRootsFor(req.kind);

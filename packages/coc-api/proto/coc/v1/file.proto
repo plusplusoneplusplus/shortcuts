@@ -47,7 +47,14 @@ service FileService {
   // ResolveFile says what a path names (file or folder, and in which repo)
   // without reading it, with PreviewFile's path rules. With html, it checks
   // the file may be shown as a sandboxed HTML preview and answers its real path.
+  // With identity, it answers only path: the repo-relative path as the repo's
+  // file system spells it (case and Unicode form), for opening one buffer per file.
   rpc ResolveFile(ResolveFileRequest) returns (ResolveFileResponse);
+  // ReplaceText rewrites the matched spans a content search returned, in a
+  // repo root. A file that changed since the search is skipped and reported.
+  rpc ReplaceText(ReplaceTextRequest) returns (ReplaceTextResponse);
+  // RevealFile shows a repo file in the server's OS file manager.
+  rpc RevealFile(RevealFileRequest) returns (RevealFileResponse);
 }
 
 enum RootKind {
@@ -63,6 +70,19 @@ enum RootKind {
   // "" lists every configured task folder as one tree (File.task.depth gives
   // the nesting); UpdateFile also takes "task.status" and "task.archived".
   ROOT_KIND_TASKS = 4;
+  // The server's own file system, for the folder picker and trusted reads;
+  // id is empty and paths are absolute ("~" is the home folder). ListFiles
+  // lists one folder's sub-folders (path "" = home), with is_git_repo set and
+  // the response's parent, drives and browse_roots; GetFile reads a file
+  // (at most 1 MiB) under the server's data folder or a registered repo
+  // (PERMISSION_DENIED elsewhere).
+  ROOT_KIND_SERVER = 5;
+  // Every live member repo of a project, for SearchFiles only; id is the
+  // project id. Results carry repo_id / repo_name, and the response a
+  // ProjectSearchSummary. Name search: default 50, at most 200, merged by
+  // rank. Text search: default and at most 500 lines, shared fairly across
+  // members. A member that fails is reported, not an error.
+  ROOT_KIND_PROJECT = 6;
 }
 
 message Root {
@@ -89,6 +109,8 @@ message File {
   // A system folder of the default notes root (Plans and the like): it can't
   // be renamed or deleted.
   bool system = 9;
+  // Server roots: the folder is a git repo (has a .git entry).
+  bool is_git_repo = 14;
   // Task roots: the task plan view of the entry.
   TaskInfo task = 12;
   // Notes roots: the chat bound to this note, or to this folder's section
@@ -135,6 +157,8 @@ message ListFilesRequest {
   int32 depth = 4;
   // Repo roots: include files .gitignore hides.
   bool show_ignored = 5;
+  // Server roots: include folders whose names start with a dot.
+  bool show_hidden = 7;
   // Notes roots: list only the paths bound to a chat (notes and section
   // folders), each with note_chat set; path and recursive are ignored.
   bool note_chats = 6;
@@ -148,6 +172,16 @@ message ListFilesResponse {
   string root_path = 3;
   // Project files: space the folder uses and what its disk has left.
   FileStorage storage = 4;
+  // Server roots: the folder listed (absolute), its parent (empty at a drive
+  // or file system root), and on Windows the drives and WSL homes to start from.
+  string parent = 5;
+  repeated string drives = 6;
+  repeated BrowseRoot browse_roots = 7;
+}
+
+message BrowseRoot {
+  string label = 1;
+  string path = 2;
 }
 
 message FileStorage {
@@ -250,11 +284,52 @@ message FileSearchResult {
   // Repo text matches: set on each line of a match that crosses line breaks
   // (a multi-line regex); every piece shares the id, unique within the path.
   optional int32 group = 8;
+  // Project roots: the member repo the path belongs to, and its name.
+  string repo_id = 9;
+  string repo_name = 10;
 }
 
 message SearchFilesResponse {
   repeated FileSearchResult results = 1;
   bool truncated = 2;
+  // Project roots: how each member fared.
+  ProjectSearchSummary project = 3;
+}
+
+message ProjectSearchSummary {
+  // "complete", "partial" (some members did not answer), "failed" (no live
+  // member answered) or "no-searchable-members".
+  string status = 1;
+  int32 member_count = 2;
+  int32 searchable_member_count = 3;
+  int32 searched_member_count = 4;
+  int32 unavailable_member_count = 5;
+  int32 failed_member_count = 6;
+  // Text search: members with matches (or cut by a cap), in member order.
+  repeated ProjectSearchMember members = 7;
+  // Text search: members that could not be searched, in member order.
+  repeated ProjectSearchFailure failures = 8;
+  // Text search: matches returned across members, and the cap applied.
+  int32 total_matches = 9;
+  int32 limit = 10;
+}
+
+message ProjectSearchMember {
+  string repo_id = 1;
+  string repo_name = 2;
+  // Matches the member found before the shared cap was applied.
+  int32 total_matches = 3;
+  bool truncated = 4;
+}
+
+message ProjectSearchFailure {
+  string repo_id = 1;
+  // Absent when the repo itself is gone.
+  optional string repo_name = 2;
+  // "stale" (removed or folder missing), "unavailable" (not a usable Git
+  // repo for this search) or "error".
+  string reason = 3;
+  string message = 4;
 }
 
 message RootInfo {
@@ -351,6 +426,8 @@ message ResolveFileRequest {
   // Check the path is an HTML file that may be embedded (INVALID_ARGUMENT
   // otherwise); answers only path, its real path.
   bool html = 3;
+  // Answer only path, spelled as the repo's file system spells it.
+  bool identity = 4;
 }
 
 message ResolveFileResponse {
@@ -360,3 +437,55 @@ message ResolveFileResponse {
   string name = 4;
   int64 size = 5;
 }
+
+message ReplaceTextRequest {
+  // A repo root.
+  Root root = 1;
+  // The search that found the spans, with its switches.
+  string query = 2;
+  string replacement = 3;
+  bool case_sensitive = 4;
+  bool whole_word = 5;
+  bool regex = 6;
+  // Carry each match's casing over to the replacement.
+  bool preserve_case = 7;
+  repeated ReplaceTextFile files = 8;
+}
+
+// Every span to rewrite in one file.
+message ReplaceTextFile {
+  // Root-relative, `/` separators.
+  string path = 1;
+  repeated ReplaceTextTarget targets = 2;
+}
+
+message ReplaceTextTarget {
+  // One-based line number.
+  int32 line = 1;
+  // The line's full text at search time, without its terminator.
+  string text = 2;
+  // UTF-16 offsets of the match within text: start, and one past the end.
+  int32 start_column = 3;
+  int32 end_column = 4;
+}
+
+message ReplaceTextResponse {
+  int32 replaced_matches = 1;
+  int32 replaced_files = 2;
+  repeated ReplaceTextSkip skipped = 3;
+}
+
+message ReplaceTextSkip {
+  string path = 1;
+  // "stale" (changed since the search), "missing" or "unreadable".
+  string reason = 2;
+  string message = 3;
+}
+
+message RevealFileRequest {
+  // A repo root.
+  Root root = 1;
+  string path = 2;
+}
+
+message RevealFileResponse {}

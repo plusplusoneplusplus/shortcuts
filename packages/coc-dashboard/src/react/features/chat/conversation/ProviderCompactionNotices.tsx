@@ -2,6 +2,7 @@ import React from 'react';
 import { cn, Spinner } from '../../../ui';
 import type { ClientTimelineItem } from '../../../types/dashboard';
 import { describeProviderCompaction, providerCompactions } from './providerCompaction';
+import { CompactionDivider } from './CompactionDivider';
 
 export interface ProviderCompactionNoticesProps {
     timeline: ClientTimelineItem[] | undefined;
@@ -20,6 +21,9 @@ export function ProviderCompactionNotices({ timeline, streaming }: ProviderCompa
         <div className="mt-1.5 flex flex-col gap-1" data-testid="provider-compaction-notices">
             {compactions.map(compaction => {
                 const running = streaming && compaction.phase === 'started';
+                if (compaction.phase === 'completed') {
+                    return <CompactionDivider key={compaction.id} title={describeProviderCompaction(compaction, streaming)} />;
+                }
                 return (
                     <div
                         key={compaction.id}

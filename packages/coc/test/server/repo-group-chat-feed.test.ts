@@ -23,6 +23,8 @@ import {
 } from '../../src/server/workspaces/repo-group-chat-feed';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
 import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
+import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
+import { projectRpcListener } from './helpers/project-rpc-server';
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
 import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
@@ -575,7 +577,10 @@ describe('GET /api/repo-groups/:id/chats', () => {
                 return { running: [], queued: [] };
             },
         });
-        server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
+        const rest = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
+        const rpc = projectRpcListener({ dataDir, store });
+        // Group create/edit are ProjectService; the chat feed stays a route.
+        server = http.createServer((req, res) => (req.url?.startsWith('/rpc/') ? rpc(req, res) : rest(req, res)));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -587,6 +592,10 @@ describe('GET /api/repo-groups/:id/chats', () => {
     });
 
     async function call(method: string, url: string, body?: unknown) {
+        if (isRepoGroupWireRequest(`${baseUrl}${url}`, method)) {
+            const wired = await repoGroupRequest(`${baseUrl}${url}`, { method, body });
+            return { status: wired.status, body: wired.body ? JSON.parse(wired.body) : undefined };
+        }
         const res = await fetch(`${baseUrl}${url}`, {
             method,
             ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),

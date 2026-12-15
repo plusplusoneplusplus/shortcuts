@@ -23,6 +23,8 @@ import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { FileService, createCocClient, createCocTransport, createServerFilesFacade } from '@plusplusoneplusplus/coc-api';
 
 // ============================================================================
 // Helpers
@@ -1097,7 +1099,18 @@ describe('API Handler', () => {
     // Filesystem browse endpoint
     // ========================================================================
 
-    describe('Filesystem browse endpoint', () => {
+    describe('Server folder browse (FileService ListFiles, server root)', () => {
+        /** The old `GET /api/fs/browse` answer, read over the server's FileService. */
+        async function browse(srv: ExecutionServer, dir: string, showHidden = false): Promise<{ status: number; body: string }> {
+            const files = createServerFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: srv.url })));
+            try {
+                return { status: 200, body: JSON.stringify(await files.browseFolders(dir, { showHidden })) };
+            } catch (err) {
+                if (!(err instanceof ConnectError)) {throw err;}
+                return { status: err.code === Code.NotFound ? 404 : 500, body: JSON.stringify({ error: err.rawMessage }) };
+            }
+        }
+
         it('should browse a valid directory', async () => {
             const srv = await startServer();
             // Create a temp dir with subdirectories
@@ -1106,7 +1119,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, 'subdir-b'));
             fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'hello');
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(tmpDir);
@@ -1124,16 +1137,16 @@ describe('API Handler', () => {
             const srv = await startServer();
             const fakePath = path.join(os.tmpdir(), 'nonexistent-browse-' + Date.now());
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(fakePath)}`);
+            const res = await browse(srv, fakePath);
             expect(res.status).toBe(404);
             const body = JSON.parse(res.body);
-            expect(body.error).toContain('not found');
+            expect(body.error).toMatch(/not found/i);
         });
 
         it('should default to home directory when no path provided', async () => {
             const srv = await startServer();
 
-            const res = await request(`${srv.url}/api/fs/browse`);
+            const res = await browse(srv, '');
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(os.homedir());
@@ -1144,7 +1157,7 @@ describe('API Handler', () => {
             const srv = await startServer();
             const parentDir = path.dirname(os.homedir());
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(parentDir)}`);
+            const res = await browse(srv, parentDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.path).toBe(parentDir);
@@ -1159,7 +1172,7 @@ describe('API Handler', () => {
             const homeDir = os.homedir();
             const currentDriveRoot = path.parse(homeDir).root;
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(homeDir)}`);
+            const res = await browse(srv, homeDir);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(Array.isArray(body.drives)).toBe(true);
@@ -1172,7 +1185,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, '.hidden'));
             fs.mkdirSync(path.join(tmpDir, 'visible'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(1);
             expect(body.entries[0].name).toBe('visible');
@@ -1186,7 +1199,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, '.hidden'));
             fs.mkdirSync(path.join(tmpDir, 'visible'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}&showHidden=true`);
+            const res = await browse(srv, tmpDir, true);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(2);
             const names = body.entries.map((e: any) => e.name);
@@ -1204,7 +1217,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(gitRepo, '.git'));
             fs.mkdirSync(path.join(tmpDir, 'not-a-repo'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             expect(body.entries).toHaveLength(2);
 
@@ -1223,7 +1236,7 @@ describe('API Handler', () => {
             fs.mkdirSync(path.join(tmpDir, 'alpha'));
             fs.mkdirSync(path.join(tmpDir, 'bravo'));
 
-            const res = await request(`${srv.url}/api/fs/browse?path=${encodeURIComponent(tmpDir)}`);
+            const res = await browse(srv, tmpDir);
             const body = JSON.parse(res.body);
             const names = body.entries.map((e: any) => e.name);
             expect(names).toEqual(['alpha', 'bravo', 'charlie']);

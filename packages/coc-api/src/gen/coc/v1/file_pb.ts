@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/file.proto.
  */
 export const file_coc_v1_file: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb2MvdjEvZmlsZS5wcm90bxIGY29jLnYxIkAKBFJvb3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRuYW1lGAMgASgJIvYBCgRGaWxlEgwKBHBhdGgYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZpc19kaXIYAyABKAgSDAoEc2l6ZRgEIAEoAxIQCghyZXZpc2lvbhgFIAEoCRIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwaW5uZWQYByABKAgSDQoFb3JkZXIYCCADKAkSDgoGc3lzdGVtGAkgASgIEh4KBHRhc2sYDCABKAsyEC5jb2MudjEuVGFza0luZm8SIwoJbm90ZV9jaGF0GA0gASgLMhAuY29jLnYxLk5vdGVDaGF0IksKCE5vdGVDaGF0Eg8KB2NoYXRfaWQYASABKAkSLgoKY3JlYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiyAEKCFRhc2tJbmZvEg0KBWRlcHRoGAEgASgFEhYKDnRhc2tfcm9vdF9wYXRoGAIgASgJEhUKDWFic29sdXRlX3BhdGgYAyABKAkSFQoNcmVsYXRpdmVfcGF0aBgEIAEoCRIRCgliYXNlX25hbWUYBSABKAkSEAoIZG9jX3R5cGUYBiABKAkSDgoGc3RhdHVzGAcgASgJEhAKCGFyY2hpdmVkGAggASgIEg8KB2dyb3VwZWQYCSABKAgSDwoHY29udGV4dBgKIAEoCCKIAQoQTGlzdEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIRCglyZWN1cnNpdmUYAyABKAgSDQoFZGVwdGgYBCABKAUSFAoMc2hvd19pZ25vcmVkGAUgASgIEhIKCm5vdGVfY2hhdHMYBiABKAgifAoRTGlzdEZpbGVzUmVzcG9uc2USGwoFZmlsZXMYASADKAsyDC5jb2MudjEuRmlsZRIRCgl0cnVuY2F0ZWQYAiABKAgSEQoJcm9vdF9wYXRoGAMgASgJEiQKB3N0b3JhZ2UYBCABKAsyEy5jb2MudjEuRmlsZVN0b3JhZ2UiSQoLRmlsZVN0b3JhZ2USEgoKdXNlZF9ieXRlcxgBIAEoAxIXCgpmcmVlX2J5dGVzGAIgASgDSACIAQFCDQoLX2ZyZWVfYnl0ZXMiOgoOR2V0RmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkiYQoPR2V0RmlsZVJlc3BvbnNlEhoKBGZpbGUYASABKAsyDC5jb2MudjEuRmlsZRIPCgdjb250ZW50GAIgASgJEg4KBmJpbmFyeRgDIAEoCBIRCgltaW1lX3R5cGUYBCABKAkibgoRQ3JlYXRlRmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkSDgoGaXNfZGlyGAMgASgIEg8KB2NvbnRlbnQYBCABKAkSDgoGYmluYXJ5GAUgASgIIjAKEkNyZWF0ZUZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUi6gEKEVVwZGF0ZUZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJEhoKBGZpbGUYAyABKAsyDC5jb2MudjEuRmlsZRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDwoHY29udGVudBgFIAEoCRIOCgZiaW5hcnkYBiABKAgSFQoNYmFzZV9yZXZpc2lvbhgHIAEoCRImChBkZXN0aW5hdGlvbl9yb290GAggASgLMgwuY29jLnYxLlJvb3QiMAoSVXBkYXRlRmlsZVJlc3BvbnNlEhoKBGZpbGUYASABKAsyDC5jb2MudjEuRmlsZSI9ChFEZWxldGVGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCSIUChJEZWxldGVGaWxlUmVzcG9uc2UikQIKElNlYXJjaEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDQoFcXVlcnkYAiABKAkSDwoHY29udGVudBgDIAEoCBIMCgRwYXRoGAQgASgJEhYKDmNhc2Vfc2Vuc2l0aXZlGAUgASgIEhIKCndob2xlX3dvcmQYBiABKAgSDQoFcmVnZXgYByABKAgSDQoFbGltaXQYCCABKAUSFAoMc2hvd19pZ25vcmVkGAkgASgIEhQKDHRyYWNrZWRfb25seRgKIAEoCBIZChFpbmNsdWRlX3VudHJhY2tlZBgLIAEoCBIPCgdpbmNsdWRlGAwgAygJEg8KB2V4Y2x1ZGUYDSADKAkirwEKEEZpbGVTZWFyY2hSZXN1bHQSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEgwKBHRleHQYAyABKAkSJQoKaGlnaGxpZ2h0cxgEIAMoCzIRLmNvYy52MS5UZXh0UmFuZ2USDQoFc2NvcmUYBSABKAESDgoGYmVmb3JlGAYgAygJEg0KBWFmdGVyGAcgAygJEhIKBWdyb3VwGAggASgFSACIAQFCCAoGX2dyb3VwIlMKE1NlYXJjaEZpbGVzUmVzcG9uc2USKQoHcmVzdWx0cxgBIAMoCzIYLmNvYy52MS5GaWxlU2VhcmNoUmVzdWx0EhEKCXRydW5jYXRlZBgCIAEoCCJcCghSb290SW5mbxIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDQoFbGFiZWwYAiABKAkSEgoKaXNfZGVmYXVsdBgDIAEoCBIRCglwcm90ZWN0ZWQYBCABKAgiPgoQTGlzdFJvb3RzUmVxdWVzdBIeCgRraW5kGAEgASgOMhAuY29jLnYxLlJvb3RLaW5kEgoKAmlkGAIgASgJIkwKEUxpc3RSb290c1Jlc3BvbnNlEh8KBXJvb3RzGAEgAygLMhAuY29jLnYxLlJvb3RJbmZvEhYKDm1heF9hZGRpdGlvbmFsGAIgASgFIk0KEUNyZWF0ZVJvb3RSZXF1ZXN0Eh4KBGtpbmQYASABKA4yEC5jb2MudjEuUm9vdEtpbmQSCgoCaWQYAiABKAkSDAoEcGF0aBgDIAEoCSI0ChJDcmVhdGVSb290UmVzcG9uc2USHgoEcm9vdBgBIAEoCzIQLmNvYy52MS5Sb290SW5mbyIvChFEZWxldGVSb290UmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QiFAoSRGVsZXRlUm9vdFJlc3BvbnNlIlEKElByZXZpZXdGaWxlUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgwKBHBhdGgYAiABKAkSEgoFbGluZXMYAyABKAVIAIgBAUIICgZfbGluZXMiLAoMUHJldmlld0VudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIItgCChNQcmV2aWV3RmlsZVJlc3BvbnNlEiEKBGtpbmQYASABKA4yEy5jb2MudjEuUHJldmlld0tpbmQSDAoEcGF0aBgCIAEoCRIYChByZXNvbHZlZF9yZXBvX2lkGAMgASgJEgwKBG5hbWUYBCABKAkSDAoEc2l6ZRgFIAEoAxINCgVsaW5lcxgGIAMoCRITCgt0b3RhbF9saW5lcxgHIAEoBRIRCgl0cnVuY2F0ZWQYCCABKAgSEAoIbGFuZ3VhZ2UYCSABKAkSEAoIbXRpbWVfbXMYCiABKAESFAoHY29udGVudBgLIAEoCUgAiAEBEhEKCW1pbWVfdHlwZRgMIAEoCRIMCgRkYXRhGA0gASgMEiUKB2VudHJpZXMYDiADKAsyFC5jb2MudjEuUHJldmlld0VudHJ5EhUKDXRvdGFsX2VudHJpZXMYDyABKAVCCgoIX2NvbnRlbnQiQQoSUmVzb2x2ZUZpbGVSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDAoEcGF0aBgCIAEoCRIMCgRodG1sGAMgASgIImkKE1Jlc29sdmVGaWxlUmVzcG9uc2USDgoGaXNfZGlyGAEgASgIEgwKBHBhdGgYAiABKAkSGAoQcmVzb2x2ZWRfcmVwb19pZBgDIAEoCRIMCgRuYW1lGAQgASgJEgwKBHNpemUYBSABKAMqgAEKCFJvb3RLaW5kEhkKFVJPT1RfS0lORF9VTlNQRUNJRklFRBAAEhIKDlJPT1RfS0lORF9SRVBPEAESEwoPUk9PVF9LSU5EX05PVEVTEAISGwoXUk9PVF9LSU5EX1BST0pFQ1RfRklMRVMQAxITCg9ST09UX0tJTkRfVEFTS1MQBCqYAQoLUHJldmlld0tpbmQSHAoYUFJFVklFV19LSU5EX1VOU1BFQ0lGSUVEEAASFQoRUFJFVklFV19LSU5EX0ZJTEUQARIaChZQUkVWSUVXX0tJTkRfRElSRUNUT1JZEAISFgoSUFJFVklFV19LSU5EX0lNQUdFEAMSIAocUFJFVklFV19LSU5EX0lNQUdFX1RPT19MQVJHRRAEMv4FCgtGaWxlU2VydmljZRJACglMaXN0RmlsZXMSGC5jb2MudjEuTGlzdEZpbGVzUmVxdWVzdBoZLmNvYy52MS5MaXN0RmlsZXNSZXNwb25zZRI6CgdHZXRGaWxlEhYuY29jLnYxLkdldEZpbGVSZXF1ZXN0GhcuY29jLnYxLkdldEZpbGVSZXNwb25zZRJDCgpDcmVhdGVGaWxlEhkuY29jLnYxLkNyZWF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZUZpbGVSZXNwb25zZRJDCgpVcGRhdGVGaWxlEhkuY29jLnYxLlVwZGF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLlVwZGF0ZUZpbGVSZXNwb25zZRJDCgpEZWxldGVGaWxlEhkuY29jLnYxLkRlbGV0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZUZpbGVSZXNwb25zZRJGCgtTZWFyY2hGaWxlcxIaLmNvYy52MS5TZWFyY2hGaWxlc1JlcXVlc3QaGy5jb2MudjEuU2VhcmNoRmlsZXNSZXNwb25zZRJACglMaXN0Um9vdHMSGC5jb2MudjEuTGlzdFJvb3RzUmVxdWVzdBoZLmNvYy52MS5MaXN0Um9vdHNSZXNwb25zZRJDCgpDcmVhdGVSb290EhkuY29jLnYxLkNyZWF0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZVJvb3RSZXNwb25zZRJDCgpEZWxldGVSb290EhkuY29jLnYxLkRlbGV0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZVJvb3RSZXNwb25zZRJGCgtQcmV2aWV3RmlsZRIaLmNvYy52MS5QcmV2aWV3RmlsZVJlcXVlc3QaGy5jb2MudjEuUHJldmlld0ZpbGVSZXNwb25zZRJGCgtSZXNvbHZlRmlsZRIaLmNvYy52MS5SZXNvbHZlRmlsZVJlcXVlc3QaGy5jb2MudjEuUmVzb2x2ZUZpbGVSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChFjb2MvdjEvZmlsZS5wcm90bxIGY29jLnYxIkAKBFJvb3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRuYW1lGAMgASgJIosCCgRGaWxlEgwKBHBhdGgYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZpc19kaXIYAyABKAgSDAoEc2l6ZRgEIAEoAxIQCghyZXZpc2lvbhgFIAEoCRIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwaW5uZWQYByABKAgSDQoFb3JkZXIYCCADKAkSDgoGc3lzdGVtGAkgASgIEhMKC2lzX2dpdF9yZXBvGA4gASgIEh4KBHRhc2sYDCABKAsyEC5jb2MudjEuVGFza0luZm8SIwoJbm90ZV9jaGF0GA0gASgLMhAuY29jLnYxLk5vdGVDaGF0IksKCE5vdGVDaGF0Eg8KB2NoYXRfaWQYASABKAkSLgoKY3JlYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiyAEKCFRhc2tJbmZvEg0KBWRlcHRoGAEgASgFEhYKDnRhc2tfcm9vdF9wYXRoGAIgASgJEhUKDWFic29sdXRlX3BhdGgYAyABKAkSFQoNcmVsYXRpdmVfcGF0aBgEIAEoCRIRCgliYXNlX25hbWUYBSABKAkSEAoIZG9jX3R5cGUYBiABKAkSDgoGc3RhdHVzGAcgASgJEhAKCGFyY2hpdmVkGAggASgIEg8KB2dyb3VwZWQYCSABKAgSDwoHY29udGV4dBgKIAEoCCKdAQoQTGlzdEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIRCglyZWN1cnNpdmUYAyABKAgSDQoFZGVwdGgYBCABKAUSFAoMc2hvd19pZ25vcmVkGAUgASgIEhMKC3Nob3dfaGlkZGVuGAcgASgIEhIKCm5vdGVfY2hhdHMYBiABKAgixgEKEUxpc3RGaWxlc1Jlc3BvbnNlEhsKBWZpbGVzGAEgAygLMgwuY29jLnYxLkZpbGUSEQoJdHJ1bmNhdGVkGAIgASgIEhEKCXJvb3RfcGF0aBgDIAEoCRIkCgdzdG9yYWdlGAQgASgLMhMuY29jLnYxLkZpbGVTdG9yYWdlEg4KBnBhcmVudBgFIAEoCRIOCgZkcml2ZXMYBiADKAkSKAoMYnJvd3NlX3Jvb3RzGAcgAygLMhIuY29jLnYxLkJyb3dzZVJvb3QiKQoKQnJvd3NlUm9vdBINCgVsYWJlbBgBIAEoCRIMCgRwYXRoGAIgASgJIkkKC0ZpbGVTdG9yYWdlEhIKCnVzZWRfYnl0ZXMYASABKAMSFwoKZnJlZV9ieXRlcxgCIAEoA0gAiAEBQg0KC19mcmVlX2J5dGVzIjoKDkdldEZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJImEKD0dldEZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUSDwoHY29udGVudBgCIAEoCRIOCgZiaW5hcnkYAyABKAgSEQoJbWltZV90eXBlGAQgASgJIm4KEUNyZWF0ZUZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJEg4KBmlzX2RpchgDIAEoCBIPCgdjb250ZW50GAQgASgJEg4KBmJpbmFyeRgFIAEoCCIwChJDcmVhdGVGaWxlUmVzcG9uc2USGgoEZmlsZRgBIAEoCzIMLmNvYy52MS5GaWxlIuoBChFVcGRhdGVGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIaCgRmaWxlGAMgASgLMgwuY29jLnYxLkZpbGUSLwoLdXBkYXRlX21hc2sYBCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEg8KB2NvbnRlbnQYBSABKAkSDgoGYmluYXJ5GAYgASgIEhUKDWJhc2VfcmV2aXNpb24YByABKAkSJgoQZGVzdGluYXRpb25fcm9vdBgIIAEoCzIMLmNvYy52MS5Sb290IjAKElVwZGF0ZUZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUiPQoRRGVsZXRlRmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkiFAoSRGVsZXRlRmlsZVJlc3BvbnNlIpECChJTZWFyY2hGaWxlc1JlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290Eg0KBXF1ZXJ5GAIgASgJEg8KB2NvbnRlbnQYAyABKAgSDAoEcGF0aBgEIAEoCRIWCg5jYXNlX3NlbnNpdGl2ZRgFIAEoCBISCgp3aG9sZV93b3JkGAYgASgIEg0KBXJlZ2V4GAcgASgIEg0KBWxpbWl0GAggASgFEhQKDHNob3dfaWdub3JlZBgJIAEoCBIUCgx0cmFja2VkX29ubHkYCiABKAgSGQoRaW5jbHVkZV91bnRyYWNrZWQYCyABKAgSDwoHaW5jbHVkZRgMIAMoCRIPCgdleGNsdWRlGA0gAygJItMBChBGaWxlU2VhcmNoUmVzdWx0EgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoBRIMCgR0ZXh0GAMgASgJEiUKCmhpZ2hsaWdodHMYBCADKAsyES5jb2MudjEuVGV4dFJhbmdlEg0KBXNjb3JlGAUgASgBEg4KBmJlZm9yZRgGIAMoCRINCgVhZnRlchgHIAMoCRISCgVncm91cBgIIAEoBUgAiAEBEg8KB3JlcG9faWQYCSABKAkSEQoJcmVwb19uYW1lGAogASgJQggKBl9ncm91cCKCAQoTU2VhcmNoRmlsZXNSZXNwb25zZRIpCgdyZXN1bHRzGAEgAygLMhguY29jLnYxLkZpbGVTZWFyY2hSZXN1bHQSEQoJdHJ1bmNhdGVkGAIgASgIEi0KB3Byb2plY3QYAyABKAsyHC5jb2MudjEuUHJvamVjdFNlYXJjaFN1bW1hcnkivwIKFFByb2plY3RTZWFyY2hTdW1tYXJ5Eg4KBnN0YXR1cxgBIAEoCRIUCgxtZW1iZXJfY291bnQYAiABKAUSHwoXc2VhcmNoYWJsZV9tZW1iZXJfY291bnQYAyABKAUSHQoVc2VhcmNoZWRfbWVtYmVyX2NvdW50GAQgASgFEiAKGHVuYXZhaWxhYmxlX21lbWJlcl9jb3VudBgFIAEoBRIbChNmYWlsZWRfbWVtYmVyX2NvdW50GAYgASgFEiwKB21lbWJlcnMYByADKAsyGy5jb2MudjEuUHJvamVjdFNlYXJjaE1lbWJlchIuCghmYWlsdXJlcxgIIAMoCzIcLmNvYy52MS5Qcm9qZWN0U2VhcmNoRmFpbHVyZRIVCg10b3RhbF9tYXRjaGVzGAkgASgFEg0KBWxpbWl0GAogASgFImMKE1Byb2plY3RTZWFyY2hNZW1iZXISDwoHcmVwb19pZBgBIAEoCRIRCglyZXBvX25hbWUYAiABKAkSFQoNdG90YWxfbWF0Y2hlcxgDIAEoBRIRCgl0cnVuY2F0ZWQYBCABKAgibgoUUHJvamVjdFNlYXJjaEZhaWx1cmUSDwoHcmVwb19pZBgBIAEoCRIWCglyZXBvX25hbWUYAiABKAlIAIgBARIOCgZyZWFzb24YAyABKAkSDwoHbWVzc2FnZRgEIAEoCUIMCgpfcmVwb19uYW1lIlwKCFJvb3RJbmZvEhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBINCgVsYWJlbBgCIAEoCRISCgppc19kZWZhdWx0GAMgASgIEhEKCXByb3RlY3RlZBgEIAEoCCI+ChBMaXN0Um9vdHNSZXF1ZXN0Eh4KBGtpbmQYASABKA4yEC5jb2MudjEuUm9vdEtpbmQSCgoCaWQYAiABKAkiTAoRTGlzdFJvb3RzUmVzcG9uc2USHwoFcm9vdHMYASADKAsyEC5jb2MudjEuUm9vdEluZm8SFgoObWF4X2FkZGl0aW9uYWwYAiABKAUiTQoRQ3JlYXRlUm9vdFJlcXVlc3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRwYXRoGAMgASgJIjQKEkNyZWF0ZVJvb3RSZXNwb25zZRIeCgRyb290GAEgASgLMhAuY29jLnYxLlJvb3RJbmZvIi8KEURlbGV0ZVJvb3RSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdCIUChJEZWxldGVSb290UmVzcG9uc2UiUQoSUHJldmlld0ZpbGVSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDAoEcGF0aBgCIAEoCRISCgVsaW5lcxgDIAEoBUgAiAEBQggKBl9saW5lcyIsCgxQcmV2aWV3RW50cnkSDAoEbmFtZRgBIAEoCRIOCgZpc19kaXIYAiABKAgi2AIKE1ByZXZpZXdGaWxlUmVzcG9uc2USIQoEa2luZBgBIAEoDjITLmNvYy52MS5QcmV2aWV3S2luZBIMCgRwYXRoGAIgASgJEhgKEHJlc29sdmVkX3JlcG9faWQYAyABKAkSDAoEbmFtZRgEIAEoCRIMCgRzaXplGAUgASgDEg0KBWxpbmVzGAYgAygJEhMKC3RvdGFsX2xpbmVzGAcgASgFEhEKCXRydW5jYXRlZBgIIAEoCBIQCghsYW5ndWFnZRgJIAEoCRIQCghtdGltZV9tcxgKIAEoARIUCgdjb250ZW50GAsgASgJSACIAQESEQoJbWltZV90eXBlGAwgASgJEgwKBGRhdGEYDSABKAwSJQoHZW50cmllcxgOIAMoCzIULmNvYy52MS5QcmV2aWV3RW50cnkSFQoNdG90YWxfZW50cmllcxgPIAEoBUIKCghfY29udGVudCJTChJSZXNvbHZlRmlsZVJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIMCgRwYXRoGAIgASgJEgwKBGh0bWwYAyABKAgSEAoIaWRlbnRpdHkYBCABKAgiaQoTUmVzb2x2ZUZpbGVSZXNwb25zZRIOCgZpc19kaXIYASABKAgSDAoEcGF0aBgCIAEoCRIYChByZXNvbHZlZF9yZXBvX2lkGAMgASgJEgwKBG5hbWUYBCABKAkSDAoEc2l6ZRgFIAEoAyLOAQoSUmVwbGFjZVRleHRSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBINCgVxdWVyeRgCIAEoCRITCgtyZXBsYWNlbWVudBgDIAEoCRIWCg5jYXNlX3NlbnNpdGl2ZRgEIAEoCBISCgp3aG9sZV93b3JkGAUgASgIEg0KBXJlZ2V4GAYgASgIEhUKDXByZXNlcnZlX2Nhc2UYByABKAgSJgoFZmlsZXMYCCADKAsyFy5jb2MudjEuUmVwbGFjZVRleHRGaWxlIksKD1JlcGxhY2VUZXh0RmlsZRIMCgRwYXRoGAEgASgJEioKB3RhcmdldHMYAiADKAsyGS5jb2MudjEuUmVwbGFjZVRleHRUYXJnZXQiWQoRUmVwbGFjZVRleHRUYXJnZXQSDAoEbGluZRgBIAEoBRIMCgR0ZXh0GAIgASgJEhQKDHN0YXJ0X2NvbHVtbhgDIAEoBRISCgplbmRfY29sdW1uGAQgASgFInEKE1JlcGxhY2VUZXh0UmVzcG9uc2USGAoQcmVwbGFjZWRfbWF0Y2hlcxgBIAEoBRIWCg5yZXBsYWNlZF9maWxlcxgCIAEoBRIoCgdza2lwcGVkGAMgAygLMhcuY29jLnYxLlJlcGxhY2VUZXh0U2tpcCJACg9SZXBsYWNlVGV4dFNraXASDAoEcGF0aBgBIAEoCRIOCgZyZWFzb24YAiABKAkSDwoHbWVzc2FnZRgDIAEoCSI9ChFSZXZlYWxGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCSIUChJSZXZlYWxGaWxlUmVzcG9uc2UqrQEKCFJvb3RLaW5kEhkKFVJPT1RfS0lORF9VTlNQRUNJRklFRBAAEhIKDlJPT1RfS0lORF9SRVBPEAESEwoPUk9PVF9LSU5EX05PVEVTEAISGwoXUk9PVF9LSU5EX1BST0pFQ1RfRklMRVMQAxITCg9ST09UX0tJTkRfVEFTS1MQBBIUChBST09UX0tJTkRfU0VSVkVSEAUSFQoRUk9PVF9LSU5EX1BST0pFQ1QQBiqYAQoLUHJldmlld0tpbmQSHAoYUFJFVklFV19LSU5EX1VOU1BFQ0lGSUVEEAASFQoRUFJFVklFV19LSU5EX0ZJTEUQARIaChZQUkVWSUVXX0tJTkRfRElSRUNUT1JZEAISFgoSUFJFVklFV19LSU5EX0lNQUdFEAMSIAocUFJFVklFV19LSU5EX0lNQUdFX1RPT19MQVJHRRAEMosHCgtGaWxlU2VydmljZRJACglMaXN0RmlsZXMSGC5jb2MudjEuTGlzdEZpbGVzUmVxdWVzdBoZLmNvYy52MS5MaXN0RmlsZXNSZXNwb25zZRI6CgdHZXRGaWxlEhYuY29jLnYxLkdldEZpbGVSZXF1ZXN0GhcuY29jLnYxLkdldEZpbGVSZXNwb25zZRJDCgpDcmVhdGVGaWxlEhkuY29jLnYxLkNyZWF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZUZpbGVSZXNwb25zZRJDCgpVcGRhdGVGaWxlEhkuY29jLnYxLlVwZGF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLlVwZGF0ZUZpbGVSZXNwb25zZRJDCgpEZWxldGVGaWxlEhkuY29jLnYxLkRlbGV0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZUZpbGVSZXNwb25zZRJGCgtTZWFyY2hGaWxlcxIaLmNvYy52MS5TZWFyY2hGaWxlc1JlcXVlc3QaGy5jb2MudjEuU2VhcmNoRmlsZXNSZXNwb25zZRJACglMaXN0Um9vdHMSGC5jb2MudjEuTGlzdFJvb3RzUmVxdWVzdBoZLmNvYy52MS5MaXN0Um9vdHNSZXNwb25zZRJDCgpDcmVhdGVSb290EhkuY29jLnYxLkNyZWF0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZVJvb3RSZXNwb25zZRJDCgpEZWxldGVSb290EhkuY29jLnYxLkRlbGV0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZVJvb3RSZXNwb25zZRJGCgtQcmV2aWV3RmlsZRIaLmNvYy52MS5QcmV2aWV3RmlsZVJlcXVlc3QaGy5jb2MudjEuUHJldmlld0ZpbGVSZXNwb25zZRJGCgtSZXNvbHZlRmlsZRIaLmNvYy52MS5SZXNvbHZlRmlsZVJlcXVlc3QaGy5jb2MudjEuUmVzb2x2ZUZpbGVSZXNwb25zZRJGCgtSZXBsYWNlVGV4dBIaLmNvYy52MS5SZXBsYWNlVGV4dFJlcXVlc3QaGy5jb2MudjEuUmVwbGFjZVRleHRSZXNwb25zZRJDCgpSZXZlYWxGaWxlEhkuY29jLnYxLlJldmVhbEZpbGVSZXF1ZXN0GhouY29jLnYxLlJldmVhbEZpbGVSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Root
@@ -105,6 +105,13 @@ export type File = Message<"coc.v1.File"> & {
    * @generated from field: bool system = 9;
    */
   system: boolean;
+
+  /**
+   * Server roots: the folder is a git repo (has a .git entry).
+   *
+   * @generated from field: bool is_git_repo = 14;
+   */
+  isGitRepo: boolean;
 
   /**
    * Task roots: the task plan view of the entry.
@@ -272,6 +279,13 @@ export type ListFilesRequest = Message<"coc.v1.ListFilesRequest"> & {
   showIgnored: boolean;
 
   /**
+   * Server roots: include folders whose names start with a dot.
+   *
+   * @generated from field: bool show_hidden = 7;
+   */
+  showHidden: boolean;
+
+  /**
    * Notes roots: list only the paths bound to a chat (notes and section
    * folders), each with note_chat set; path and recursive are ignored.
    *
@@ -316,6 +330,24 @@ export type ListFilesResponse = Message<"coc.v1.ListFilesResponse"> & {
    * @generated from field: coc.v1.FileStorage storage = 4;
    */
   storage?: FileStorage | undefined;
+
+  /**
+   * Server roots: the folder listed (absolute), its parent (empty at a drive
+   * or file system root), and on Windows the drives and WSL homes to start from.
+   *
+   * @generated from field: string parent = 5;
+   */
+  parent: string;
+
+  /**
+   * @generated from field: repeated string drives = 6;
+   */
+  drives: string[];
+
+  /**
+   * @generated from field: repeated coc.v1.BrowseRoot browse_roots = 7;
+   */
+  browseRoots: BrowseRoot[];
 };
 
 /**
@@ -324,6 +356,28 @@ export type ListFilesResponse = Message<"coc.v1.ListFilesResponse"> & {
  */
 export const ListFilesResponseSchema: GenMessage<ListFilesResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_file, 5);
+
+/**
+ * @generated from message coc.v1.BrowseRoot
+ */
+export type BrowseRoot = Message<"coc.v1.BrowseRoot"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message coc.v1.BrowseRoot.
+ * Use `create(BrowseRootSchema)` to create a new message.
+ */
+export const BrowseRootSchema: GenMessage<BrowseRoot> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 6);
 
 /**
  * @generated from message coc.v1.FileStorage
@@ -347,7 +401,7 @@ export type FileStorage = Message<"coc.v1.FileStorage"> & {
  * Use `create(FileStorageSchema)` to create a new message.
  */
 export const FileStorageSchema: GenMessage<FileStorage> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 6);
+  messageDesc(file_coc_v1_file, 7);
 
 /**
  * @generated from message coc.v1.GetFileRequest
@@ -369,7 +423,7 @@ export type GetFileRequest = Message<"coc.v1.GetFileRequest"> & {
  * Use `create(GetFileRequestSchema)` to create a new message.
  */
 export const GetFileRequestSchema: GenMessage<GetFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 7);
+  messageDesc(file_coc_v1_file, 8);
 
 /**
  * @generated from message coc.v1.GetFileResponse
@@ -403,7 +457,7 @@ export type GetFileResponse = Message<"coc.v1.GetFileResponse"> & {
  * Use `create(GetFileResponseSchema)` to create a new message.
  */
 export const GetFileResponseSchema: GenMessage<GetFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 8);
+  messageDesc(file_coc_v1_file, 9);
 
 /**
  * @generated from message coc.v1.CreateFileRequest
@@ -442,7 +496,7 @@ export type CreateFileRequest = Message<"coc.v1.CreateFileRequest"> & {
  * Use `create(CreateFileRequestSchema)` to create a new message.
  */
 export const CreateFileRequestSchema: GenMessage<CreateFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 9);
+  messageDesc(file_coc_v1_file, 10);
 
 /**
  * @generated from message coc.v1.CreateFileResponse
@@ -459,7 +513,7 @@ export type CreateFileResponse = Message<"coc.v1.CreateFileResponse"> & {
  * Use `create(CreateFileResponseSchema)` to create a new message.
  */
 export const CreateFileResponseSchema: GenMessage<CreateFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 10);
+  messageDesc(file_coc_v1_file, 11);
 
 /**
  * @generated from message coc.v1.UpdateFileRequest
@@ -521,7 +575,7 @@ export type UpdateFileRequest = Message<"coc.v1.UpdateFileRequest"> & {
  * Use `create(UpdateFileRequestSchema)` to create a new message.
  */
 export const UpdateFileRequestSchema: GenMessage<UpdateFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 11);
+  messageDesc(file_coc_v1_file, 12);
 
 /**
  * @generated from message coc.v1.UpdateFileResponse
@@ -538,7 +592,7 @@ export type UpdateFileResponse = Message<"coc.v1.UpdateFileResponse"> & {
  * Use `create(UpdateFileResponseSchema)` to create a new message.
  */
 export const UpdateFileResponseSchema: GenMessage<UpdateFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 12);
+  messageDesc(file_coc_v1_file, 13);
 
 /**
  * @generated from message coc.v1.DeleteFileRequest
@@ -560,7 +614,7 @@ export type DeleteFileRequest = Message<"coc.v1.DeleteFileRequest"> & {
  * Use `create(DeleteFileRequestSchema)` to create a new message.
  */
 export const DeleteFileRequestSchema: GenMessage<DeleteFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 13);
+  messageDesc(file_coc_v1_file, 14);
 
 /**
  * @generated from message coc.v1.DeleteFileResponse
@@ -573,7 +627,7 @@ export type DeleteFileResponse = Message<"coc.v1.DeleteFileResponse"> & {
  * Use `create(DeleteFileResponseSchema)` to create a new message.
  */
 export const DeleteFileResponseSchema: GenMessage<DeleteFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 14);
+  messageDesc(file_coc_v1_file, 15);
 
 /**
  * @generated from message coc.v1.SearchFilesRequest
@@ -665,7 +719,7 @@ export type SearchFilesRequest = Message<"coc.v1.SearchFilesRequest"> & {
  * Use `create(SearchFilesRequestSchema)` to create a new message.
  */
 export const SearchFilesRequestSchema: GenMessage<SearchFilesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 15);
+  messageDesc(file_coc_v1_file, 16);
 
 /**
  * @generated from message coc.v1.FileSearchResult
@@ -723,6 +777,18 @@ export type FileSearchResult = Message<"coc.v1.FileSearchResult"> & {
    * @generated from field: optional int32 group = 8;
    */
   group?: number | undefined;
+
+  /**
+   * Project roots: the member repo the path belongs to, and its name.
+   *
+   * @generated from field: string repo_id = 9;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string repo_name = 10;
+   */
+  repoName: string;
 };
 
 /**
@@ -730,7 +796,7 @@ export type FileSearchResult = Message<"coc.v1.FileSearchResult"> & {
  * Use `create(FileSearchResultSchema)` to create a new message.
  */
 export const FileSearchResultSchema: GenMessage<FileSearchResult> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 16);
+  messageDesc(file_coc_v1_file, 17);
 
 /**
  * @generated from message coc.v1.SearchFilesResponse
@@ -745,6 +811,13 @@ export type SearchFilesResponse = Message<"coc.v1.SearchFilesResponse"> & {
    * @generated from field: bool truncated = 2;
    */
   truncated: boolean;
+
+  /**
+   * Project roots: how each member fared.
+   *
+   * @generated from field: coc.v1.ProjectSearchSummary project = 3;
+   */
+  project?: ProjectSearchSummary | undefined;
 };
 
 /**
@@ -752,7 +825,149 @@ export type SearchFilesResponse = Message<"coc.v1.SearchFilesResponse"> & {
  * Use `create(SearchFilesResponseSchema)` to create a new message.
  */
 export const SearchFilesResponseSchema: GenMessage<SearchFilesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 17);
+  messageDesc(file_coc_v1_file, 18);
+
+/**
+ * @generated from message coc.v1.ProjectSearchSummary
+ */
+export type ProjectSearchSummary = Message<"coc.v1.ProjectSearchSummary"> & {
+  /**
+   * "complete", "partial" (some members did not answer), "failed" (no live
+   * member answered) or "no-searchable-members".
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: int32 member_count = 2;
+   */
+  memberCount: number;
+
+  /**
+   * @generated from field: int32 searchable_member_count = 3;
+   */
+  searchableMemberCount: number;
+
+  /**
+   * @generated from field: int32 searched_member_count = 4;
+   */
+  searchedMemberCount: number;
+
+  /**
+   * @generated from field: int32 unavailable_member_count = 5;
+   */
+  unavailableMemberCount: number;
+
+  /**
+   * @generated from field: int32 failed_member_count = 6;
+   */
+  failedMemberCount: number;
+
+  /**
+   * Text search: members with matches (or cut by a cap), in member order.
+   *
+   * @generated from field: repeated coc.v1.ProjectSearchMember members = 7;
+   */
+  members: ProjectSearchMember[];
+
+  /**
+   * Text search: members that could not be searched, in member order.
+   *
+   * @generated from field: repeated coc.v1.ProjectSearchFailure failures = 8;
+   */
+  failures: ProjectSearchFailure[];
+
+  /**
+   * Text search: matches returned across members, and the cap applied.
+   *
+   * @generated from field: int32 total_matches = 9;
+   */
+  totalMatches: number;
+
+  /**
+   * @generated from field: int32 limit = 10;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message coc.v1.ProjectSearchSummary.
+ * Use `create(ProjectSearchSummarySchema)` to create a new message.
+ */
+export const ProjectSearchSummarySchema: GenMessage<ProjectSearchSummary> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 19);
+
+/**
+ * @generated from message coc.v1.ProjectSearchMember
+ */
+export type ProjectSearchMember = Message<"coc.v1.ProjectSearchMember"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string repo_name = 2;
+   */
+  repoName: string;
+
+  /**
+   * Matches the member found before the shared cap was applied.
+   *
+   * @generated from field: int32 total_matches = 3;
+   */
+  totalMatches: number;
+
+  /**
+   * @generated from field: bool truncated = 4;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message coc.v1.ProjectSearchMember.
+ * Use `create(ProjectSearchMemberSchema)` to create a new message.
+ */
+export const ProjectSearchMemberSchema: GenMessage<ProjectSearchMember> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 20);
+
+/**
+ * @generated from message coc.v1.ProjectSearchFailure
+ */
+export type ProjectSearchFailure = Message<"coc.v1.ProjectSearchFailure"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Absent when the repo itself is gone.
+   *
+   * @generated from field: optional string repo_name = 2;
+   */
+  repoName?: string | undefined;
+
+  /**
+   * "stale" (removed or folder missing), "unavailable" (not a usable Git
+   * repo for this search) or "error".
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string message = 4;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.ProjectSearchFailure.
+ * Use `create(ProjectSearchFailureSchema)` to create a new message.
+ */
+export const ProjectSearchFailureSchema: GenMessage<ProjectSearchFailure> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 21);
 
 /**
  * @generated from message coc.v1.RootInfo
@@ -788,7 +1003,7 @@ export type RootInfo = Message<"coc.v1.RootInfo"> & {
  * Use `create(RootInfoSchema)` to create a new message.
  */
 export const RootInfoSchema: GenMessage<RootInfo> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 18);
+  messageDesc(file_coc_v1_file, 22);
 
 /**
  * @generated from message coc.v1.ListRootsRequest
@@ -812,7 +1027,7 @@ export type ListRootsRequest = Message<"coc.v1.ListRootsRequest"> & {
  * Use `create(ListRootsRequestSchema)` to create a new message.
  */
 export const ListRootsRequestSchema: GenMessage<ListRootsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 19);
+  messageDesc(file_coc_v1_file, 23);
 
 /**
  * @generated from message coc.v1.ListRootsResponse
@@ -836,7 +1051,7 @@ export type ListRootsResponse = Message<"coc.v1.ListRootsResponse"> & {
  * Use `create(ListRootsResponseSchema)` to create a new message.
  */
 export const ListRootsResponseSchema: GenMessage<ListRootsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 20);
+  messageDesc(file_coc_v1_file, 24);
 
 /**
  * @generated from message coc.v1.CreateRootRequest
@@ -865,7 +1080,7 @@ export type CreateRootRequest = Message<"coc.v1.CreateRootRequest"> & {
  * Use `create(CreateRootRequestSchema)` to create a new message.
  */
 export const CreateRootRequestSchema: GenMessage<CreateRootRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 21);
+  messageDesc(file_coc_v1_file, 25);
 
 /**
  * @generated from message coc.v1.CreateRootResponse
@@ -882,7 +1097,7 @@ export type CreateRootResponse = Message<"coc.v1.CreateRootResponse"> & {
  * Use `create(CreateRootResponseSchema)` to create a new message.
  */
 export const CreateRootResponseSchema: GenMessage<CreateRootResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 22);
+  messageDesc(file_coc_v1_file, 26);
 
 /**
  * @generated from message coc.v1.DeleteRootRequest
@@ -901,7 +1116,7 @@ export type DeleteRootRequest = Message<"coc.v1.DeleteRootRequest"> & {
  * Use `create(DeleteRootRequestSchema)` to create a new message.
  */
 export const DeleteRootRequestSchema: GenMessage<DeleteRootRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 23);
+  messageDesc(file_coc_v1_file, 27);
 
 /**
  * @generated from message coc.v1.DeleteRootResponse
@@ -914,7 +1129,7 @@ export type DeleteRootResponse = Message<"coc.v1.DeleteRootResponse"> & {
  * Use `create(DeleteRootResponseSchema)` to create a new message.
  */
 export const DeleteRootResponseSchema: GenMessage<DeleteRootResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 24);
+  messageDesc(file_coc_v1_file, 28);
 
 /**
  * @generated from message coc.v1.PreviewFileRequest
@@ -944,7 +1159,7 @@ export type PreviewFileRequest = Message<"coc.v1.PreviewFileRequest"> & {
  * Use `create(PreviewFileRequestSchema)` to create a new message.
  */
 export const PreviewFileRequestSchema: GenMessage<PreviewFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 25);
+  messageDesc(file_coc_v1_file, 29);
 
 /**
  * @generated from message coc.v1.PreviewEntry
@@ -966,7 +1181,7 @@ export type PreviewEntry = Message<"coc.v1.PreviewEntry"> & {
  * Use `create(PreviewEntrySchema)` to create a new message.
  */
 export const PreviewEntrySchema: GenMessage<PreviewEntry> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 26);
+  messageDesc(file_coc_v1_file, 30);
 
 /**
  * @generated from message coc.v1.PreviewFileResponse
@@ -1071,7 +1286,7 @@ export type PreviewFileResponse = Message<"coc.v1.PreviewFileResponse"> & {
  * Use `create(PreviewFileResponseSchema)` to create a new message.
  */
 export const PreviewFileResponseSchema: GenMessage<PreviewFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 27);
+  messageDesc(file_coc_v1_file, 31);
 
 /**
  * @generated from message coc.v1.ResolveFileRequest
@@ -1094,6 +1309,13 @@ export type ResolveFileRequest = Message<"coc.v1.ResolveFileRequest"> & {
    * @generated from field: bool html = 3;
    */
   html: boolean;
+
+  /**
+   * Answer only path, spelled as the repo's file system spells it.
+   *
+   * @generated from field: bool identity = 4;
+   */
+  identity: boolean;
 };
 
 /**
@@ -1101,7 +1323,7 @@ export type ResolveFileRequest = Message<"coc.v1.ResolveFileRequest"> & {
  * Use `create(ResolveFileRequestSchema)` to create a new message.
  */
 export const ResolveFileRequestSchema: GenMessage<ResolveFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 28);
+  messageDesc(file_coc_v1_file, 32);
 
 /**
  * @generated from message coc.v1.ResolveFileResponse
@@ -1138,7 +1360,222 @@ export type ResolveFileResponse = Message<"coc.v1.ResolveFileResponse"> & {
  * Use `create(ResolveFileResponseSchema)` to create a new message.
  */
 export const ResolveFileResponseSchema: GenMessage<ResolveFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 29);
+  messageDesc(file_coc_v1_file, 33);
+
+/**
+ * @generated from message coc.v1.ReplaceTextRequest
+ */
+export type ReplaceTextRequest = Message<"coc.v1.ReplaceTextRequest"> & {
+  /**
+   * A repo root.
+   *
+   * @generated from field: coc.v1.Root root = 1;
+   */
+  root?: Root | undefined;
+
+  /**
+   * The search that found the spans, with its switches.
+   *
+   * @generated from field: string query = 2;
+   */
+  query: string;
+
+  /**
+   * @generated from field: string replacement = 3;
+   */
+  replacement: string;
+
+  /**
+   * @generated from field: bool case_sensitive = 4;
+   */
+  caseSensitive: boolean;
+
+  /**
+   * @generated from field: bool whole_word = 5;
+   */
+  wholeWord: boolean;
+
+  /**
+   * @generated from field: bool regex = 6;
+   */
+  regex: boolean;
+
+  /**
+   * Carry each match's casing over to the replacement.
+   *
+   * @generated from field: bool preserve_case = 7;
+   */
+  preserveCase: boolean;
+
+  /**
+   * @generated from field: repeated coc.v1.ReplaceTextFile files = 8;
+   */
+  files: ReplaceTextFile[];
+};
+
+/**
+ * Describes the message coc.v1.ReplaceTextRequest.
+ * Use `create(ReplaceTextRequestSchema)` to create a new message.
+ */
+export const ReplaceTextRequestSchema: GenMessage<ReplaceTextRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 34);
+
+/**
+ * Every span to rewrite in one file.
+ *
+ * @generated from message coc.v1.ReplaceTextFile
+ */
+export type ReplaceTextFile = Message<"coc.v1.ReplaceTextFile"> & {
+  /**
+   * Root-relative, `/` separators.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: repeated coc.v1.ReplaceTextTarget targets = 2;
+   */
+  targets: ReplaceTextTarget[];
+};
+
+/**
+ * Describes the message coc.v1.ReplaceTextFile.
+ * Use `create(ReplaceTextFileSchema)` to create a new message.
+ */
+export const ReplaceTextFileSchema: GenMessage<ReplaceTextFile> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 35);
+
+/**
+ * @generated from message coc.v1.ReplaceTextTarget
+ */
+export type ReplaceTextTarget = Message<"coc.v1.ReplaceTextTarget"> & {
+  /**
+   * One-based line number.
+   *
+   * @generated from field: int32 line = 1;
+   */
+  line: number;
+
+  /**
+   * The line's full text at search time, without its terminator.
+   *
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * UTF-16 offsets of the match within text: start, and one past the end.
+   *
+   * @generated from field: int32 start_column = 3;
+   */
+  startColumn: number;
+
+  /**
+   * @generated from field: int32 end_column = 4;
+   */
+  endColumn: number;
+};
+
+/**
+ * Describes the message coc.v1.ReplaceTextTarget.
+ * Use `create(ReplaceTextTargetSchema)` to create a new message.
+ */
+export const ReplaceTextTargetSchema: GenMessage<ReplaceTextTarget> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 36);
+
+/**
+ * @generated from message coc.v1.ReplaceTextResponse
+ */
+export type ReplaceTextResponse = Message<"coc.v1.ReplaceTextResponse"> & {
+  /**
+   * @generated from field: int32 replaced_matches = 1;
+   */
+  replacedMatches: number;
+
+  /**
+   * @generated from field: int32 replaced_files = 2;
+   */
+  replacedFiles: number;
+
+  /**
+   * @generated from field: repeated coc.v1.ReplaceTextSkip skipped = 3;
+   */
+  skipped: ReplaceTextSkip[];
+};
+
+/**
+ * Describes the message coc.v1.ReplaceTextResponse.
+ * Use `create(ReplaceTextResponseSchema)` to create a new message.
+ */
+export const ReplaceTextResponseSchema: GenMessage<ReplaceTextResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 37);
+
+/**
+ * @generated from message coc.v1.ReplaceTextSkip
+ */
+export type ReplaceTextSkip = Message<"coc.v1.ReplaceTextSkip"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * "stale" (changed since the search), "missing" or "unreadable".
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string message = 3;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.ReplaceTextSkip.
+ * Use `create(ReplaceTextSkipSchema)` to create a new message.
+ */
+export const ReplaceTextSkipSchema: GenMessage<ReplaceTextSkip> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 38);
+
+/**
+ * @generated from message coc.v1.RevealFileRequest
+ */
+export type RevealFileRequest = Message<"coc.v1.RevealFileRequest"> & {
+  /**
+   * A repo root.
+   *
+   * @generated from field: coc.v1.Root root = 1;
+   */
+  root?: Root | undefined;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message coc.v1.RevealFileRequest.
+ * Use `create(RevealFileRequestSchema)` to create a new message.
+ */
+export const RevealFileRequestSchema: GenMessage<RevealFileRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 39);
+
+/**
+ * @generated from message coc.v1.RevealFileResponse
+ */
+export type RevealFileResponse = Message<"coc.v1.RevealFileResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.RevealFileResponse.
+ * Use `create(RevealFileResponseSchema)` to create a new message.
+ */
+export const RevealFileResponseSchema: GenMessage<RevealFileResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 40);
 
 /**
  * @generated from enum coc.v1.RootKind
@@ -1179,6 +1616,29 @@ export enum RootKind {
    * @generated from enum value: ROOT_KIND_TASKS = 4;
    */
   TASKS = 4,
+
+  /**
+   * The server's own file system, for the folder picker and trusted reads;
+   * id is empty and paths are absolute ("~" is the home folder). ListFiles
+   * lists one folder's sub-folders (path "" = home), with is_git_repo set and
+   * the response's parent, drives and browse_roots; GetFile reads a file
+   * (at most 1 MiB) under the server's data folder or a registered repo
+   * (PERMISSION_DENIED elsewhere).
+   *
+   * @generated from enum value: ROOT_KIND_SERVER = 5;
+   */
+  SERVER = 5,
+
+  /**
+   * Every live member repo of a project, for SearchFiles only; id is the
+   * project id. Results carry repo_id / repo_name, and the response a
+   * ProjectSearchSummary. Name search: default 50, at most 200, merged by
+   * rank. Text search: default and at most 500 lines, shared fairly across
+   * members. A member that fails is reported, not an error.
+   *
+   * @generated from enum value: ROOT_KIND_PROJECT = 6;
+   */
+  PROJECT = 6,
 }
 
 /**
@@ -1350,6 +1810,8 @@ export const FileService: GenService<{
    * ResolveFile says what a path names (file or folder, and in which repo)
    * without reading it, with PreviewFile's path rules. With html, it checks
    * the file may be shown as a sandboxed HTML preview and answers its real path.
+   * With identity, it answers only path: the repo-relative path as the repo's
+   * file system spells it (case and Unicode form), for opening one buffer per file.
    *
    * @generated from rpc coc.v1.FileService.ResolveFile
    */
@@ -1357,6 +1819,27 @@ export const FileService: GenService<{
     methodKind: "unary";
     input: typeof ResolveFileRequestSchema;
     output: typeof ResolveFileResponseSchema;
+  },
+  /**
+   * ReplaceText rewrites the matched spans a content search returned, in a
+   * repo root. A file that changed since the search is skipped and reported.
+   *
+   * @generated from rpc coc.v1.FileService.ReplaceText
+   */
+  replaceText: {
+    methodKind: "unary";
+    input: typeof ReplaceTextRequestSchema;
+    output: typeof ReplaceTextResponseSchema;
+  },
+  /**
+   * RevealFile shows a repo file in the server's OS file manager.
+   *
+   * @generated from rpc coc.v1.FileService.RevealFile
+   */
+  revealFile: {
+    methodKind: "unary";
+    input: typeof RevealFileRequestSchema;
+    output: typeof RevealFileResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_file, 0);

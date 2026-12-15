@@ -1,5 +1,7 @@
 /**
- * Client wrappers for the repo-group REST endpoints (`/api/repo-groups`).
+ * Client wrappers for repo groups (projects): CRUD and thread marks over
+ * ProjectService (api/repoGroups), plus the group search, chat feed and Pull
+ * all routes.
  *
  * A repo group is a virtual workspace referencing already-registered repo
  * workspaces; membership is validated server-side against the workspace
@@ -13,6 +15,7 @@
  * members are always ids from the one server that owns the group.
  */
 import { fetchRemoteServers } from '../utils/serverRegistry';
+import { projectSearch } from '../api/projectSearch';
 import type {
     SandboxApplyResult,
     CocRequestOptions,
@@ -31,6 +34,7 @@ import type {
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { sandboxesApi } from '../api/sandboxes';
+import { repoGroupsApi } from '../api/repoGroups';
 import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
 
 /** A group member as resolved against the live workspace registry. */
@@ -107,7 +111,7 @@ export function updateProjectThreads(
     body: { adopt: true } | { threadId: string; resolved: boolean },
     baseUrl?: string,
 ): Promise<ProjectThreadsState> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/threads`, { method: 'POST', body });
+    return repoGroupsApi(getCocClientFor(baseUrl)).updateThreads(groupId, body) as Promise<ProjectThreadsState>;
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */
@@ -179,11 +183,11 @@ export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ r
 }
 
 export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: ProjectRunOn | null }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
-    return getCocClientFor(baseUrl).request('/repo-groups', { method: 'POST', body: request });
+    return repoGroupsApi(getCocClientFor(baseUrl)).create(request) as unknown as Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }>;
 }
 
 export function getRepoGroup(groupId: string, baseUrl?: string): Promise<RepoGroupDetails> {
-    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}`);
+    return repoGroupsApi(getCocClientFor(baseUrl)).get(groupId) as Promise<RepoGroupDetails>;
 }
 
 /**
@@ -215,7 +219,7 @@ export function searchRepoGroupFiles(
     options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupFiles(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchFiles(groupId, query, options);
 }
 
 /**
@@ -232,7 +236,7 @@ export function searchRepoGroupContent(
     options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupContentSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupContent(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchContent(groupId, query, options);
 }
 
 /**
@@ -266,11 +270,11 @@ export function updateRepoGroup(groupId: string, updates: {
     /** Saved environment id; `null` detaches it. */
     environmentId?: string | null;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
-    return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
+    return repoGroupsApi(client).update(groupId, updates) as Promise<RepoGroupDetails>;
 }
 
 export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void> {
-    return getCocClientFor(baseUrl).request<void>(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    return repoGroupsApi(getCocClientFor(baseUrl)).delete(groupId);
 }
 
 /** A project's sandbox chats, from the server that owns the project (`baseUrl`; omit for this one). */
