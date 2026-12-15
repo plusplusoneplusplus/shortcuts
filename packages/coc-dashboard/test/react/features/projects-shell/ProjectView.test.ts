@@ -4,8 +4,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
 import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -145,7 +146,7 @@ describe('isThreadResolved', () => {
     });
 
     it('moves old project chats to Resolved in the overview', () => {
-        const items = panelThreads(chats, { kind: 'project', project }, null, { threads: { adoptedAt: '2026-12-10T09:30:00Z' } });
+        const items = panelThreads(chats, { kind: 'project', project }, null, { threads: { adoptedAt: ts('2026-12-10T09:30:00Z') } });
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Waiting on you', ['c3']],
             ['Working', ['t1']],
@@ -313,7 +314,7 @@ describe('sandbox thread resolution', () => {
     it('lets a later Reopen in the project outlast the server\'s older resolve', () => {
         const items = panelThreads([], { kind: 'project', project }, null, {
             sandbox: [{ ...link, resolvedAt: ts('2026-12-13T10:06:00Z') }],
-            threads: { threadMarks: { 'sandbox:rc1': { resolved: false, at: '2026-12-13T11:00:00Z' } } } as never,
+            threads: { threadMarks: { 'sandbox:rc1': create(ThreadMarkSchema, { resolved: false, markedAt: ts('2026-12-13T11:00:00Z') }) } },
         });
         expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBeUndefined();
     });

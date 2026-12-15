@@ -48,7 +48,7 @@ const deleteTerminal = vi.fn(async (_ws: string, _id: string) => undefined);
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         options: { fetch: rpcFetch({ 'ServerService/DeleteTerminal': async req => { await deleteTerminal(req.repoId, req.id); return {}; } }) },
     }),
     lookupCloneBaseUrl: () => null,
@@ -58,6 +58,7 @@ import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unifi
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { unifiedTabId } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 /** The web tab showing `coc://terminal`; its id is minted when it opens and kept after it closes. */

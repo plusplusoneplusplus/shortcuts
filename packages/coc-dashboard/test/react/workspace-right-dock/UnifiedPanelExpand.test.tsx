@@ -37,7 +37,7 @@ vi.mock('../../../src/react/features/notes/NotesView', () => ({
     NotesView: () => <textarea aria-label="Note draft" defaultValue="Draft" />,
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
-    getCocClientForWorkspace: () => ({ canvases: { list: async () => [] } }),
+    getCocClientForWorkspace: () => recordsClient({ listFiles: () => [] }),
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},
 }));
@@ -62,6 +62,7 @@ import {
     setWorkspaceDockExpanded,
     useWorkspaceDockExpanded,
 } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-expand';
 const OTHER_WS = 'ws-expand-other';

@@ -103,13 +103,14 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
     getMonacoLanguage: () => 'plaintext',
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
-    getCocClientForWorkspace: () => ({ canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) } }),
+    getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
     activateWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockActivateWorkspaceRoute(...args),
     hasWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockHasWorkspaceRoute(...args),
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
+
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite
 // is about panel behaviour, not language support.
@@ -133,6 +134,7 @@ import {
     registerExplorerQuickOpen,
 } from '../../../src/react/features/repo-detail/unified-right-panel/quickOpenRouting';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 

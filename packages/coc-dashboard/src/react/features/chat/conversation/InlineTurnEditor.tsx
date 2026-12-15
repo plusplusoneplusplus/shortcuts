@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { repoMentionEntry } from '../hooks/useRepoMentionEntries';
 import { cn } from '../../../ui/cn';
 import { AttachmentPreviews } from '../../../ui/AttachmentPreviews';
 import { RichTextInput } from '../../../shared/RichTextInput';
@@ -93,7 +94,8 @@ export function InlineTurnEditor({
     const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(workspaceId);
     const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    const repoMentions = useRepoMentions(repoGroupMembers, repoMentionsEnabled);
+    const repoMentionEntries = useMemo(() => repoGroupMembers?.map(repoMentionEntry), [repoGroupMembers]);
+    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
     const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
     const fileMentions = useFileMentions(fileMentionRepos, !pending);
     const slashCommands = useSlashCommands(skillList);

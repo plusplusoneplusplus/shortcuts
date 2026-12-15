@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const fetchSeenMap = vi.fn();
-vi.mock('../../../../src/react/hooks/preferences/seenStateApi', () => ({
-    SEEN_STATE_CHANGED_EVENT: 'coc-group-chat-seen',
+vi.mock('../../../../src/react/hooks/preferences/seenStateApi', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../src/react/hooks/preferences/seenStateApi')>(),
     fetchSeenMap: (...args: unknown[]) => fetchSeenMap(...args),
 }));
 
@@ -41,6 +41,20 @@ describe('useSeenMap', () => {
         expect(result.current).toEqual({ c1: 'old', c2: 'new' });
         act(() => emit({ workspaceId: 'a', processId: 'c1' }));
         expect(result.current).toEqual({ c2: 'new' });
+    });
+
+    it('reloads when the server announces an update to a finished chat of its workspaces', async () => {
+        fetchSeenMap.mockResolvedValue({ c1: 'old' });
+        const { result } = renderHook(() => useSeenMap(['a'], 'http://remote'));
+        await waitFor(() => expect(result.current).toEqual({ c1: 'old' }));
+        const update = (baseUrl: string, process: Record<string, unknown>) =>
+            window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl, message: { type: 'process-updated', process } } }));
+        fetchSeenMap.mockResolvedValue({ c1: 'read on the phone' });
+        update('http://other', { id: 'c1', workspaceId: 'a', status: 'completed' });
+        update('http://remote', { id: 'c9', workspaceId: 'b', status: 'completed' });
+        update('http://remote', { id: 'c1', workspaceId: 'a', status: 'completed' });
+        await waitFor(() => expect(result.current).toEqual({ c1: 'read on the phone' }));
+        expect(fetchSeenMap).toHaveBeenCalledTimes(2);
     });
 
     it('is null with no workspaces', () => {

@@ -14,8 +14,8 @@ vi.mock('../../../src/react/hooks/useApi', () => ({
     fetchApi: (path: string, options?: RequestInit) => mockFetchApi(path, options),
 }));
 
-// WorkItemsTab loads commit files from the clone's client (gitApi over
-// getCocClientForWorkspace); the git test shim answers from this fake .git,
+// WorkItemsTab loads commit files from the clone's client (gitService over
+// getCocClientForWorkspace); the git-service test shim answers from this fake .git,
 // which delegates to the same mockFetchApi so the path-based setup keeps working.
 // Spread the real module so other consumers (e.g. WorkItemAiComposer's useCocClient
 // → lookupCloneBaseUrl) keep their real implementations.

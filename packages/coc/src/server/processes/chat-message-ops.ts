@@ -312,7 +312,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
                 }),
             ),
             fields.selectedSkillNames,
-        ) + demoHistoryContext;
+        ) + (fields.browserDemo ? demoHistoryContext : textContext);
         // Measured against what the user actually typed — the style block is
         // server-injected and must not tip a message over the paste threshold.
         const isPasteExternalized = (body.content as string).length > PASTE_THRESHOLD;

@@ -12,7 +12,8 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' }),
+    // A proto Project: adoptedAt is a Timestamp.
+    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', repos: [], adoptedAt: { seconds: BigInt(Date.UTC(2026, 11, 1) / 1000), nanos: 0 } }),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { ServerChangeFeed, WatchReads, notifyOnWrites, topicsOfServerMessage } from '../../src/server/rpc/change-feed';
+import { ServerChangeFeed, WatchReads, notifyOnWrites, signalServerMessage, signalsOfServerMessage } from '../../src/server/rpc/change-feed';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -38,13 +38,46 @@ describe('ServerChangeFeed', () => {
     });
 });
 
-describe('topicsOfServerMessage', () => {
+describe('signalsOfServerMessage', () => {
     it('maps process, topology and order events', () => {
-        expect(topicsOfServerMessage({ type: 'process-updated' })).toEqual(['chats', 'projects']);
-        expect(topicsOfServerMessage({ type: 'workspace-topology-changed' })).toEqual(['chats', 'projects', 'sandboxes']);
-        expect(topicsOfServerMessage({ type: 'server-topology-changed' })).toEqual(['chats', 'projects', 'sandboxes', 'servers']);
-        expect(topicsOfServerMessage({ type: 'project-order-changed' })).toEqual(['projects']);
-        expect(topicsOfServerMessage({ type: 'git-changed' })).toEqual([]);
+        expect(signalsOfServerMessage({ type: 'process-updated', process: { id: 'p1' } } as never)).toEqual({ topics: ['chats', 'projects'], ids: ['p1'] });
+        expect(signalsOfServerMessage({ type: 'workspace-topology-changed' }).topics).toEqual(['chats', 'projects', 'repos', 'sandboxes']);
+        expect(signalsOfServerMessage({ type: 'server-topology-changed' }).topics).toEqual(['chats', 'projects', 'repos', 'sandboxes', 'servers']);
+        expect(signalsOfServerMessage({ type: 'project-order-changed' }).topics).toEqual(['projects', 'repos']);
+    });
+
+    it('maps the other store events to their topics', () => {
+        const topics = (type: string) => signalsOfServerMessage({ type }).topics;
+        expect(signalsOfServerMessage({ type: 'queue-updated', queue: { repoId: 'r1' } } as never).topics).toEqual(['queue']);
+        expect(topics('queue-updated')).toEqual([]);
+        expect(topics('tasks-changed')).toEqual(['tasks']);
+        expect(topics('schedule-run-complete')).toEqual(['schedules']);
+        expect(signalsOfServerMessage({ type: 'work-item-removed', itemId: 'w1' } as never)).toEqual({ topics: ['work_items'], ids: ['w1'] });
+        expect(topics('git-changed')).toEqual(['git']);
+        expect(topics('diff-comment-updated')).toEqual(['comments']);
+        expect(topics('tool-inventory-changed')).toEqual([]);
+        expect(signalsOfServerMessage({ type: 'notes-changed', changedPaths: ['a.md'] } as never)).toEqual({ topics: ['notes'], ids: ['a.md'] });
+        expect(signalsOfServerMessage({ type: 'comment-resolved', filePath: 'x.md' } as never)).toEqual({ topics: ['comments'], ids: ['x.md'] });
+        expect(signalsOfServerMessage({ type: 'canvas-updated', canvasId: 'cv' } as never)).toEqual({ topics: ['canvases'], ids: ['cv'] });
+        expect(signalsOfServerMessage({ type: 'ralph-session-changed', sessionId: 's1' } as never)).toEqual({ topics: ['ralph'], ids: ['s1'] });
+        expect(signalsOfServerMessage({ type: 'cron-tick', processId: 'p2' } as never)).toEqual({ topics: ['crons'], ids: ['p2'] });
+    });
+});
+
+describe('signalServerMessage', () => {
+    it('signals the feed with the event workspace and items', () => {
+        const feed = new ServerChangeFeed();
+        const heard: unknown[] = [];
+        feed.listen((topic, workspaceId, ids) => heard.push([topic, workspaceId, ids]));
+        signalServerMessage(feed, { type: 'process-added', process: { id: 'p1', workspaceId: 'ws' } } as never);
+        signalServerMessage(feed, { type: 'queue-updated', queue: { repoId: 'r1' } } as never);
+        signalServerMessage(feed, { type: 'schedule-added', repoId: 'r2' } as never);
+        expect(heard).toEqual([
+            ['chats', 'ws', ['p1']],
+            ['projects', 'ws', undefined],
+            ['queue', 'r1', undefined],
+            ['schedules', 'r2', undefined],
+        ]);
     });
 });
 

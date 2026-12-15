@@ -95,7 +95,7 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         options: { fetch: rpcFetch({ 'ServerService/DeleteTerminal': async req => { await deleteTerminal(req.repoId, req.id); return {}; } }) },
     }),
     lookupCloneBaseUrl: () => null,
@@ -114,6 +114,7 @@ import {
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { openTab, unifiedTabId } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const OTHER_WS = 'ws-2';

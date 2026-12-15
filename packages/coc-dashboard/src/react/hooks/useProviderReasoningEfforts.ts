@@ -25,8 +25,9 @@ function extractMap(data: ReasoningEffortsResponse | undefined): Record<string, 
  *   read from that clone's server and cached under a server-scoped key so two
  *   servers sharing a provider id never share entries (AC-07 DoD #4); when
  *   omitted (local clone) the default origin client + legacy bare key are used.
+ * @param enabled When false, nothing is fetched until it turns true (a cached map still shows).
  */
-export function useProviderReasoningEfforts(provider: AgentProvider, baseUrl?: string): Record<string, string> {
+export function useProviderReasoningEfforts(provider: AgentProvider, baseUrl?: string, enabled = true): Record<string, string> {
     // Seed from the session cache so a warm reopen has the map immediately.
     const [reasoningEfforts, setReasoningEfforts] = useState<Record<string, string>>(
         () => extractMap(peekConfig<ReasoningEffortsResponse>(configCacheKey.reasoningEfforts(provider, baseUrl))),
@@ -39,6 +40,7 @@ export function useProviderReasoningEfforts(provider: AgentProvider, baseUrl?: s
             setReasoningEfforts(extractMap(cached));
             return;
         }
+        if (!enabled) return;
         let cancelled = false;
         getOrFetchConfig(key, () => getModelEfforts(provider, providerTargetFor(baseUrl)))
             .then((data: ReasoningEffortsResponse) => {
@@ -49,7 +51,7 @@ export function useProviderReasoningEfforts(provider: AgentProvider, baseUrl?: s
             })
             .catch(() => { /* reasoning efforts are optional — silently ignore */ });
         return () => { cancelled = true; };
-    }, [provider, baseUrl]);
+    }, [provider, baseUrl, enabled]);
 
     return reasoningEfforts;
 }

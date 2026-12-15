@@ -150,6 +150,8 @@ describe('Connect RPC: ChatService', () => {
     let searchedFor: string[] = [];
     const skillsByRepo: Record<string, Extension[]> = {};
     let turns: Map<string, ConversationTurn[]>;
+    /** Read state per chat id, as the store's seen map keeps it. */
+    let seenMap: Record<string, string> = {};
     let rest: { method: string; url: string; body: unknown }[];
     let queueCalls: unknown[][] = [];
     /** Task bodies CreateChat enqueued. */
@@ -196,6 +198,7 @@ describe('Connect RPC: ChatService', () => {
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
+        getSeenMap: (workspaceId: string) => Object.fromEntries(Object.entries(seenMap).filter(([id]) => entries.some(e => e.id === id && e.workspaceId === workspaceId))),
         getProcessHistory: async (id: string, _ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
             const process = processes.get(id);
             if (!process) {return undefined;}
@@ -219,6 +222,7 @@ describe('Connect RPC: ChatService', () => {
 
     beforeEach(async () => {
         searchedFor = [];
+        seenMap = {};
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
         entries = [];
         processes = new Map();
@@ -388,6 +392,20 @@ describe('Connect RPC: ChatService', () => {
             ['g1', ChatKind.CHAT, ChatState.IDLE, 'Trip plan'],
             ['g2', ChatKind.CHAT, ChatState.FAILED, 'Failing'],
         ]);
+    });
+
+    it('marks finished chats unread until their end time is stored as seen', async () => {
+        addProcess({ id: 'u1', workspaceId: GLOBAL, status: 'completed', endTime: '2026-12-12T21:30:00.000Z' }, { endTime: new Date('2026-12-12T21:30:00.000Z') });
+        addProcess({ id: 'u2', workspaceId: GLOBAL, status: 'failed', endTime: '2026-12-12T21:40:00.000Z' }, { endTime: new Date('2026-12-12T21:40:00.000Z') });
+        addProcess({ id: 'u3', workspaceId: GLOBAL, status: 'running' });
+        seenMap = { u2: '2026-12-12T21:40:00.000Z' };
+        const unread = async () => Object.fromEntries((await chats().listChats({})).chats.filter(c => c.id.startsWith('u')).map(c => [c.id, c.unread]));
+        expect(await unread()).toEqual({ u1: true, u2: false, u3: false });
+        // Seen before it ended (an older turn) is still unread.
+        seenMap = { u1: '2026-12-12T21:00:00.000Z', u2: '2026-12-12T21:40:00.000Z' };
+        expect(await unread()).toEqual({ u1: true, u2: false, u3: false });
+        expect((await chats().getChat({ id: 'u2' })).chat?.unread).toBe(false);
+        expect((await chats().getChat({ id: 'u1' })).chat?.unread).toBe(true);
     });
 
     it('lists a project chat and its threads with states, hiding resolved ones unless asked', async () => {
@@ -681,6 +699,30 @@ describe('Connect RPC: ChatService', () => {
             addProcess({ id: 'g6', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'See', { images: [`data:image/png;base64,${Buffer.from(png).toString('base64')}`] })]);
             const { messages } = await chats().listMessages({ chatId: 'g6' });
             expect(messages[0].attachments.map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 'image/png', 4, 4]]);
+        });
+
+        it('lists every file a user message carried, without the file markup in its text', async () => {
+            const image = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-files-'));
+            const pdf = path.join(dir, 'spec.pdf');
+            fs.writeFileSync(pdf, Buffer.from('%PDF-1.4 x'));
+            const content = 'Look at these\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>'
+                + `\n\n<attached_file name="spec.pdf" path="${pdf}" type="application/pdf" size="10">\nA application/pdf file of 10 bytes. Read it at the path above if you need its contents.\n</attached_file>`
+                + '\n\n<attached_file name="old.md">\n# legacy\n</attached_file>';
+            addProcess({ id: 'g9', workspaceId: GLOBAL }, {}, [turn(0, 'user', content, { images: Array.from({ length: 7 }, () => image) }), turn(1, 'assistant', 'Ok')]);
+            const { messages } = await chats().listMessages({ chatId: 'g9', omitAttachmentData: true });
+            expect(messages[0].parts.map(p => p.kind.case === 'text' ? p.kind.value : '')).toEqual(['Look at these']);
+            expect(messages[0].attachments.slice(7).map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes)])).toEqual([
+                ['a8', 'notes.txt', 'text/plain', 5], ['a9', 'spec.pdf', 'application/pdf', 10], ['a10', 'old.md', 'text/plain', 8],
+            ]);
+            expect(messages[0].attachments).toHaveLength(10);
+            const text = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a8' });
+            expect(Buffer.from(text.attachment!.data).toString()).toBe('hello');
+            const file = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' });
+            expect(Buffer.from(file.attachment!.data).toString()).toBe('%PDF-1.4 x');
+            const image7 = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a7' });
+            expect([...image7.attachment!.data]).toEqual([...png]);
+            fs.rmSync(dir, { recursive: true, force: true });
         });
 
         it('caps tool calls except the kept tools', async () => {

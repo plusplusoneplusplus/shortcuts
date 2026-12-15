@@ -3,7 +3,8 @@ import { getCocClientForWorkspace, resolveCloneRoute, lookupCloneBaseUrl } from 
 import type { GitFileDiffContentResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiffSelectionRef } from '../../chat/sessionContextDrag';
 import { prReads } from '../../../api/pullRequests';
-import { gitApi } from '../../../api/git';
+import { gitService } from '../gitService';
+import { compareBaseOf, diffPatchOf, diffSidesOf, readCommitFiles } from '../gitModels';
 
 /**
  * Result of fetching a diff, including truncation metadata.
@@ -160,18 +161,18 @@ export function createCommitDiffSource(
         async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
             fetchOptions?.signal?.throwIfAborted();
             const oldPath = options?.renames?.[filePath];
-            const r = await gitApi(client()).getCommitFileDiff(workspaceId, hash, filePath, { full: fetchOptions?.full, ...(oldPath ? { oldPath } : {}) });
+            const r = await gitService(client()).diff({ repoId: workspaceId, path: filePath, oldPath: oldPath ?? '', full: fetchOptions?.full ?? false, source: { case: 'commitSha', value: hash } });
             fetchOptions?.signal?.throwIfAborted();
-            return diffResult(r);
+            return diffPatchOf(r);
         },
 
-        fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
-            return gitApi(client()).getCommitFileDiffContent(workspaceId, hash, filePath);
+        async fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
+            return diffSidesOf(await gitService(client()).diff({ repoId: workspaceId, path: filePath, sides: true, source: { case: 'commitSha', value: hash } }), filePath);
         },
 
         async fetchFullDiff(signal?: AbortSignal): Promise<string> {
             signal?.throwIfAborted();
-            const r = await gitApi(client()).getCommitDiff(workspaceId, hash);
+            const r = await gitService(client()).diff({ repoId: workspaceId, source: { case: 'commitSha', value: hash } });
             signal?.throwIfAborted();
             return r.diff ?? '';
         },
@@ -198,8 +199,8 @@ export function createCommitDiffSource(
         cacheKey: `commit:${hash}`,
 
         async fetchFileList(): Promise<string[]> {
-            const data = await gitApi(client()).listCommitFiles(workspaceId, hash);
-            return (data.files ?? []).map(f => f.path).sort();
+            const files = await readCommitFiles(client(), workspaceId, hash);
+            return files.map(f => f.path).sort();
         },
 
         diffSelectionRef: { type: 'commit', commitHash: hash },
@@ -235,13 +236,13 @@ export function createBranchRangeDiffSource(
 
         async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
             fetchOptions?.signal?.throwIfAborted();
-            const r = await gitApi(client()).getBranchRangeFileDiff(workspaceId, filePath, { full: fetchOptions?.full, base: baseMode });
+            const r = await gitService(client()).diff({ repoId: workspaceId, path: filePath, full: fetchOptions?.full ?? false, source: { case: 'compare', value: compareBaseOf(baseMode) } });
             fetchOptions?.signal?.throwIfAborted();
-            return diffResult(r);
+            return diffPatchOf(r);
         },
 
-        fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
-            return gitApi(client()).getBranchRangeFileDiffContent(workspaceId, filePath, { base: baseMode });
+        async fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
+            return diffSidesOf(await gitService(client()).diff({ repoId: workspaceId, path: filePath, sides: true, source: { case: 'compare', value: compareBaseOf(baseMode) } }), filePath);
         },
 
         commentContext(filePath: string): DiffCommentContext {
@@ -261,11 +262,6 @@ export function createBranchRangeDiffSource(
 
         cacheKey: `branch-range:${baseMode}${options?.revision ? `:${options.revision}` : ''}`,
     };
-}
-
-/** A git diff answer (`{ diff, truncated?, totalLines? }`) as a DiffFetchResult. */
-function diffResult(r: { diff?: string; truncated?: boolean; totalLines?: number }): DiffFetchResult {
-    return { diff: r.diff ?? '', truncated: !!r.truncated, totalLines: r.totalLines ?? 0 };
 }
 
 /**

@@ -3,10 +3,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
+import { emitServerChange } from '../../../helpers/server-changes';
 
 const mocks = vi.hoisted(() => ({
     canvasProps: null as any,
-    wsOnMessage: null as ((msg: unknown) => void) | null,
 }));
 
 // CanvasPanel is heavy (network + Monaco); capture the props it receives.
@@ -19,17 +19,16 @@ vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
                 data-workspace={props.workspaceId}
                 data-canvas={props.canvasId}
                 data-revision={props.liveEvent?.revision ?? 'none'}
+                data-reload={props.reloadNonce ?? 0}
                 data-has-popout={props.onPopOut ? 'yes' : 'no'}
             />
         );
     },
 }));
 
-vi.mock('../../../../src/react/hooks/useWebSocket', () => ({
-    useWebSocket: ({ onMessage }: { onMessage: (msg: unknown) => void }) => {
-        mocks.wsOnMessage = onMessage;
-        return { status: 'open', connect: vi.fn(), disconnect: vi.fn() };
-    },
+// The owning server's client (its change signals come from the server-changes fake).
+vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
+    getCocClientForWorkspace: () => ({ options: {} }),
 }));
 
 // Provider passthroughs to avoid real network/context wiring.
@@ -73,10 +72,9 @@ describe('parsePopOutCanvasRoute', () => {
 describe('PopOutCanvasShell', () => {
     beforeEach(() => {
         mocks.canvasProps = null;
-        mocks.wsOnMessage = null;
     });
 
-    it('renders the canvas for a valid URL and maps WS canvas-updated to liveEvent', () => {
+    it('renders the canvas for a valid URL and re-reads it when the server signals a change of it', () => {
         window.history.replaceState({}, '', '/?workspace=ws-1&canvasId=doc-1#popout/canvas');
 
         render(<PopOutCanvasShell />);
@@ -87,18 +85,16 @@ describe('PopOutCanvasShell', () => {
         // The pop-out window itself does not offer a nested pop-out button.
         expect(panel.getAttribute('data-has-popout')).toBe('no');
         expect(panel.getAttribute('data-revision')).toBe('none');
+        expect(panel.getAttribute('data-reload')).toBe('0');
 
-        // A matching WS event becomes the panel's liveEvent.
-        act(() => {
-            mocks.wsOnMessage?.({ type: 'canvas-updated', canvasId: 'doc-1', title: 'T', revision: 7, editor: 'user' });
-        });
-        expect(screen.getByTestId('mock-canvas-panel').getAttribute('data-revision')).toBe('7');
+        // A change of this canvas re-reads it.
+        act(() => { emitServerChange('canvases', ['ws-1'], ['doc-1']); });
+        expect(screen.getByTestId('mock-canvas-panel').getAttribute('data-reload')).toBe('1');
 
-        // An event for a different canvas is ignored.
-        act(() => {
-            mocks.wsOnMessage?.({ type: 'canvas-updated', canvasId: 'other', revision: 9, editor: 'ai' });
-        });
-        expect(screen.getByTestId('mock-canvas-panel').getAttribute('data-revision')).toBe('7');
+        // A change of a different canvas is ignored.
+        act(() => { emitServerChange('canvases', ['ws-1'], ['other']); });
+        expect(screen.getByTestId('mock-canvas-panel').getAttribute('data-reload')).toBe('1');
+        expect(screen.getByTestId('mock-canvas-panel').getAttribute('data-revision')).toBe('none');
     });
 
     it('shows an error for an invalid pop-out URL', () => {

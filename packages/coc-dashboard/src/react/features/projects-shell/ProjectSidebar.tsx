@@ -1,3 +1,4 @@
+import { requestNewChatFocus } from '../chat/newChatFocus';
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
  * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
@@ -374,7 +375,7 @@ export function ProjectSidebar({
                 </div>
             )}
             <div className="flex flex-col gap-0.5 px-2 pt-1">
-                <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
+                <a href={NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
                 </a>
                 <a href={SEARCH_HASH} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openQuickSwitcher(); } }} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>

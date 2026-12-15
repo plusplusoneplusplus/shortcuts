@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useCocClient, useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { getWorkspaceIdFromSelectionId } from '../../../repos/cloneIdentity';
-import { getSpaCocClient } from '../../../api/cocClient';
+import { getCocClientFor, getSpaCocClient } from '../../../api/cocClient';
+import { subscribeServerChanges, subscribeServerConnected } from '../../../api/serverChanges';
 import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserControlEnabled } from '../../../utils/config';
 import { configCacheKey, invalidateConfig, subscribeConfigInvalidation } from '../../../api/staticConfigCache';
@@ -23,19 +24,17 @@ export function useBrowserToolEnabled(workspaceId?: string, routingRef?: string 
         if (!desktop || !rawWorkspaceId) return;
         const refresh = () => setRevision(value => value + 1);
         const key = configCacheKey.llmToolsConfig(rawWorkspaceId, baseUrl);
-        const refreshRemote = (event: Event) => {
-            const detail = (event as CustomEvent<{ baseUrl?: string; message?: { type?: string } }>).detail;
-            if (baseUrl && detail?.baseUrl === baseUrl
-                && (event.type === 'coc-remote-ws-connect' || detail.message?.type === 'config-changed')) invalidateConfig(key);
-        };
+        // A remote owner's settings change (or a reconnect, when one may have been missed).
+        const refreshRemote = () => invalidateConfig(key);
+        const remote = baseUrl ? getCocClientFor(baseUrl) : null;
+        const unsubscribeRemote = remote
+            ? [subscribeServerChanges(remote, 'config', refreshRemote), subscribeServerConnected(remote, refreshRemote)]
+            : [];
         window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, refresh);
-        window.addEventListener('coc-remote-ws-message', refreshRemote);
-        window.addEventListener('coc-remote-ws-connect', refreshRemote);
         const unsubscribe = subscribeConfigInvalidation(key, refresh);
         return () => {
             window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, refresh);
-            window.removeEventListener('coc-remote-ws-message', refreshRemote);
-            window.removeEventListener('coc-remote-ws-connect', refreshRemote);
+            for (const stop of unsubscribeRemote) stop();
             unsubscribe();
         };
     }, [desktop, rawWorkspaceId, baseUrl]);

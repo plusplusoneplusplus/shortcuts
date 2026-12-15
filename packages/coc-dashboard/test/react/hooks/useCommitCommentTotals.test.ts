@@ -1,42 +1,12 @@
 /**
- * Verifies initial fetch, re-fetch on dependency change, WebSocket subscription,
- * and silent failure on error. Mocks fetch and WebSocket globally.
+ * Verifies initial fetch, re-fetch on dependency change, the comment change subscription,
+ * and silent failure on error. Mocks fetch globally; change signals come from the server-changes shim.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useCommitCommentTotals } from '../../../src/react/features/git/hooks/useCommitCommentTotals';
-
-// ============================================================================
-// WebSocket Mock
-// ============================================================================
-
-type WsListener = (event: any) => void;
-
-class MockWebSocket {
-    static instances: MockWebSocket[] = [];
-    private listeners: Record<string, WsListener[]> = {};
-    closed = false;
-
-    constructor(public url: string) {
-        MockWebSocket.instances.push(this);
-    }
-
-    addEventListener(type: string, handler: WsListener): void {
-        if (!this.listeners[type]) this.listeners[type] = [];
-        this.listeners[type].push(handler);
-    }
-
-    close(): void {
-        this.closed = true;
-    }
-
-    emit(type: string, event: any): void {
-        for (const handler of this.listeners[type] ?? []) {
-            handler(event);
-        }
-    }
-}
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
 // ============================================================================
 // Setup / Teardown
@@ -46,8 +16,6 @@ describe('useCommitCommentTotals', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
-        MockWebSocket.instances = [];
-        vi.stubGlobal('WebSocket', MockWebSocket);
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
     });
@@ -134,63 +102,45 @@ describe('useCommitCommentTotals', () => {
         });
     });
 
-    // ── 3. WebSocket triggers re-fetch on diff-comment-updated ───────
+    // ── 3. A comment change signal re-fetches ───────
 
-    it('re-fetches totals when diff-comment-updated WS event matches wsId', async () => {
+    it('re-fetches totals when the server signals a comment change in the workspace', async () => {
         mockOpenAndResolved({ 'abc123': 1 }, {});
 
         renderHook(() => useCommitCommentTotals('ws-1', ['abc123']));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
-        // Simulate server broadcasting diff-comment-updated
         mockOpenAndResolved({ 'abc123': 2 }, { 'abc123': 1 });
 
-        act(() => {
-            const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
-            ws.emit('message', {
-                data: JSON.stringify({ type: 'diff-comment-updated', workspaceId: 'ws-1' }),
-            });
-        });
+        act(() => { emitServerChange('comments', ['ws-1']); });
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     });
 
-    // ── 4. WS event with different workspaceId is ignored ────────────
+    // ── 4. A signal for another workspace is ignored ────────────
 
-    it('does not re-fetch when diff-comment-updated WS event has different workspaceId', async () => {
+    it('does not re-fetch when the comment change signal names another workspace', async () => {
         mockOpenAndResolved({ 'abc123': 1 }, {});
 
         renderHook(() => useCommitCommentTotals('ws-1', ['abc123']));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
-        act(() => {
-            const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
-            ws.emit('message', {
-                data: JSON.stringify({ type: 'diff-comment-updated', workspaceId: 'ws-OTHER' }),
-            });
-        });
+        act(() => { emitServerChange('comments', ['ws-OTHER']); });
 
         // Should still be only 2 calls (open + resolved)
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    // ── 5. WS is closed on unmount ───────────────────────────────────
+    // ── 5. The change subscription ends on unmount ───────────────────
 
-    it('closes WebSocket on unmount', async () => {
-        mockOpenAndResolved({}, {});
-
-        const { unmount } = renderHook(() =>
-            useCommitCommentTotals('ws-1', ['abc123'])
-        );
-
-        await waitFor(() => expect(MockWebSocket.instances.length).toBeGreaterThan(0));
-
-        const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
+    it('stops listening for comment changes on unmount', async () => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        const { unmount } = renderHook(() => useCommitCommentTotals('ws-1', ['abc123']));
+        expect(serverChangesFake.listeners.get('comments')?.size).toBe(1);
         unmount();
-
-        expect(ws.closed).toBe(true);
+        expect(serverChangesFake.listeners.get('comments')?.size).toBe(0);
     });
 
     // ── 6. fetch error is handled silently ──────────────────────────
@@ -205,23 +155,5 @@ describe('useCommitCommentTotals', () => {
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
         expect(result.current.size).toBe(0);
-    });
-
-    // ── 7. malformed WS message is ignored ──────────────────────────
-
-    it('ignores malformed WebSocket messages without throwing', async () => {
-        mockOpenAndResolved({ 'abc123': 1 }, {});
-
-        renderHook(() => useCommitCommentTotals('ws-1', ['abc123']));
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-
-        expect(() => {
-            act(() => {
-                const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
-                ws.emit('message', { data: 'not-json' });
-            });
-        }).not.toThrow();
-
-        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

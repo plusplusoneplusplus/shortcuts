@@ -1,5 +1,8 @@
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips, getBrowserAnnotationChips, type BrowserAnnotationChip } from '../../../shared/file-path/browser-annotation-chips';
-import { extensionCanvasesApi, recordErrorStatus } from '../../canvas/canvasRecords';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
+import { recordErrorMessage } from '../../canvas/canvasRecords';
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -470,10 +473,9 @@ export function useSendMessage({
             && !pastedContent && contextItems.length === 0 && images.length === 0 && !annotationContext) {
             setSending(true);
             try {
-                const { handled } = await extensionCanvasesApi(commandClient).runCopilotExtensionCommand(
-                    owningWorkspaceId ?? workspaceId,
-                    { processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' },
-                );
+                // `handled` is false when no extension of the chat registers the command.
+                const { handled } = await createRpcClient(ChatService, rpcTargetOf(commandClient))
+                    .runCommand({ chatId: processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' });
                 if (handled) {
                     setError(null);
                     slashCommands.dismissMenu();
@@ -484,9 +486,9 @@ export function useSendMessage({
                     return;
                 }
             } catch (err) {
-                // A server without extension commands answers 404 (Unimplemented): send the text as a message.
-                if (recordErrorStatus(err) !== 404) {
-                    setError(getSpaCocClientErrorMessage(err, 'The extension command failed.'));
+                // No such chat or command support on the server: send the text as a message.
+                if (!(err instanceof ConnectError && (err.code === Code.NotFound || err.code === Code.Unimplemented))) {
+                    setError(recordErrorMessage(err, 'The extension command failed.'));
                     return;
                 }
             } finally {

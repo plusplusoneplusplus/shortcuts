@@ -1,17 +1,18 @@
 import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
+import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
-import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { attachedFileBlocks, chatDisplayTitle, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
+    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
@@ -131,6 +132,33 @@ function imageAttachment(dataUrl: string, index: number): Attachment | undefined
     const data = match[2] ? Buffer.from(match[3], 'base64') : Buffer.from(decodeURIComponent(match[3]));
     const ext = match[1].split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'img';
     return create(AttachmentSchema, { name: `image-${index + 1}.${ext}`, mimeType: match[1], sizeBytes: BigInt(data.length), data: new Uint8Array(data) });
+}
+
+/** A file block's attachment: name, type and size (bytes come from GetAttachment). */
+function fileBlockAttachment(block: AttachedFileBlock): Attachment {
+    const size = block.size >= 0 ? block.size : Buffer.byteLength(block.content);
+    // Blocks from before the type was recorded were text files.
+    return create(AttachmentSchema, { name: block.name, mimeType: block.type || 'text/plain', sizeBytes: BigInt(size) });
+}
+
+/** A user turn's attachments: every image, then every other file, in the order sent. */
+function turnAttachments(turn: ConversationTurn): Attachment[] {
+    if (turn.role !== 'user') {return [];}
+    const images = (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a);
+    return [...images, ...attachedFileBlocks(turn.content).map(fileBlockAttachment)];
+}
+
+/** The bytes of a non-image file a user turn carried: the inlined text, or the saved file. */
+function fileBlockData(turn: ConversationTurn, fileIndex: number): Uint8Array | undefined {
+    const block = attachedFileBlocks(turn.content)[fileIndex];
+    if (!block) {return undefined;}
+    if (!block.path) {return new Uint8Array(Buffer.from(block.content, 'utf8'));}
+    try {
+        const stat = fs.statSync(block.path);
+        return stat.isFile() && stat.size <= MAX_ATTACHMENT_BYTES ? new Uint8Array(fs.readFileSync(block.path)) : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** A user message's parts: one text part, or none for an attachments-only message. */
@@ -421,7 +449,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         parts,
         createdAt: ts(turn.timestamp),
         streaming: turn.streaming === true,
-        attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
+        attachments: turnAttachments(turn),
         usage,
         relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
             ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
@@ -489,7 +517,22 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return all.map(entryOf);
     }
 
-    function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess): Chat {
+    /** A workspace's read state (chat id → seen stamp), or undefined when the store keeps none. */
+    function seenMapOf(workspaceId: string, cache?: Map<string, Record<string, string> | undefined>): Record<string, string> | undefined {
+        if (cache?.has(workspaceId)) {return cache.get(workspaceId);}
+        const read = (store as { getSeenMap?: (workspaceId: string) => Record<string, string> }).getSeenMap;
+        let map: Record<string, string> | undefined;
+        try { map = read?.call(store, workspaceId); } catch { map = undefined; }
+        cache?.set(workspaceId, map);
+        return map;
+    }
+
+    /**
+     * `seen`: the chat's seen stamp; omitted, it is read from the store. The rule
+     * the web list and unread badges use: a finished chat is read once its
+     * seen stamp is its end time.
+     */
+    function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess, seen?: { at: string | undefined }): Chat {
         const projectId = isRepoGroupWorkspaceId(entry.workspaceId) ? entry.workspaceId : '';
         const isProjectChat = !!projectId && group?.orchestratorProcessId === entry.id;
         const kind = !projectId ? ChatKind.CHAT : isProjectChat ? ChatKind.PROJECT_CHAT : ChatKind.THREAD;
@@ -520,6 +563,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             contextPercent: contextPercentOf(process),
             runLocation: runLocationOf(entry.workspaceId),
             compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
+            unread: isChatUnread(entry, seen ? seen.at : seenMapOf(entry.workspaceId)?.[entry.id]),
         });
     }
 
@@ -581,9 +625,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             entries = await listedSummaries(workspaceFor(filter.projectId), filter);
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
+        const seenMaps = new Map<string, Record<string, string> | undefined>();
         const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
-            return toChat(e, groups.get(e.workspaceId));
+            return toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
         }).filter(c => matches(c, filter));
         const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
@@ -596,8 +641,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const keep = (chat: Chat) => (req.kinds.length === 0 || req.kinds.includes(chat.kind)) && (req.states.length === 0 || req.states.includes(chat.state))
             && (req.includeArchived || !chat.archived);
         if (req.pinnedOnly) {
+            const seenMap = seenMapOf(req.repoId);
             const chats = (await ops.pinned(req.repoId)).map(entry => {
-                const chat = toChat({ ...entry, botControl: undefined }, undefined);
+                const chat = toChat({ ...entry, botControl: undefined }, undefined, undefined, { at: seenMap?.[entry.id] });
                 if (req.includeDetail) {chat.detail = pinnedEntryDetail(entry);}
                 return chat;
             }).filter(keep);
@@ -607,7 +653,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const limit = req.pageSize > 0 ? req.pageSize : 100;
         const { rows, hasMore } = await ops.list(req.repoId, { limit, offset, unseenOnly: req.unseenOnly, statuses: req.statusIn });
         const chats = rows.map(({ process, item }) => {
-            const chat = toChat(entryOf(process), undefined, process);
+            const chat = toChat(entryOf(process), undefined, process, { at: item.seenAt });
             if (req.includeDetail) {chat.detail = historyItemDetail(item);}
             return chat;
         }).filter(keep);
@@ -1092,8 +1138,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1, light: true });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const turn = history.page.turns.find(t => t.turnIndex === index);
-            const attachment = turn ? findAttachment(turnToMessage(req.chatId, turn), req.attachmentId) : undefined;
+            const message = turn ? turnToMessage(req.chatId, turn) : undefined;
+            const attachment = message ? findAttachment(message, req.attachmentId) : undefined;
             if (!attachment) {throw new ConnectError(`attachment ${req.attachmentId} of message ${req.messageId} not found`, Code.NotFound);}
+            if (turn && attachment.data.length === 0) {
+                // A file other than an image: its bytes are read on demand.
+                const imageCount = (turn.images ?? []).map(imageAttachment).filter(Boolean).length;
+                const index = message!.attachments.findIndex((a, i) => (a.id || attachmentIdOf(i)) === attachment.id);
+                const data = index >= imageCount ? fileBlockData(turn, index - imageCount) : undefined;
+                if (data) {attachment.data = data;}
+            }
             return { attachment };
         },
 
@@ -1432,3 +1486,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     return served;
 }
 
+/**
+ * Whether a chat shows as unread: finished (completed or failed), not
+ * archived, and not seen since it ended. Same rule as the web list and the
+ * unread badges, which store a chat's end time as its seen stamp when it is read.
+ */
+export function isChatUnread(entry: Pick<ProcessIndexEntry, 'status' | 'endTime' | 'archived'>, seenAt: string | undefined): boolean {
+    if (entry.archived || (entry.status !== 'completed' && entry.status !== 'failed') || !entry.endTime) {return false;}
+    if (!seenAt) {return true;}
+    return seenAt !== entry.endTime && new Date(seenAt).getTime() !== new Date(entry.endTime).getTime();
+}

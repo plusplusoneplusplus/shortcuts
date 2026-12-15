@@ -13,6 +13,9 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../../helpers/provider-quota';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
@@ -407,6 +410,14 @@ vi.mock('../../../src/react/features/chat/ImplementPlanCard', () => ({
 import { ChatDetail } from '../../../src/react/features/chat/ChatDetail';
 import { registerCloneBaseUrls, resetCloneRegistryForTests, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
+
+/** The chat changed on `server` ('' = this server): its change signal and re-read summary. */
+function chatChanged(server: string, process: { id: string; workspaceId: string } & Record<string, unknown>) {
+    emitServerChange('chats', [process.workspaceId], [process.id], server);
+    emitChatChange(process, server);
+}
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 
 const bodyText = (init?: RequestInit) => { const raw = init?.body as unknown; return raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array); };
@@ -995,10 +1006,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             '/processes/': { body: data('initial history') },
         });
         const notify = (type = 'process-updated', id = processId, workspace = workspaceId, endpoint = baseUrl) => {
-            const message = { type, process: { id, workspaceId: workspace } };
-            window.dispatchEvent(new CustomEvent(endpoint ? 'coc-remote-ws-message' : 'coc-local-ws-message', {
-                detail: endpoint ? { baseUrl: endpoint, message } : message,
-            }));
+            void type;
+            chatChanged(endpoint ?? '', { id, workspaceId: workspace });
         };
         const reads = () => fetchMock.mock.calls.filter(([url]) => url === detailUrl).length;
         const tree = (selection = owner, extra: Partial<React.ComponentProps<typeof ChatDetail>> = {}) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
@@ -1032,7 +1041,7 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(initialReads + 2);
     });
 
-    it('ignores other owners, workspaces, processes and event types without scheduling reads', async () => {
+    it('ignores other owners, workspaces and chats without scheduling reads', async () => {
         const fixture = ownerFixture('https://owner.example.test');
         render(fixture.tree());
         await screen.findByText('initial history');
@@ -1042,7 +1051,6 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fixture.notify('process-updated', processId, workspaceId, '');
             fixture.notify('process-updated', 'queue_other');
             fixture.notify('process-updated', processId, 'ws-other');
-            fixture.notify('process-removed');
         });
         expect(fixture.reads()).toBe(initialReads);
     });
@@ -1435,8 +1443,8 @@ describe('ChatDetail', () => {
 
         await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockState.modelLookups.mock.calls.slice(-2)).toEqual([
-            ['copilot', undefined],
-            ['copilot', undefined],
+            ['copilot', undefined, true],
+            ['copilot', undefined, true],
         ]);
         expect((globalThis as any).__useSendMessage_opts.activeProvider).toBe('copilot');
         expect(process.metadata.provider).toBe('codex');
@@ -1450,12 +1458,10 @@ describe('ChatDetail', () => {
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-remote" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: 'Bot-managed \u00b7 Teams' })).toBeTruthy());
         const message = { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-remote' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl, message } })));
+        act(() => chatChanged(baseUrl, message.process));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
         expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(`${baseUrl}/api/processes/`))).toBe(true);
     });
@@ -1495,14 +1501,10 @@ describe('ChatDetail', () => {
             String(url) === 'https://owner.example.test/api/processes/queue_chat?workspace=ws-member').length;
         const initialReads = reads();
         const message = { type: 'process-updated', process: { id: 'queue_chat', workspaceId: 'ws-member' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(reads()).toBe(initialReads);
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: owner.baseUrl, message },
-        })));
+        act(() => chatChanged(owner.baseUrl, message.process));
         await waitFor(() => expect(reads()).toBe(initialReads + 1));
         view.unmount();
         expect(mockState.setDraft).toHaveBeenCalledWith('remote:server-a:ws-member|queue_chat', expect.any(String), expect.any(String));
@@ -1514,13 +1516,9 @@ describe('ChatDetail', () => {
         setupStandardFetch(makeTask(), makeProcess({ botControl }));
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: `Bot-managed \u00b7 ${sourceLabel}` })).toBeTruthy());
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-other' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-other' }));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
     });
 
@@ -1537,9 +1535,7 @@ describe('ChatDetail', () => {
         await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/rpc/coc.v1.ChatService/AnswerQuestion'))).toBe(true);
 
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('ask-user-inline')).toBeNull();
     });
 
@@ -2753,14 +2749,11 @@ describe('ChatDetail', () => {
             });
             setupFetch({
                 '/skills/all': { body: { merged: [] } },
-                '/agent-providers/quota': { body: {
-                    lastUpdated: null,
-                    providers: [
-                        { id: 'codex', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate: '2026-10-01T00:00:00Z' }] },
-                        { id: 'claude', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                        { id: 'copilot', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                    ],
-                } },
+                'ExtensionService/ListExtensions': { body: toJson(ListExtensionsResponseSchema, quotaList([
+                    { id: 'codex', snapshots: [snapshot({ type: 'chat', usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, resetDate: '2026-10-01T00:00:00Z' })] },
+                    { id: 'claude', snapshots: [snapshot({ type: 'chat', usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3 })] },
+                ])) },
                 '/agent-providers': { body: { providers: [
                     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
                     { id: 'codex', label: 'Codex', enabled: true, available: true },

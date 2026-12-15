@@ -1,4 +1,5 @@
 import { useFileIdentityOpen } from '../../language-servers/useFileIdentityOpen';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
 /**
  * UnifiedRightPanel — the workspace's one and only right-side surface.
@@ -188,7 +189,7 @@ import {
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
 import { openUnifiedPanelTab, updateUnifiedPanelState } from './unifiedPanelOpen';
-import { getRepoGroup, type RepoGroupMember } from '../../../repos/repoGroupService';
+import { getRepoGroup } from '../../../repos/repoGroupService';
 import { gitTabSwitchSource, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import {
     activateWorkspaceRouteForBaseUrl,
@@ -248,7 +249,7 @@ export interface UnifiedRightPanelProps {
         liveRepoCount: number;
         baseUrl?: string;
         /** Members in group order; undefined while loading. Feeds the Git tab's Switch repository submenu. */
-        members?: readonly RepoGroupMember[];
+        members?: readonly Repo[];
         /** The group's remembered Git member (`repoGroupGitMemberState`), and its setter. */
         preferredGitMemberId?: string | null;
         onPreferGitMember?: (memberId: string) => void;
@@ -1490,8 +1491,8 @@ export function UnifiedRightPanel({
         } catch {
             return { error: 'This repository is no longer available.', retry: true };
         }
-        const member = latest.members.find(candidate => candidate.workspaceId === result.workspaceId);
-        if (!member || member.stale) {
+        const member = latest.repos.find(candidate => candidate.id === result.workspaceId);
+        if (!member || member.missing) {
             return { error: 'This repository is no longer available.', retry: true };
         }
         if (

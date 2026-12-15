@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { normalizeApiBasePath } from '../../../api/coc-client';
 import * as config from '../../../utils/config';
 import { fetchRuntimeConfig } from '../../../api/runtimeConfig';
+import { getCocClientFor } from '../../../api/cocClient';
+import { subscribeServerChanges, subscribeServerConnected } from '../../../api/serverChanges';
 
 /**
  * Owners last confirmed to page. Remembering a positive answer lets a revisit
@@ -19,20 +21,13 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
     const [version, setVersion] = useState(0);
     useEffect(() => {
         const update = () => setVersion(v => v + 1);
-        const remoteUpdate = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (detail?.baseUrl === baseUrl && (detail?.message ?? detail?.data)?.type === 'config-changed') update();
-        };
-        const reconnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl === baseUrl) update();
-        };
+        // A remote owner's settings change (or a reconnect, when one may have been missed).
+        const remote = baseUrl ? getCocClientFor(baseUrl) : null;
+        const stops = remote ? [subscribeServerChanges(remote, 'config', update), subscribeServerConnected(remote, update)] : [];
         window.addEventListener(config.DASHBOARD_CONFIG_UPDATED_EVENT, update);
-        window.addEventListener('coc-remote-ws-message', remoteUpdate);
-        window.addEventListener('coc-remote-ws-connect', reconnect);
         return () => {
             window.removeEventListener(config.DASHBOARD_CONFIG_UPDATED_EVENT, update);
-            window.removeEventListener('coc-remote-ws-message', remoteUpdate);
-            window.removeEventListener('coc-remote-ws-connect', reconnect);
+            for (const stop of stops) stop();
         };
     }, [baseUrl]);
     useEffect(() => {

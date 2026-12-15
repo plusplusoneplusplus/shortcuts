@@ -13,14 +13,17 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 
 const getRepoGroup = vi.fn();
 const saveProjectSettingsPatch = vi.fn();
-vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
-}));
-vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    saveProjectSettingsPatch: (...args: unknown[]) => saveProjectSettingsPatch(...args),
-}));
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal =>
+    (await import('../../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => getRepoGroup(...a) }));
+// Saves are recorded as group patches ({ notifications }).
+vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => {
+    const { groupPatch, groupProject } = await import('../../../helpers/project-rpc');
+    return {
+        ...(await importOriginal<object>()),
+        saveProjectSettingsPatch: async (id: string, fields: any, paths: string[], baseUrl?: string) =>
+            groupProject(await saveProjectSettingsPatch(id, groupPatch(fields, paths), baseUrl)),
+    };
+});
 
 import { ProjectSettingsDialog } from '../../../../src/react/features/projects-shell/ProjectSettingsDialog';
 

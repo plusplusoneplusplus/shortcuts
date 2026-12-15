@@ -4,6 +4,8 @@
  * Fetches crons associated with the current process, listens for WebSocket
  * cron events to keep state up to date in real time.
  */
+import { useServerChanges } from '../../../hooks/useServerChanges';
+import { changeConcerns } from '../../../api/serverChanges';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { isCronEnabled } from '../../../utils/config';
@@ -74,23 +76,10 @@ export function useCrons(workspaceId: string | undefined, processId: string | nu
         return () => { mountedRef.current = false; };
     }, [fetchCrons]);
 
-    // Listen for WebSocket cron events
-    useEffect(() => {
-        if (!processId) return;
-        if (!isCronEnabled()) return;
-
-        const handler = ((e: CustomEvent) => {
-            const msg = e.detail;
-            if (!msg?.type?.startsWith('cron-')) return;
-            if (msg.processId !== processId) return;
-            fetchCrons();
-        }) as EventListener;
-
-        window.addEventListener('coc-ws-message' as any, handler);
-        return () => {
-            window.removeEventListener('coc-ws-message' as any, handler);
-        };
-    }, [processId, fetchCrons]);
+    // Re-read when the server signals a cron change of this chat.
+    useServerChanges(processId && workspaceId && isCronEnabled() ? cloneClient : null, 'crons', (workspaceIds, ids) => {
+        if (changeConcerns(workspaceIds, workspaceId) && (ids.length === 0 || ids.includes(processId!))) fetchCrons();
+    });
 
     const pause = useCallback(async (cronId: string, reason?: string) => {
         if (!workspaceId) return;
