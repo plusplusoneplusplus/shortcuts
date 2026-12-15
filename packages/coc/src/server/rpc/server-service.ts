@@ -14,6 +14,7 @@ import {
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
 import { getServerLogger } from '../logging/server-logger';
+import { trackWork } from '../logging/event-loop-watchdog';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '../terminal/types';
@@ -140,7 +141,9 @@ export function serverTimeZone(): string {
 /** Logs a batched read that took {@link SLOW_RPC_MS} or more, like a slow /rpc call. */
 function timeBatchRead(method: string): () => void {
     const startTime = Date.now();
+    const endWork = trackWork(`BatchReads POST /rpc/${method}`);
     return () => {
+        endWork();
         const durationMs = Date.now() - startTime;
         if (durationMs >= SLOW_RPC_MS) {
             getServerLogger().warn({ method: 'POST', path: `/rpc/${method}`, batch: true, durationMs }, 'slow request');
