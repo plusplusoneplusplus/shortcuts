@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime, BrowserNavigationPrompt, BrowserTakeoverState } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime, BrowserNavigationPrompt, BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserApprovalSite } from '../llm-tools/browser-navigation-approval';
 
 export interface BrowserRelayClient {

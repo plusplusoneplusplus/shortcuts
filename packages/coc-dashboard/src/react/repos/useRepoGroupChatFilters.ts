@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { RepoGroupChatFeedFilters } from './useRepoGroupChatFeed';
-import type { RepoGroupChatStatus } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const statuses: readonly RepoGroupChatStatus[] = ['queued', 'running', 'completed', 'failed', 'cancelled'];
 

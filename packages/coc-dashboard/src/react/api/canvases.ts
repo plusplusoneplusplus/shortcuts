@@ -16,17 +16,8 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ChatService, DocumentService, ExtensionKind, ExtensionService, RecordConflict, createCanvasesFacade, parseDocumentId,
 } from '@plusplusoneplusplus/coc-api';
-import type {
-    Artifact,
-    ArtifactSummary,
-    Canvas,
-    CanvasSummary,
-    CanvasType,
-    CanvasVersion,
-    CanvasVersionMeta,
-    CocClient,
-    SaveCanvasRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { Artifact, ArtifactSummary, Canvas, CanvasSummary, CanvasType, CanvasVersion, CanvasVersionMeta, SaveCanvasRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

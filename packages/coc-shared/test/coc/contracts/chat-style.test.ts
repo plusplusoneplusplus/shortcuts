@@ -4,7 +4,7 @@ import {
     CHAT_STYLE_LABELS,
     isChatStyle,
     type ChatStyle,
-} from '../../src/contracts/common';
+} from '../../../src/coc/contracts/common';
 
 describe('ChatStyle wire contract', () => {
     it('lists the five stable values with Default first', () => {

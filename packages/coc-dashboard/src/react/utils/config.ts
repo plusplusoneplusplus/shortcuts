@@ -6,7 +6,7 @@
  * server's runtime config (ServerService.GetServer, Server.features) so admin changes take effect
  * on refresh without a server restart.
  */
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { fetchRuntimeConfig } from '../api/runtimeConfig';
 
 interface DashboardConfig {

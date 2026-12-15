@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 import { Spinner } from '../../../ui';
 import { cn } from '../../../ui/cn';
 import { SearchBar, type SearchBarToggle } from './SearchBar';

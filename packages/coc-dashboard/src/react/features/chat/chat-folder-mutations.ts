@@ -11,7 +11,7 @@
  * `createdAt` descending) — see `sortChatFolders` in `chat-folder-tree.ts`.
  */
 
-import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 import { sortChatFolders } from './chat-folder-tree';
 
 /**

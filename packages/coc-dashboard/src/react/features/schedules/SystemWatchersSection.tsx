@@ -5,7 +5,7 @@
  * the chat's Automation tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Trigger } from '@plusplusoneplusplus/coc-client';
+import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import {
     CHAT_AUTOMATION_GROUP_LABELS,

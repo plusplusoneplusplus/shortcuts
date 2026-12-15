@@ -499,4 +499,11 @@ fn review_and_build_log_endpoints_match_the_sdk() {
     let lines = endpoint("build.getBuildLogLines").unwrap();
     assert_eq!(lines.query, &["startLine", "endLine"]);
     assert_eq!(lines.response, ResponseKind::Rest);
+    let policies = endpoint("policy.getPolicyEvaluations").unwrap();
+    assert_eq!(
+        (policies.verb, policies.area, policies.location_id, policies.has_body),
+        ("GET", "policy", "c23ddff5-229c-4d04-a80b-0fdce9f360c8", false)
+    );
+    assert_eq!(policies.route, &["project"]);
+    assert_eq!(policies.query, &["artifactId", "includeNotApplicable", "$top", "$skip"]);
 }

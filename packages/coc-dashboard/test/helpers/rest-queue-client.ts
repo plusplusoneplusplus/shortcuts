@@ -5,26 +5,7 @@
  * routes `queueApi(client)` here for any method the client a test hands in
  * doesn't fake on `client.queue`.
  */
-import type {
-  EnqueueTaskRequest,
-  EnqueueTaskResponse,
-  QueueImagesResponse,
-  QueueResolvedPromptResponse,
-  QueueSummarizeRequest,
-  QueueSummarizeResponse,
-  QueueTaskResponse,
-  QueueHistoryResponse,
-  QueueListResponse,
-  QueueMoveResponse,
-  QueuePauseMarkerResponse,
-  QueuePauseScope,
-  QueueReposResponse,
-  QueueStatsResponse,
-  QueueStatus,
-  QueueTaskMutationResponse,
-  QueueTaskDelayRequest,
-  QueueTaskDelayResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueImagesResponse, QueueResolvedPromptResponse, QueueSummarizeRequest, QueueSummarizeResponse, QueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueMoveResponse, QueuePauseMarkerResponse, QueuePauseScope, QueueReposResponse, QueueStatsResponse, QueueStatus, QueueTaskMutationResponse, QueueTaskDelayRequest, QueueTaskDelayResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type QueryPrimitive, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 
 export interface QueueQuery {

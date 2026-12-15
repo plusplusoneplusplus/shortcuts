@@ -33,6 +33,23 @@ export function marketplaceSourceLabel(m: MarketplaceView): string {
     return m.source;
 }
 
+/** Well-known public marketplaces offered as one-click adds. */
+export const SUGGESTED_MARKETPLACES: ReadonlyArray<{ source: string; label: string; description: string }> = [
+    { source: 'anthropics/claude-plugins-official', label: 'Claude Code plugins', description: "Anthropic's official Claude Code marketplace." },
+    { source: 'github/copilot-plugins', label: 'Copilot plugins', description: "GitHub's official Copilot plugin marketplace." },
+    { source: 'github/awesome-copilot', label: 'Awesome Copilot', description: 'Community Copilot plugins curated by GitHub.' },
+];
+
+function repoKey(source: string): string {
+    return source.trim().toLowerCase().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?([#@].*)?\/?$/, '');
+}
+
+/** Suggested marketplaces that are not added yet. */
+export function suggestedMarketplaces(added: Pick<MarketplaceView, 'source'>[]): typeof SUGGESTED_MARKETPLACES {
+    const have = new Set(added.map(m => repoKey(m.source)));
+    return SUGGESTED_MARKETPLACES.filter(s => !have.has(repoKey(s.source)));
+}
+
 /** "v1.2.0" for a version number, a short commit as is. */
 function versionText(version: string): string {
     return /^\d+(\.\d+)+/.test(version) ? `v${version}` : version;

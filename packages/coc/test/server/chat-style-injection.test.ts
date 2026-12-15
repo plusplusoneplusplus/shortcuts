@@ -18,11 +18,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import { buildChatStyleBlock, setChatStylePromptOverridesProvider, shouldInjectChatStyle } from '../../src/server/executors/chat-style-prompt';
 import { buildChatModeDisplayBlock } from '../../src/server/executors/chat-mode-directive';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -318,7 +319,7 @@ describe('chat style on follow-up turns', () => {
         mockBridge = createMockBridge();
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
+        registerApiTestRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
             excalidrawEnabled: false,
             canvasEnabled: false,
             kustoEnabled: false,

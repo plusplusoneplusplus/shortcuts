@@ -13,7 +13,8 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { ChatMode } from '../../../repos/modeConfig';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import type { AttachmentPayload, ChatAttachment } from '../../../types/attachments';
-import { CocApiError, type CocClient, type ChatProviderId, type ChatStyle, type ProcessMessageRequest } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type ChatProviderId, type ChatStyle, type ProcessMessageRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { parseRemoteCloneKey } from '../../../repos/cloneIdentity';
@@ -24,6 +25,7 @@ import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
 import { chatSettings } from '../../../api/chatSettings';
 import { promoteToRalph } from '../../../api/ralphStart';
+import { chatMessages } from '../../../api/chatMessages';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -587,7 +589,7 @@ export function useSendMessage({
             // pending queue entry — the server is the source of truth.
             // Routed to the chat's clone (AC-07).
             try {
-                const response = await messageClient.processes.sendMessage(
+                const response = await chatMessages(messageClient).sendMessage(
                     processId,
                     messageRequest,
                     ownerQuery,
@@ -646,7 +648,7 @@ export function useSendMessage({
 
         try {
             // Idle chat: start the streaming follow-up against the chat's clone (AC-07).
-            await messageClient.processes.sendMessage(
+            await chatMessages(messageClient).sendMessage(
                 processId,
                 messageRequest,
                 ownerQuery,

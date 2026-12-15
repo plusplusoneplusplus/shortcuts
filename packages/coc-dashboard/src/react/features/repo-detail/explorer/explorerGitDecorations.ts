@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { GitWorkingTreeChange } from '@plusplusoneplusplus/coc-client';
+import type { GitWorkingTreeChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { normalizeStatus, STATUS_LABELS } from '../../git/diff/FileTree';
 import { gitApi } from '../../../api/git';

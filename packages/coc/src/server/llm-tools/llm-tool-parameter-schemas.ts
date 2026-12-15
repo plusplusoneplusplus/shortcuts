@@ -26,7 +26,7 @@
 
 import type { LlmToolMeta } from './llm-tool-registry';
 import { summarizeToolParameters } from './llm-tool-parameters';
-import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-client';
+import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Mirror of each tool's input-schema structure, keyed by the tool name as

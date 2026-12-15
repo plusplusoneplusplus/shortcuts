@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BrowserNavigationApprovals } from '../../src/server/llm-tools/browser-navigation-approval';
-import { BROWSER_ACTIONS } from '@plusplusoneplusplus/coc-client';
+import { BROWSER_ACTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 
 const client = (id: string) => ({ id, send: vi.fn<(data: string) => void>() });
 const request = (client: ReturnType<typeof client>) => JSON.parse(client.send.mock.calls.at(-1)![0]).request;

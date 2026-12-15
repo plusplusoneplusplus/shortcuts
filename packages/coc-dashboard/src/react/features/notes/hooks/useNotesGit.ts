@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { notesApi } from '../notesApi';
-import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-client';
+import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface UseNotesGitReturn {
     status: NotesGitStatus | null;

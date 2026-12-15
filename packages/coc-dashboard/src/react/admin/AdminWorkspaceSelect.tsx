@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from './adminTarget';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { workspacesApi } from '../api/workspaces';

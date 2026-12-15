@@ -8,7 +8,7 @@
  */
 
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { SandboxAvailableRepo, SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { SandboxAvailableRepo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const ADD_SANDBOX_REPO_TOOL_NAME = 'add_sandbox_repo';
 

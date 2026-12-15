@@ -1,4 +1,4 @@
-import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     isSameRepoClone,
     resolveRepoIdentity,

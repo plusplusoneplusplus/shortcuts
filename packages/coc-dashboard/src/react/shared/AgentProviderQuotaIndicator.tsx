@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import type { AgentProviderId, ProviderQuotaResult, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderId, ProviderQuotaResult, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAnchoredPanelPosition } from './useAnchoredPanelPosition';
 import {
     formatQuotaTypeLabel,

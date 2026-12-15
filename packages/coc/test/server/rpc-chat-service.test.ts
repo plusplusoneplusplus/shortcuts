@@ -312,7 +312,20 @@ describe('Connect RPC: ChatService', () => {
                 providerChoices: async (id: string) => { queueCalls.push(['providerChoices', id]); return ['auto', 'codex']; },
                 setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl,
+            // The private send / note handlers, answered by the fake REST server so the old wire stays visible.
+            messageRoutes: [{
+                method: 'POST',
+                pattern: /^\/api\/processes\/[^/]+\/(message|note)$/,
+                handler: async (req: http.IncomingMessage, res: http.ServerResponse) => {
+                    let body = '';
+                    for await (const chunk of req) {body += String(chunk);}
+                    const answer = await fetch(`${restUrl}${req.url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+                    res.writeHead(answer.status, { 'content-type': 'application/json' });
+                    res.end(await answer.text());
+                },
+            }],
+            pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
                 complete: async req => {
@@ -523,6 +536,29 @@ describe('Connect RPC: ChatService', () => {
         addProcess({ id: 'g4', workspaceId: GLOBAL }, { metadata: { provider: 'copilot' } as AIProcess['metadata'],
             conversationTurns: [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello', { provider: 'copilot', model: 'gpt-5' })] });
         expect((await chats().getChat({ id: 'g4' })).chat?.model).toMatchObject({ provider: 'copilot', model: 'gpt-5' });
+    });
+
+    it('passes composer options through SendMessage and answers delivery only when asked', async () => {
+        restReplies['POST /api/processes/g1/message?workspaceId=ws-x'] = () => ({ status: 202, body: { processId: 'g1', turnIndex: 4, delivery: 'steered' } });
+        const res = await chats().sendMessage({ chatId: 'g1', text: 'Now', workspaceId: 'ws-x', deliveryOnly: true,
+            options: { deliveryMode: 'immediate', chatStyle: 'concise', optimisticId: 'o1' } });
+        expect(rest.at(-1)).toMatchObject({ url: '/api/processes/g1/message?workspaceId=ws-x', body: { content: 'Now', deliveryMode: 'immediate', chatStyle: 'concise', optimisticId: 'o1' } });
+        expect(res.delivery).toEqual({ processId: 'g1', turnIndex: 4, delivery: 'steered' });
+        expect(res.message).toBeUndefined();
+    });
+
+    it('keeps the route\'s HTTP status and error code on a failed send', async () => {
+        restReplies['POST /api/processes/g1/message'] = () => ({ status: 410, body: { error: 'The AI session has ended.', code: 'SESSION_EXPIRED' } });
+        const error = await chats().sendMessage({ chatId: 'g1', text: 'Hi' }).catch(e => e as ConnectError);
+        expect(error).toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'The AI session has ended.' });
+        expect((error as ConnectError).metadata.get('coc-http-status')).toBe('410');
+        expect((error as ConnectError).metadata.get('coc-error-code')).toBe('SESSION_EXPIRED');
+    });
+
+    it('retargets a Notes chat with UpdateChat mask note', async () => {
+        await chats().updateChat({ chat: { id: 'g1', note: { path: 'plans/next.md', title: 'Next' } }, updateMask: { paths: ['note'] } });
+        expect(rest.at(-1)).toMatchObject({ url: '/api/processes/g1/note', body: { notePath: 'plans/next.md', noteTitle: 'Next' } });
+        await expect(chats().updateChat({ chat: { id: 'g1', note: {} }, updateMask: { paths: ['note'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('sends follow-ups once per idempotency key and maps updates to the REST routes', async () => {

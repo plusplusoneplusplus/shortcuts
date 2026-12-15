@@ -6,7 +6,7 @@
  */
 
 import { ServerService } from '@plusplusoneplusplus/coc-api';
-import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
+import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export interface RuntimeConfigTarget {

@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import type { SandboxInfo } from '@plusplusoneplusplus/coc-client';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxManager, SandboxError, clonePath, type SandboxGitRunner } from '../src/manager';
 import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
 

@@ -1,6 +1,6 @@
-import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasCompactionSince } from './conversation-context-invalidation';
 import type { ChatPayload } from '../tasks/task-types';
 import {
@@ -15,7 +15,7 @@ import {
 
 /**
  * The per-style prompt text — built-in defaults plus any admin override — lives
- * in coc-client's `chat-style-prompts.ts` so the admin SPA can render the same
+ * in coc-shared's `chat-style-prompts.ts` so the admin SPA can render the same
  * strings. Re-exported here because this module is the historical home and
  * every server import points at it.
  */

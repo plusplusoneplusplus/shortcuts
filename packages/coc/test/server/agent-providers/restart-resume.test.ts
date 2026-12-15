@@ -4,7 +4,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readRestartResumeState } from '@plusplusoneplusplus/coc-client';
+import { readRestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     RestartResumeService,
     RESTART_RESUME_DELAY_MS,

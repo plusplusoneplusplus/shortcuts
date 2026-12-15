@@ -1,4 +1,4 @@
-import type { DashboardVisibleWorkspace, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { DashboardVisibleWorkspace, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRemoteWorkspace, type RemoteWorkspaceInfo, type RemoteWorkspaceSource } from '../../repos/remoteWorkspaceAggregation';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';

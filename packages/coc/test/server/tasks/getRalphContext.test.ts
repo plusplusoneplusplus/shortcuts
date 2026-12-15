@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { serializeRalphMetadata } from '../../../src/server/tasks/task-types';
-import { getRalphContext, isRalphTask, type RalphContext } from '@plusplusoneplusplus/coc-client';
+import { getRalphContext, isRalphTask, type RalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 
 const sampleRalph: RalphContext = {
     originalGoal: 'Refactor the foo module',

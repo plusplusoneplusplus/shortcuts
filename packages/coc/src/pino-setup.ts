@@ -14,7 +14,7 @@ import pino from 'pino';
 import { createPinoAdapter } from '@plusplusoneplusplus/forge';
 import type { Logger } from '@plusplusoneplusplus/coc-core';
 import { isColorEnabled } from './logger';
-import type { ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Types

@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { GitFileHistoryCommit } from '@plusplusoneplusplus/coc-client';
+import type { GitFileHistoryCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Spinner } from '../../../ui';
 import { formatRelativeTime } from '../../../utils/format';
 import { FileDiffPanel } from '../../git/diff/FileDiffPanel';

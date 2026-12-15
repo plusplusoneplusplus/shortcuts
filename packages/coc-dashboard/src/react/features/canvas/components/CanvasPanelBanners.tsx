@@ -7,7 +7,7 @@
  * the same action twice.
  */
 
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SaveState } from '../canvas-panel-model';
 
 export interface CanvasPanelBannersProps {

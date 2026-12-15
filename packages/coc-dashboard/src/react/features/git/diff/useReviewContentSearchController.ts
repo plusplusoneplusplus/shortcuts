@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ReviewContentSearchController, type ReviewSearchFile } from './reviewContentSearchController';
 
 /** Revoke cached and in-flight results when the review or its file inventory changes. */

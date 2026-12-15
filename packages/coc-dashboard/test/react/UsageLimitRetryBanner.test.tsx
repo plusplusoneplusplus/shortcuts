@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { UsageLimitRetryBanner, formatWait } from '../../src/react/features/chat/UsageLimitRetryBanner';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');

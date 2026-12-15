@@ -22,6 +22,10 @@ import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/for
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
+import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
+import { registerFileService } from '../../src/server/rpc/file-service';
+import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
+import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
 import { projectRpcListener } from './helpers/project-rpc-server';
 
 // ============================================================================
@@ -34,6 +38,8 @@ function request(
 ): Promise<{ status: number; body: string }> {
     // Group CRUD, thread marks and access are ProjectService now; the old URLs are answered over it.
     if (isRepoGroupWireRequest(url, options.method)) {return repoGroupRequest(url, options);}
+    // Project search is FileService on a project root now.
+    if (isProjectSearchWireRequest(url, options.method)) {return projectSearchRequest(url);}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -109,11 +115,17 @@ describe('Project Handler', () => {
                 broadcastProcessEvent: (event) => { broadcastEvents.push(event); },
             }),
             onGroupRegistered: async (ws) => { registeredGroups.push(ws); },
-            repoTreeService,
             getExclusiveWriterEnabled: () => exclusiveWriterEnabled,
         });
         const handler = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
         const handleRpc = createRpcHandler(router => {
+            registerFileService(router, {
+                getLocalBaseUrl: () => baseUrl,
+                notes: {} as never,
+                repos: { tree: repoTreeService, isDeleteEnabled: () => true },
+                projectFiles: createProjectFileOps({ dataDir }),
+                projectSearch: createProjectSearchOps({ dataDir, store, tree: repoTreeService }),
+            });
             registerProjectService(router, {
                 dataDir,
                 store,

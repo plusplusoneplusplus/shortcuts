@@ -14,7 +14,7 @@
  * off the row (or off the process summary that describes it).
  */
 
-import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { collectGroupProcessIds, getGroupFolderKeyForEntry } from './group-folder-key';
 
 /**

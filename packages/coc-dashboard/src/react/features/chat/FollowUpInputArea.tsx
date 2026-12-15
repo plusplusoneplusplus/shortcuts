@@ -27,7 +27,7 @@ import type { EffortLevel, EffortPillOption } from './EffortPillSelector';
 import { EffortTierSelector } from './EffortTierSelector';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';
 import { ComposerMetaStrip } from './ComposerMetaStrip';
 import { BrowserModePill } from './BrowserModePill';

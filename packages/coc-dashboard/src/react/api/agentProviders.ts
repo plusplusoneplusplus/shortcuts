@@ -10,10 +10,8 @@
  */
 
 import type { EffortTier, Provider } from '@plusplusoneplusplus/coc-api';
-import type {
-    AgentProviderStatus, AgentProvidersResponse, CocClient, ModelQueryRequest, ProviderEffortTiersResponse,
-    ProviderInstallStatus, ProviderModelQueryResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, ProviderEffortTiersResponse, ProviderInstallStatus, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { call, type ProviderRpcTarget } from './providerModels';
 

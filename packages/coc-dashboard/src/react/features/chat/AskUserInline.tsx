@@ -3,11 +3,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
+import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { turnActions } from '../../api/turnActions';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
-import { CocApiError, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';

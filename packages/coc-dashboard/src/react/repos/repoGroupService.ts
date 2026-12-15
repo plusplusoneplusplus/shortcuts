@@ -15,22 +15,9 @@
  * members are always ids from the one server that owns the group.
  */
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import type {
-    SandboxApplyResult,
-    CocRequestOptions,
-    ExplorerContentSearchOptions,
-    ExplorerRepoGroupContentSearchResponse,
-    ExplorerRepoGroupSearchResponse,
-    ExplorerSearchOptions,
-    ProjectRunOn,
-    ProjectSandboxSetup,
-    RemoteProjectChat,
-    StartRemoteProjectChatRequest,
-    RemoteServer,
-    RepoGroupChatFeedQuery,
-    RepoGroupChatFeedResponse,
-    WorkspaceInfo,
-} from '@plusplusoneplusplus/coc-client';
+import { projectSearch } from '../api/projectSearch';
+import type { CocRequestOptions } from '@plusplusoneplusplus/coc-client';
+import type { SandboxApplyResult, ExplorerContentSearchOptions, ExplorerRepoGroupContentSearchResponse, ExplorerRepoGroupSearchResponse, ExplorerSearchOptions, ProjectRunOn, ProjectSandboxSetup, RemoteProjectChat, StartRemoteProjectChatRequest, RemoteServer, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { sandboxesApi } from '../api/sandboxes';
 import { repoGroupsApi } from '../api/repoGroups';
@@ -218,7 +205,7 @@ export function searchRepoGroupFiles(
     options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupFiles(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchFiles(groupId, query, options);
 }
 
 /**
@@ -235,7 +222,7 @@ export function searchRepoGroupContent(
     options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupContentSearchResponse> {
-    return getCocClientFor(baseUrl).explorer.searchRepoGroupContent(groupId, query, options);
+    return projectSearch(getCocClientFor(baseUrl)).searchContent(groupId, query, options);
 }
 
 /**

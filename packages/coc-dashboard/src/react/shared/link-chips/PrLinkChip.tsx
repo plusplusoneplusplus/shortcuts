@@ -6,7 +6,8 @@
  */
 import { useReposOptional } from '../../contexts/ReposContext';
 import { prChipCardInfo } from './LinkChips';
-import { HoverCard, PR_STATE_COLORS, PrCardContent, PrStateIcon } from './PrHoverCard';
+import { HoverCard, PR_STATE_COLORS, PrStateIcon } from './PrHoverCard';
+import { LivePrCardContent } from './LivePrCard';
 import { findWorkspaceForPr, loadPrChip, prChipKey, useLinkChip, type PrChipData } from './linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prShortLabel } from './linkChipModel';
 import type { RepoData } from '../../repos/repoGrouping';
@@ -31,6 +32,9 @@ export function PrLinkChip({ url, name, testId }: { url: string; name: string; t
     );
     // With a parsed PR, hovering shows the full card; otherwise the link stands alone.
     return ref
-        ? <HoverCard className="inline-flex flex-none" card={() => <PrCardContent info={prChipCardInfo(ref, repo ? entry : null)} />}>{link}</HoverCard>
+        ? <HoverCard className="inline-flex flex-none" card={() => (
+            <LivePrCardContent info={prChipCardInfo(ref, repo ? entry : null)} repo={repo} number={ref.number}
+                merge={entry.status === 'ready' ? entry.value.merge : undefined} />
+        )}>{link}</HoverCard>
         : link;
 }

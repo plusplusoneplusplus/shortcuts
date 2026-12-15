@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PinOrderEntry } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     PINNED_REORDER_DRAG_KIND,
     dataTransferHasPinnedReorder,

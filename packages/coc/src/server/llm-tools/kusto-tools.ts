@@ -13,7 +13,7 @@ import {
     createEmptyKustoState,
     serializeKustoState,
 } from '../canvas/kusto-state';
-import type { KustoChartConfig, KustoChartType } from '@plusplusoneplusplus/coc-client';
+import type { KustoChartConfig, KustoChartType } from '@plusplusoneplusplus/coc-shared/coc';
 import { runKustoCanvas } from '../kusto/kusto-service';
 import { executeKustoQuery, executeKustoCommand, type KustoQueryParams, type KustoCommandParams, type KustoCommandClientFactory, type KustoClientFactory } from '../kusto/kusto-exec';
 import { emitCanvasUpdated } from '../streaming/sse-handler';

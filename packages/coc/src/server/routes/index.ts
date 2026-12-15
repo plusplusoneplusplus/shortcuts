@@ -102,7 +102,7 @@ import { createWorkItemStore } from '../work-items/work-item-store';
 import { WorkItemAzureBoardsPullPoller } from '../work-items/work-item-azure-boards-pull-poller';
 import { WorkItemGitHubPullPoller } from '../work-items/work-item-github-pull-poller';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '../terminal/index';
@@ -148,11 +148,7 @@ import type { AgentProvidersRouteContext } from '../agent-providers/agent-provid
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import {
-    resolveAutoAgentProvider,
-    type AutoProviderAvailabilityMap,
-    type AutoProviderResolutionResult,
-} from '@plusplusoneplusplus/coc-client';
+import { resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
@@ -255,7 +251,7 @@ export interface RegisterRoutesOptions {
      * uses against the shared store + queue bridge.
      */
     setSendMessage?: (fn: SendMessageFn) => void;
-    setBrowserControl?: (getRuntime: () => import('@plusplusoneplusplus/coc-client').BrowserControlRuntime | undefined, state: BrowserToolStateStore) => void;
+    setBrowserControl?: (getRuntime: () => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined, state: BrowserToolStateStore) => void;
     setSendToConversationRuntime?: (runtime: SendToConversationRuntimeOptions) => void;
     /**
      * Publish the bound in-process Ralph launch (the `POST /api/ralph-launch`
@@ -278,6 +274,8 @@ export interface RpcRouteDeps {
     chatActivity: ChatActivityWatch;
     chatAutomations: ChatAutomationDeps;
     chatGroups: TaskGroupService;
+    /** Private table of the follow-up message and note retarget handlers (rpc/chat-service.ts). */
+    chatMessageRoutes: Route[];
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
@@ -653,7 +651,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         : undefined;
     // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
     const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
+    // The follow-up message and note retarget handlers ChatService runs in process.
+    const chatMessageRoutes: Route[] = [];
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); }, chatMessageRoutes);
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
@@ -1003,7 +1003,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
-        repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({
             bridge,
             store,
@@ -1523,6 +1522,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             messagingRoutes,
+            chatMessageRoutes,
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,

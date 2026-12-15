@@ -1,5 +1,5 @@
-import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
-import type { DashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
+import type { DashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
 import { getServerInfo } from '../../api/server';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';

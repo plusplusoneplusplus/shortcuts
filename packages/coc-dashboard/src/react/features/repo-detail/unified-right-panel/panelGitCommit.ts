@@ -13,7 +13,8 @@
  * the commit passes it along (`knownCommit.ts`) so the detail skips a refetch.
  */
 
-import type { CocClient, GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient } from '../../../api/cocClient';
 import type { AppAction } from '../../../contexts/AppContext';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';

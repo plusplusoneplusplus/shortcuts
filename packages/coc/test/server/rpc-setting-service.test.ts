@@ -10,7 +10,7 @@ import { Code } from '@connectrpc/connect';
 import {
     SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
-import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences/repository';
 import type { SyncEngine } from '../../src/server/sync/sync-engine';

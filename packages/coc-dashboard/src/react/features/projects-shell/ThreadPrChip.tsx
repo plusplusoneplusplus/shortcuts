@@ -9,7 +9,7 @@
  * last reported state outlined, or "Checking…" / "Unknown" when there is none.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
+import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { prReads } from '../../api/pullRequests';
@@ -19,7 +19,9 @@ import type { RepoData } from '../../repos/repoGrouping';
 import { mapPrDetailToCardPr } from '../chat/conversation/usePrChatStatusItems';
 import { buildCheckRowsFromChecks } from '../pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../pull-requests/PrChecksSummary';
-import { CI_TONE, HoverCard, PR_BADGE_COLORS, PR_STATE_COLORS, PrCardContent, PrStateIcon, type CiTone, type PrCardInfo } from '../../shared/link-chips/PrHoverCard';
+import { CI_TONE, HoverCard, PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon, type CiTone, type PrCardInfo } from '../../shared/link-chips/PrHoverCard';
+import { LivePrCardContent } from '../../shared/link-chips/LivePrCard';
+import { ciLabel, prMergeInfo, type PrMergeInfo } from '../../shared/link-chips/prStatusModel';
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 
@@ -43,18 +45,13 @@ export interface ThreadPrData {
     changedFiles?: number;
     author?: { name: string; avatarUrl?: string };
     createdAt?: string;
+    /** Mergeability and auto-merge / auto-complete, from the detail. */
+    merge?: PrMergeInfo;
 }
 
 export type { CiTone };
 
-/** One line of CI state for a row, or null when the PR has no checks. Failures win, then running. */
-export function ciLabel(checks: CheckStatusSummary | null): { text: string; tone: CiTone } | null {
-    if (!checks || checks.total === 0) return null;
-    if (checks.failing > 0) return { text: checks.failing === 1 ? '1 check failing' : `${checks.failing} checks failing`, tone: 'fail' };
-    if (checks.pending > 0) return { text: 'Checks running', tone: 'running' };
-    if (checks.passing > 0) return { text: 'Checks passing', tone: 'pass' };
-    return null;
-}
+export { ciLabel };
 
 export async function loadThreadPr(repo: RepoData, number: string): Promise<ThreadPrData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
@@ -72,6 +69,7 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
     const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
     return {
         title: pr.title, state, url: pr.url, checks: rows ? summarizeCheckRows(rows) : null,
+        merge: prMergeInfo(detail, pr.url ? parsePrLinkHref(pr.url)?.provider : undefined),
         ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions, changedFiles: pr.diffStats.changedFiles } : {}),
         ...(authorName ? { author: { name: authorName, ...(pr.author?.avatarUrl ? { avatarUrl: pr.author.avatarUrl } : {}) } } : {}),
         ...(typeof createdAt === 'string' ? { createdAt } : {}),
@@ -89,14 +87,14 @@ function useMinuteTick(): number {
 }
 
 /** Where a row PR's live detail comes from: its cache key (null with no matching workspace) and loader. */
-export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { key: string | null; number?: string; load: () => Promise<ThreadPrData> } {
+export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { key: string | null; number?: string; repo: RepoData | null; load: () => Promise<ThreadPrData> } {
     const ref = pr.url ? parsePrLinkHref(pr.url) : null;
     const number = pr.number ?? (ref ? String(ref.number) : undefined);
     const repo = pr.workspaceId
         ? repos.find(r => r?.workspace?.id === pr.workspaceId) ?? null
         : ref ? findWorkspaceForPr(ref, repos) : null;
     const key = repo && number ? `thread-pr:${resolveRepoOriginScope(repo).originId}:${number}` : null;
-    return { key, ...(number ? { number } : {}), load: () => loadThreadPr(repo as RepoData, number as string) };
+    return { key, ...(number ? { number } : {}), repo, load: () => loadThreadPr(repo as RepoData, number as string) };
 }
 
 /**
@@ -168,7 +166,7 @@ export function threadPrCardInfo(pr: ThreadPrRef, entry: LinkChipEntry<ThreadPrD
 
 export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     const repos = useReposOptional()?.repos ?? [];
-    const { key, number, load } = threadPrSource(pr, repos);
+    const { key, number, repo, load } = threadPrSource(pr, repos);
     const tick = useMinuteTick();
     const entry = useLinkChip<ThreadPrData>(key, load);
     // Each minute, refresh a stale entry so state and CI stay live while the list is open.
@@ -198,7 +196,11 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
         ? <a href={href} target="_blank" rel="noreferrer" aria-label={ariaLabel} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
             onClick={event => event.stopPropagation()}>{body}</a>
         : <span aria-label={ariaLabel} tabIndex={0} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}>{body}</span>;
-    return <HoverCard card={() => <PrCardContent info={threadPrCardInfo(pr, key ? entry : null, status, number)} />}>{chip}</HoverCard>;
+    return (
+        <HoverCard card={() => (
+            <LivePrCardContent info={threadPrCardInfo(pr, key ? entry : null, status, number)} repo={key ? repo : null} number={number} merge={data?.merge} />
+        )}>{chip}</HoverCard>
+    );
 }
 
 // ── Several merged PRs ───────────────────────────────────────────────────────

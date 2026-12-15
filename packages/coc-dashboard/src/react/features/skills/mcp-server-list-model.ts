@@ -12,10 +12,7 @@
  * read model can never depend on the secrets-exposing detail response.
  */
 
-import type {
-    McpServerAuthStatus,
-    McpServerToolsResult,
-} from '@plusplusoneplusplus/coc-client';
+import type { McpServerAuthStatus, McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMcpToolEnabled, type EnabledMcpToolsMap } from './mcpToolsAllowList';
 
 export type DiscoveryState = 'idle' | 'loading' | 'loaded' | 'error';

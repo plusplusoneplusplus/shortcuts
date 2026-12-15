@@ -8,7 +8,8 @@
  * with its list already drawn instead of a spinner.
  */
 
-import type { CocClient, GitBranchRangeResponse, GitCommitListResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { GitBranchRangeResponse, GitCommitListResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitCommitItem } from '../commits/CommitList';
 import { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';
 import type { BranchRangeInfo } from '../branches/BranchChanges';

@@ -5,7 +5,7 @@
  * projects route to their owning server through `baseUrl`.
  */
 
-import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';

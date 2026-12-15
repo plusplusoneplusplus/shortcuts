@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mocks = vi.hoisted(() => ({
     effortLevelsEnabled: true,

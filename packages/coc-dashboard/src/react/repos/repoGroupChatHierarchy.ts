@@ -1,4 +1,4 @@
-import type { ProcessGroupPin, TaskGroupSummary } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPin, TaskGroupSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRalphSessionId, groupByRalphSession, type RalphSession } from '../features/chat/ralph-session-grouping';
 import { getTaskGroupRef, getTaskTimestamp } from '../features/chat/task-group-grouping';
 import { groupBySpawnedTree, isSpawnedTreeEntry, collectSpawnedEntryTasks, type SpawnedTreeEntry } from '../features/chat/spawned-tree-grouping';

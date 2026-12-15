@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AdoPullRequestsAdapter, mapAdoAutoMerge } from '../../src/ado/ado-pull-requests-adapter';
+import { AdoPullRequestsAdapter, mapAdoAutoMerge, mapAdoPolicyCheck } from '../../src/ado/ado-pull-requests-adapter';
 import type { AdoPullRequestsService } from '../../src/ado/pull-requests-service';
 import { VersionControlChangeType } from '../../src/ado/pull-requests-service';
 import {
@@ -1216,5 +1216,72 @@ describe('AdoPullRequestsAdapter', () => {
             const pr = await adapter.getPullRequest('repo-id', 42);
             expect(pr.autoMerge).toMatchObject({ enabled: true, state: 'queued', mergeMethod: 'rebase' });
         });
+    });
+});
+
+describe('AdoPullRequestsAdapter build validation policies', () => {
+    const prInProject = {
+        ...mockAdoPr,
+        repository: { ...(mockAdoPr as { repository?: object }).repository, project: { id: 'proj-guid' }, webUrl: 'https://dev.azure.com/org/proj/_git/repo' },
+    };
+    const buildPolicy = (over: Record<string, unknown> = {}) => ({
+        evaluationId: 'eval-1',
+        status: 'rejected',
+        startedDate: '2024-02-01T10:00:00Z',
+        completedDate: '2024-02-01T10:05:00Z',
+        configuration: {
+            id: 3, isEnabled: true, isBlocking: true,
+            type: { id: '0609b952-1397-4640-95ec-e00a01b2c241', displayName: 'Build' },
+            settings: { displayName: 'PR build', buildDefinitionId: 12 },
+        },
+        context: { buildId: 555 },
+        ...over,
+    });
+
+    it('lists build validation policies as checks, with a link to the build', async () => {
+        const getPolicyEvaluations = vi.fn().mockResolvedValue([
+            buildPolicy(),
+            buildPolicy({ evaluationId: 'eval-2', status: 'notApplicable' }),
+            { evaluationId: 'eval-3', status: 'approved', configuration: { id: 4, isEnabled: true, type: { id: 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', displayName: 'Minimum number of reviewers' }, settings: {} } },
+        ]);
+        const svc = makeMockService({ getPullRequestById: vi.fn().mockResolvedValue(prInProject), getPolicyEvaluations });
+        const checks = await new AdoPullRequestsAdapter(svc, 'my-project').getChecks('repo-id', 42);
+
+        expect(getPolicyEvaluations).toHaveBeenCalledWith('proj-guid', 42, 'my-project', undefined);
+        expect(checks).toHaveLength(1);
+        expect(checks[0]).toMatchObject({
+            id: 'policy-eval-1', name: 'PR build', group: 'Build validation', status: 'failure', source: 'check',
+            detailsUrl: 'https://dev.azure.com/org/proj/_build/results?buildId=555', durationMs: 300_000,
+        });
+    });
+
+    it('maps numeric statuses, expired builds and optional policies', () => {
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 1 }))?.status).toBe('running');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 0 }))?.status).toBe('pending');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 2 }))?.status).toBe('success');
+        expect(mapAdoPolicyCheck(buildPolicy({ status: 4 }))).toBeNull();
+        const expired = mapAdoPolicyCheck(buildPolicy({ status: 'approved', context: { buildId: 1, isExpired: true } }));
+        expect(expired?.status).toBe('warning');
+        expect(expired?.description).toContain('Expired');
+        const optional = buildPolicy();
+        optional.configuration.isBlocking = false;
+        expect(mapAdoPolicyCheck(optional)?.description).toBe('Optional');
+        const disabled = buildPolicy();
+        disabled.configuration.isEnabled = false;
+        expect(mapAdoPolicyCheck(disabled)).toBeNull();
+    });
+
+    it('skips policies on head-pinned reads and when the policy read fails', async () => {
+        const getPolicyEvaluations = vi.fn().mockRejectedValue(new Error('403'));
+        const svc = makeMockService({ getPullRequestById: vi.fn().mockResolvedValue(prInProject), getPolicyEvaluations });
+        await expect(new AdoPullRequestsAdapter(svc, 'my-project').getChecks('repo-id', 42)).resolves.toEqual([]);
+
+        const pinnedSvc = makeMockService({
+            getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1, sourceRefCommit: { commitId: 'h' } }]),
+            getPolicyEvaluations,
+        });
+        getPolicyEvaluations.mockClear();
+        await new AdoPullRequestsAdapter(pinnedSvc, 'my-project').getChecks('repo-id', 42, 'h');
+        expect(getPolicyEvaluations).not.toHaveBeenCalled();
     });
 });

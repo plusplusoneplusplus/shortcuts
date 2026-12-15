@@ -5,7 +5,7 @@
  */
 
 import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-mcp-oauth';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { GitOpsStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -18,6 +18,8 @@ import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-track
 
 export interface ApiRouteContext {
     routes: Route[];
+    /** Private table for the handlers ChatService runs in process (send message, note retarget). */
+    chatMessageRoutes?: Route[];
     store: ProcessStore;
     bridge?: QueueExecutorBridge;
     dataDir?: string;

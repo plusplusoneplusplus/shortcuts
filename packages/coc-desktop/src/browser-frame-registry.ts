@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserControlFrame } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlFrame } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserControl, BrowserControlEvent, BrowserControlFrameInfo, BrowserControlFrameTree } from './browser-control-engine';
 
 interface Frame extends BrowserControlFrame {

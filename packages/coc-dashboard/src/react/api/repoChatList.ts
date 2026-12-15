@@ -12,7 +12,8 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { ChatService, createRepoChatListFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient, ProcessHistoryResponse, WorkspaceHistoryQuery, WorkspacePinnedResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { ProcessHistoryResponse, WorkspaceHistoryQuery, WorkspacePinnedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

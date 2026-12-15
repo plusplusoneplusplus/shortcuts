@@ -29,7 +29,7 @@ import { registerBrowseHelperRoute } from '../workspaces/server-fs';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Bridge interface for executing follow-up messages on existing AI sessions.
@@ -238,6 +238,7 @@ export function registerApiRoutes(
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
+    chatMessageRoutes?: Route[],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -289,6 +290,7 @@ export function registerApiRoutes(
             cronEnabled,
             getLiveFeatureFlags,
             prepareChatWorkspace,
+            chatMessageRoutes,
         };
 
         const tracker = ctx.activeWorkspaceTracker!;

@@ -4,7 +4,7 @@
  * answer (their questions are dropped), and repo work no pull request carries
  * (kept only on the sandbox's branch on its server).
  */
-import type { RemoteProjectChat, SandboxCloseCheck } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat, SandboxCloseCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
 

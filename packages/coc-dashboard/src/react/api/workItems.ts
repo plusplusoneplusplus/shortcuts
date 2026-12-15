@@ -9,7 +9,8 @@
  */
 
 import { WorkItemService, createWorkItemsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient, WorkItemsApi } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemsApi } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export type { WorkItemsApi };

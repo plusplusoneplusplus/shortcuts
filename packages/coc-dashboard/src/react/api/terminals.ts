@@ -8,7 +8,8 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { ServerService, type Terminal } from '@plusplusoneplusplus/coc-api';
-import type { CocClient, TerminalRestartResponse, TerminalSession } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { TerminalRestartResponse, TerminalSession } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

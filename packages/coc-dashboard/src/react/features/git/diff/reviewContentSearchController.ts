@@ -1,4 +1,4 @@
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ContentSearchModes } from '../../repo-detail/explorer/types';
 import {
     compileReviewContentQuery,

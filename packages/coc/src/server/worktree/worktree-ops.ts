@@ -9,7 +9,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { badRequest, conflict, notFound } from '../errors';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { GitWorktreeService } from './worktree-service';

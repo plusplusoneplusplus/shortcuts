@@ -9,7 +9,7 @@
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { parseRepoEventTriggers, SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { parseRepoEventTriggers, SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';

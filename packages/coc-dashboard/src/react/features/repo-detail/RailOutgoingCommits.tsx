@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient, GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { CommitTooltip } from '../git/commits/CommitTooltip';
 import { useCommitListGestures } from '../git/commits/useCommitListGestures';
 import { isTouchOnly } from '../git/commits/commitListTypes';

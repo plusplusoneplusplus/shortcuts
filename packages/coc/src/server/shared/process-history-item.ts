@@ -6,7 +6,7 @@
  */
 
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { isTaskGroupRef, type TaskGroupRef } from '../tasks/task-types';
 

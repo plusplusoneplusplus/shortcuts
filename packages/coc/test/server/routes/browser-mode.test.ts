@@ -26,7 +26,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
             sdkSessionId: 'browser-session', metadata: { type: 'chat', workspaceId: 'ws-browser', provider: 'copilot', mode: 'ask', keep: 'value' } });
         enabled = false;
         const routes: Route[] = [];
-        const ctx: ApiRouteContext = { routes, store, dataDir: dir,
+        const ctx: ApiRouteContext = { routes, chatMessageRoutes: routes, store, dataDir: dir,
             gitOpsStore: new GitOpsStore({ dataDir: dir }),
             bridge: { executeFollowUp: vi.fn(async () => {}), isSessionAlive: vi.fn(async () => true) },
             getLiveFeatureFlags: () => ({ browserControlEnabled: enabled, excalidrawEnabled: false,
@@ -72,7 +72,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
         expect((await store.getProcess('browser-chat'))?.metadata?.browserMode).toBe(true);
         // The route owns the original store handle; reopen it before the mutation.
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }) });
+        registerApiProcessRoutes({ routes, chatMessageRoutes: routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }) });
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         await new Promise<void>(resolve => server.close(() => resolve()));
         server = http.createServer(createRouter({ routes, spaHtml: '' }));

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { Trigger } from '@plusplusoneplusplus/coc-client';
+import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 
 const triggersApi = {
     list: vi.fn(),

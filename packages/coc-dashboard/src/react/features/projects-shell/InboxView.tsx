@@ -13,7 +13,7 @@
 
 import { chatReads } from '../../api/chatReads';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
@@ -21,6 +21,7 @@ import { getRepoGroup, listRemoteProjectChats, updateProjectThreads, type Projec
 import { panelThreads, sandboxChatState, sandboxThreadState } from './ProjectView';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const INBOX_REFRESH_MS = 10000;
 export const INBOX_LIMIT = 200;
@@ -167,7 +168,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
             }
         };
         void load();
-        const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, INBOX_REFRESH_MS);
+        const timer = window.setInterval(() => { if (!backgroundRefreshPaused()) void load(); }, INBOX_REFRESH_MS);
         return () => { live = false; window.clearInterval(timer); };
     }, [ownersKey, active]);
     return items;

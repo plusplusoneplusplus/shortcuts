@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatWakeup } from '../../../../src/react/api/chatAutomations';
 
 const list = vi.fn();

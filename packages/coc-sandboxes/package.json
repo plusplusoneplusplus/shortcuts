@@ -21,7 +21,7 @@
     "test:run": "vitest run"
   },
   "dependencies": {
-    "@plusplusoneplusplus/coc-client": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0"
   },
   "devDependencies": {

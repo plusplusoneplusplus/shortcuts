@@ -5,6 +5,7 @@ import { FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSch
 import { codePointRange } from '../search';
 import { mockServerFs } from './mock-server-fs';
 import { fuzzy, type MockRepo } from './mock-repo';
+import { mockProjectSearch, type MockProjectMember } from './mock-project-search';
 
 /** One root's files in the mock: text (or base64 for binary paths) by path, plus empty folders and metadata. */
 interface MockRoot {
@@ -14,10 +15,10 @@ interface MockRoot {
     order: Map<string, string[]>;
 }
 
-const BINARY = /\.(png|jpe?g|gif|webp|pdf)$/i;
+export const BINARY = /\.(png|jpe?g|gif|webp|pdf)$/i;
 
 /** Every match of `query` in the raw line, as code-point ranges of that same text. */
-function matchesIn(text: string, query: string, caseSensitive: boolean) {
+export function matchesIn(text: string, query: string, caseSensitive: boolean) {
     const hay = caseSensitive ? text : text.toLowerCase();
     const needle = caseSensitive ? query : query.toLowerCase();
     const ranges = [];
@@ -56,6 +57,7 @@ export function createMockFileService(
     repos: Record<string, MockRepo>,
     notes: Record<string, Record<string, string>> = defaultMockNotes(),
     projectFiles: Record<string, Record<string, string>> = defaultMockProjectFiles(),
+    projectMembers: (projectId: string) => MockProjectMember[] | undefined = () => undefined,
 ): ServiceImpl<typeof FileService> {
     const roots = new Map<string, MockRoot>();
     /** Folders added as notes roots, by repo id. */
@@ -244,6 +246,7 @@ export function createMockFileService(
             return {};
         },
         searchFiles(req) {
+            if (req.root?.kind === RootKind.PROJECT) {return mockProjectSearch(req, projectMembers(req.root.id), repos);}
             const r = rootOf(req.root);
             if (!req.query) {throw new ConnectError('query is required', Code.InvalidArgument);}
             const under = clean(req.path);

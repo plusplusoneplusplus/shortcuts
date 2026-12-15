@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 import { APIError } from '../errors';
 import { repoGroupRootsOverlap } from './repo-group-access-policy';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from './repo-group-workspace';
@@ -24,7 +24,7 @@ export async function withRepoGroupMutation<T>(dataDir: string, operation: () =>
     }
 }
 
-export type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+export type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 
 interface MembershipMatch {
     workspace: WorkspaceInfo;

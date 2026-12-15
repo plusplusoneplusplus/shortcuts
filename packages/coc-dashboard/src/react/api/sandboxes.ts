@@ -15,10 +15,7 @@ import {
     applyModeMessage, applyResultJson, capacityJson, closeCheckJson, pullRequestResultJson, sandboxJson, sandboxThreadJson,
     SandboxService,
 } from '@plusplusoneplusplus/coc-api';
-import type {
-    RemoteProjectChat, SandboxApplyResult, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus, SandboxPullRequestResult,
-    SandboxRepo, StartRemoteProjectChatRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat, SandboxApplyResult, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus, SandboxPullRequestResult, SandboxRepo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetForBaseUrl } from './rpc';
 
 type RpcTarget = Parameters<typeof createRpcClient>[1];

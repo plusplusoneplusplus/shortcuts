@@ -1,4 +1,5 @@
-import type { CocClient, SkillInfo } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { skillsApi } from '../api/skills';
 import { workspacesApi } from '../api/workspaces';

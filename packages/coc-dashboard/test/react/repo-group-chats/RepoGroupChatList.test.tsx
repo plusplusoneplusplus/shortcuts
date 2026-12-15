@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { RepoGroupChatFeedResponse, RepoGroupChatSource } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedResponse, RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import { RepoGroupChatList } from '../../../src/react/repos/RepoGroupChatList';
 import {
     buildRepoGroupChatFeedModel,

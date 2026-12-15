@@ -5,7 +5,6 @@ import {
   CocClient,
   EventsClient,
   NotesClient,
-  ProcessesClient,
   WorkspacesClient,
   type CocEventSource,
   type CocRequestOptions,
@@ -89,7 +88,6 @@ describe('CocClient integration wiring', () => {
     });
 
     expect(client.notes).toBeInstanceOf(NotesClient);
-    expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -104,13 +102,11 @@ describe('CocClient integration wiring', () => {
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
       client.notes,
-      client.processes,
     ];
 
     for (const domain of httpDomains) {
       expect(readPrivateProperty<RequestAdapter>(domain, 'transport')).toBe(transport);
     }
-    expect(readPrivateProperty<unknown>(client.processes, 'options')).toBe(client.options);
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
@@ -295,7 +291,6 @@ function typeCheckPublicSurface(): string {
   const source = `
     import {
       CocClient,
-      ProcessesClient,
       WorkspacesClient,
       EventsClient,
       ProcessWebSocketConnection,
@@ -309,32 +304,33 @@ function typeCheckPublicSurface(): string {
       normalizeApiBasePath,
       normalizeBaseUrl,
       normalizeOptions,
-      type AIProcess,
       type CocClientOptions,
       type CocEventSource,
       type CocRequestOptions,
       type CocWebSocket,
       type ConnectEventsOptions,
       type EventSourceConstructor,
-      type GitBranchRangeResponse,
-      type GitCommit,
-      type GlobalPreferences,
-      type HealthResponse,
-      type ModelInfo,
       type NormalizedCocClientOptions,
-      type QueueListResponse,
       type RequestAdapter,
-      type SeenStateEntry,
-      type SeenStateMap,
-      type UnseenCountResponse,
       type WebSocketConstructor,
-      type WorkItem,
-      type WorkspaceInfo,
     } from '../src';
+    import type {
+      AIProcess,
+      GitBranchRangeResponse,
+      GitCommit,
+      GlobalPreferences,
+      HealthResponse,
+      ModelInfo,
+      QueueListResponse,
+      SeenStateEntry,
+      SeenStateMap,
+      UnseenCountResponse,
+      WorkItem,
+      WorkspaceInfo,
+    } from '@plusplusoneplusplus/coc-shared/coc';
 
     const constructors = [
       CocClient,
-      ProcessesClient,
       WorkspacesClient,
       EventsClient,
       ProcessWebSocketConnection,

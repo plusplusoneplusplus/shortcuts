@@ -14,12 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import {
-    isThreadResultReceipt,
-    THREAD_RESULT_INSTRUCTIONS,
-    THREAD_RESULT_PREFIX,
-    threadResultSearchText,
-} from '@plusplusoneplusplus/coc-client';
+import { isThreadResultReceipt, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, threadResultSearchText } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { buildThreadResult, createThreadRunReporter, threadResultContent, threadRunReceipt } from '../../../src/server/sandboxes/thread-run-reports';

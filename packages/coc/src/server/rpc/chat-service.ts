@@ -1,3 +1,4 @@
+import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
@@ -7,14 +8,16 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
-    AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
+    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
     type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
-import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
+import { connectCodeForStatus, dispatchInProcess } from './in-process-routes';
+import type { Route } from '../types';
+import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
@@ -49,10 +52,12 @@ export interface ChatServiceDeps {
     searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
-    /** This server's own origin; writes go through the REST routes so queueing, providers and events behave exactly as in the dashboard. */
-    getLocalBaseUrl: () => string;
-    /** How often watch streams re-read state, ms. Default 1000. */
+    /** This server's own origin (unused since sends run in process; kept for callers). */
+    getLocalBaseUrl?: () => string;
+    /** Least time between two re-reads of a watch stream, ms. Default 1000. */
     pollMs?: number;
+    /** Change signals: WatchChats re-reads only after a chats change (plus a slow resync). Without it, it re-reads every pollMs. */
+    changes?: ChangeFeed;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
@@ -87,6 +92,8 @@ export interface ChatServiceDeps {
     chatTerminal?: LaunchChatTerminal;
     /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
     sideNotes?: SideNoteOps;
+    /** Private table of the follow-up message and note retarget handlers; SendMessage and UpdateChat "note" are Unimplemented without it. */
+    messageRoutes?: Route[];
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -178,6 +185,14 @@ function metadataOf(process: AIProcess | undefined) {
     if (!process?.metadata) {return undefined;}
     const { botControl: _private, ...rest } = process.metadata as Record<string, unknown>;
     return JSON.parse(JSON.stringify(rest));
+}
+
+/** A Notes chat's note (metadata notePath / noteTitle). */
+function noteOf(process: AIProcess | undefined) {
+    const path = process?.metadata?.notePath;
+    if (typeof path !== 'string' || !path) {return undefined;}
+    const title = process?.metadata?.noteTitle;
+    return create(ChatNoteSchema, { path, title: typeof title === 'string' ? title : '' });
 }
 
 function padOf(pad: StoredPad | undefined) {
@@ -387,22 +402,6 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     });
 }
 
-async function post(baseUrl: string, pathname: string, method: string, body?: unknown): Promise<unknown> {
-    const res = await fetch(`${baseUrl}${pathname}`, {
-        method,
-        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await res.text();
-    if (!res.ok) {
-        let message = text;
-        try { message = (JSON.parse(text) as { error?: string }).error ?? text; } catch { /* plain text */ }
-        const code = res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : res.status === 409 || res.status === 422 ? Code.FailedPrecondition : Code.Internal;
-        throw new ConnectError(message || `HTTP ${res.status}`, code);
-    }
-    try { return text ? JSON.parse(text) : undefined; } catch { return undefined; }
-}
-
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
@@ -432,9 +431,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
-    const base = () => deps.getLocalBaseUrl().replace(/\/+$/, '');
     /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
-    const recentSends = new Map<string, { message: Message; chat: Chat }>();
+    const recentSends = new Map<string, { message?: Message; chat?: Chat; delivery?: JsonObject }>();
 
     /**
      * The summaries a chat list can show. Where the store lists heads, chats
@@ -601,6 +599,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
         chat.queue = await chatQueueOf(deps.queue, id);
         chat.metadata = metadataOf(process);
+        chat.note = noteOf(process);
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
         chat.workRepoIds = await workRepoIdsOf(entry.workspaceId);
@@ -669,32 +668,57 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return settingsOrThrow(() => turnActions().rewind(chatId, turnIndex));
     }
 
-    /** Sends a follow-up and answers with the user message as stored (or as queued) and the chat. */
+    /** Runs one of the private message handlers (send, note retarget); error answers become ConnectErrors carrying the HTTP status and error code. */
+    async function messageRoute(method: string, target: string, body: unknown): Promise<Record<string, unknown>> {
+        if (!deps.messageRoutes) {throw new ConnectError('this server can\'t send messages', Code.Unimplemented);}
+        const answer = await dispatchInProcess(deps.messageRoutes, method, target, body);
+        const json = (answer.body && typeof answer.body === 'object' ? answer.body : {}) as Record<string, unknown>;
+        if (answer.status >= 400) {
+            const message = typeof json.error === 'string' && json.error ? json.error : `HTTP ${answer.status}`;
+            const code = answer.status === 410 ? Code.FailedPrecondition : connectCodeForStatus(answer.status);
+            throw new ConnectError(message, code, {
+                [HTTP_STATUS_HEADER]: String(answer.status),
+                ...(typeof json.code === 'string' && json.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: json.code } : {}),
+            });
+        }
+        return json;
+    }
+
+    /** Sends a follow-up and answers with the user message as stored (or as queued), the chat and how it was delivered. */
     async function send(chatId: string, text: string, options: {
         model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[]; skills?: string[];
-    }): Promise<{ message: Message; chat: Chat }> {
-        const before = new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
-        const result = await post(base(), `/api/processes/${encodeURIComponent(chatId)}/message`, 'POST', {
+        extra?: Record<string, unknown>; workspaceId?: string; deliveryOnly?: boolean;
+    }): Promise<{ message?: Message; chat?: Chat; delivery: JsonObject }> {
+        const before = options.deliveryOnly ? new Set<string>() : new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
+        const extra = options.extra ?? {};
+        const delivery = options.delivery === DeliveryMode.STEER ? 'immediate'
+            : options.delivery === DeliveryMode.QUEUE || typeof extra.deliveryMode !== 'string' ? 'enqueue' : undefined;
+        const query = options.workspaceId ? `?workspaceId=${encodeURIComponent(options.workspaceId)}` : '';
+        const result = await messageRoute('POST', `/api/processes/${encodeURIComponent(chatId)}/message${query}`, {
+            ...extra,
             content: text,
             ...(options.model?.provider ? { provider: options.model.provider } : {}),
             ...(options.model?.model ? { model: options.model.model } : {}),
             ...(options.model?.effort ? { reasoningEffort: options.model.effort } : {}),
             ...(options.mode && MODE_NAMES[options.mode] ? { mode: MODE_NAMES[options.mode] } : {}),
-            deliveryMode: options.delivery === DeliveryMode.STEER ? 'immediate' : 'enqueue',
+            ...(delivery ? { deliveryMode: delivery } : {}),
             ...(options.attachments?.length ? { attachments: options.attachments } : {}),
             ...(options.images?.length ? { images: options.images } : {}),
             ...(options.skills?.length ? { skillNames: options.skills } : {}),
-        }) as { turnIndex?: number } | undefined;
+        });
+        const deliveryInfo = result as JsonObject;
+        if (options.deliveryOnly) {return { delivery: deliveryInfo };}
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
         if (queued) {
-            return { chat, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: textParts(text) }) };
+            return { chat, delivery: deliveryInfo, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: textParts(text) }) };
         }
+        const turnIndex = typeof result.turnIndex === 'number' ? result.turnIndex : undefined;
         const { messages } = await messagesPage(process, 4);
-        const mine = (typeof result?.turnIndex === 'number' ? messages.find(m => m.id === `t${result.turnIndex}`) : undefined)
+        const mine = (turnIndex !== undefined ? messages.find(m => m.id === `t${turnIndex}`) : undefined)
             ?? [...messages].reverse().find(m => m.role === Role.USER)
             ?? create(MessageSchema, { chatId, role: Role.USER, parts: textParts(text) });
-        return { message: mine, chat };
+        return { message: mine, chat, delivery: deliveryInfo };
     }
 
     const actions = (): ChatActions => {
@@ -882,9 +906,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
             const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id',
-                'metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad']);
+                'metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad', 'note']);
             const unknown = paths.filter(p => !allowed.has(p) && !isChatQueuePath(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            if (paths.includes('note')) {
+                if (!input.note?.path) {throw new ConnectError('note.path is required', Code.InvalidArgument);}
+                await messageRoute('POST', `/api/processes/${encodeURIComponent(input.id)}/note`, {
+                    notePath: input.note.path, ...(input.note.title ? { noteTitle: input.note.title } : {}),
+                });
+                if (paths.length === 1) {return { chat: await loadFull(input.id) };}
+            }
             const queuePaths = paths.filter(isChatQueuePath);
             if (queuePaths.length > 0) {
                 await updateChatQueue(queueOps(), input, queuePaths);
@@ -1022,10 +1053,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const key = req.idempotencyKey ? `${req.chatId}\u0000${req.idempotencyKey}` : '';
             const previous = key ? recentSends.get(key) : undefined;
             if (previous) {return previous;}
-            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
-            await load(req.chatId);
+            const extra = (req.options ?? {}) as Record<string, unknown>;
+            const hasImages = Array.isArray(extra.images) && extra.images.length > 0;
+            if (!req.text.trim() && req.attachments.length === 0 && !hasImages) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
+            if (!req.deliveryOnly) {await load(req.chatId);}
             const result = await send(req.chatId, req.text, {
                 model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
+                extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
             });
             if (key) {
                 recentSends.set(key, result);
@@ -1113,7 +1147,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const last = [...turns].reverse().find(t => t.role === 'user' && !t.displayOnly);
             if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
             await rewind(req.chatId, last.turnIndex);
-            return send(req.chatId, last.content ?? '', { images: last.images });
+            const { message, chat } = await send(req.chatId, last.content ?? '', { images: last.images });
+            return { message, chat };
         },
 
         async editMessage(req) {
@@ -1124,7 +1159,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!turn) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
             if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
             await rewind(req.chatId, turn.turnIndex);
-            return send(req.chatId, req.text, { images: turn.images });
+            const { message, chat } = await send(req.chatId, req.text, { images: turn.images });
+            return { message, chat };
         },
 
         async forkChat(req) {
@@ -1209,8 +1245,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {
             const event = (e: WatchChatsResponse['event']) => ({ event: e }) as WatchChatsResponse;
             const sent = new Map<string, Chat>();
+            const reads = new WatchReads(deps.changes, 'chats', { minIntervalMs: pollMs, resyncMs: WATCH_RESYNC_MS, idleMs: heartbeatMs });
             // Send the response headers now; the first list can take a while on a big store.
             yield event({ case: 'heartbeat', value: true });
+            reads.read();
             for (const chat of await listFiltered(req)) {
                 sent.set(chat.id, chat);
                 yield event({ case: 'chat', value: chat });
@@ -1218,11 +1256,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             yield event({ case: 'synced', value: true });
             let lastSent = Date.now();
             while (!context.signal.aborted) {
-                await sleep(pollMs, context.signal);
+                const due = await reads.next(context.signal);
                 if (context.signal.aborted) {break;}
-                const current = await listFiltered(req);
-                const ids = new Set(current.map(c => c.id));
-                for (const chat of current) {
+                const current = due ? (reads.read(), await listFiltered(req)) : undefined;
+                const ids = new Set(current?.map(c => c.id) ?? sent.keys());
+                for (const chat of current ?? []) {
                     const before = sent.get(chat.id);
                     if (!before || !equals(ChatSchema, before, chat)) {
                         sent.set(chat.id, chat);
@@ -1316,7 +1354,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
         },
     };
-    router.service(ChatService, impl);
+    const served = notifyOnWrites(impl, deps.changes, ['chats', 'projects']);
+    router.service(ChatService, served);
 
     // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and
     // full-text index pages), later ones ~0.25 s. Run one throwaway search in the
@@ -1329,6 +1368,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }, warmupMs);
         timer.unref?.();
     }
-    return impl;
+    return served;
 }
 

@@ -32,25 +32,8 @@ import {
     type SandboxGitRunner,
     type SandboxSetupRunner,
 } from '@plusplusoneplusplus/coc-sandboxes';
-import type {
-    SandboxApplyResult,
-    SandboxCloseCheck,
-    CreateSandboxPullRequestsRequest,
-    CreateSandboxRequest,
-    SandboxPullRequestResult,
-    SandboxCapabilities,
-    SandboxManagerStatus,
-    SandboxChat,
-    SandboxFirstChat,
-    SandboxFirstChatRequest,
-    SandboxInfo,
-    SandboxOverviewRow,
-    SandboxPullRequest,
-    SandboxPullRequestState,
-    SandboxRepo,
-    SandboxRepoRequest,
-} from '@plusplusoneplusplus/coc-client';
-import { isPullRequestSettled, readPendingRestartResume } from '@plusplusoneplusplus/coc-client';
+import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, readPendingRestartResume } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';

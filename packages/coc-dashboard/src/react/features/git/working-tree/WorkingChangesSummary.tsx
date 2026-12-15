@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { gitApi } from '../../../api/git';

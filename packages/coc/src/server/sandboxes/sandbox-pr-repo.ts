@@ -9,7 +9,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import type { RepoInfo } from '../repos/types';
 

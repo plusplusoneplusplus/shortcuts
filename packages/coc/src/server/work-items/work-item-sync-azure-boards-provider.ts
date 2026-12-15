@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import type { IncomingMessage } from 'http';
 import * as https from 'https';
-import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import type {

@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import type { Schedule } from '@plusplusoneplusplus/coc-client';
+import type { Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 
 const { list, create, wakeupList, cronList } = vi.hoisted(() => ({
     list: vi.fn(),

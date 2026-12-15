@@ -9,7 +9,7 @@
  * hides the controls stays at the call sites.
  */
 import { useCallback, useRef, useState } from 'react';
-import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-client';
+import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { adminApi } from '../api/server';
 import { useAdminServer } from './adminTarget';

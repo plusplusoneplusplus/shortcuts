@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { readPendingRestartResume } from '@plusplusoneplusplus/coc-client';
+import { readPendingRestartResume } from '@plusplusoneplusplus/coc-shared/coc';
 import { createExecutionServer } from '../../src/server/index';
 import {
     readRestartIntent,

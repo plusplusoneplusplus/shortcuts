@@ -3,7 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestSchema,
-    PullRequestService, PullRequestState, ReviewCommentSchema, ReviewEvent, ReviewThreadSchema, ReviewVote,
+    PullRequestService, PullRequestState, ReviewCommentSchema, ReviewEvent, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
     RecentPullRequestSchema, ReviewProgressSchema,
     type Check, type PullRequest, type PullRequestChat, type PullRequestCommit, type RecentPullRequest, type ReviewProgress, type ReviewThread,
     type Person, type ReviewCommentPosition,
@@ -181,6 +181,14 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                         ],
                     }),
                     create(ReviewThreadSchema, {
+                        id: 'review-12', kind: ReviewThreadKind.REVIEW_SUMMARY, status: 'active', createdAt: at(34),
+                        comments: [{ id: 'review-12', author: other, body: 'Nice cleanup. Two questions inline on search.ts before this goes in.', createdAt: at(34), url: '' }],
+                    }),
+                    create(ReviewThreadSchema, {
+                        id: 'comment-12', kind: ReviewThreadKind.COMMENT, status: 'active', createdAt: at(32),
+                        comments: [{ id: 'comment-12', author: me, body: 'Windows failure is the CRLF snippet test; fixing next.', createdAt: at(32), url: '' }],
+                    }),
+                    create(ReviewThreadSchema, {
                         id: 't12-3', path: 'packages/coc-api/src/schedules.ts', startLine: 3, endLine: 3, resolved: true, status: 'resolved', createdAt: at(50),
                         comments: [
                             { id: 'c12-4', author: other, body: 'Should a paused schedule return `null` instead?', createdAt: at(50), url: '' },
@@ -262,19 +270,34 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         if (!(number > 0)) {throw new ConnectError('number is required', Code.InvalidArgument);}
         return number;
     };
+    // Fixture threads without a kind are discussions: they take replies and resolve.
+    for (const p of Object.values(repos).flat()) {
+        for (const t of p.threads) {
+            if (t.kind === ReviewThreadKind.UNSPECIFIED || t.kind === ReviewThreadKind.DISCUSSION) {
+                t.kind = ReviewThreadKind.DISCUSSION;
+                t.canReply = true;
+                t.canResolve = true;
+            }
+        }
+    }
     let seq = 0;
     const person = (): Person => ({ $typeName: 'coc.v1.Person', ...MOCK_ME, avatarUrl: '' });
     const newComment = (body: string) => create(ReviewCommentSchema, {
         id: `mc${++seq}`, author: person(), body, createdAt: timestampFromDate(new Date()), url: '',
     });
-    const newThread = (body: string, position?: ReviewCommentPosition): ReviewThread => create(ReviewThreadSchema, {
+    // GitHub's rules: line comments are discussions; a review body or a general comment takes no replies.
+    const newThread = (body: string, position?: ReviewCommentPosition, kind = position ? ReviewThreadKind.DISCUSSION : ReviewThreadKind.COMMENT): ReviewThread => create(ReviewThreadSchema, {
         id: `mt${++seq}`, comments: [newComment(body)], resolved: false, status: 'active', createdAt: timestampFromDate(new Date()),
+        kind, canReply: kind === ReviewThreadKind.DISCUSSION, canResolve: kind === ReviewThreadKind.DISCUSSION,
         path: position?.path ?? '', startLine: position ? position.startLine || position.endLine : 0, endLine: position?.endLine ?? 0,
         onOldSide: position?.onOldSide ?? false,
     });
-    const thread = (repoId: string, number: number, id: string) => {
+    const thread = (repoId: string, number: number, id: string, what: 'reply to' | 'resolve') => {
         const found = one(repoId, number).threads.find(t => t.id === id);
         if (!found) {throw new ConnectError(`review thread ${id} not found`, Code.NotFound);}
+        if (!(what === 'reply to' ? found.canReply : found.canResolve)) {
+            throw new ConnectError(`can't ${what} review thread ${id}: only line comment threads take replies and resolve`, Code.FailedPrecondition);
+        }
         return found;
     };
     return {
@@ -295,7 +318,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { pullRequests: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '' };
         },
         getPullRequest(req) {
-            return { pullRequest: one(req.repoId, req.number).pullRequest };
+            const pullRequest = clone(PullRequestSchema, one(req.repoId, req.number).pullRequest);
+            pullRequest.viewerIsAuthor = pullRequest.author?.login === MOCK_ME.login;
+            return { pullRequest };
         },
         listPullRequestCommits(req) {
             return { commits: one(req.repoId, req.number).commits };
@@ -308,7 +333,8 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { reviewers: one(req.repoId, req.number).pullRequest.reviewers };
         },
         listReviewThreads(req) {
-            return { threads: one(req.repoId, req.number).threads };
+            const ms = (t: ReviewThread) => (t.createdAt ? Number(t.createdAt.seconds) * 1000 + t.createdAt.nanos / 1e6 : 0);
+            return { threads: [...one(req.repoId, req.number).threads].sort((a, b) => ms(a) - ms(b)) };
         },
         getPullRequestDiff(req) {
             const pr = one(req.repoId, req.number);
@@ -336,7 +362,7 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             validateSubmitReview(req);
             const found = one(req.repoId, req.number);
             for (const c of req.comments) {found.threads.push(newThread(c.body, c.position));}
-            if (req.body && req.event === ReviewEvent.COMMENT) {found.threads.push(newThread(req.body));}
+            if (req.body.trim()) {found.threads.push(newThread(req.body, undefined, ReviewThreadKind.REVIEW_SUMMARY));}
             const vote = req.event === ReviewEvent.APPROVE ? ReviewVote.APPROVED
                 : req.event === ReviewEvent.REQUEST_CHANGES ? ReviewVote.REJECTED : undefined;
             if (vote !== undefined) {
@@ -356,12 +382,12 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         replyToReviewThread(req) {
             validateReplyToReviewThread(req);
             const comment = newComment(req.body);
-            thread(req.repoId, req.number, req.threadId).comments.push(comment);
+            thread(req.repoId, req.number, req.threadId, 'reply to').comments.push(comment);
             return { comment };
         },
         resolveReviewThread(req) {
             validateResolveReviewThread(req);
-            const t = thread(req.repoId, req.number, req.threadId);
+            const t = thread(req.repoId, req.number, req.threadId, 'resolve');
             t.resolved = req.resolved;
             t.status = req.resolved ? 'resolved' : 'active';
             return {};

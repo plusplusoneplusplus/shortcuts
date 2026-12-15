@@ -20,10 +20,7 @@ import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContex
 import { ToastProvider } from '../../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../../src/react/contexts/NotificationContext';
 import { TaskProvider } from '../../../src/react/contexts/TaskContext';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 import { attachSelectionToChat, hasActiveChatAttachSubscriber, resetActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
 import { createFileSelectionContextPayload } from '../../../src/react/features/chat/sessionContextDrag';

@@ -22,7 +22,7 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn, Dialog } from '../../ui';
@@ -527,7 +527,11 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
     const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
-    const prBindings = useThreadPrBindings(prRepos, refreshKey, !baseUrl);
+    // PR bindings change when a thread starts, finishes or changes stage, not on every
+    // activity tick: keyed on ids and states, so a streaming chat doesn't re-list them
+    // (one ListPullRequestChats per repo) on every chat list refresh.
+    const prBindingsKey = items.map(i => `${i.id}:${i.state}`).join('|');
+    const prBindings = useThreadPrBindings(prRepos, prBindingsKey, !baseUrl);
     // Each row's outputs: its bound PRs and its artifacts (newest first, as listed).
     const rows = items.map(item => {
         const boundPrs = item.linkId ? undefined : prBindings.get(item.id);

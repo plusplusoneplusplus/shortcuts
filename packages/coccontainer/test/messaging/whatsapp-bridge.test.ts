@@ -668,8 +668,8 @@ describe('WhatsAppBridge', () => {
                     senderJid: 'group@g.us', messageId: `restart-${restart}`, text: '[global] Continue',
                 });
                 expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
-                    'http://localhost:4000/api/processes/fresh-global/message',
-                    expect.objectContaining({ method: 'POST' }),
+                    'http://localhost:4000/rpc/coc.v1.ChatService/SendMessage',
+                    expect.objectContaining({ method: 'POST', body: expect.stringContaining('"chatId":"fresh-global"') }),
                 );
             }
             expect(fs.readFileSync(archivePath)).toEqual(archiveBytes);
@@ -1075,7 +1075,8 @@ describe('WhatsAppBridge', () => {
             const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
             try {
                 const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'reply', messageId: 'reply', quotedMessageId: 'quote-a' });
-                expect(fetchSpy.mock.calls[0][0]).toBe('http://localhost:4000/api/processes/process-a/message?workspaceId=repo-a');
+                expect(fetchSpy.mock.calls[0][0]).toBe('http://localhost:4000/rpc/coc.v1.ChatService/SendMessage');
+                expect(fetchSpy.mock.calls[0][1]?.body).toContain('"workspaceId":"repo-a"');
                 const signal = fetchSpy.mock.calls[0][1]?.signal as AbortSignal;
                 await bridge.updateConfig({ groupJid: 'replacement@g.us' });
                 await bridge[action]();
@@ -1187,10 +1188,10 @@ describe('WhatsAppBridge', () => {
             });
 
             expect(fetchSpy).toHaveBeenCalledWith(
-                'http://localhost:4000/api/processes/proc-reply-001/message?workspaceId=ws-myrepo',
+                'http://localhost:4000/rpc/coc.v1.ChatService/SendMessage',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({ content: 'Can you also fix the tests?' }),
+                    body: JSON.stringify({ chatId: 'proc-reply-001', text: 'Can you also fix the tests?', workspaceId: 'ws-myrepo', deliveryOnly: true }),
                 }),
             );
 
@@ -1252,10 +1253,10 @@ describe('WhatsAppBridge', () => {
             });
 
             expect(fetchSpy).toHaveBeenCalledWith(
-                expect.stringContaining('/api/processes/proc-last-001/message'),
+                'http://localhost:4000/rpc/coc.v1.ChatService/SendMessage',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({ content: 'Any updates?' }),
+                    body: expect.stringMatching(/^\{"chatId":"proc-last-001","text":"Any updates\?"/),
                 }),
             );
 

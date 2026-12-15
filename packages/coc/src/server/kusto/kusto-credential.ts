@@ -5,7 +5,7 @@ import {
     NativeAddonLoadError,
     type MicrosoftTokenProviderOptions,
 } from '@plusplusoneplusplus/coc-native';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type KustoAuthConfig = NonNullable<CLIConfig['kusto']>;
 export type KustoProvider = Pick<MicrosoftTokenProvider, 'getToken' | 'cancelOutstanding' | 'dispose'>;

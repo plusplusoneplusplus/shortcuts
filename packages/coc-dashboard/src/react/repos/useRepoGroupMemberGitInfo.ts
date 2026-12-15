@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { getWorkspaceGitInfo, getWorkspaceGitInfoBatch } from './repositoryService';
 

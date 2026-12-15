@@ -1,4 +1,4 @@
-import type { BrowserTakeoverState } from '@plusplusoneplusplus/coc-client';
+import type { BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
 const states = new Map<string, BrowserTakeoverState>();
 const listeners = new Set<() => void>();
 const key = (ref: string, processId: string) => JSON.stringify([ref, processId]);

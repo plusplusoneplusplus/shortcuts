@@ -5,7 +5,8 @@
  * the server's current pad, so the card can keep the user's unsaved draft.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CocApiError, type ChatPad, type CocClient, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type ChatPad, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { chatSettings } from '../../../api/chatSettings';
 

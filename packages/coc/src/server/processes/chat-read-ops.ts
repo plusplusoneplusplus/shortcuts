@@ -6,7 +6,7 @@
 
 import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, ProcessHistoryOptions, ProcessStore, QueuedTask, SearchFilter } from '@plusplusoneplusplus/forge';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { stripExcludedFields } from '../core/api-handler';
 import { badRequest } from '../errors';

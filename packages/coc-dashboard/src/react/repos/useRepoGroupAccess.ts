@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { RepoGroupAccessResponse } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupAccessResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoGroupAccess } from './repoGroupAccess';
 import { repoGroupsApi } from '../api/repoGroups';
 import { useWorkspaceOwner } from './workspaceOwnerContext';

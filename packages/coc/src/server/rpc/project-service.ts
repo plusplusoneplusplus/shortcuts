@@ -1,3 +1,4 @@
+import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import * as fs from 'fs';
 import * as path from 'path';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -8,7 +9,7 @@ import {
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
     type ModelChoice, type Project, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
@@ -45,8 +46,10 @@ export interface ProjectServiceDeps {
     exclusiveWriter?: () => boolean;
     /** Registered remote CoC servers, offered as environments. */
     remoteServers?: RemoteServerSource;
-    /** How often WatchProjects re-reads the project list, ms. Default 2000. */
+    /** Least time between two WatchProjects re-reads, ms. Default 2000. */
     watchIntervalMs?: number;
+    /** Change signals: WatchProjects re-reads only after a projects change (plus a slow resync). Without it, it re-reads every watchIntervalMs. */
+    changes?: ChangeFeed;
     /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
     /** Tell open dashboards a repo was registered, edited or forgotten (CreateRepo / UpdateRepo / DeleteRepo). */
@@ -264,11 +267,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         ];
     }
 
-    const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, ms);
-        signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-    });
-
     const impl: ServiceImpl<typeof ProjectService> = {
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList),
@@ -375,6 +373,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             const heartbeatMs = deps.heartbeatMs ?? 15_000;
             const sent = new Map<string, Project>();
             const event = (e: WatchProjectsResponse['event']) => ({ event: e }) as WatchProjectsResponse;
+            const reads = new WatchReads(deps.changes, 'projects', { minIntervalMs: interval, resyncMs: WATCH_RESYNC_MS, idleMs: heartbeatMs });
+            reads.read();
             for (const project of await listAll(req.includeArchived)) {
                 sent.set(project.id, project);
                 yield event({ case: 'project', value: project });
@@ -382,11 +382,11 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             yield event({ case: 'synced', value: true });
             let lastSent = Date.now();
             while (!context.signal.aborted) {
-                await sleep(interval, context.signal);
+                const due = await reads.next(context.signal);
                 if (context.signal.aborted) {break;}
-                const current = await listAll(req.includeArchived);
-                const ids = new Set(current.map(p => p.id));
-                for (const project of current) {
+                const current = due ? (reads.read(), await listAll(req.includeArchived)) : undefined;
+                const ids = new Set(current?.map(p => p.id) ?? sent.keys());
+                for (const project of current ?? []) {
                     const before = sent.get(project.id);
                     if (!before || !equals(ProjectSchema, before, project)) {
                         sent.set(project.id, project);
@@ -545,6 +545,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return {};
         },
     };
-    router.service(ProjectService, impl);
-    return impl;
+    const served = notifyOnWrites(impl, deps.changes, ['chats', 'projects']);
+    router.service(ProjectService, served);
+    return served;
 }

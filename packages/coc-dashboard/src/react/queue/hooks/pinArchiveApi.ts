@@ -1,4 +1,5 @@
-import type { CocClient, PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { chatListApi } from '../../api/chatList';
 import { chatTargetForClient, chatTargetForWorkspace, setChatArchived, setChatPinned, setChatsArchived, type ChatRpcTarget } from '../../api/chatUpdates';

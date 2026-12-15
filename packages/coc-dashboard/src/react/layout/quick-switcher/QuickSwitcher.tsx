@@ -17,7 +17,7 @@ import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitc
 import { useProjectsShellEnabled } from '../../hooks/feature-flags/useProjectsShellEnabled';
 import { onePerChat, snippetParts } from './searchSnippets';
 import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
-import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getHostname } from '../../utils/config';
 import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
 import {

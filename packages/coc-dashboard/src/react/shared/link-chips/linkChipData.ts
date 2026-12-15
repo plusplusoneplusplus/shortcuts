@@ -26,6 +26,10 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
+import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildCheckRowsFromChecks } from '../../features/pull-requests/pr-derived-data';
+import { summarizeCheckRows, type CheckStatusSummary } from '../../features/pull-requests/PrChecksSummary';
+import { prMergeInfo, type PrMergeInfo, type PrReviewerLike } from './prStatusModel';
 import { chatReads } from '../../api/chatReads';
 import { prReads } from '../../api/pullRequests';
 
@@ -162,6 +166,8 @@ export interface PrChipData {
     pr: PrStatusCardPr;
     state: PrChipState;
     createdAt?: string;
+    /** Mergeability and auto-merge / auto-complete, from the detail. */
+    merge?: PrMergeInfo;
 }
 
 export function prChipKey(ref: PrLinkRef): string {
@@ -182,10 +188,42 @@ export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChip
     const state = prChipState(pr?.status);
     if (!pr || !state) {throw new Error('Pull request details unavailable');}
     const createdAt = readCreatedAt(detail);
-    return { pr, state, ...(createdAt ? { createdAt } : {}) };
+    return { pr, state, ...(createdAt ? { createdAt } : {}), merge: prMergeInfo(detail, ref.provider) };
 }
 
 function readCreatedAt(detail: unknown): string | undefined {
     const value = (detail as { createdAt?: unknown } | null)?.createdAt;
     return typeof value === 'string' ? value : undefined;
+}
+
+// ── Live PR status (CI checks + reviews) ─────────────────────────────────────
+
+/** What a PR hover card loads when it opens on an open PR: CI checks and reviews. */
+export interface PrLiveStatus {
+    checks: CheckStatusSummary | null;
+    reviewers: PrReviewerLike[] | null;
+}
+
+/** Cache key for a PR's live status, by the workspace's origin and the PR number. */
+export function prLiveStatusKey(repo: RepoData, number: string | number): string {
+    return `pr-status:${resolveRepoOriginScope(repo).originId}:${number}`;
+}
+
+/**
+ * Loads a PR's checks and reviewers through PullRequestService (same calls
+ * for GitHub and Azure DevOps). Each part is best-effort: a failed read is null.
+ */
+export async function loadPrLiveStatus(repo: RepoData, number: string | number): Promise<PrLiveStatus> {
+    const { originId, workspaceId } = resolveRepoOriginScope(repo);
+    const prs = prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)));
+    const prId = String(number);
+    const [checks, reviewers] = await Promise.all([
+        (async () => prs.getChecksForOrigin(originId, prId, { workspaceId }))().catch(() => null),
+        (async () => prs.getReviewersForOrigin(originId, prId, { workspaceId }))().catch(() => null),
+    ]);
+    const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
+    return {
+        checks: rows ? summarizeCheckRows(rows) : null,
+        reviewers: reviewers ? (reviewers.reviewers ?? []) as PrReviewerLike[] : null,
+    };
 }

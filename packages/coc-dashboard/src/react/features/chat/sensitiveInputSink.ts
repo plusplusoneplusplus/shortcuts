@@ -4,7 +4,7 @@
  * and the AI get the redacted receipt this returns.
  */
 
-import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
+import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { desktopBrowserBridge } from '../../shared/file-path/browser-bridge';
 import type { AskUserQuestion } from './hooks/useChatSSE';
 

@@ -7,7 +7,7 @@
 
 import type { AIProcess, AIProcessStatus, GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { textareaAnswerError } from '@plusplusoneplusplus/coc-client';
+import { textareaAnswerError } from '@plusplusoneplusplus/coc-shared/coc';
 import { APIError, badRequest, internalError, missingFields, notFound } from '../errors';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { readActiveProviderSession } from './active-provider-session';

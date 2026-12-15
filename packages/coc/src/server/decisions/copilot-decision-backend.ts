@@ -6,7 +6,7 @@
  */
 
 import { denyAllPermissions, type ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { DecisionResponse, DecisionUsage } from '@plusplusoneplusplus/coc-client';
+import type { DecisionResponse, DecisionUsage } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     DecisionBackendError,
     type DecisionBackend,

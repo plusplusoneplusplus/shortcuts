@@ -6,7 +6,8 @@
 //! the query (in the SDK's order, not the caller's), the `Accept` media type
 //! and whether the response goes through typed-rest-client's JSON handling or
 //! comes back as the raw stream. The SDK names (`git.getPullRequests`) are
-//! the method names on `GitApi`, `WorkItemTrackingApi` and `LocationsApi`.
+//! the method names on `GitApi`, `WorkItemTrackingApi`, `BuildApi`, `PolicyApi` and
+//! `LocationsApi`.
 
 /// How a response is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -369,6 +370,16 @@ pub const ENDPOINTS: &[Endpoint] = &[
         "7.2-preview.2",
         &["project", "buildId", "logId"],
         &["startLine", "endLine"],
+    ),
+    // ── Policy ───────────────────────────────────────────────
+    rest(
+        "policy.getPolicyEvaluations",
+        "GET",
+        "policy",
+        "c23ddff5-229c-4d04-a80b-0fdce9f360c8",
+        "7.2-preview.1",
+        &["project"],
+        &["artifactId", "includeNotApplicable", "$top", "$skip"],
     ),
 ];
 

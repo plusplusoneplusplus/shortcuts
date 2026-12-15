@@ -10,7 +10,7 @@
  */
 
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import type { SandboxInfo, SandboxPullRequest, SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { SandboxInfo, SandboxPullRequest, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import {

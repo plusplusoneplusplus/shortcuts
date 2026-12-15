@@ -206,17 +206,25 @@ function buildUpdateInput(value: unknown): RemoteServerUpdateInput {
 export class RemoteServerStore {
     private readonly docs: DocumentCollection<RemoteServer>;
     private imported = false;
+    private cached: RemoteServer[] | undefined;
 
     constructor(db: NativeDatabase, private readonly dataDir: string) {
         this.docs = new DocumentCollection<RemoteServer>(db, COLLECTION);
     }
 
+    /**
+     * Every registered server, oldest first. Kept in memory: this store is the
+     * only writer, and the list is read on hot paths (each remote list, each
+     * sandbox thread lookup), where a synchronous SQLite read can wait behind
+     * the busy writer.
+     */
     list(): RemoteServer[] {
-        return this.collection().list(GLOBAL).sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id));
+        this.cached ??= this.collection().list(GLOBAL).sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id));
+        return [...this.cached];
     }
 
     get(id: string): RemoteServer | undefined {
-        return this.collection().get(GLOBAL, id);
+        return this.list().find(server => server.id === id);
     }
 
     create(value: unknown): RemoteServer {
@@ -231,6 +239,7 @@ export class RemoteServerStore {
             server = { id: randomUUID(), kind: 'ssh', label: input.label, host: input.host, localPort: input.localPort, addedAt: now, updatedAt: now };
         }
         this.collection().put(GLOBAL, server.id, server);
+        this.cached = undefined;
         return server;
     }
 
@@ -271,11 +280,13 @@ export class RemoteServerStore {
             }
             return { id: server.id, kind, label, host, localPort, addedAt: server.addedAt, updatedAt: Date.now() } satisfies SshRemoteServer;
         });
+        this.cached = undefined;
         return next!;
     }
 
     remove(id: string): RemoteServer | undefined {
         const docs = this.collection();
+        this.cached = undefined;
         return docs.transaction(() => {
             const removed = docs.get(GLOBAL, id);
             if (removed) docs.delete(GLOBAL, id);

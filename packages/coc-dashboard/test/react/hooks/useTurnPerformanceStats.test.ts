@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useTurnPerformanceStats } from '../../../src/react/features/stats/hooks/useTurnPerformanceStats';
-import type { TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-client';
+import type { TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mockTurnPerformance = vi.fn();
 

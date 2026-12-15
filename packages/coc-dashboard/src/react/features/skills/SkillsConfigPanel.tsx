@@ -14,11 +14,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type {
-    EffectiveSkillPath,
-    EffectiveSkillPathSource,
-    EffectiveSkillPathStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { EffectiveSkillPath, EffectiveSkillPathSource, EffectiveSkillPathStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { skillsApi } from '../../api/skills';
 

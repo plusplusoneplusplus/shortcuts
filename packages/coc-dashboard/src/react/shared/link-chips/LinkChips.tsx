@@ -41,7 +41,8 @@ import {
     type PrChipData,
 } from './linkChipData';
 import type { ThreadStage } from '../../features/projects-shell/projectsModel';
-import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS, PR_STATE_COLORS, PrCardContent, PrStateIcon, placeCard, type PrCardInfo } from './PrHoverCard';
+import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS, PR_STATE_COLORS, PrStateIcon, placeCard, type PrCardInfo } from './PrHoverCard';
+import { LivePrCardContent } from './LivePrCard';
 
 export { PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon } from './PrHoverCard';
 
@@ -163,7 +164,8 @@ export function prChipCardInfo(prRef: PrLinkRef, entry: { status: string; value?
 
 export function PrHoverCard({ prRef, repo }: { prRef: PrLinkRef; repo: RepoData | null }) {
     const entry = useLinkChip<PrChipData>(repo ? prChipKey(prRef) : null, () => loadPrChip(prRef, repo as RepoData));
-    return <PrCardContent info={prChipCardInfo(prRef, repo ? entry : null)} />;
+    return <LivePrCardContent info={prChipCardInfo(prRef, repo ? entry : null)} repo={repo} number={prRef.number}
+        merge={entry.status === 'ready' ? entry.value.merge : undefined} />;
 }
 
 interface HoverState {

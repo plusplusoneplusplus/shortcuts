@@ -3,7 +3,7 @@
  * normalization, and telemetry.
  */
 
-import type { DecisionBackendName, DecisionResponse } from '@plusplusoneplusplus/coc-client';
+import type { DecisionBackendName, DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getServerLogger } from '../logging/server-logger';
 import { DecisionBackendError, type DecisionBackend, type DecisionContext } from './decision-backend';

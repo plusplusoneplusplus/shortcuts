@@ -1,4 +1,4 @@
-import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 
 const HIT_OPEN = '\u0001';
 const HIT_CLOSE = '\u0002';

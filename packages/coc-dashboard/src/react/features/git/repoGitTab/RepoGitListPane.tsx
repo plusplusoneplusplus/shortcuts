@@ -18,7 +18,7 @@ import { WorkingTree } from '../working-tree/WorkingTree';
 import { WorktreeList } from '../working-tree/WorktreeList';
 import { isGitCommitLookupEnabled } from '../../../utils/config';
 import { isLookupCandidate } from './useRepoGitSelection';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitRepoStateInfo } from './types';
 
 export interface RepoGitListPaneProps {

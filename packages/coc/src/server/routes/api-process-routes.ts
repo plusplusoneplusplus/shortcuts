@@ -1,6 +1,7 @@
 /**
- * Process CRUD, SSE streaming, conversation output, children, cancel, follow-up message,
- * and aggregate stats.
+ * Raw process create and field writes (imports and test seeding), plus the
+ * follow-up message and Notes chat retarget handlers that ChatService runs in
+ * process (SendMessage, UpdateChat mask "note").
  * Extracted from `api-handler.ts` to keep each route module focused on one domain.
  */
 
@@ -37,7 +38,7 @@ import {
     normalizeChatModeOrDefault,
     resolveChatProvider,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatProvider } from '../tasks/task-types';
 import {
     ProcessMessageDeliveryService, emitDeliveryEvents,
@@ -72,33 +73,10 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         store, bridge, dataDir, botControlEnabled: () => ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
     });
     const projectProcess = reads.project;
+    // Sending a message and retargeting a Notes chat run only behind
+    // ChatService (SendMessage, UpdateChat mask "note"): never on the HTTP router.
+    const chatMessageRoutes = ctx.chatMessageRoutes ?? [];
 
-
-    // DELETE /api/processes — Bulk-clear processes by status
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: '/api/processes',
-        handler: async ({ req, res }) => {
-            const parsed = url.parse(req.url || '/', true);
-            const statusParam = parsed.query.status;
-
-            if (typeof statusParam !== 'string' || !statusParam) {
-                return void handleAPIError(res, badRequest('Query parameter "status" is required for bulk delete'));
-            }
-
-            const statuses = statusParam
-                .split(',')
-                .map(s => s.trim())
-                .filter(s => VALID_STATUSES.has(s)) as AIProcessStatus[];
-
-            if (statuses.length === 0) {
-                return void handleAPIError(res, badRequest('No valid status values provided'));
-            }
-
-            const removed = await store.clearProcesses({ status: statuses });
-            return { removed };
-        },
-    }));
 
     // POST /api/processes — Create a new process
     routes.push(createRoute({
@@ -204,7 +182,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     // route's contract is "send text", and threading a retarget through it would
     // make the move implicit. This endpoint can redirect where an agent writes,
     // so the path is validated hard before it lands.
-    routes.push({
+    chatMessageRoutes.push({
         method: 'POST',
         pattern: /^\/api\/processes\/([^/]+)\/note$/,
         handler: async (req, res, match) => {
@@ -274,7 +252,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     });
 
     // POST /api/processes/:id/message — Send a follow-up message
-    routes.push({
+    chatMessageRoutes.push({
         method: 'POST',
         pattern: /^\/api\/processes\/([^/]+)\/message$/,
         handler: async (req, res, match) => {
@@ -553,93 +531,4 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             });
         },
     });
-
-    // ------------------------------------------------------------------
-    // Pending messages endpoints
-    // ------------------------------------------------------------------
-
-    // POST /api/processes/:id/pending-messages — Queue a message while AI is busy
-    routes.push(createRoute({
-        statusCode: 201,
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/pending-messages$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            if (!body.content || typeof body.content !== 'string') {
-                return void handleAPIError(res, missingFields(['content']));
-            }
-
-            const pendingMsg: PendingMessage = {
-                id: crypto.randomUUID(),
-                content: body.content as string,
-                mode: normalizeChatMode(body.mode),
-                createdAt: new Date().toISOString(),
-            };
-
-            await processOperationAdmission.runExclusive(proc.id, async () => {
-                const current = await store.getProcess(proc.id, proc.metadata?.workspaceId) ?? proc;
-                await store.appendPendingMessage(proc.id, pendingMsg);
-                if (bridge?.enqueue && (current.metadata?.compaction?.state === 'queued'
-                    || current.metadata?.compaction?.state === 'running' || bridge.findCompactionTask?.(proc.id))) {
-                    await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, pendingMessageTask(current, pendingMsg));
-                }
-            });
-
-            emitPendingMessageAdded(store, id, pendingMsg);
-
-            return { message: pendingMsg };
-        },
-    }));
-
-    // ------------------------------------------------------------------
-    // Stats endpoint
-    // ------------------------------------------------------------------
-
-    // GET /api/stats — Aggregate statistics
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: '/api/stats',
-        handler: async () => {
-            const allProcesses = store.getProcessSummaries
-                ? (await store.getProcessSummaries()).entries
-                : await store.getAllProcesses();
-            const workspaces = await store.getWorkspaces();
-
-            const byStatus: Record<string, number> = {
-                queued: 0,
-                running: 0,
-                completed: 0,
-                failed: 0,
-                cancelled: 0,
-            };
-            const workspaceCounts: Record<string, number> = {};
-
-            for (const proc of allProcesses) {
-                byStatus[proc.status] = (byStatus[proc.status] || 0) + 1;
-                const wsId = ('workspaceId' in proc ? (proc as any).workspaceId : proc.metadata?.workspaceId) || '';
-                workspaceCounts[wsId] = (workspaceCounts[wsId] || 0) + 1;
-            }
-
-            const byWorkspace = workspaces.map(ws => ({
-                workspaceId: ws.id,
-                name: ws.name,
-                count: workspaceCounts[ws.id] || 0,
-            }));
-
-            return {
-                totalProcesses: allProcesses.length,
-                byStatus,
-                byWorkspace,
-            };
-        },
-    }));
 }

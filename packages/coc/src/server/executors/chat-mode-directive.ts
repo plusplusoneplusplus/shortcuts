@@ -42,7 +42,7 @@ import {
     normalizeChatModeOrDefault,
     resolveInstructionMode,
 } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { tagBlock } from './prompt-tags';
 import { hasCompactionSince } from './conversation-context-invalidation';
 

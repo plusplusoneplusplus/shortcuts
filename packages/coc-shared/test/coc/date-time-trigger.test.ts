@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateTimeCandidates, triggerLocalTime, zonedTriggerTime } from '../src';
+import { dateTimeCandidates, triggerLocalTime, zonedTriggerTime } from '../../src/coc';
 
 describe('date/time trigger wall-clock validation', () => {
   it('resolves UTC, fractional offsets and zones independently of the host timezone', () => {

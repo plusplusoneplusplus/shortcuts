@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BROWSER_ACTIONS, BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_TOOL_DESCRIPTION, BROWSER_TOOL_PARAMETERS, parseBrowserCommand, type BrowserCommand } from '../src/browser-control';
+import { BROWSER_ACTIONS, BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_TOOL_DESCRIPTION, BROWSER_TOOL_PARAMETERS, parseBrowserCommand, type BrowserCommand } from '../../src/coc/browser-control';
 
 const valid: BrowserCommand[] = [
     { action: 'tabs' }, { action: 'open', url: 'https://fixture.test/', newTab: true },

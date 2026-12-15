@@ -5,7 +5,7 @@
  * message yourself also cancels it (server side).
  */
 import { useState } from 'react';
-import type { RestartResumeState } from '@plusplusoneplusplus/coc-client';
+import type { RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 
 export interface RestartResumeBannerProps {

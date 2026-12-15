@@ -4,7 +4,7 @@
  * comment text and the rest are its replies.
  */
 
-import type { NoteComment, TextAnchor } from '@plusplusoneplusplus/coc-client';
+import type { NoteComment, TextAnchor } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { commentsApi } from '../../api/comments';

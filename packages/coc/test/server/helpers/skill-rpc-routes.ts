@@ -10,7 +10,7 @@
 
 import { createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
 import { ExtensionService, createCocClient, createCocTransport, createSkillsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createExtensionService } from '../../../src/server/rpc/extension-service';
 import { createSkillOps, type SkillConfigAccess } from '../../../src/server/skills/skill-ops';

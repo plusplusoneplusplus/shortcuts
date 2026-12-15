@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
 import type { AutoPullSetting } from '../GitAutoPullControl';

@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { SeenStateEntry, RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-client';
+import type { SeenStateEntry, RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useUnseenChat } from '../../../src/react/features/chat/hooks/useUnseenChat';
 import { patchSeenState } from '../../../src/react/hooks/preferences/seenStateApi';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';

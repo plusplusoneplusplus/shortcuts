@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-client';
+import type { TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../../admin/adminTarget';
 import { usageStatsApi } from '../../../api/usageStats';
 

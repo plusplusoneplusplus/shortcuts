@@ -1,4 +1,4 @@
-import type { CanvasType } from '@plusplusoneplusplus/coc-client';
+import type { CanvasType } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Fired from a clicked `canvas://<id>` or `artifact://<id>` markdown link; `detail` is a `CanvasLink`. */
 export const OPEN_CANVAS_REFERENCE_EVENT = 'coc-open-canvas-reference';

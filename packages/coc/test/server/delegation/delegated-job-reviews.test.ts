@@ -11,7 +11,7 @@ import { MessagingJobNotices } from '../../../src/server/messaging/job-notices';
 import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseSentinelResult } from '../../../../coc-dashboard/src/react/features/chat/conversation/sentinelResult';
 import { sharedTestDatabase } from '../../helpers/test-database';
 

@@ -9,6 +9,7 @@
  *   (routes/index.ts), also one field per line.
  */
 
+import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
 import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
@@ -35,6 +36,7 @@ import { registerServerService, type ServerServiceDeps } from './server-service'
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
 import { createMyWorkOps } from '../workspaces/my-work-ops';
+import { createProjectSearchOps } from '../workspaces/project-search-ops';
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
@@ -56,6 +58,8 @@ export interface RpcServerContext {
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
+    /** Chat and project change signals for the watch streams; without it they re-list on a timer. */
+    changes?: ChangeFeed;
     deps: RpcRouteDeps;
 }
 
@@ -79,6 +83,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         dataDir: ctx.dataDir,
         store: ctx.store,
         getLocalBaseUrl: ctx.getLocalBaseUrl,
+        changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
         canvasExtensions: ctx.canvasExtensions,
@@ -87,6 +92,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatSettings: deps.chatSettings,
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
+        messageRoutes: deps.chatMessageRoutes,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,
@@ -129,6 +135,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         notesRoots: deps.notesRoots,
         previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
+        projectSearch: createProjectSearchOps({ dataDir: ctx.dataDir, store: ctx.store, tree: deps.repoFiles.tree }),
         repos: deps.repoFiles,
         serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
         tasks: deps.tasks,
@@ -146,7 +153,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
 
-    const projectRpc = registerProjectService(router, deps.projects);
+    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
 
     if (deps.providers) {
         registerProviderService(router, deps.providers);

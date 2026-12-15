@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { QuotaPauseWatcher, type QuotaPauseRule } from '../../../src/server/agent-providers/quota-pause-watcher';
 import type { QueueGlobalState } from '../../../src/server/routes/queue-shared';
 import type { AgentProvidersQuotaCache } from '../../../src/server/agent-providers/quota-cache';
-import type { AgentProvidersQuotaResponse, ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('@plusplusoneplusplus/coc-core', () => ({
     getLogger: () => ({ info: vi.fn(), warn: vi.fn() }),

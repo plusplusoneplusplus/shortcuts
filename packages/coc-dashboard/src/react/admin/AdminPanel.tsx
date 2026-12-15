@@ -56,7 +56,7 @@ import { SandboxDiskCard } from './SandboxDiskCard';
 import { PhonePairingCard } from './PhonePairingCard';
 import { SandboxListCard } from './SandboxListCard';
 import { EnvironmentsCard } from './EnvironmentsCard';
-import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
+import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'ai', label: 'AI & Execution features' },

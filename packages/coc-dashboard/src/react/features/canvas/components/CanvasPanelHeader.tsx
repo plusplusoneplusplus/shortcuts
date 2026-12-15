@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CanvasKind, SaveState, ViewMode } from '../canvas-panel-model';
 import type { CanvasExport } from '../hooks/useCanvasExport';
 import type { CanvasVersions } from '../hooks/useCanvasVersions';

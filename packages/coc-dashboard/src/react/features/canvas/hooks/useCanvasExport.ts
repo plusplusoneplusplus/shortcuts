@@ -8,7 +8,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canvas-panel-model';
 import { exportCanvasAsHtml } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
