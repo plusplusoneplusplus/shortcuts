@@ -4,7 +4,9 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 
 const list = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', () => ({
@@ -22,8 +24,13 @@ function parseOpen(hash: string) {
     return route.kind === 'artifacts' ? route.open ?? null : null;
 }
 
-function artifact(id: string, updatedAt: string, extra: Partial<ArtifactSummary> = {}): ArtifactSummary {
-    return { id, workspaceId: 'ws', title: `T ${id}`, kind: 'markdown', revision: 1, createdAt: updatedAt, updatedAt, lastEditor: 'ai', ...extra } as ArtifactSummary;
+function artifact(id: string, updatedAt: string, extra: { title?: string; kind?: string; language?: string; processId?: string } = {}): File {
+    const at = Date.parse(updatedAt);
+    return create(FileSchema, {
+        path: id, name: extra.title ?? `T ${id}`,
+        ...(Number.isFinite(at) ? { updatedAt: timestampFromDate(new Date(at)) } : {}),
+        document: { format: extra.kind ?? 'markdown', language: extra.language ?? '', chatId: extra.processId ?? '' },
+    });
 }
 
 const project = { workspaceId: 'group-a', selectionId: 'group-a', name: 'Shop' };
@@ -36,7 +43,7 @@ describe('ArtifactsView', () => {
             if (ws === 'bad') throw new Error('500');
             return ws === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z')] : [artifact('g', '2026-01-03T00:00:00Z'), artifact('g2', '2026-01-01T00:00:00Z')];
         });
-        expect(all.map(e => `${e.source.name}:${e.artifact.id}`)).toEqual(['No project:g', 'Shop:p', 'No project:g2']);
+        expect(all.map(e => `${e.source.name}:${e.artifact.path}`)).toEqual(['No project:g', 'Shop:p', 'No project:g2']);
     });
 
     it('filters by title, source and kind', () => {
@@ -44,9 +51,9 @@ describe('ArtifactsView', () => {
             { artifact: artifact('a', 'x', { title: 'Release notes' }), source: project },
             { artifact: artifact('b', 'x', { title: 'Script', kind: 'code', language: 'python' }), source: GLOBAL_ARTIFACT_SOURCE },
         ];
-        expect(filterArtifacts(items, 'release').map(i => i.artifact.id)).toEqual(['a']);
-        expect(filterArtifacts(items, 'shop').map(i => i.artifact.id)).toEqual(['a']);
-        expect(filterArtifacts(items, 'PYTHON').map(i => i.artifact.id)).toEqual(['b']);
+        expect(filterArtifacts(items, 'release').map(i => i.artifact.path)).toEqual(['a']);
+        expect(filterArtifacts(items, 'shop').map(i => i.artifact.path)).toEqual(['a']);
+        expect(filterArtifacts(items, 'PYTHON').map(i => i.artifact.path)).toEqual(['b']);
         expect(filterArtifacts(items, ' ')).toHaveLength(2);
     });
 

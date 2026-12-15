@@ -18,7 +18,7 @@ import type { Canvas, KustoCellValue, KustoChartConfig, KustoChartType, KustoCol
 import { useCocClient } from '../../repos/cloneRouting';
 import { InteractiveTable, tableToCsv } from '../../shared/InteractiveTable';
 import { KustoChart, numericColumnNames, seriesColor } from './KustoChart';
-import { canvasesApi } from '../../api/canvases';
+import { canvasesApi } from './canvasRecords';
 import { chatMessages } from '../../api/chatMessages';
 
 export interface KustoViewProps {

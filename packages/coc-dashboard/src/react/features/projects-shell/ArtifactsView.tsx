@@ -8,24 +8,25 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import { create } from '@bufbuild/protobuf';
+import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
-import { artifactKindLabel, sortArtifacts } from './ArtifactStrip';
+import { artifactIdOf, artifactKindLabel, artifactUpdatedAt, sortArtifacts } from './ArtifactStrip';
 import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef } from './projectsModel';
-import { artifactsApi } from '../../api/canvases';
+import { listArtifactFiles } from '../canvas/canvasRecords';
 
 /** A workspace whose artifacts the page lists: Global, or a local project or repo. */
 export interface ArtifactSource { workspaceId: string; selectionId: string; name: string }
 
-export interface ListedArtifact { artifact: ArtifactSummary; source: ArtifactSource }
+export interface ListedArtifact { artifact: File; source: ArtifactSource }
 
 /** Every source's artifacts, newest first. A source the server refuses is skipped. */
-export async function loadAllArtifacts(sources: readonly ArtifactSource[], list = (ws: string) => artifactsApi(getSpaCocClient()).list(ws)): Promise<ListedArtifact[]> {
-    const lists = await Promise.all(sources.map(source => list(source.workspaceId).then(items => ({ source, items }), () => ({ source, items: [] as ArtifactSummary[] }))));
-    const bySource = new Map<ArtifactSummary, ArtifactSource>();
+export async function loadAllArtifacts(sources: readonly ArtifactSource[], list = (ws: string) => listArtifactFiles(getSpaCocClient(), ws)): Promise<ListedArtifact[]> {
+    const lists = await Promise.all(sources.map(source => list(source.workspaceId).then(items => ({ source, items }), () => ({ source, items: [] as File[] }))));
+    const bySource = new Map<File, ArtifactSource>();
     for (const { source, items } of lists) for (const item of items) bySource.set(item, source);
     return sortArtifacts([...bySource.keys()]).map(artifact => ({ artifact, source: bySource.get(artifact)! }));
 }
@@ -34,7 +35,7 @@ export function filterArtifacts(items: readonly ListedArtifact[], query: string)
     const q = query.trim().toLowerCase();
     if (!q) return [...items];
     return items.filter(({ artifact, source }) =>
-        (artifact.title ?? '').toLowerCase().includes(q) || source.name.toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q));
+        artifact.name.toLowerCase().includes(q) || source.name.toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q));
 }
 
 export function ArtifactsView({ sources, open = null }: { sources: ArtifactSource[]; open?: ArtifactRef | null }) {
@@ -53,14 +54,14 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
     // a shared link) it still opens, named by its source alone.
     const selected = useMemo<ListedArtifact | null>(() => {
         if (!open) return null;
-        const listed = items?.find(({ artifact, source }) => artifact.id === open.artifactId && source.workspaceId === open.workspaceId);
+        const listed = items?.find(({ artifact, source }) => artifactIdOf(artifact) === open.artifactId && source.workspaceId === open.workspaceId);
         if (listed) return listed;
         const source = sources.find(s => s.workspaceId === open.workspaceId)
             ?? { workspaceId: open.workspaceId, selectionId: open.workspaceId, name: '' };
-        return { artifact: { id: open.artifactId } as ArtifactSummary, source };
+        return { artifact: create(FileSchema, { path: open.artifactId }), source };
     }, [open?.workspaceId, open?.artifactId, items, sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const select = (entry: ListedArtifact | null) => {
-        location.hash = entry ? artifactHash(entry.source.workspaceId, entry.artifact.id) : ARTIFACTS_HASH;
+        location.hash = entry ? artifactHash(entry.source.workspaceId, artifactIdOf(entry.artifact)) : ARTIFACTS_HASH;
     };
 
     return (
@@ -83,15 +84,15 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
                     <div className={cn('grid gap-3', selected ? 'grid-cols-1' : '[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')}>
                         {shown.map(entry => {
                             const { artifact, source } = entry;
-                            const active = selected?.artifact.id === artifact.id && selected.source.workspaceId === source.workspaceId;
+                            const active = !!selected && artifactIdOf(selected.artifact) === artifactIdOf(artifact) && selected.source.workspaceId === source.workspaceId;
                             return (
-                                <button key={`${source.workspaceId}/${artifact.id}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
+                                <button key={`${source.workspaceId}/${artifactIdOf(artifact)}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
-                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.title || 'Untitled'}</span>
+                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.name || 'Untitled'}</span>
                                     <span className="mt-auto flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                         <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
-                                        <span className="ml-auto flex-none">{timeAgo(artifact.updatedAt)}</span>
+                                        <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
                                 </button>
                             );
@@ -105,14 +106,14 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
                         <button type="button" onClick={() => select(null)} aria-label="Back to artifacts" data-testid="projects-artifacts-back"
                             className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                         <span className="min-w-0 flex-1 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
-                        {selected.artifact.processId && (
-                            <a href={chatHash(selected.source.selectionId, selected.artifact.processId)} data-testid="projects-artifacts-open-chat"
+                        {selected.artifact.document?.chatId && (
+                            <a href={chatHash(selected.source.selectionId, selected.artifact.document?.chatId)} data-testid="projects-artifacts-open-chat"
                                 className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
-                        <CanvasPanel key={`${selected.source.workspaceId}|${selected.artifact.id}`} workspaceId={selected.source.workspaceId}
-                            routingRef={null} canvasId={selected.artifact.id} liveEvent={null} />
+                        <CanvasPanel key={`${selected.source.workspaceId}|${artifactIdOf(selected.artifact)}`} workspaceId={selected.source.workspaceId}
+                            routingRef={null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} />
                     </div>
                 </div>
             )}

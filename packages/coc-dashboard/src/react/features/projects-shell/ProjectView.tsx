@@ -44,7 +44,7 @@ import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
 import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
-import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
+import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
@@ -612,7 +612,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const rows = items.map(item => {
         if (item.linkId) return item;
         const boundPrs = prBindings.get(item.id);
-        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title, kind: a.kind })) : [];
+        const own = artifactWorkspace ? artifacts.filter(a => a.document?.chatId === item.id).map(a => ({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })) : [];
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
@@ -717,7 +717,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title, kind: a.kind })} />
+            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })} />
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
                     <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>

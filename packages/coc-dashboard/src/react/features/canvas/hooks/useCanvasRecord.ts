@@ -21,7 +21,7 @@ import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
 import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';
-import { canvasesApi, isRecordConflict, recordErrorStatus } from '../../../api/canvases';
+import { canvasesApi, isRecordConflict, recordErrorStatus } from '../canvasRecords';
 
 export interface UseCanvasRecordOptions {
     client: CocClient;
