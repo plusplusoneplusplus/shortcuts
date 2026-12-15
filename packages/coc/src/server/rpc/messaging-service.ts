@@ -13,6 +13,7 @@ import {
     chatIdFromStore, storeConversationId,
     type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
 } from '../messaging/teams-chats-runtime';
+import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -120,7 +121,8 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
     });
 }
 
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): ServiceImpl<typeof MessagingService> {
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps,
+    options: { channels?: MessagingChannelsDeps } = {}): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
         id: m.messageId,
         conversationId: m.chatId,
@@ -209,6 +211,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     };
 
     const impl: ServiceImpl<typeof MessagingService> = {
+        ...channelHandlers(options.channels),
         async getMessagingStatus() {
             await deps.refreshStatus();
             const status = deps.status;

@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/messaging.proto.
  */
 export const file_coc_v1_messaging: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvbWVzc2FnaW5nLnByb3RvEgZjb2MudjEiSwoMTm90aWZ5UG9saWN5EiMKBmdyb3VwcxgBIAEoDjITLmNvYy52MS5Hcm91cEFsZXJ0cxIWCg5kb19ub3RfZGlzdHVyYhgCIAEoCCJmChBNZXNzYWdpbmdBY2NvdW50EisKCHByb3ZpZGVyGAEgASgOMhkuY29jLnYxLk1lc3NhZ2luZ1Byb3ZpZGVyEg8KB3VzZXJfaWQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJItEBCgxDb252ZXJzYXRpb24SCgoCaWQYASABKAkSJgoEa2luZBgCIAEoDjIYLmNvYy52MS5Db252ZXJzYXRpb25LaW5kEg0KBXRpdGxlGAMgASgJEjQKEGxhc3RfYWN0aXZpdHlfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnVucmVhZBgFIAEoCBIpCgxsYXN0X21lc3NhZ2UYBiABKAsyEy5jb2MudjEuQ2hhdE1lc3NhZ2USDQoFbXV0ZWQYByABKAgiuQIKC0NoYXRNZXNzYWdlEgoKAmlkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgDIAEoCRIRCglzZW5kZXJfaWQYBCABKAkSEwoLc2VuZGVyX25hbWUYBSABKAkSDwoHZnJvbV9tZRgGIAEoCBIrCgdzZW50X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCgllZGl0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2RlbGV0ZWQYCSABKAgSDAoEdGV4dBgKIAEoCRIMCgRodG1sGAsgASgJEhEKCXRydW5jYXRlZBgMIAEoCBIYChBtZW50aW9uX3VzZXJfaWRzGA0gAygJIsYBChVNZXNzYWdpbmdOb3RpZmljYXRpb24SFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLc2VuZGVyX25hbWUYBCABKAkSDwoHcHJldmlldxgFIAEoCRIOCgZyZWFzb24YBiABKAkSDgoGdW5yZWFkGAcgASgNEisKB3NlbnRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIocEChVXYXRjaE1lc3NhZ2VzUmVzcG9uc2USLAoNbWVzc2FnZV9hZGRlZBgBIAEoCzITLmNvYy52MS5DaGF0TWVzc2FnZUgAEi0KDm1lc3NhZ2VfZWRpdGVkGAIgASgLMhMuY29jLnYxLkNoYXRNZXNzYWdlSAASMQoPbWVzc2FnZV9kZWxldGVkGAMgASgLMhYuY29jLnYxLk1lc3NhZ2VEZWxldGVkSAASIAoGdHlwaW5nGAQgASgLMg4uY29jLnYxLlR5cGluZ0gAEjsKFGNvbnZlcnNhdGlvbl9jaGFuZ2VkGAUgASgLMhsuY29jLnYxLkNvbnZlcnNhdGlvbkNoYW5nZWRIABImCglyZWNvbmNpbGUYBiABKAsyES5jb2MudjEuUmVjb25jaWxlSAASLwoGbm90aWZ5GAcgASgLMh0uY29jLnYxLk1lc3NhZ2luZ05vdGlmaWNhdGlvbkgAEikKB3JldHJhY3QYCCABKAsyFi5jb2MudjEuTWVzc2FnZURlbGV0ZWRIABIrCgdjbGVhcmVkGAkgASgLMhguY29jLnYxLkNvbnZlcnNhdGlvblJlYWRIABIvCg5zdGF0dXNfY2hhbmdlZBgKIAEoCzIVLmNvYy52MS5TdGF0dXNDaGFuZ2VkSAASFAoMdG90YWxfdW5yZWFkGBQgASgNQgcKBWV2ZW50Ij0KDk1lc3NhZ2VEZWxldGVkEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJIjIKBlR5cGluZxIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDwoHdXNlcl9pZBgCIAEoCSJGChNDb252ZXJzYXRpb25DaGFuZ2VkEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgCIAEoCSIbCglSZWNvbmNpbGUSDgoGcmVhc29uGAEgASgJIisKEENvbnZlcnNhdGlvblJlYWQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIjYKDVN0YXR1c0NoYW5nZWQSJQoFc3RhdGUYASABKA4yFi5jb2MudjEuTWVzc2FnaW5nU3RhdGUiGwoZR2V0TWVzc2FnaW5nU3RhdHVzUmVxdWVzdCKqAQoaR2V0TWVzc2FnaW5nU3RhdHVzUmVzcG9uc2USJQoFc3RhdGUYASABKA4yFi5jb2MudjEuTWVzc2FnaW5nU3RhdGUSKQoHYWNjb3VudBgCIAEoCzIYLmNvYy52MS5NZXNzYWdpbmdBY2NvdW50EisKDW5vdGlmeV9wb2xpY3kYAyABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5Eg0KBWVycm9yGAQgASgJIi4KGExpc3RDb252ZXJzYXRpb25zUmVxdWVzdBISCgpwYWdlX3Rva2VuGAEgASgJImEKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USKwoNY29udmVyc2F0aW9ucxgBIAMoCzIULmNvYy52MS5Db252ZXJzYXRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIl4KF0xpc3RDaGF0TWVzc2FnZXNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgCIAEoCRISCgpwYWdlX3Rva2VuGAMgASgJIloKGExpc3RDaGF0TWVzc2FnZXNSZXNwb25zZRIlCghtZXNzYWdlcxgBIAMoCzITLmNvYy52MS5DaGF0TWVzc2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiZQoWU2VuZENoYXRNZXNzYWdlUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSFgoOdGhyZWFkX3Jvb3RfaWQYAiABKAkSDAoEdGV4dBgDIAEoCRIMCgRodG1sGAQgASgIIi0KF1NlbmRDaGF0TWVzc2FnZVJlc3BvbnNlEhIKCm1lc3NhZ2VfaWQYASABKAkiYQoWRWRpdENoYXRNZXNzYWdlUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJEgwKBGh0bWwYBCABKAgiGQoXRWRpdENoYXRNZXNzYWdlUmVzcG9uc2UiRwoYRGVsZXRlQ2hhdE1lc3NhZ2VSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJIhsKGURlbGV0ZUNoYXRNZXNzYWdlUmVzcG9uc2UiUwoSU2V0UmVhY3Rpb25SZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJEhAKCHJlYWN0aW9uGAMgASgJIhUKE1NldFJlYWN0aW9uUmVzcG9uc2UiVgoVUmVtb3ZlUmVhY3Rpb25SZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJEhAKCHJlYWN0aW9uGAMgASgJIhgKFlJlbW92ZVJlYWN0aW9uUmVzcG9uc2UiLAoRU2VuZFR5cGluZ1JlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIhQKElNlbmRUeXBpbmdSZXNwb25zZSI+Cg9NYXJrUmVhZFJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkiEgoQTWFya1JlYWRSZXNwb25zZSIyChdWaWV3Q29udmVyc2F0aW9uUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkiGgoYVmlld0NvbnZlcnNhdGlvblJlc3BvbnNlIkUKG1NldENvbnZlcnNhdGlvbk11dGVkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDQoFbXV0ZWQYAiABKAgiHgocU2V0Q29udmVyc2F0aW9uTXV0ZWRSZXNwb25zZSJIChlVcGRhdGVOb3RpZnlQb2xpY3lSZXF1ZXN0EisKDW5vdGlmeV9wb2xpY3kYASABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5IkkKGlVwZGF0ZU5vdGlmeVBvbGljeVJlc3BvbnNlEisKDW5vdGlmeV9wb2xpY3kYASABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5Ik4KFVNlYXJjaE1lc3NhZ2VzUmVxdWVzdBINCgVxdWVyeRgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDQoFbGltaXQYAyABKAUipAEKEE1lc3NhZ2VTZWFyY2hIaXQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSKwoHc2VudF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc25pcHBldBgEIAEoCRIlCgpoaWdobGlnaHRzGAUgAygLMhEuY29jLnYxLlRleHRSYW5nZSJAChZTZWFyY2hNZXNzYWdlc1Jlc3BvbnNlEiYKBGhpdHMYASADKAsyGC5jb2MudjEuTWVzc2FnZVNlYXJjaEhpdCIWChRXYXRjaE1lc3NhZ2VzUmVxdWVzdCpVChFNZXNzYWdpbmdQcm92aWRlchIiCh5NRVNTQUdJTkdfUFJPVklERVJfVU5TUEVDSUZJRUQQABIcChhNRVNTQUdJTkdfUFJPVklERVJfVEVBTVMQASqQAQoOTWVzc2FnaW5nU3RhdGUSHwobTUVTU0FHSU5HX1NUQVRFX1VOU1BFQ0lGSUVEEAASIgoeTUVTU0FHSU5HX1NUQVRFX05PVF9DT05GSUdVUkVEEAESHgoaTUVTU0FHSU5HX1NUQVRFX1NJR05FRF9PVVQQAhIZChVNRVNTQUdJTkdfU1RBVEVfUkVBRFkQAyqrAQoQQ29udmVyc2F0aW9uS2luZBIhCh1DT05WRVJTQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEhwKGENPTlZFUlNBVElPTl9LSU5EX0RJUkVDVBABEhsKF0NPTlZFUlNBVElPTl9LSU5EX0dST1VQEAISHQoZQ09OVkVSU0FUSU9OX0tJTkRfTUVFVElORxADEhoKFkNPTlZFUlNBVElPTl9LSU5EX1NFTEYQBCp+CgtHcm91cEFsZXJ0cxIcChhHUk9VUF9BTEVSVFNfVU5TUEVDSUZJRUQQABIUChBHUk9VUF9BTEVSVFNfQUxMEAESJQohR1JPVVBfQUxFUlRTX01FTlRJT05TX0FORF9SRVBMSUVTEAISFAoQR1JPVVBfQUxFUlRTX09GRhADMvcJChBNZXNzYWdpbmdTZXJ2aWNlElsKEkdldE1lc3NhZ2luZ1N0YXR1cxIhLmNvYy52MS5HZXRNZXNzYWdpbmdTdGF0dXNSZXF1ZXN0GiIuY29jLnYxLkdldE1lc3NhZ2luZ1N0YXR1c1Jlc3BvbnNlElgKEUxpc3RDb252ZXJzYXRpb25zEiAuY29jLnYxLkxpc3RDb252ZXJzYXRpb25zUmVxdWVzdBohLmNvYy52MS5MaXN0Q29udmVyc2F0aW9uc1Jlc3BvbnNlElUKEExpc3RDaGF0TWVzc2FnZXMSHy5jb2MudjEuTGlzdENoYXRNZXNzYWdlc1JlcXVlc3QaIC5jb2MudjEuTGlzdENoYXRNZXNzYWdlc1Jlc3BvbnNlElIKD1NlbmRDaGF0TWVzc2FnZRIeLmNvYy52MS5TZW5kQ2hhdE1lc3NhZ2VSZXF1ZXN0Gh8uY29jLnYxLlNlbmRDaGF0TWVzc2FnZVJlc3BvbnNlElIKD0VkaXRDaGF0TWVzc2FnZRIeLmNvYy52MS5FZGl0Q2hhdE1lc3NhZ2VSZXF1ZXN0Gh8uY29jLnYxLkVkaXRDaGF0TWVzc2FnZVJlc3BvbnNlElgKEURlbGV0ZUNoYXRNZXNzYWdlEiAuY29jLnYxLkRlbGV0ZUNoYXRNZXNzYWdlUmVxdWVzdBohLmNvYy52MS5EZWxldGVDaGF0TWVzc2FnZVJlc3BvbnNlEkYKC1NldFJlYWN0aW9uEhouY29jLnYxLlNldFJlYWN0aW9uUmVxdWVzdBobLmNvYy52MS5TZXRSZWFjdGlvblJlc3BvbnNlEk8KDlJlbW92ZVJlYWN0aW9uEh0uY29jLnYxLlJlbW92ZVJlYWN0aW9uUmVxdWVzdBoeLmNvYy52MS5SZW1vdmVSZWFjdGlvblJlc3BvbnNlEkMKClNlbmRUeXBpbmcSGS5jb2MudjEuU2VuZFR5cGluZ1JlcXVlc3QaGi5jb2MudjEuU2VuZFR5cGluZ1Jlc3BvbnNlEj0KCE1hcmtSZWFkEhcuY29jLnYxLk1hcmtSZWFkUmVxdWVzdBoYLmNvYy52MS5NYXJrUmVhZFJlc3BvbnNlElUKEFZpZXdDb252ZXJzYXRpb24SHy5jb2MudjEuVmlld0NvbnZlcnNhdGlvblJlcXVlc3QaIC5jb2MudjEuVmlld0NvbnZlcnNhdGlvblJlc3BvbnNlEmEKFFNldENvbnZlcnNhdGlvbk11dGVkEiMuY29jLnYxLlNldENvbnZlcnNhdGlvbk11dGVkUmVxdWVzdBokLmNvYy52MS5TZXRDb252ZXJzYXRpb25NdXRlZFJlc3BvbnNlElsKElVwZGF0ZU5vdGlmeVBvbGljeRIhLmNvYy52MS5VcGRhdGVOb3RpZnlQb2xpY3lSZXF1ZXN0GiIuY29jLnYxLlVwZGF0ZU5vdGlmeVBvbGljeVJlc3BvbnNlEk8KDlNlYXJjaE1lc3NhZ2VzEh0uY29jLnYxLlNlYXJjaE1lc3NhZ2VzUmVxdWVzdBoeLmNvYy52MS5TZWFyY2hNZXNzYWdlc1Jlc3BvbnNlEk4KDVdhdGNoTWVzc2FnZXMSHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3QaHS5jb2MudjEuV2F0Y2hNZXNzYWdlc1Jlc3BvbnNlMAFiBnByb3RvMw", [file_coc_v1_common, file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvbWVzc2FnaW5nLnByb3RvEgZjb2MudjEiSwoMTm90aWZ5UG9saWN5EiMKBmdyb3VwcxgBIAEoDjITLmNvYy52MS5Hcm91cEFsZXJ0cxIWCg5kb19ub3RfZGlzdHVyYhgCIAEoCCJmChBNZXNzYWdpbmdBY2NvdW50EisKCHByb3ZpZGVyGAEgASgOMhkuY29jLnYxLk1lc3NhZ2luZ1Byb3ZpZGVyEg8KB3VzZXJfaWQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJItEBCgxDb252ZXJzYXRpb24SCgoCaWQYASABKAkSJgoEa2luZBgCIAEoDjIYLmNvYy52MS5Db252ZXJzYXRpb25LaW5kEg0KBXRpdGxlGAMgASgJEjQKEGxhc3RfYWN0aXZpdHlfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnVucmVhZBgFIAEoCBIpCgxsYXN0X21lc3NhZ2UYBiABKAsyEy5jb2MudjEuQ2hhdE1lc3NhZ2USDQoFbXV0ZWQYByABKAgiuQIKC0NoYXRNZXNzYWdlEgoKAmlkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgDIAEoCRIRCglzZW5kZXJfaWQYBCABKAkSEwoLc2VuZGVyX25hbWUYBSABKAkSDwoHZnJvbV9tZRgGIAEoCBIrCgdzZW50X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCgllZGl0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2RlbGV0ZWQYCSABKAgSDAoEdGV4dBgKIAEoCRIMCgRodG1sGAsgASgJEhEKCXRydW5jYXRlZBgMIAEoCBIYChBtZW50aW9uX3VzZXJfaWRzGA0gAygJIsYBChVNZXNzYWdpbmdOb3RpZmljYXRpb24SFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLc2VuZGVyX25hbWUYBCABKAkSDwoHcHJldmlldxgFIAEoCRIOCgZyZWFzb24YBiABKAkSDgoGdW5yZWFkGAcgASgNEisKB3NlbnRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIocEChVXYXRjaE1lc3NhZ2VzUmVzcG9uc2USLAoNbWVzc2FnZV9hZGRlZBgBIAEoCzITLmNvYy52MS5DaGF0TWVzc2FnZUgAEi0KDm1lc3NhZ2VfZWRpdGVkGAIgASgLMhMuY29jLnYxLkNoYXRNZXNzYWdlSAASMQoPbWVzc2FnZV9kZWxldGVkGAMgASgLMhYuY29jLnYxLk1lc3NhZ2VEZWxldGVkSAASIAoGdHlwaW5nGAQgASgLMg4uY29jLnYxLlR5cGluZ0gAEjsKFGNvbnZlcnNhdGlvbl9jaGFuZ2VkGAUgASgLMhsuY29jLnYxLkNvbnZlcnNhdGlvbkNoYW5nZWRIABImCglyZWNvbmNpbGUYBiABKAsyES5jb2MudjEuUmVjb25jaWxlSAASLwoGbm90aWZ5GAcgASgLMh0uY29jLnYxLk1lc3NhZ2luZ05vdGlmaWNhdGlvbkgAEikKB3JldHJhY3QYCCABKAsyFi5jb2MudjEuTWVzc2FnZURlbGV0ZWRIABIrCgdjbGVhcmVkGAkgASgLMhguY29jLnYxLkNvbnZlcnNhdGlvblJlYWRIABIvCg5zdGF0dXNfY2hhbmdlZBgKIAEoCzIVLmNvYy52MS5TdGF0dXNDaGFuZ2VkSAASFAoMdG90YWxfdW5yZWFkGBQgASgNQgcKBWV2ZW50Ij0KDk1lc3NhZ2VEZWxldGVkEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJIjIKBlR5cGluZxIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDwoHdXNlcl9pZBgCIAEoCSJGChNDb252ZXJzYXRpb25DaGFuZ2VkEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgCIAEoCSIbCglSZWNvbmNpbGUSDgoGcmVhc29uGAEgASgJIisKEENvbnZlcnNhdGlvblJlYWQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIjYKDVN0YXR1c0NoYW5nZWQSJQoFc3RhdGUYASABKA4yFi5jb2MudjEuTWVzc2FnaW5nU3RhdGUiGwoZR2V0TWVzc2FnaW5nU3RhdHVzUmVxdWVzdCKqAQoaR2V0TWVzc2FnaW5nU3RhdHVzUmVzcG9uc2USJQoFc3RhdGUYASABKA4yFi5jb2MudjEuTWVzc2FnaW5nU3RhdGUSKQoHYWNjb3VudBgCIAEoCzIYLmNvYy52MS5NZXNzYWdpbmdBY2NvdW50EisKDW5vdGlmeV9wb2xpY3kYAyABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5Eg0KBWVycm9yGAQgASgJIi4KGExpc3RDb252ZXJzYXRpb25zUmVxdWVzdBISCgpwYWdlX3Rva2VuGAEgASgJImEKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USKwoNY29udmVyc2F0aW9ucxgBIAMoCzIULmNvYy52MS5Db252ZXJzYXRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIl4KF0xpc3RDaGF0TWVzc2FnZXNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIWCg50aHJlYWRfcm9vdF9pZBgCIAEoCRISCgpwYWdlX3Rva2VuGAMgASgJIloKGExpc3RDaGF0TWVzc2FnZXNSZXNwb25zZRIlCghtZXNzYWdlcxgBIAMoCzITLmNvYy52MS5DaGF0TWVzc2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiZQoWU2VuZENoYXRNZXNzYWdlUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSFgoOdGhyZWFkX3Jvb3RfaWQYAiABKAkSDAoEdGV4dBgDIAEoCRIMCgRodG1sGAQgASgIIi0KF1NlbmRDaGF0TWVzc2FnZVJlc3BvbnNlEhIKCm1lc3NhZ2VfaWQYASABKAkiYQoWRWRpdENoYXRNZXNzYWdlUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJEgwKBGh0bWwYBCABKAgiGQoXRWRpdENoYXRNZXNzYWdlUmVzcG9uc2UiRwoYRGVsZXRlQ2hhdE1lc3NhZ2VSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJIhsKGURlbGV0ZUNoYXRNZXNzYWdlUmVzcG9uc2UiUwoSU2V0UmVhY3Rpb25SZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJEhAKCHJlYWN0aW9uGAMgASgJIhUKE1NldFJlYWN0aW9uUmVzcG9uc2UiVgoVUmVtb3ZlUmVhY3Rpb25SZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRISCgptZXNzYWdlX2lkGAIgASgJEhAKCHJlYWN0aW9uGAMgASgJIhgKFlJlbW92ZVJlYWN0aW9uUmVzcG9uc2UiLAoRU2VuZFR5cGluZ1JlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIhQKElNlbmRUeXBpbmdSZXNwb25zZSI+Cg9NYXJrUmVhZFJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkiEgoQTWFya1JlYWRSZXNwb25zZSIyChdWaWV3Q29udmVyc2F0aW9uUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkiGgoYVmlld0NvbnZlcnNhdGlvblJlc3BvbnNlIkUKG1NldENvbnZlcnNhdGlvbk11dGVkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDQoFbXV0ZWQYAiABKAgiHgocU2V0Q29udmVyc2F0aW9uTXV0ZWRSZXNwb25zZSJIChlVcGRhdGVOb3RpZnlQb2xpY3lSZXF1ZXN0EisKDW5vdGlmeV9wb2xpY3kYASABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5IkkKGlVwZGF0ZU5vdGlmeVBvbGljeVJlc3BvbnNlEisKDW5vdGlmeV9wb2xpY3kYASABKAsyFC5jb2MudjEuTm90aWZ5UG9saWN5Ik4KFVNlYXJjaE1lc3NhZ2VzUmVxdWVzdBINCgVxdWVyeRgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDQoFbGltaXQYAyABKAUipAEKEE1lc3NhZ2VTZWFyY2hIaXQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSKwoHc2VudF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc25pcHBldBgEIAEoCRIlCgpoaWdobGlnaHRzGAUgAygLMhEuY29jLnYxLlRleHRSYW5nZSJAChZTZWFyY2hNZXNzYWdlc1Jlc3BvbnNlEiYKBGhpdHMYASADKAsyGC5jb2MudjEuTWVzc2FnZVNlYXJjaEhpdCIWChRXYXRjaE1lc3NhZ2VzUmVxdWVzdCIjChBMaXN0VGVhbXNSZXF1ZXN0Eg8KB3JlZnJlc2gYASABKAgiVwoRTGlzdFRlYW1zUmVzcG9uc2USJQoFc3RhdGUYASABKA4yFi5jb2MudjEuTWVzc2FnaW5nU3RhdGUSGwoFdGVhbXMYAiADKAsyDC5jb2MudjEuVGVhbSJYCgRUZWFtEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSIQoIY2hhbm5lbHMYBCADKAsyDy5jb2MudjEuQ2hhbm5lbCJvCgdDaGFubmVsEgoKAmlkGAEgASgJEg8KB3RlYW1faWQYAiABKAkSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIQCghhcmNoaXZlZBgFIAEoCBISCgpyZXN0cmljdGVkGAYgASgIInUKC0NoYW5uZWxQb3N0EiQKB21lc3NhZ2UYASABKAsyEy5jb2MudjEuQ2hhdE1lc3NhZ2USKwoObGF0ZXN0X3JlcGxpZXMYAiADKAsyEy5jb2MudjEuQ2hhdE1lc3NhZ2USEwoLcmVwbHlfY291bnQYAyABKAUiUgoXTGlzdENoYW5uZWxQb3N0c1JlcXVlc3QSDwoHdGVhbV9pZBgBIAEoCRISCgpjaGFubmVsX2lkGAIgASgJEhIKCnBhZ2VfdG9rZW4YAyABKAkiVwoYTGlzdENoYW5uZWxQb3N0c1Jlc3BvbnNlEiIKBXBvc3RzGAEgAygLMhMuY29jLnYxLkNoYW5uZWxQb3N0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJOChZMaXN0UG9zdFJlcGxpZXNSZXF1ZXN0Eg8KB3RlYW1faWQYASABKAkSEgoKY2hhbm5lbF9pZBgCIAEoCRIPCgdwb3N0X2lkGAMgASgJIj8KF0xpc3RQb3N0UmVwbGllc1Jlc3BvbnNlEiQKB3JlcGxpZXMYASADKAsyEy5jb2MudjEuQ2hhdE1lc3NhZ2UiYwoZU2VuZENoYW5uZWxNZXNzYWdlUmVxdWVzdBIPCgd0ZWFtX2lkGAEgASgJEhIKCmNoYW5uZWxfaWQYAiABKAkSEwoLcmVwbHlfdG9faWQYAyABKAkSDAoEdGV4dBgEIAEoCSIwChpTZW5kQ2hhbm5lbE1lc3NhZ2VSZXNwb25zZRISCgptZXNzYWdlX2lkGAEgASgJKlUKEU1lc3NhZ2luZ1Byb3ZpZGVyEiIKHk1FU1NBR0lOR19QUk9WSURFUl9VTlNQRUNJRklFRBAAEhwKGE1FU1NBR0lOR19QUk9WSURFUl9URUFNUxABKpABCg5NZXNzYWdpbmdTdGF0ZRIfChtNRVNTQUdJTkdfU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5NRVNTQUdJTkdfU1RBVEVfTk9UX0NPTkZJR1VSRUQQARIeChpNRVNTQUdJTkdfU1RBVEVfU0lHTkVEX09VVBACEhkKFU1FU1NBR0lOR19TVEFURV9SRUFEWRADKqsBChBDb252ZXJzYXRpb25LaW5kEiEKHUNPTlZFUlNBVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX0tJTkRfRElSRUNUEAESGwoXQ09OVkVSU0FUSU9OX0tJTkRfR1JPVVAQAhIdChlDT05WRVJTQVRJT05fS0lORF9NRUVUSU5HEAMSGgoWQ09OVkVSU0FUSU9OX0tJTkRfU0VMRhAEKn4KC0dyb3VwQWxlcnRzEhwKGEdST1VQX0FMRVJUU19VTlNQRUNJRklFRBAAEhQKEEdST1VQX0FMRVJUU19BTEwQARIlCiFHUk9VUF9BTEVSVFNfTUVOVElPTlNfQU5EX1JFUExJRVMQAhIUChBHUk9VUF9BTEVSVFNfT0ZGEAMywQwKEE1lc3NhZ2luZ1NlcnZpY2USWwoSR2V0TWVzc2FnaW5nU3RhdHVzEiEuY29jLnYxLkdldE1lc3NhZ2luZ1N0YXR1c1JlcXVlc3QaIi5jb2MudjEuR2V0TWVzc2FnaW5nU3RhdHVzUmVzcG9uc2USWAoRTGlzdENvbnZlcnNhdGlvbnMSIC5jb2MudjEuTGlzdENvbnZlcnNhdGlvbnNSZXF1ZXN0GiEuY29jLnYxLkxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USVQoQTGlzdENoYXRNZXNzYWdlcxIfLmNvYy52MS5MaXN0Q2hhdE1lc3NhZ2VzUmVxdWVzdBogLmNvYy52MS5MaXN0Q2hhdE1lc3NhZ2VzUmVzcG9uc2USUgoPU2VuZENoYXRNZXNzYWdlEh4uY29jLnYxLlNlbmRDaGF0TWVzc2FnZVJlcXVlc3QaHy5jb2MudjEuU2VuZENoYXRNZXNzYWdlUmVzcG9uc2USUgoPRWRpdENoYXRNZXNzYWdlEh4uY29jLnYxLkVkaXRDaGF0TWVzc2FnZVJlcXVlc3QaHy5jb2MudjEuRWRpdENoYXRNZXNzYWdlUmVzcG9uc2USWAoRRGVsZXRlQ2hhdE1lc3NhZ2USIC5jb2MudjEuRGVsZXRlQ2hhdE1lc3NhZ2VSZXF1ZXN0GiEuY29jLnYxLkRlbGV0ZUNoYXRNZXNzYWdlUmVzcG9uc2USRgoLU2V0UmVhY3Rpb24SGi5jb2MudjEuU2V0UmVhY3Rpb25SZXF1ZXN0GhsuY29jLnYxLlNldFJlYWN0aW9uUmVzcG9uc2USTwoOUmVtb3ZlUmVhY3Rpb24SHS5jb2MudjEuUmVtb3ZlUmVhY3Rpb25SZXF1ZXN0Gh4uY29jLnYxLlJlbW92ZVJlYWN0aW9uUmVzcG9uc2USQwoKU2VuZFR5cGluZxIZLmNvYy52MS5TZW5kVHlwaW5nUmVxdWVzdBoaLmNvYy52MS5TZW5kVHlwaW5nUmVzcG9uc2USPQoITWFya1JlYWQSFy5jb2MudjEuTWFya1JlYWRSZXF1ZXN0GhguY29jLnYxLk1hcmtSZWFkUmVzcG9uc2USVQoQVmlld0NvbnZlcnNhdGlvbhIfLmNvYy52MS5WaWV3Q29udmVyc2F0aW9uUmVxdWVzdBogLmNvYy52MS5WaWV3Q29udmVyc2F0aW9uUmVzcG9uc2USYQoUU2V0Q29udmVyc2F0aW9uTXV0ZWQSIy5jb2MudjEuU2V0Q29udmVyc2F0aW9uTXV0ZWRSZXF1ZXN0GiQuY29jLnYxLlNldENvbnZlcnNhdGlvbk11dGVkUmVzcG9uc2USWwoSVXBkYXRlTm90aWZ5UG9saWN5EiEuY29jLnYxLlVwZGF0ZU5vdGlmeVBvbGljeVJlcXVlc3QaIi5jb2MudjEuVXBkYXRlTm90aWZ5UG9saWN5UmVzcG9uc2USTwoOU2VhcmNoTWVzc2FnZXMSHS5jb2MudjEuU2VhcmNoTWVzc2FnZXNSZXF1ZXN0Gh4uY29jLnYxLlNlYXJjaE1lc3NhZ2VzUmVzcG9uc2USTgoNV2F0Y2hNZXNzYWdlcxIcLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVxdWVzdBodLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2UwARJACglMaXN0VGVhbXMSGC5jb2MudjEuTGlzdFRlYW1zUmVxdWVzdBoZLmNvYy52MS5MaXN0VGVhbXNSZXNwb25zZRJVChBMaXN0Q2hhbm5lbFBvc3RzEh8uY29jLnYxLkxpc3RDaGFubmVsUG9zdHNSZXF1ZXN0GiAuY29jLnYxLkxpc3RDaGFubmVsUG9zdHNSZXNwb25zZRJSCg9MaXN0UG9zdFJlcGxpZXMSHi5jb2MudjEuTGlzdFBvc3RSZXBsaWVzUmVxdWVzdBofLmNvYy52MS5MaXN0UG9zdFJlcGxpZXNSZXNwb25zZRJbChJTZW5kQ2hhbm5lbE1lc3NhZ2USIS5jb2MudjEuU2VuZENoYW5uZWxNZXNzYWdlUmVxdWVzdBoiLmNvYy52MS5TZW5kQ2hhbm5lbE1lc3NhZ2VSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.NotifyPolicy
@@ -1121,6 +1121,315 @@ export const WatchMessagesRequestSchema: GenMessage<WatchMessagesRequest> = /*@_
   messageDesc(file_coc_v1_messaging, 41);
 
 /**
+ * @generated from message coc.v1.ListTeamsRequest
+ */
+export type ListTeamsRequest = Message<"coc.v1.ListTeamsRequest"> & {
+  /**
+   * Skip the server's short-lived cache of teams and channels.
+   *
+   * @generated from field: bool refresh = 1;
+   */
+  refresh: boolean;
+};
+
+/**
+ * Describes the message coc.v1.ListTeamsRequest.
+ * Use `create(ListTeamsRequestSchema)` to create a new message.
+ */
+export const ListTeamsRequestSchema: GenMessage<ListTeamsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 42);
+
+/**
+ * @generated from message coc.v1.ListTeamsResponse
+ */
+export type ListTeamsResponse = Message<"coc.v1.ListTeamsResponse"> & {
+  /**
+   * Whether channels are usable: NOT_CONFIGURED without a tenant ID,
+   * SIGNED_OUT without a usable sign-in. Teams are empty unless READY.
+   *
+   * @generated from field: coc.v1.MessagingState state = 1;
+   */
+  state: MessagingState;
+
+  /**
+   * @generated from field: repeated coc.v1.Team teams = 2;
+   */
+  teams: Team[];
+};
+
+/**
+ * Describes the message coc.v1.ListTeamsResponse.
+ * Use `create(ListTeamsResponseSchema)` to create a new message.
+ */
+export const ListTeamsResponseSchema: GenMessage<ListTeamsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 43);
+
+/**
+ * @generated from message coc.v1.Team
+ */
+export type Team = Message<"coc.v1.Team"> & {
+  /**
+   * Opaque; pass it back as is.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Untrusted provider text.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: repeated coc.v1.Channel channels = 4;
+   */
+  channels: Channel[];
+};
+
+/**
+ * Describes the message coc.v1.Team.
+ * Use `create(TeamSchema)` to create a new message.
+ */
+export const TeamSchema: GenMessage<Team> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 44);
+
+/**
+ * @generated from message coc.v1.Channel
+ */
+export type Channel = Message<"coc.v1.Channel"> & {
+  /**
+   * Opaque; pass it back as is.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string team_id = 2;
+   */
+  teamId: string;
+
+  /**
+   * Untrusted provider text.
+   *
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * @generated from field: bool archived = 5;
+   */
+  archived: boolean;
+
+  /**
+   * True for private and shared channels.
+   *
+   * @generated from field: bool restricted = 6;
+   */
+  restricted: boolean;
+};
+
+/**
+ * Describes the message coc.v1.Channel.
+ * Use `create(ChannelSchema)` to create a new message.
+ */
+export const ChannelSchema: GenMessage<Channel> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 45);
+
+/**
+ * @generated from message coc.v1.ChannelPost
+ */
+export type ChannelPost = Message<"coc.v1.ChannelPost"> & {
+  /**
+   * The post itself; its conversation_id names the channel.
+   *
+   * @generated from field: coc.v1.ChatMessage message = 1;
+   */
+  message?: ChatMessage | undefined;
+
+  /**
+   * The newest few replies, oldest first. Read the rest with ListPostReplies.
+   *
+   * @generated from field: repeated coc.v1.ChatMessage latest_replies = 2;
+   */
+  latestReplies: ChatMessage[];
+
+  /**
+   * @generated from field: int32 reply_count = 3;
+   */
+  replyCount: number;
+};
+
+/**
+ * Describes the message coc.v1.ChannelPost.
+ * Use `create(ChannelPostSchema)` to create a new message.
+ */
+export const ChannelPostSchema: GenMessage<ChannelPost> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 46);
+
+/**
+ * @generated from message coc.v1.ListChannelPostsRequest
+ */
+export type ListChannelPostsRequest = Message<"coc.v1.ListChannelPostsRequest"> & {
+  /**
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * @generated from field: string channel_id = 2;
+   */
+  channelId: string;
+
+  /**
+   * From a previous response; empty for the newest page.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChannelPostsRequest.
+ * Use `create(ListChannelPostsRequestSchema)` to create a new message.
+ */
+export const ListChannelPostsRequestSchema: GenMessage<ListChannelPostsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 47);
+
+/**
+ * @generated from message coc.v1.ListChannelPostsResponse
+ */
+export type ListChannelPostsResponse = Message<"coc.v1.ListChannelPostsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ChannelPost posts = 1;
+   */
+  posts: ChannelPost[];
+
+  /**
+   * Empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChannelPostsResponse.
+ * Use `create(ListChannelPostsResponseSchema)` to create a new message.
+ */
+export const ListChannelPostsResponseSchema: GenMessage<ListChannelPostsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 48);
+
+/**
+ * @generated from message coc.v1.ListPostRepliesRequest
+ */
+export type ListPostRepliesRequest = Message<"coc.v1.ListPostRepliesRequest"> & {
+  /**
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * @generated from field: string channel_id = 2;
+   */
+  channelId: string;
+
+  /**
+   * @generated from field: string post_id = 3;
+   */
+  postId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListPostRepliesRequest.
+ * Use `create(ListPostRepliesRequestSchema)` to create a new message.
+ */
+export const ListPostRepliesRequestSchema: GenMessage<ListPostRepliesRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 49);
+
+/**
+ * @generated from message coc.v1.ListPostRepliesResponse
+ */
+export type ListPostRepliesResponse = Message<"coc.v1.ListPostRepliesResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ChatMessage replies = 1;
+   */
+  replies: ChatMessage[];
+};
+
+/**
+ * Describes the message coc.v1.ListPostRepliesResponse.
+ * Use `create(ListPostRepliesResponseSchema)` to create a new message.
+ */
+export const ListPostRepliesResponseSchema: GenMessage<ListPostRepliesResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 50);
+
+/**
+ * @generated from message coc.v1.SendChannelMessageRequest
+ */
+export type SendChannelMessageRequest = Message<"coc.v1.SendChannelMessageRequest"> & {
+  /**
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * @generated from field: string channel_id = 2;
+   */
+  channelId: string;
+
+  /**
+   * The post to reply to; empty starts a new post.
+   *
+   * @generated from field: string reply_to_id = 3;
+   */
+  replyToId: string;
+
+  /**
+   * Plain text.
+   *
+   * @generated from field: string text = 4;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.SendChannelMessageRequest.
+ * Use `create(SendChannelMessageRequestSchema)` to create a new message.
+ */
+export const SendChannelMessageRequestSchema: GenMessage<SendChannelMessageRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 51);
+
+/**
+ * @generated from message coc.v1.SendChannelMessageResponse
+ */
+export type SendChannelMessageResponse = Message<"coc.v1.SendChannelMessageResponse"> & {
+  /**
+   * @generated from field: string message_id = 1;
+   */
+  messageId: string;
+};
+
+/**
+ * Describes the message coc.v1.SendChannelMessageResponse.
+ * Use `create(SendChannelMessageResponseSchema)` to create a new message.
+ */
+export const SendChannelMessageResponseSchema: GenMessage<SendChannelMessageResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_messaging, 52);
+
+/**
  * @generated from enum coc.v1.MessagingProvider
  */
 export enum MessagingProvider {
@@ -1410,6 +1719,51 @@ export const MessagingService: GenService<{
     methodKind: "server_streaming";
     input: typeof WatchMessagesRequestSchema;
     output: typeof WatchMessagesResponseSchema;
+  },
+  /**
+   * Teams channels. These use the Teams messaging sign-in in Admin >
+   * Messaging (tenant ID, then Sign in), not the chats sign-in, and have no
+   * live events: re-read to refresh.
+   *
+   * ListTeams lists the user's teams with their channels.
+   *
+   * @generated from rpc coc.v1.MessagingService.ListTeams
+   */
+  listTeams: {
+    methodKind: "unary";
+    input: typeof ListTeamsRequestSchema;
+    output: typeof ListTeamsResponseSchema;
+  },
+  /**
+   * ListChannelPosts reads a channel's posts, newest first, one page at a
+   * time, each with its latest replies.
+   *
+   * @generated from rpc coc.v1.MessagingService.ListChannelPosts
+   */
+  listChannelPosts: {
+    methodKind: "unary";
+    input: typeof ListChannelPostsRequestSchema;
+    output: typeof ListChannelPostsResponseSchema;
+  },
+  /**
+   * ListPostReplies reads all replies to one post, oldest first.
+   *
+   * @generated from rpc coc.v1.MessagingService.ListPostReplies
+   */
+  listPostReplies: {
+    methodKind: "unary";
+    input: typeof ListPostRepliesRequestSchema;
+    output: typeof ListPostRepliesResponseSchema;
+  },
+  /**
+   * SendChannelMessage starts a post, or replies to one when reply_to_id is set.
+   *
+   * @generated from rpc coc.v1.MessagingService.SendChannelMessage
+   */
+  sendChannelMessage: {
+    methodKind: "unary";
+    input: typeof SendChannelMessageRequestSchema;
+    output: typeof SendChannelMessageResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_messaging, 0);

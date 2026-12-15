@@ -2,9 +2,9 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatMessageSchema, ConversationKind, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
+    ChannelPostSchema, ChannelSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
     MessageSearchHitSchema, MessagingService, MessagingState, NotifyPolicySchema,
-    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesResponse,
+    type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
 import { TextRangeSchema } from '../gen/coc/v1/common_pb';
 import { snippetAround } from '../search';
@@ -12,6 +12,13 @@ import { snippetAround } from '../search';
 const ME = 'user-me';
 const MINUTE = 60_000;
 const PAGE = 20;
+/** Replies shown under each channel post. */
+const LATEST_REPLIES = 3;
+
+/** The conversation id channel messages carry. */
+export function mockChannelConversationId(teamId: string, channelId: string): string {
+    return `channel/${encodeURIComponent(teamId)}/${encodeURIComponent(channelId)}`;
+}
 
 type Event = WatchMessagesResponse['event'];
 
@@ -23,6 +30,9 @@ type Event = WatchMessagesResponse['event'];
 export class MockMessaging {
     readonly conversations: Conversation[];
     readonly messages: ChatMessage[];
+    readonly teams: Team[];
+    /** Channel posts and replies; replies carry thread_root_id. */
+    readonly channelMessages: ChatMessage[];
     policy: NotifyPolicy = create(NotifyPolicySchema, { groups: GroupAlerts.MENTIONS_AND_REPLIES });
     private readonly unread = new Map<string, number>();
     private readonly listeners = new Set<(event: Event) => void>();
@@ -52,6 +62,51 @@ export class MockMessaging {
             conversation('48:notes', ConversationKind.SELF, '', false),
         ];
         this.unread.set('19:alex@unq.gbl.spaces', 1);
+        const channel = (teamId: string, id: string, name: string, extra: { archived?: boolean; restricted?: boolean } = {}) =>
+            create(ChannelSchema, { id, teamId, name, ...extra });
+        this.teams = [
+            create(TeamSchema, { id: 'team-eng', name: 'Engineering', description: 'Product engineering', channels: [
+                channel('team-eng', '19:general@thread.tacv2', 'General'),
+                channel('team-eng', '19:releases@thread.tacv2', 'Releases'),
+                channel('team-eng', '19:oncall@thread.tacv2', 'On-call', { restricted: true }),
+            ] }),
+            create(TeamSchema, { id: 'team-design', name: 'Design', channels: [
+                channel('team-design', '19:design-general@thread.tacv2', 'General'),
+                channel('team-design', '19:old@thread.tacv2', 'Archive 2025', { archived: true }),
+            ] }),
+        ];
+        const general = mockChannelConversationId('team-eng', '19:general@thread.tacv2');
+        const post = (id: string, minutesAgo: number, senderId: string, senderName: string, text: string, threadRootId = '') =>
+            create(ChatMessageSchema, { id, conversationId: general, threadRootId, senderId, senderName, fromMe: senderId === ME,
+                sentAt: at(minutesAgo), text });
+        this.channelMessages = [
+            post('c100', 300, 'user-sam', 'Sam Lee', 'Release 4.2 is tagged. Please test the installers.'),
+            post('c101', 290, 'user-alex', 'Alex Kim', 'Mac build looks good.', 'c100'),
+            post('c102', 280, ME, 'Me', 'Windows too.', 'c100'),
+            post('c103', 270, 'user-sam', 'Sam Lee', 'Thanks both!', 'c100'),
+            post('c104', 260, 'user-jo', 'Jo Park', 'Linux arm passes as well.', 'c100'),
+            post('c200', 45, 'user-alex', 'Alex Kim', 'Heads up: CI runners are slow this afternoon.'),
+        ];
+    }
+
+    channelPosts(teamId: string, channelId: string): ChatMessage[] {
+        const team = this.teams.find(t => t.id === teamId);
+        if (!team?.channels.some(c => c.id === channelId)) {throw new ConnectError('channel not found', Code.NotFound);}
+        const id = mockChannelConversationId(teamId, channelId);
+        return this.channelMessages.filter(m => m.conversationId === id);
+    }
+
+    addChannelMessage(teamId: string, channelId: string, text: string, replyToId = ''): ChatMessage {
+        const existing = this.channelPosts(teamId, channelId);
+        if (replyToId && !existing.some(m => m.id === replyToId && !m.threadRootId)) {
+            throw new ConnectError('post not found', Code.NotFound);
+        }
+        const message = create(ChatMessageSchema, {
+            id: `c${5000 + this.nextId++}`, conversationId: mockChannelConversationId(teamId, channelId), threadRootId: replyToId,
+            senderId: ME, senderName: 'Me', fromMe: true, sentAt: timestampFromDate(new Date()), text,
+        });
+        this.channelMessages.push(message);
+        return message;
     }
 
     conversation(id: string): Conversation {
@@ -209,6 +264,30 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
                 doNotDisturb: req.notifyPolicy?.doNotDisturb ?? false,
             });
             return { notifyPolicy: state.policy };
+        },
+        listTeams: () => ({ state: MessagingState.READY, teams: state.teams }),
+        listChannelPosts: (req) => {
+            const all = state.channelPosts(required(req.teamId, 'team_id'), required(req.channelId, 'channel_id'));
+            const roots = all.filter(m => !m.threadRootId).sort(newest);
+            const { items, next } = page(roots, req.pageToken);
+            return {
+                posts: items.map(root => {
+                    const replies = all.filter(m => m.threadRootId === root.id).sort(newest).reverse();
+                    return create(ChannelPostSchema, { message: root, latestReplies: replies.slice(-LATEST_REPLIES), replyCount: replies.length });
+                }),
+                nextPageToken: next,
+            };
+        },
+        listPostReplies: (req) => {
+            const all = state.channelPosts(required(req.teamId, 'team_id'), required(req.channelId, 'channel_id'));
+            const postId = required(req.postId, 'post_id');
+            if (!all.some(m => m.id === postId && !m.threadRootId)) {throw new ConnectError('post not found', Code.NotFound);}
+            return { replies: all.filter(m => m.threadRootId === postId).sort(newest).reverse() };
+        },
+        sendChannelMessage: (req) => {
+            const text = required(req.text.trim(), 'text');
+            const message = state.addChannelMessage(required(req.teamId, 'team_id'), required(req.channelId, 'channel_id'), text, req.replyToId);
+            return { messageId: message.id };
         },
         async *watchMessages(_req, context) {
             const queue: Event[] = [{ case: 'reconcile', value: create(ReconcileSchema, { reason: 'startup' }) }];

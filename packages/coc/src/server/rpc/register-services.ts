@@ -25,6 +25,7 @@ import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService } from './project-service';
 import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
@@ -49,6 +50,8 @@ export interface RpcServerContext {
     notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
+    /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
+    teamsChannels?: MessagingChannelsDeps;
     getWsServer: GitServiceDeps['getWsServer'];
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
@@ -134,7 +137,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats);
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, deps.projects);
 

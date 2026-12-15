@@ -46,6 +46,20 @@ service MessagingService {
   // Deprecated: subscribe through EventService.Watch instead; this RPC goes
   // away once clients have moved.
   rpc WatchMessages(WatchMessagesRequest) returns (stream WatchMessagesResponse);
+
+  // Teams channels. These use the Teams messaging sign-in in Admin >
+  // Messaging (tenant ID, then Sign in), not the chats sign-in, and have no
+  // live events: re-read to refresh.
+  //
+  // ListTeams lists the user's teams with their channels.
+  rpc ListTeams(ListTeamsRequest) returns (ListTeamsResponse);
+  // ListChannelPosts reads a channel's posts, newest first, one page at a
+  // time, each with its latest replies.
+  rpc ListChannelPosts(ListChannelPostsRequest) returns (ListChannelPostsResponse);
+  // ListPostReplies reads all replies to one post, oldest first.
+  rpc ListPostReplies(ListPostRepliesRequest) returns (ListPostRepliesResponse);
+  // SendChannelMessage starts a post, or replies to one when reply_to_id is set.
+  rpc SendChannelMessage(SendChannelMessageRequest) returns (SendChannelMessageResponse);
 }
 
 enum MessagingProvider {
@@ -336,3 +350,80 @@ message SearchMessagesResponse {
 }
 
 message WatchMessagesRequest {}
+
+message ListTeamsRequest {
+  // Skip the server's short-lived cache of teams and channels.
+  bool refresh = 1;
+}
+
+message ListTeamsResponse {
+  // Whether channels are usable: NOT_CONFIGURED without a tenant ID,
+  // SIGNED_OUT without a usable sign-in. Teams are empty unless READY.
+  MessagingState state = 1;
+  repeated Team teams = 2;
+}
+
+message Team {
+  // Opaque; pass it back as is.
+  string id = 1;
+  // Untrusted provider text.
+  string name = 2;
+  string description = 3;
+  repeated Channel channels = 4;
+}
+
+message Channel {
+  // Opaque; pass it back as is.
+  string id = 1;
+  string team_id = 2;
+  // Untrusted provider text.
+  string name = 3;
+  string description = 4;
+  bool archived = 5;
+  // True for private and shared channels.
+  bool restricted = 6;
+}
+
+message ChannelPost {
+  // The post itself; its conversation_id names the channel.
+  ChatMessage message = 1;
+  // The newest few replies, oldest first. Read the rest with ListPostReplies.
+  repeated ChatMessage latest_replies = 2;
+  int32 reply_count = 3;
+}
+
+message ListChannelPostsRequest {
+  string team_id = 1;
+  string channel_id = 2;
+  // From a previous response; empty for the newest page.
+  string page_token = 3;
+}
+
+message ListChannelPostsResponse {
+  repeated ChannelPost posts = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message ListPostRepliesRequest {
+  string team_id = 1;
+  string channel_id = 2;
+  string post_id = 3;
+}
+
+message ListPostRepliesResponse {
+  repeated ChatMessage replies = 1;
+}
+
+message SendChannelMessageRequest {
+  string team_id = 1;
+  string channel_id = 2;
+  // The post to reply to; empty starts a new post.
+  string reply_to_id = 3;
+  // Plain text.
+  string text = 4;
+}
+
+message SendChannelMessageResponse {
+  string message_id = 1;
+}
