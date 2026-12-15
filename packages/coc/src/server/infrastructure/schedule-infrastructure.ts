@@ -18,7 +18,7 @@ import { BackgroundScheduler } from '../schedule/background-scheduler';
 import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
-import { parseGitHubRemoteUrl, readGitOriginRemote } from '../work-items/work-item-sync-github-repo';
+import { parseGitHubRemoteUrl, readGitOriginRemote } from '../git/github-remote';
 import { getAccountsService, githubTokenFor } from '../accounts/accounts-service';
 import type { RepoSource } from '../schedule/repo-events/repo-event-source';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';

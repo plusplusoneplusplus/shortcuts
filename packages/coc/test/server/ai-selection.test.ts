@@ -14,7 +14,6 @@ import {
     type RalphAiSelection,
     type RecoveredIterationPaths,
 } from '../../src/server/routes/ralph-route-utils';
-import { parseWorkItemAiSettings } from '../../src/server/work-items/work-item-execution-settings';
 
 describe('shared AI selection parsing', () => {
     it('keeps omitted selections undefined without applying defaults', () => {
@@ -249,27 +248,5 @@ describe('caller-specific AI selection semantics', () => {
         expect(parseRalphAiSelection({ config: { reasoningEffort: '' }, reasoningEffort: 'high' })).toStrictEqual({
             error: "Invalid reasoningEffort: ''. Valid reasoningEffort values: low, medium, high, xhigh",
         });
-    });
-
-    it('Work Items retain flat untrimmed model passthrough and model property omission', () => {
-        for (const model of ['  model-id  ', '', null, false, 7]) {
-            expect(parseWorkItemAiSettings({ model }).model).toBe(model);
-        }
-        expect(parseWorkItemAiSettings({})).not.toHaveProperty('model');
-        expect(parseWorkItemAiSettings({ config: { model: 'ignored', reasoningEffort: 'invalid' } }))
-            .not.toHaveProperty('model');
-    });
-
-    it.each([null, '', 7])('Work Items preserve short errors for invalid values %j', value => {
-        expect(() => parseWorkItemAiSettings({ provider: value }))
-            .toThrow(`Invalid provider: '${value}'`);
-        expect(() => parseWorkItemAiSettings({ reasoningEffort: value }))
-            .toThrow(`Invalid reasoningEffort: '${value}'`);
-        try {
-            parseWorkItemAiSettings({ provider: value });
-        } catch (error) {
-            expect(error).toBeInstanceOf(APIError);
-            expect((error as Error).message).toBe(`Invalid provider: '${value}'`);
-        }
     });
 });

@@ -7,7 +7,6 @@ import { useEffect, useCallback, useState, useRef, useMemo, lazy, Suspense } fro
 import { AppProvider, useApp } from './contexts/AppContext';
 import { QueueProvider, useQueue } from './contexts/QueueContext';
 import { useQueueBootstrap } from './contexts/useQueueBootstrap';
-import { WorkItemProvider, useWorkItems } from './contexts/WorkItemContext';
 import { ReposProvider } from './contexts/ReposContext';
 import { NotificationProvider, useNotifications } from './contexts/NotificationContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -54,7 +53,6 @@ import { shellRouteSelectionId } from './features/projects-shell/projectsModel';
 import { useProjectsShellEnabled } from './hooks/feature-flags/useProjectsShellEnabled';
 import { SHOW_WELCOME_TUTORIAL } from './featureFlags';
 import { ErrorBoundary } from './ui/ErrorBoundary';
-import { resolveWorkItemOriginId } from './features/work-items/workItemOriginScope';
 import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
@@ -113,7 +111,6 @@ export function getFileName(path: string): string {
 function AppInner() {
     const { state: appState, dispatch: appDispatch } = useApp();
     const { dispatch: queueDispatch } = useQueue();
-    const { dispatch: workItemDispatch } = useWorkItems();
     const { addNotification } = useNotifications();
     const { toasts, addToast, removeToast } = useToast();
     const prevWsStatusRef = useRef(appState.wsStatus);
@@ -173,15 +170,6 @@ function AppInner() {
             checkServerUpdate(),
         ]);
     }, [bootstrapQueue, loadGlobalPreferences, checkServerUpdate]);
-
-    const getWorkItemEventScopeIds = useCallback((scopeId: string): string[] => {
-        const ids = new Set<string>([scopeId]);
-        const workspace = (appState.workspaces as Array<WorkspaceLike & { remoteUrl?: string | null }>).find(w => w.id === scopeId);
-        if (workspace) {
-            ids.add(resolveWorkItemOriginId({ workspaceId: workspace.id, remoteUrl: workspace.remoteUrl ?? null }));
-        }
-        return [...ids];
-    }, [appState.workspaces]);
 
     const onMessage = useCallback((msg: any, baseUrl?: string) => {
         if (!msg || !msg.type) return;
@@ -269,27 +257,6 @@ function AppInner() {
                     window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: msg.workspaceId, changedPaths: (msg as any).changedPaths ?? [] } }));
                 }
                 break;
-            case 'work-item-added':
-                if (msg.workspaceId && msg.item) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_ADDED', repoId: scopeId, item: msg.item });
-                    }
-                }
-                break;
-            case 'work-item-updated':
-                if (msg.workspaceId && msg.item) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_UPDATED', repoId: scopeId, item: msg.item });
-                    }
-                }
-                break;
-            case 'work-item-removed':
-                if (msg.workspaceId && msg.itemId) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_REMOVED', repoId: scopeId, id: msg.itemId });
-                    }
-                }
-                break;
             case 'ralph-session-complete':
                 window.dispatchEvent(new CustomEvent('ralph-session-complete', { detail: { repoId: msg.repoId } }));
                 break;
@@ -299,7 +266,7 @@ function AppInner() {
                 }));
                 break;
         }
-    }, [appDispatch, queueDispatch, workItemDispatch, appState.workspaces, addNotification, getWorkItemEventScopeIds]);
+    }, [appDispatch, queueDispatch, appState.workspaces, addNotification]);
 
     const { connect, status: wsStatus } = useWebSocket({ onMessage, onConnect: handleConnect });
 
@@ -531,7 +498,6 @@ export function App() {
         <ErrorBoundary>
             <AppProvider>
                 <QueueProvider>
-                    <WorkItemProvider>
                     <NotificationProvider>
                         <PopOutProvider>
                             <MarkdownPopOutProvider>
@@ -547,7 +513,6 @@ export function App() {
                             </MarkdownPopOutProvider>
                         </PopOutProvider>
                     </NotificationProvider>
-                    </WorkItemProvider>
                 </QueueProvider>
             </AppProvider>
         </ErrorBoundary>

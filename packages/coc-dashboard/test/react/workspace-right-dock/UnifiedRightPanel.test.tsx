@@ -398,17 +398,17 @@ describe('UnifiedRightPanel', () => {
 
     it('keeps closed work-resource drafts inside their hosting panel scope', async () => {
         const rendered = renderPanel({ dock: dockStub({ target: 'member-a' }) });
-        await openViaMenu('unified-panel-open-coc-work-items');
-        const first = screen.getByRole('textbox', { name: 'work-items draft' });
+        await openViaMenu('unified-panel-open-coc-pull-requests');
+        const first = screen.getByRole('textbox', { name: 'pull-requests draft' });
         fireEvent.change(first, { target: { value: 'scope one' } });
         rendered.rerender(<UnifiedRightPanel workspaceId="another-group" dock={dockStub({ target: 'member-a' })} />);
-        await openViaMenu('unified-panel-open-coc-work-items');
-        const second = screen.getByRole('textbox', { name: 'work-items draft' });
+        await openViaMenu('unified-panel-open-coc-pull-requests');
+        const second = screen.getByRole('textbox', { name: 'pull-requests draft' });
         expect(second).not.toBe(first);
         expect(second).toHaveValue('');
     });
 
-    it.each(['work-items', 'pull-requests'] as const)('opens/focuses one member-owned %s tool and retains drafts through close and target changes', async kind => {
+    it.each(['pull-requests'] as const)('opens/focuses one member-owned %s tool and retains drafts through close and target changes', async kind => {
         const view = (target: string, chatId: string) => <UnifiedRightPanel workspaceId={WS}
             routingRef="remote:server-a:ws-1" chatId={chatId} dock={dockStub({ target })} />;
         const rendered = render(view('member-a', 'chat-1'));

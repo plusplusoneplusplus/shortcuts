@@ -156,8 +156,6 @@ interface CloseHandlerDeps {
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
-    workItemGitHubPullPoller?: { dispose(): void };
-    workItemAzureBoardsPullPoller?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
     repoTreeService?: { dispose(): void };
@@ -205,8 +203,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.whatsappMessagingManager?.dispose();
         deps.syncEngines?.forEach(e => e.stop());
         deps.autoPullManager?.dispose();
-        deps.workItemGitHubPullPoller?.dispose();
-        deps.workItemAzureBoardsPullPoller?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
         deps.repoTreeService?.dispose();
@@ -882,7 +878,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
-    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1144,14 +1140,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             }
         } catch { /* best-effort */ }
     }
-    workItemGitHubPullPoller.start().catch(error => {
-        const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`[work-items/github-poll] Failed to start background polling: ${message}\n`);
-    });
-    workItemAzureBoardsPullPoller.start().catch(error => {
-        const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`[work-items/azure-boards-poll] Failed to start background polling: ${message}\n`);
-    });
     activeWorkspaceBackgroundRefresher.start();
     dreamIdleScheduler.start();
 
@@ -1199,8 +1187,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
             whatsappMessagingManager,
             syncEngines,
-            workItemGitHubPullPoller,
-            workItemAzureBoardsPullPoller,
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
             repoTreeService,

@@ -17,9 +17,6 @@ const mocks = vi.hoisted(() => ({
     markSuperseded: vi.fn(),
     queueEnqueue: vi.fn(),
     saveNoteContent: vi.fn(),
-    createWorkItem: vi.fn(),
-    getWorkItem: vi.fn(),
-    updateWorkItem: vi.fn(),
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
@@ -37,11 +34,6 @@ const makeClient = vi.hoisted(() => () => ({
         },
         notes: {
             saveContent: mocks.saveNoteContent,
-        },
-        workItems: {
-            createForOrigin: mocks.createWorkItem,
-            getForOrigin: mocks.getWorkItem,
-            updateForOrigin: mocks.updateWorkItem,
         },
     }));
 
@@ -102,38 +94,6 @@ beforeEach(() => {
     });
     mocks.queueEnqueue.mockResolvedValue({ task: { id: 'task-123' } });
     mocks.saveNoteContent.mockResolvedValue({ path: 'Dreams/dream-1.md', updated: true, mtime: 1 });
-    mocks.createWorkItem.mockResolvedValue({
-        id: 'WI-456',
-        repoId: 'ws-1',
-        title: sampleCard.recommendation,
-        description: sampleCard.observedPattern,
-        status: 'created',
-        type: 'work-item',
-        createdAt: '2026-06-10T08:03:00.000Z',
-        updatedAt: '2026-06-10T08:03:00.000Z',
-    });
-    mocks.getWorkItem.mockResolvedValue({
-        id: 'WI-123',
-        repoId: 'ws-1',
-        title: 'Existing product work',
-        description: 'Existing description',
-        status: 'created',
-        type: 'work-item',
-        tags: ['existing'],
-        createdAt: '2026-06-10T08:03:00.000Z',
-        updatedAt: '2026-06-10T08:03:00.000Z',
-    });
-    mocks.updateWorkItem.mockResolvedValue({
-        id: 'WI-123',
-        repoId: 'ws-1',
-        title: 'Existing product work',
-        description: 'Updated description',
-        status: 'created',
-        type: 'work-item',
-        tags: ['existing', 'dream'],
-        createdAt: '2026-06-10T08:03:00.000Z',
-        updatedAt: '2026-06-10T08:04:00.000Z',
-    });
 });
 
 describe('DreamsPanel', () => {
@@ -196,12 +156,14 @@ describe('DreamsPanel', () => {
         await screen.findByTestId('dream-card-dream-1');
         fireEvent.click(screen.getByTestId('dream-convert-dream-1'));
 
-        fireEvent.change(screen.getByTestId('dream-convert-artifact-id'), { target: { value: 'WI-123' } });
+        expect([...(screen.getByTestId('dream-convert-artifact-type') as HTMLSelectElement).options].map(option => option.value))
+            .not.toContain('work-item');
+        fireEvent.change(screen.getByTestId('dream-convert-artifact-id'), { target: { value: 'Dreams/dream-1.md' } });
         fireEvent.click(screen.getByTestId('dream-convert-submit'));
 
         await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith('ws-1', 'dream-1', {
-            artifactType: 'work-item',
-            artifactId: 'WI-123',
+            artifactType: 'note',
+            artifactId: 'Dreams/dream-1.md',
         }));
     });
 
@@ -296,7 +258,7 @@ describe('DreamsPanel', () => {
         expect(readUnifiedPanelState('ws-1').activeByScope['chat-1']).toBe(tab.id);
     });
 
-    it('creates a work item from an approved product dream and records conversion', async () => {
+    it('saves an approved product dream to notes and records conversion', async () => {
         const approvedProductCard: DreamCard = {
             ...sampleCard,
             status: 'approved',
@@ -304,54 +266,21 @@ describe('DreamsPanel', () => {
         };
         mocks.listCards.mockResolvedValue([approvedProductCard]);
 
-        render(<DreamsPanel workspaceId="ws-1" originId="gh_example_repo" />);
+        render(<DreamsPanel workspaceId="ws-1" />);
 
         await screen.findByTestId('dream-card-dream-1');
         fireEvent.click(screen.getByTestId('dream-next-action-dream-1'));
+        expect([...(screen.getByTestId('dream-next-action-kind') as HTMLSelectElement).options].map(option => option.value)).toEqual(['note']);
         fireEvent.click(screen.getByTestId('dream-next-action-submit'));
 
-        await waitFor(() => expect(mocks.createWorkItem).toHaveBeenCalledWith('gh_example_repo', expect.objectContaining({
-            title: sampleCard.recommendation,
-            type: 'work-item',
-            priority: 'normal',
-            tags: ['dream'],
-            source: 'manual',
-            sourceId: 'dream-1',
-            description: expect.stringContaining('Dream card dream-1'),
-        }), { workspaceId: 'ws-1' }));
+        await waitFor(() => expect(mocks.saveNoteContent).toHaveBeenCalledWith(
+            'ws-1',
+            'Dreams/dream-1.md',
+            expect.stringContaining('Dream card dream-1'),
+        ));
         await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith('ws-1', 'dream-1', {
-            artifactType: 'work-item',
-            artifactId: 'WI-456',
-            artifactUrl: '#repos/ws-1/panel/work-items/ws-1/WI-456',
-        }));
-    });
-
-    it('updates an existing work item from an approved product dream and records conversion', async () => {
-        const approvedProductCard: DreamCard = {
-            ...sampleCard,
-            status: 'approved',
-            approvedAt: '2026-06-10T08:03:00.000Z',
-        };
-        mocks.listCards.mockResolvedValue([approvedProductCard]);
-
-        render(<DreamsPanel workspaceId="ws-1" originId="gh_example_repo" />);
-
-        await screen.findByTestId('dream-card-dream-1');
-        fireEvent.click(screen.getByTestId('dream-next-action-dream-1'));
-        fireEvent.change(screen.getByTestId('dream-next-action-kind'), { target: { value: 'work-item-update' } });
-        fireEvent.change(screen.getByTestId('dream-next-action-existing-work-item-id'), { target: { value: 'WI-123' } });
-        fireEvent.click(screen.getByTestId('dream-next-action-submit'));
-
-        await waitFor(() => expect(mocks.getWorkItem).toHaveBeenCalledWith('gh_example_repo', 'WI-123', { workspaceId: 'ws-1' }));
-        await waitFor(() => expect(mocks.updateWorkItem).toHaveBeenCalledWith('gh_example_repo', 'WI-123', {
-            description: expect.stringContaining('Existing description'),
-            tags: ['existing', 'dream'],
-        }, { workspaceId: 'ws-1' }));
-        expect(mocks.updateWorkItem.mock.calls[0][2].description).toContain('Dream recommendation dream-1');
-        await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith('ws-1', 'dream-1', {
-            artifactType: 'work-item',
-            artifactId: 'WI-123',
-            artifactUrl: '#repos/ws-1/panel/work-items/ws-1/WI-123',
+            artifactType: 'note',
+            artifactId: 'Dreams/dream-1.md',
         }));
     });
 });

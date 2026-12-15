@@ -33,7 +33,7 @@ import { canvasPageInput, hasExplicitUrlScheme, normalizeBrowserUrl } from './un
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';
 
 /** The non-search entries the menu offers. */
-export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-work-items' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes';
+export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes';
 
 export type WorkResourceKind = 'work-items' | 'pull-requests';
 
@@ -205,7 +205,6 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     if (input.chatId !== null && input.chatHasChanges === true) {
         actions.push({ id: 'changes', label: 'Changes' });
     }
-    actions.push({ id: 'coc-work-items', label: 'CoC Work Items', ...repoGate });
     actions.push({ id: 'coc-pull-requests', label: 'CoC Pull Requests', ...repoGate });
     return actions;
 }

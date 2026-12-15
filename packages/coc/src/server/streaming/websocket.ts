@@ -175,10 +175,6 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'server-topology-changed'; serverId: string; action: 'added' | 'updated' | 'removed' | 'connection'; timestamp: number }
     | { type: 'diff-comment-updated'; workspaceId: string; action: 'added' | 'updated' | 'deleted'; storageKey: string; comment?: any; commentId?: string }
     | { type: 'canvas-updated'; refreshOnly?: boolean; workspaceId: string; canvasId: string; processId?: string; title?: string; revision: number; editor: 'ai' | 'user'; timestamp: number }
-    | { type: 'work-item-added'; workspaceId: string; item: any }
-    | { type: 'work-item-updated'; workspaceId: string; item: any }
-    | { type: 'work-item-removed'; workspaceId: string; itemId: string }
-    | { type: 'work-item-pr-created'; workspaceId: string; workItemId: string; prUrl: string; prNumber: number; iteration: number }
     | { type: 'turn-pinned'; processId: string; turnIndex: number; pinnedAt: string | null }
     | { type: 'turn-archived'; processId: string; turnIndex: number; archived: boolean }
     | { type: 'turn-rewound'; processId: string; turnIndex: number; turnsRemoved: number }
@@ -595,9 +591,6 @@ export class ProcessWebSocketServer {
             message.type === 'git-changed' ||
             message.type === 'workspace-topology-changed' ||
             message.type === 'diff-comment-updated' ||
-            message.type === 'work-item-added' ||
-            message.type === 'work-item-updated' ||
-            message.type === 'work-item-removed' ||
             message.type === 'tool-inventory-changed'
         ) {
             return message.workspaceId;

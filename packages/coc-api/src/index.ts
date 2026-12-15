@@ -52,6 +52,5 @@ export * from './skills-compat';
 export * from './task-generation';
 export * from './tool-output';
 export * from './turns';
-export * from './work-items-compat';
 
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

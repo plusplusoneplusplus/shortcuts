@@ -288,8 +288,8 @@ describe('provider web pages', () => {
         const { onOpenWorkspaceResource } = renderMenu();
         await waitFor(() => expect(screen.getByTestId('unified-panel-open-menu-web-error').textContent).toMatch(/No supported/));
         expect((screen.getByTestId('unified-panel-open-work-items') as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByTestId('unified-panel-open-coc-work-items'));
-        expect(onOpenWorkspaceResource).toHaveBeenCalledWith('work-items');
+        fireEvent.click(screen.getByTestId('unified-panel-open-coc-pull-requests'));
+        expect(onOpenWorkspaceResource).toHaveBeenCalledWith('pull-requests');
     });
 
     it('reports read failures and retries without opening a wrong page', async () => {
@@ -310,12 +310,12 @@ describe('provider web pages', () => {
         expect(clientFor).not.toHaveBeenCalledWith('remote:missing:member');
     });
 
-    it('disables provider pages for group roots but keeps CoC work items available', async () => {
+    it('disables provider pages for group roots but keeps CoC pull requests available', async () => {
         const { onOpenWorkspaceResource } = renderMenu({ target: 'group-acme', chatId: null });
         expect((screen.getByTestId('unified-panel-open-work-items') as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByTestId('unified-panel-open-work-items').textContent).toMatch(/Select a repository/);
-        fireEvent.click(screen.getByTestId('unified-panel-open-coc-work-items'));
-        expect(onOpenWorkspaceResource).toHaveBeenCalledWith('work-items');
+        fireEvent.click(screen.getByTestId('unified-panel-open-coc-pull-requests'));
+        expect(onOpenWorkspaceResource).toHaveBeenCalledWith('pull-requests');
         await act(async () => {});
         expect(gitInfo).not.toHaveBeenCalled();
     });
@@ -507,7 +507,7 @@ describe('keyboard', () => {
         const { onOpenResource, onOpenCocAddress } = renderMenu({ chatId: null });
         const input = screen.getByTestId('unified-panel-open-menu-search');
         // The provider rows and Canvas are disabled, so the cursor skips them.
-        for (let i = 0; i < 6; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+        for (let i = 0; i < 5; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onOpenCocAddress).toHaveBeenCalledWith({ kind: 'terminal' });
         expect(onOpenResource).not.toHaveBeenCalled();
@@ -642,7 +642,6 @@ describe('the chat\'s Changes entry', () => {
             'unified-panel-open-browser',
             'unified-panel-open-canvas',
             'unified-panel-open-changes',
-            'unified-panel-open-coc-work-items',
             'unified-panel-open-coc-pull-requests',
         ]);
     });

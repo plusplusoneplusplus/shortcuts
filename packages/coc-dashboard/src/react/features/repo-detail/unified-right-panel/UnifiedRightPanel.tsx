@@ -473,7 +473,7 @@ export function UnifiedRightPanel({
         }
         const live = tabs.filter(tab => mountedIds.has(tab.id));
         for (const tab of live) {
-            if (tab.kind === 'work-items' || tab.kind === 'pull-requests') retainedWorkTabs.current.set(tab.id, tab);
+            if (tab.kind === 'pull-requests') retainedWorkTabs.current.set(tab.id, tab);
         }
         return [...live, ...Array.from(retainedWorkTabs.current.values()).filter(tab => !live.some(item => item.id === tab.id))];
     }, [tabs, mountedIds, retainedScope]);
@@ -555,10 +555,10 @@ export function UnifiedRightPanel({
             : undefined
     ), [repoGroup, targetOptions, routingRef]);
 
-    // Work Items and Pull Requests open against the dock's current target, and
+    // Pull Requests open against the dock's current target, and
     // carry a repo label when that is not the panel's own workspace (a group
     // member or a remote clone) so two same-named tabs stay tellable apart.
-    const openWorkspaceResource = useCallback((kind: 'notes' | 'work-items' | 'pull-requests') => {
+    const openWorkspaceResource = useCallback((kind: 'notes' | 'pull-requests') => {
         if (kind === 'notes') {
             open(panelNotesInput({ workspaceId, routingRef: routingRef ?? null, chatId }));
             return;

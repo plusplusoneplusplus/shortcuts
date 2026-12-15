@@ -53,7 +53,7 @@ const TYPED_PROCESS_KEYS = new Set([
     'parentProcessId', 'sdkSessionId', 'backend', 'workingDirectory', 'activeProviderSession', 'title', 'customTitle',
     'lastMessagePreview', 'conversationTurns', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens',
     'conversationTokens', 'cumulativeTokenUsage', 'lastEventAt', 'pinnedAt', 'archived', 'botControl', 'jobPreview',
-    'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode', 'workItemId',
+    'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode',
     'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions',
 ]);
 
@@ -93,7 +93,6 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
         status: str(record.status),
         endedAt: ts(record.endTime),
         error: str(record.error),
-        workItemId: str(record.workItemId) || str(meta.workItemId),
         pinnedAt: ts(record.pinnedAt),
         botControl: bot ? { state: str(bot.state), source: str(bot.source), controllerLabel: str(bot.controllerLabel), externalThreadUrl: str(bot.externalThreadUrl) } : undefined,
         promptPreview: str(record.promptPreview),
@@ -248,7 +247,6 @@ export function summaryFromChat(chat: Chat): Rec {
         lastReplyPreview: d?.lastReplyPreview,
         liveStatus: d?.liveStatus,
         mode: d?.mode,
-        workItemId: d?.workItemId,
         sessionCategory: d?.sessionCategory,
         folderId: chat.folderId || undefined,
         pendingAskUserCount: d?.pendingQuestionCount || undefined,

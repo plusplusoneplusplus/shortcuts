@@ -32,13 +32,13 @@ function ids(actions: readonly OpenMenuAction[]): string[] {
 describe('openMenuActions', () => {
     it('offers terminal, explorer, notes, browser and canvas for a concrete repo with a chat', () => {
         const actions = openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1' });
-        expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-work-items', 'coc-pull-requests']);
+        expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-pull-requests']);
         expect(actions.every(action => action.disabled !== true)).toBe(true);
     });
 
     it('lists Git after Explorer only when the panel can host the target repo Git tab', () => {
         expect(ids(openMenuActions({ targetWorkspaceId: REPO, chatId: null, gitAvailable: true })))
-            .toEqual(['terminal', 'explorer', 'git', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-work-items', 'coc-pull-requests']);
+            .toEqual(['terminal', 'explorer', 'git', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-pull-requests']);
         expect(ids(openMenuActions({ targetWorkspaceId: REPO, chatId: null }))).not.toContain('git');
         const blocked = openMenuActions({
             targetWorkspaceId: REPO, chatId: null, gitAvailable: true, targetUnavailable: true, targetUnavailableReason: 'api is offline.',
@@ -48,9 +48,9 @@ describe('openMenuActions', () => {
 
     it('omits Explorer for a repo group root, which has no single file tree', () => {
         const actions = openMenuActions({ targetWorkspaceId: GROUP, chatId: 'chat-1' });
-        expect(ids(actions)).toEqual(['terminal', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-work-items', 'coc-pull-requests']);
+        expect(ids(actions)).toEqual(['terminal', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'coc-pull-requests']);
         expect(actions.find(action => action.id === 'work-items')).toMatchObject({ disabled: true, disabledReason: 'Select a repository first.' });
-        expect(actions.find(action => action.id === 'coc-work-items')?.disabled).toBeUndefined();
+        expect(actions.find(action => action.id === 'coc-pull-requests')?.disabled).toBeUndefined();
     });
 
     it('disables Canvas with a reason when no chat is selected, rather than hiding it', () => {
@@ -78,7 +78,7 @@ describe('openMenuActions', () => {
 
     it('lists Changes right after New Artifact for a chat that changed files', () => {
         const actions = openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1', chatHasChanges: true });
-        expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'changes', 'coc-work-items', 'coc-pull-requests']);
+        expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'changes', 'coc-pull-requests']);
         expect(actions.find(action => action.id === 'changes')?.disabled).toBeUndefined();
     });
 
@@ -113,7 +113,7 @@ describe('buildOpenMenuItems', () => {
     it('lists actions and chat canvases and fetches nothing with an empty query', () => {
         const items = buildOpenMenuItems({ actions, files, canvases, query: '' });
         expect(items.map(item => item.key)).toEqual([
-            'action:terminal', 'action:explorer', 'action:work-items', 'action:pull-requests', 'action:notes', 'action:browser', 'action:canvas', 'action:coc-work-items', 'action:coc-pull-requests', 'canvas:c1',
+            'action:terminal', 'action:explorer', 'action:work-items', 'action:pull-requests', 'action:notes', 'action:browser', 'action:canvas', 'action:coc-pull-requests', 'canvas:c1',
         ]);
     });
 

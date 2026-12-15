@@ -218,59 +218,6 @@ export function buildRepoSubTabSuffix(
     return '/' + tab;
 }
 
-// ── Work-items deep-links ─────────────────────────────────────────────
-
-export interface WorkItemDeepLink {
-    itemId: string | null;
-    sessionTaskId: string | null;
-    commitHash: string | null;
-    commitFilePath: string | null;
-}
-
-/**
- * Parse a work-items deep-link. Supported forms:
- *   #repos/{wsId}/panel/work-items/{ownerId}/{itemId}
- *   #repos/{wsId}/panel/work-items/{ownerId}/{itemId}/session/{taskId}
- *   #repos/{wsId}/panel/work-items/{ownerId}/{itemId}/commit/{sha}
- *   #repos/{wsId}/panel/work-items/{ownerId}/{itemId}/commit/{sha}/{filePath...}
- */
-export function parseWorkItemDeepLink(hash: string): WorkItemDeepLink {
-    const base: WorkItemDeepLink = { itemId: null, sessionTaskId: null, commitHash: null, commitFilePath: null };
-    const route = parseWorkResourceRoute(hash);
-    if (!route || route.kind !== 'work-items') return base;
-    const parts = route.path.split('/');
-    if (!parts[0]) return base;
-    const itemId = decodeSegment(parts[0]);
-    if (parts[1] === 'session' && parts[2]) {
-        return { itemId, sessionTaskId: decodeSegment(parts[2]), commitHash: null, commitFilePath: null };
-    }
-    if (parts[1] === 'commit' && parts[2]) {
-        const commitHash = decodeSegment(parts[2]);
-        const commitFilePath = parts[3] ? decodePath(parts.slice(3)) : null;
-        return { itemId, sessionTaskId: null, commitHash, commitFilePath };
-    }
-    return { itemId, sessionTaskId: null, commitHash: null, commitFilePath: null };
-}
-
-/** Build `#repos/{wsId}/panel/work-items/{ownerId}/{itemId}` */
-export function buildWorkItemHash(wsId: string, itemId: string): string {
-    return buildWorkResourceHash(wsId, 'work-items') + '/' + encodeSegment(itemId);
-}
-
-/** Build `#repos/{wsId}/panel/work-items/{ownerId}/{itemId}/session/{taskId}` */
-export function buildWorkItemSessionHash(wsId: string, itemId: string, taskId: string): string {
-    return buildWorkResourceHash(wsId, 'work-items') + '/' + encodeSegment(itemId) + '/session/' + encodeSegment(taskId);
-}
-
-/** Build `#repos/{wsId}/panel/work-items/{ownerId}/{itemId}/commit/{sha}[/{filePath...}]` */
-export function buildWorkItemCommitHash(wsId: string, itemId: string, commitHash: string, filePath?: string): string {
-    let h = buildWorkResourceHash(wsId, 'work-items') + '/' + encodeSegment(itemId) + '/commit/' + encodeSegment(commitHash);
-    if (filePath) {
-        h += '/' + encodePath(filePath);
-    }
-    return h;
-}
-
 export const VALID_REPO_SUB_TABS: Set<string> = new Set(REPO_SUB_TAB_VALUES);
 
 /** Canonical classic chat tab. RepoDetail also accepts the `chats` route alias. */

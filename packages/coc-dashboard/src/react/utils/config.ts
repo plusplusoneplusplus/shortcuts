@@ -59,14 +59,6 @@ interface DashboardConfig {
     defaultProvider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     /** Whether Auto agent provider routing is enabled. */
     autoAgentProviderRoutingEnabled?: boolean;
-    /** Whether the Work Items hierarchy board is enabled (feature flag). */
-    workItemsHierarchyEnabled?: boolean;
-    /** Whether remote Work Items provider integration is enabled (requires hierarchy). */
-    workItemsSyncEnabled?: boolean;
-    /** Whether the AI-assisted work item authoring composer is enabled (feature flag). */
-    workItemsAiAuthoringEnabled?: boolean;
-    /** Whether the durable Work Items/Goals workflow command center is enabled (feature flag). */
-    workItemsWorkflowEnabled?: boolean;
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
     gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
@@ -455,27 +447,6 @@ export function isCodexEnabled(): boolean {
 /** Returns true when Auto provider routing is enabled. */
 export function isAutoAgentProviderRoutingEnabled(): boolean {
     return getConfig().autoAgentProviderRoutingEnabled === true;
-}
-
-/** Returns true when the Work Items hierarchy board feature flag is enabled. */
-export function isWorkItemsHierarchyEnabled(): boolean {
-    return getConfig().workItemsHierarchyEnabled === true;
-}
-
-/** Returns true when remote Work Items provider integration is enabled and hierarchy mode is enabled. */
-export function isWorkItemsSyncEnabled(): boolean {
-    const config = getConfig();
-    return config.workItemsHierarchyEnabled === true && config.workItemsSyncEnabled === true;
-}
-
-/** Returns true when the AI-assisted work item authoring composer feature flag is enabled. */
-export function isWorkItemsAiAuthoringEnabled(): boolean {
-    return getConfig().workItemsAiAuthoringEnabled === true;
-}
-
-/** Returns true when the durable Work Items/Goals workflow feature flag is enabled. */
-export function isWorkItemsWorkflowEnabled(): boolean {
-    return getConfig().workItemsWorkflowEnabled === true;
 }
 
 /** Returns true when direct commit SHA lookup in the Git tab is enabled. */

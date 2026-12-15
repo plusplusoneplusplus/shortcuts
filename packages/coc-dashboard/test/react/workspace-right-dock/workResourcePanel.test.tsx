@@ -17,7 +17,7 @@ afterEach(cleanup);
 const context = { queueState: { selectedTaskIdByRepo: { 'remote:host:group-a': 'chat-a' } } as any, selectedRepoId: 'remote:host:group-a', repoRouteState: {}, repoTabState: {}, isSchedulesInSlide: () => false };
 
 describe('WI/PR panel destinations', () => {
-    it.each(['work-items', 'pull-requests'] as const)('CoC menu and deep link focus one concrete-owner %s tab, preserving selected chat', kind => {
+    it.each(['pull-requests'] as const)('CoC menu and deep link focus one concrete-owner %s tab, preserving selected chat', kind => {
         const scopeId = 'remote:host:group-a';
         const ownerId = 'remote:host:repo-a';
         const route = parseWorkResourceRoute(buildWorkResourceHash(scopeId, kind, ownerId, '42'))!;
@@ -32,7 +32,7 @@ describe('WI/PR panel destinations', () => {
     });
     it('keeps same-id clones and local owners separate', () => {
         for (const ownerId of ['repo-a', 'remote:one:repo-a', 'remote:two:repo-a']) {
-            openWorkResourceRoute({ scopeId: ownerId, ownerId, kind: 'work-items', path: '7' });
+            openWorkResourceRoute({ scopeId: ownerId, ownerId, kind: 'pull-requests', path: '7' });
         }
         expect(readUnifiedPanelState('repo-a').workspaceTabs).toHaveLength(3);
     });
@@ -56,19 +56,19 @@ describe('WI/PR panel destinations', () => {
     it('keeps group/member scope through links inside the screen', () => {
         const scopeId = 'remote:host:group-a';
         const ownerId = 'remote:host:repo-a';
-        openWorkResourceRoute({ scopeId, ownerId, kind: 'work-items', path: '1' }, 'chat-a');
+        openWorkResourceRoute({ scopeId, ownerId, kind: 'pull-requests', path: '1' }, 'chat-a');
         const tab = readUnifiedPanelState('group-a').workspaceTabs[0];
-        const { result } = renderHook(() => useWorkResourceNavigation('work-items', ownerId), { wrapper: ({ children }) =>
+        const { result } = renderHook(() => useWorkResourceNavigation('pull-requests', ownerId), { wrapper: ({ children }) =>
             <UnifiedPanelHostProvider host={{ workspaceId: 'group-a', routingRef: scopeId, chatId: 'chat-a' }}>
                 <WorkResourceNavigationContext.Provider value={{ scopeId, tab }}>{children}</WorkResourceNavigationContext.Provider>
             </UnifiedPanelHostProvider> });
-        act(() => result.current.navigate(buildWorkResourceHash(ownerId, 'work-items', ownerId, '2/commit/abc/a%20b.ts')));
+        act(() => result.current.navigate(buildWorkResourceHash(ownerId, 'pull-requests', ownerId, '2/commit/abc/a%20b.ts')));
         expect(parseWorkResourceRoute(location.hash)).toMatchObject({ scopeId, ownerId, path: '2/commit/abc/a%20b.ts' });
         expect(readUnifiedPanelState('group-a').workspaceTabs[0].workPath).toBe('2/commit/abc/a%20b.ts');
     });
     it('offers searchable CoC tools without a chat on group roots', () => {
         const actions = openMenuActions({ targetWorkspaceId: 'group-a', chatId: null, settingsAvailable: true });
-        for (const label of ['CoC Work Items', 'CoC Pull Requests']) {
+        for (const label of ['CoC Pull Requests']) {
             const items = buildOpenMenuItems({ actions, query: label, files: [], canvases: [] });
             expect(items).toHaveLength(1);
             expect(nextOpenMenuIndex(items, -1, 1)).toBe(0);

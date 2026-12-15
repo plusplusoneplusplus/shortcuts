@@ -168,14 +168,14 @@ describe('browser tab descriptors', () => {
 
     it('is never persisted, and neither is its selection', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, {
-            kind: 'work-items', ownerWorkspaceId: 'ws', chatId: null, resourceId: 'work-items', label: 'Terminal',
+            kind: 'pull-requests', ownerWorkspaceId: 'ws', chatId: null, resourceId: 'pull-requests', label: 'Terminal',
         });
         state = openTab(state, browserOpenInput(context, 'https://secret.example.com/session'));
         const raw = serializeUnifiedPanelState(state);
         expect(raw).not.toContain('browser');
         expect(raw).not.toContain('secret.example.com');
         const restored = parseUnifiedPanelState(raw);
-        expect(restored.workspaceTabs.map(tab => tab.kind)).toEqual(['work-items']);
+        expect(restored.workspaceTabs.map(tab => tab.kind)).toEqual(['pull-requests']);
         expect(Object.values(restored.activeByScope).every(id => !String(id).includes('browser'))).toBe(true);
     });
 
@@ -183,7 +183,7 @@ describe('browser tab descriptors', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, browserOpenInput(context));
         const id = state.workspaceTabs[0].id;
         state = openTab(state, {
-            kind: 'work-items', ownerWorkspaceId: 'ws', chatId: null, resourceId: 'work-items', label: 'Terminal',
+            kind: 'pull-requests', ownerWorkspaceId: 'ws', chatId: null, resourceId: 'pull-requests', label: 'Terminal',
         });
         const active = state.activeByScope;
         const next = updateBrowserTab(state, id, { url: 'https://a.example/', label: 'A page' });

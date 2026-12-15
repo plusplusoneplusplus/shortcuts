@@ -198,9 +198,9 @@ export function Router() {
 
             if (e.altKey && !e.ctrlKey && !e.metaKey) {
                 const letter = e.code.replace('Key', '').toLowerCase();
-                if (!isVirtualWorkspaceId(state.selectedRepoId) && (letter === 'i' || letter === 'r')) {
+                if (!isVirtualWorkspaceId(state.selectedRepoId) && letter === 'r') {
                     e.preventDefault();
-                    location.hash = buildWorkResourceHash(state.selectedRepoId, letter === 'i' ? 'work-items' : 'pull-requests');
+                    location.hash = buildWorkResourceHash(state.selectedRepoId, 'pull-requests');
                     return;
                 }
                 if (letter === 'q') {

@@ -96,10 +96,6 @@ import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
-import { warmWorkItemWorkspaceCache } from './work-item-cache-warming';
-import { createWorkItemStore } from '../work-items/work-item-store';
-import { WorkItemAzureBoardsPullPoller } from '../work-items/work-item-azure-boards-pull-poller';
-import { WorkItemGitHubPullPoller } from '../work-items/work-item-github-pull-poller';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
@@ -183,7 +179,6 @@ import { resolveTeamsReactionOutcome } from '../messaging/teams-reaction-outcome
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
-import { registerWorkItemArea, wireWorkItemTaskCompletion, type WorkItemOps } from './work-item-wiring';
 import { registerDreamArea } from './dream-wiring';
 import type { DreamOps } from '../dreams/dream-ops';
 
@@ -315,15 +310,12 @@ export interface RpcRouteDeps {
     terminals: TerminalOps;
     turnActions: TurnActions;
     voice: VoiceOps;
-    workItems: WorkItemOps;
 }
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsMessagingManager;
     whatsappMessagingManager: WhatsAppMessagingManager;
-    workItemGitHubPullPoller: WorkItemGitHubPullPoller;
-    workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller;
     autoPullManager: AutoPullManager;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
@@ -345,8 +337,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir, configPath, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
     } = opts;
-    let workItemGitHubPullPoller: WorkItemGitHubPullPoller | undefined;
-    let workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller | undefined;
     let agentProvidersQuotaCache: AgentProvidersQuotaCache | undefined;
     let quotaPauseWatcher: QuotaPauseWatcher | undefined;
     // Server-side per-repo git auto-pull. Constructed here (rather than in the
@@ -1496,8 +1486,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
     });
 
-    const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
-
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
     const { dreamIdleScheduler, dreamOps } = registerDreamArea({
@@ -1506,7 +1494,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge,
         queueFacade,
         dataDir,
-        workItemStore,
         aiService: resolvedAiService,
         defaultProvider: concreteDefaultProvider(),
         resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
@@ -1514,22 +1501,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         prepareEnqueueTask,
         backgroundScheduler: opts.backgroundScheduler,
     });
-
-    // Work item routes
-    const workItemArea = registerWorkItemArea({
-        config: opts,
-        store,
-        bridge,
-        dataDir,
-        workItemStore,
-        getWsServer,
-        aiService: resolvedAiService,
-        prepareEnqueueTask,
-        getGitWorktreeExecutionEnabled,
-    });
-    workItemGitHubPullPoller = workItemArea.gitHubPullPoller;
-    workItemAzureBoardsPullPoller = workItemArea.azureBoardsPullPoller;
-    const { getHierarchyEnabled: getWorkItemsHierarchyEnabled, getSyncEnabled: getWorkItemsSyncEnabled, syncProviders: workItemSyncProviders } = workItemArea;
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
@@ -1545,21 +1516,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                         service: repoTreeService,
                     })
                     : Promise.resolve(),
-                warmWorkItemWorkspaceCache({
-                    workspaceId,
-                    workItemStore,
-                    processStore: store,
-                    dataDir,
-                    getHierarchyEnabled: getWorkItemsHierarchyEnabled,
-                    getSyncEnabled: getWorkItemsSyncEnabled,
-                    providers: workItemSyncProviders,
-                }),
             ]);
         },
     });
-
-    // Wire queue task completion → work item status update + commit collection
-    wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
     // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
     const notesMirror = createNotesMirrorOps(
@@ -1575,7 +1534,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     );
 
-    return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         // One field per line; add new fields in alphabetical order.
@@ -1623,7 +1582,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
-            workItems: workItemArea.ops,
             scheduleExtras,
             terminals: terminalOps,
             voice: voiceOps,
@@ -1667,8 +1625,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
                 onRepoPreferencesChanged: async (workspaceId) => {
                     await Promise.all([
-                        workItemGitHubPullPoller?.configureWorkspace(workspaceId),
-                        workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
                         autoPullManager.configureWorkspace(workspaceId),
                     ]);
                     notesGitTimerManager?.configureWorkspace(workspaceId, dataDir);

@@ -472,10 +472,6 @@ function shortenCommitHash(hash: string): string {
     return hash.length > 7 ? hash.slice(0, 7) : hash;
 }
 
-function buildWorkItemLabel(workItemId: string, workItemNumber?: number): string {
-    return workItemNumber !== undefined ? `Work Item #${workItemNumber}` : `Work Item ${workItemId}`;
-}
-
 function buildPullRequestLabel(pullRequestId: string, number?: number): string {
     return number !== undefined ? `PR #${number}` : `PR ${pullRequestId}`;
 }
@@ -556,35 +552,6 @@ export function createRalphSessionContextDragPayload(
         childProcessIds,
         processCount: childProcessIds.length,
         iterationCount,
-    };
-}
-
-export function createWorkItemContextDragPayload(
-    source: unknown,
-    options: CreatePointerContextDragPayloadOptions = {},
-): WorkItemContextDragPayload | null {
-    if (!source || typeof source !== 'object') return null;
-    const record = source as any;
-    const sourceWorkspaceId = resolveWorkspaceId(record, options.activeWorkspaceId);
-    const workItemId = normalizePointerReference(stringFrom(record, [['workItemId'], ['id']]));
-    if (!sourceWorkspaceId || !workItemId || looksLikeLocalPath(sourceWorkspaceId)) return null;
-
-    const workItemNumber = numberFrom(record, [['workItemNumber'], ['number']]);
-    const title = safeOptionalDisplayText(stringFrom(record, [['title'], ['displayName']]));
-    const status = safeOptionalDisplayText(stringFrom(record, [['status']]));
-    const type = safeOptionalDisplayText(stringFrom(record, [['type']]));
-    const label = buildWorkItemLabel(workItemId, workItemNumber);
-
-    return {
-        kind: WORK_ITEM_CONTEXT_DRAG_KIND,
-        version: 1,
-        sourceWorkspaceId,
-        workItemId,
-        ...(workItemNumber !== undefined ? { workItemNumber } : {}),
-        label,
-        ...(title ? { title } : {}),
-        ...(status ? { status } : {}),
-        ...(type ? { type } : {}),
     };
 }
 

@@ -91,7 +91,8 @@ export interface MockServiceOptions {
     /** Pull requests keyed by repo id; defaults to {@link defaultMockPullRequests}. */
     pullRequests?: Record<string, MockPullRequest[]>;
     /** Work items keyed by repo id; defaults to {@link defaultMockWorkItems}. */
-    workItems?: Record<string, WorkItem[]>;
+    /** My Work items (WorkItemService serves only repo id `my_work`). */
+    workItems?: WorkItem[];
 }
 
 type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; removedMessage?: Message; project?: Project; removedProjectId?: string };
@@ -1092,22 +1093,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
     const git = createMockGitService(repos, projectMembers);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
-    // A work item run works in a chat in its repo, as on the real server.
-    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), (repoId, item) => {
-        const now = timestampFromDate(new Date());
-        const text = `Work on WI-${item.number}: ${item.title}\n\n${item.description}`.trim();
-        const runChat = create(ChatSchema, {
-            id: store.id('chat'), kind: ChatKind.CHAT, state: ChatState.WORKING, title: item.title, repoId,
-            preview: text.slice(0, 120), createdAt: now, updatedAt: now,
-        });
-        store.data.chats.push(runChat);
-        const message = create(MessageSchema, { id: store.id('msg'), chatId: runChat.id, role: Role.USER, createdAt: now, parts: [{ id: 'p1', kind: { case: 'text', value: text } }] });
-        store.data.messages.push(message);
-        store.emit({ chat: runChat });
-        store.emit({ message });
-        startReply(runChat, text);
-        return runChat.id;
-    });
+    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
     const skills = createMockSkills(defaultMockSkills());
     const remoteServers = createMockRemoteServers(defaultMockRemoteServers());
     const admin = createMockAdmin(defaultMockLogs());

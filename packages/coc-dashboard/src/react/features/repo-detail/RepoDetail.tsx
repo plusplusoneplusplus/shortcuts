@@ -61,7 +61,6 @@ import {
     useConversationRetrievalCapability,
     validateSessionContextDrop,
 } from '../chat/sessionContextDrop';
-import { resolveRepoWorkItemOriginScope } from '../work-items/workItemOriginScope';
 import { chatRpc } from '../../api/chatRpc';
 import { repoClient } from '../../repos/projectRepos';
 import { setQueuePaused } from '../../queue/queueControls';
@@ -109,8 +108,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const color = ws.color || '#848484';
     const activeSubTab = state.activeRepoSubTab;
     const taskCount = repo.taskCount || 0;
-    const workItemOriginScope = useMemo(() => resolveRepoWorkItemOriginScope(repo), [repo]);
-    const workItemOriginId = workItemOriginScope.originId;
 
     // Track which secondary sub-tabs have ever been visible for this workspace,
     // so we only mount their (often slow) data-fetching hooks on first activation
@@ -787,7 +784,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                         )}
                         {dreamsEnabled && (
                             <div style={{ display: contentSubTab === 'dreams' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} originId={workItemOriginId} />}
+                                {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} />}
                             </div>
                         )}
                     </div>

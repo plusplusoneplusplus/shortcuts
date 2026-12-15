@@ -104,14 +104,6 @@ Load and follow the \`ultra-ralph\` skill, \`grill\` section. The skill file is 
 
 Machine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with \`## Goal\`.`;
 
-export interface RalphGrillSuffixOptions {
-    workItemGoal?: {
-        workspaceId?: string;
-        workItemId?: string;
-        title?: string;
-    };
-}
-
 /**
  * Build the Ralph grilling-phase directive that is prepended to the user
  * message (never the system message) on every grilling turn.
@@ -124,14 +116,9 @@ export interface RalphGrillSuffixOptions {
  * manually edit it. The directive lives here in CoC so the generic `grill-me`
  * skill stays host-agnostic.
  */
-export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext, options: RalphGrillSuffixOptions = {}): string {
+export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
     const baseSuffix = RALPH_GRILL_SUFFIX;
 
-    if (options.workItemGoal) {
-        const title = options.workItemGoal.title?.trim();
-        const goalLabel = title ? ` "${title}"` : '';
-        return `${baseSuffix}\n\nWork Item Goal${goalLabel}: this grilling session is bound to a local Goal item in the Work Items system. Do not create or require a Notes-backed \`.goal.md\` file for this workflow. When the user is done, emit the final \`## Goal\` spec in chat so the Work Item workflow can save it as an immutable Goal content version.`;
-    }
     if (!autoFolderContext) return baseSuffix;
 
     const root = toForwardSlashes(autoFolderContext.tasksRoot);
@@ -1068,7 +1055,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // Grilling is an ask-mode contract (it produces a `.goal.md` spec for a
         // later Ralph run); an autopilot first turn never enters it.
         const isGrilling = isAsk && payload.context?.ralph?.phase === 'grilling';
-        const workItemGoalGrilling = payload.context?.workItemGoalGrilling;
 
         const systemMessage = await this.buildFirstTurnSystemMessage({
             task,
@@ -1081,7 +1067,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // (skill pointer, machine contract, and output destination) to the user
         // prompt so the model receives it on every grilling turn.
         const grilledPrompt = isGrilling
-            ? `${buildRalphGrillSuffix(autoFolderContext, { workItemGoal: workItemGoalGrilling })}\n\n${prompt}`
+            ? `${buildRalphGrillSuffix(autoFolderContext)}\n\n${prompt}`
             : prompt;
 
         // The read-only constraint and the mode-specific repo instructions ride

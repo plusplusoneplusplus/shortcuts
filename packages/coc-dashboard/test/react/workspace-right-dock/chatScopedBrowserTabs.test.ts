@@ -46,7 +46,7 @@ describe('browser tab conversation ownership', () => {
     it('A -> Sentinel -> B -> A shows only the selected chat\'s pages and restores each chat\'s selection', () => {
         applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         let state = EMPTY_UNIFIED_PANEL;
-        state = openTab(state, { kind: 'work-items', ownerWorkspaceId: WS, chatId: null, resourceId: 'term', label: 'Terminal' });
+        state = openTab(state, { kind: 'pull-requests', ownerWorkspaceId: WS, chatId: null, resourceId: 'term', label: 'Terminal' });
         const docs = page(state, 'chat-a', 'Docs'); state = docs.state;
         const report = page(state, 'chat-a', 'Report'); state = report.state;
         const results = page(state, 'chat-b', 'Results'); state = results.state;

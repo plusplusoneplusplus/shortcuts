@@ -201,7 +201,7 @@ function withoutRevealNonce(state: UnifiedPanelState): UnifiedPanelState {
 
 /** A workspace terminal + a notes tab + one chat-1 file, in that strip order. */
 function baseState(): UnifiedPanelState {
-    let state = open(EMPTY_UNIFIED_PANEL, { kind: 'work-items', resourceId: 'sess-1', label: 'bash' });
+    let state = open(EMPTY_UNIFIED_PANEL, { kind: 'pull-requests', resourceId: 'sess-1', label: 'bash' });
     state = open(state, notesPageInput({ ownerWorkspaceId: WS, chatId: null, browserChatId: null }));
     state = open(state, { kind: 'file', resourceId: 'src/a.ts', label: 'a.ts', chatId: CHAT_1 });
     return state;
@@ -209,7 +209,7 @@ function baseState(): UnifiedPanelState {
 
 describe('unifiedPanelTabsModel — ownership', () => {
     it('files terminal, notes and note documents under the workspace', () => {
-        for (const kind of ['work-items', 'note'] as const) {
+        for (const kind of ['pull-requests', 'note'] as const) {
             expect(scopeForKind(kind)).toBe('workspace');
             expect(scopeKeyFor(kind, CHAT_1)).toBe(WORKSPACE_SCOPE_KEY);
         }
@@ -280,13 +280,13 @@ describe('unifiedPanelTabsModel — ownership', () => {
     it('orders workspace tabs before the selected chat tabs', () => {
         let state = baseState();
         state = open(state, { kind: 'note', resourceId: 'notes/plan.md', label: 'plan.md' });
-        expect(visibleTabs(state, CHAT_1).map(t => t.kind)).toEqual(['work-items', 'browser', 'note', 'file']);
+        expect(visibleTabs(state, CHAT_1).map(t => t.kind)).toEqual(['pull-requests', 'browser', 'note', 'file']);
     });
 });
 
 describe('unifiedPanelTabsModel — draft inheritance', () => {
     function draftState(): UnifiedPanelState {
-        let state = open(EMPTY_UNIFIED_PANEL, { kind: 'work-items', resourceId: 'sess-1', label: 'Terminal' });
+        let state = open(EMPTY_UNIFIED_PANEL, { kind: 'pull-requests', resourceId: 'sess-1', label: 'Terminal' });
         state = open(state, { kind: 'file', resourceId: 'src/a.ts', label: 'a.ts', line: 12, column: 3 });
         state = open(state, { kind: 'external', resourceId: 'ext-1', label: 'External' });
         state = open(state, { kind: 'diff', resourceId: 'diff-1', label: 'Changes' });
@@ -599,7 +599,7 @@ describe('unifiedPanelTabsModel — closing', () => {
 
 describe('unifiedPanelTabsModel — display groups', () => {
     it('groups git with the workspace tools and files/diffs/external as resources', () => {
-        for (const kind of ['work-items', 'note', 'browser'] as const) {
+        for (const kind of ['pull-requests', 'note', 'browser'] as const) {
             expect(displayGroupForKind(kind)).toBe('tools');
         }
         for (const kind of ['file', 'diff', 'external'] as const) {
@@ -731,10 +731,10 @@ describe('unifiedPanelTabsModel — persistence codec', () => {
     it('rejects malformed descriptors but keeps the valid ones', () => {
         const payload = JSON.parse(serializeUnifiedPanelState(baseState()));
         payload.workspaceTabs.push({ kind: 'nonsense', ownerWorkspaceId: WS, chatId: null, resourceId: 'x', label: 'x', id: 'x' });
-        payload.workspaceTabs.push({ kind: 'work-items', ownerWorkspaceId: '', chatId: null, resourceId: 'x', label: 'x', id: 'x' });
+        payload.workspaceTabs.push({ kind: 'pull-requests', ownerWorkspaceId: '', chatId: null, resourceId: 'x', label: 'x', id: 'x' });
         const restored = parseUnifiedPanelState(JSON.stringify(payload));
         expect(restored.workspaceTabs).toHaveLength(2);
-        expect(restored.workspaceTabs.map(t => t.kind)).toEqual(['work-items', 'browser']);
+        expect(restored.workspaceTabs.map(t => t.kind)).toEqual(['pull-requests', 'browser']);
     });
 
     it('rejects a descriptor whose id does not match its own fields', () => {
@@ -980,7 +980,7 @@ describe('unifiedPanelTabsModel — preview tabs', () => {
     });
 
     it('leaves a rejected cross-section drag of a preview unpromoted', () => {
-        let state = open(EMPTY_UNIFIED_PANEL, { kind: 'work-items', resourceId: 'sess-1', label: 'bash' });
+        let state = open(EMPTY_UNIFIED_PANEL, { kind: 'pull-requests', resourceId: 'sess-1', label: 'bash' });
         state = preview(state, 'src/a.ts', { chatId: CHAT_1 });
         const previewId = previewTab(state, CHAT_1)!.id;
 
@@ -1087,7 +1087,7 @@ describe('unifiedPanelTabsModel — codec v3: clone routes, preview repair, and 
         const restored = restoreUnifiedPanelState(JSON.stringify(legacyPayload()));
         expect(restored.migrated).toBe(true);
         expect(restored.openTree).toBe(true);
-        expect(restored.state.workspaceTabs.map(t => t.kind)).toEqual(['work-items', 'browser']);
+        expect(restored.state.workspaceTabs.map(t => t.kind)).toEqual(['pull-requests', 'browser']);
         expect(restored.state.chatTabs[CHAT_1].map(t => t.label)).toEqual(['a.ts']);
     });
 
@@ -1166,7 +1166,7 @@ describe('unifiedPanelTabsModel — external definition sources', () => {
     it('is dropped from storage, along with any selection naming it', () => {
         const restored = parseUnifiedPanelState(serializeUnifiedPanelState(withExternal()));
 
-        expect(visibleTabs(restored, CHAT_1).map(tab => tab.kind)).toEqual(['work-items', 'browser', 'file']);
+        expect(visibleTabs(restored, CHAT_1).map(tab => tab.kind)).toEqual(['pull-requests', 'browser', 'file']);
         expect(activeTabId(restored, CHAT_1)).not.toBe(
             unifiedTabId({ kind: 'external', ownerWorkspaceId: WS, chatId: CHAT_1, resourceId: 'cap-1' }),
         );
@@ -1233,7 +1233,7 @@ describe('notes tab view state', () => {
     it('updates and clears selection without changing the active panel tab', () => {
         let state = openTab(EMPTY_UNIFIED_PANEL, notesInput);
         state = openTab(state, {
-            kind: 'work-items', ownerWorkspaceId: WS, chatId: null, resourceId: 'terminal', label: 'Terminal',
+            kind: 'pull-requests', ownerWorkspaceId: WS, chatId: null, resourceId: 'terminal', label: 'Terminal',
         });
         const notesId = state.workspaceTabs[0].id;
         const activeId = activeTabId(state, null);
@@ -1264,7 +1264,7 @@ describe('notes tab view state', () => {
         expect(restored.workspaceTabs[0].notesView).toBeUndefined();
 
         state = openTab(EMPTY_UNIFIED_PANEL, {
-            kind: 'work-items', ownerWorkspaceId: WS, chatId: null, resourceId: 'terminal', label: 'Terminal',
+            kind: 'pull-requests', ownerWorkspaceId: WS, chatId: null, resourceId: 'terminal', label: 'Terminal',
         });
         const otherPayload = JSON.parse(serializeUnifiedPanelState(state));
         otherPayload.workspaceTabs[0].notesView = { notePath: 'Notes/One.md' };

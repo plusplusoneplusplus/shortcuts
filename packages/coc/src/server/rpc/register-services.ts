@@ -164,10 +164,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         store: ctx.store,
     });
 
-    registerWorkItemService(router, {
-        ops: deps.workItems,
-        myWork: createMyWorkOps(ctx.dataDir),
-    });
+    registerWorkItemService(router, { myWork: createMyWorkOps(ctx.dataDir) });
 
     // EventService fans in the other services' watches, so it registers last.
     router.service(EventService, createEventService({
