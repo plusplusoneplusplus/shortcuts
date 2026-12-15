@@ -12,7 +12,7 @@ import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils'
 import { processToQueuedTask } from '../shared/process-history-mapper';
 import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
 import type { Attachment, ISDKService, StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
-import { createQueueExecutor, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -637,7 +637,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         try {
             if (task.payload.kind === 'compact') {
                 const proc = await processOperationAdmission.runExclusive(task.processId!, async () => {
-                    const current = await this.store.getProcess(task.processId!, task.payload.workspaceId as string | undefined);
+                    const current = await getProcessInfo(this.store, task.processId!, task.payload.workspaceId as string | undefined);
                     if (!current) throw new Error('Conversation is unavailable');
                     if (current.metadata?.compaction?.taskId !== task.id || current.metadata.compaction.state !== 'queued') {
                         throw new Error('Compaction admission was not completed');
@@ -657,7 +657,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                             error: error instanceof Error ? error.message : String(error),
                         }).catch(settleError => getLogger().warn(LogCategory.AI, `[AutoCompact] Failed to record outcome for ${proc.id}: ${settleError instanceof Error ? settleError.message : String(settleError)}`));
                     }
-                    const current = await this.store.getProcess(proc.id);
+                    const current = await getProcessInfo(this.store, proc.id);
                     if (current?.metadata?.compaction?.state !== 'failed') {
                         await this.store.updateProcess(proc.id, { metadata: { ...current?.metadata!, compaction: {
                             ...proc.metadata!.compaction!, state: 'failed', completedAt: new Date().toISOString(),
@@ -758,7 +758,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             || !ctx?.sessionId || kind === 'submit' || ctx.phase === 'grilling'
             || !payload.workspaceId || !this.dataDir) return;
         const processId = payload.processId ?? task.processId ?? toQueueProcessId(task.id);
-        const process = await this.store.getProcess(processId, payload.workspaceId);
+        const process = await getProcessInfo(this.store, processId, payload.workspaceId);
         const cancelled = this.cancelledTasks.has(task.id)
             || (process?.metadata?.workspaceId === payload.workspaceId && process.status === 'cancelled');
         if (result.success && !cancelled) return;
@@ -841,7 +841,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         // persisted an sdkSessionId.
         this.inFlightTurns.get(processId)?.controller.abort();
         try {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc) return;
             // The in-flight provider wins over the persisted binding: during a
             // cross-provider switch the binding still names the outgoing
@@ -863,7 +863,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     async steerProcess(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary> {
         try {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc) return false;
             if (proc.metadata?.compaction?.state === 'queued' || proc.metadata?.compaction?.state === 'running') return false;
             if (this.queueManager?.getAll().some(task => task.processId === processId
@@ -892,7 +892,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     async answerAskUserQuestion(processId: string, questionId: string, answer: AskUserAnswerValue): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
         if (!handles) return false;
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (proc && !this.ownsProcess(proc)) return false;
         const resolved = handles.answerQuestion(questionId, answer);
         if (resolved) {
@@ -904,7 +904,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     async skipAskUserQuestion(processId: string, questionId: string): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
         if (!handles) return false;
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (proc && !this.ownsProcess(proc)) return false;
         const resolved = handles.skipQuestion(questionId);
         if (resolved) {
@@ -915,7 +915,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     async answerAskUserQuestions(processId: string, batchId: string, answers: AskUserAnswerInput[]): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         const pendingBatchId = proc?.pendingAskUser?.[0]?.batchId;
         // A detached batch outlived its turn: no resolver waits on it, even
         // when a later turn's handles are registered.
@@ -1009,7 +1009,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * can't re-enqueue an endless resume loop (AC-04/AC-05).
      */
     async resumePendingAskUser(processId: string): Promise<void> {
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         const pending = proc?.pendingAskUserAnswer;
         if (!proc || !pending) {
             // Idempotent: the durable answer was already consumed by a prior
@@ -1039,7 +1039,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // Keep the chat's own mode (an orchestrator runs in its own mode).
             await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
         } finally {
-            const after = await this.store.getProcess(processId);
+            const after = await getProcessInfo(this.store, processId);
             // Consume the durable answer in all cases. On failure, replace the
             // raw provider error with a clear "couldn't resume" message (AC-05).
             await this.store.updateProcess(processId, {
@@ -1056,7 +1056,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     /** Recover buffered work only when the recorded parent is idle and can continue. */
     async recoverPendingMessages(workspaceId: string, processId: string): Promise<void> {
         await processOperationAdmission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (!proc || proc.metadata?.workspaceId !== workspaceId || !this.queueManager
                 || !['completed', 'failed'].includes(proc.status)) return;
             if (hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return;
@@ -1113,7 +1113,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     private async drainPendingMessages(processId: string, _taskId: string): Promise<void> {
         await processOperationAdmission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId);
+            const proc = await getProcessInfo(this.store, processId);
             if (proc?.status !== 'cancelled') await this.drainPendingMessageAdmitted(processId);
         });
     }
