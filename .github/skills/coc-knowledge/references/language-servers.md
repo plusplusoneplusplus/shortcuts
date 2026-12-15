@@ -109,7 +109,7 @@ install-instructions link. Go, C#, Ruby, PHP, shell and YAML also offer a
 one-click Install (editor badge details and settings runtime rows) when the
 owning host has the package manager: `installer.ts` installs into
 `<dataDir>/language-servers/<id>/` through
-`POST /api/workspaces/:id/language-servers/install` (the GET response lists
+ExtensionService `InstallLanguageServer` (the GET response lists
 `installable` ids), discovery searches that folder right after PATH, and success
 retries the workspace's sessions. JVM, .NET, shell, YAML and Terraform servers share one
 workspace-rooted process. JSON, CSS and HTML have no preset because Monaco's own
@@ -259,7 +259,7 @@ enable switch. Search paths
 save through `PATCH` with `searchPaths`; errors anchor on `searchPaths.<index>`.
 Paths are in every session fingerprint, so a save replaces the workspace's
 sessions and open editors reattach; unavailable rows point at the setting. It reads live runtime rows from
-`GET /api/workspaces/:id/language-servers`. Rows are grouped by definition and
+ExtensionService `GetLanguageServers`. Rows are grouped by definition and
 project root, so mixed multi-root outcomes remain visible. Runtime payloads use
 workspace-relative root labels and opaque session IDs; host paths, environment
 values, capabilities, and internal session keys stay server-side.
@@ -425,6 +425,6 @@ mousedown). Alt+F12 is Monaco's own Peek.
 ### Retry
 
 Editor retry travels over `/ws/language-server`. Settings retry uses
-`POST /api/workspaces/:id/language-servers/retry` with an opaque `sessionId`.
+ExtensionService `RetryLanguageServer` with an opaque `session_id`.
 Both restart only the selected session, rerun adapter discovery, and preserve the
 classified failure state when another attempt fails.

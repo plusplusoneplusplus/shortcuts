@@ -38,6 +38,7 @@ import {
 } from './mcpToolsAllowList';
 import { McpOAuthFlowController } from './mcpOAuthFlowController';
 import type { DiscoveryState, InspectorTab, McpAuthFlowState } from './mcp-server-list-model';
+import { mcpAuthApi } from '../../api/mcpAuth';
 
 export interface McpInspectorControllerOptions {
     /**
@@ -263,20 +264,8 @@ export function useMcpServerInspectorController(
             // `mcp-oauth` is not workspace-guarded, so a remote id would not 404 —
             // it would silently resolve to no workspace root and stash the token in
             // the LOCAL credential store. Target the clone that owns the repo.
-            const r = await fetch(`${cloneApiBase(startedWs)}/mcp-oauth/start`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ serverName, workspaceId: startedWs || undefined, force }),
-            });
-            if (!r.ok) {
-                const text = await r.text().catch(() => '');
-                throw new Error(text || `Failed to start OAuth flow (${r.status})`);
-            }
-            const result = await r.json() as {
-                requestId?: string;
-                authorizationUrl?: string;
-                alreadyAuthenticated?: boolean;
-            };
+            const result = await mcpAuthApi({ apiBase: cloneApiBase(startedWs) })
+                .start({ serverName, workspaceId: startedWs || undefined, force });
             if (genRef.current !== gen) return; // workspace switched during start
 
             const completed = async (requestId: string) => {

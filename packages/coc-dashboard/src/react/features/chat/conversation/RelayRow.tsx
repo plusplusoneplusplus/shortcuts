@@ -30,16 +30,12 @@ function ThreadIcon() {
     );
 }
 
-/**
- * "orchestrator" as a plain word; a thread as an icon + title in the primary
- * text color. `fit` lays the chip out as a flex item of the one-line summary:
- * it keeps its room and only its title truncates.
- */
-function TargetName({ target, fit = false }: { target: RelayTarget; fit?: boolean }) {
-    if (target.orchestrator) return <span className={fit ? 'flex-shrink-0 whitespace-nowrap' : undefined}>orchestrator</span>;
+/** "orchestrator" as a plain word; a thread as an icon + title in the primary text color (full title on hover). */
+function TargetName({ target }: { target: RelayTarget }) {
+    if (target.orchestrator) return <span>orchestrator</span>;
     const text = relayTargetText(target);
     return (
-        <span className={`inline-flex items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0] ${fit ? 'min-w-0 max-w-[70%]' : 'max-w-full'}`}
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0]"
             title={text} data-testid="relay-thread-chip">
             <ThreadIcon />
             <span className="truncate" data-testid="relay-thread-name">{text}</span>
@@ -47,10 +43,15 @@ function TargetName({ target, fit = false }: { target: RelayTarget; fit?: boolea
     );
 }
 
+/**
+ * "Sent to 💬 Title". A flex row so a long title truncates with an ellipsis
+ * instead of the whole chip being clipped away to "Sent to …".
+ */
 function ItemLabel({ item, first }: { item: RelayItem; first: boolean }) {
     return (
-        <span>
-            {relayVerb(item.kind, first)} <TargetName target={item.target} />
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap align-bottom">
+            <span className="flex-shrink-0">{relayVerb(item.kind, first)}</span>{' '}
+            <TargetName target={item.target} />
         </span>
     );
 }
@@ -69,9 +70,8 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
     if (items.length === 0) return null;
     // A lone message says what it was about without opening it.
     const preview = !open && items.length === 1 ? relayPreview(items[0].content) : undefined;
-    const lone = items[0];
     return (
-        <div className="relay-row py-0.5 text-[13px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-row">
+        <div className={`relay-row py-0.5 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row">
             <button
                 type="button"
                 className="flex w-full max-w-full items-center gap-1 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
@@ -79,51 +79,47 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
-                {preview ? (
-                    // One line: the verb stays whole and the thread name keeps its room.
-                    // The summary starts at zero width and only grows into what is left
-                    // (up to its own width), so it gives way first and can drop out.
-                    // The flex row does not draw the space; it keeps the text "Sent to ‹name›".
-                    <>
-                        <span className="flex-shrink-0 whitespace-nowrap">{relayVerb(lone.kind, true)}</span>
-                        {' '}
-                        <TargetName target={lone.target} fit />
-                        <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
-                            <span aria-hidden="true">· </span>{preview}
+                {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
+                <span className={items.length === 1 ? 'flex min-w-0' : 'min-w-0'}>
+                    {items.length === 1 ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
+                        <span key={item.key}>
+                            <ItemLabel item={item} first={i === 0} />
+                            {i < items.length - 1 && ', '}
                         </span>
-                    </>
-                ) : (
-                    <span className="min-w-0">
-                        {items.map((item, i) => (
-                            <span key={item.key}>
-                                <ItemLabel item={item} first={i === 0} />
-                                {i < items.length - 1 && ', '}
-                            </span>
-                        ))}
+                    ))}
+                </span>
+                {preview && (
+                    // The preview starts at zero width and only grows into what the label leaves
+                    // (up to its own width), so it gives way first and the thread name keeps its room.
+                    <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
+                        <span aria-hidden="true">· </span>{preview}
                     </span>
                 )}
                 <Chevron open={open} />
             </button>
             {open && (
-                <div className="mt-1.5 flex flex-col gap-3" data-testid="relay-row-items">
+                // Each message sits in its own inset block so it reads as separate from the reply around it.
+                <div className="mt-1.5 flex flex-col gap-2" data-testid="relay-row-items">
                     {items.map(item => (
-                        <div key={item.key} className="min-w-0" data-testid="relay-item" data-relay-kind={item.kind}>
+                        <div key={item.key}
+                            className="min-w-0 rounded-lg border border-[#e3e3e3] bg-[#f7f7f7] px-3 py-2 dark:border-[#3c3c3c] dark:bg-[#252526]"
+                            data-testid="relay-item" data-relay-kind={item.kind}>
                             {/* The summary above already names a lone message; only its state is added here. */}
                             {(items.length > 1 || item.running || item.error) && (
-                                <div className="flex items-center gap-1.5 text-[12.5px]" data-testid="relay-item-label">
+                                <div className="mb-1 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-item-label">
                                     {items.length > 1 && <ItemLabel item={item} first />}
                                     {item.running && <span className="text-[#848484]">{items.length > 1 ? '· ' : ''}sending…</span>}
                                     {item.error && <span className="text-[#c4314b] dark:text-[#f48771]">{items.length > 1 || item.running ? '· ' : ''}{item.error}</span>}
                                 </div>
                             )}
                             {item.content && (
-                                <div className="relay-item-body mt-0.5 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]"
+                                <div className="relay-item-body max-h-80 overflow-y-auto text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]"
                                     data-file-link-server={item.fileServerIdentity}>
                                     <MarkdownView html={chatMarkdownToHtml(item.content, wsId)} />
                                 </div>
                             )}
                             {item.target.href && (
-                                <a href={item.target.href} className="mt-0.5 inline-block text-[12.5px] text-[#5b4bdb] underline underline-offset-2 dark:text-[#8577f5]"
+                                <a href={item.target.href} className="mt-1.5 inline-block text-[12.5px] text-[#5b4bdb] underline underline-offset-2 dark:text-[#8577f5]"
                                     data-testid="relay-view-link">
                                     {relayViewLabel(item.target)}
                                 </a>

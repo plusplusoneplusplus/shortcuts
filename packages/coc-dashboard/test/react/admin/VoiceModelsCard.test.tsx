@@ -18,8 +18,20 @@ function list(selected: string, models: VoiceModelEntry[], extra: Partial<VoiceM
     return { selected, engine: 'whisper-cpp', binary: '/usr/local/bin/whisper-cli', models, ...extra };
 }
 
-function json(status: number, body: unknown) {
-    return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body), headers: new Headers({ 'content-type': 'application/json' }), text: () => Promise.resolve(JSON.stringify(body)) };
+/** The legacy card shape as a ServerService Voice response (Connect JSON). */
+function json(status: number, body: VoiceModelsResponse) {
+    const { selected, ...rest } = body;
+    const voice = { ...rest, model: selected, models: body.models.map(({ sizeMB, ...m }) => ({ ...m, sizeMb: sizeMB })) };
+    return new Response(JSON.stringify({ voice }), { status: status === 202 ? 200 : status, headers: { 'content-type': 'application/json' } });
+}
+
+const RPC = '/rpc/coc.v1.ServerService/';
+/** The request body of the call to `method`. */
+function rpcCall(fetchMock: ReturnType<typeof vi.fn>, method: string): unknown {
+    const call = fetchMock.mock.calls.find(([url]) => String(url) === RPC + method);
+    if (!call) return undefined;
+    const body = (call[1] as RequestInit).body;
+    return JSON.parse(typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array));
 }
 
 describe('VoiceModelsCard helpers', () => {
@@ -61,7 +73,7 @@ describe('VoiceModelsCard', () => {
         expect(screen.getByTestId('voice-model-use-small')).toBeDefined();
         expect(screen.getByTestId('voice-model-download-large-v3-turbo')).toBeDefined();
         expect(screen.getByTestId('voice-models-binary')).toBeDefined();
-        expect(fetchMock).toHaveBeenCalledWith('/api/voice/models');
+        expect(rpcCall(fetchMock, 'GetVoice')).toEqual({});
     });
 
     it('starts a download and shows its progress', async () => {
@@ -72,7 +84,7 @@ describe('VoiceModelsCard', () => {
         fireEvent.click(await screen.findByTestId('voice-model-download-large-v3-turbo'));
         expect(await screen.findByTestId('voice-model-progress-large-v3-turbo')).toBeDefined();
         expect(screen.getByText('30%')).toBeDefined();
-        expect(fetchMock).toHaveBeenCalledWith('/api/voice/models/download', expect.objectContaining({ method: 'POST', body: JSON.stringify({ model: 'large-v3-turbo' }) }));
+        expect(rpcCall(fetchMock, 'InstallVoice')).toEqual({ model: 'large-v3-turbo' });
     });
 
     it('shows the install hint when whisper.cpp is missing', async () => {
@@ -90,7 +102,7 @@ describe('VoiceModelsCard', () => {
         render(<VoiceModelsCard addToast={addToast} />);
         fireEvent.click(await screen.findByTestId('voice-install'));
         expect((await screen.findByTestId('voice-install-status')).textContent).toBe('Downloading whisper.cpp 50%');
-        expect(fetchMock).toHaveBeenCalledWith('/api/voice/install', { method: 'POST' });
+        expect(rpcCall(fetchMock, 'InstallVoice')).toEqual({});
         await vi.waitFor(() => expect(screen.getByTestId('voice-models-binary')).toBeDefined(), { timeout: 3000 });
         expect(addToast).toHaveBeenCalledWith('whisper.cpp installed', 'success');
     });

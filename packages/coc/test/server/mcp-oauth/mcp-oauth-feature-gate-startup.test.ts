@@ -42,9 +42,12 @@ describe('generic MCP OAuth at server startup', () => {
             });
             expect(typeof handler === 'function').toBe(callbackEnabled);
 
-            const pending = await fetch(`${server.url}/api/mcp-oauth/pending`);
+            const pending = await fetch(`${server.url}/rpc/coc.v1.ExtensionService/ListMcpAuthRequests`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+            });
             expect(pending.status).toBe(200);
-            expect(await pending.json()).toEqual({ items: [] });
+            expect(await pending.json()).toEqual({});
+            expect((await fetch(`${server.url}/api/mcp-oauth/pending`)).status).toBe(404);
         } finally {
             await server?.close();
             await rm(dataDir, { recursive: true, force: true });

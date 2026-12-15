@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/account.proto";
 import "google/protobuf/struct.proto";
 
 // SettingService is every setting the server keeps, at every scope, behind
@@ -27,6 +28,19 @@ service SettingService {
   // is written as null, which clears a nullable setting back to its default;
   // keys must be ListSettingDefinitions keys.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+
+  // Connected GitHub / Azure DevOps accounts (account.proto). Bad input is
+  // InvalidArgument; an unknown id is NotFound; a GitHub token GitHub refuses
+  // is InvalidArgument, GitHub not answering is Unavailable.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse);
+  rpc GetAccountSignIn(GetAccountSignInRequest) returns (GetAccountSignInResponse);
+  // Cancels a sign-in in progress.
+  rpc DeleteAccountSignIn(DeleteAccountSignInRequest) returns (DeleteAccountSignInResponse);
+  // Rules, one binding, or the default account; answers the new state.
+  rpc UpdateAccounts(UpdateAccountsRequest) returns (UpdateAccountsResponse);
+  // Removes the account and its token.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }
 
 enum SettingScopeKind {

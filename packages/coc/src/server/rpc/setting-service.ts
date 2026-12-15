@@ -12,6 +12,8 @@ import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../prefe
 import { readGlobalPreferences, readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../preferences/repository';
 import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
 import { tasksCall } from './task-files';
+import { createAccountRpcs } from './account-settings';
+import type { AccountsService } from '../accounts/accounts-service';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 
 export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
@@ -21,6 +23,8 @@ export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     runtimeConfig: Pick<RuntimeConfigService, 'getSnapshot' | 'updateConfig' | 'defaults'>;
     /** WORKSPACE-scope `tasks.*` keys: the repo's task folders. */
     tasks?: TasksFileOps;
+    /** Connected accounts; defaults to the data dir's AccountsService. */
+    accounts?: AccountsService;
 }
 
 /**
@@ -117,6 +121,8 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
     };
 
     return {
+        ...createAccountRpcs(deps.dataDir, deps.accounts),
+
         listSettingDefinitions(req) {
             if (req.scope && req.scope !== SettingScopeKind.SERVER) {return { definitions: [] };}
             const defaults = deps.runtimeConfig.defaults;
