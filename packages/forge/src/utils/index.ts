@@ -73,4 +73,4 @@ export type { SeparatedContent, SavePasteResult } from './paste-context-manager'
 export { compareVersions } from './version-compare';
 
 // Message preview cleaner
-export { computeMessagePreview } from './message-preview';
+export { computeMessagePreview, computeReplyPreview } from './message-preview';
