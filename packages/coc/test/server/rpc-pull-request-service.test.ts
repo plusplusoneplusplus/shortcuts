@@ -35,6 +35,7 @@ describe('Connect RPC: PullRequestService', () => {
             setAutoMerge: answer('setAutoMerge'), list: answer('list'), get: answer('get'), diff: answer('diff'), fileDiff: answer('fileDiff'),
             submitReview: answer('submitReview'), createReviewThread: answer('createReviewThread'), replyToThread: answer('replyToThread'),
             setThreadResolved: answer('setThreadResolved'), checkLog: answer('checkLog'), merge: answer('merge'),
+            viewerIsAuthor: answer('viewerIsAuthor'),
         } as PullRequestActions;
         const handleRpc = createRpcHandler(router => registerPullRequestService(router, { actions }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
@@ -187,5 +188,13 @@ describe('Connect RPC: PullRequestService', () => {
         expect((await client().mergePullRequest({ repoId: 'ws1', number: 3 })).state).toBe(PullRequestState.OPEN);
         actions.merge = async () => { throw new PullRequestRouteError(409, 'Pull request 3 has merge conflicts'); };
         await expect(client().mergePullRequest({ repoId: 'ws1', number: 3 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+    it('says whether the server account wrote the pull request', async () => {
+        answers.get = pr(3);
+        answers.viewerIsAuthor = true;
+        expect((await client().getPullRequest({ repoId: 'ws1', number: 3 })).pullRequest?.viewerIsAuthor).toBe(true);
+        answers.viewerIsAuthor = undefined;
+        expect((await client().getPullRequest({ repoId: 'ws1', number: 3 })).pullRequest?.viewerIsAuthor).toBe(false);
+        expect(actionCalls).toContainEqual(['viewerIsAuthor', 'ws1', '3']);
     });
 });

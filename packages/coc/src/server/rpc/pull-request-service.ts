@@ -257,7 +257,10 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         async getPullRequest(req) {
             const repoId = required(req.repoId, 'repo_id');
             const found = await act(a => a.get(repoId, pr(req.number), req.refresh));
-            return { pullRequest: toPullRequest(found as unknown as PullRequestJson, true, repoId) };
+            const pullRequest = toPullRequest(found as unknown as PullRequestJson, true, repoId);
+            // Best-effort: an unknown viewer leaves it false.
+            pullRequest.viewerIsAuthor = (await deps.actions?.viewerIsAuthor?.(repoId, pr(req.number)).catch(() => undefined)) === true;
+            return { pullRequest };
         },
 
         async listPullRequestCommits(req) {

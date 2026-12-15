@@ -18,6 +18,7 @@ function make(overrides: Partial<Record<string, unknown>> = {}) {
         issues: { createComment: vi.fn(), listComments: vi.fn().mockResolvedValue({ data: [] }) },
         request: vi.fn(),
         graphql: vi.fn(),
+        users: { getAuthenticated: vi.fn().mockResolvedValue({ data: { id: 42, login: 'yiheng' } }) },
         ...overrides,
     } as unknown as GitHubRestApi;
     return { octokit, adapter: new GitHubPullRequestsAdapter(octokit, { owner: 'o', repo: 'r' }) };
@@ -153,5 +154,11 @@ describe('GitHub review writes', () => {
     it('tailLogLines handles empty and CRLF logs', () => {
         expect(tailLogLines('', 5)).toEqual({ lines: [], totalLines: 0 });
         expect(tailLogLines('a\r\nb\r\n', 5)).toEqual({ lines: ['a', 'b'], totalLines: 2 });
+    });
+    it('reads the signed-in account once', async () => {
+        const { octokit, adapter } = make();
+        expect(await adapter.getViewer()).toEqual({ id: '42', login: 'yiheng' });
+        await adapter.getViewer();
+        expect(octokit.users.getAuthenticated).toHaveBeenCalledTimes(1);
     });
 });

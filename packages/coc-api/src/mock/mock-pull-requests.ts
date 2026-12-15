@@ -318,7 +318,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { pullRequests: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '' };
         },
         getPullRequest(req) {
-            return { pullRequest: one(req.repoId, req.number).pullRequest };
+            const pullRequest = clone(PullRequestSchema, one(req.repoId, req.number).pullRequest);
+            pullRequest.viewerIsAuthor = pullRequest.author?.login === MOCK_ME.login;
+            return { pullRequest };
         },
         listPullRequestCommits(req) {
             return { commits: one(req.repoId, req.number).commits };

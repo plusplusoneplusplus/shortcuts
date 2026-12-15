@@ -466,6 +466,12 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         return read;
     }
 
+    /** The signed-in ADO identity, when it can be resolved. */
+    async getViewer(): Promise<{ id?: string } | undefined> {
+        const id = await this.getCurrentUserId();
+        return id ? { id } : undefined;
+    }
+
     /** Drop the shared read after a write so the next read sees it. */
     private forgetPullRequest(pullRequestId: number | string): void {
         this.prReads.delete(Number(pullRequestId));

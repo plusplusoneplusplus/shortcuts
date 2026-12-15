@@ -907,6 +907,22 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         }
     }
 
+    private viewer?: Promise<{ id?: string; login?: string } | undefined>;
+
+    /** The signed-in GitHub account, read once per adapter; a failed read is retried next time. */
+    async getViewer(): Promise<{ id?: string; login?: string } | undefined> {
+        this.viewer ??= this.octokit.users.getAuthenticated({}).then(({ data }) => ({
+            id: (data as { id?: unknown }).id === undefined ? undefined : String((data as { id?: unknown }).id),
+            login: data.login,
+        }));
+        try {
+            return await this.viewer;
+        } catch (error) {
+            this.viewer = undefined;
+            throw error;
+        }
+    }
+
     /** Best-effort: delete a merged pull request's branch when it lives in this repo. */
     private async deleteHeadBranch(pullNumber: number): Promise<void> {
         try {

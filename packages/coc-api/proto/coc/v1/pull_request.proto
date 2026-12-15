@@ -175,6 +175,9 @@ message PullRequest {
   google.protobuf.Timestamp closed_at = 28;
   // ListPullRequests only, when the server could read the diff.
   DiffStats diff_stats = 29;
+  // GetPullRequest only: the account the server uses for this repo wrote the
+  // pull request (GitHub refuses to let an author approve or request changes).
+  bool viewer_is_author = 30;
 }
 
 message DiffStats {

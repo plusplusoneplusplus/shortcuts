@@ -622,6 +622,8 @@ describe('mock CoC server', () => {
             [ReviewThreadKind.REVIEW_SUMMARY, '', 0, false, false],
             [ReviewThreadKind.COMMENT, '', 0, false, false],
         ]);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.viewerIsAuthor).toBe(true);
+        expect((await prs.getPullRequest({ repoId, number: 1310 })).pullRequest?.viewerIsAuthor).toBe(false);
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
     it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
