@@ -54,6 +54,12 @@ describe('GitHub review writes', () => {
         expect(vi.mocked(octokit.request).mock.calls[0][1]).toEqual({ owner: 'o', repo: 'r', pull_number: 7, event: 'APPROVE' });
     });
 
+    it('refuses the ADO-only votes', async () => {
+        const { octokit, adapter } = make();
+        await expect(adapter.submitReview('r', 7, { event: 'approve-with-suggestions' })).rejects.toBeInstanceOf(PullRequestPreconditionError);
+        expect(octokit.request).not.toHaveBeenCalled();
+    });
+
     it('creates a line thread on the head commit, and a general one as an issue comment', async () => {
         const { octokit, adapter } = make();
         vi.mocked(octokit.request).mockResolvedValue({ data: comment(9) } as never);

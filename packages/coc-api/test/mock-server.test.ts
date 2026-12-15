@@ -630,6 +630,12 @@ describe('mock CoC server', () => {
         expect(review.reviewId).not.toBe('');
         const reviewers = (await prs.listReviewers({ repoId, number: 1316 })).reviewers;
         expect(reviewers.find(r => r.person?.login === 'mock-user')?.vote).toBe(ReviewVote.REJECTED);
+        await prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE_WITH_SUGGESTIONS });
+        const me = (await prs.listReviewers({ repoId, number: 1316 })).reviewers.find(r => r.person?.login === 'mock-user');
+        expect(me?.vote).toBe(ReviewVote.APPROVED_WITH_SUGGESTIONS);
+        const { reviewer } = await prs.updateReviewer({ repoId, number: 1316, reviewerId: me!.person!.id, required: true });
+        expect(reviewer?.required).toBe(true);
+        await expect(prs.updateReviewer({ repoId, number: 1316, reviewerId: 'nobody', required: true })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.REQUEST_CHANGES })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.COMMENT })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE, comments: [{ position: { path: 'a.ts', startLine: 5, endLine: 2 }, body: 'x' }] }))
@@ -649,6 +655,15 @@ describe('mock CoC server', () => {
         const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
         expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note', 'Agreed']);
         expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
+        // Azure DevOps states: won't fix counts as resolved, pending does not.
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'wont-fix' });
+        let after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
+        expect([after?.status, after?.resolved]).toEqual(['wont-fix', true]);
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'pending' });
+        after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
+        expect([after?.status, after?.resolved]).toEqual(['pending', false]);
+        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
         expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2 && t.canReply)).toBe(true);
         // The review's body shows up as a review summary that takes no replies.
         expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);

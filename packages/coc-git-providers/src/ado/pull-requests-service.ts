@@ -251,6 +251,29 @@ export class AdoPullRequestsService {
         }
     }
 
+    /**
+     * Mark a reviewer required or optional. ADO has no separate endpoint for
+     * this: the reviewer PUT takes `isRequired`. `vote` repeats the reviewer's
+     * current vote so the PUT never changes it.
+     */
+    async setReviewerRequired(
+        repositoryId: string,
+        pullRequestId: number,
+        reviewerId: string,
+        isRequired: boolean,
+        vote: number,
+        project?: string,
+    ): Promise<IdentityRefWithVote> {
+        const api = await this.getGitApi();
+        try {
+            return await api.createPullRequestReviewer({ vote, isRequired } as IdentityRefWithVote, repositoryId, pullRequestId, reviewerId, project);
+        } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            getLogger().error(LogCategory.ADO, `setReviewerRequired failed: repo=${repositoryId} PR #${pullRequestId}: ${errMsg}`);
+            throw new AdoPullRequestError(`Failed to update a reviewer on PR ${pullRequestId}`, err);
+        }
+    }
+
     // ── builds ───────────────────────────────────────────────
 
     /** A build's timeline (stages, jobs, tasks with their log ids). */

@@ -387,7 +387,7 @@ interface GraphqlThreadsPage {
     } } };
 }
 
-const REVIEW_EVENT: Record<SubmitReviewInput['event'], string> = {
+const REVIEW_EVENT: Partial<Record<SubmitReviewInput['event'], string>> = {
     'approve': 'APPROVE', 'request-changes': 'REQUEST_CHANGES', 'comment': 'COMMENT',
 };
 
@@ -823,13 +823,17 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
     }
 
     async submitReview(_repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview> {
+        const event = REVIEW_EVENT[input.event];
+        if (!event) {
+            throw new PullRequestPreconditionError(`GitHub has no "${input.event}" review; use approve, request changes or comment`);
+        }
         const { data } = await this.octokit.request<{ id: number; html_url?: string }>(
             'POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews',
             {
                 owner: this.owner,
                 repo: this.repo,
                 pull_number: Number(pullRequestId),
-                event: REVIEW_EVENT[input.event],
+                event,
                 ...(input.body ? { body: input.body } : {}),
                 ...(input.comments?.length
                     ? { comments: input.comments.map(c => ({ ...githubPosition(c), body: c.body })) }
