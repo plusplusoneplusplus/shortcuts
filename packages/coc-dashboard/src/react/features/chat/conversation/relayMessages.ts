@@ -6,6 +6,7 @@
  * - `sent`   — this chat's `send_message` / `cancel_thread` tool call
  * - `from`   — a user turn another chat posted here (`turnSource.source === 'chat'`)
  * - `result` — a thread's result handed back automatically (delegated result turn)
+ * - `autofix` — a PR auto-fix repair prompt the CI/conflict monitor wrote here
  *
  * The transcript shows them Claude-style: a quiet collapsible row such as
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
@@ -14,15 +15,16 @@
 import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { bareCocToolName } from '../../../utils/conversationScan';
 import { extractInjectedBlocks } from './injectedBlocks';
+import { prAutoFixVerb, readPrAutoFix } from './prAutoFixRow';
 
-export type RelayKind = 'sent' | 'stopped' | 'from' | 'result';
+export type RelayKind = 'sent' | 'stopped' | 'from' | 'result' | 'autofix';
 
 export interface RelayTarget {
     /** True for a project's orchestrator chat (shown as the word "orchestrator"). */
     orchestrator: boolean;
-    /** The other chat's title, when known. */
+    /** The other chat's title, when known; `#1623` for an auto-fix row's PR. */
     title?: string;
-    /** Where "View thread" goes, when known. */
+    /** Where "View thread" goes, when known; the PR's web page for an auto-fix row. */
     href?: string;
 }
 
@@ -38,6 +40,8 @@ export interface RelayItem {
     error?: string;
     /** Durable identity of the server whose files the content names (a thread result's thread server). */
     fileServerIdentity?: string;
+    /** `autofix` only: the label before the PR, e.g. "Auto-fix: merge conflict on". */
+    verb?: string;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -117,13 +121,32 @@ interface RelayTurnLike {
     role?: string;
     content?: string;
     turnIndex?: number;
-    turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string };
+    turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string; prAutoFix?: unknown };
 }
 
-/** A user turn another chat posted, or a delegated result, as a relay item; null for a typed message. */
+/**
+ * A user turn another chat posted, a delegated result, or a PR auto-fix
+ * prompt, as a relay item; null for a typed message.
+ */
 export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     if (turn.role !== 'user') return null;
     const source = turn.turnSource;
+    // Only the server's structured marker counts; the same words typed by a user stay a bubble.
+    const autoFix = readPrAutoFix(source);
+    if (autoFix) {
+        return {
+            key: `turn-${turn.turnIndex ?? ''}`,
+            kind: 'autofix',
+            verb: prAutoFixVerb(autoFix),
+            target: {
+                orchestrator: false,
+                title: `#${autoFix.prNumber}`,
+                ...(autoFix.prUrl ? { href: autoFix.prUrl } : {}),
+            },
+            // The exact prompt the model received, unchanged.
+            ...(turn.content?.trim() ? { content: turn.content } : {}),
+        };
+    }
     if (source?.source === 'chat') {
         const href = chatHref(source.workspaceId, source.chatId);
         const text = messageText(turn.content);
@@ -211,6 +234,7 @@ const VERBS: Record<RelayKind, string> = {
     stopped: 'Stopped',
     from: 'From',
     result: 'Result from',
+    autofix: 'Auto-fix on',
 };
 
 /** "Sent to", "From", ... for an item label; lower-cased after the first entry of a summary. */
@@ -252,7 +276,8 @@ export function relayPreview(content: string | undefined): string | undefined {
     return undefined;
 }
 
-/** "View thread" / "View orchestrator" link text. */
-export function relayViewLabel(target: RelayTarget): string {
+/** "View thread" / "View orchestrator" / "View PR" link text. */
+export function relayViewLabel(target: RelayTarget, kind?: RelayKind): string {
+    if (kind === 'autofix') return 'View PR';
     return target.orchestrator ? 'View orchestrator' : 'View thread';
 }

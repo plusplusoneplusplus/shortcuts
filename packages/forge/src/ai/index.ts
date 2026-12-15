@@ -79,6 +79,7 @@ export {
     SerializedConversationTurn,
     ActiveProviderSession,
     TurnSource,
+    PrAutoFixSource,
     ChatRelaySource,
     TimelineItem,
     SerializedTimelineItem,

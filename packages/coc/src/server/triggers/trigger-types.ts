@@ -14,6 +14,8 @@
  *  - the `cron-store.ts` SQLite persistence pattern (see `trigger-store.ts`)
  */
 
+import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
+
 // ============================================================================
 // Status
 // ============================================================================
@@ -63,7 +65,11 @@ export interface ConditionMonitorEvent {
     conflictBlocked?: string;
     /** Conflict attempt key whose "gave up" notice was delivered to the owner thread. */
     conflictNoticeKey?: string;
-    repairDelivery?: { id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number };
+    repairDelivery?: {
+        id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number;
+        /** Stored on the repair turn's `turnSource`; never part of the prompt. */
+        prAutoFix?: PrAutoFixSource;
+    };
     /**
      * Head commit SHA the retry counter is currently keyed to (AC-05). The empty
      * string is used as a stable sentinel when the provider snapshot omits a head

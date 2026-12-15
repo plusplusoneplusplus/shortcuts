@@ -229,6 +229,11 @@ router promotion and recovery. Other triggers/reviews keep ordinary priority.
 Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes require
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
+The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
+prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
+retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that
+opens to the full prompt, and the native search index holds only that label. Only this
+marker counts; identical typed text stays a user bubble.
 
 ### send_message and cancel_thread
 

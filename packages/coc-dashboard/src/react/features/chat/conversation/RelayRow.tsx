@@ -9,6 +9,10 @@
  * a few lines with Show more, and links to its thread. A lone thread result
  * opens by default; the rest start folded. The row never looks like a message
  * the user typed.
+ *
+ * A PR auto-fix prompt the server wrote into this chat uses the same row:
+ * "Auto-fix: merge conflict on #1623 › · View PR". Opened, it shows the
+ * whole prompt the model received.
  */
 
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -38,6 +42,14 @@ function ThreadIcon() {
  * for the direction (↗ sent, ↙ from, ■ stopped).
  */
 function KindMark({ item }: { item: RelayItem }) {
+    if (item.kind === 'autofix') {
+        return (
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" className="relay-mark flex-shrink-0 text-[#8a8a8a] dark:text-[#7d7d7d]" data-mark="autofix">
+                <path d="M10.5 2.5a3 3 0 0 0-2.8 4.1L3 11.3 4.7 13l4.7-4.7a3 3 0 0 0 4.1-2.8l-1.9 1.9-1.6-.4-.4-1.6z"
+                    fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+            </svg>
+        );
+    }
     if (item.running) {
         return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-mark="running" aria-hidden="true" />;
     }
@@ -57,13 +69,13 @@ function KindMark({ item }: { item: RelayItem }) {
 }
 
 /** "orchestrator" as a plain word; a thread as a small accent-tinted chip with its title (full title on hover). */
-function TargetName({ target }: { target: RelayTarget }) {
+function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
     if (target.orchestrator) return <span>orchestrator</span>;
     const text = relayTargetText(target);
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-[#5b4bdb] dark:bg-[#2a2840] dark:text-[#a59bf8]"
-            title={text} data-testid="relay-thread-chip">
-            <ThreadIcon />
+            title={text} data-testid={pr ? 'relay-pr-chip' : 'relay-thread-chip'}>
+            {!pr && <ThreadIcon />}
             <span className="truncate" data-testid="relay-thread-name">{text}</span>
         </span>
     );
@@ -76,8 +88,8 @@ function TargetName({ target }: { target: RelayTarget }) {
 function ItemLabel({ item, first, separator }: { item: RelayItem; first: boolean; separator?: string }) {
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap align-bottom">
-            <span className="flex-shrink-0">{relayVerb(item.kind, first)}</span>{' '}
-            <TargetName target={item.target} />
+            <span className="flex-shrink-0">{item.verb ?? relayVerb(item.kind, first)}</span>{' '}
+            <TargetName target={item.target} pr={item.kind === 'autofix'} />
             {/* The comma between folded targets rides on the label it follows, so a wrap never leaves it alone on a line. */}
             {separator && <span className="-ml-1 flex-shrink-0" data-testid="relay-separator">{separator}</span>}
         </span>
@@ -98,7 +110,8 @@ function Chevron({ open }: { open: boolean }) {
  * box. Long text is clamped to a few lines with Show more / Show less.
  */
 function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
-    const [full, setFull] = useState(false);
+    // An auto-fix row opens to the whole prompt; other messages start clamped.
+    const [full, setFull] = useState(item.kind === 'autofix');
     const [overflows, setOverflows] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
@@ -117,7 +130,7 @@ function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
                 data-file-link-server={item.fileServerIdentity}>
                 <MarkdownView html={chatMarkdownToHtml(item.content ?? '', wsId)} />
             </div>
-            {(overflows || full) && (
+            {(overflows || full) && item.kind !== 'autofix' && (
                 <button type="button" onClick={() => setFull(value => !value)} data-testid="relay-show-more"
                     className="mt-0.5 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
                     {full ? 'Show less' : 'Show more'}
@@ -136,39 +149,57 @@ export function RelayRow({ items, wsId, defaultOpen }: { items: RelayItem[]; wsI
     const [open, setOpen] = useState(() => defaultOpen ?? opensByDefault(items));
     if (items.length === 0) return null;
     const lone = items.length === 1;
+    // An auto-fix row names its PR and failure in the label; its prompt is only shown opened.
+    const autoFix = lone && items[0].kind === 'autofix' ? items[0] : undefined;
     // A lone message says what it was about without opening it.
-    const preview = !open && lone ? relayPreview(items[0].content) : undefined;
-    return (
-        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row">
-            <button
-                type="button"
-                className="flex w-full max-w-full items-center gap-1.5 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
-                aria-expanded={open}
-                onClick={() => setOpen(value => !value)}
-                data-testid="relay-row-summary"
-            >
-                {lone && <KindMark item={items[0]} />}
-                {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
-                {/* Folded targets wrap as whole labels (a flex-wrap row), each keeping its comma. */}
-                <span className={lone ? 'flex min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5'}>
-                    {lone ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
-                        <ItemLabel key={item.key} item={item} first={i === 0} separator={i < items.length - 1 ? ', ' : undefined} />
-                    ))}
+    const preview = !open && lone && !autoFix ? relayPreview(items[0].content) : undefined;
+    const summary = (
+        <button
+            type="button"
+            className={`flex ${autoFix ? 'min-w-0' : 'w-full'} max-w-full items-center gap-1.5 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]`}
+            aria-expanded={open}
+            onClick={() => setOpen(value => !value)}
+            data-testid="relay-row-summary"
+        >
+            {lone && <KindMark item={items[0]} />}
+            {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
+            {/* Folded targets wrap as whole labels (a flex-wrap row), each keeping its comma. */}
+            <span className={lone ? 'flex min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5'}>
+                {lone ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
+                    <ItemLabel key={item.key} item={item} first={i === 0} separator={i < items.length - 1 ? ', ' : undefined} />
+                ))}
+            </span>
+            {lone && items[0].error && (
+                <span className="flex-shrink-0 text-[#c4314b] dark:text-[#f48771]" data-testid="relay-row-error">
+                    <span aria-hidden="true">· </span>{items[0].error}
                 </span>
-                {lone && items[0].error && (
-                    <span className="flex-shrink-0 text-[#c4314b] dark:text-[#f48771]" data-testid="relay-row-error">
-                        <span aria-hidden="true">· </span>{items[0].error}
-                    </span>
-                )}
-                {preview && (
-                    // The preview starts at zero width and only grows into what the label leaves
-                    // (up to its own width), so it gives way first and the thread name keeps its room.
-                    <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
-                        <span aria-hidden="true">· </span>{preview}
-                    </span>
-                )}
-                <Chevron open={open} />
-            </button>
+            )}
+            {preview && (
+                // The preview starts at zero width and only grows into what the label leaves
+                // (up to its own width), so it gives way first and the thread name keeps its room.
+                <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
+                    <span aria-hidden="true">· </span>{preview}
+                </span>
+            )}
+            <Chevron open={open} />
+        </button>
+    );
+    return (
+        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row"
+            {...(autoFix ? { 'data-relay-kind': 'autofix' } : {})}>
+            {autoFix ? (
+                // The PR link sits beside the toggle, never inside it, so it opens the PR without folding the row.
+                <div className="flex min-w-0 max-w-full items-center gap-2">
+                    {summary}
+                    {autoFix.target.href && (
+                        <a href={autoFix.target.href} target="_blank" rel="noopener noreferrer"
+                            className="flex-shrink-0 text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                            data-testid="relay-pr-link">
+                            {relayViewLabel(autoFix.target, 'autofix')}
+                        </a>
+                    )}
+                </div>
+            ) : summary}
             {open && (
                 // No box: each message hangs off a thin accent rail under its label.
                 <div className="ml-[3px] mt-1.5 flex flex-col gap-2.5 border-l-2 border-[#d6d1f5] pl-3 dark:border-[#44407a]" data-testid="relay-row-items">
@@ -184,7 +215,7 @@ export function RelayRow({ items, wsId, defaultOpen }: { items: RelayItem[]; wsI
                                 </div>
                             )}
                             {item.content && <RelayBody item={item} wsId={wsId} />}
-                            {item.target.href && (
+                            {item.target.href && item.kind !== 'autofix' && (
                                 <a href={item.target.href} className="mt-1 inline-block text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                     data-testid="relay-view-link">
                                     {relayViewLabel(item.target)}

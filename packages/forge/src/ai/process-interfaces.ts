@@ -345,6 +345,23 @@ export type TurnSource = {
     title?: string;
     /** `chat` only: `orchestrator` for a project's orchestrator chat, else `thread`. */
     role?: 'orchestrator' | 'thread';
+    /** `trigger` only: the PR auto-fix this turn's server-written repair prompt is for. */
+    prAutoFix?: PrAutoFixSource;
+};
+
+/**
+ * What a PR auto-fix repair turn is about. Set only by the CI/conflict monitor,
+ * so the transcript and search can show the server-written prompt as a short
+ * system row instead of the user's words.
+ */
+export type PrAutoFixSource = {
+    kind: 'ci' | 'conflict';
+    /** PR number or provider id, as shown after `#`. */
+    prNumber: string;
+    /** The PR's web page, when the provider gave one. */
+    prUrl?: string;
+    /** `ci` only: how many checks were failing when the repair fired. */
+    failingChecks?: number;
 };
 
 /** A user turn another chat posted with `send_message`: display-only provenance, never an automation. */

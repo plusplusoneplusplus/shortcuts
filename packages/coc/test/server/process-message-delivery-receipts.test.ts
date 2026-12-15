@@ -135,6 +135,18 @@ describe('durable review admission', () => {
         await expect(wake()).rejects.toThrow('Sentinel wake');
     });
 
+    it('stores the PR auto-fix marker on the repair turn and queues the exact prompt', async () => {
+        await store.updateProcess(processId, { metadata: { workspaceId, mode: 'ask', provider: 'copilot' } });
+        const prompt = 'PR #1623 has a confirmed merge conflict. This existing-PR repair is explicitly authorized.';
+        const prAutoFix = { kind: 'conflict' as const, prNumber: '1623', prUrl: 'https://github.com/o/r/pull/1623' };
+        const source = { source: 'trigger' as const, triggerId: 'repair-monitor', deliveryId: 'repair-fix', prAutoFix };
+        await service.deliverPrRepairOnce(workspaceId, processId, 'repair-fix', { content: prompt, displayContent: prompt, turnSource: source });
+        expect(queue.getTask('repair-fix')?.payload).toMatchObject({ prompt, context: source });
+        restart();
+        const turn = (await store.getProcess(processId))?.conversationTurns?.at(-1);
+        expect(turn).toMatchObject({ role: 'user', content: prompt, turnSource: source });
+    });
+
     function repair(id = 'repair-1', owner = processId) {
         return service.deliverPrRepairOnce(workspaceId, owner, id, {
             ...review, turnSource: { source: 'trigger', triggerId: `monitor-${owner}`, deliveryId: id },

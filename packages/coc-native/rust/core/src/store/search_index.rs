@@ -13,6 +13,12 @@
 //! the same as `threadResultSearchText` in coc-client; a missing or malformed
 //! payload is indexed as `''`, never as the raw turn.
 //!
+//! A PR auto-fix turn is also written by the server: the CI or merge conflict
+//! repair prompt. Its `turn_source` is `{ "source": "trigger", "prAutoFix":
+//! {...} }`, which only the PR monitor sets. The index holds only the short
+//! label the dashboard shows (`prAutoFixLabel` in coc-dashboard), such as
+//! `Auto-fix: merge conflict on #1623`, never the prompt.
+//!
 //! The work is plain SQL so every connection that writes turns keeps the index
 //! right, with no function to register. Each pass removes one leading block.
 //! One nested expression per pass would grow the statement exponentially
@@ -72,12 +78,35 @@ fn thread_result_text(content: &str) -> String {
     )
 }
 
+/// Turn `turn` is a PR auto-fix repair turn: a user turn whose `turn_source`
+/// is a trigger source with a `prAutoFix` object. Never NULL; CASE keeps the
+/// JSON functions from seeing malformed text.
+fn is_pr_auto_fix(turn: &str) -> String {
+    let source = format!("{turn}.turn_source");
+    format!(
+        "(CASE WHEN {turn}.role = 'user' AND json_valid(coalesce({source}, ''))          THEN coalesce(json_extract({source}, '$.source') = 'trigger'          AND json_type({source}, '$.prAutoFix') = 'object', 0) ELSE 0 END)"
+    )
+}
+
+/// The label a PR auto-fix turn with source `source` is indexed as. Must
+/// match `prAutoFixLabel` in coc-dashboard `prAutoFixRow.ts`. `source` must
+/// be valid JSON.
+fn pr_auto_fix_text(source: &str) -> String {
+    let field = |name: &str| format!("json_extract({source}, '$.prAutoFix.{name}')");
+    let (kind, number, failing) = (field("kind"), field("prNumber"), field("failingChecks"));
+    format!(
+        "'Auto-fix: ' || CASE WHEN {kind} = 'conflict' THEN 'merge conflict'          WHEN json_type({source}, '$.prAutoFix.failingChecks') = 'integer' AND {failing} > 0          THEN {failing} || CASE WHEN {failing} = 1 THEN ' failing check' ELSE ' failing checks' END          ELSE 'failing CI' END || ' on #' || coalesce({number}, '')"
+    )
+}
+
 /// What turn `turn` is indexed as before injected blocks are stripped.
 fn indexed_text(turn: &str) -> String {
     format!(
-        "CASE WHEN {} THEN {}          WHEN {turn}.role = 'user' THEN trim({turn}.content, {WHITESPACE})          ELSE {turn}.content END",
+        "CASE WHEN {} THEN {}          WHEN {} THEN {}          WHEN {turn}.role = 'user' THEN trim({turn}.content, {WHITESPACE})          ELSE {turn}.content END",
         is_thread_result(turn),
         thread_result_text(&format!("{turn}.content")),
+        is_pr_auto_fix(turn),
+        pr_auto_fix_text(&format!("{turn}.turn_source")),
     )
 }
 
@@ -130,17 +159,20 @@ fn index_new_turn() -> String {
          VALUES (new.id, {});{}",
         indexed_text("new"),
         strip_passes(&format!(
-            "rowid = new.id AND new.role = 'user' AND NOT {}",
-            is_thread_result("new")
+            "rowid = new.id AND new.role = 'user' AND NOT {} AND NOT {}",
+            is_thread_result("new"),
+            is_pr_auto_fix("new"),
         )),
     )
 }
 
-/// User turns whose index row keeps the user's own text (not thread results).
+/// User turns whose index row keeps the user's own text (not thread results
+/// or PR auto-fix turns).
 fn own_text_user_turns() -> String {
     format!(
-        "rowid IN (SELECT id FROM conversation_turns t WHERE t.role = 'user' AND NOT {})",
+        "rowid IN (SELECT id FROM conversation_turns t WHERE t.role = 'user' AND NOT {} AND NOT {})",
         is_thread_result("t"),
+        is_pr_auto_fix("t"),
     )
 }
 
@@ -159,7 +191,7 @@ pub(super) fn conversation_search_update_trigger() -> String {
     format!(
         "
             CREATE TRIGGER IF NOT EXISTS conversation_search_au
-            AFTER UPDATE OF content, role, relay_request_id ON conversation_turns BEGIN
+            AFTER UPDATE OF content, role, relay_request_id, turn_source ON conversation_turns BEGIN
                 DELETE FROM conversation_search WHERE rowid = old.id;{}
             END
         ",
@@ -168,7 +200,8 @@ pub(super) fn conversation_search_update_trigger() -> String {
 }
 
 /// The triggers before schema v44 indexed the whole stored turn; before v45
-/// they indexed a thread result turn's instructions and raw JSON.
+/// they indexed a thread result turn's instructions and raw JSON; before v46
+/// a PR auto-fix turn's prompt.
 pub(super) const DROP_RAW_CONTENT_TRIGGERS: &str = "
             DROP TRIGGER IF EXISTS conversation_search_ai;
             DROP TRIGGER IF EXISTS conversation_search_au;
@@ -179,8 +212,9 @@ pub(super) const DROP_RAW_CONTENT_TRIGGERS: &str = "
 /// turns are left to [`reindex_thread_result_turns`].
 pub(super) fn reindex_user_turns_with_injected_blocks() -> String {
     let affected = format!(
-        "SELECT id FROM conversation_turns t WHERE t.role = 'user' AND NOT {} AND {}",
+        "SELECT id FROM conversation_turns t WHERE t.role = 'user' AND NOT {} AND NOT {} AND {}",
         is_thread_result("t"),
+        is_pr_auto_fix("t"),
         starts_with_injected_block(&format!("ltrim(t.content, {WHITESPACE})")),
     );
     format!(
@@ -205,5 +239,20 @@ pub(super) fn reindex_thread_result_turns() -> String {
         ",
         thread_result_text("t.content"),
         is_thread_result("t"),
+    )
+}
+
+/// Re-index PR auto-fix turns, so turns indexed before schema v46 stop
+/// matching and showing the repair prompt.
+pub(super) fn reindex_pr_auto_fix_turns() -> String {
+    let affected = format!("SELECT id FROM conversation_turns t WHERE {}", is_pr_auto_fix("t"));
+    format!(
+        "
+                DELETE FROM conversation_search WHERE rowid IN ({affected});
+                INSERT INTO conversation_search(rowid, content)
+                SELECT t.id, {} FROM conversation_turns t WHERE {};
+        ",
+        pr_auto_fix_text("t.turn_source"),
+        is_pr_auto_fix("t"),
     )
 }

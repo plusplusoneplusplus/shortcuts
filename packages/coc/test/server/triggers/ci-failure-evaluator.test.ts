@@ -15,6 +15,7 @@ import {
     CiFailureEvaluator,
     type CiPrChecksSnapshot,
 } from '../../../src/server/triggers/ci-failure-evaluator';
+import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../../src/server/triggers/ci-failure-prompt';
 import type {
     ConditionMonitorEvent,
     Trigger,
@@ -109,6 +110,15 @@ describe('CiFailureEvaluator', () => {
                 expect(outcome.event).toMatchObject({ conflictAttempts: { [key]: 1 }, conflictAwaitingHead: 'head' });
             });
 
+        it('marks a conflict repair for the owner chat and keeps the prompt unchanged', async () => {
+            const outcome = await new CiFailureEvaluator(queuedFetcher([conflict({
+                prUrl: 'https://github.com/example/repo/pull/42',
+            })])).evaluate(trigger());
+            expect(outcome.prAutoFix).toEqual({ kind: 'conflict', prNumber: '42', prUrl: 'https://github.com/example/repo/pull/42' });
+            expect(outcome.actionPrompt).toBe(buildConflictRepairPrompt({
+                prNumber: 42, prKey, headRef: 'feature', headSha: 'head', baseSha: 'base', baseRef: 'main',
+            }));
+        });
         it.each([undefined, 'ci'] as const)('preserves %s CI-only authority with green conflicting PRs', async repairScope => {
             const outcome = await new CiFailureEvaluator(queuedFetcher([conflict()])).evaluate(trigger({ repairScope }));
             expect(outcome.fire).toBe(false);
@@ -259,6 +269,18 @@ describe('CiFailureEvaluator', () => {
         expect(outcome.event.type === 'condition-monitor' && outcome.event.lastSeenChecks).toEqual({ build: 'failure' });
         expect(outcome.actionPrompt).toContain('#42');
         expect(outcome.actionPrompt).toContain('https://ci/build');
+    });
+
+    it('marks a CI repair with the failing count; the prompt is unchanged and a non-web URL is dropped', async () => {
+        const checks = [
+            { id: 'build', name: 'build', status: 'failure' as const },
+            { id: 'lint', name: 'lint', status: 'failure' as const },
+            { id: 'test', name: 'test', status: 'success' as const },
+        ];
+        const outcome = await new CiFailureEvaluator(queuedFetcher([{ ...openWith(checks), prUrl: 'file:///x' }]))
+            .evaluate(makeTrigger({ build: 'success' }));
+        expect(outcome.prAutoFix).toEqual({ kind: 'ci', prNumber: '42', failingChecks: 2 });
+        expect(outcome.actionPrompt).toBe(buildCiFailurePrompt('42', checks.slice(0, 2)));
     });
 
     it('names the PR head branch in the fired prompt when the snapshot carries it (AC-02)', async () => {
