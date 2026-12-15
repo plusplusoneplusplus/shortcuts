@@ -32,7 +32,15 @@ describe('CoC MCP server (end to end)', () => {
 
     async function start(mcp?: boolean): Promise<string> {
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, configPath, mcp });
-        return `http://127.0.0.1:${server.port}`;
+        const base = `http://127.0.0.1:${server.port}`;
+        // list_workspaces lists registered repos (ProjectService.ListRepos).
+        const repo = await fetch(`${base}/rpc/coc.v1.ProjectService/CreateRepo`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ name: 'repo', rootPath: dataDir }),
+        });
+        expect(repo.status).toBe(200);
+        return base;
     }
 
     async function listWorkspaces(base: string): Promise<unknown> {

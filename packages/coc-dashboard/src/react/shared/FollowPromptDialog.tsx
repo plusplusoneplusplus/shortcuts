@@ -17,6 +17,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { skillsApi } from '../api/skills';
 import { tasksFiles } from '../api/tasksFiles';
 import { recordSkillUsage } from '../api/skillUsage';
+import { queueApi } from '../api/queue';
 
 export interface FollowPromptDialogProps {
     wsId: string;
@@ -136,7 +137,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
             };
             if (model) body.config = { model };
 
-            await getSpaCocClient().queue.enqueue(body);
+            await queueApi(getSpaCocClient()).enqueue(body);
             setSelectedSkills([]);
             setSkill('task', skillNames);
             addToast('Queued successfully', 'success');

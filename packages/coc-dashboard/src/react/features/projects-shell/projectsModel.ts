@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -40,6 +40,10 @@ export interface ShellProject {
     color?: string;
     /** Archived projects are listed apart, under a collapsed Archived section. */
     archived?: boolean;
+    /** Pinned on its server (shared with every client); unset when the server doesn't say (older servers). */
+    pinned?: boolean;
+    /** Place in the user's order on its server (ProjectService.ReorderProjects); unset on older servers. */
+    sortOrder?: number;
 }
 
 export interface ProjectSection {
@@ -55,6 +59,7 @@ export interface ProjectSection {
 
 function compareProjects(a: ShellProject, b: ShellProject): number {
     if (a.kind !== b.kind) {return a.kind === 'group' ? -1 : 1;}
+    if (a.sortOrder !== undefined && b.sortOrder !== undefined && a.sortOrder !== b.sortOrder) {return a.sortOrder - b.sortOrder;}
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
 
@@ -73,6 +78,8 @@ function toProject(ws: any): ShellProject | null {
         ...(group && typeof ws.projectIcon === 'string' ? { icon: ws.projectIcon } : {}),
         ...(group && typeof ws.projectColor === 'string' ? { color: ws.projectColor } : {}),
         ...(group && typeof ws.archivedAt === 'string' ? { archived: true } : {}),
+        ...(group && typeof ws.projectPinned === 'boolean' ? { pinned: ws.projectPinned } : {}),
+        ...(group && typeof ws.projectSortOrder === 'number' ? { sortOrder: ws.projectSortOrder } : {}),
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
             serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
@@ -402,9 +409,12 @@ export type ShellRoute =
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
     /** A chat this local project runs in a remote sandbox (by link id). */
-    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string };
+    | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string }
+    /** A `#chat-references/…` link, held until its chat is found (see `DashboardChatReferenceRoute`). */
+    | { kind: 'chat-reference'; hash: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
+    if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
@@ -464,6 +474,38 @@ export function withPanelThread(hash: string, threadId: string | null): string {
     return query ? `${path}?${query}` : path;
 }
 
+/**
+ * The chat a "View thread" style link opens: a `#chat-references/<server>/<workspace>/<process>`
+ * link (not an artifact one) or a `#repos/<selection>/chats/<process>` link; null for anything else.
+ */
+export function linkedChatProcessId(href: string | null | undefined): string | null {
+    if (!href) {return null;}
+    if (href.startsWith('#chat-references/')) {
+        const reference = parseDashboardChatReference(href);
+        return reference && reference.artifactPath === undefined ? reference.processId : null;
+    }
+    const segments = hashSegments(href.split('?')[0]);
+    return segments[0] === 'repos' && segments[2] === 'chats' && segments[3] && segments.length === 4
+        ? decodeSegment(segments[3]) : null;
+}
+
+/**
+ * A project's panel thread id for a chat id: the thread row with that id, a
+ * sandbox thread whose chat it is (`sandbox:<link>` for the linked chat,
+ * `sandbox:<link>:<process>` for another chat in its sandbox), or null when
+ * the project lists no such thread.
+ */
+export function projectThreadIdForChat(
+    chatId: string,
+    threads: readonly { id: string; processId?: string; linkId?: string }[],
+    sandboxLinks: readonly { id: string; processId?: string }[] = [],
+): string | null {
+    if (threads.some(t => t.id === chatId)) {return chatId;}
+    const link = sandboxLinks.find(l => l.processId === chatId);
+    if (link) {return `sandbox:${link.id}`;}
+    return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
+}
+
 export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }
@@ -500,7 +542,11 @@ export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
 // ── Pinned ───────────────────────────────────────────────────────────────────
 
-/** Pinned projects and chats, kept per browser (a POC: no server storage). */
+/**
+ * Pinned chats, kept per browser. Projects pin on their server
+ * (`ShellProject.pinned`); project keys stay here only for servers too old to
+ * say, and are moved to the server once it does (`effectivePinned`).
+ */
 export const PINNED_KEY = 'coc-projects-shell-pinned';
 
 export type PinRef = { kind: 'project'; selectionId: string } | { kind: 'chat'; taskId: string };
@@ -546,6 +592,71 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
         }
     }
     return out;
+}
+
+/**
+ * The pin keys the sidebar shows, in order: projects pinned on their server
+ * (local first, then remote servers, each in the user's order), then the
+ * browser's own keys (chats, and projects on servers that don't keep pins).
+ * Also returns the browser's project keys a server now keeps, to move there.
+ */
+export function effectivePinned(local: readonly string[], projects: readonly ShellProject[]): { pinned: string[]; toMigrate: ShellProject[] } {
+    const byKey = new Map(projects.map(p => [pinKey({ kind: 'project', selectionId: p.selectionId }), p]));
+    const serverPinned = projects.filter(p => p.pinned === true);
+    const serverKeys = serverPinned.map(p => pinKey({ kind: 'project', selectionId: p.selectionId }));
+    const toMigrate: ShellProject[] = [];
+    const rest: string[] = [];
+    for (const key of local) {
+        const project = byKey.get(key);
+        if (project?.pinned !== undefined) {
+            if (!project.pinned) {toMigrate.push(project);}
+            continue;
+        }
+        rest.push(key);
+    }
+    return { pinned: [...serverKeys, ...rest], toMigrate };
+}
+
+/** Pins and places the sidebar shows before the server confirms them. */
+export interface ProjectOverrides {
+    pinned: Readonly<Record<string, boolean>>;
+    sortOrder: Readonly<Record<string, number>>;
+}
+
+export const NO_PROJECT_OVERRIDES: ProjectOverrides = { pinned: {}, sortOrder: {} };
+
+/** Sections with the pending pins and places applied, re-sorted. */
+export function applyProjectOverrides(sections: readonly ProjectSection[], overrides: ProjectOverrides): ProjectSection[] {
+    if (Object.keys(overrides.pinned).length === 0 && Object.keys(overrides.sortOrder).length === 0) {return [...sections];}
+    return sections.map(section => ({
+        ...section,
+        projects: section.projects.map(p => ({
+            ...p,
+            ...(p.selectionId in overrides.pinned ? { pinned: overrides.pinned[p.selectionId] } : {}),
+            ...(p.selectionId in overrides.sortOrder ? { sortOrder: overrides.sortOrder[p.selectionId] } : {}),
+        })).sort(compareProjects),
+    }));
+}
+
+/**
+ * Places for a dragged list: the projects keep the sort_order values they
+ * hold, handed out in the new order (as the server's ReorderProjects does).
+ */
+export function reorderedSortOrders(projects: readonly ShellProject[], newOrder: readonly string[]): Record<string, number> {
+    const slots = projects.map(p => p.sortOrder ?? 0).sort((a, b) => a - b);
+    return Object.fromEntries(newOrder.map((selectionId, i) => [selectionId, slots[i] ?? 0]));
+}
+
+/**
+ * The new order after dragging `moved` onto `target` (above or below it).
+ * Returns null when nothing moves.
+ */
+export function reorderIds(ids: readonly string[], moved: string, target: string, position: 'above' | 'below'): string[] | null {
+    if (moved === target || !ids.includes(moved) || !ids.includes(target)) {return null;}
+    const rest = ids.filter(id => id !== moved);
+    const at = rest.indexOf(target) + (position === 'below' ? 1 : 0);
+    const next = [...rest.slice(0, at), moved, ...rest.slice(at)];
+    return next.every((id, i) => id === ids[i]) ? null : next;
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────────

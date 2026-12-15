@@ -387,6 +387,19 @@ pub(super) const PROCESSES_ACTIVITY_INDEXES: &str = r#"
                 ON processes(last_event_at DESC);
         "#;
 
+/// Chat list heads (`listProcessHeads`): every column the list sorts, counts
+/// and filters on, plus two flags derived from `metadata`, so the read never
+/// touches a `processes` row. Rows keep large values (`full_prompt`,
+/// `metadata`) before the late columns, and walking their overflow pages cost
+/// ~90 ms of blocked event loop per list on a 4,000-chat project.
+pub(super) const PROCESSES_HEADS_INDEX: &str = r#"
+            CREATE INDEX IF NOT EXISTS idx_processes_ws_heads
+                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,
+                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),
+                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0
+                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))
+        "#;
+
 pub(super) const SENTINEL_MIRROR_DELIVERY_INDEXES: &str = r#"
             CREATE INDEX IF NOT EXISTS idx_sentinel_mirror_deliveries_sending
                 ON sentinel_mirror_deliveries(seq) WHERE state = 'sending';

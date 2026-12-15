@@ -17,7 +17,7 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
  * unreachable server never fails the listing and reports its last-known repos
  * (cached in memory) flagged `online: false`.
  *
- * Starting a chat on a remote uses that remote's normal `POST /api/queue` (or
+ * Starting a chat on a remote uses that remote's normal ChatService.CreateChat (`task`) (or
  * `POST /api/ralph-launch`) with no local fallback.
  *
  * Output is deliberately minimal: names, IDs, server display name/kind and
@@ -77,7 +77,7 @@ export interface WorkspaceDirectoryListing {
 
 export interface RemoteChatRequest {
     serverId: string;
-    /** `queue` → `POST /api/queue`; `ralph` → `POST /api/ralph-launch`. */
+    /** `queue` → ChatService.CreateChat (`task`); `ralph` → `POST /api/ralph-launch`. */
     kind: 'queue' | 'ralph';
     body: Record<string, unknown>;
     resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
@@ -743,7 +743,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch {
                 throw new RemoteChatAdmissionError('Remote destination changed before admission. The chat was not started.', 'not-started');
             }
-            const path = '/api/queue';
+            // ChatService.CreateChat over Connect's plain JSON POST: `task` is the queue body.
+            const path = '/rpc/coc.v1.ChatService/CreateChat';
             let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
             if (request.resultOrigin && options.remoteResults) {
                 const launch = request.kind === 'ralph' ? remoteRalphLaunchBody.parse({
@@ -769,7 +770,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             try {
                 body = request.kind === 'ralph'
                     ? await remoteRalphLaunch(target.effectiveUrl, request.body as Record<string, unknown>)
-                    : await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: request.body });
+                    : await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: { task: request.body } });
             } catch (err) {
                 // A timeout, lost response or server-side error may follow durable
                 // admission. Only a definitive client rejection proves non-admission.
@@ -799,7 +800,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 return { serverIdentity, processId: body.processId, ...(typeof body.sessionId === 'string' ? { sessionId: body.sessionId } : {}),
                     ...(resultDelivery ? { resultDelivery } : {}) };
             }
-            const taskId = body?.task?.id;
+            const chatId: unknown = body?.chat?.id;
+            const taskId = body?.chat?.queue?.id ?? (typeof chatId === 'string' && chatId.startsWith('queue_') ? chatId.slice('queue_'.length) : undefined);
             if (!isRemoteId(taskId) || !isRemoteId(toQueueProcessId(taskId))) {
                 throw new RemoteChatAdmissionError(`Remote server "${label}" returned an invalid task identity. Admission is uncertain; inspect the remote chat list. Do not launch a duplicate job.`, 'uncertain');
             }

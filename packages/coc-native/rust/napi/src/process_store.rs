@@ -256,6 +256,7 @@ impl NativeProcessStoreHandle {
         workspace_id: Option<String>,
         limit: i64,
         before_turn_index: Option<i64>,
+        light: Option<bool>,
     ) -> Result<Option<NativeProcessHistoryPage>> {
         process::get_process_history(
             &self.database,
@@ -263,6 +264,7 @@ impl NativeProcessStoreHandle {
             workspace_id.as_deref(),
             limit,
             before_turn_index,
+            light.unwrap_or(false),
         )
         .map(|page| page.map(history))
         .map_err(to_napi_error)

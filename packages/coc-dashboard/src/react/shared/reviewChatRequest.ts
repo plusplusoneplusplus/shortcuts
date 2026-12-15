@@ -1,5 +1,6 @@
 import type { CocClient, EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
 import type { AttachmentPayload } from '../types/attachments';
+import { queueApi } from '../api/queue';
 
 export interface ReviewChatComposerSendOptions {
     mode?: string;
@@ -29,7 +30,7 @@ export async function enqueueReviewChat(
     pullRequestChat: PullRequestChatContext,
     options: ReviewChatComposerSendOptions,
 ): Promise<string | null> {
-    const res = await client.queue.enqueue({
+    const res = await queueApi(client).enqueue({
         type: 'chat',
         priority: 'normal',
         payload: {

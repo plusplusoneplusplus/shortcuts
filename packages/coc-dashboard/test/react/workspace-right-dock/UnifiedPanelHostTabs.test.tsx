@@ -176,6 +176,26 @@ describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
             .toEqual(['unified-panel-host-tab-threads']);
     });
 
+    it('selects the requested host tab for each new request', () => {
+        const id = openFile('src/a.ts');
+        const hostTabs = [
+            { id: 'threads', label: 'Threads', content: <div data-testid="host-threads">threads</div> },
+            { id: 'context', label: 'Context', content: <div data-testid="host-context">context</div> },
+        ];
+        const ui = (request: { id: string; seq: number } | null) => <UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={dockStub()} hostTabs={hostTabs} hostActiveRequest={request} />;
+        const view = render(ui(null));
+        fireEvent.click(screen.getByTestId(`unified-panel-tab-${id}`));
+        expect(hostShown('threads')).toBe(false);
+        view.rerender(ui({ id: 'threads', seq: 1 }));
+        expect(hostShown('threads')).toBe(true);
+        // The user can still switch away; only a new request selects it again.
+        fireEvent.click(screen.getByTestId('unified-panel-host-tab-context'));
+        view.rerender(ui({ id: 'threads', seq: 1 }));
+        expect(hostShown('context')).toBe(true);
+        view.rerender(ui({ id: 'threads', seq: 2 }));
+        expect(hostShown('threads')).toBe(true);
+    });
+
     it('switches between host tabs and to a resource tab and back', () => {
         const id = openFile('src/a.ts');
         renderPanel();

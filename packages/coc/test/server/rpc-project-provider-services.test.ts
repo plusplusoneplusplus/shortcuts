@@ -74,6 +74,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
                     loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
                 },
                 getDefaultProvider: () => 'copilot',
+                checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'Claude SDK is not installed.' } }),
             });
         });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
@@ -144,6 +145,46 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         const page1 = await projects.listProjects({ pageSize: 1 });
         expect(page1.projects.map(p => p.id)).toEqual([a.id]);
         expect((await projects.listProjects({ pageSize: 1, pageToken: page1.nextPageToken })).projects.map(p => p.id)).toEqual([b.id]);
+    });
+
+    it('saves the user order with ReorderProjects; pins land on top of Pinned; new projects come first', async () => {
+        const projects = client(ProjectService);
+        deps.onProjectsReordered = vi.fn();
+        const make = async (name: string) => (await projects.createProject({ name })).project!.id;
+        const a = await make('Alpha');
+        const b = await make('Beta');
+        const c = await make('Gamma');
+        const ids = async () => (await projects.listProjects({})).projects.map(p => p.id);
+        // Nothing saved: by name.
+        expect(await ids()).toEqual([a, b, c]);
+
+        const res = await projects.reorderProjects({ projectIds: [c, a, b] });
+        expect(res.projects.map(p => [p.id, p.sortOrder])).toEqual([[c, 0], [a, 1], [b, 2]]);
+        expect(await ids()).toEqual([c, a, b]);
+        expect(deps.onProjectsReordered).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'project-order.json'), 'utf-8')).order).toEqual([c, a, b]);
+
+        // Moving a subset keeps the others in place; unknown ids are skipped.
+        await projects.reorderProjects({ projectIds: [b, 'group-gone', c] });
+        expect(await ids()).toEqual([b, a, c]);
+
+        // Pinning puts the project on top of Pinned; reordering doesn't unpin it.
+        await projects.updateProject({ project: { id: c, pinned: true }, updateMask: { paths: ['pinned'] } });
+        await projects.updateProject({ project: { id: a, pinned: true }, updateMask: { paths: ['pinned'] } });
+        expect(await ids()).toEqual([a, c, b]);
+        // A list mixing sections swaps their places, but pinned projects still list first.
+        await projects.reorderProjects({ projectIds: [b, a] });
+        expect((await projects.listProjects({})).projects.map(p => [p.id, p.pinned])).toEqual([[c, true], [a, true], [b, false]]);
+        expect((await projects.getProject({ id: c })).project!.sortOrder).toBe(0);
+        await projects.reorderProjects({ projectIds: [a, c] });
+
+        // A new project goes first among the unpinned.
+        const d = await make('Delta');
+        expect(await ids()).toEqual([a, c, d, b]);
+        expect((await projects.listProjects({})).projects.map(p => p.sortOrder)).toEqual([0, 1, 2, 3]);
+
+        const err = await projects.reorderProjects({ projectIds: [a, a] }).catch(e => e);
+        expect(ConnectError.from(err).code).toBe(Code.InvalidArgument);
     });
 
     it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
@@ -247,5 +288,15 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect(copilot.models.length).toBeGreaterThan(0);
         expect(copilot.models.every(m => m.id && m.name)).toBe(true);
         expect(providers[1]).toMatchObject({ available: false, unavailableReason: 'Codex SDK is not installed.', models: [] });
+    });
+
+    it('checks every SDK, turned-off providers too, only when asked', async () => {
+        const plain = await client(ProviderService).listProviders({ includeDisabled: true, statusOnly: true });
+        expect(plain.providers.every(p => !p.sdkAvailable && !p.sdkError)).toBe(true);
+        const { providers } = await client(ProviderService).listProviders({ includeDisabled: true, statusOnly: true, checkSdk: true });
+        const byId = Object.fromEntries(providers.map(p => [p.id, p]));
+        expect(byId.copilot).toMatchObject({ sdkAvailable: true, sdkError: '' });
+        expect(byId.claude).toMatchObject({ enabled: false, sdkAvailable: false, sdkError: 'Claude SDK is not installed.' });
+        expect(byId.codex).toMatchObject({ sdkAvailable: false, sdkError: '' });
     });
 });

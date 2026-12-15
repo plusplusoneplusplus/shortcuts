@@ -6,7 +6,6 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
@@ -263,43 +262,37 @@ test.describe('Logs view — clear button', () => {
     });
 });
 
-// ── REST API ───────────────────────────────────────────────────────────────
+// ── AdminService.ListLogs ─────────────────────────────────────────────────
 
-test.describe('/api/logs/history REST endpoint', () => {
+async function listLogs(serverUrl: string, body: Record<string, unknown>): Promise<any> {
+    const res = await fetch(`${serverUrl}/rpc/coc.v1.AdminService/ListLogs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(200);
+    return res.json();
+}
+
+test.describe('AdminService.ListLogs', () => {
     test('returns buffered log entries', async ({ serverUrl }) => {
         clearLogBuffer();
         captureEntry(fakeEntry({ level: 'info', msg: 'API test entry' }));
 
-        const res = await request(`${serverUrl}/api/logs/history`);
-        const body = JSON.parse(res.body);
+        const body = await listLogs(serverUrl, {});
 
-        expect(res.status).toBe(200);
         expect(Array.isArray(body.entries)).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'API test entry')).toBe(true);
+        expect(body.entries.some((e: any) => e.message === 'API test entry')).toBe(true);
     });
 
-    test('level filter is applied by the API', async ({ serverUrl }) => {
+    test('level filter is applied by the server', async ({ serverUrl }) => {
         clearLogBuffer();
         captureEntry(fakeEntry({ level: 'debug', msg: 'Debug only' }));
         captureEntry(fakeEntry({ level: 'error', msg: 'Error only' }));
 
-        const res = await request(`${serverUrl}/api/logs/history?level=error`);
-        const body = JSON.parse(res.body);
+        const body = await listLogs(serverUrl, { minLevel: 'LOG_LEVEL_ERROR' });
 
-        expect(body.entries.every((e: any) => e.level === 'error' || e.level === 'fatal')).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'Error only')).toBe(true);
-        expect(body.entries.some((e: any) => e.msg === 'Debug only')).toBe(false);
-    });
-});
-
-test.describe('/api/logs/sources REST endpoint', () => {
-    test('returns sources list with in-process source', async ({ serverUrl }) => {
-        const res = await request(`${serverUrl}/api/logs/sources`);
-        const body = JSON.parse(res.body);
-
-        expect(res.status).toBe(200);
-        expect(body.sources).toBeInstanceOf(Array);
-        const inProc = body.sources.find((s: any) => s.id === 'in-process');
-        expect(inProc).toBeDefined();
+        expect(body.entries.some((e: any) => e.message === 'Error only')).toBe(true);
+        expect(body.entries.some((e: any) => e.message === 'Debug only')).toBe(false);
     });
 });

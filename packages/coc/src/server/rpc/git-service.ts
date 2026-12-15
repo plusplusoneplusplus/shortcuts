@@ -5,13 +5,14 @@
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
+import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, ResetMode,
+    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, NotesAutoCommitStatusSchema, ResetMode,
     type Commit, type FileChange, type RunRequest, type RunResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
@@ -32,7 +33,7 @@ import { resolveDefaultModel } from '../preferences/repository';
 import { createWorktreeOps } from '../worktree/worktree-ops';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
-import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
+import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
     store: ProcessStore;
@@ -136,6 +137,17 @@ async function withConnectErrors<T>(work: () => Promise<T>): Promise<T> {
     } catch (err) {
         throw connectError(err);
     }
+}
+
+/** Notes auto-commit state as NotesAutoCommitStatus. */
+export function toAutoCommitStatus(state: NotesAutoCommitState) {
+    return create(NotesAutoCommitStatusSchema, {
+        enabled: state.enabled,
+        intervalMs: BigInt(state.intervalMs),
+        lastCommittedAt: state.lastCommittedAt ? timestampFromDate(new Date(state.lastCommittedAt)) : undefined,
+        error: state.error ?? '',
+        gitInitialized: state.gitInitialized,
+    });
 }
 
 export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitService> {
@@ -513,6 +525,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                             ...rows(st.untracked, ChangeStage.UNTRACKED, FileStatus.UNTRACKED),
                         ],
                         uninitialized: !st.initialized,
+                        autoCommit: deps.notesGitTimerManager && deps.dataDir
+                            ? toAutoCommitStatus(await deps.notesGitTimerManager.status(req.repoId, deps.dataDir))
+                            : undefined,
                     };
                 });
             }
@@ -769,6 +784,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         async run(req) {
             if (req.notes) {return runNotes(req.repoId, req.op);}
             if (req.op.case && notesOnly.has(req.op.case)) {throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);}
+            if (req.op.case === 'clone') {return clone(req.op.value);}
             const ws = await workspace(req.repoId);
             try {
                 return await run(ws, req.op);
@@ -777,6 +793,16 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             }
         },
     };
+}
+
+/** Run{clone}: clone into a folder on this server; not tied to a repo. git's own error reaches the caller verbatim. */
+async function clone(op: { url: string; parentDir: string; dirName: string }) {
+    if (!op.url.trim() || !op.parentDir.trim()) {throw new ConnectError('url and parent_dir are required', Code.InvalidArgument);}
+    try {
+        return { success: true, clonedPath: await cloneInto(op) };
+    } catch (err) {
+        throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Internal);
+    }
 }
 
 function toWorktree(w: WorktreeMetadata) {

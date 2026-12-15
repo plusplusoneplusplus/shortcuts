@@ -1,7 +1,17 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { NotesAutoCommitTimer } from './notes-git-autocommit';
 import { getNotesRoot } from '../notes-paths';
 import { readRepoPreferences } from '../../preferences-handler';
+
+export interface NotesAutoCommitState {
+    enabled: boolean;
+    intervalMs: number;
+    lastCommittedAt: string | null;
+    error: string | null;
+    gitInitialized: boolean;
+}
 
 /** Default auto-commit interval: 30 minutes. */
 export const DEFAULT_AUTOCOMMIT_INTERVAL_MS = 30 * 60 * 1_000;
@@ -56,6 +66,36 @@ export class NotesGitTimerManager {
                 this.startForWorkspace(ws.id, notesDir, intervalMs);
             }
         }
+    }
+
+    /**
+     * Match one workspace's timer to its `notesGit.autoCommit` preference:
+     * start it, restart it with a new interval, or stop it. Called whenever
+     * the workspace's preferences change.
+     */
+    configureWorkspace(wsId: string, dataDir: string): void {
+        const autoCommit = readRepoPreferences(dataDir, wsId).notesGit?.autoCommit;
+        if (!autoCommit?.enabled) {
+            this.stopForWorkspace(wsId);
+            return;
+        }
+        const intervalMs = autoCommit.intervalMs ?? DEFAULT_AUTOCOMMIT_INTERVAL_MS;
+        if (this.timers.get(wsId)?.intervalMs === intervalMs) {return;}
+        this.startForWorkspace(wsId, getNotesRoot(dataDir, wsId), intervalMs);
+    }
+
+    /** What GitService.GetStatus (notes) reports about auto-commit. */
+    async status(wsId: string, dataDir: string): Promise<NotesAutoCommitState> {
+        const autoCommit = readRepoPreferences(dataDir, wsId).notesGit?.autoCommit;
+        const { committedAt, error } = this.timers.get(wsId)?.getLastResult() ?? { committedAt: null, error: null };
+        const gitInitialized = await fs.promises.access(path.join(getNotesRoot(dataDir, wsId), '.git')).then(() => true, () => false);
+        return {
+            enabled: autoCommit?.enabled ?? false,
+            intervalMs: autoCommit?.intervalMs ?? DEFAULT_AUTOCOMMIT_INTERVAL_MS,
+            lastCommittedAt: committedAt,
+            error,
+            gitInitialized,
+        };
     }
 
     /** Stop all running timers. Call during server shutdown. */

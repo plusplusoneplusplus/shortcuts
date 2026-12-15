@@ -12,6 +12,7 @@ import {
     type QueueStatusDependencies,
     resolveWorkspaceIdFromWorkspaces,
     type QueueSubmitDependencies,
+    type WorkspaceRow,
 } from '../../src/commands/queue';
 import type {
     EnqueueTaskRequest,
@@ -20,7 +21,6 @@ import type {
     QueueListResponse,
     QueueTaskResponse,
     QueueTaskSummary,
-    WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 
 function memoryWritable() {
@@ -38,13 +38,11 @@ function memoryWritable() {
 }
 
 function makeClient(options: {
-    workspaces?: WorkspacesResponse['workspaces'];
+    workspaces?: WorkspaceRow[];
     enqueue?: (request: EnqueueTaskRequest) => Promise<EnqueueTaskResponse>;
 } = {}): QueueSubmitDependencies['client'] {
     return {
-        workspaces: {
-            list: vi.fn().mockResolvedValue({ workspaces: options.workspaces ?? [] }),
-        },
+        listWorkspaces: vi.fn().mockResolvedValue(options.workspaces ?? []),
         queue: {
             enqueue: vi.fn(options.enqueue ?? (async () => ({ task: { id: 'queue-abc123', status: 'queued' } }))),
         },

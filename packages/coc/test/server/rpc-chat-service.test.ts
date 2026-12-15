@@ -9,7 +9,7 @@ import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
@@ -50,6 +50,17 @@ describe('turnToMessage', () => {
         expect(message.parts[3].kind.value).toMatchObject({ text: 'Proceed?', options: ['Yes', 'No'] });
     });
 
+    it('keeps a tool call\'s start arguments when its finished row has none (Copilot)', () => {
+        const call = { id: 'c1', name: 'sql', status: 'running' as const, startTime: new Date(), args: { query: 'UPDATE todos SET status = \'done\'' } };
+        const message = turnToMessage('p1', turn(1, 'assistant', '', {
+            timeline: [
+                { type: 'tool-start', timestamp: new Date(), toolCall: call },
+                { type: 'tool-complete', timestamp: new Date(), toolCall: { ...call, status: 'completed', args: {}, result: 'ok' } },
+            ],
+        }));
+        expect(message.parts[0].kind.value).toMatchObject({ inputJson: JSON.stringify(call.args), title: call.args.query, status: ToolCallStatus.SUCCEEDED });
+    });
+
     it('names the chat that posted a relayed user message', () => {
         const relayed = { ...turn(4, 'user', 'Done: PR merged'), turnSource: { source: 'chat' as const, chatId: 'thread-1', title: 'Fix login', role: 'thread' as const } };
         expect(turnToMessage('p1', relayed).relatedChat).toMatchObject({ chatId: 'thread-1', title: 'Fix login', role: 'from_thread' });
@@ -73,6 +84,42 @@ describe('turnToMessage', () => {
     });
 });
 
+describe('headIsListedOut', () => {
+    const head = (over: Record<string, unknown> = {}) => ({
+        id: 'c', type: 'chat', status: 'completed', archived: false, startTime: new Date('2026-12-01T00:00:00Z'),
+        lastEventAt: new Date('2026-12-10T00:00:00Z'), hasDreamStep: false, hasOpenMarks: false, ...over,
+    }) as Parameters<typeof headIsListedOut>[0];
+    const group = { name: 'App', members: [], adoptedAt: '2026-12-11T00:00:00Z' } as unknown as Parameters<typeof headIsListedOut>[1];
+    const hideDone = { includeDone: false };
+
+    it('drops archived and unpinned chats where those are filtered out', () => {
+        expect(headIsListedOut(head({ archived: true }), undefined, { includeDone: true })).toBe(true);
+        expect(headIsListedOut(head({ archived: true }), undefined, { includeDone: true, includeArchived: true })).toBe(false);
+        expect(headIsListedOut(head(), undefined, { includeDone: true, pinnedOnly: true })).toBe(true);
+        expect(headIsListedOut(head({ pinnedAt: '2026-12-01T00:00:00Z' }), undefined, { includeDone: true, pinnedOnly: true })).toBe(false);
+    });
+
+    it('drops chats quiet since before the project was adopted, as done', () => {
+        expect(headIsListedOut(head(), group, hideDone)).toBe(true);
+        expect(headIsListedOut(head({ lastEventAt: new Date('2026-12-12T00:00:00Z') }), group, hideDone)).toBe(false);
+        expect(headIsListedOut(head(), undefined, hideDone)).toBe(false);
+        expect(headIsListedOut(head(), group, { includeDone: true })).toBe(false);
+    });
+
+    it('keeps chats whose state could differ from the columns', () => {
+        expect(headIsListedOut(head({ hasOpenMarks: true }), group, hideDone)).toBe(false);
+        for (const status of ['running', 'queued', 'cancelling']) {
+            expect(headIsListedOut(head({ status }), group, hideDone)).toBe(false);
+        }
+    });
+
+    it('follows a thread mark over the adoption time', () => {
+        const marked = (mark: { resolved: boolean; at: string }) => ({ ...group, threadMarks: { c: mark } }) as unknown as Parameters<typeof headIsListedOut>[1];
+        expect(headIsListedOut(head(), marked({ resolved: false, at: '2026-12-11T00:00:00Z' }), hideDone)).toBe(false);
+        expect(headIsListedOut(head({ lastEventAt: new Date('2026-12-12T00:00:00Z') }), marked({ resolved: true, at: '2026-12-13T00:00:00Z' }), hideDone)).toBe(true);
+    });
+});
+
 describe('Connect RPC: ChatService', () => {
     let tmpDir: string;
     let entries: ProcessIndexEntry[];
@@ -82,6 +129,8 @@ describe('Connect RPC: ChatService', () => {
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
     let queueCalls: unknown[][] = [];
+    /** Task bodies CreateChat enqueued. */
+    let enqueued: unknown[] = [];
     let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
@@ -114,11 +163,14 @@ describe('Connect RPC: ChatService', () => {
 
     /** Workspace each summaries read asked for; '*' for an unscoped read. */
     const summaryScopes: string[] = [];
+    /** Ids summaries reads were narrowed to. */
+    const summaryIds: string[] = [];
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
-        getProcessSummaries: async (filter?: { workspaceId?: string }) => {
+        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[] }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
-            const list = entries.filter(e => !filter?.workspaceId || e.workspaceId === filter.workspaceId);
+            if (filter?.ids) {summaryIds.push(...filter.ids);}
+            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId) && (!filter?.ids || filter.ids.includes(e.id)));
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
@@ -151,6 +203,7 @@ describe('Connect RPC: ChatService', () => {
         turns = new Map();
         rest = [];
         queueCalls = [];
+        enqueued = [];
         restReplies = {};
         fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
@@ -165,11 +218,6 @@ describe('Connect RPC: ChatService', () => {
                     const reply = canned();
                     res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' });
                     res.end(JSON.stringify(reply.body));
-                    return;
-                }
-                if (req.url === '/api/queue') {
-                    res.writeHead(201, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify({ task: { id: 'task-9' } }));
                     return;
                 }
                 if (req.url?.includes('missing')) {
@@ -259,6 +307,10 @@ describe('Connect RPC: ChatService', () => {
             queue: {
                 task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
                 cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
+                create: async (body: unknown) => { enqueued.push(body); return { task: { id: 'task-9' } }; },
+                detail: async (id: string) => QUEUED_TASKS.has(id) ? { task: { id, type: 'chat', status: 'queued' } } : undefined,
+                providerChoices: async (id: string) => { queueCalls.push(['providerChoices', id]); return ['auto', 'codex']; },
+                setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
@@ -340,6 +392,28 @@ describe('Connect RPC: ChatService', () => {
         expect(inbox.chats.map(c => c.id).sort()).toEqual(['g2', 't1']);
     });
 
+    it('reads summaries only for chats a list can show when the store lists heads', async () => {
+        const listing = await chats().listChats({ projectId: PROJECT });
+        const done = await chats().listChats({ projectId: PROJECT, includeDone: true });
+        // Heads as the SQLite store derives them from the same rows.
+        (store as { listProcessHeads?: unknown }).listProcessHeads = async ({ workspaceId }: { workspaceId: string }) => entries
+            .filter(e => e.workspaceId === workspaceId)
+            .map(e => ({
+                id: e.id, type: e.type, status: e.status, archived: !!e.archived, pinnedAt: e.pinnedAt,
+                startTime: new Date(e.startTime), lastEventAt: e.activityAt ? new Date(e.activityAt) : undefined,
+                hasDreamStep: false, hasOpenMarks: (e.pendingAskUserCount ?? 0) > 0 || !!e.resolution,
+            }));
+        try {
+            summaryIds.length = 0;
+            expect((await chats().listChats({ projectId: PROJECT })).chats).toEqual(listing.chats);
+            // t-old went quiet before the project was adopted: done, so never read.
+            expect(summaryIds.sort()).toEqual(['orch', 't1']);
+            expect((await chats().listChats({ projectId: PROJECT, includeDone: true })).chats).toEqual(done.chats);
+        } finally {
+            delete (store as { listProcessHeads?: unknown }).listProcessHeads;
+        }
+    });
+
     it('lists only pinned chats outside any project with pinned_only', async () => {
         addProcess({ id: 't-pinned', workspaceId: PROJECT, title: 'Pinned thread', parentProcessId: 'orch', pinnedAt: '2026-12-12T21:00:00Z' });
         const sidebar = await chats().listChats({ pinnedOnly: true, includeDone: true });
@@ -374,11 +448,14 @@ describe('Connect RPC: ChatService', () => {
     it('lists messages from one history page only, clamping big page sizes', async () => {
         const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
         const limits: Array<number | undefined> = [];
+        const heavy: string[] = [];
         let fullReads = 0;
         Object.assign(store, {
             getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
-            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number; light?: boolean } = {}) => {
                 limits.push(options.limit);
+                // Chat views never read the stored result or full prompt.
+                if (!options.light) {heavy.push(id);}
                 return real.getProcessHistory.call(store, id, ws, options);
             },
         });
@@ -394,6 +471,7 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
             expect(limits).toEqual([1, 200, 20, 20]);
             expect(fullReads).toBe(0);
+            expect(heavy).toEqual([]);
         } finally {
             Object.assign(store, real);
         }
@@ -401,8 +479,8 @@ describe('Connect RPC: ChatService', () => {
 
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
-        expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(enqueued[0]).toMatchObject({ type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } });
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toBeUndefined();
         expect(chat).toMatchObject({ id: 'queue_task-9', kind: ChatKind.THREAD, state: ChatState.WORKING, parentChatId: 'orch' });
         expect(message?.parts[0].kind.value).toBe('Add tests');
     });
@@ -410,15 +488,16 @@ describe('Connect RPC: ChatService', () => {
     it('makes the first chat of a project without one its project chat', async () => {
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [] }));
         const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Plan the work' });
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toEqual({ orchestrator: true });
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toEqual({ orchestrator: true });
         expect(chat?.kind).toBe(ChatKind.PROJECT_CHAT);
     });
 
     it('keeps a project chat that is still queued, so the next chat becomes a thread', async () => {
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'queue_task-1' }));
         const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Buy seeds' });
-        expect(rest.map(r => [r.method, r.url])).toEqual([['POST', '/api/queue']]);
-        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(rest).toEqual([]);
+        expect(enqueued).toHaveLength(1);
+        expect((enqueued[0] as { payload: { context?: unknown } }).payload.context).toBeUndefined();
         expect(chat).toMatchObject({ kind: ChatKind.THREAD, parentChatId: 'queue_task-1' });
     });
 
@@ -429,6 +508,15 @@ describe('Connect RPC: ChatService', () => {
         expect(chat).toMatchObject({ id: 'queue_task-5', state: ChatState.IDLE });
         addProcess({ id: 'g3', workspaceId: GLOBAL, status: 'cancelled', activityAt: '2026-12-12T22:00:00Z' });
         expect((await chats().getChat({ id: 'g3' })).chat?.state).toBe(ChatState.IDLE);
+    });
+
+    it('reads and changes a queued chat\'s provider', async () => {
+        const { chat } = await chats().getChat({ id: 'queue_task-5', includeQueueProviders: true });
+        expect(chat?.queue?.providerChoices).toEqual(['auto', 'codex']);
+        await chats().updateChat({ chat: { id: 'queue_task-5', queue: { provider: 'codex' } }, updateMask: { paths: ['queue.provider'] } });
+        expect(queueCalls).toEqual([['providerChoices', 'task-5'], ['setProvider', 'task-5', 'codex']]);
+        await expect(chats().updateChat({ chat: { id: 'queue_task-5', queue: {} }, updateMask: { paths: ['queue.provider'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('reports the model a chat last ran on when it was started without one', async () => {
@@ -523,7 +611,7 @@ describe('Connect RPC: ChatService', () => {
 
         it('creates a chat with a mode and attachments in the queue payload', async () => {
             await chats().createChat({ text: 'Hi', mode: ChatMode.ASK, attachments: [{ name: 'a.txt', mimeType: 'text/plain', data: new Uint8Array([104, 105]) }] });
-            expect(rest[0].body).toMatchObject({ payload: { mode: 'ask', attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' }] } });
+            expect(enqueued[0]).toMatchObject({ payload: { mode: 'ask', attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' }] } });
         });
 
         it('shows a user turn\'s images as attachments', async () => {
@@ -711,7 +799,7 @@ describe('Connect RPC: ChatService', () => {
             expect(rest.find(r => r.url === '/api/processes/g1/message')?.body).toMatchObject({ content: 'Spec it', skillNames: ['draft'] });
             rest.length = 0;
             await chats().createChat({ text: 'Spec it', skills: ['draft'] });
-            expect(rest[0].body).toMatchObject({ payload: { context: { skills: ['draft'] } } });
+            expect(enqueued[0]).toMatchObject({ payload: { context: { skills: ['draft'] } } });
         });
 
         it('compacts a chat with instructions, and says when it can\'t', async () => {

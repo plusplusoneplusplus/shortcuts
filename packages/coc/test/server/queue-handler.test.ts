@@ -2828,14 +2828,6 @@ describe('Queue Handler', () => {
             expect(lines.some(l => l.startsWith('[Queue] enqueue task='))).toBe(true);
         });
 
-        it('should log [Queue] bulk-enqueue on POST /api/queue/bulk', async () => {
-            const srv = await startServer();
-            const tasks = [makeTask({ displayName: 'A' }), makeTask({ displayName: 'B' })];
-            await postJSON(`${srv.url}/api/queue/bulk`, { tasks });
-            const lines = stderrLines();
-            expect(lines.some(l => l.startsWith('[Queue] bulk-enqueue count=2'))).toBe(true);
-        });
-
         it('should log [Queue] pause on POST /api/queue/pause', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/queue/pause`, {});

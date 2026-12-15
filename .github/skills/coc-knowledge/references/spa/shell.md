@@ -1192,7 +1192,9 @@ bounds cross-reload staleness.
 ## Feature flags
 
 `featureFlags.ts` holds compile-time flags (`SHOW_WELCOME_TUTORIAL`). Runtime flags come
-from `GET /api/config/runtime` with typed accessors in `utils/config.ts`. Most flag-gated
+from `ServerService.GetServer` (`Server.features`, via `api/runtimeConfig.ts`
+`fetchRuntimeConfig`, which falls back to `GET /api/config/runtime` on servers that
+predate the field) with typed accessors in `utils/config.ts`. Most flag-gated
 features default off.
 
 | Flag | Accessor | Default |
@@ -1471,7 +1473,7 @@ rendered order, exclude tabs hidden under other chats, and run each target throu
 the protected close flow. File reveal retargets the dock to the owning clone and
 uses the existing Explorer active-file tracking path.
 
-Remote-target dialogs additionally fetch the selected server's `/config/runtime`
+Remote-target dialogs additionally fetch the selected server's runtime config
 `gitWorktreeExecutionEnabled` as a **per-target capability signal**, since the local flag
 says nothing about a remote host.
 

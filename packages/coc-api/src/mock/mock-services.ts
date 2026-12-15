@@ -14,6 +14,7 @@ import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, Pro
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
+import { MAX_REORDER_PROJECTS, ProjectReorderError, applyProjectReorder, moveProjectToFront, sortProjectsByOrder } from '../project-order';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
@@ -21,6 +22,7 @@ import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService } from '../events';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
+import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
@@ -38,6 +40,8 @@ import { createMockEnvironmentService, defaultMockEnvironments } from './mock-en
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
+import { createMockContainerMethods } from './mock-container';
+import { createMockDelegationMethods } from './mock-delegation';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
 import { createMockAdminService, defaultMockLogs } from './mock-admin';
@@ -46,6 +50,7 @@ import { SettingService } from '../gen/coc/v1/setting_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mockRefinePrompt } from './mock-automation-extras';
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
@@ -322,7 +327,19 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const delayMs = options.replyDelayMs ?? 60;
     const heartbeatMs = options.heartbeatMs ?? 15_000;
-    const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
+    const changedProject = (p: Project) => { restampProjects(p.id); store.emit({ project: p }); return p; };
+    /** The saved project order (ReorderProjects), as the real server keeps it. */
+    let projectOrder: string[] = [];
+    /** Recompute every sort_order; projects whose place moved (other than `skip`) are sent again. */
+    const restampProjects = (skip?: string) => {
+        sortProjectsByOrder(store.data.projects, projectOrder).forEach((p, i) => {
+            if (p.sortOrder === i) {return;}
+            p.sortOrder = i;
+            if (p.id !== skip) {store.emit({ project: p });}
+        });
+    };
+    restampProjects();
+    const bySortOrder = (a: Project, b: Project) => a.sortOrder - b.sortOrder;
     const startedAt = timestampFromDate(new Date());
     const queues = new Map<string, MockQueueControls>();
     const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
@@ -366,11 +383,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', methods: served ? servedMethods(served) : [] }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [] }) }),
         // The mock keeps no usage history: empty aggregates.
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
+        ...createMockContainerMethods(),
+        ...createMockDelegationMethods(),
         ...createMockTerminals(),
         ...createMockVoice(),
     };
@@ -379,7 +398,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
-            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
+            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(bySortOrder);
             const { items, next } = page(all, req.pageSize, req.pageToken);
             return { projects: items, nextPageToken: next };
         },
@@ -398,7 +417,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.updateMask?.paths.includes('environment_id') && !store.data.environments.some(e => e.id === req.project!.environmentId)) {
                 throw new ConnectError(`unknown environment ${req.project.environmentId}`, Code.InvalidArgument);
             }
+            const wasPinned = target.pinned;
             applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId']);
+            if (target.pinned !== wasPinned) {
+                // A pin or unpin lands the project on top of its new section.
+                projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
+            }
             target.updatedAt = timestampFromDate(new Date());
             return { project: changedProject(target) };
         },
@@ -411,7 +435,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 return { event: { case: 'removedProjectId', value: id } } as WatchProjectsResponse;
             };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchProjectsResponse,
-                () => [...store.data.projects.filter(visible).sort(byRecent).map(send), { event: { case: 'synced', value: true } } as WatchProjectsResponse],
+                () => [...store.data.projects.filter(visible).sort(bySortOrder).map(send), { event: { case: 'synced', value: true } } as WatchProjectsResponse],
                 (e) => {
                     if (e.removedProjectId) {return removed(e.removedProjectId);}
                     if (!e.project) {return undefined;}
@@ -446,10 +470,23 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         listEnvironments: () => ({ environments: store.data.environments }),
+        reorderProjects: (req) => {
+            if (req.projectIds.length > MAX_REORDER_PROJECTS) {throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);}
+            const current = sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id);
+            try {
+                projectOrder = applyProjectReorder(current, req.projectIds);
+            } catch (err) {
+                if (err instanceof ProjectReorderError) {throw new ConnectError(err.message, Code.InvalidArgument);}
+                throw err;
+            }
+            restampProjects();
+            return { projects: store.data.projects.filter(p => !p.archivedAt).sort(bySortOrder) };
+        },
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);
             store.emit({ removedProjectId: req.id });
+            restampProjects();
             for (const chat of store.data.chats.filter(c => c.projectId === req.id)) {
                 store.emit({ removedChatId: chat.id });
                 store.touch(chat, { projectId: '', kind: ChatKind.CHAT, parentChatId: '' });
@@ -472,6 +509,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listProviders: (req) => ({
             providers: store.data.providers.map(p => create(ProviderSchema, {
                 ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
+                ...(req.checkSdk ? { sdkAvailable: p.available, sdkError: p.available ? '' : p.unavailableReason } : {}),
                 // The mock's account quota: Copilot only, like a server with Codex and Claude off.
                 ...(req.quota && p.id === 'copilot' ? { quota: create(ProviderQuotaSchema, { snapshots: [
                     { type: 'premium_interactions', usedRequests: 120, entitlementRequests: 300, remainingPercentage: 0.6 },
@@ -543,7 +581,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return { results: results.slice(0, limit) };
         },
         getChat: (req) => ({ chat: store.chat(req.id) }),
-        createChat: (req) => {
+        createChat: (request) => {
+            const { req, task } = taskChatRequest(request);
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const project = req.projectId ? store.project(req.projectId) : undefined;
             skillsOrThrow(req.repoId, req.skills);
@@ -555,6 +594,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
                 preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
             });
+            if (task) {created.queue = taskQueue(created.id, task);}
             const attachments = keptAttachments(req.attachments);
             if (project && kind === ChatKind.PROJECT_CHAT) {project.projectChatId = created.id;}
             store.data.chats.push(created);
@@ -1044,7 +1084,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const automation: ServiceImpl<typeof AutomationService> = {
         listAutomations: (req) => ({ automations: store.data.automations.filter(a =>
             req.projectId ? inProject(a, req.projectId, req.projectOnly) : req.repoId ? a.repoId === req.repoId : true) }),
-        getAutomation: (req) => ({ automation: automationOf(req.id) }),
+        getAutomation: (req) => ({ automation: automationOf(req.id), ...mockEventStatus(req.includeEvents) }),
         createAutomation: (req) => {
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation?.name.trim() || !req.automation.action?.prompt.trim()) {throw new ConnectError('name and action.prompt are required', Code.InvalidArgument);}
@@ -1062,9 +1102,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const triggers = req.updateMask?.paths.includes('triggers')
                 ? [...req.automation.triggers.filter(t => t.kind.case !== 'api'), ...target.triggers.filter(t => t.kind.case === 'api')]
                 : target.triggers;
-            applyMask(target, { ...req.automation, triggers }, req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
+            const plain = { paths: (req.updateMask?.paths ?? []).filter(p => !MOCK_AUTOMATION_EXTRA_PATHS.includes(p)) };
+            applyMask(target, { ...req.automation, triggers }, plain as typeof req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
+            const { apiToken } = applyAutomationExtras(target, req);
             target.nextRunAt = nextAt(target);
-            return { automation: target };
+            return { automation: target, apiToken };
         },
         deleteAutomation: (req) => {
             automationOf(req.id);
@@ -1087,6 +1129,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock has no dreams: no cards, and running them is NotFound.
         listDreamCards: () => ({ cards: [], automationId: '' }),
         updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
+        refineAutomationPrompt: (req) => mockRefinePrompt(req),
     };
 
     const messagingState = new MockMessaging(new Date(), delayMs);
@@ -1115,7 +1158,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
     const admin = createMockAdminService(defaultMockLogs());
-    const settings = createMockSettingService(defaultMockSettingDefinitions());
+    const settings = createMockSettingService(defaultMockSettingDefinitions(), () => store.data.repos.map(r => r.id));
     const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();

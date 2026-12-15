@@ -131,8 +131,7 @@ test.describe('AI Actions (007)', () => {
 
             // Capture the queue POST response to extract the task ID for mock AI verification
             const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/api/queue') &&
-                !res.url().includes('/bulk') &&
+                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
@@ -154,7 +153,7 @@ test.describe('AI Actions (007)', () => {
 
             // Verify the POST payload
             const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}');
+            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
             expect(reqBody.type).toBe('chat');
             expect(reqBody.displayName).toContain('impl');
 
@@ -164,7 +163,7 @@ test.describe('AI Actions (007)', () => {
             // --- Mock SDK Validation ---
             // Extract the task ID from the queue response and wait for AI execution
             const responseJson = await queueResponse.json();
-            const taskId = ((responseJson.task ?? responseJson) as Record<string, unknown>).id as string;
+            const taskId = responseJson.chat?.queue?.id as string;
             expect(taskId).toBeTruthy();
 
             // Wait for the task to be executed by the mock AI
@@ -220,8 +219,7 @@ test.describe('AI Actions (007)', () => {
 
             // Capture queue POST response to extract task ID for mock AI verification
             const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/api/queue') &&
-                !res.url().includes('/bulk') &&
+                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
@@ -237,7 +235,7 @@ test.describe('AI Actions (007)', () => {
 
             // Verify the POST payload
             const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}');
+            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
             expect(reqBody.type).toBe('custom');
             expect(reqBody.displayName).toContain('Update');
             expect(reqBody.payload.data.prompt).toContain('Add error handling');
@@ -251,7 +249,7 @@ test.describe('AI Actions (007)', () => {
             // --- Mock SDK Validation ---
             // Extract the task ID from the queue response and wait for AI execution
             const responseJson = await queueResponse.json();
-            const taskId = ((responseJson.task ?? responseJson) as Record<string, unknown>).id as string;
+            const taskId = responseJson.chat?.queue?.id as string;
             expect(taskId).toBeTruthy();
 
             // Wait for the task to be executed by the mock AI
@@ -343,8 +341,7 @@ test.describe('AI Actions (007)', () => {
             await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/api/queue') &&
-                !res.url().includes('/bulk') &&
+                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
@@ -368,7 +365,7 @@ test.describe('AI Actions (007)', () => {
             await overlay.locator('button:has-text("Enqueue")').click();
 
             const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}');
+            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
             expect(reqBody.type).toBe('chat');
             // Skill is recorded in payload.context.skills
             expect(reqBody.payload.context).toBeDefined();
@@ -402,8 +399,7 @@ test.describe('AI Actions (007)', () => {
             await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
 
             const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/api/queue') &&
-                !res.url().includes('/bulk') &&
+                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
@@ -429,7 +425,7 @@ test.describe('AI Actions (007)', () => {
             await overlay.locator('button:has-text("Enqueue")').click();
 
             const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}');
+            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
             expect(reqBody.type).toBe('chat');
             expect(reqBody.payload.context.skills).toHaveLength(2);
             expect(reqBody.payload.context.skills).toContain('impl');
@@ -482,8 +478,7 @@ test.describe('AI Actions (007)', () => {
             await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const queueResponsePromise = page.waitForResponse(res =>
-                res.url().includes('/api/queue') &&
-                !res.url().includes('/bulk') &&
+                res.url().includes('/rpc/coc.v1.ChatService/CreateChat') &&
                 res.request().method() === 'POST',
             );
 
@@ -501,7 +496,7 @@ test.describe('AI Actions (007)', () => {
 
             // Verify the POST was fired
             const queueResponse = await queueResponsePromise;
-            const reqBody = JSON.parse(queueResponse.request().postData() || '{}');
+            const reqBody = JSON.parse(queueResponse.request().postData() || '{}').task ?? {};
             expect(reqBody.type).toBe('custom');
             expect(reqBody.payload.data.prompt).toContain('Refactor error handling');
 

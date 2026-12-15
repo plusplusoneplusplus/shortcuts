@@ -6,6 +6,7 @@
  * doesn't fake on `client.queue`.
  */
 import type {
+  EnqueueTaskRequest,
   EnqueueTaskResponse,
   QueueImagesResponse,
   QueueResolvedPromptResponse,
@@ -193,6 +194,10 @@ export class RestQueueClient {
 
   admit(taskId: string): Promise<QueueTaskMutationResponse> {
     return this.transport.request<QueueTaskMutationResponse>(`/queue/${encodePathSegment(taskId)}/admit`, { method: 'POST' });
+  }
+
+  enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse> {
+    return this.transport.request<EnqueueTaskResponse>('/queue', { method: 'POST', body: { ...request } });
   }
 
   getTask(taskId: string): Promise<QueueTaskResponse> {

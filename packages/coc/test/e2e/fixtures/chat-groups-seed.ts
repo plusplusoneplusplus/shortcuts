@@ -27,7 +27,7 @@ export function seededIso(offsetMinutes: number): string {
 /**
  * Enable the Ralph group toggle via the live admin config API. It is a
  * `runtime: 'live'` flag, so the change is picked up by
- * the SPA's next GET /api/config/runtime — call this BEFORE `page.goto`.
+ * the SPA's next runtime config read (ServerService.GetServer) — call this BEFORE `page.goto`.
  */
 export async function enableGroupFeatures(baseURL: string): Promise<void> {
     const res = await updateServerSettings(baseURL, {

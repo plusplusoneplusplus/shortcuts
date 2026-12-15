@@ -1334,8 +1334,8 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
 });
 
 describe('createSendToConversationTool — remote create over HTTP (real directory, mocked fetch)', () => {
-    it('POSTs the chat to the remote /api/queue at its effective URL', async () => {
-        const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { task: { id: 't-9' } }), { status: 201 })) as unknown as typeof fetch;
+    it('creates the chat with the remote ChatService.CreateChat at its effective URL', async () => {
+        const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } }), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
             remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', url: 'http://vm:4000', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
@@ -1346,16 +1346,16 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const result = asSuccess(await tool.handler({ content: 'hi', workspaceId: 'remote:srv-1:w1' }, invocationStub));
 
         const [url, init] = (fetchImpl as any).mock.calls.find(([, init]: any) => init?.method === 'POST');
-        expect(url).toBe('http://vm:4000/api/queue');
+        expect(url).toBe('http://vm:4000/rpc/coc.v1.ChatService/CreateChat');
         expect(init.method).toBe('POST');
-        expect(JSON.parse(init.body)).toMatchObject({ type: 'chat', workspaceId: 'w1', payload: { prompt: 'hi', mode: 'ask' } });
+        expect(JSON.parse(init.body).task).toMatchObject({ type: 'chat', workspaceId: 'w1', payload: { prompt: 'hi', mode: 'ask' } });
         expect(result.processId).toBe('queue_t-9');
         expect(result.resultDelivery?.status).toBe('unavailable');
     });
 
     it.each(['ask', 'autopilot', 'ralph'] as const)('POSTs Auto %s and explicit models to the target server API', async mode => {
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(
-            url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : url.endsWith('/api/config/runtime') ? { features: { autoAgentProviderRoutingEnabled: true } } : mode === 'ralph' ? { processId: 'queue_t-9', sessionId: 'r-1' } : { task: { id: 't-9' } },
+            url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : url.endsWith('/api/config/runtime') ? { features: { autoAgentProviderRoutingEnabled: true } } : mode === 'ralph' ? { processId: 'queue_t-9', sessionId: 'r-1' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } },
         ), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
@@ -1366,8 +1366,9 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const result = asSuccess(await tool.handler({ content: 'goal', workspaceId: 'remote:srv-1:w1', provider: 'auto', mode, model: 'opus' }, invocationStub));
         expect(result.resultDelivery?.status).toBe('unavailable');
         const [url, init] = (fetchImpl as any).mock.calls.find(([, init]: any) => init?.method === 'POST');
-        expect(url).toBe(`http://vm:4000/api/${mode === 'ralph' ? 'ralph-launch' : 'queue'}`);
-        const body = JSON.parse(init.body);
+        expect(url).toBe(mode === 'ralph' ? 'http://vm:4000/api/ralph-launch' : 'http://vm:4000/rpc/coc.v1.ChatService/CreateChat');
+        const posted = JSON.parse(init.body);
+        const body = mode === 'ralph' ? posted : posted.task;
         expect(body.workspaceId).toBe('w1');
         expect(body.config).toEqual({ model: 'opus' });
         expect(mode === 'ralph' ? body.autoProviderRouting : body.payload.context.autoProviderRouting.requested).toBe(true);
@@ -1496,7 +1497,7 @@ describe('follow-ups to a remote project thread that reports back', () => {
 describe('remote follow-up transport (real directory, isolated HTTP fixtures)', () => {
     it('reports unsupported result return without hiding a successful untracked remote launch', async () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => Response.json(
-            url.endsWith('/api/health') ? { serverIdentity: 'destination-owner' } : { task: { id: 'admitted' } }));
+            url.endsWith('/api/health') ? { serverIdentity: 'destination-owner' } : { chat: { id: 'queue_admitted', queue: { id: 'admitted' } } }));
         const dispatch = vi.fn(async () => ({ unavailable: {
             status: 'unavailable' as const, code: 'unsupported' as const, reason: 'Authenticated remote results are unsupported.',
         } }));
@@ -1815,7 +1816,7 @@ describe('remote admission uncertainty never retries execution', () => {
                             : failure === 'invalid-unicode' ? '\ud800' : 'child';
                         return new Response(JSON.stringify(failure === 'missing-id' ? {} : mode.mode === 'ralph'
                             ? { processId: id, sessionId: failure === 'invalid-session' ? 123 : 'session', phase: 'grilling' }
-                            : { task: { id } }));
+                            : { chat: { id: `queue_${id}`, queue: { id } } }));
                     });
                     const result = await h.call(mode);
                     expect(result).toMatchObject({ dispatchState: 'uncertain', error: expect.stringContaining('Do not launch a duplicate job') });
@@ -2000,7 +2001,7 @@ describe('Auto delegation capability fallback', () => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: false } }));
             if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: true, available: true }] }));
-            return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { task: { id: 'child' } }), { status: 201 });
+            return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
             remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
@@ -2009,7 +2010,8 @@ describe('Auto delegation capability fallback', () => {
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
         expect(fetchImpl).toHaveBeenCalledTimes(5);
-        const body = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'))![1]!.body as string);
+        const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/'))![1]!.body as string);
+        const body = posted.task ?? posted;
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
         expect(mode === 'ralph' ? body.autoProviderRouting : body.payload.context).toBeUndefined();
         expect(body.config).toEqual({ effortTier: 'medium' });
@@ -2023,7 +2025,7 @@ describe('Auto delegation capability fallback', () => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } }), { status: scenario === 'missing-endpoint' ? 404 : scenario === 'capability-error' ? 503 : 200 });
             if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: scenario === 'disabled-provider' ? [] : [{ id: 'codex', enabled: true, available: true }] }));
-            return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { task: { id: 'child' } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
+            return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
             remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
@@ -2032,7 +2034,7 @@ describe('Auto delegation capability fallback', () => {
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
         if (scenario === 'missing-endpoint') asSuccess(result);
         else expect(result).toHaveProperty('error');
-        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
+        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });

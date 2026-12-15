@@ -162,6 +162,7 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     }
     // Chat list pages, within one workspace and across all of them.
     database.exec(sql::PROCESSES_ACTIVITY_INDEXES)?;
+    database.exec(sql::PROCESSES_HEADS_INDEX)?;
     database.exec(sql::SENTINEL_MIRROR_DELIVERY_INDEXES)?;
     database.exec(sql::PROCESS_RESULTS)?;
     // Runs inside this transaction: an interrupted start rolls the whole move

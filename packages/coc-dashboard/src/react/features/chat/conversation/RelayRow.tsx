@@ -30,13 +30,15 @@ function ThreadIcon() {
     );
 }
 
-/** "orchestrator" as a plain word; a thread as an icon + title in the primary text color. */
+/** "orchestrator" as a plain word; a thread as an icon + title in the primary text color (full title on hover). */
 function TargetName({ target }: { target: RelayTarget }) {
     if (target.orchestrator) return <span>orchestrator</span>;
+    const text = relayTargetText(target);
     return (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="relay-thread-chip">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0]"
+            title={text} data-testid="relay-thread-chip">
             <ThreadIcon />
-            <span className="truncate">{relayTargetText(target)}</span>
+            <span className="truncate" data-testid="relay-thread-name">{text}</span>
         </span>
     );
 }
@@ -77,8 +79,8 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
-                {/* A lone message's label keeps the room it needs (up to 65%) and the preview takes the rest. */}
-                <span className={preview || items.length === 1 ? 'flex min-w-0 max-w-[65%] flex-shrink-0' : 'min-w-0'}>
+                {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
+                <span className={items.length === 1 ? 'flex min-w-0' : 'min-w-0'}>
                     {items.length === 1 ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
                         <span key={item.key}>
                             <ItemLabel item={item} first={i === 0} />
@@ -87,7 +89,9 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                     ))}
                 </span>
                 {preview && (
-                    <span className="min-w-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
+                    // The preview starts at zero width and only grows into what the label leaves
+                    // (up to its own width), so it gives way first and the thread name keeps its room.
+                    <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
                         <span aria-hidden="true">· </span>{preview}
                     </span>
                 )}

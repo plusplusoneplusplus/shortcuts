@@ -3,9 +3,9 @@ import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { AdminRow } from './adminControls';
 import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
-import type { BrowserApprovedSiteAddRequest, BrowserApprovedSiteAddResponse } from '@plusplusoneplusplus/coc-client';
+import { browserSitesApi } from '../api/integrations';
+import { getSpaCocClientErrorMessage } from '../api/cocClient';
 
-const SITES_PATH = '/api/admin/browser-approved-sites';
 
 /**
  * Admin → Browser card managing persistent browser-control site approvals.
@@ -29,14 +29,12 @@ export function BrowserApprovedSites() {
     const load = useCallback(async () => {
         const version = listVersion.current;
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl(SITES_PATH));
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
+            const list = await browserSitesApi(adminServer.client).list();
             if (!mounted.current || version !== listVersion.current) return;
-            setSites(Array.isArray(data?.sites) ? data.sites : []);
+            setSites(list);
             setError(null);
         } catch (err) {
-            if (mounted.current && version === listVersion.current) setError(`Could not load always-allowed sites: ${(err as Error).message}`);
+            if (mounted.current && version === listVersion.current) setError(`Could not load always-allowed sites: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
         }
     }, [adminServer]);
 
@@ -53,14 +51,12 @@ export function BrowserApprovedSites() {
         setRemoving(site);
         setError(null);
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl(`${SITES_PATH}/${encodeURIComponent(site)}`), { method: 'DELETE' });
-            if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+            const left = await browserSitesApi(adminServer.client).remove(site);
             if (!mounted.current) return;
-            const data = res.ok ? await res.json() : null;
-            if (Array.isArray(data?.sites)) setSites(data.sites);
+            if (left) setSites(left);
             else await load();
         } catch (err) {
-            if (mounted.current) setError(`Could not remove ${site}: ${(err as Error).message}`);
+            if (mounted.current) setError(`Could not remove ${site}: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
         } finally {
             mutation.current = false;
             if (mounted.current) setRemoving(null);
@@ -74,24 +70,14 @@ export function BrowserApprovedSites() {
         setError(null);
         setNotice(null);
         try {
-            const body: BrowserApprovedSiteAddRequest = { url: url.trim() };
-            const res = await adminServer.fetch(adminServer.resolveUrl(SITES_PATH), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data: BrowserApprovedSiteAddResponse = await res.json();
-            if (!Array.isArray(data.sites) || typeof data.site !== 'string' || typeof data.added !== 'boolean') {
-                throw new Error('Invalid server response');
-            }
+            const data = await browserSitesApi(adminServer.client).add(url.trim());
             if (!mounted.current) return;
             listVersion.current++;
             setSites(data.sites);
             setUrl('');
             setNotice(data.added ? `Added ${data.site}.` : `${data.site} is already always allowed.`);
         } catch (err) {
-            if (mounted.current) setError(`Could not add site: ${(err as Error).message}`);
+            if (mounted.current) setError(`Could not add site: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
         } finally {
             mutation.current = false;
             if (mounted.current) setAdding(false);

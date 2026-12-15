@@ -16,6 +16,7 @@ import type {
     CocClient,
     NoteFileContentAtRevisionResponse,
     NoteFileLogResponse,
+    NotesGitAutoCommitStatus,
     NotesGitCommitResponse,
     NotesGitDiff,
     NotesGitLogResponse,
@@ -25,6 +26,10 @@ import type {
     SaveNoteCheckpointResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { createRpcClient } from './rpc';
+import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
+
+/** Auto-commit interval when none is given: 30 minutes. */
+export const DEFAULT_AUTO_COMMIT_INTERVAL_MS = 1_800_000;
 
 type Op = MessageInitShape<typeof RunRequestSchema>['op'];
 
@@ -55,7 +60,37 @@ export function notesGit(client: CocClient) {
     };
     const run = (repoId: string, op: Op): Promise<RunResponse> => call(() => rpc.run({ repoId, notes: true, op }));
 
+    /** Writes the WORKSPACE setting `notesGit.autoCommit`; the server re-arms its timer at once. */
+    const setAutoCommit = (ws: string, autoCommit: { enabled: boolean; intervalMs?: number }) => call(async () => {
+        const notes = (await getWorkspaceSettings(ws, client)).notesGit as { enabled?: boolean } & Record<string, unknown> | undefined;
+        await patchWorkspaceSettings(ws, { notesGit: { ...notes, enabled: notes?.enabled ?? false, autoCommit } }, client);
+    });
+
     return {
+        async getAutoCommitStatus(ws: string): Promise<NotesGitAutoCommitStatus> {
+            const s = await call(() => rpc.getStatus({ repoId: ws, notes: true, skipBranch: true, skipChanges: true }));
+            const a = s.autoCommit;
+            if (!a?.enabled) {return { enabled: false };}
+            return {
+                enabled: true,
+                intervalMs: Number(a.intervalMs),
+                lastCommittedAt: a.lastCommittedAt ? timestampDate(a.lastCommittedAt).toISOString() : null,
+                lastError: a.error || null,
+                ...(a.gitInitialized ? {} : { warning: 'Notes git repository is not initialized. Auto-commit will fail until git init is run.' }),
+            };
+        },
+        async enableAutoCommit(ws: string, intervalMs = DEFAULT_AUTO_COMMIT_INTERVAL_MS): Promise<{ enabled: boolean; intervalMs: number }> {
+            const ms = intervalMs > 0 ? intervalMs : DEFAULT_AUTO_COMMIT_INTERVAL_MS;
+            await setAutoCommit(ws, { enabled: true, intervalMs: ms });
+            return { enabled: true, intervalMs: ms };
+        },
+        updateAutoCommitInterval(ws: string, intervalMs: number): Promise<{ enabled: boolean; intervalMs: number }> {
+            return this.enableAutoCommit(ws, intervalMs);
+        },
+        async disableAutoCommit(ws: string): Promise<{ deleted: boolean }> {
+            await setAutoCommit(ws, { enabled: false });
+            return { deleted: true };
+        },
         async initializeGit(ws: string): Promise<{ initialized: boolean }> {
             await run(ws, { case: 'init', value: {} });
             return { initialized: true };

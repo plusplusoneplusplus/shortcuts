@@ -44,11 +44,11 @@ describe('member ancillary reads', () => {
     });
     it('resolves files against the exact member root and reads on its owner without a member registry entry', async () => {
         registerCloneBaseUrls([{ workspaceId: 'member', serverId: 'other', baseUrl: 'https://wrong.test' }]);
-        const read = vi.spyOn(getCocClientFor(owner.baseUrl).tasks, 'previewWorkspaceFile').mockResolvedValue({ content: 'owner content' } as never);
-        const wrong = vi.spyOn(getCocClientFor('https://wrong.test').tasks, 'previewWorkspaceFile');
+        const read = vi.spyOn(getCocClientFor(owner.baseUrl), 'request').mockResolvedValue({ content: 'owner content' } as never);
+        const wrong = vi.spyOn(getCocClientFor('https://wrong.test'), 'request');
         const { result } = renderHook(() => useSourceCanvasContent({ fullPath: 'file.ts', wsId: 'member' }), { wrapper });
         await waitFor(() => expect(result.current.status).toBe('success'));
-        expect(read).toHaveBeenCalledWith('member', '/owner-root/file.ts', { lines: 0 });
+        expect(read).toHaveBeenCalledWith('/workspaces/member/files/preview', { query: { path: '/owner-root/file.ts', lines: 0 } });
         expect(wrong).not.toHaveBeenCalled();
     });
     it('routes source tree and lazy children through the same concrete owner', async () => {

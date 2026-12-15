@@ -108,7 +108,7 @@ export function RunScriptDialog() {
             if (model) config.model = model;
             if (pauseOnFailure) config.pauseOnFailure = true;
 
-            await getSpaCocClient().queue.enqueue({
+            await queueApi(getSpaCocClient()).enqueue({
                 type: TaskDefs.runScript.kind,
                 displayName,
                 payload,
