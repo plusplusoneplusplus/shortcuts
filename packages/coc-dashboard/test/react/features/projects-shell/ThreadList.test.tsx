@@ -289,3 +289,24 @@ describe('ThreadList', () => {
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
     });
 });
+
+describe('searching threads', () => {
+    it('opens the Resolved group when matches are inside it, and keeps it closed again after the search', () => {
+        render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const resolvedHeader = () => screen.getByText(/^Resolved ·/).closest('button')!;
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByText('Old notes')).toBeNull();
+
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: 'old' } });
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByText('Old notes')).toBeTruthy();
+        // Closing it during the search still works.
+        fireEvent.click(resolvedHeader());
+        expect(screen.queryByText('Old notes')).toBeNull();
+
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: '' } });
+        expect(resolvedHeader().getAttribute('aria-expanded')).toBe('false');
+        fireEvent.change(screen.getByTestId('projects-panel-search'), { target: { value: 'notes' } });
+        expect(screen.getByText('Old notes')).toBeTruthy();
+    });
+});

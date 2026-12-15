@@ -701,6 +701,8 @@ export interface PendingAskUserAnswerEntry {
     /** Snapshot of the question prompt, so the synthesized resume message can quote it. */
     question: string;
     answer: string | string[] | null;
+    /** The chosen options' labels, when one differs from its value: the user sees these, the agent also gets the values. */
+    answerLabel?: string | string[];
     edited?: boolean;
     skipped: boolean;
     deferred: boolean;

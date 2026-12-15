@@ -74,13 +74,20 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
         };
     }, [hash, attempt]);
 
-    return <div role="status" aria-live="polite">
+    const retry = (
+        <button type="button" onClick={() => setAttempt(value => value + 1)} data-testid="chat-reference-retry"
+            className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+            Retry
+        </button>
+    );
+    return <div role="status" aria-live="polite" data-testid="chat-reference-route"
+        className="flex flex-col items-start gap-3 p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
         {checking ? 'Checking referenced chat or artifact…' : goneFrom !== null ? <>
-            <p data-testid="chat-reference-gone">This chat's workspace is no longer on {goneFrom}. Its sandbox may have been closed. Threads of a project open from the project's Threads tab.</p>
-            <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="chat-reference-gone">This chat's workspace is no longer on {goneFrom}. Its sandbox may have been closed. Threads of a project open from the project's Threads tab.</p>
+            {retry}
         </> : <>
-            <p>Referenced chat or artifact unavailable. Reconnect its server and try again.</p>
-            <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+            <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]">Referenced chat or artifact unavailable. Reconnect its server and try again.</p>
+            {retry}
         </>}
     </div>;
 }

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
@@ -55,8 +55,13 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     };
 });
 vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', () => ({
-    useArtifacts: () => [],
-    ArtifactStrip: () => null,
+    useArtifacts: () => [{ id: 'art1', title: 'Plan doc', kind: 'markdown' }],
+    ArtifactStrip: (props: { artifacts: { id: string; title: string }[]; onOpen: (a: unknown) => void }) => (
+        <div>{props.artifacts.map(a => <button key={a.id} type="button" data-testid="mock-artifact-card" onClick={() => props.onOpen(a)}>{a.title}</button>)}</div>
+    ),
+}));
+vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
+    CanvasPanel: (props: { canvasId: string }) => <div data-testid="mock-canvas-panel">{props.canvasId}</div>,
 }));
 vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ useSeenMap: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
@@ -85,8 +90,8 @@ function clickTakenOver(el: Element): boolean {
     return prevented;
 }
 
-function renderProject() {
-    return render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} /></AppProvider>);
+function renderProject(status?: { working: number; needsYou: number; queued: number }) {
+    return render(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} status={status} /></AppProvider>);
 }
 
 describe('Projects look — "View thread" in the orchestrator', () => {
@@ -109,16 +114,15 @@ describe('Projects look — "View thread" in the orchestrator', () => {
     it('lets links the project has no thread for, and artifact links, navigate as before', async () => {
         renderProject();
         await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
-        expect(clickTakenOver(screen.getByText('View unknown'))).toBe(false);
         expect(clickTakenOver(screen.getByTestId('artifact-link'))).toBe(false);
         expect(clickTakenOver(screen.getByText('View thread'))).toBe(true);
     });
 
-    it('leaves narrow screens, where the panel is hidden, to the link itself', async () => {
-        setWide(false);
+    it('opens an unlisted chat in a project sandbox on its full page, not the raw link', async () => {
         renderProject();
         await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
-        expect(clickTakenOver(screen.getByText('View thread'))).toBe(false);
+        fireEvent.click(screen.getByText('View unknown'));
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1/queue_unknown');
     });
 
     it('"View orchestrator" in an open thread returns to the project, keeping the thread open', async () => {
@@ -137,5 +141,117 @@ describe('Projects look — "View thread" in the orchestrator', () => {
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:'));
         expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+});
+
+describe('Projects look — an open artifact in the Threads tab', () => {
+    it('gives way when "View thread" or a thread chip opens a thread', async () => {
+        renderProject();
+        await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
+        fireEvent.click(screen.getByTestId('mock-artifact-card'));
+        expect(screen.getByTestId('projects-panel-artifact')).toBeTruthy();
+        fireEvent.click(screen.getByText('View thread'));
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+        await waitFor(() => expect(screen.queryByTestId('projects-panel-artifact')).toBeNull());
+        expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:');
+    });
+
+    it('an artifact opened inside a thread returns to that thread with Back', async () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1';
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('mock-artifact-card'));
+        await waitFor(() => expect(screen.getByTestId('mock-canvas-panel')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('projects-panel-back'));
+        expect(screen.queryByTestId('projects-panel-artifact')).toBeNull();
+        expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:');
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+    });
+
+    it('gives way when the chip asks for the thread already open under it', async () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1';
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane')).toBeTruthy());
+        // Back to the list, open the artifact, then the chip names the same thread.
+        window.location.hash = '#repos/group-p/project';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        await waitFor(() => expect(screen.getByTestId('mock-artifact-card')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('mock-artifact-card'));
+        await waitFor(() => expect(screen.getByTestId('mock-canvas-panel')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        await waitFor(() => expect(screen.queryByTestId('projects-panel-artifact')).toBeNull());
+        expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:');
+    });
+
+    it('gives way when the address names a thread', async () => {
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('mock-artifact-card')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('mock-artifact-card'));
+        expect(screen.getByTestId('projects-panel-artifact')).toBeTruthy();
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        await waitFor(() => expect(screen.queryByTestId('projects-panel-artifact')).toBeNull());
+        expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:');
+    });
+});
+
+describe('Projects look below 1024px, where the Threads panel is hidden', () => {
+    beforeEach(() => setWide(false));
+
+    it('"View thread" opens the sandbox thread\'s full page, as the Inbox does', async () => {
+        renderProject();
+        await screen.findByText('View thread');
+        await waitFor(() => expect(screen.getByTestId('relay-thread-name').textContent).toBe('Fix the export button'));
+        fireEvent.click(screen.getByText('View thread'));
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1');
+    });
+
+    it('opens another chat in the same sandbox as a child of that thread', async () => {
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('relay-thread-name').textContent).toBe('Fix the export button'));
+        fireEvent.click(screen.getByText('View unknown'));
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1/queue_unknown');
+    });
+
+    it('a relay row chip opens the thread\'s full page', async () => {
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('relay-thread-name').textContent).toBe('Fix the export button'));
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1');
+    });
+
+    it('a ?thread= link shows that thread instead of only the project chat', async () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink1%3Aqueue_child';
+        renderProject();
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1/queue_child'));
+    });
+
+    it('a ?thread= link naming the chat id waits for the sandbox links, then opens the sandbox thread', async () => {
+        window.location.hash = '#repos/group-p/project?thread=queue_linked';
+        renderProject();
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1'));
+    });
+
+    it('the header\'s Threads button shows the counts and opens the list full width', async () => {
+        renderProject({ working: 2, needsYou: 1, queued: 0 });
+        const button = await screen.findByTestId('projects-narrow-threads-open');
+        expect(button.getAttribute('aria-label')).toBe('Threads, 2 working, 1 needs you');
+        expect(screen.getByTestId('projects-narrow-threads-working').textContent).toBe('2');
+        expect(screen.getByTestId('projects-narrow-threads-needs-you').textContent).toBe('1');
+        fireEvent.click(button);
+        const list = screen.getByTestId('projects-narrow-threads');
+        await waitFor(() => expect(list.textContent).toContain('Fix the export button'));
+        // A row opens the thread's full page; the list closes.
+        fireEvent.click(within(list).getByText('Fix the export button'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1'));
+        await waitFor(() => expect(screen.queryByTestId('projects-narrow-threads')).toBeNull());
+    });
+
+    it('Back on the full-width list returns to the project chat', async () => {
+        renderProject();
+        fireEvent.click(await screen.findByTestId('projects-narrow-threads-open'));
+        fireEvent.click(screen.getByTestId('projects-narrow-threads-back'));
+        expect(screen.queryByTestId('projects-narrow-threads')).toBeNull();
+        expect(window.location.hash).toBe('#repos/group-p/project');
     });
 });

@@ -33,7 +33,9 @@ import {
     panelThreadFromHash,
     withPanelThread,
     linkedChatProcessId,
+    panelThreadPageHash,
     projectThreadIdForChat,
+    projectThreadPageHash,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
@@ -368,6 +370,27 @@ describe('"View thread" links in a project', () => {
         expect(projectThreadIdForChat('sandbox:link1', rows, links)).toBe('sandbox:link1');
         expect(projectThreadIdForChat('queue_unknown', rows, links)).toBeNull();
         expect(projectThreadIdForChat('queue_linked', rows)).toBeNull();
+    });
+
+    it('opens a thread\'s full page the way the Inbox does (narrow screens)', () => {
+        const links = [
+            { id: 'link1', processId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ processId: 'queue_child' }] },
+            { id: 'link2', sandboxId: 'sb2' },
+        ];
+        const chats = buildChats([{ id: 'queue_local', status: 'completed', promptPreview: 'Local' } as ProcessSummaryLike]);
+        expect(projectThreadPageHash('group-p', 'queue_linked', chats, links)).toBe('#repos/group-p/remote-chats/link1');
+        expect(projectThreadPageHash('group-p', 'queue_child', chats, links)).toBe('#repos/group-p/remote-chats/link1/queue_child');
+        // A chat the links don't list yet, in a project sandbox the link names.
+        expect(projectThreadPageHash('group-p', 'queue_new', chats, links, '#chat-references/srv/sandbox-sb2/queue_new')).toBe('#repos/group-p/remote-chats/link2/queue_new');
+        expect(projectThreadPageHash('group-p', 'queue_local', chats, links)).toBe('#repos/group-p/chats/queue_local');
+        expect(projectThreadPageHash('group-p', 'queue_new', chats, links, '#chat-references/srv/sandbox-other/queue_new')).toBeNull();
+        expect(projectThreadPageHash('group-p', 'queue_unknown', chats, links)).toBeNull();
+    });
+
+    it('turns a Threads panel row id into its full page', () => {
+        expect(panelThreadPageHash('group-p', 'queue_local')).toBe('#repos/group-p/chats/queue_local');
+        expect(panelThreadPageHash('group-p', 'sandbox:link1')).toBe('#repos/group-p/remote-chats/link1');
+        expect(panelThreadPageHash('group-p', 'sandbox:link1:queue_child')).toBe('#repos/group-p/remote-chats/link1/queue_child');
     });
 });
 
