@@ -90,4 +90,13 @@ describe.each(conformanceTargets())('RemoteServerService ($name)', (factory) => 
     itUnlessGap(factory, 'remoteServerEmptyId')('answers invalid_argument for an empty id', async () => {
         await expectCode(t.client(RemoteServerService).removeRemoteServer({ id: '' }), Code.InvalidArgument);
     });
+
+    it('validates TransferCommits before touching any server', async () => {
+        const client = t.client(RemoteServerService);
+        const base = { sourceRepoId: 'src', targetRepoId: 'dst', sourceServerId: '', targetServerId: '', stash: false };
+        await expectCode(client.transferCommits({ ...base, sourceRepoId: '', shas: ['abc1234'] }), Code.InvalidArgument);
+        await expectCode(client.transferCommits({ ...base, shas: [] }), Code.InvalidArgument);
+        await expectCode(client.transferCommits({ ...base, shas: ['not a sha'] }), Code.InvalidArgument);
+        await expectCode(client.transferCommits({ ...base, sourceServerId: 'no-such-server', shas: ['abc1234'] }), Code.NotFound);
+    });
 });

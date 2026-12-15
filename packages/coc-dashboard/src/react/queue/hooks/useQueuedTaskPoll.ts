@@ -5,6 +5,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { queueApi } from '../../api/queue';
 import { chatReads } from '../../api/chatReads';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
@@ -33,7 +34,7 @@ export function useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, se
         let cancelled = false;
         const interval = setInterval(async () => {
             try {
-                const data = await (workspaceId ? client : getSpaCocClient()).queue.getTask(bareTaskId);
+                const data = await queueApi((workspaceId ? client : getSpaCocClient())).getTask(bareTaskId);
                 if (cancelled) return;
                 const t = data?.task;
                 if (t && t.status !== 'queued') {

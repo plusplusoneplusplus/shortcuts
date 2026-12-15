@@ -124,7 +124,7 @@ describe('CocClient integration wiring', () => {
     await client.notes.listRoots('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.getTask('task-1');
+    await client.queue.enqueue({ type: 'chat', payload: {} });
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
@@ -133,7 +133,7 @@ describe('CocClient integration wiring', () => {
       '/workspaces/repo-a/notes/roots',
       '/processes',
       '/providers/config',
-      '/queue/task-1',
+      '/queue',
       '/workspaces',
       '/direct',
     ]);

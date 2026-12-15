@@ -19,7 +19,7 @@ import type { RepoData } from '../../repos/repoGrouping';
 import { mapPrDetailToCardPr } from '../chat/conversation/usePrChatStatusItems';
 import { buildCheckRowsFromChecks } from '../pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../pull-requests/PrChecksSummary';
-import { PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
+import { CI_TONE, HoverCard, PR_BADGE_COLORS, PR_STATE_COLORS, PrCardContent, PrStateIcon, type CiTone, type PrCardInfo } from '../../shared/link-chips/PrHoverCard';
 import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 
@@ -40,9 +40,12 @@ export interface ThreadPrData {
     checks: CheckStatusSummary | null;
     additions?: number;
     deletions?: number;
+    changedFiles?: number;
+    author?: { name: string; avatarUrl?: string };
+    createdAt?: string;
 }
 
-export type CiTone = 'fail' | 'running' | 'pass';
+export type { CiTone };
 
 /** One line of CI state for a row, or null when the PR has no checks. Failures win, then running. */
 export function ciLabel(checks: CheckStatusSummary | null): { text: string; tone: CiTone } | null {
@@ -52,12 +55,6 @@ export function ciLabel(checks: CheckStatusSummary | null): { text: string; tone
     if (checks.passing > 0) return { text: 'Checks passing', tone: 'pass' };
     return null;
 }
-
-const CI_TONE: Record<CiTone, string> = {
-    fail: 'text-[#cf222e] dark:text-[#f85149]',
-    running: 'text-[#9a6700] dark:text-[#d29922]',
-    pass: 'text-[#1a7f37] dark:text-[#3fb950]',
-};
 
 export async function loadThreadPr(repo: RepoData, number: string): Promise<ThreadPrData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
@@ -70,10 +67,14 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
     if (!pr || !state) throw new Error('Pull request details unavailable');
+    const authorName = pr.author?.displayName;
+    const createdAt = (detail as { createdAt?: unknown } | null)?.createdAt;
     const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
     return {
         title: pr.title, state, url: pr.url, checks: rows ? summarizeCheckRows(rows) : null,
-        ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions } : {}),
+        ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions, changedFiles: pr.diffStats.changedFiles } : {}),
+        ...(authorName ? { author: { name: authorName, ...(pr.author?.avatarUrl ? { avatarUrl: pr.author.avatarUrl } : {}) } } : {}),
+        ...(typeof createdAt === 'string' ? { createdAt } : {}),
     };
 }
 
@@ -139,6 +140,32 @@ function statusPillClass(status: ThreadPrStatus): string {
         : `border border-dashed border-current ${PR_STATE_COLORS[status.state]}`;
 }
 
+/** The hover card for a row PR: live detail when loaded, else what the row knows. */
+export function threadPrCardInfo(pr: ThreadPrRef, entry: LinkChipEntry<ThreadPrData> | null, status: ThreadPrStatus, number?: string): PrCardInfo {
+    const data = entry?.status === 'ready' ? entry.value : null;
+    const repo = prRepoLabel(data?.url ?? pr.url, pr.name);
+    const repoLabel = `${repo}${number ? ` #${number}` : ''}`.trim() || 'Pull request';
+    if (!data) {
+        return {
+            repoLabel,
+            ...(status.state ? { state: status.state, stateNote: status.note } : {}),
+            message: entry?.status === 'loading' ? 'Loading details…'
+                : entry ? 'Details unavailable right now.'
+                    : "This repository isn't added to CoC, so live details aren't shown.",
+        };
+    }
+    const open = data.state === 'open' || data.state === 'draft';
+    return {
+        repoLabel, title: data.title, state: data.state,
+        ...(data.author ? { author: data.author } : {}),
+        ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+        ...(data.additions !== undefined ? { additions: data.additions } : {}),
+        ...(data.deletions !== undefined ? { deletions: data.deletions } : {}),
+        ...(data.changedFiles !== undefined ? { changedFiles: data.changedFiles } : {}),
+        ci: open ? ciLabel(data.checks) : null,
+    };
+}
+
 export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     const repos = useReposOptional()?.repos ?? [];
     const { key, number, load } = threadPrSource(pr, repos);
@@ -153,7 +180,7 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     // CI matters only while the PR is open.
     const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
     const label = number ? `#${number}` : `${pr.name ?? ''} PR`.trim();
-    const title = data
+    const ariaLabel = data
         ? `${data.title} · ${status.label}${ci ? ` · ${ci.text}` : ''}`
         : `${pr.name ? `${pr.name} ${label}` : label} · ${status.label}${status.note ? ` (${status.note})` : ''}`;
     const body = (
@@ -167,10 +194,11 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
         </>
     );
     const className = 'inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-[#616161] no-underline hover:underline dark:text-[#a0a0a0]';
-    return href
-        ? <a href={href} target="_blank" rel="noreferrer" title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
+    const chip = href
+        ? <a href={href} target="_blank" rel="noreferrer" aria-label={ariaLabel} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
             onClick={event => event.stopPropagation()}>{body}</a>
-        : <span title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}>{body}</span>;
+        : <span aria-label={ariaLabel} tabIndex={0} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}>{body}</span>;
+    return <HoverCard card={() => <PrCardContent info={threadPrCardInfo(pr, key ? entry : null, status, number)} />}>{chip}</HoverCard>;
 }
 
 // ── Several merged PRs ───────────────────────────────────────────────────────

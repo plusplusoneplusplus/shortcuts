@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/git.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -25,6 +26,9 @@ service RemoteServerService {
   rpc ReconnectRemoteServer(ReconnectRemoteServerRequest) returns (ReconnectRemoteServerResponse);
   // GetRemoteServerHealth asks the remote for its health now.
   rpc GetRemoteServerHealth(GetRemoteServerHealthRequest) returns (GetRemoteServerHealthResponse);
+  // TransferCommits exports commits from a repo on one server (this one or a
+  // remote) and applies them to a repo on another, server to server.
+  rpc TransferCommits(TransferCommitsRequest) returns (TransferCommitsResponse);
 }
 
 enum RemoteServerKind {
@@ -172,4 +176,26 @@ message GetRemoteServerHealthRequest {
 
 message GetRemoteServerHealthResponse {
   RemoteServerHealth health = 1;
+}
+
+message TransferCommitsRequest {
+  // Empty = this server.
+  string source_server_id = 1;
+  string source_repo_id = 2;
+  // Oldest first.
+  repeated string shas = 3;
+  // Empty = this server.
+  string target_server_id = 4;
+  string target_repo_id = 5;
+  // Stash the target's changes first instead of refusing a dirty tree.
+  bool stash = 6;
+}
+
+message TransferCommitsResponse {
+  // The target's GitService.Run{apply_patch} answer; a refusal (dirty tree,
+  // conflicts, repo-mismatch) comes back here with success false.
+  RunResponse result = 1;
+  // What was exported, with server_id and server_label filled in.
+  PatchSource source = 2;
+  string target_server_label = 3;
 }
