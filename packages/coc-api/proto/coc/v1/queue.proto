@@ -1,0 +1,205 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// A repo's queue: chats waiting to start, chats running, finished ones and the
+// controls that hold the queue (pauses, task delays, pause markers, the
+// implement-plan PR gate). Read with ChatService.GetQueue and change with
+// ChatService.UpdateQueue; one waiting chat is moved, frozen or admitted with
+// UpdateChat on its `queue` fields.
+
+// Which part of the queue a pause, delay or marker holds.
+enum QueueScope {
+  // Same as ALL.
+  QUEUE_SCOPE_UNSPECIFIED = 0;
+  QUEUE_SCOPE_ALL = 1;
+  // Only autopilot chats.
+  QUEUE_SCOPE_AUTOPILOT = 2;
+}
+
+// One queued, running or finished task.
+message QueueTask {
+  // The queue task id.
+  string id = 1;
+  // The chat the task runs in; empty until the server makes it.
+  string chat_id = 2;
+  string repo_id = 3;
+  // Task type, for example chat, run-script or dream-run.
+  string type = 4;
+  // low, normal or high.
+  string priority = 5;
+  // queued, running, completed, failed or cancelled.
+  string status = 6;
+  google.protobuf.Timestamp created_at = 7;
+  string display_name = 8;
+  // Frozen tasks are skipped until unfrozen (or frozen_until passes).
+  bool frozen = 9;
+  // Unset on an indefinite freeze.
+  google.protobuf.Timestamp frozen_until = 10;
+  // Admitted tasks run even while autopilot is paused.
+  bool admitted = 11;
+  // 0-based place among the queued items (pause markers count); -1 when
+  // not queued.
+  int32 position = 12;
+  // The task's whole server record (payload, config, bot control and the
+  // rest), for clients that show its details.
+  google.protobuf.Struct details = 13;
+  // Only on GetChat with include_queue_images: the task's image attachments
+  // as data URLs (queued tasks keep them outside the row).
+  repeated string images = 14;
+  // Only on GetChat with include_resolved_prompt: the prompt the task runs
+  // with, in the old REST shape (taskId, type, planFilePath,
+  // planFileContent, promptFilePath, promptFileContent, resolvedPrompt).
+  google.protobuf.Struct resolved_prompt = 15;
+}
+
+// A stop line in the queue: the queue pauses when it reaches it.
+message PauseMarker {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  // On insert: the 0-based queued index the marker goes after; -1 = top.
+  int32 after_index = 3;
+  // Hours the pause lasts once reached, greater than 0 and at most 24
+  // (fractions allowed); 0 = until resumed.
+  double duration_hours = 4;
+  QueueScope scope = 5;
+}
+
+message QueueItem {
+  oneof kind {
+    QueueTask task = 1;
+    PauseMarker pause_marker = 2;
+  }
+}
+
+// The implement-plan PR gate that holds a repo's queue until its PR merges.
+message RepoGate {
+  string chain_id = 1;
+  string implement_task_id = 2;
+  // pending, submitted or failed.
+  string submission_status = 3;
+  string pr_url = 4;
+  int32 pr_number = 5;
+  string reason = 6;
+}
+
+message QueueStats {
+  int32 queued = 1;
+  int32 running = 2;
+  int32 completed = 3;
+  int32 failed = 4;
+  int32 cancelled = 5;
+  int32 total = 6;
+  bool paused = 7;
+  // Unset on an indefinite pause.
+  google.protobuf.Timestamp paused_until = 8;
+  bool draining = 9;
+  // Repos paused on their own (every-repo reads only).
+  repeated string paused_repos = 10;
+  bool autopilot_paused = 11;
+  google.protobuf.Timestamp autopilot_paused_until = 12;
+  // Why the queue paused, when the server paused it (a provider quota).
+  google.protobuf.Struct pause_reason = 13;
+  // manual or quota.
+  string pause_source = 14;
+  string autopilot_pause_source = 15;
+  // Minutes to wait between task starts; 0 = no delay.
+  int32 task_delay_minutes = 16;
+  google.protobuf.Timestamp task_delay_until = 17;
+  int32 autopilot_task_delay_minutes = 18;
+  google.protobuf.Timestamp autopilot_task_delay_until = 19;
+  // Set on one repo's queue while its PR gate holds it.
+  RepoGate repo_gate = 20;
+}
+
+// One repo's queue at a glance.
+message RepoQueue {
+  string repo_id = 1;
+  string root_path = 2;
+  bool paused = 3;
+  int32 queued_count = 4;
+  int32 running_count = 5;
+}
+
+message Queue {
+  // Empty when the queue is every repo's queue together.
+  string repo_id = 1;
+  QueueStats stats = 2;
+  // Waiting tasks and pause markers, in run order.
+  repeated QueueItem queued = 3;
+  repeated QueueTask running = 4;
+  // Finished tasks, newest first (only with include_history).
+  repeated QueueTask history = 5;
+  // Every repo with a queue (only with include_repos).
+  repeated RepoQueue repos = 6;
+}
+
+message GetQueueRequest {
+  // Empty = every repo's queue together.
+  string repo_id = 1;
+  // Only tasks of this type (pause markers are kept).
+  string type = 2;
+  // Also read finished tasks.
+  bool include_history = 3;
+  // At most this many finished tasks; default and maximum 200.
+  int32 history_limit = 4;
+  // Only finished tasks with these statuses (completed, failed, cancelled).
+  repeated string history_statuses = 5;
+  bool include_repos = 6;
+  // Only the stats: no queued, running or history rows.
+  bool stats_only = 7;
+}
+
+message GetQueueResponse {
+  Queue queue = 1;
+}
+
+// The queue's settings, changed with UpdateQueue's update_mask.
+message QueueControls {
+  bool paused = 1;
+  // With paused: when the pause ends; unset = until resumed.
+  google.protobuf.Timestamp paused_until = 2;
+  bool autopilot_paused = 3;
+  google.protobuf.Timestamp autopilot_paused_until = 4;
+  // 1 to 1440 minutes between starts; 0 turns the delay off.
+  int32 task_delay_minutes = 5;
+  int32 autopilot_task_delay_minutes = 6;
+}
+
+message UpdateQueueRequest {
+  // Empty = every repo's queue.
+  string repo_id = 1;
+  // Paths: paused (with paused_until), autopilot_paused (with
+  // autopilot_paused_until), task_delay_minutes, autopilot_task_delay_minutes.
+  QueueControls controls = 2;
+  google.protobuf.FieldMask update_mask = 3;
+  // One-off changes, applied after the controls.
+  // Ends the running task delay of this scope now.
+  QueueScope skip_task_delay = 4;
+  // Lets the repo's queue go past its implement-plan PR gate (repo_id required).
+  bool release_repo_gate = 5;
+  // Inserts a pause marker (after_index, duration_hours, scope).
+  PauseMarker add_pause_marker = 6;
+  string remove_pause_marker_id = 7;
+  // Drops every waiting task.
+  bool clear_queued = 8;
+  // Deletes every finished task.
+  bool clear_history = 9;
+  // Fails every running task (assumed stale) with fail_reason.
+  bool fail_running = 10;
+  string fail_reason = 11;
+}
+
+message UpdateQueueResponse {
+  Queue queue = 1;
+  // The marker add_pause_marker inserted.
+  string pause_marker_id = 2;
+  // How many tasks clear_queued or clear_history removed.
+  int32 cleared = 3;
+  // How many tasks fail_running failed.
+  int32 failed = 4;
+}

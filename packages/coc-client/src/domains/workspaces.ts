@@ -7,15 +7,6 @@ import type {
   DiscoverWorkspacesResponse,
   GitInfoBatchResponse,
   GitInfoResponse,
-  RalphContinueRequest,
-  RalphContinueResponse,
-  RalphNewLoopResponse,
-  RalphInputSubmitRequest,
-  RalphResumeRequest,
-  RalphResumeResponse,
-  RalphSessionResponse,
-  RalphStopResponse,
-  RalphSubmitPrResponse,
   RegisterWorkspaceRequest,
   TerminalSessionsResponse,
   TerminalRestartResponse,
@@ -24,8 +15,6 @@ import type {
   WorkspaceInstructionMode,
   WorkspaceInstructionResponse,
   WorkspaceInstructionsResponse,
-  WorkspaceSummaryOptions,
-  WorkspaceSummaryResponse,
   WorkspacesResponse,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
@@ -40,13 +29,6 @@ function serializeBrowseOptions(path: string, options?: BrowseWorkspaceFoldersOp
   return {
     path,
     showHidden: options?.showHidden,
-  };
-}
-
-function serializeSummaryOptions(options?: WorkspaceSummaryOptions): CocRequestOptions['query'] {
-  if (!options) return undefined;
-  return {
-    showArchived: options.showArchived,
   };
 }
 
@@ -96,23 +78,6 @@ export class WorkspacesClient {
     });
   }
 
-  gitInfo(workspaceId: string, options?: { refresh?: boolean }): Promise<GitInfoResponse> {
-    return this.transport.request<GitInfoResponse>(`/workspaces/${encodePathSegment(workspaceId)}/git-info`, {
-      query: options?.refresh ? { refresh: true } : undefined,
-    });
-  }
-
-  gitInfoBatch(
-    workspaceIds: string[],
-    options?: Pick<CocRequestOptions, 'signal'> & { trigger?: string; refresh?: boolean },
-  ): Promise<GitInfoBatchResponse> {
-    return this.transport.request<GitInfoBatchResponse>('/git-info/batch', {
-      method: 'POST',
-      body: { workspaceIds: [...workspaceIds], ...(options?.trigger ? { trigger: options.trigger } : {}), ...(options?.refresh ? { refresh: true } : {}) },
-      signal: options?.signal,
-    });
-  }
-
   getInstructions(workspaceId: string): Promise<WorkspaceInstructionsResponse> {
     return this.transport.request<WorkspaceInstructionsResponse>(`/workspaces/${encodePathSegment(workspaceId)}/instructions`);
   }
@@ -128,156 +93,6 @@ export class WorkspacesClient {
     return this.transport.request<{ success: boolean }>(
       `/workspaces/${encodePathSegment(workspaceId)}/instructions/${encodePathSegment(mode)}`,
       { method: 'DELETE' },
-    );
-  }
-
-  summary(workspaceId: string, options?: WorkspaceSummaryOptions): Promise<WorkspaceSummaryResponse> {
-    return this.transport.request<WorkspaceSummaryResponse>(`/workspaces/${encodePathSegment(workspaceId)}/summary`, {
-      query: serializeSummaryOptions(options),
-    });
-  }
-
-  /** Count Ralph sessions waiting for human input in this workspace. */
-  ralphAttention(workspaceId: string): Promise<{ count: number }> {
-    return this.transport.request<{ count: number }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/attention`,
-    );
-  }
-
-  /** Read a Ralph session journal: `session.json` record + parsed `progress.md` sections. */
-  ralphSession(
-    workspaceId: string,
-    sessionId: string,
-    options?: Pick<CocRequestOptions, 'signal'>,
-  ): Promise<RalphSessionResponse> {
-    return this.transport.request<RalphSessionResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}`,
-      { signal: options?.signal },
-    );
-  }
-
-  /**
-   * Continue a Ralph session that hit its iteration cap. Extends the session
-   * by `additionalIterations` (or the per-repo default when omitted) and
-   * enqueues the next iteration on the same `sessionId`.
-   */
-  continueRalphSession(
-    workspaceId: string,
-    sessionId: string,
-    request: RalphContinueRequest = {},
-  ): Promise<RalphContinueResponse> {
-    const body: Record<string, unknown> = {};
-    if (typeof request.additionalIterations === 'number') {
-      body.additionalIterations = request.additionalIterations;
-    }
-    if (request.provider) {
-      body.provider = request.provider;
-    }
-    const config: Record<string, unknown> = {};
-    if (request.config?.model) {
-      config.model = request.config.model;
-    }
-    if (request.config?.reasoningEffort) {
-      config.reasoningEffort = request.config.reasoningEffort;
-    }
-    if (request.config?.effortTier) {
-      config.effortTier = request.config.effortTier;
-    }
-    if (Object.keys(config).length > 0) {
-      body.config = config;
-    }
-    if (request.autoProviderRouting === true) {
-      body.autoProviderRouting = true;
-    }
-    return this.transport.request<RalphContinueResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/continue`,
-      { method: 'POST', body },
-    );
-  }
-
-  /**
-   * Start a new goal-loop inside a Ralph session that reached RALPH_COMPLETE.
-   * The session's `progress.md` is preserved, giving the agent full prior context.
-   */
-  startNewRalphLoop(
-    workspaceId: string,
-    sessionId: string,
-    request: { newGoal: string; additionalIterations?: number },
-  ): Promise<RalphNewLoopResponse> {
-    const body: Record<string, unknown> = { newGoal: request.newGoal };
-    if (typeof request.additionalIterations === 'number') {
-      body.additionalIterations = request.additionalIterations;
-    }
-    return this.transport.request<RalphNewLoopResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/new-loop`,
-      { method: 'POST', body },
-    );
-  }
-
-  /**
-   * Resume a Ralph session stuck in `executing` phase with no in-flight task
-   * (e.g. after a task failure or server crash). Enqueues the next iteration
-   * without changing the iteration cap.
-   */
-  resumeRalphSession(
-    workspaceId: string,
-    sessionId: string,
-    request: RalphResumeRequest = {},
-  ): Promise<RalphResumeResponse> {
-    const body = buildRalphAiSelectionBody(request);
-    const options: CocRequestOptions = { method: 'POST' };
-    if (Object.keys(body).length > 0) {
-      options.body = body;
-    }
-    return this.transport.request<RalphResumeResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/resume`,
-      options,
-    );
-  }
-
-  /**
-   * Answer the question batch of a Ralph session in `awaiting-input` phase.
-   * The server saves the answers, appends a `## Human input` section to
-   * `progress.md`, and enqueues the next iteration. Rejects with 409 unless
-   * the session is waiting for input.
-   */
-  submitRalphInput(
-    workspaceId: string,
-    sessionId: string,
-    request: RalphInputSubmitRequest,
-  ): Promise<RalphResumeResponse> {
-    const body: Record<string, unknown> = { answers: request.answers };
-    if (request.note) {
-      body.note = request.note;
-    }
-    Object.assign(body, buildRalphAiSelectionBody(request));
-    return this.transport.request<RalphResumeResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/input`,
-      { method: 'POST', body },
-    );
-  }
-
-  /**
-   * Stop a Ralph session waiting for input. The session completes with
-   * terminal reason `USER_STOPPED`; Submit PR stays available.
-   */
-  stopRalphSession(workspaceId: string, sessionId: string): Promise<RalphStopResponse> {
-    return this.transport.request<RalphStopResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/stop`,
-      { method: 'POST' },
-    );
-  }
-
-  /**
-   * Submit all commits made by a completed Ralph session as a GitHub pull
-   * request. Enqueues an autopilot submit job attached to the session and
-   * appends a `submits[]` record to its journal. Only valid when the session
-   * `phase` is `complete`; the server rejects concurrent submits with 409.
-   */
-  submitRalphPr(workspaceId: string, sessionId: string): Promise<RalphSubmitPrResponse> {
-    return this.transport.request<RalphSubmitPrResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/submit-pr`,
-      { method: 'POST' },
     );
   }
 
@@ -306,28 +121,4 @@ export class WorkspacesClient {
       { method: 'POST' },
     );
   }
-}
-
-function buildRalphAiSelectionBody(request: RalphResumeRequest): Record<string, unknown> {
-  const body: Record<string, unknown> = {};
-  if (request.provider) {
-    body.provider = request.provider;
-  }
-  const config: Record<string, unknown> = {};
-  if (request.config?.model) {
-    config.model = request.config.model;
-  }
-  if (request.config?.reasoningEffort) {
-    config.reasoningEffort = request.config.reasoningEffort;
-  }
-  if (request.config?.effortTier) {
-    config.effortTier = request.config.effortTier;
-  }
-  if (Object.keys(config).length > 0) {
-    body.config = config;
-  }
-  if (request.autoProviderRouting === true) {
-    body.autoProviderRouting = true;
-  }
-  return body;
 }

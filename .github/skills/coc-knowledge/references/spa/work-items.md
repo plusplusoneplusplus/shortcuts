@@ -6,7 +6,9 @@ Every core Work Item path — CRUD, pin/archive, hierarchy tree, plan history, p
 re-linking, sync status, remote import/convert, execution, Submit PR, AI review, Dreams
 next actions, comment-resolve — computes a canonical origin ID from the selected
 workspace remote (`gh_*`, `ado_*`, `git_*`, `local_*`) and calls the origin-scoped
-coc-client methods, still passing `workspaceId` where the route needs a concrete clone
+`workItemsApi(client)` methods (`api/workItems.ts`: `WorkItemService` RPCs with `origin_id`,
+REST-era shapes from `WorkItem.details`; there are no work item REST routes), still passing
+`workspaceId` where the call needs a concrete clone
 for provider, queue, or filesystem semantics. PR list/detail, provider subresources,
 chat bindings, and fresh-chat reset use the same browser-safe origin resolver with the
 selected `workspaceId`/`repoId` choosing the clone. Route contracts, response caching,
@@ -17,7 +19,7 @@ by origin ID, so same-origin clones share list state.
 `work-item-added`/`-updated`/`-removed` WebSocket events update both the raw event scope
 and the resolved origin scope for known workspaces; origin-scoped events update the
 origin scope directly. `WorkItemHierarchyTree` refetches through the origin-scoped
-realtime revision and `client.workItems.treeForOrigin(...)`, passing `workspaceId` only
+realtime revision and `workItemsApi(client).treeForOrigin(...)`, passing `workspaceId` only
 for clone metadata validation.
 
 ## Hierarchy tree
@@ -52,7 +54,7 @@ canonical panel links retain both the hosting scope and member owner. See
 **Local** passes `tracker=local-only` to the tree endpoint and shows local creation
 actions for local-only Epic trees.
 
-**Remote** calls `workItems.syncStatus(...)` with no provider override and treats the
+**Remote** calls `workItemsApi(client).syncStatusForOrigin(...)` with no provider override and treats the
 repo remote-derived `remoteProvider` as the authoritative visible provider, requesting
 only the matching `tracker=github-backed` or `tracker=azure-boards-backed` tree. Every
 provider-facing surface is then specific to that one provider; a missing, unsupported,
@@ -105,7 +107,7 @@ primary actions in the properties row; description and plan content start the sc
 body.
 
 The view tracks one unified dirty draft. Ctrl/Cmd+S and Save send a **single**
-origin-scoped `workItems.updateForOrigin` PATCH carrying every dirty metadata field plus
+origin-scoped `workItemsApi(client).updateForOrigin` PATCH carrying every dirty metadata field plus
 `plan.content` when changed — status and plan have no separate save path. A
 remote-backed save returning `WORK_ITEM_SYNC_CONFLICT` renders an inline panel with
 per-field "Your draft" versus provider value cards, then retries the same PATCH with
@@ -119,7 +121,7 @@ the active selection.
 
 ### Plan versions
 
-Plan version tabs load history through origin-scoped `workItems.planVersionsForOrigin` /
+Plan version tabs load history through origin-scoped `workItemsApi(client).planVersionsForOrigin` /
 `getPlanVersionForOrigin`. Workflow-only **Compare to current** and **Restore as latest**
 appear for historical versions. Compare opens a diff modal backed by the origin
 immutable version compare API. Restore is disabled while the detail has unsaved edits
@@ -178,7 +180,7 @@ With both `workItems.workflow.enabled` and `workItems.aiAuthoring.enabled` on, s
 local-only `work-item` details show **Draft with AI** (no plan content) or **Revise with
 AI** (existing plan), hidden for remote-backed items and non-`work-item` types and
 disabled while the inline draft is dirty. It opens `WorkItemAiDraftApplyDialog` and
-auto-starts `workItems.applyAiDraftForOrigin(...)` with `workspaceId`, the loaded
+auto-starts `workItemsApi(client).applyAiDraftForOrigin(...)` with `workspaceId`, the loaded
 `updatedAt`, and the current content-version guard. The dialog surfaces generating,
 clarification, retry, failure, and cancel states; a successful apply refreshes the
 detail and updates the Work Items context with the returned immutable version.

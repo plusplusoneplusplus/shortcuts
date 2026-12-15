@@ -5,27 +5,22 @@
  */
 
 import * as url from 'url';
-import { projectRalphGrillingMetadata } from '../ralph/grilling-state';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type {
     ProcessStore,
-    ProcessFilter,
     AIProcess,
     AIProcessStatus,
     CreateTaskInput,
-    QueuedTask,
-    SearchFilter,
-    GenericProcessMetadata,
     PendingMessage,
 } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
-import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId, toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { Route } from '../types';
 import {
-    sendJSON, parseBody, parseQueryParams, parseIncludeFields, stripExcludedFields,
+    sendJSON, parseBody, parseQueryParams, parseIncludeFields,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
@@ -37,12 +32,10 @@ import { prependSelectedSkillsDirective } from '../executors/prompt-builder';
 import { recordedChatStyle } from '../executors/chat-style-prompt';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
-import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveChatProvider,
-    serializeCommitChatMetadata,
 } from '../tasks/task-types';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
 import type { ChatProvider } from '../tasks/task-types';
@@ -56,167 +49,37 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
-import { buildMetadataProcess, buildJobPreviewProcess } from '../processes/process-metadata-read-model';
-import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
-import { textareaAnswerError } from '@plusplusoneplusplus/coc-client';
-import { parseSensitiveInputReceipt } from '../llm-tools/ask-user-tool';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
-import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
+import { createChatReadOps, resolveProcess } from '../processes/chat-read-ops';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 
 /** Valid AIProcessStatus values for validation. */
 const VALID_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
 
-/** Terminal statuses that cannot be cancelled. */
-const TERMINAL_STATUSES: Set<string> = new Set(['completed', 'failed', 'cancelled']);
-
-type AskUserRouteAnswer = {
-    questionId?: unknown;
-    answer?: unknown;
-    skipped?: unknown;
-    deferred?: unknown;
-    reason?: unknown;
-    note?: unknown;
-    receipt?: unknown;
-};
-
-function normalizeAskUserRouteAnswer(answer: AskUserRouteAnswer): AskUserAnswerInput {
-    const questionId = answer.questionId as string;
-    if (answer.skipped === true) {
-        return { questionId, skipped: true, ...(answer.reason === 'unavailable' ? { reason: 'unavailable' as const } : {}) };
-    }
-    if (answer.deferred === true) {
-        const note = typeof answer.note === 'string' ? answer.note.trim() : '';
-        return {
-            questionId,
-            skipped: false,
-            deferred: true,
-            reason: 'needs-context',
-            ...(note ? { note } : {}),
-        };
-    }
-    if (answer.receipt !== undefined) {
-        // Rebuilt from the parsed fields so nothing beyond ok/count/reason
-        // travels past the route.
-        return { questionId, skipped: false, receipt: parseSensitiveInputReceipt(answer.receipt)! };
-    }
-    return {
-        questionId,
-        answer: answer.answer as AskUserAnswerValue,
-        skipped: false,
-    };
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Synthesize a minimal AIProcess from a QueuedTask.
- * Used when a process record hasn't been created yet — either because the
- * task is still queued, or because the queue executor has marked the task
- * `running` but hasn't yet persisted the AIProcess to the store. Mapping the
- * task's actual status (queued/running) avoids a race where SPA polling
- * receives a synthesized `queued` process for a task that is already running
- * and gets stuck in the PendingTaskInfoPanel.
- */
-function queuedTaskToProcess(task: QueuedTask): AIProcess {
-    const prompt = task.displayName
-        ?? (task.payload as any)?.prompt as string | undefined
-        ?? '';
-    // QueueStatus is a subset of AIProcessStatus (no 'cancelling'), so a direct
-    // assignment satisfies the synthesised AIProcess shape.
-    const status: AIProcessStatus = task.status;
-    const payload = task.payload as any;
-    return {
-        id: toQueueProcessId(task.id),
-        type: task.type || 'chat',
-        status,
-        promptPreview: prompt.slice(0, 57) + (prompt.length > 57 ? '...' : ''),
-        fullPrompt: prompt,
-        startTime: new Date(task.createdAt),
-        title: task.displayName,
-        workingDirectory: task.folderPath ?? payload?.workingDirectory,
-        // Mirror the metadata the real process record will carry (see
-        // process-lifecycle-runner) so the SPA can resolve the chat mode
-        // before the executor starts — without it, a freshly enqueued
-        // autopilot chat renders its composer in the default ask mode.
-        metadata: {
-            type: task.type || 'chat',
-            queueTaskId: task.id,
-            mode: normalizeChatMode(payload?.mode),
-            workspaceId: payload?.workspaceId,
-            ...(payload?.context?.browserMode === true ? { browserMode: true } : {}),
-            ...(task.botControl && task.type === 'chat' && payload?.kind === 'chat'
-                && task.repoId && payload.workspaceId === task.repoId && !payload.processId
-                ? { botControl: task.botControl }
-                : {}),
-            // Carried here too so the i menu names the commit while the chat is
-            // still queued, instead of gaining the row only once it starts.
-            commitChat: serializeCommitChatMetadata(task.payload),
-            // Same reason as `mode` above: the composer (and the i menu) must
-            // show the style the run will actually use, not Default, while the
-            // task is still queued.
-            ...(isChatStyle(payload?.chatStyle) ? { chatStyle: payload.chatStyle as ChatStyle } : {}),
-        },
-    };
-}
-
-/**
- * Resolve a process by ID with a fallback for mismatched `queue_` prefixes.
- *
- * Forked processes (and other non-queue-created processes) have bare UUID IDs,
- * but the SPA may prefix them with `queue_` (the standard convention for
- * queue-created processes). This helper tries the given ID first, then falls
- * back to the bare ID (prefix stripped) or the prefixed ID, so lookups succeed
- * regardless of whether the caller added or omitted the `queue_` prefix.
- */
-async function resolveProcess(
-    store: ProcessStore,
-    id: string,
-    workspaceId?: string,
-): Promise<AIProcess | undefined> {
-    const proc = await store.getProcess(id, workspaceId);
-    if (proc) return !workspaceId || proc.metadata?.workspaceId === workspaceId ? proc : undefined;
-    // Fallback: try the bare ID if the given ID has the queue_ prefix
-    if (isQueueProcessId(id)) {
-        const bareId = toTaskId(id);
-        const bare = await store.getProcess(bareId, workspaceId);
-        return !workspaceId || bare?.metadata?.workspaceId === workspaceId ? bare : undefined;
-    }
-    return undefined;
-}
-
 export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     const { routes, store, bridge, dataDir, getWsServer } = ctx;
-    const projectProcess = (proc: AIProcess) => projectProcessBotControl(
-        proc, ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
-    );
+    const reads = createChatReadOps({
+        store, bridge, dataDir, botControlEnabled: () => ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
+    });
+    const projectProcess = reads.project;
 
 
     // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
     routes.push(createRoute({
         method: 'GET',
         pattern: '/api/processes/summaries',
-        handler: async ({ req, res }) => {
-            if (!store.getProcessSummaries) {
-                return void handleAPIError(res, badRequest('Summaries not supported by this store'));
-            }
-            const filter = parseQueryParams(req.url || '/');
-            const limit = filter.limit ?? 100;
-            const offset = filter.offset ?? 0;
-            const paginatedFilter: ProcessFilter = { ...filter, limit, offset };
-            const { entries, total } = await store.getProcessSummaries(paginatedFilter);
-            const enabled = ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true;
-            return { summaries: entries.map(entry => projectProcessIndexBotControl(entry, enabled)), total, limit, offset };
-        },
+        handler: async ({ req }) => reads.summaries(parseQueryParams(req.url || '/')),
     }));
 
     // GET /api/processes — List processes with filtering + pagination
@@ -241,25 +104,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
                 return { process: projectProcess(match) };
             }
 
-            const filter = parseQueryParams(req.url || '/');
-            const countFilter: ProcessFilter = { ...filter };
-            delete countFilter.limit;
-            delete countFilter.offset;
-            // limit 0: only the COUNT(*). Without it the store built every
-            // matching summary (last-reply previews and all) just to count
-            // them: 30-45 s for `limit=4` on a 7 GB database.
-            const total = store.getProcessSummaries
-                ? (await store.getProcessSummaries({ ...countFilter, limit: 0 })).total
-                : await store.getProcessCount(countFilter);
-
-            const limit = filter.limit ?? 100;
-            const offset = filter.offset ?? 0;
-            const paginatedFilter: ProcessFilter = { ...filter, limit, offset };
-            const processes = await store.getAllProcesses(paginatedFilter);
-            const responseProcesses = (filter.exclude
-                ? processes.map(p => stripExcludedFields(p, filter.exclude))
-                : processes).map(projectProcess);
-            return { processes: responseProcesses, total, limit, offset };
+            return reads.list(parseQueryParams(req.url || '/'));
         },
     }));
 
@@ -347,29 +192,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         pattern: '/api/processes/search',
         handler: async ({ req, res }) => {
             const parsed = url.parse(req.url || '/', true);
-            const q = typeof parsed.query.q === 'string' ? parsed.query.q.trim() : '';
-
-            if (!q) {
-                return { results: [], total: 0, query: '' };
-            }
-
-            if (!store.searchConversations) {
-                return void handleAPIError(res, badRequest('Full-text search not supported by this store backend'));
-            }
-
-            const filter = parseQueryParams(req.url || '/');
-            const searchFilter: SearchFilter = {
-                workspaceId: filter.workspaceId,
-                status: filter.status,
-                type: filter.type,
-                since: filter.since,
-                until: filter.until,
-                limit: filter.limit ?? 50,
-                offset: filter.offset ?? 0,
-            };
-
-            const { results, total } = await store.searchConversations(q, searchFilter);
-            return { results, total, query: q, limit: searchFilter.limit, offset: searchFilter.offset };
+            const q = typeof parsed.query.q === 'string' ? parsed.query.q : '';
+            const result = await reads.search(q, parseQueryParams(req.url || '/'));
+            return result.query ? result : { results: [], total: 0, query: '' };
         },
     }));
 
@@ -394,48 +219,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         handler: async ({ req, res, match }) => {
             const query = new URL(req.url || '/', 'http://localhost').searchParams;
             const options = parseChatHistoryQuery(query);
-            const result = await readChatHistory(store, decodeURIComponent(match[1]),
-                parseQueryParams(req.url || '/').workspaceId, options);
-            if (!result) return void handleAPIError(res, notFound('Process'));
-            return result.page;
-        },
-    }));
-
-    // GET /api/processes/:id/output — Persisted conversation output
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/output$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                // If the process ID is a queue-derived ID and the task is still queued,
-                // return empty output instead of 404.
-                if (isQueueProcessId(id) && bridge) {
-                    try {
-                        const task = bridge.getTask?.(toTaskId(id));
-                        if (task) {
-                            return { content: '', format: 'markdown' };
-                        }
-                    } catch { /* toTaskId may throw if prefix is wrong — fall through */ }
-                }
-                return void handleAPIError(res, notFound('Process'));
-            }
-            const filePath = proc.rawStdoutFilePath;
-            if (!filePath) {
-                return void handleAPIError(res, notFound('Conversation output'));
-            }
-            try {
-                await fs.promises.access(filePath);
-                const content = await fs.promises.readFile(filePath, 'utf-8');
-                return { content, format: 'markdown' };
-            } catch (err: any) {
-                if (err.code === 'ENOENT') {
-                    return void handleAPIError(res, notFound('Conversation output'));
-                }
-                return void handleAPIError(res, internalError('Failed to read conversation output'));
-            }
+            const page = await reads.turns(decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId, options);
+            if (!page) return void handleAPIError(res, notFound('Process'));
+            return page;
         },
     }));
 
@@ -447,60 +233,18 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         method: 'GET',
         pattern: /^\/api\/processes\/([^/]+)$/,
         handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
             const filter = parseQueryParams(req.url || '/');
-            const include = parseIncludeFields(req.url || '/');
             const query = new URL(req.url || '/', 'http://localhost').searchParams;
             const preview = query.get('preview') === 'true';
-            if (preview && !filter.workspaceId) return void handleAPIError(res, badRequest('workspace is required for job previews'));
-            // Job previews are a bounded projection of their own; they never page history.
-            const paging = !preview && query.has('turnsLimit');
-            const history = paging
-                ? await readChatHistory(store, id, filter.workspaceId, parseChatHistoryQuery(query, true))
-                : undefined;
-            const proc = paging ? history?.process : await resolveProcess(store, id, filter.workspaceId);
-            const historyMetadata = history ? {
-                oldestTurnIndex: history.page.oldestTurnIndex,
-                hasMore: history.page.hasMore,
-                totalTurns: history.page.totalTurns,
-                historyRevision: history.page.historyRevision,
-            } : undefined;
-            if (!proc) {
-                // Synthesize a response for queued tasks that don't yet have a process record
-                if (isQueueProcessId(id) && bridge) {
-                    const task = bridge.getTask?.(toTaskId(id));
-                    if (task && (!filter.workspaceId || task.repoId === filter.workspaceId)) {
-                        const synthetic = queuedTaskToProcess(task);
-                        const result = preview ? buildJobPreviewProcess(synthetic) : filter.exclude ? stripExcludedFields(synthetic, filter.exclude) : synthetic;
-                        return { process: projectProcess(result), children: [], total: 0,
-                            ...(paging ? { history: { oldestTurnIndex: null, hasMore: false, totalTurns: 0, historyRevision: 0 } } : {}),
-                        };
-                    }
-                }
-                return void handleAPIError(res, notFound('Process'));
-            }
-            if (preview) return { process: buildJobPreviewProcess(proc), children: [], total: 0 };
-            const projected = dataDir ? await projectRalphGrillingMetadata(proc, dataDir) : proc;
-            const result = projectProcess(filter.exclude ? stripExcludedFields(projected, filter.exclude) : buildMetadataProcess(projected));
-
-            if (!include.has('children')) {
-                return { process: result, children: [], total: 0, ...(historyMetadata ? { history: historyMetadata } : {}) };
-            }
-
-            // Embed children using the same logic the deleted /children route used
-            const childFilter: ProcessFilter = {
-                ...filter,
-                parentProcessId: proc.id,
-            };
-            if (!childFilter.exclude) {
-                childFilter.exclude = ['conversation'];
-            }
-            const children = await store.getAllProcesses(childFilter);
-            const responseChildren = (childFilter.exclude
-                ? children.map(p => stripExcludedFields(p, childFilter.exclude))
-                : children).map(projectProcess);
-
-            return { process: result, children: responseChildren, total: children.length, ...(historyMetadata ? { history: historyMetadata } : {}) };
+            const detail = await reads.get(decodeURIComponent(match[1]), {
+                workspaceId: filter.workspaceId,
+                exclude: filter.exclude,
+                includeChildren: parseIncludeFields(req.url || '/').has('children'),
+                history: !preview && query.has('turnsLimit') ? parseChatHistoryQuery(query, true) : undefined,
+                preview,
+            });
+            if (!detail) return void handleAPIError(res, notFound('Process'));
+            return detail;
         },
     }));
 
@@ -543,222 +287,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             });
         },
     }));
-
-    // POST /api/processes/:id/turns/:turnIndex/rewind — Rewind a conversation to
-    // an earlier user turn.
-    //
-    // Chat history only: the target user turn and everything after it are dropped
-    // from BOTH the provider session (via the provider's native rewind primitive)
-    // AND the CoC conversation_turns store (hard delete). The removed user
-    // message's text + images are returned so the client can repopulate the
-    // composer for edit/resend. Files, git state, and code edits made during the
-    // removed turns are NEVER reverted, on any provider.
-    //
-    // Per-provider mechanics (all native — nothing is emulated here):
-    //   - copilot  → `history.truncate`, in place, same session id
-    //   - opencode → staged revert (files:false), in place, same session id
-    //   - claude   → `forkSession`, which yields a NEW session id; it is swapped
-    //                onto this same process (no forked CoC chat) and the previous
-    //                id is appended to `metadata.rewindHistory` for recovery
-    //   - codex    → no primitive exists; its service throws and we return 409
-    //
-    // Guards (all surface typed errors the SPA shows as a toast):
-    //   - provider must support rewind             → 409 REWIND_UNSUPPORTED
-    //   - conversation must be idle (no queued work) → 409 CONVERSATION_NOT_IDLE
-    //   - target must be a user turn carrying a
-    //     captured sdkEventId anchor               → 400 TURN_NOT_REWINDABLE
-    //   - unknown process / turn index             → 404
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/turns\/(\d+)\/rewind$/,
-        handler: async (req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-            const turnIndex = parseInt(match![2], 10);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const initialProc = await resolveProcess(store, id, wsId);
-            if (!initialProc) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            return processOperationAdmission.runExclusive(initialProc.id, async () => {
-            let reservationStartedAt: string | undefined;
-            try {
-            const proc = await resolveProcess(store, initialProc.id, wsId);
-            if (!proc) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            const activeBinding = readActiveProviderSession(proc);
-            const provider = activeBinding.provider as ChatProvider;
-
-            // Idle guard: only a settled conversation with no buffered work can be
-            // rewound. A running/queued/cancelling status — or any pending message
-            // waiting to drain — would race the truncation.
-            if (!TERMINAL_STATUSES.has(proc.status) || (proc.pendingMessages?.length ?? 0) > 0) {
-                return handleAPIError(res, new APIError(409, 'Conversation must be idle (not running, queued, or streaming) to rewind.', 'CONVERSATION_NOT_IDLE'));
-            }
-
-            // Locate the target turn by its turnIndex value (not array position) so
-            // a prior truncation or any gap is handled correctly.
-            const target = (proc.conversationTurns ?? []).find(t => t.turnIndex === turnIndex);
-            if (!target) {
-                return handleAPIError(res, notFound('Turn'));
-            }
-            if (target.role !== 'user') {
-                return handleAPIError(res, new APIError(400, 'Only user turns can be rewound to.', 'TURN_NOT_REWINDABLE'));
-            }
-            if (
-                proc.activeProviderSession
-                && (
-                    target.turnIndex < activeBinding.firstTurnIndex
-                    || (target.segmentId != null && target.segmentId !== activeBinding.segmentId)
-                    || (target.provider != null && target.provider !== activeBinding.provider)
-                )
-            ) {
-                return handleAPIError(res, new APIError(
-                    409,
-                    'This turn belongs to an earlier provider session. Cross-provider rewind is not available yet.',
-                    'CROSS_PROVIDER_REWIND_UNAVAILABLE',
-                ));
-            }
-            if (!target.sdkEventId) {
-                return handleAPIError(res, new APIError(400, 'This turn has no captured rewind anchor and cannot be rewound (legacy or pre-fork turn).', 'TURN_NOT_REWINDABLE'));
-            }
-            if (!activeBinding.sessionId) {
-                return handleAPIError(res, new APIError(400, 'Conversation has no SDK session to rewind.', 'TURN_NOT_REWINDABLE'));
-            }
-            if (!store.truncateConversationTurns) {
-                return handleAPIError(res, badRequest('Rewind not supported by this store'));
-            }
-
-            // Rewind the provider session FIRST. Only on success do we hard-delete
-            // the CoC turns — so we never drop CoC history while the provider
-            // session still remembers it (the reverse would resurrect removed turns
-            // on the next resume).
-            const { sdkServiceRegistry, isRewindUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
-            const sdkService = sdkServiceRegistry.get(provider);
-            // A provider with no registered service — or one whose service predates
-            // rewind — is unsupported, not a server fault: same typed 409 codex gets
-            // from its own thrown error.
-            if (!sdkService || typeof sdkService.rewindSession !== 'function') {
-                return handleAPIError(res, new APIError(409, `Rewind is not supported for provider '${provider}'.`, 'REWIND_UNSUPPORTED'));
-            }
-            const priorStatus = proc.status;
-            const baseMetadata = (proc.metadata ?? { type: proc.type ?? 'chat' }) as GenericProcessMetadata;
-            const startedAt = new Date().toISOString();
-            const rewindReservation = { state: 'running', priorStatus, startedAt, turnIndex };
-            await store.updateProcess(proc.id, {
-                status: 'running',
-                metadata: {
-                    ...baseMetadata,
-                    rewind: rewindReservation,
-                },
-            });
-            reservationStartedAt = startedAt;
-            let rewound: { newSessionId?: string } | undefined;
-            try {
-                rewound = await sdkService.rewindSession(activeBinding.sessionId, target.sdkEventId);
-            } catch (err: any) {
-                if (isRewindUnsupportedError(err)) {
-                    return handleAPIError(res, new APIError(409, err?.message || 'Rewind is not supported for this conversation.', 'REWIND_UNSUPPORTED'));
-                }
-                return handleAPIError(res, internalError(`Failed to rewind SDK session: ${err?.message || err}`));
-            }
-
-            // Fork-style providers (claude) hand back a NEW session id. Swap it onto
-            // THIS process in place — same chat, same id — and keep the pre-rewind
-            // id in metadata so the orphaned original session (still on disk) can be
-            // found again for recovery or debugging. Best-effort: the provider
-            // history is already forked, so a metadata write failure must not fail
-            // the rewind.
-            const newSessionId = rewound?.newSessionId;
-            if (newSessionId && newSessionId !== activeBinding.sessionId) {
-                const priorSessionId = activeBinding.sessionId;
-                try {
-                    const prior = Array.isArray((proc.metadata as any)?.rewindHistory)
-                        ? (proc.metadata as any).rewindHistory
-                        : [];
-                    await store.updateProcess(proc.id, {
-                        sdkSessionId: newSessionId,
-                        metadata: {
-                            ...(proc.metadata ?? {}),
-                            rewind: rewindReservation,
-                            rewindHistory: [
-                                ...prior,
-                                { previousSessionId: priorSessionId, newSessionId, turnIndex, rewoundAt: new Date().toISOString() },
-                            ],
-                        } as any,
-                    });
-                } catch (err: any) {
-                    console.warn(`[rewind] Failed to persist forked session id for ${proc.id}: ${err?.message || err}`);
-                }
-            }
-
-            // SDK history is already gone. Hard-delete the CoC turns at/after the
-            // target. A failure here leaves the stores inconsistent (SDK ahead);
-            // surface it (handleAPIError logs the 500) — the SDK truncation is
-            // irreversible, so we do not try to roll it back.
-            let result;
-            try {
-                result = await store.truncateConversationTurns(proc.id, turnIndex);
-            } catch (err: any) {
-                return handleAPIError(res, internalError(`SDK history was truncated but CoC turns could not be removed: ${err?.message || err}`));
-            }
-            if (!result) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            // Invalidate the warm client so the next send resumes the truncated
-            // session from a cold client rather than a warm one whose in-memory
-            // session view is now stale. Best-effort — never fails the rewind.
-            try {
-                await sdkService.evictWarm?.({ warmKey: proc.id });
-            } catch {
-                /* best-effort cache invalidation */
-            }
-
-            // Notify open viewers so they refresh the (now shorter) conversation.
-            getWsServer?.()?.broadcastProcessEvent({
-                type: 'turn-rewound',
-                processId: proc.id,
-                turnIndex,
-                turnsRemoved: result.removed.length,
-            });
-
-            sendJSON(res, 200, {
-                restored: {
-                    content: target.content,
-                    ...(target.images && target.images.length > 0 ? { images: target.images } : {}),
-                },
-                turnsRemoved: result.removed.length,
-            });
-            } finally {
-                if (reservationStartedAt) {
-                    const current = await store.getProcess(initialProc.id, wsId);
-                    const rewind = current?.metadata?.rewind as {
-                        state?: string;
-                        priorStatus?: AIProcessStatus;
-                        startedAt?: string;
-                    } | undefined;
-                    if (
-                        current
-                        && rewind?.state === 'running'
-                        && rewind.startedAt === reservationStartedAt
-                    ) {
-                        const metadata = { ...(current.metadata ?? {}) };
-                        delete metadata.rewind;
-                        await store.updateProcess(current.id, {
-                            status: rewind.priorStatus && TERMINAL_STATUSES.has(rewind.priorStatus)
-                                ? rewind.priorStatus
-                                : 'completed',
-                            metadata: metadata as GenericProcessMetadata,
-                        });
-                    }
-                }
-            }
-            });
-        },
-    });
 
     // POST /api/processes/:id/note — Retarget a Notes chat at a different note
     //
@@ -1122,89 +650,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             });
         },
     });
-
-    // ------------------------------------------------------------------
-    // Ask-user response endpoint
-    // ------------------------------------------------------------------
-
-    // POST /api/processes/:id/ask-user-response — Answer or skip a pending ask-user question batch
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/ask-user-response$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            if (!body.batchId || typeof body.batchId !== 'string') {
-                return void handleAPIError(res, missingFields(['batchId']));
-            }
-            if (!Array.isArray(body.answers) || body.answers.length === 0) {
-                return void handleAPIError(res, missingFields(['answers']));
-            }
-            const answers = body.answers as AskUserRouteAnswer[];
-            for (const answer of answers) {
-                if (!answer.questionId || typeof answer.questionId !== 'string') {
-                    return void handleAPIError(res, missingFields(['answers[].questionId']));
-                }
-                if (answer.deferred !== undefined && typeof answer.deferred !== 'boolean') {
-                    return void handleAPIError(res, badRequest('answers[].deferred must be boolean'));
-                }
-                if (answer.reason !== undefined && answer.reason !== 'needs-context' && answer.reason !== 'unavailable') {
-                    return void handleAPIError(res, badRequest('answers[].reason must be "needs-context" or "unavailable" when provided'));
-                }
-                if (answer.reason === 'unavailable' && answer.skipped !== true) {
-                    return void handleAPIError(res, badRequest('Unavailable answers require skipped=true'));
-                }
-                if (answer.note !== undefined && typeof answer.note !== 'string') {
-                    return void handleAPIError(res, badRequest('answers[].note must be a string'));
-                }
-                if (answer.skipped === true && answer.deferred === true) {
-                    return void handleAPIError(res, badRequest('answers[] cannot be both skipped and deferred'));
-                }
-                if (answer.deferred === true && answer.reason !== 'needs-context') {
-                    return void handleAPIError(res, badRequest('Deferred answers require reason "needs-context"'));
-                }
-                if (answer.reason === 'needs-context' && answer.deferred !== true) {
-                    return void handleAPIError(res, badRequest('Need-more-context answers require deferred=true'));
-                }
-                if (answer.receipt !== undefined) {
-                    if (answer.skipped === true || answer.deferred === true || answer.answer !== undefined) {
-                        return void handleAPIError(res, badRequest('answers[].receipt cannot be combined with answer, skipped or deferred'));
-                    }
-                    if (!parseSensitiveInputReceipt(answer.receipt)) {
-                        return void handleAPIError(res, badRequest('answers[].receipt must be { ok: true, count } or { ok: false, reason }'));
-                    }
-                }
-                if (answer.skipped !== true && answer.deferred !== true && answer.answer === undefined && answer.receipt === undefined) {
-                    return void handleAPIError(res, missingFields(['answers[].answer']));
-                }
-            }
-
-            if (!bridge) {
-                return void handleAPIError(res, notFound('Bridge not available'));
-            }
-
-            const process = await resolveProcess(store, id);
-            const questions = process?.pendingAskUser?.filter(question => question.batchId === body.batchId) ?? [];
-            for (const answer of answers) {
-                if (answer.skipped === true || answer.deferred === true) continue;
-                if (questions.some(question => question.questionId === answer.questionId && question.type === 'textarea')) {
-                    const error = textareaAnswerError(answer.answer);
-                    if (error) return void handleAPIError(res, badRequest(error));
-                }
-            }
-
-            const resolved = await bridge.answerAskUserQuestions?.(id, body.batchId as string, answers.map(normalizeAskUserRouteAnswer)) ?? false;
-
-            if (!resolved) {
-                return void handleAPIError(res, notFound('Question batch not found or already answered'));
-            }
-
-            return { ok: true };
-        },
-    }));
 
     // ------------------------------------------------------------------
     // Pending messages endpoints

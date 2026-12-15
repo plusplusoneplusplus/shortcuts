@@ -5,6 +5,7 @@ import { getSpaCocClient } from '../../../api/cocClient';
 import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserControlEnabled } from '../../../utils/config';
 import { configCacheKey, invalidateConfig, subscribeConfigInvalidation } from '../../../api/staticConfigCache';
+import { llmToolsApi } from '../../../api/llmTools';
 
 export function useBrowserToolEnabled(workspaceId?: string, routingRef?: string | null): boolean {
     const route = routingRef === null ? undefined : routingRef ?? workspaceId;
@@ -42,7 +43,7 @@ export function useBrowserToolEnabled(workspaceId?: string, routingRef?: string 
         setState({ owner, enabled: false });
         if (!rawWorkspaceId || !available) return;
         let disposed = false;
-        client.preferences.getLlmToolsConfig(rawWorkspaceId).then(config => {
+        llmToolsApi(client).getLlmToolsConfig(rawWorkspaceId).then(config => {
             if (!disposed) setState({ owner, enabled: config.tools.some(tool => tool.name === 'browser')
                 && !config.disabledLlmTools.includes('browser') });
         }).catch(() => {

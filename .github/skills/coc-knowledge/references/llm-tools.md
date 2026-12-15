@@ -38,7 +38,7 @@ via `GET/PUT /api/workspaces/:id/llm-tools-config`. Responses also carry
 session-context attachments can be dropped into composers. Names in `REMOVED_LLM_TOOL_NAMES`
 (`create_bug`, `get_work_item`, `create_update_work_item`) are filtered out of config responses
 and out of preferences when those are rewritten. Work items are managed exclusively through
-`work-item-routes.ts` and the dashboard; the shared `work-items/work-item-commands.ts` service
+`WorkItemService` (`work-item-routes.ts` handlers run in process) and the dashboard; the shared `work-items/work-item-commands.ts` service
 owns hierarchy validation, provider sync, cache invalidation, and broadcasts for that path.
 
 ## Tool Factories
@@ -365,7 +365,7 @@ Create-mode `workspaceId` accepts a local ID, a remote clone key `remote:<server
 or a repo name matched case-insensitively over the workspace directory (exact name first, then
 `name@server` against the server display name). An ambiguous name errors with every candidate
 `id (server)`; no match errors and points at `list_workspaces`. A remote target is started on
-that server's own `POST /api/queue` (Ralph: `POST /api/ralph-launch`, which accepts `title`) at its
+that server's own `POST /api/queue` (Ralph: `ChatService.StartRalph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
 effective URL via `WorkspaceDirectory.startRemoteChat`. Health reads bracket admission,
 pin installation identity separately from the registry alias, and reject changed endpoints
 or owners. Admission errors expose `dispatchState`: `not-started` before POST, `rejected`
@@ -373,7 +373,7 @@ for definitive 4xx rejection, or `uncertain` after timeouts, lost/invalid replie
 or post-admission ownership changes. Uncertain admission requires reconciliation without
 duplicate dispatch. Public POST errors include safe HTTP status, not private transport details.
 Native grilling first verifies version-1
-`/api/ralph-launch/capabilities`; unsupported targets fail before admission, and uncertain POST
+StartRalph `capabilities`; unsupported targets fail before admission, and uncertain POST
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).

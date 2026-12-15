@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { parseFileBlame } from '../../src/server/git/file-blame';
 import type { FileBlame } from '../../src/server/git/file-blame';
 import type { Route } from '../../src/server/types';
@@ -96,6 +97,7 @@ describe('GET /api/workspaces/:id/git/file-blame', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

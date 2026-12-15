@@ -14,9 +14,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../../src/server/workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
@@ -91,11 +93,14 @@ describe('remote project chats', () => {
         registerSandboxRoutes(remoteRoutes, host);
         // The origin reads a finished thread's final reply through the host's own process route.
         registerApiProcessRoutes({ routes: remoteRoutes, store: hostStore } as never);
-        remote = await listen(remoteRoutes, createMcpRequestHandler({
+        const mcp = createMcpRequestHandler({
             isEnabled: () => true,
             getClient: () => ({}) as never,
             startSandboxThread: request => host.create(request),
-        }));
+        });
+        // The origin reaches the host's sandboxes through its SandboxService RPCs.
+        const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
+        remote = await listen(remoteRoutes, (req, res) => rpc(req, res) || mcp(req, res));
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -525,6 +530,20 @@ describe('remote project chats', () => {
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
 
+        it('names the reporting thread for follow-ups from its parent chat only', async () => {
+            const { created, sandbox } = await startThread();
+            const target = { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR };
+            expect(reporting.reportingThread(groupId, target)).toBe(created.id);
+            expect(reporting.reportingThread(groupId, { ...target, parentProcessId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread(groupId, { ...target, processId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread('group-other', target)).toBeUndefined();
+        });
+
+        it('does not name a thread that no chat watches', async () => {
+            const { sandbox } = await startThread(null);
+            expect(reporting.reportingThread(groupId, { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR })).toBeUndefined();
+        });
+
         it('reports each finished run once, with the thread\'s final reply, PRs and owner identity', async () => {
             const { created, sandbox } = await startThread();
             expect(created.report).toEqual({ state: 'watching' });
@@ -569,6 +588,26 @@ describe('remote project chats', () => {
             await finishRun(sandbox.workspaceId, 'Partial work', '2026-12-14T01:00:00.000Z', 'failed', 'Usage limit reached');
             await reporting.report();
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Usage limit reached', summary: 'Partial work' });
+        });
+
+        it('holds a run a host restart cut off while its resume is pending, then reports the resumed run once', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Halfway', '2026-12-14T01:00:00.000Z', 'failed', 'Interrupted by server restart (Claude Code process exited with code 143)');
+            const interrupted = (await hostStore.getProcess('queue_task-1'))!;
+            await hostStore.updateProcess('queue_task-1', { metadata: { ...interrupted.metadata!, restartResume: {
+                interruptedAt: '2026-12-14T01:00:01.000Z', firesAt: '2026-12-14T01:00:11.000Z', attempt: 1, wakeupId: 'restart-resume_a',
+            } } as any });
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+
+            // The resume ran and finished: one report, for the finished run.
+            await hostStore.updateProcess('queue_task-1', { metadata: { workspaceId: sandbox.workspaceId, type: 'chat',
+                restartResume: { interruptedAt: '2026-12-14T01:00:01.000Z', firesAt: '2026-12-14T01:00:11.000Z', attempt: 1, wakeupId: 'restart-resume_a', fired: true } } as any });
+            await finishRun(sandbox.workspaceId, 'Done after the restart.', '2026-12-14T01:30:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', summary: 'Done after the restart.' });
         });
 
         it('reports only the final message of a run with several assistant messages and prior history', async () => {

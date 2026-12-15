@@ -16,13 +16,14 @@ import * as fs from 'fs';
 import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
+import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
 import { createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
-import { getBundleETag } from './spa/html-template';
+import { getBundleETag, getDashboardBuildId } from './spa/html-template';
 import { generateIconSvg } from './spa/icon-template';
 import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
@@ -45,6 +46,8 @@ import { createProcessWorkspaceResolver } from './processes/process-workspace-re
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
+import { classifyRestartIntent, clearRestartIntent, readRestartIntent, recordRestartIntent } from './processes/restart-intent';
+import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
@@ -77,31 +80,10 @@ import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSki
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
-import { registerMessagingService } from './rpc/messaging-service';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { readCocVersion, registerServerService } from './rpc/server-service';
-import { registerDeviceService } from './rpc/device-service';
-import { registerDocumentService } from './rpc/document-service';
-import { registerChatService } from './rpc/chat-service';
-import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
-import { createChatPullRequests } from './rpc/chat-pull-requests';
-import { registerAutomationService } from './rpc/automation-service';
-import { createChatAutomations } from './rpc/chat-automations';
-import { registerFileService } from './rpc/file-service';
+import { readCocVersion } from './rpc/server-service';
+import { registerRpcServices } from './rpc/register-services';
 import { createNotesFileOps } from './notes/notes-file-ops';
-import { registerGitService } from './rpc/git-service';
-import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
-import { registerWorkItemService } from './rpc/work-item-service';
-import { createMyWorkOps } from './workspaces/my-work-ops';
-import { registerSandboxService } from './rpc/sandbox-service';
-import { registerRemoteServerService } from './rpc/remote-server-service';
-import { registerAdminService } from './rpc/admin-service';
-import { registerSettingService } from './rpc/setting-service';
-import { registerExtensionService } from './rpc/extension-service';
-import { registerEnvironmentService } from './rpc/environment-service';
-import { registerCommentService } from './rpc/comment-service';
-import { registerProjectService } from './rpc/project-service';
-import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
@@ -137,6 +119,8 @@ interface CloseHandlerDeps {
     kustoDispose?: () => void;
     canvasRunsDispose?: () => void;
     canvasExtensionsDispose?: () => Promise<void>;
+    /** Writes the restart intent (runs this shutdown cuts off); first thing on close. */
+    recordRestartIntent?: () => void;
     staleDetector: { dispose(): void };
     outputPruner: { stopListening(): void };
     heapMonitor: { dispose(): void };
@@ -186,6 +170,10 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
     return async (closeOptions) => {
         const { staleDetector, outputPruner, taskWatcher, notesWatcher,
                 scheduleManager, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
+
+        // Before anything stops: a provider child can get the same SIGTERM and
+        // fail its turn while this closes. Startup resumes those runs.
+        deps.recordRestartIntent?.();
 
         deps.canvasRunsDispose?.();
         await deps.canvasExtensionsDispose?.();
@@ -628,6 +616,32 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by sweep failures.
     }
 
+    // Runs the last shutdown recorded as in flight: a turn its SIGTERM failed
+    // before the server exited is a restart interruption, not a provider
+    // failure. They join the sweep's chats for restart resume. The intent is
+    // cleared once the resumes are scheduled (a crash before that reads it again).
+    let restartIntentId: string | undefined;
+    try {
+        const intent = readRestartIntent(dataDir);
+        if (intent) {
+            restartIntentId = intent.id;
+            const workspaceIds = new Set((await store.getWorkspaces()).map(ws => ws.id));
+            const { interrupted } = await classifyRestartIntent(intent, {
+                store,
+                // A sandbox whose workspace is gone was removed: its work is discarded.
+                workspaceExists: id => !isSandboxWorkspaceId(id) || workspaceIds.has(id),
+            });
+            const known = new Set(restartInterruptedProcessIds);
+            const added = interrupted.filter(id => !known.has(id));
+            restartInterruptedProcessIds = [...restartInterruptedProcessIds, ...added];
+            if (added.length > 0) {
+                process.stderr.write(`[ExecutionServer] Startup recovery: ${added.length} run(s) failed by the last shutdown marked as restart-interrupted\n`);
+            }
+        }
+    } catch {
+        // Non-fatal — the sweep's chats still resume.
+    }
+
     // AC-04: re-enqueue an ask_user resume for any process that still carries a
     // durable pendingAskUserAnswer but has no in-flight resume task. Covers a
     // restart that landed between the answer submit and the resume running.
@@ -905,6 +919,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
         } : undefined,
         restartInterruptedProcessIds,
+        onRestartResumesScheduled: () => { if (restartIntentId) clearRestartIntent(dataDir, restartIntentId); },
         triggerStore: triggerInfra?.triggerStore,
         triggerManager: triggerInfra?.triggerManager,
         triggerEmit: triggerInfra?.emit,
@@ -1024,52 +1039,40 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
-    const handleRpc = createRpcHandler(router => {
-        registerServerService(router, {
+    const handleRpc = createRpcHandler(router => registerRpcServices(router, {
+        dataDir,
+        store,
+        getLocalBaseUrl: () => localBaseUrl,
+        server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-            dataDir,
             configFilePath: () => runtimeConfigService.configPath,
-            stats: rpcDeps.stats,
-        });
-        const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups });
-        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
-        registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
-        const messagingRpc = registerMessagingService(router, teamsChats);
-        router.service(EventService, createEventService({
-            watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
-        }));
-        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
-        registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
-        registerPullRequestService(router, {
-            getLocalBaseUrl: () => localBaseUrl,
-            resolveOriginId: originIdResolver(repoTreeService, store),
-            actions: rpcDeps.pullRequestActions,
-        });
-        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
-        registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
-        registerExtensionService(router, rpcDeps.extensions);
-        registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
-        registerCommentService(router, rpcDeps.comments);
-        registerDeviceService(router, {
-            dataDir,
+            dashboardBuild: getDashboardBuildId,
+            chatCount: () => store.getProcessCount(),
+        },
+        devices: {
             getPort: () => Number(new URL(localBaseUrl).port) || port,
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
-        });
-        if (rpcDeps.providers) {
-            registerProviderService(router, rpcDeps.providers);
-        }
-    });
+        },
+        canvases: canvasMutations,
+        canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
+        notes: notesFileOps,
+        scheduleManager,
+        teamsChats,
+        getWsServer: () => wsServer,
+        notesGitTimerManager,
+        autoPullManager,
+        runtimeConfig: runtimeConfigService,
+        deps: rpcDeps,
+    }));
     const server = http.createServer((req, res) => {
         if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
@@ -1240,6 +1243,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     return {
         server, store, wsServer, port: actualPort, host, url,
         close: buildCloseHandler({
+            recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown'); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },
             canvasRunsDispose: () => { unsubscribeCanvasRunsConfig(); canvasMutations.dispose(); },
             canvasExtensionsDispose: () => {
@@ -1361,9 +1365,9 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin & tokens
-export { registerAdminRoutes, resetWipeToken, getBuiltInPrompts } from './admin/admin-handler';
+export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, generateWipeToken, importTokenManager, resetImportToken, wipeTokenManager, validateImportToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
+export { generateImportToken, importTokenManager, resetImportToken, validateImportToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
@@ -1428,7 +1432,7 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerApiRoutes } from './core/api-handler';
 /** @internal */ export { registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
-/** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
+/** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';

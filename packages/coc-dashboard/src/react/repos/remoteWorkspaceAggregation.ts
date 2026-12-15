@@ -38,6 +38,8 @@ import {
 } from './remoteWorkspaceCache';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
+import { queueApi } from '../api/queue';
+import { repoGitApi } from '../api/repoGit';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status.
@@ -148,10 +150,17 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
  * `registerCloneBaseUrls` does for routing.
  */
 let remoteWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
+/** Last aggregated remote project (repo-group) rows; kept apart from repos. */
+let remoteGroupWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
 
 /** The most recently aggregated remote workspaces (empty when none/flag off). */
 export function getRemoteWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
     return remoteWorkspaceSnapshot;
+}
+
+/** The most recently aggregated remote projects (repo groups), online and cached. */
+export function getRemoteGroupWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
+    return remoteGroupWorkspaceSnapshot;
 }
 
 /** True when a remote workspace (carries a `remote` marker / `baseUrl`). */
@@ -321,14 +330,14 @@ async function loadOnlineSource(
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = visible.length > 0
-            ? (await remoteClient.workspaces.gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
+            ? (await repoGitApi(remoteClient).gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
             : {};
 
         // Remote queue status (AC-05) for the status dot. Resilient: a queue
         // fetch failure must never drop the server — fall back to an idle map.
         let queueByWorkspace: Record<string, RemoteQueueStatus> = {};
         try {
-            queueByWorkspace = queueMapFromReposResponse(await remoteClient.queue.repos());
+            queueByWorkspace = queueMapFromReposResponse(await queueApi(remoteClient).repos());
         } catch {
             queueByWorkspace = {};
         }
@@ -379,6 +388,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
         // Registry unavailable: nothing to aggregate. Local flow is unaffected.
         registerCloneBaseUrls([]);
         remoteWorkspaceSnapshot = [];
+        remoteGroupWorkspaceSnapshot = [];
         return EMPTY_AGGREGATE;
     }
 
@@ -429,6 +439,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     // Publish the same list for non-React resolution (see the snapshot doc above).
     remoteWorkspaceSnapshot = workspaces;
+    remoteGroupWorkspaceSnapshot = groupWorkspaces;
 
     return { sources, workspaces, groupWorkspaces, gitInfo, warnings };
 }

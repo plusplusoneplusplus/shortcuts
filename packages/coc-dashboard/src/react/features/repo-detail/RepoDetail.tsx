@@ -61,6 +61,7 @@ import {
     validateSessionContextDrop,
 } from '../chat/sessionContextDrop';
 import { resolveRepoWorkItemOriginScope } from '../work-items/workItemOriginScope';
+import { queueApi } from '../../api/queue';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -111,7 +112,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     // Track which secondary sub-tabs have ever been visible for this workspace,
     // so we only mount their (often slow) data-fetching hooks on first activation
     // rather than for every repo switch. Without this guard, opening any repo
-    // would synchronously hammer endpoints like /api/repos/:id/tree,
+    // would synchronously hammer reads like the Explorer tree,
     // /workspaces/:id/work-items and the various
     // git endpoints — blocking the Node event loop for many seconds on large
     // repos and starving the chat tab's /queue + /history requests behind them.
@@ -368,7 +369,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     async function handleResumeQueue() {
         setIsPauseResumeLoading(true);
         try {
-            await getCocClientForWorkspace(ws.id).queue.resume({ repoId: ws.id });
+            await queueApi(getCocClientForWorkspace(ws.id)).resume({ repoId: ws.id });
         } finally {
             setIsPauseResumeLoading(false);
         }

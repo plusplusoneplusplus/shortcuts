@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { fetchApi } from '../../hooks/useApi';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getConversationTurns } from '../../features/chat/conversation/chatConversationUtils';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { queueApi } from '../../api/queue';
+import { chatReads } from '../../api/chatReads';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -33,7 +34,7 @@ export function useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, se
         let cancelled = false;
         const interval = setInterval(async () => {
             try {
-                const data = await (workspaceId ? client : getSpaCocClient()).queue.getTask(bareTaskId);
+                const data = await queueApi((workspaceId ? client : getSpaCocClient())).getTask(bareTaskId);
                 if (cancelled) return;
                 const t = data?.task;
                 if (t && t.status !== 'queued') {
@@ -45,8 +46,8 @@ export function useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, se
                     // PendingTaskInfoPanel visible after task completion.
                     const pid = t.processId ?? (isQueueProcessId(taskId) ? taskId : toQueueProcessId(bareTaskId));
                     const procData = readProcess ? await readProcess(pid) : workspaceId
-                        ? await client.processes.get(pid, owner ? { workspace: owner.workspaceId } : undefined)
-                        : await fetchApi(`/processes/${encodeURIComponent(pid)}`);
+                        ? await chatReads(client).get(pid, owner ? { workspace: owner.workspaceId } : undefined)
+                        : await chatReads(getSpaCocClient()).get(pid);
                     if (cancelled) return;
                     setProcessDetails(procData?.process || null);
                     const loadedTurns = getConversationTurns(procData, t);

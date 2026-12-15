@@ -27,6 +27,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
 import { useWorkspacesWithRemote } from '../../../repos/workspacesWithRemote';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
+import { repoFiles } from '../../../api/files';
 import { isAbsolutePath } from '../../../utils/path-resolution';
 import {
     resolveSourceCanvasTarget,
@@ -194,8 +195,8 @@ export function useSourceCanvasTree(
 
                 // Route through the clone registry so a remote workspace's tree
                 // comes from its own server; local ids use the default client.
-                const res = await getClient(resolvedWorkspaceId)
-                    .explorer.tree(resolvedWorkspaceId, { path: relativePath });
+                const res = await repoFiles(getClient(resolvedWorkspaceId))
+                    .tree(resolvedWorkspaceId, { path: relativePath });
                 if (gen !== genRef.current) {
                     return;
                 }
@@ -255,8 +256,8 @@ export function useSourceCanvasTree(
             next.delete(path);
             return next;
         });
-        getClient(wsId)
-            .explorer.tree(wsId, { path })
+        repoFiles(getClient(wsId))
+            .tree(wsId, { path })
             .then((res) => {
                 if (gen !== genRef.current) {
                     return;

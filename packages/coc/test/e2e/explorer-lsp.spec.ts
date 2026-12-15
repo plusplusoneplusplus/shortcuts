@@ -32,7 +32,7 @@ import {
     disableLanguageServers,
     enableLanguageServers,
 } from './fixtures/language-server-seed';
-import { registerRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
+import { registerRemoteServer, removeRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
 import { execFileSync, spawnSync } from 'child_process';
 import { runMonacoMenuItem } from './helpers/monaco-menu';
@@ -947,9 +947,9 @@ test.describe('Explorer language support – TypeScript and definition features'
             const previewReadBlocked = new Promise<void>((resolve) => {
                 releasePreviewRead = resolve;
             });
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/format.ts') {
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/format.ts') {
                     await previewReadBlocked;
                 }
                 await route.continue();
@@ -1044,10 +1044,13 @@ test.describe('Explorer language support – TypeScript and definition features'
             await expectEditorTabs(page, [CPP_APP_TAB]);
 
             await page.waitForTimeout(1_100);
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/second.cpp') {
-                    await route.fulfill({ status: 403, body: 'outside repository boundary' });
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/second.cpp') {
+                    await route.fulfill({
+                        status: 403, contentType: 'application/json',
+                        body: JSON.stringify({ code: 'permission_denied', message: 'outside repository boundary' }),
+                    });
                     return;
                 }
                 await route.continue();
@@ -1623,9 +1626,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 .toHaveAttribute('aria-label', /^Remote Python Repo \/ Remote Host/);
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);
@@ -1696,9 +1697,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 });
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);

@@ -8,10 +8,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as pathMod from 'path';
 import { createRouter } from '../../../src/server/shared/router';
-import {
-    registerRalphMaxIterationsRoutes,
-    parseMaxIterations,
-} from '../../../src/server/routes/ralph-max-iterations-routes';
+import { registerRalphMaxIterationsRoutes } from '../helpers/ralph-op-routes';
+import { parseMaxIterations } from '../../../src/server/routes/ralph-max-iterations-ops';
 import type { Route } from '../../../src/server/types';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import type { RalphSessionRecord, RalphSessionPhase } from '../../../src/server/ralph/types';

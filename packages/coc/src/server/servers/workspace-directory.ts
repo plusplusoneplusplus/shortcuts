@@ -253,7 +253,13 @@ function getSharedLastKnownCache(): CacheHandle<WorkspaceDirectoryEntry[]> {
 
 /** The remote answered with a non-2xx status; a server error can follow admission. */
 class RemoteRejectedError extends Error {
-    constructor(message: string, readonly status: number) { super(message); }
+    /** `connectCode` is set when the answer is a Connect RPC error (the RPC exists on that server). */
+    constructor(message: string, readonly status: number, readonly connectCode?: string) { super(message); }
+}
+
+/** A 404 from a server that predates the RPC (no Connect error body): safe to use the old REST route instead. */
+function isMissingRpc(err: unknown): boolean {
+    return err instanceof RemoteRejectedError && err.status === 404 && !err.connectCode;
 }
 
 /** The remote server has no reachable endpoint or did not answer in time. */
@@ -285,6 +291,30 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     const lastKnown = options.lastKnownCache ?? getSharedLastKnownCache();
 
     /**
+     * A remote repo's git summary over ProjectService.ListRepos (`git`), in the
+     * old git-info shape; servers from before that answer without `git`, so
+     * fall back to their git-info route.
+     */
+    async function readRemoteGitInfo(baseUrl: string, workspaceId: string, signal: AbortSignal): Promise<any> {
+        const listed = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { ids: [workspaceId], git: true } }, signal);
+        const repo = Array.isArray(listed?.repos) ? listed.repos.find((r: { id?: string }) => r?.id === workspaceId) : undefined;
+        const git = repo?.git;
+        if (!git || typeof git !== 'object') {
+            return requestJson(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/git-info`, listTimeoutMs, undefined, signal);
+        }
+        if (git.error === true) {return undefined;}
+        return {
+            isGitRepo: git.isGitRepo === true,
+            dirty: git.dirty === true,
+            branch: typeof git.branch === 'string' && git.branch ? git.branch : null,
+            detached: git.detached === true,
+            upstream: typeof git.upstream === 'string' && git.upstream ? git.upstream : null,
+            ahead: Number(git.ahead ?? 0),
+            behind: Number(git.behind ?? 0),
+        };
+    }
+
+    /**
      * A remote server's provider statuses (only turned-on providers are listed
      * as enabled), over ProviderService; servers older than it answer the
      * `/api/agent-providers` route instead.
@@ -298,6 +328,52 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             const body = await requestJson(`${baseUrl}/api/agent-providers`, listTimeoutMs);
             return body?.providers ?? [];
         }
+    }
+
+    /** Whether a remote server can launch Ralph (ChatService.StartRalph capabilities; older servers: the capabilities route). */
+    async function remoteRalphCapabilities(baseUrl: string): Promise<{ version?: number; grilling?: boolean } | undefined> {
+        try {
+            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, listTimeoutMs, { method: 'POST', body: { capabilities: {} } });
+            return { version: body?.capabilities?.version, grilling: body?.capabilities?.grilling === true };
+        } catch (err) {
+            if (!isMissingRpc(err)) throw err;
+            return requestJson(`${baseUrl}/api/ralph-launch/capabilities`, listTimeoutMs);
+        }
+    }
+
+    /**
+     * Launch Ralph on a remote server from the old REST launch body, over
+     * ChatService.StartRalph; servers older than it (404) get the old
+     * /api/ralph-launch route. Answers the old REST result shape.
+     */
+    async function remoteRalphLaunch(baseUrl: string, body: Record<string, unknown>): Promise<any> {
+        const config = (body.config && typeof body.config === 'object' ? body.config : {}) as Record<string, unknown>;
+        const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+        const ai = {
+            provider: text(body.provider), model: text(config.model),
+            reasoningEffort: text(config.reasoningEffort) ?? text(body.reasoningEffort),
+            effortTier: text(config.effortTier) ?? text(body.effortTier),
+            autoProviderRouting: body.autoProviderRouting === true || undefined,
+        };
+        const launch = {
+            goalSpec: body.goalSpec, entryPoint: text(body.entryPoint), requestId: text(body.requestId),
+            spawnedFromChatId: text(body.spawnedFromProcessId), repoId: text(body.workspaceId),
+            folderPath: text(body.folderPath), workingDirectory: text(body.workingDirectory),
+            ai, worktree: body.worktree && typeof body.worktree === 'object' ? body.worktree : undefined, title: text(body.title),
+        };
+        let res: any;
+        try {
+            res = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, startTimeoutMs, { method: 'POST', body: { launch: JSON.parse(JSON.stringify(launch)) } });
+        } catch (err) {
+            // Only a server without the RPC (plain 404) gets the old route: any
+            // Connect answer, 404 included, came from StartRalph itself.
+            if (!isMissingRpc(err)) throw err;
+            return requestJson(`${baseUrl}/api/ralph-launch`, startTimeoutMs, { method: 'POST', body });
+        }
+        return {
+            processId: res?.chatId, sessionId: res?.sessionId,
+            ...(res?.phase ? { phase: res.phase } : {}), ...(res?.repoId ? { workspaceId: res.repoId } : {}),
+        };
     }
 
     /** The model (and effort) a remote server runs one effort tier on, over ProviderService or, on older servers, the effort-tiers route. */
@@ -353,8 +429,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 body = undefined;
             }
             if (!res.ok) {
-                const message = typeof body?.error === 'string' && body.error ? body.error : `HTTP ${res.status}`;
-                throw new RemoteRejectedError(message, res.status);
+                const message = typeof body?.error === 'string' && body.error ? body.error
+                    : typeof body?.code === 'string' && typeof body?.message === 'string' && body.message ? body.message
+                        : `HTTP ${res.status}`;
+                throw new RemoteRejectedError(message, res.status, typeof body?.code === 'string' ? body.code : undefined);
             }
             return body;
         } finally {
@@ -446,7 +524,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     const ws = Array.isArray(rows) ? rows.find((row: RawWorkspace) => row.id === workspaceId) : undefined;
                     if (!ws || ws.virtual) return { state: 'unavailable' };
                     if (ws.isGitRepo === false) return { state: 'non-git' };
-                    const info = await requestJson(`${binding.effectiveUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/git-info`, listTimeoutMs, undefined, signal);
+                    const info = await readRemoteGitInfo(binding.effectiveUrl, workspaceId, signal);
                     assertCurrentTarget(server.id, binding);
                     signal.throwIfAborted();
                     if (info?.isGitRepo !== true || typeof info.dirty !== 'boolean'
@@ -625,7 +703,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             const grilling = request.kind === 'ralph' && request.body.entryPoint === 'grill';
             if (grilling) {
                 try {
-                    const capabilities = await requestJson(`${target.effectiveUrl}/api/ralph-launch/capabilities`, listTimeoutMs);
+                    const capabilities = await remoteRalphCapabilities(target.effectiveUrl);
                     if (capabilities?.version !== 1 || capabilities?.grilling !== true) {
                         throw new Error('Native Ralph grilling is unsupported or disabled');
                     }
@@ -638,7 +716,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch {
                 throw new RemoteChatAdmissionError('Remote destination changed before admission. The chat was not started.', 'not-started');
             }
-            const path = request.kind === 'ralph' ? '/api/ralph-launch' : '/api/queue';
+            const path = '/api/queue';
             let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
             if (request.resultOrigin && options.remoteResults) {
                 const launch = request.kind === 'ralph' ? remoteRalphLaunchBody.parse({
@@ -662,7 +740,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             }
             let body: any;
             try {
-                body = await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: request.body });
+                body = request.kind === 'ralph'
+                    ? await remoteRalphLaunch(target.effectiveUrl, request.body as Record<string, unknown>)
+                    : await requestJson(`${target.effectiveUrl}${path}`, startTimeoutMs, { method: 'POST', body: request.body });
             } catch (err) {
                 // A timeout, lost response or server-side error may follow durable
                 // admission. Only a definitive client rejection proves non-admission.

@@ -81,6 +81,7 @@ export {
     parseExcalidrawLink,
     toContentHtml,
 } from './markdownHtml';
+import { queueApi } from '../../../api/queue';
 
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
@@ -1484,7 +1485,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         if (!taskId) return;
         setImageLoadState('loading');
         try {
-            const data = await getSpaCocClient().queue.images(taskId);
+            const data = await queueApi(getSpaCocClient()).images(taskId);
             setFetchedImages(data.images || []);
             setImageLoadState('loaded');
         } catch {

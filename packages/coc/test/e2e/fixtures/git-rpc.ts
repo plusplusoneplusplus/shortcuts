@@ -10,6 +10,7 @@
  */
 
 import type { Page, Route } from '@playwright/test';
+import { request } from './seed';
 
 const SERVICE = '/rpc/coc.v1.GitService/';
 
@@ -53,7 +54,7 @@ const side = (s: Json | undefined) => ({ content: s?.content ?? '', ref: s?.ref 
 /** The old REST GET the RPC replaced, and how to turn its answer into the RPC's. */
 function legacyOf(method: string, rpc: Json): { path: string; answer: (body: any) => Json } | undefined {
     const git = `/api/workspaces/${encodeURIComponent(rpc.repoId ?? '')}/git`;
-    const base = rpc.base === 'COMPARE_BASE_UPSTREAM' || rpc.source?.compare === 'COMPARE_BASE_UPSTREAM' ? '?base=upstream' : '';
+    const base = rpc.base === 'COMPARE_BASE_UPSTREAM' || rpc.source?.compare === 'COMPARE_BASE_UPSTREAM' || rpc.compare === 'COMPARE_BASE_UPSTREAM' ? '?base=upstream' : '';
     switch (method) {
         case 'GetStatus':
             if (rpc.skipChanges) {
@@ -108,12 +109,15 @@ function legacyOf(method: string, rpc: Json): { path: string; answer: (body: any
             });
             const patch = (b: Json) => ({ diff: b?.diff ?? '', truncated: b?.truncated ?? false, totalLines: b?.totalLines ?? 0 });
             const answer = rpc.sides ? sides : patch;
+            // Query flags the old REST URLs carried (full patch, rename source).
+            const flags = [rpc.full ? 'full=true' : '', rpc.oldPath ? `oldPath=${enc(rpc.oldPath)}` : ''].filter(Boolean);
+            const withFlags = (url: string) => flags.length === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}${flags.join('&')}`;
             const sha = src.commitSha ?? rpc.commitSha;
             if (sha) {
-                return { path: p ? `${git}/commits/${sha}/files/${enc(p)}/${tail}` : `${git}/commits/${sha}/diff`, answer };
+                return { path: withFlags(p ? `${git}/commits/${sha}/files/${enc(p)}/${tail}` : `${git}/commits/${sha}/diff`), answer };
             }
             if (src.compare ?? rpc.compare) {
-                return { path: p ? `${git}/branch-range/files/${enc(p)}/${tail}${base}` : `${git}/branch-range/diff${base}`, answer };
+                return { path: withFlags(p ? `${git}/branch-range/files/${enc(p)}/${tail}${base}` : `${git}/branch-range/diff${base}`), answer };
             }
             const stage = STAGE_NAME[src.stage ?? rpc.stage] ?? 'unstaged';
             return { path: `${git}/changes/files/${enc(p)}/${rpc.sides ? 'content' : 'diff'}?stage=${stage}`, answer };
@@ -198,4 +202,17 @@ export function legacyGitRoutes(page: Page) {
             await (installed ??= install());
         },
     };
+}
+
+/** The chat bound to a commit on a running server (`''` when none), read through GitService GetCommit. */
+export async function commitChatId(serverUrl: string, repoId: string, sha: string): Promise<string> {
+    const res = await request(`${serverUrl}${SERVICE}GetCommit`, { method: 'POST', body: JSON.stringify({ repoId, sha, skipFiles: true }) });
+    if (res.status !== 200) {throw new Error(`GetCommit failed: ${res.status} ${res.body}`);}
+    return (JSON.parse(res.body).commit?.chatId as string | undefined) ?? '';
+}
+
+/** Binds a chat to a commit on a running server through GitService Run{bindChat}. */
+export async function bindCommitChat(serverUrl: string, repoId: string, sha: string, chatId: string): Promise<void> {
+    const res = await request(`${serverUrl}${SERVICE}Run`, { method: 'POST', body: JSON.stringify({ repoId, bindChat: { sha, chatId } }) });
+    if (res.status !== 200) {throw new Error(`bindChat failed: ${res.status} ${res.body}`);}
 }

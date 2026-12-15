@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';

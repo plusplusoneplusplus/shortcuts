@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import type { AdminStorageStatusResponse } from '@plusplusoneplusplus/coc-client';
+import { adminApi, type AdminDataStats } from '../api/server';
 import { Spinner } from '../ui';
 import { useAdminServer } from './adminTarget';
 
@@ -14,13 +14,13 @@ const statusTextClass = 'text-xs text-[#848484]';
 
 export default function StorageSection() {
     const adminServer = useAdminServer();
-    const [status, setStatus] = useState<AdminStorageStatusResponse | null>(null);
+    const [status, setStatus] = useState<AdminDataStats | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         let cancelled = false;
         setLoading(true);
-        adminServer.client.admin.getStorageStatus()
+        adminApi(adminServer.client).getDataStats()
             .then(data => { if (!cancelled) setStatus(data); })
             .catch(() => { /* render the "unable to load" state */ })
             .finally(() => { if (!cancelled) setLoading(false); });
@@ -35,7 +35,7 @@ export default function StorageSection() {
             ) : status ? (
                 <div className="flex flex-col gap-1">
                     <span className={statusTextClass}>
-                        Current: SQLite ({status.stats?.processes ?? 0} processes, {status.stats?.workspaces ?? 0} workspaces)
+                        Current: SQLite ({status.processes} processes, {status.workspaces} workspaces)
                     </span>
                     {status.dbPath && <span className={statusTextClass}>Database: {status.dbPath}</span>}
                 </div>

@@ -5,6 +5,7 @@ import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { commitChatId } from './fixtures/git-rpc';
 
 const WORKSPACE_ID = 'ws-commit-chat-lens';
 const WORK_ITEM_ID = 'wi-commit-chat-lens';
@@ -23,31 +24,37 @@ function placementStorageKey(workspaceId: string, commitHash: string): string {
 async function seedWorkItemCommit(serverUrl: string, workspaceId: string, repoDir: string, commit: { hash: string; subject: string }): Promise<void> {
     const remoteUrl = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: repoDir, encoding: 'utf8' }).trim();
     const originId = resolveCanonicalOriginId({ workspaceId, remoteUrl });
-    const createRes = await request(`${serverUrl}/api/origins/${encodeURIComponent(originId)}/work-items`, {
-        method: 'POST',
-        body: JSON.stringify({
+    // Work items are served only by WorkItemService (Connect JSON over POST).
+    const rpc = async (method: string, body: unknown) => {
+        const res = await request(`${serverUrl}/rpc/coc.v1.WorkItemService/${method}`, { method: 'POST', body: JSON.stringify(body) });
+        expect(res.status, res.body).toBe(200);
+        return JSON.parse(res.body);
+    };
+    await rpc('CreateWorkItem', {
+        originId,
+        repoId: workspaceId,
+        details: {
             id: WORK_ITEM_ID,
             title: 'Verify commit chat lens',
             description: 'Browser fixture work item with a linked commit.',
             priority: 'normal',
             source: 'manual',
             plan: { content: 'Review the linked commit in the embedded work item pane.' },
-            workspaceId,
-        }),
+        },
     });
-    expect(createRes.status).toBe(201);
 
-    const changeRes = await request(`${serverUrl}/api/origins/${encodeURIComponent(originId)}/work-items/${encodeURIComponent(WORK_ITEM_ID)}/changes`, {
-        method: 'POST',
-        body: JSON.stringify({ workspaceId, planVersion: 1 }),
+    const created = await rpc('RunWorkItem', {
+        originId, repoId: workspaceId, id: WORK_ITEM_ID, action: 'WORK_ITEM_ACTION_CREATE_CHANGE', input: { planVersion: 1 },
     });
-    expect(changeRes.status).toBe(201);
-    const change = JSON.parse(changeRes.body);
+    const change = created.result;
 
-    const patchRes = await request(`${serverUrl}/api/origins/${encodeURIComponent(originId)}/work-items/${encodeURIComponent(WORK_ITEM_ID)}/changes/${encodeURIComponent(change.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            workspaceId,
+    await rpc('RunWorkItem', {
+        originId,
+        repoId: workspaceId,
+        id: WORK_ITEM_ID,
+        action: 'WORK_ITEM_ACTION_UPDATE_CHANGE',
+        input: {
+            changeId: change.id,
             status: 'closed',
             completedAt: new Date('2026-03-07T12:00:00Z').toISOString(),
             commits: [
@@ -58,9 +65,8 @@ async function seedWorkItemCommit(serverUrl: string, workspaceId: string, repoDi
                     date: new Date('2026-03-07T12:00:00Z').toISOString(),
                 },
             ],
-        }),
+        },
     });
-    expect(patchRes.status).toBe(200);
 }
 
 async function enableCommitChatLensFeature(serverUrl: string, dormantMode?: 'ghost' | 'pill'): Promise<void> {
@@ -322,8 +328,7 @@ test.describe('feature-flagged commit chat lens', () => {
         await expect(lens.getByTestId('activity-chat-detail')).toBeVisible();
         await expect(lens.getByTestId('commit-chat-send-btn')).toHaveCount(0);
 
-        const bindingUrl = `${serverUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/commit-chat-bindings/${encodeURIComponent(commit.hash)}`;
-        await expect.poll(async () => JSON.parse((await request(bindingUrl)).body).taskId).toBe(droppedTaskId);
+        await expect.poll(() => commitChatId(serverUrl, workspaceId, commit.hash)).toBe(droppedTaskId);
 
         // The workspace's Git page keeps the commit, so a fresh load restores it.
         await gotoFresh(page, `${serverUrl}/${query}#repos/${encodeURIComponent(workspaceId)}/git`);

@@ -11,6 +11,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import * as api from '../helpers/comment-urls';
 import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 
@@ -52,6 +53,7 @@ function httpRequest(
 
 /** Comment URLs run over CommentService (the REST comment routes are gone). */
 function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options);}
     return isCommentUrl(url) ? commentRequest(url, options) : httpRequest(url, options);
 }
 

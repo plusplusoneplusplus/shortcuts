@@ -3,7 +3,7 @@
  * over the plugin store (`plugins/`), off (FailedPrecondition) while the
  * `plugins.enabled` flag is off; and skills and skill folders over
  * `skills/skill-ops.ts`, and MCP servers over `rpc/mcp-extensions.ts`,
- * always on.
+ * always on; and the built-in LLM tools over `rpc/llm-tool-extensions.ts`.
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -19,8 +19,10 @@ import {
     type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginService as PluginStore,
 } from '../plugins';
 import type { SkillOps } from '../skills/skill-ops';
+import type { LlmToolExtensions } from './llm-tool-extensions';
 import type { McpExtensions } from './mcp-extensions';
 import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
+import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -32,6 +34,10 @@ export interface ExtensionServiceDeps {
     skills: SkillOps;
     /** MCP servers (rpc/mcp-extensions.ts); without it MCP calls fail (FailedPrecondition). */
     mcp?: McpExtensions;
+    /** Built-in LLM tools (rpc/llm-tool-extensions.ts); without it LLM tool calls fail (FailedPrecondition). */
+    llmTools?: LlmToolExtensions;
+    /** Copilot extensions that open canvases; listed empty without it. */
+    canvasExtensions?: Pick<CanvasExtensionOps, 'list'>;
 }
 
 type Enablement = Awaited<ReturnType<PluginStore['enablement']>>;
@@ -49,7 +55,7 @@ export const marketplaceExtensionId = (name: string) => `marketplace:${name}`;
 
 const PREFIX: Record<string, ExtensionKind> = {
     'plugin': ExtensionKind.PLUGIN, 'marketplace': ExtensionKind.MARKETPLACE, 'skill': ExtensionKind.SKILL, 'skill-folder': ExtensionKind.SKILL_FOLDER,
-    'mcp': ExtensionKind.MCP_SERVER, 'prompt': ExtensionKind.PROMPT,
+    'mcp': ExtensionKind.MCP_SERVER, 'prompt': ExtensionKind.PROMPT, 'tool': ExtensionKind.LLM_TOOL,
 };
 const isSkill = (kind: ExtensionKind) => kind === ExtensionKind.SKILL || kind === ExtensionKind.SKILL_FOLDER;
 const isOwn = (kind: ExtensionKind) => isSkill(kind) || kind === ExtensionKind.MCP_SERVER;
@@ -229,6 +235,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
     const mcp: McpExtensions = deps.mcp ?? new Proxy({} as McpExtensions, {
         get: () => () => { throw new ConnectError('MCP servers are not served here', Code.FailedPrecondition); },
     });
+    const llmTools: LlmToolExtensions = deps.llmTools ?? new Proxy({} as LlmToolExtensions, {
+        get: () => () => { throw new ConnectError('LLM tools are not served here', Code.FailedPrecondition); },
+    });
     const SKILL_PATHS = ['global_setting', 'repo_setting'];
 
     return {
@@ -241,6 +250,22 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kinds.includes(ExtensionKind.PROMPT)) {
                 if (kinds.length > 1) {throw new ConnectError('list prompts on their own', Code.InvalidArgument);}
                 return { extensions: listPromptExtensions(), autoUpdate: false };
+            }
+            if (kinds.includes(ExtensionKind.LLM_TOOL)) {
+                if (kinds.length > 1) {throw new ConnectError('list LLM tools on their own', Code.InvalidArgument);}
+                return llmTools.list(req);
+            }
+            if (kinds.includes(ExtensionKind.CANVAS_EXTENSION)) {
+                if (kinds.length > 1) {throw new ConnectError('list canvas extensions on their own', Code.InvalidArgument);}
+                if (!req.repoId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
+                const found = await deps.canvasExtensions?.list(req.repoId) ?? [];
+                return {
+                    extensions: found.map(e => create(ExtensionSchema, {
+                        id: `canvas-extension:${e.extensionKey}`, kind: ExtensionKind.CANVAS_EXTENSION,
+                        name: e.name, description: e.description ?? '', installed: true, supported: true, enabled: true,
+                    })),
+                    autoUpdate: false,
+                };
             }
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
@@ -255,12 +280,14 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.SKILL_FOLDER) {return { extension: await skills.getFolder(req.repoId, key) };}
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.get(req, key);}
             if (kind === ExtensionKind.PROMPT) {return { extension: getPromptExtension(key) };}
+            if (kind === ExtensionKind.LLM_TOOL) {return { extension: await llmTools.get(req.repoId, key) };}
             return plugins.getExtension(req);
         },
 
         async installExtension(req) {
             if (req.kind === ExtensionKind.MCP_SERVER) {return mcp.install(req);}
             if (req.kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are not installed', Code.InvalidArgument);}
+            if (req.kind === ExtensionKind.LLM_TOOL) {throw new ConnectError('built-in LLM tools are not installed', Code.InvalidArgument);}
             if (!isSkill(req.kind)) {return plugins.installExtension(req);}
             const source = req.source.trim();
             if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
@@ -277,7 +304,9 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
                 return {};
             }
             if (!x?.id && x?.kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, undefined);}
+            if (!x?.id && x?.kind === ExtensionKind.LLM_TOOL) {return llmTools.update(req);}
             const kind = x?.id ? parseId(x.id).kind : undefined;
+            if (kind === ExtensionKind.LLM_TOOL) {return llmTools.update(req);}
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, parseId(x!.id).key);}
             if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
             if (kind === undefined || !isOwn(kind)) {return plugins.updateExtension(req);}
@@ -301,6 +330,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.SKILL_FOLDER) {await skills.removeFolder(req.repoId, key); return {};}
             if (kind === ExtensionKind.MCP_SERVER) {await mcp.delete(req.repoId, key); return {};}
             if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
+            if (kind === ExtensionKind.LLM_TOOL) {throw new ConnectError('built-in LLM tools cannot be deleted; turn them off instead', Code.InvalidArgument);}
             return plugins.deleteExtension(req);
         },
     };

@@ -15,8 +15,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
 import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
-import { loadNativeGit, NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
@@ -26,12 +25,9 @@ import { getServerLogger } from '../logging/server-logger';
 import { registerApiWorkspaceRoutes } from '../routes/api-workspace-routes';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { registerDashboardActiveWorkspaceRoutes } from '../routes/dashboard-active-workspace-routes';
-import { registerApiGitRoutes } from '../routes/api-git-routes';
+import { registerGitCloneRoutes } from '../routes/api-git-clone-routes';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
 import { registerApiFsRoutes } from '../routes/api-fs-routes';
-import { registerCommitChatRoutes } from '../routes/api-commit-chat-routes';
-import { registerPrChatRoutes } from '../routes/api-pr-chat-routes';
-import { registerWorkItemChatRoutes } from '../routes/api-work-item-chat-routes';
 import { registerNoteChatBindingRoutes } from '../notes/note-chat-bindings-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
@@ -300,12 +296,9 @@ export function registerApiRoutes(
 
         registerApiWorkspaceRoutes(ctx);
         registerDashboardActiveWorkspaceRoutes(ctx);
-        registerApiGitRoutes(ctx);
+        registerGitCloneRoutes(ctx);
         registerApiFsRoutes(routes, { dataDir: dataDir ?? undefined, workspaceProvider: store });
         registerApiProcessRoutes(ctx);
-        registerCommitChatRoutes(ctx);
-        registerPrChatRoutes(ctx);
-        registerWorkItemChatRoutes(ctx);
         registerNoteChatBindingRoutes(ctx);
     } finally {
         (routes as any).push = _origPush;
@@ -319,55 +312,6 @@ export function registerApiRoutes(
 /** Run a git command asynchronously using an args array (WSL-aware via forge execGitAsync, non-blocking). */
 export async function execGitArgsAsync(args: string[], cwd: string): Promise<string> {
     return (await execGitAsync(args, cwd, { timeout: 5000, maxBuffer: GIT_MAX_BUFFER })).trim();
-}
-
-/**
- * Read a file's content from a specific commit, falling back to the first
- * parent for deleted files.
- *
- * On the native path the blob comes out of the object database rather than off
- * `git show`'s stdout, so the content keeps the trailing newline every command
- * that crosses the boundary drops. The one consumer splits on `\n` and pops
- * the empty last element, so a restored newline changes nothing it renders —
- * and a file that genuinely ends without one is no longer spelled the same as
- * one that does. A revision or path that names nothing resolves with `null`
- * instead of exiting non-zero, which is what drives the `<hash>^` fallback.
- *
- * A repository reached through WSL keeps its `git show` pair: the addon runs
- * git on the host and never learns the distro exists, and the UNC spelling
- * that reaches here is not a path it can open.
- */
-export async function readGitFileAtCommit(hash: string, filePath: string, cwd: string): Promise<{ content: string; resolvedRef: string }> {
-    const revsToTry = [hash, `${hash}^`];
-    let lastError: unknown;
-
-    if (resolveWorkspaceExecutionContext(cwd).kind === 'wsl') {
-        for (const rev of revsToTry) {
-            const resolvedRef = `${rev}:${filePath}`;
-            try {
-                const content = await execGitAsync(['show', resolvedRef], cwd, { timeout: 5000, maxBuffer: GIT_MAX_BUFFER });
-                return { content, resolvedRef };
-            } catch (error) {
-                lastError = error;
-            }
-        }
-        throw lastError instanceof Error ? lastError : new Error('Failed to read git file content');
-    }
-
-    const git = loadNativeGit();
-    for (const rev of revsToTry) {
-        try {
-            const content = await git.gitFileContentAtCommit(cwd, rev, filePath);
-            if (content !== null) {
-                return { content, resolvedRef: `${rev}:${filePath}` };
-            }
-        } catch (error) {
-            lastError = error;
-        }
-    }
-
-    if (lastError instanceof Error) { throw lastError; }
-    throw new Error(`git show ${hash}:${filePath} failed: path does not exist at ${hash} or ${hash}^`);
 }
 
 /**

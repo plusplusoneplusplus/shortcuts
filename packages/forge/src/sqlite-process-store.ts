@@ -25,6 +25,7 @@ import {
     ProcessHistoryOptions,
     ConversationTurnsPage,
     ForkProcessOptions,
+    ProcessHead,
 } from './process-store';
 import { validateProcessHistoryOptions } from './process-history';
 import {
@@ -55,6 +56,19 @@ const logger = getLogger();
 // ============================================================================
 // Options
 // ============================================================================
+
+/**
+ * One process row without the big columns (full prompt, result; turns live
+ * in their own table). Same column set as coc-native's exclude-conversation
+ * process reads.
+ */
+const PROCESS_INFO_SQL = `SELECT id, workspace_id, type, prompt_preview, NULL AS full_prompt, status,
+    start_time, end_time, error, NULL AS result, result_file_path,
+    raw_stdout_file_path, metadata, group_metadata, NULL AS structured_result,
+    parent_process_id, sdk_session_id, active_provider_session, backend, working_directory,
+    title, custom_title, last_message_preview, token_limit, current_tokens,
+    cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at
+    FROM processes WHERE id = ?`;
 
 export interface SqliteProcessStoreOptions {
     /** Absolute path to the .db file (e.g. ~/.coc/coc.db) */
@@ -828,6 +842,33 @@ export class SqliteProcessStore implements ProcessStore {
         const record = this.native.getProcess(id);
         if (!record) return undefined;
         return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
+    }
+
+    async getProcessInfo(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
+        const row = this.db.prepare(PROCESS_INFO_SQL).get<ProcessRow>(id);
+        return row ? rowToProcess(row, undefined) : undefined;
+    }
+
+    async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
+        const statuses = filter.status ?? [];
+        const rows = this.db.prepare(`SELECT id, type, status, archived, pinned_at, start_time, end_time, last_event_at,
+                CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL AS has_dream_step
+            FROM processes WHERE workspace_id = ?${statuses.length ? ` AND status IN (${statuses.map(() => '?').join(', ')})` : ''}`,
+        ).all<{
+            id: string; type: string; status: AIProcessStatus; archived: number | null; pinned_at: string | null;
+            start_time: string; end_time: string | null; last_event_at: string | null; has_dream_step: number;
+        }>(filter.workspaceId, ...statuses);
+        return rows.map(row => ({
+            id: row.id,
+            type: row.type,
+            status: row.status,
+            archived: !!row.archived,
+            ...(row.pinned_at ? { pinnedAt: row.pinned_at } : {}),
+            startTime: new Date(row.start_time),
+            ...(row.end_time ? { endTime: isoToDate(row.end_time) } : {}),
+            ...(row.last_event_at ? { lastEventAt: isoToDate(row.last_event_at) } : {}),
+            hasDreamStep: row.has_dream_step === 1,
+        }));
     }
 
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {

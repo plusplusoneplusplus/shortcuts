@@ -1,0 +1,131 @@
+/**
+ * Playwright fakes for the dashboard's chat reads, which go over ChatService
+ * RPC (`/rpc/coc.v1.ChatService/*`) instead of `GET /api/processes/:id`.
+ *
+ * Specs keep thinking in process records and conversation turns: these
+ * helpers decode the RPC answer to the old process JSON (coc-api
+ * `processFromChat`), let the spec change it, and encode it back.
+ */
+import type { Page, Route } from '@playwright/test';
+import { create, fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
+import {
+    ChatSchema, GetChatResponseSchema, ListMessagesResponseSchema, MessageSchema, Role,
+    chatDetailToProto, chatMetadataToProto, processFromChat, turnToProto,
+    type TurnInput,
+} from '@plusplusoneplusplus/coc-api';
+
+type ProcessJson = Record<string, any>;
+type ChatMatch = string | ((chatId: string) => boolean);
+
+const matches = (match: ChatMatch, id: string) => (typeof match === 'string' ? match === id : match(id));
+
+function requestBody(route: Route): Record<string, any> {
+    try { return JSON.parse(route.request().postData() || '{}'); } catch { return {}; }
+}
+
+/** Encode a process record (old REST JSON) as the chat GetChat answers with. */
+function chatFromProcess(process: ProcessJson, base?: ReturnType<typeof create<typeof ChatSchema>>) {
+    const chat = base ?? create(ChatSchema, { id: process.id, title: process.customTitle || process.title || process.promptPreview || '' });
+    chat.detail = chatDetailToProto(process, { full: true });
+    chat.metadata = chatMetadataToProto(process);
+    chat.archived = !!process.archived;
+    return chat;
+}
+
+/**
+ * Change the process record the dashboard reads for matching chats. `patch`
+ * gets the real server's record (old REST shape, without the conversation)
+ * and returns the record to show (or mutates it in place).
+ */
+export async function patchChatProcess(page: Page, match: ChatMatch, patch: (process: ProcessJson) => ProcessJson | void): Promise<void> {
+    await page.route('**/rpc/coc.v1.ChatService/GetChat', async route => {
+        const body = requestBody(route);
+        if (!matches(match, String(body.id ?? ''))) {return route.fallback();}
+        try {
+            const response = await route.fetch();
+            if (!response.ok()) {return route.fulfill({ response });}
+            const answer = fromJson(GetChatResponseSchema, await response.json() as JsonValue, { ignoreUnknownFields: true });
+            const process = processFromChat(answer.chat!);
+            const next = patch(process) ?? process;
+            answer.chat = chatFromProcess(next, answer.chat);
+            await route.fulfill({ response, json: toJson(GetChatResponseSchema, answer) });
+        } catch {
+            // The page may close while a read is in flight.
+        }
+    });
+}
+
+/** Answer GetChat for a chat entirely from a fake process record (no server record needed). */
+export async function fakeChatProcess(page: Page, process: ProcessJson): Promise<void> {
+    await page.route('**/rpc/coc.v1.ChatService/GetChat', async route => {
+        if (requestBody(route).id !== process.id) {return route.fallback();}
+        const answer = create(GetChatResponseSchema, { chat: chatFromProcess(process) });
+        await route.fulfill({ status: 200, contentType: 'application/json', json: toJson(GetChatResponseSchema, answer) });
+    });
+}
+
+/** Answer the full-view ListMessages of a chat with these conversation turns. */
+export async function routeChatTurns(page: Page, match: ChatMatch, turns: TurnInput[] | (() => TurnInput[])): Promise<void> {
+    await page.route('**/rpc/coc.v1.ChatService/ListMessages', async route => {
+        const body = requestBody(route);
+        const chatId = String(body.chatId ?? '');
+        if (!matches(match, chatId)) {return route.fallback();}
+        const all = typeof turns === 'function' ? turns() : turns;
+        const answer = create(ListMessagesResponseSchema, {
+            messages: all.map(turn => create(MessageSchema, {
+                id: `t${turn.turnIndex}`, chatId, role: turn.role === 'user' ? Role.USER : Role.ASSISTANT, turn: turnToProto(turn),
+            })),
+            oldestTurnIndex: all[0]?.turnIndex,
+            hasMore: false,
+            totalTurns: all.length,
+        });
+        await route.fulfill({ status: 200, contentType: 'application/json', json: toJson(ListMessagesResponseSchema, answer) });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Live chat activity (EventService.Watch with a chat `activity` subscription),
+// which replaced the `/api/processes/:id/stream` SSE route.
+// ---------------------------------------------------------------------------
+
+/** URL glob of the one live-update stream. */
+export const WATCH_ROUTE = '**/rpc/coc.v1.EventService/Watch';
+
+/** The chat subscription of a Watch request (its body is one enveloped JSON message), if any. */
+export function watchedChat(route: Route): { chatId: string; warmOnly: boolean } | undefined {
+    const raw = route.request().postDataBuffer();
+    if (!raw || raw.length < 5) {return undefined;}
+    try {
+        const body = JSON.parse(raw.subarray(5).toString('utf8'));
+        const chat = body.subscriptions?.find((s: any) => s.chat?.activity)?.chat;
+        return chat ? { chatId: chat.chatId, warmOnly: chat.warmOnly === true } : undefined;
+    } catch { return undefined; }
+}
+
+/** A Connect JSON server-stream body carrying these chat activity events (and an end frame when `end`). */
+export function chatActivityBody(events: { kind: string; data: Record<string, unknown> }[], end = true): Buffer {
+    const frame = (flags: number, body: unknown) => {
+        const json = Buffer.from(JSON.stringify(body), 'utf8');
+        const head = Buffer.alloc(5);
+        head[0] = flags;
+        head.writeUInt32BE(json.length, 1);
+        return Buffer.concat([head, json]);
+    };
+    return Buffer.concat([
+        frame(0, { heartbeat: true }),
+        ...events.map(e => frame(0, { subscriptionId: 'chat', activity: e })),
+        ...(end ? [frame(2, {})] : []),
+    ]);
+}
+
+/** Answer the main (not warm-only) activity stream of matching chats with these events. */
+export async function routeChatActivity(page: Page, match: ChatMatch, events: { kind: string; data: Record<string, unknown> }[]): Promise<void> {
+    await page.route(WATCH_ROUTE, async route => {
+        const chat = watchedChat(route);
+        if (!chat || chat.warmOnly || !matches(match, chat.chatId)) {
+            await route.fallback();
+            return;
+        }
+        await route.fulfill({ status: 200, contentType: 'application/connect+json', body: chatActivityBody(events, false) });
+    });
+}

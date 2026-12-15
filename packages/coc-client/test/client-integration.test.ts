@@ -4,14 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CocClient,
   EventsClient,
-  GitClient,
-  HealthClient,
   NotesClient,
-  PreferencesClient,
   ProcessesClient,
   PullRequestsClient,
   QueueClient,
-  WorkItemsClient,
   WorkspacesClient,
   type CocEventSource,
   type CocRequestOptions,
@@ -43,7 +39,7 @@ describe('CocClient integration wiring', () => {
     });
     const client = new CocClient({ baseUrl: mock.url });
 
-    await expect(client.health.get()).resolves.toEqual({
+    await expect(client.request('/health')).resolves.toEqual({
       status: 'ok',
       uptime: 12,
       processCount: 3,
@@ -73,7 +69,7 @@ describe('CocClient integration wiring', () => {
       },
     });
 
-    await client.health.get();
+    await client.request('/health');
     await client.workspaces.list();
 
     expect(mock.requests.map(request => request.path)).toEqual([
@@ -94,14 +90,10 @@ describe('CocClient integration wiring', () => {
       EventSource: RecordingEventSource,
     });
 
-    expect(client.health).toBeInstanceOf(HealthClient);
-    expect(client.git).toBeInstanceOf(GitClient);
     expect(client.notes).toBeInstanceOf(NotesClient);
-    expect(client.preferences).toBeInstanceOf(PreferencesClient);
     expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
     expect(client.queue).toBeInstanceOf(QueueClient);
-    expect(client.workItems).toBeInstanceOf(WorkItemsClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -115,14 +107,10 @@ describe('CocClient integration wiring', () => {
     const transport = readPrivateProperty<RequestAdapter>(client, 'transport');
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
-      client.health,
-      client.git,
       client.notes,
-      client.preferences,
       client.processes,
       client.pullRequests,
       client.queue,
-      client.workItems,
       client.workspaces,
     ];
 
@@ -132,26 +120,20 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.processes, 'options')).toBe(client.options);
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
-    await client.health.get();
-    await client.git.getBranchRange('repo-a');
+    await client.request('/health');
     await client.notes.listRoots('repo-a');
-    await client.preferences.getTaskSettings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.list();
-    await client.workItems.list('repo-a');
+    await client.queue.enqueue({ type: 'chat', payload: {} });
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
-      '/workspaces/repo-a/git/branch-range',
       '/workspaces/repo-a/notes/roots',
-      '/workspaces/repo-a/tasks/settings',
       '/processes',
       '/providers/config',
       '/queue',
-      '/workspaces/repo-a/work-items',
       '/workspaces',
       '/direct',
     ]);
@@ -200,7 +182,7 @@ describe('CocClient integration wiring', () => {
       timeoutMs: 1_000,
     });
 
-    const domainRequest = client.health.get();
+    const domainRequest = client.request('/health');
     const directRequest = client.request('/direct', { timeoutMs: 25 });
     const domainAssertion = expect(domainRequest).rejects.toMatchObject({
       name: 'CocNetworkError',
@@ -359,12 +341,8 @@ function typeCheckPublicSurface(): string {
   const source = `
     import {
       CocClient,
-      GitClient,
-      HealthClient,
-      PreferencesClient,
       ProcessesClient,
       QueueClient,
-      WorkItemsClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,
@@ -406,12 +384,8 @@ function typeCheckPublicSurface(): string {
 
     const constructors = [
       CocClient,
-      GitClient,
-      HealthClient,
-      PreferencesClient,
       ProcessesClient,
       QueueClient,
-      WorkItemsClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,

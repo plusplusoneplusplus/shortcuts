@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { gitCache } from '../../src/server/git/git-cache';
 import { branchRangeMatchesWorkingCopy, commitMatchesWorkingCopy, parseRefFileChanges } from '../../src/server/git/ref-file-content';
 import {
@@ -125,6 +126,7 @@ describe('commit and branch-range full-text diff content', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

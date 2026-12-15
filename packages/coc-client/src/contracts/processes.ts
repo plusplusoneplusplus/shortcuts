@@ -539,17 +539,6 @@ export interface PromoteToRalphResult {
   synthesisTaskId: string;
 }
 
-export interface ProcessOutputResponse {
-  content: string;
-  format: string;
-}
-
-export interface ProcessOutputQuery {
-  workspace?: string;
-  range?: string;
-  offset?: number;
-}
-
 export interface AskUserResponseRequest {
   batchId: string;
   answers: Array<{

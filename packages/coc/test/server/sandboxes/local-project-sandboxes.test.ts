@@ -15,7 +15,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRemoteProjectChatRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, matchesCopyPattern, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';

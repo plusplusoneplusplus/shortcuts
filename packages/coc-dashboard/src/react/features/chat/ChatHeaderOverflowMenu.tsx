@@ -23,6 +23,10 @@ export interface OverflowMenuItem {
     info?: boolean;
     /** Renders the row but blocks activation (e.g. while an action is in flight). */
     disabled?: boolean;
+    /** Hover hint, e.g. why the row is disabled. */
+    title?: string;
+    /** Destructive action (Delete): drawn in the danger color. */
+    danger?: boolean;
 }
 
 interface ChatHeaderOverflowMenuProps {
@@ -275,6 +279,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                                     aria-checked={item.checked}
                                     tabIndex={-1}
                                     disabled={item.disabled}
+                                    title={item.title}
                                     data-testid={`overflow-item-${item.key}`}
                                     onClick={() => {
                                         item.onClick(returnFocusRef.current ?? triggerRef.current ?? undefined);
@@ -282,7 +287,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                                     }}
                                     className={cn(
                                         'group w-full flex items-center gap-2.5 px-2 min-h-[30px] max-sm:min-h-[40px] rounded text-left',
-                                        'text-[#1e1e1e] dark:text-[#cccccc]',
+                                        item.danger ? 'text-[#c42b1c] dark:text-[#f1707b]' : 'text-[#1e1e1e] dark:text-[#cccccc]',
                                         'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
                                         'focus:outline-none focus-visible:bg-[#e8e8e8] dark:focus-visible:bg-[#2d2d2d] focus-visible:ring-1 focus-visible:ring-[#5b4bdb]/60',
                                         'disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent',

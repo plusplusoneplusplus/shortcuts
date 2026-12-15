@@ -34,7 +34,7 @@ import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
-import { ScheduledView } from './ScheduledView';
+import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
@@ -78,7 +78,7 @@ export async function switchToClassicLook(): Promise<void> {
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, remoteGroupWorkspaces, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, remoteGroupWorkspaces, fetchRepos } = useRepos();
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
@@ -115,6 +115,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         GLOBAL_ARTIFACT_SOURCE,
         ...allProjects.filter(p => !p.baseUrl).map(p => ({ workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name })),
     ], [allProjects]);
+    // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
+    const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
+        .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
     const [pinned, setPinned] = useState<string[]>(() => readPinned());
     const togglePin = useCallback((key: string) => {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
@@ -204,9 +207,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={localSources} />;
+        main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} onNewProject={() => setNewProjectOpen(true)} />;
+        main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} />;
     } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">

@@ -12,7 +12,8 @@ import "google/protobuf/timestamp.proto";
 // verbs, plus Install.
 //
 // Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
-// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
+// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>",
+// "canvas-extension:<key>".
 // A plugin is on for a chat when the chat's own setting says so, else the
 // project's, else the global one; with no setting anywhere it is on.
 //
@@ -107,6 +108,15 @@ enum ExtensionKind {
   EXTENSION_KIND_SKILL_FOLDER = 4;
   EXTENSION_KIND_MCP_SERVER = 5;
   EXTENSION_KIND_PROMPT = 6;
+  // A tool CoC gives the agent in a repo's chats ("tool:<name>"); repo_id is
+  // required. List only; Update with an empty id and kind LLM_TOOL takes
+  // `llm_tool_policy.disabled` / `llm_tool_policy.approval_required`.
+  EXTENSION_KIND_LLM_TOOL = 7;
+  // Copilot extensions that open canvases ("canvas-extension:<key>"),
+  // discovered for repo_id; listed only when asked by kind, and empty while
+  // canvas extensions are turned off. List only: open one with
+  // DocumentService.OpenDocument.
+  EXTENSION_KIND_CANVAS_EXTENSION = 8;
 }
 
 // Where a skill, or a skill folder, comes from.
@@ -248,6 +258,36 @@ message Extension {
 
   // Prompts (name = title).
   Prompt prompt = 48;
+
+  // LLM tools (name = tool name; enabled = on in the repo).
+  LlmTool llm_tool = 49;
+  // Update of the repo's LLM tool lists (empty id, kind LLM_TOOL).
+  LlmToolPolicy llm_tool_policy = 50;
+}
+
+message LlmToolParam {
+  string name = 1;
+  // Compact type label: string, number, boolean, integer, {...}, [...], enum or any.
+  string type = 2;
+  bool required = 3;
+}
+
+message LlmTool {
+  string label = 1;
+  bool enabled_by_default = 2;
+  // From the tool's input schema; meaningful only when params_known.
+  repeated LlmToolParam params = 3;
+  bool params_known = 4;
+  // Whether the tool can be set to ask for approval (false for ask_user and similar).
+  bool approval_gateable = 5;
+  // Whether the tool pauses for the user's approval on interactive turns in the repo.
+  bool approval_required = 6;
+}
+
+// A repo's LLM tool lists: the tools turned off, and the tools that ask for approval.
+message LlmToolPolicy {
+  repeated string disabled = 1;
+  repeated string approval_required = 2;
 }
 
 message Prompt {
@@ -377,6 +417,10 @@ message ListExtensionsResponse {
   McpPolicy mcp_policy = 4;
   repeated McpSource mcp_sources = 5;
   string mcp_members_error = 6;
+  // LLM tools: the repo's effective lists, and whether chats can read other
+  // conversations (get_conversation / search_conversations).
+  LlmToolPolicy llm_tool_policy = 7;
+  bool conversation_retrieval_available = 8;
 }
 
 message GetExtensionRequest {

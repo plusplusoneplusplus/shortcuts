@@ -158,44 +158,30 @@ test.describe('Error Handling (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC4: Admin wipe with invalid token shows error
+    // TC4: Admin wipe failure shows error
     // ----------------------------------------------------------------
 
-    test('8.14 wipe fails with invalid token', async ({ page, serverUrl }) => {
+    test('8.14 wipe failure shows error', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
         await page.click('#admin-toggle');
         await expect(page.locator('#view-admin')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
-        // Intercept wipe-token to return a fake token
-        await page.route('**/api/admin/data/wipe-token', route =>
+        // Make the wipe call fail
+        await page.route('**/rpc/coc.v1.AdminService/WipeData', route =>
             route.fulfill({
-                status: 200,
+                status: 500,
                 contentType: 'application/json',
-                body: JSON.stringify({ token: 'invalid-fake-token', expiresIn: 300 }),
+                body: JSON.stringify({ code: 'internal', message: 'wipe failed' }),
             }),
         );
-
-        // Intercept DELETE to simulate invalid token rejection
-        await page.route('**/api/admin/data?**', (route, req) => {
-            if (req.method() === 'DELETE') {
-                return route.fulfill({
-                    status: 403,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Invalid or expired confirmation token' }),
-                });
-            }
-            return route.continue();
-        });
 
         await page.click('[data-testid="admin-tab-data"]');
         await page.click('#admin-wipe-btn');
 
-        // Wait for token → Confirm Wipe button appears, then click it
         await expect(page.locator('#admin-wipe-confirm')).toBeVisible({ timeout: 5000 });
         await page.click('#admin-wipe-confirm');
 
-        // Status should show failure message (DELETE returns 403)
         await expect(page.locator('#admin-wipe-status')).toContainText('failed', { timeout: 5000 });
     });
 
@@ -212,7 +198,7 @@ test.describe('Error Handling (008)', () => {
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
         // Now intercept stats API for preview
-        await page.route('**/api/admin/data/stats**', route =>
+        await page.route('**/rpc/coc.v1.AdminService/GetDataStats', route =>
             route.fulfill({
                 status: 500,
                 contentType: 'application/json',
@@ -260,34 +246,6 @@ test.describe('Error Handling (008)', () => {
         await page.reload();
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10_000 });
         await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10_000 });
-    });
-
-    // ----------------------------------------------------------------
-    // TC7: Wipe token request failure
-    // ----------------------------------------------------------------
-
-    test('8.17 wipe shows error when token request fails', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-        await page.click('#admin-toggle');
-        await expect(page.locator('#view-admin')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
-
-        // Mock wipe-token to fail
-        await page.route('**/api/admin/data/wipe-token', route =>
-            route.fulfill({
-                status: 500,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Token generation failed' }),
-            }),
-        );
-
-        await page.click('[data-testid="admin-tab-data"]');
-        await page.click('#admin-wipe-btn');
-
-        // Status should show failure (no confirm dialog triggered)
-        await expect(page.locator('#admin-wipe-status')).toContainText('Failed to get wipe token', {
-            timeout: 5000,
-        });
     });
 
     // ----------------------------------------------------------------
@@ -353,7 +311,7 @@ test.describe('Error Handling (008)', () => {
 
         // Return to admin — intercept to verify stats API is called again
         const statsPromise = page.waitForRequest(req =>
-            req.url().includes('/admin/data/stats'),
+            req.url().includes('/rpc/coc.v1.AdminService/GetDataStats'),
         );
 
         await page.click('#admin-toggle');

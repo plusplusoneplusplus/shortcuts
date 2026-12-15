@@ -16,6 +16,7 @@ import type {
 } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
+import { providerQuotaApi } from '../api/providerQuota';
 import { normalizeAutoProviderRoutingConfig, type NormalizedAutoProviderRoutingConfig } from './AIProviderPage';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
@@ -196,7 +197,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         setQuotaLoading(true);
         setQuotaError(null);
         try {
-            const data = await adminServer.client.admin.getAgentProvidersQuota({ force: options.force });
+            const data = await providerQuotaApi(adminServer.client).getAgentProvidersQuota({ force: options.force });
             if (!Array.isArray(data.providers)) {
                 throw new Error('Quota response missing providers');
             }

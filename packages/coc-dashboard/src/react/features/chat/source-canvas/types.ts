@@ -26,6 +26,12 @@ export interface SourceCanvasFileRef {
     /** Workspace-id hint from the clicked container, if known. */
     wsId?: string;
     /**
+     * Exact owner route (clone key) for a file already resolved to `wsId` on
+     * another server, such as a remote project file. With it, `fullPath` is
+     * read as-is from that owner; an unresolved route fails, never local.
+     */
+    routingRef?: string;
+    /**
      * Body mode for the docked panel: `'note'` renders the editable markdown
      * NoteEditor; `'dir'` renders the read-only folder explorer (entries loaded
      * via the workspace-routed `explorer.tree` API); `'code'` (or omitted)

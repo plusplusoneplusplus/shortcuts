@@ -12,7 +12,6 @@ import {
     type RegisterWorkspaceRequest,
     type RemoteServer,
     type WorkspaceInfo,
-    type WorkspaceSummaryResponse,
     type WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from './cloneRegistry';
@@ -20,6 +19,9 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
+import { chatReads } from '../api/chatReads';
+import { queueApi } from '../api/queue';
+import { repoGitApi } from '../api/repoGit';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
@@ -123,16 +125,12 @@ export async function cloneRepository(
     }
 }
 
-export function getWorkspaceSummary(workspaceId: string): Promise<WorkspaceSummaryResponse> {
-    return getSpaCocClient().workspaces.summary(workspaceId);
-}
-
 export function getWorkspaceGitInfo(workspaceId: string): Promise<GitInfoResponse> {
-    return getCocClientForWorkspace(workspaceId).workspaces.gitInfo(workspaceId);
+    return repoGitApi(getCocClientForWorkspace(workspaceId)).gitInfo(workspaceId);
 }
 
 export function getWorkspaceGitInfoBatch(workspaceIds: string[], signal?: AbortSignal, trigger = 'initial-topology-load'): Promise<GitInfoBatchResponse> {
-    return getSpaCocClient().workspaces.gitInfoBatch(workspaceIds, { signal, trigger });
+    return repoGitApi(getSpaCocClient()).gitInfoBatch(workspaceIds, { signal, trigger });
 }
 
 export interface RemoteWorkspaceTargetSource {
@@ -170,7 +168,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
         });
         const workspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
         const gitInfoResults = workspaces.length > 0
-            ? (await remoteClient.workspaces.gitInfoBatch(workspaces.map(workspace => workspace.id))).results ?? {}
+            ? (await repoGitApi(remoteClient).gitInfoBatch(workspaces.map(workspace => workspace.id))).results ?? {}
             : {};
 
         return {
@@ -190,11 +188,11 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
 }
 
 export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResponse> {
-    return getSpaCocClient().processes.summaries({ limit });
+    return chatReads(getSpaCocClient()).summaries({ limit });
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {
-    return getSpaCocClient().queue.repos();
+    return queueApi(getSpaCocClient()).repos();
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {

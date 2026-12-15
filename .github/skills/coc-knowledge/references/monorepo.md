@@ -377,9 +377,9 @@ the helper before quitting. Failures report their reason and offer the existing
 browser disposal, aborts a download, removes deferred bytes and suppresses
 further dialogs/installs; bytes being handed to a helper stay. The hooks accept an owned-server check, helper
 launch and normal quit drain. `update-restart.ts` implements the restart check:
-it queries the owned server's unfiltered `GET /api/queue` with a ten-second
-timeout, counts `running` across all workspaces, and requests confirmation only
-for a nonempty list. Attached or absent servers bypass the check. Invalid or
+it reads the owned server's every-repo queue stats (`ChatService.GetQueue`
+`stats_only`, `queue-counts.ts`) with a ten-second timeout and requests
+confirmation only when the running count is nonzero. Attached or absent servers bypass the check. Invalid or
 unavailable queue data rejects restart; cancellation retains verified bytes.
 `main.ts` shares one coordinator across windows and connects platform helpers,
 normal quit, window progress bars and the native menu. `update-ui.ts` supplies
@@ -393,7 +393,7 @@ bytes while busy, and logs failures to stderr.
 channel and skipped version. Enabled checks run hourly on the current channel,
 share the manual check guard, honor skipped versions and download silently.
 Verified bytes poll every minute for ten minutes of OS idle time plus an empty
-owned-server `/api/queue` across all workspaces. Queue errors prevent install;
+owned-server queue across all workspaces (`GetQueue` stats: nothing queued or running). Queue errors prevent install;
 attached servers use only OS idle time and stay running. `main.ts` injects
 `powerMonitor`, starts the scheduler on enable or an enabled packaged launch,
 stops pending installs on Off and disposes it on quit. Generation checks revoke
@@ -541,8 +541,8 @@ IDs: `gh_<owner>_<repo>`, `ado_<org>_<project>`, `git_<remoteHash>`, and
 `computeRemoteHash()` in `packages/forge/src/git/remote.ts` has separate,
 protocol-sensitive semantics; do not substitute it for canonical identity.
 
-Work-item storage mutations use `/api/origins/:originId/work-items` and the
+Work-item storage mutations go through `WorkItemService` (origin scope) and the
 server's command/write-queue boundary, never direct JSON writes.
-Execution supplies a concrete workspace. Route ownership is in
-`packages/coc/src/server/routes/work-item-routes.ts`; cross-server client routing
+Execution supplies a concrete workspace. Handler ownership is in
+`packages/coc/src/server/routes/work-item-routes.ts` (run in process by `rpc/work-item-service.ts`); cross-server client routing
 belongs in [clone routing](spa/clone-routing.md).

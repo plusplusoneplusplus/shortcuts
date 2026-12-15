@@ -6,15 +6,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { TextRange } from "./common_pb";
 import { file_coc_v1_common } from "./common_pb";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/document.proto.
  */
 export const file_coc_v1_document: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSKDAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgicAoUTGlzdERvY3VtZW50c1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSIgoEa2luZBgEIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQiPAoVTGlzdERvY3VtZW50c1Jlc3BvbnNlEiMKCWRvY3VtZW50cxgBIAMoCzIQLmNvYy52MS5Eb2N1bWVudCIgChJHZXREb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkiSgoTR2V0RG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJIksKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkiPAoWVXBkYXRlRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudCKfAQoVQ3JlYXRlRG9jdW1lbnRSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHcmVwb19pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEiIKBGtpbmQYBCABKA4yFC5jb2MudjEuRG9jdW1lbnRLaW5kEg0KBXRpdGxlGAUgASgJEgwKBHBhdGgYBiABKAkSDwoHY29udGVudBgHIAEoCSI8ChZDcmVhdGVEb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50ImwKFlNlYXJjaERvY3VtZW50c1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDQoFcXVlcnkYBCABKAkSDQoFbGltaXQYBSABKAUiWwoXU2VhcmNoRG9jdW1lbnRzUmVzcG9uc2USLQoHcmVzdWx0cxgBIAMoCzIcLmNvYy52MS5Eb2N1bWVudFNlYXJjaFJlc3VsdBIRCgl0cnVuY2F0ZWQYAiABKAgigAEKFERvY3VtZW50U2VhcmNoUmVzdWx0EiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50EgwKBGxpbmUYAiABKAUSDwoHc25pcHBldBgDIAEoCRIlCgpoaWdobGlnaHRzGAQgAygLMhEuY29jLnYxLlRleHRSYW5nZSIjChVEZWxldGVEb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkiGAoWRGVsZXRlRG9jdW1lbnRSZXNwb25zZSphCgxEb2N1bWVudEtpbmQSHQoZRE9DVU1FTlRfS0lORF9VTlNQRUNJRklFRBAAEhoKFkRPQ1VNRU5UX0tJTkRfQVJUSUZBQ1QQARIWChJET0NVTUVOVF9LSU5EX05PVEUQAjLuAwoPRG9jdW1lbnRTZXJ2aWNlEkwKDUxpc3REb2N1bWVudHMSHC5jb2MudjEuTGlzdERvY3VtZW50c1JlcXVlc3QaHS5jb2MudjEuTGlzdERvY3VtZW50c1Jlc3BvbnNlEkYKC0dldERvY3VtZW50EhouY29jLnYxLkdldERvY3VtZW50UmVxdWVzdBobLmNvYy52MS5HZXREb2N1bWVudFJlc3BvbnNlEk8KDlVwZGF0ZURvY3VtZW50Eh0uY29jLnYxLlVwZGF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5VcGRhdGVEb2N1bWVudFJlc3BvbnNlEk8KDkNyZWF0ZURvY3VtZW50Eh0uY29jLnYxLkNyZWF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5DcmVhdGVEb2N1bWVudFJlc3BvbnNlElIKD1NlYXJjaERvY3VtZW50cxIeLmNvYy52MS5TZWFyY2hEb2N1bWVudHNSZXF1ZXN0Gh8uY29jLnYxLlNlYXJjaERvY3VtZW50c1Jlc3BvbnNlEk8KDkRlbGV0ZURvY3VtZW50Eh0uY29jLnYxLkRlbGV0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5EZWxldGVEb2N1bWVudFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_timestamp]);
+  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSLbAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgSEQoJbWltZV90eXBlGA0gASgJEhMKC2xhc3RfZWRpdG9yGA4gASgJEi4KCmNyZWF0ZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoUBChRMaXN0RG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBITCgt2ZXJzaW9uc19vZhgFIAEoCSI8ChVMaXN0RG9jdW1lbnRzUmVzcG9uc2USIwoJZG9jdW1lbnRzGAEgAygLMhAuY29jLnYxLkRvY3VtZW50IjIKEkdldERvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCSJKChNHZXREb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50Eg8KB2NvbnRlbnQYAiABKAkiiwEKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkSDQoFdGl0bGUYBCABKAkSLwoLdXBkYXRlX21hc2sYBSABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjwKFlVwZGF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQirwEKFUNyZWF0ZURvY3VtZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBINCgV0aXRsZRgFIAEoCRIMCgRwYXRoGAYgASgJEg8KB2NvbnRlbnQYByABKAkSDgoGZm9ybWF0GAggASgJIjwKFkNyZWF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQibAoWU2VhcmNoRG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRINCgVxdWVyeRgEIAEoCRINCgVsaW1pdBgFIAEoBSJbChdTZWFyY2hEb2N1bWVudHNSZXNwb25zZRItCgdyZXN1bHRzGAEgAygLMhwuY29jLnYxLkRvY3VtZW50U2VhcmNoUmVzdWx0EhEKCXRydW5jYXRlZBgCIAEoCCKAAQoURG9jdW1lbnRTZWFyY2hSZXN1bHQSIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQSDAoEbGluZRgCIAEoBRIPCgdzbmlwcGV0GAMgASgJEiUKCmhpZ2hsaWdodHMYBCADKAsyES5jb2MudjEuVGV4dFJhbmdlIiMKFURlbGV0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIYChZEZWxldGVEb2N1bWVudFJlc3BvbnNlIowBChJSdW5Eb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkSEgoFcXVlcnkYAiABKAlIAIgBARIYCgtjbHVzdGVyX3VybBgDIAEoCUgBiAEBEhUKCGRhdGFiYXNlGAQgASgJSAKIAQFCCAoGX3F1ZXJ5Qg4KDF9jbHVzdGVyX3VybEILCglfZGF0YWJhc2UiSgoTUnVuRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJIlkKE09wZW5Eb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkSDgoGcmVsb2FkGAIgASgIEg8KB2NoYXRfaWQYAyABKAkSFQoNZXh0ZW5zaW9uX2tleRgEIAEoCSKCAQoUT3BlbkRvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQSCwoDdXJsGAIgASgJEg0KBWVtYmVkGAMgASgJEhMKC2luc3RhbmNlX2lkGAQgASgJEhUKDWV4dGVuc2lvbl9rZXkYBSABKAkqewoMRG9jdW1lbnRLaW5kEh0KGURPQ1VNRU5UX0tJTkRfVU5TUEVDSUZJRUQQABIaChZET0NVTUVOVF9LSU5EX0FSVElGQUNUEAESFgoSRE9DVU1FTlRfS0lORF9OT1RFEAISGAoURE9DVU1FTlRfS0lORF9DQU5WQVMQAzKBBQoPRG9jdW1lbnRTZXJ2aWNlEkwKDUxpc3REb2N1bWVudHMSHC5jb2MudjEuTGlzdERvY3VtZW50c1JlcXVlc3QaHS5jb2MudjEuTGlzdERvY3VtZW50c1Jlc3BvbnNlEkYKC0dldERvY3VtZW50EhouY29jLnYxLkdldERvY3VtZW50UmVxdWVzdBobLmNvYy52MS5HZXREb2N1bWVudFJlc3BvbnNlEk8KDlVwZGF0ZURvY3VtZW50Eh0uY29jLnYxLlVwZGF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5VcGRhdGVEb2N1bWVudFJlc3BvbnNlEk8KDkNyZWF0ZURvY3VtZW50Eh0uY29jLnYxLkNyZWF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5DcmVhdGVEb2N1bWVudFJlc3BvbnNlElIKD1NlYXJjaERvY3VtZW50cxIeLmNvYy52MS5TZWFyY2hEb2N1bWVudHNSZXF1ZXN0Gh8uY29jLnYxLlNlYXJjaERvY3VtZW50c1Jlc3BvbnNlEk8KDkRlbGV0ZURvY3VtZW50Eh0uY29jLnYxLkRlbGV0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5EZWxldGVEb2N1bWVudFJlc3BvbnNlEkYKC1J1bkRvY3VtZW50EhouY29jLnYxLlJ1bkRvY3VtZW50UmVxdWVzdBobLmNvYy52MS5SdW5Eb2N1bWVudFJlc3BvbnNlEkkKDE9wZW5Eb2N1bWVudBIbLmNvYy52MS5PcGVuRG9jdW1lbnRSZXF1ZXN0GhwuY29jLnYxLk9wZW5Eb2N1bWVudFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Document
@@ -38,7 +38,8 @@ export type Document = Message<"coc.v1.Document"> & {
   title: string;
 
   /**
-   * "markdown", "code", "svg", "html", "excalidraw" or "image".
+   * Artifacts: "markdown", "code", "svg", "html", "excalidraw" or "image".
+   * Canvases: "kusto" or "copilot-extension". Notes: "markdown".
    *
    * @generated from field: string format = 4;
    */
@@ -95,6 +96,25 @@ export type Document = Message<"coc.v1.Document"> & {
    * @generated from field: bool editable = 12;
    */
   editable: boolean;
+
+  /**
+   * Images: the MIME type, for example "image/png".
+   *
+   * @generated from field: string mime_type = 13;
+   */
+  mimeType: string;
+
+  /**
+   * Artifacts and canvases: who wrote the latest revision, "ai" or "user".
+   *
+   * @generated from field: string last_editor = 14;
+   */
+  lastEditor: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 15;
+   */
+  createdAt?: Timestamp | undefined;
 };
 
 /**
@@ -127,11 +147,20 @@ export type ListDocumentsRequest = Message<"coc.v1.ListDocumentsRequest"> & {
   chatId: string;
 
   /**
-   * Unset lists both kinds.
+   * Unset lists artifacts and notes; canvases only when asked for.
    *
    * @generated from field: coc.v1.DocumentKind kind = 4;
    */
   kind: DocumentKind;
+
+  /**
+   * An artifact or canvas id: list its saved versions instead, newest
+   * first, without content. Each one's revision names the version; read it
+   * with GetDocument and that revision. The scope fields are ignored.
+   *
+   * @generated from field: string versions_of = 5;
+   */
+  versionsOf: string;
 };
 
 /**
@@ -168,6 +197,13 @@ export type GetDocumentRequest = Message<"coc.v1.GetDocumentRequest"> & {
    * @generated from field: string id = 1;
    */
   id: string;
+
+  /**
+   * Artifacts and canvases: read this saved version instead of the latest.
+   *
+   * @generated from field: string revision = 2;
+   */
+  revision: string;
 };
 
 /**
@@ -221,6 +257,20 @@ export type UpdateDocumentRequest = Message<"coc.v1.UpdateDocumentRequest"> & {
    * @generated from field: string base_revision = 3;
    */
   baseRevision: string;
+
+  /**
+   * Artifacts and canvases: the new title (mask path "title").
+   *
+   * @generated from field: string title = 4;
+   */
+  title: string;
+
+  /**
+   * "content" and/or "title"; empty = content only.
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 5;
+   */
+  updateMask?: FieldMask | undefined;
 };
 
 /**
@@ -270,6 +320,7 @@ export type CreateDocumentRequest = Message<"coc.v1.CreateDocumentRequest"> & {
 
   /**
    * Artifacts are created as Markdown. Notes need a path ending in .md.
+   * Canvases need format "kusto" and the Kusto feature on.
    *
    * @generated from field: coc.v1.DocumentKind kind = 4;
    */
@@ -289,6 +340,13 @@ export type CreateDocumentRequest = Message<"coc.v1.CreateDocumentRequest"> & {
    * @generated from field: string content = 7;
    */
   content: string;
+
+  /**
+   * Canvases: "kusto".
+   *
+   * @generated from field: string format = 8;
+   */
+  format: string;
 };
 
 /**
@@ -449,6 +507,138 @@ export const DeleteDocumentResponseSchema: GenMessage<DeleteDocumentResponse> = 
   messageDesc(file_coc_v1_document, 13);
 
 /**
+ * @generated from message coc.v1.RunDocumentRequest
+ */
+export type RunDocumentRequest = Message<"coc.v1.RunDocumentRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Kusto: replace the stored query, cluster and database before running;
+   * unset keeps the stored ones.
+   *
+   * @generated from field: optional string query = 2;
+   */
+  query?: string | undefined;
+
+  /**
+   * @generated from field: optional string cluster_url = 3;
+   */
+  clusterUrl?: string | undefined;
+
+  /**
+   * @generated from field: optional string database = 4;
+   */
+  database?: string | undefined;
+};
+
+/**
+ * Describes the message coc.v1.RunDocumentRequest.
+ * Use `create(RunDocumentRequestSchema)` to create a new message.
+ */
+export const RunDocumentRequestSchema: GenMessage<RunDocumentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 14);
+
+/**
+ * @generated from message coc.v1.RunDocumentResponse
+ */
+export type RunDocumentResponse = Message<"coc.v1.RunDocumentResponse"> & {
+  /**
+   * @generated from field: coc.v1.Document document = 1;
+   */
+  document?: Document | undefined;
+
+  /**
+   * @generated from field: string content = 2;
+   */
+  content: string;
+};
+
+/**
+ * Describes the message coc.v1.RunDocumentResponse.
+ * Use `create(RunDocumentResponseSchema)` to create a new message.
+ */
+export const RunDocumentResponseSchema: GenMessage<RunDocumentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 15);
+
+/**
+ * @generated from message coc.v1.OpenDocumentRequest
+ */
+export type OpenDocumentRequest = Message<"coc.v1.OpenDocumentRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Restart the extension instead of reusing a running one.
+   *
+   * @generated from field: bool reload = 2;
+   */
+  reload: boolean;
+
+  /**
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string extension_key = 4;
+   */
+  extensionKey: string;
+};
+
+/**
+ * Describes the message coc.v1.OpenDocumentRequest.
+ * Use `create(OpenDocumentRequestSchema)` to create a new message.
+ */
+export const OpenDocumentRequestSchema: GenMessage<OpenDocumentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 16);
+
+/**
+ * @generated from message coc.v1.OpenDocumentResponse
+ */
+export type OpenDocumentResponse = Message<"coc.v1.OpenDocumentResponse"> & {
+  /**
+   * The canvas (kind CANVAS, format "copilot-extension").
+   *
+   * @generated from field: coc.v1.Document document = 1;
+   */
+  document?: Document | undefined;
+
+  /**
+   * The extension's page, when it serves one.
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string embed = 3;
+   */
+  embed: string;
+
+  /**
+   * @generated from field: string instance_id = 4;
+   */
+  instanceId: string;
+
+  /**
+   * @generated from field: string extension_key = 5;
+   */
+  extensionKey: string;
+};
+
+/**
+ * Describes the message coc.v1.OpenDocumentResponse.
+ * Use `create(OpenDocumentResponseSchema)` to create a new message.
+ */
+export const OpenDocumentResponseSchema: GenMessage<OpenDocumentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 17);
+
+/**
  * @generated from enum coc.v1.DocumentKind
  */
 export enum DocumentKind {
@@ -466,6 +656,14 @@ export enum DocumentKind {
    * @generated from enum value: DOCUMENT_KIND_NOTE = 2;
    */
   NOTE = 2,
+
+  /**
+   * Live records: Kusto queries and Copilot extension canvases. Listed only
+   * when asked for by kind.
+   *
+   * @generated from enum value: DOCUMENT_KIND_CANVAS = 3;
+   */
+  CANVAS = 3,
 }
 
 /**
@@ -476,9 +674,9 @@ export const DocumentKindSchema: GenEnum<DocumentKind> = /*@__PURE__*/
 
 /**
  * DocumentService reads and edits the documents a chat or project keeps:
- * artifacts (Markdown, code and other records chats write) and notes
- * (Markdown pages in a repo's notes). Writes are checked against the
- * revision the client last read.
+ * artifacts (Markdown, code and other records chats write), canvases (live
+ * records such as Kusto queries) and notes (Markdown pages in a repo's
+ * notes). Writes are checked against the revision the client last read.
  *
  * @generated from service coc.v1.DocumentService
  */
@@ -537,6 +735,33 @@ export const DocumentService: GenService<{
     methodKind: "unary";
     input: typeof DeleteDocumentRequestSchema;
     output: typeof DeleteDocumentResponseSchema;
+  },
+  /**
+   * RunDocument runs a Kusto canvas's query on the server and saves the
+   * result into the canvas. FAILED_PRECONDITION while Kusto is turned off,
+   * INVALID_ARGUMENT for any other document.
+   *
+   * @generated from rpc coc.v1.DocumentService.RunDocument
+   */
+  runDocument: {
+    methodKind: "unary";
+    input: typeof RunDocumentRequestSchema;
+    output: typeof RunDocumentResponseSchema;
+  },
+  /**
+   * OpenDocument starts (or reuses) the Copilot extension behind a canvas
+   * and returns where to show it. Either `id` (a saved extension canvas) or
+   * `chat_id` + `extension_key` (the extension's first canvas in that chat,
+   * reusing the chat's saved instance). NOT_FOUND while canvas extensions are
+   * turned off or for any other document; FAILED_PRECONDITION with the
+   * extension's message when it fails to start.
+   *
+   * @generated from rpc coc.v1.DocumentService.OpenDocument
+   */
+  openDocument: {
+    methodKind: "unary";
+    input: typeof OpenDocumentRequestSchema;
+    output: typeof OpenDocumentResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_document, 0);

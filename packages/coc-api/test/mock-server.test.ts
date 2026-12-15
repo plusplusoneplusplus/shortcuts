@@ -168,7 +168,14 @@ describe('mock CoC server', () => {
         const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
         expect(updated.document?.revision).toBe('2');
         await expect(docs.updateDocument({ id: 'doc-plan', content: '# Stale', baseRevision: '1' })).rejects.toMatchObject({ code: Code.Aborted });
-        await expect(docs.updateDocument({ id: 'doc-diagram', content: '{}' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(docs.updateDocument({ id: 'doc-photo', content: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const renamed = await docs.updateDocument({ id: 'doc-diagram', title: 'Layers', updateMask: { paths: ['title'] } });
+        expect(renamed.document).toMatchObject({ title: 'Layers', revision: '2' });
+        expect((await docs.getDocument({ id: 'doc-diagram' })).content).toBe('{"elements":[]}');
+        expect((await docs.listDocuments({ versionsOf: 'doc-plan' })).documents.map(d => d.revision)).toEqual(['2']);
+        await expect(docs.runDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(docs.openDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(docs.openDocument({ chatId: 'chat-global-1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
         expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -549,6 +556,30 @@ describe('mock CoC server', () => {
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
+    it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        await prs.updatePullRequestChat({ repoId, number: 1316, chatId: 'chat-pr' });
+        expect((await prs.listPullRequestChats({ repoId, chatId: 'chat-pr' })).chats.map(c => [c.number, c.chatId])).toEqual([[1316, 'chat-pr']]);
+        expect((await prs.updatePullRequestChat({ repoId, number: 1316, archiveBoundChat: true })).archivedChatId).toBe('chat-pr');
+        expect((await prs.listPullRequestChats({ repoId, number: 1316 })).chats).toEqual([]);
+
+        const { progress: saved } = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).progress?.reviewedFiles).toEqual(['a.ts']);
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).progress?.reviewedFiles).toEqual([]);
+
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1310, title: 'Older' } } });
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1316, title: 'Newest' } } });
+        expect((await prs.listRecentPullRequests({ repoId })).pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect((await prs.updateRecentPullRequests({ repoId, change: { case: 'remove', value: 1316 } })).pullRequests.map(p => p.number)).toEqual([1310]);
+
+        const path = 'packages/coc-api/src/index.ts';
+        const { sides } = await prs.getPullRequestDiff({ repoId, number: 1316, path, sides: true });
+        expect(sides?.path).toBe(path);
+        expect(sides?.head?.content).toContain('API_VERSION = 6');
+        expect(sides?.base?.content).toContain('API_VERSION = 5');
+    });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);
         const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
@@ -725,6 +756,23 @@ describe('mock CoC server: chat parity features', () => {
         expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
     });
 
+    it('lists attachments without bytes on request and serves them by id', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id, omitAttachmentData: true });
+        const mine = messages.find(m => m.attachments.length > 0)!;
+        expect(mine.attachments.map(a => [a.id, a.name, a.sizeBytes, a.data.length])).toEqual([['a1', 'shot.png', 4n, 0]]);
+        // Without the flag the bytes still come along, now with ids.
+        const full = (await chats().listMessages({ chatId: id })).messages.find(m => m.id === mine.id)!;
+        expect(full.attachments.map(a => [a.id, a.data.length])).toEqual([['a1', 4]]);
+        const { attachment } = await chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a1' });
+        expect([...attachment?.data ?? []]).toEqual([...png]);
+        await expect(chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a2' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().getAttachment({ chatId: id, messageId: 'nope', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('accepts a message that is only attachments, but not an empty one', async () => {
         const png = new Uint8Array([137, 80, 78, 71]);
         const made = await chats().createChat({ text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
@@ -774,6 +822,26 @@ describe('mock CoC server: chat parity features', () => {
         const { messages } = await chats().listMessages({ chatId: id });
         expect(messages.filter(m => m.role === Role.USER).map(text)).toEqual(['one two three four five six seven eight', 'steer now', 'queued second']);
         expect((await chats().getChat({ id })).chat?.mode).toBe(ChatMode.RALPH);
+    });
+
+    it('keeps a queued message\'s attachments and sends them when the queue drains', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'one two three four five six seven eight' });
+        const id = made.chat!.id;
+        await chats().sendMessage({ chatId: id, text: 'with a photo', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const queued = (await chats().getChat({ id })).chat!.queued;
+        expect(queued[0].attachments.map(a => [a.name, a.sizeBytes, a.data.length])).toEqual([['shot.png', 4n, 0]]);
+        await expect.poll(async () => (await chats().getChat({ id })).chat?.queued.length, { timeout: 5000 }).toBe(0);
+        await idle(id);
+        const sent = (await chats().listMessages({ chatId: id })).messages.find(m => m.role === Role.USER && text(m) === 'with a photo')!;
+        expect(sent.attachments.map(a => [a.name, a.data.length])).toEqual([['shot.png', 4]]);
+    });
+
+    it('has a start_thread call with its input and the thread it started', async () => {
+        const { messages } = await chats().listMessages({ chatId: 'chat-coc-project', toolOutputMaxBytes: 0, keepToolNames: ['start_thread'] });
+        const call = messages.flatMap(m => m.parts).find(p => p.kind.case === 'toolCall' && p.kind.value.name === 'start_thread');
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.output)).toEqual({ thread: 'chat-coc-api' });
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
     });
 
     it('retries, edits with a removal event, and forks at a message', async () => {
@@ -920,6 +988,10 @@ describe('mock CoC server: extensions and slash commands', () => {
             ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
         ]);
         expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+        expect(await chats().runCommand({ chatId: 'chat-global-1', name: 'kusto' })).toMatchObject({ handled: false });
+        await expect(chats().runCommand({ chatId: 'nope', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
+        const canvasExtensions = await createCocClient(ExtensionService, transport()).listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: 'repo-shortcuts' });
+        expect(canvasExtensions.extensions).toEqual([]);
 
         const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
         await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });

@@ -16,7 +16,8 @@ afterEach(() => { vi.restoreAllMocks(); resetSpaCocClientForTests(); });
 describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
-        const cancelQueue = vi.spyOn(client.queue, 'cancel').mockResolvedValue({});
+        const cancelQueue = vi.fn().mockResolvedValue({});
+        Object.assign(client.queue, { cancel: cancelQueue });
         const cancelProcess = ((client.processes as any).cancel = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
@@ -79,10 +80,13 @@ describe('concrete owner actions', () => {
     });
 
     it.each(['pause', 'resume', 'delay'] as const)('targets exactly one owner queue for %s', async action => {
-        const queue = getCocClientFor('https://owner.test').queue;
-        const pause = vi.spyOn(queue, 'pause').mockResolvedValue({} as never);
-        const resume = vi.spyOn(queue, 'resume').mockResolvedValue({} as never);
-        const delay = vi.spyOn(queue, 'setTaskDelay').mockResolvedValue({} as never);
+        // Queue controls go over ChatService; the test shim routes queueApi
+        // to fakes set on client.queue.
+        const queue = getCocClientFor('https://owner.test').queue as unknown as Record<string, unknown>;
+        const pause = vi.fn().mockResolvedValue({});
+        const resume = vi.fn().mockResolvedValue({});
+        const delay = vi.fn().mockResolvedValue({});
+        Object.assign(queue, { pause, resume, setTaskDelay: delay });
         await applyRepoGroupQueueControl(sources[1], action, 'server', 'https://owner.test', 1);
         if (action === 'delay') expect(delay).toHaveBeenCalledWith({ scope: 'all', delayMinutes: 1 }, { workspace: 'ws-b' });
         else expect(action === 'pause' ? pause : resume).toHaveBeenCalledWith({ workspace: 'ws-b' });

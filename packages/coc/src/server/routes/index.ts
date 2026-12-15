@@ -3,6 +3,8 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
+import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
+import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -24,6 +26,7 @@ import type { ScheduleManager } from '../schedule/schedule-manager';
 import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
+import type { QueueOps } from '../queue/queue-ops';
 import { claimProjectOrchestrator, decodeChatPayloadAttachments, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
@@ -44,12 +47,13 @@ import { DelegatedJobResults } from '../delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
-import { registerTaskRoutes, registerTaskWriteRoutes } from '../tasks/tasks-handler';
+import { registerTaskRoutes } from '../tasks/tasks-handler';
+import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
 import { registerVoiceRoutes } from '../voice/voice-routes';
-import { registerAdminRoutes } from '../admin/admin-handler';
+import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
@@ -57,21 +61,23 @@ import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
-import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
+import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
+import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
+import type { FileServiceDeps } from '../rpc/file-service';
+import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
-import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
+import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
@@ -87,10 +93,10 @@ import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-s
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
+import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
-import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
@@ -106,28 +112,16 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '../terminal/index';
-import { registerRemoteServerRoutes } from '../servers/remote-server-routes';
+import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
-import { registerRalphRoutes } from './queue-ralph-routes';
-import { registerRalphSessionRoutes } from './ralph-session-routes';
-import { registerRalphContinueRoutes } from './ralph-continue-routes';
-import { registerRalphMaxIterationsRoutes } from './ralph-max-iterations-routes';
-import { registerRalphNewLoopRoutes } from './ralph-new-loop-routes';
-import { registerRalphPromoteRoutes } from './ralph-promote-routes';
-import { registerRalphLaunchRoutes } from './ralph-launch-routes';
-import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
+import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
-import { registerRalphResumeRoutes } from './ralph-resume-routes';
-import { registerRalphInputRoutes } from './ralph-input-routes';
-import { registerRalphSubmitRoutes } from './ralph-submit-routes';
-import { registerWorktreeRoutes } from './worktree-routes';
 import type { GitServiceDeps } from '../rpc/git-service';
-import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
@@ -149,12 +143,13 @@ import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
-import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import type { ProjectServiceDeps } from '../rpc/project-service';
+import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
+import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
@@ -194,7 +189,7 @@ import type { ContainerAgentInfo } from '../container-sessions/container-session
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
-import { registerWorkItemArea, wireWorkItemTaskCompletion } from './work-item-wiring';
+import { registerWorkItemArea, wireWorkItemTaskCompletion, type WorkItemOps } from './work-item-wiring';
 import { registerDreamArea } from './dream-wiring';
 import type { DreamOps } from '../dreams/dream-ops';
 
@@ -235,6 +230,8 @@ export interface RegisterRoutesOptions {
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
     restartInterruptedProcessIds?: readonly string[];
+    /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
+    onRestartResumesScheduled?: () => void;
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
@@ -279,28 +276,61 @@ export interface RegisterRoutesOptions {
 
 /**
  * Dependencies the Connect RPC services need from the REST route setup.
- * One field per line so parallel PRs adding services don't conflict.
+ * One field per line, in alphabetical order, so parallel PRs adding services
+ * insert at different places and don't conflict.
  */
 export interface RpcRouteDeps {
-    projects: ProjectServiceDeps;
-    providers?: ProviderServiceDeps;
-    chatUpdates: ChatUpdates;
+    admin: AdminDataOps;
     chatActions: ChatActions;
-    chatSettings: ChatSettingsOps;
-    repoChatHistory: RepoChatHistoryOps;
-    preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    chatActivity: ChatActivityWatch;
     chatAutomations: ChatAutomationDeps;
-    comments: CommentOps;
-    pullRequestActions: PullRequestActions;
     chatGroups: TaskGroupService;
-    extensions: ExtensionServiceDeps;
+    chatReads: ChatReadOps;
+    chatSettings: ChatSettingsOps;
+    chatUpdates: ChatUpdates;
+    comments: CommentOps;
     dreams: DreamOps;
-    stats: StatsOps;
-    promptSuggestions: PromptSuggestionOps;
+    extensions: ExtensionServiceDeps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    projectFiles: ProjectFileOps;
+    projects: ProjectServiceDeps;
+    promptSuggestions: PromptSuggestionOps;
+    providers?: ProviderServiceDeps;
+    pullRequestActions: PullRequestActions;
+    queue: QueueOps;
+    ralphSessions: RalphSessionOps;
+    remoteServers: RemoteServers;
+    repoChatHistory: RepoChatHistoryOps;
+    repoFiles: FileServiceDeps['repos'];
+    sandboxes: SandboxServiceDeps;
+    stats: StatsOps;
+    tasks: TasksFileOps;
+    turnActions: TurnActions;
+    workItems: WorkItemOps;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
+/** What registerAllRoutes hands back to server startup. One field per line. */
+export interface RegisteredRoutes {
+    teamsMessagingManager: TeamsMessagingManager;
+    whatsappMessagingManager: WhatsAppMessagingManager;
+    workItemGitHubPullPoller: WorkItemGitHubPullPoller;
+    workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller;
+    autoPullManager: AutoPullManager;
+    agentProvidersQuotaCache?: AgentProvidersQuotaCache;
+    quotaPauseWatcher?: QuotaPauseWatcher;
+    activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
+    dreamIdleScheduler: DreamIdleScheduler;
+    repoTreeService: RepoTreeService;
+    startupReady: Promise<void>;
+    teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
+    teamsReactions?: { dispose(): Promise<void> };
+    canvasMutations: ReturnType<typeof registerCanvasRoutes>;
+    remoteServerRuntime: RemoteServerSource;
+    rpc: RpcRouteDeps;
+}
+
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): RegisteredRoutes {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -317,7 +347,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // timer the moment its `autoPull` preference changes; the caller owns
     // `startAll()` and `dispose()`.
     const autoPullManager = createAutoPullManager({ dataDir, processStore: store, getWsServer });
-    registerGitAutoPullRoutes({ routes, store, autoPullManager });
     const concreteDefaultProvider = (): ChatProvider => {
         const defaultProvider = opts.runtimeConfigService?.config.defaultProvider
             ?? opts.resolvedConfig?.defaultProvider;
@@ -621,10 +650,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
-    registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
-        (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false);
-    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store);
-    const remoteServerRuntime = registerRemoteServerRoutes(routes, {
+    registerRepoRoutes(routes, dataDir, repoTreeService);
+    const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
+    const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
@@ -638,6 +666,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         },
     });
+    const remoteServerRuntime = remoteServers.runtime;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const remoteReturn = new RemoteDelegationReturn({
@@ -716,7 +745,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTerminalRoutes(routes, store, opts.getTerminalSessionManager ?? (() => undefined), opts.resolvedConfig, opts.runtimeConfigService);
 
     // Queue routes receive the bridge directly for per-repo routing
-    registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
+    const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
         getDefaultProvider: concreteDefaultProvider,
         resolveDefaultProvider,
         isAutoProviderRoutingActive,
@@ -727,20 +756,17 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         browserControlEnabled: () => getLiveFeatureFlags().browserControlEnabled,
         botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
     });
-    registerTaskRoutes(routes, store, dataDir, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'tasks-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
+    registerTaskRoutes(routes, store, dataDir);
+    const taskOps = createTasksFileOps({
+        store,
+        dataDir,
+        onTasksChanged: (workspaceId) => getWsServer().broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() }),
     });
-    registerTaskWriteRoutes(routes, store, dataDir);
     registerNotesImageRoutes(routes, store, dataDir);
     registerNotesGitAutoCommitRoutes(routes, store, dataDir, notesGitTimerManager, scheduleManager);
     registerNotesFilePreviewRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
-    registerWorkspaceSummaryRoutes(routes, store, dataDir);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
     registerVoiceRoutes(routes, {
@@ -777,7 +803,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerTurnActionRoutes(routes, store as any, getWsServer);
+    registerTurnActionRoutes(routes, store as any);
+    const turnActions = createTurnActions({
+        store, getWsServer,
+        answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+    });
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
@@ -786,8 +816,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         createArtifactCommentKind(dataDir),
     ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
-    registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
-    registerAdminRoutes(routes, {
+    const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),
         store,
         dataDir,
@@ -864,9 +893,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     // Agent providers route — always registered, reads live config + SDK state.
-    let agentProvidersContext: Parameters<typeof registerAgentProvidersRoutes>[1] | undefined;
+    let agentProvidersContext: AgentProvidersRouteContext | undefined;
     if (opts.runtimeConfigService) {
-        const agentProvidersCtx: Parameters<typeof registerAgentProvidersRoutes>[1] = {
+        const agentProvidersCtx: AgentProvidersRouteContext = {
             runtimeConfigService: opts.runtimeConfigService,
             getCodexAvailability: async () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CODEX);
@@ -949,9 +978,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
         };
         restartResumeForActions = restartResume;
-        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
+        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? [])
+            .finally(() => opts.onRestartResumesScheduled?.());
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
-        registerAgentProvidersRoutes(routes, agentProvidersContext);
+    } else {
+        opts.onRestartResumesScheduled?.();
     }
 
     registerMemoryRoutes(routes, dataDir);
@@ -1284,29 +1315,18 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         ? () => opts.runtimeConfigService!.config.features?.gitWorktreeExecution ?? false
         : () => opts.resolvedConfig?.features?.gitWorktreeExecution ?? false;
 
-    registerRalphGrillingApprovalRoutes(routes, { dataDir, store, getRalphEnabled, bridge,
+    const ralphSessions = createRalphSessionOps({
+        bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
             await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
             await remoteResults.restore();
         },
     });
-    registerRalphRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphSessionRoutes(routes, { dataDir, store, bridge: bridgeWithResolvedDefaults });
-    registerRalphContinueRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphMaxIterationsRoutes(routes, { dataDir });
-    registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
-    registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
 
-    // Git worktree management routes (AC-06 cleanup): list + non-destructive
-    // cleanup of CoC-created worktrees, scoped per workspace.
-    registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
+    const sandboxRpc: SandboxServiceDeps = {};
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
         const enqueueChatSpec = async (taskSpec: Record<string, unknown>): Promise<string> => {
@@ -1320,6 +1340,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             store,
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
+            // "Resolve and close sandbox" after the user confirmed stopping its running chats.
+            cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({
@@ -1348,7 +1370,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
-        registerSandboxRoutes(routes, sandboxService);
+        sandboxRpc.host = sandboxService;
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
@@ -1402,11 +1424,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
             }),
         });
-        registerRemoteProjectChatRoutes(routes, remoteProjectChats);
+        sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
+            reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
         };
     }
 
@@ -1457,7 +1480,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Work item routes
     const workItemArea = registerWorkItemArea({
-        routes,
         config: opts,
         store,
         bridge,
@@ -1520,20 +1542,36 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
+        // One field per line; add new fields in alphabetical order.
         rpc: {
+            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
+            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
             chatUpdates,
             chatActions,
+            ralphSessions,
             chatSettings,
+            turnActions,
+            remoteServers,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            tasks: taskOps,
             pullRequestActions,
+            workItems: workItemArea.ops,
+            queue: queueOps,
             chatGroups: taskGroupService,
-            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
+            repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
+            sandboxes: sandboxRpc,
+            projectFiles: createProjectFileOps({
+                dataDir,
+                onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
+            }),
+            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {
@@ -1552,6 +1590,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             } } : {}),
             preferences: {
                 dataDir,
+                tasks: taskOps,
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
                 onRepoPreferencesChanged: async (workspaceId) => {
                     await Promise.all([

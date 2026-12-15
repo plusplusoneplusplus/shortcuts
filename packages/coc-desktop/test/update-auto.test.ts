@@ -17,6 +17,11 @@ const failed: UpdateCheckResult = { reason: 'error', release: null, prompt: null
 const IDLE_SECONDS = AUTO_UPDATE_REQUIRED_IDLE_MS / 1000;
 const owned = { started: true, url: 'http://127.0.0.1:4000' };
 
+/** A GetQueue answer (Connect JSON leaves zero counts out). */
+function stats(queued: number, running: number) {
+    return { queue: { stats: { ...(queued ? { queued } : {}), ...(running ? { running } : {}) } } };
+}
+
 function queueFetch(body: unknown, status = 200) {
     return vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
 }
@@ -31,30 +36,32 @@ describe('constants', () => {
 
 describe('isAppIdle', () => {
     it('is idle with an empty all-workspace queue and 10 idle minutes', async () => {
-        const fetchFn = queueFetch({ queued: [], running: [] });
+        const fetchFn = queueFetch(stats(0, 0));
         await expect(isAppIdle({ server: owned, getSystemIdleSeconds: () => IDLE_SECONDS, fetchFn })).resolves.toBe(true);
-        const [url] = fetchFn.mock.calls[0] as unknown as [string];
-        expect(url).toBe('http://127.0.0.1:4000/api/queue');
+        const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe('http://127.0.0.1:4000/rpc/coc.v1.ChatService/GetQueue');
+        expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ statsOnly: true }), redirect: 'error' });
     });
 
-    it('ignores pause markers in the queue', async () => {
-        const fetchFn = queueFetch({ queued: [{ kind: 'pause-marker' }], running: [] });
+    it('reads an all-zero queue (Connect JSON drops zeros) as idle', async () => {
+        // The server's queued count leaves pause markers out.
+        const fetchFn = queueFetch({ queue: { stats: {} } });
         await expect(isAppIdle({ server: owned, getSystemIdleSeconds: () => IDLE_SECONDS, fetchFn })).resolves.toBe(true);
     });
 
     it('is not idle when the user was active recently, without asking the server', async () => {
-        const fetchFn = queueFetch({ queued: [], running: [] });
+        const fetchFn = queueFetch(stats(0, 0));
         await expect(isAppIdle({ server: owned, getSystemIdleSeconds: () => IDLE_SECONDS - 1, fetchFn })).resolves.toBe(false);
         expect(fetchFn).not.toHaveBeenCalled();
     });
 
     it('is not idle with a running task', async () => {
-        const fetchFn = queueFetch({ queued: [], running: [{ id: 't1' }] });
+        const fetchFn = queueFetch(stats(0, 1));
         await expect(isAppIdle({ server: owned, getSystemIdleSeconds: () => IDLE_SECONDS, fetchFn })).resolves.toBe(false);
     });
 
     it('is not idle with a queued task', async () => {
-        const fetchFn = queueFetch({ queued: [{ id: 't2', type: 'chat' }], running: [] });
+        const fetchFn = queueFetch(stats(1, 0));
         await expect(isAppIdle({ server: owned, getSystemIdleSeconds: () => IDLE_SECONDS, fetchFn })).resolves.toBe(false);
     });
 
@@ -70,7 +77,7 @@ describe('isAppIdle', () => {
     });
 
     it('uses only user idle time for an attached external server', async () => {
-        const fetchFn = queueFetch({ queued: [], running: [{ id: 't1' }] });
+        const fetchFn = queueFetch(stats(0, 1));
         const external = { started: false, url: 'http://127.0.0.1:4000' };
         await expect(isAppIdle({ server: external, getSystemIdleSeconds: () => IDLE_SECONDS, fetchFn })).resolves.toBe(true);
         await expect(isAppIdle({ server: external, getSystemIdleSeconds: () => 0, fetchFn })).resolves.toBe(false);
@@ -276,12 +283,12 @@ describe('AutoUpdater', () => {
             const pending = f.updater.checkNow();
             await entered.promise;
             idleSeconds = 0;
-            response.resolve(new Response(JSON.stringify({ queued: [], running: [] })));
+            response.resolve(new Response(JSON.stringify(stats(0, 0))));
             await pending;
             expect(f.install).not.toHaveBeenCalled();
             expect(f.coordinator.readyRelease).toBe(release);
             idleSeconds = IDLE_SECONDS;
-            vi.mocked(fetchFn).mockImplementation(queueFetch({ queued: [], running: [] }));
+            vi.mocked(fetchFn).mockImplementation(queueFetch(stats(0, 0)));
             await vi.advanceTimersByTimeAsync(AUTO_UPDATE_IDLE_POLL_MS);
             expect(f.download).toHaveBeenCalledOnce();
             expect(f.install).toHaveBeenCalledOnce();

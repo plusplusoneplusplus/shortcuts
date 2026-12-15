@@ -100,7 +100,8 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                                 </div>
                             )}
                             {item.content && (
-                                <div className="relay-item-body mt-0.5 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]">
+                                <div className="relay-item-body mt-0.5 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]"
+                                    data-file-link-server={item.fileServerIdentity}>
                                     <MarkdownView html={chatMarkdownToHtml(item.content, wsId)} />
                                 </div>
                             )}

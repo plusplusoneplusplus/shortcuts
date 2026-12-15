@@ -71,6 +71,8 @@ import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './Unifie
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
+import { repoGitApi } from '../../../api/repoGit';
+import { canvasesApi, extensionCanvasesApi } from '../../../api/canvases';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -176,7 +178,7 @@ export function UnifiedPanelOpenMenu({
                 if (!cancelled) setWebLookup({ key: webKey, urls: null, error: 'The owning remote server is unavailable.' });
                 return;
             }
-            const info = await getCocClientForWorkspace(owner).workspaces.gitInfo(target);
+            const info = await repoGitApi(getCocClientForWorkspace(owner)).gitInfo(target);
             if (cancelled) return;
             const current = resolveCloneRoute(owner);
             if (current.kind !== route.kind
@@ -239,7 +241,7 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         let cancelled = false;
-        getCocClientForWorkspace(workspaceId).canvases.list(workspaceId, { processId: chatId })
+        canvasesApi(getCocClientForWorkspace(workspaceId)).list(workspaceId, { processId: chatId })
             .then((summaries: CanvasSummary[]) => {
                 if (cancelled) return;
                 setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title, type: summary.type })));
@@ -257,7 +259,7 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
-            .then(() => getCocClientForWorkspace(workspaceId).canvases.listCopilotExtensions(workspaceId))
+            .then(() => extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).listCopilotExtensions(workspaceId))
             .then(list => {
                 if (!cancelled) setExtensions(list.map(({ extensionKey, name, description }) => ({ extensionKey, name, description })));
             })
@@ -344,7 +346,7 @@ export function UnifiedPanelOpenMenu({
         setCreating(true);
         setCreateError(null);
         try {
-            const created = await getCocClientForWorkspace(workspaceId).canvases.create(workspaceId, {
+            const created = await canvasesApi(getCocClientForWorkspace(workspaceId)).create(workspaceId, {
                 type: 'markdown',
                 title: 'Untitled artifact',
                 content: '',
@@ -404,7 +406,7 @@ export function UnifiedPanelOpenMenu({
         setOpeningExtension(extension.extensionKey);
         setExtensionError(null);
         try {
-            const opened = await getCocClientForWorkspace(workspaceId).canvases.openCopilotExtensionByKey(workspaceId, {
+            const opened = await extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).openCopilotExtensionByKey(workspaceId, {
                 processId: chatId,
                 extensionKey: extension.extensionKey,
             });

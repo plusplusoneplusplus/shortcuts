@@ -24,7 +24,14 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory as createRealWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
+
+// Remote Ralph launches go over ChatService.StartRalph; these fakes model the
+// old REST wire, so StartRalph calls reach them translated (see helper).
+const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
+    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(options.fetchImpl) } : {}),
+});
 
 function admissionCandidate(parent: string, workspace: string, call: string): string {
     const hex = createHash('sha256').update(JSON.stringify([parent, workspace, call])).digest('hex').slice(0, 32);
@@ -1455,6 +1462,35 @@ describe('remote request identities through the public tool', () => {
     });
 });
 
+describe('follow-ups to a remote project thread that reports back', () => {
+    function fixture(reporting: string | undefined) {
+        const postRemoteChat = vi.fn<NonNullable<WorkspaceDirectory['postRemoteChat']>>().mockResolvedValue({
+            serverIdentity: 'destination-owner', processId: 'queue_target', turnIndex: -1,
+        });
+        const reportingThread = vi.fn(() => reporting);
+        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat };
+        const { tool } = makeTool({ storeWorkspaces: ['ws-1'], runtime: {
+            workspaceDirectory: directory, getRemoteResultsEnabled: () => true,
+            projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
+        } });
+        return { tool, postRemoteChat, reportingThread };
+    }
+
+    it('reports tracked delivery for the project thread and sends no second result origin', async () => {
+        const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
+        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub));
+        expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
+        expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
+        expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
+    });
+
+    it('keeps the remote result origin for a chat that is not a reporting project thread', async () => {
+        const { tool, postRemoteChat } = fixture(undefined);
+        await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
+    });
+});
+
 describe('remote follow-up transport (real directory, isolated HTTP fixtures)', () => {
     it('reports unsupported result return without hiding a successful untracked remote launch', async () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => Response.json(
@@ -2279,5 +2315,62 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(result.error).toContain('no remote URL');
         expect(result.error).toContain('ask before starting it on another machine or in place');
         expect(enqueueChat).not.toHaveBeenCalled();
+    });
+});
+
+describe('remote Ralph launch over ChatService.StartRalph', () => {
+    const args = { content: 'Interview the goal', mode: 'ralph' as const, entryPoint: 'grill' as const,
+        workspaceId: 'remote:srv-rpc:physical-target', provider: 'codex' as const };
+    function remote(fetchImpl: typeof fetch) {
+        const workspaceDirectory = createRealWorkspaceDirectory({ store: makeStore([]),
+            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online' } as any] }, fetchImpl });
+        return makeTool({ runtime: { workspaceDirectory } });
+    }
+
+    it('checks capabilities and launches through the RPC on current servers', async () => {
+        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            if (url.endsWith('/rpc/coc.v1.ChatService/StartRalph')) {
+                return new Response(JSON.stringify(body.capabilities ? { capabilities: { version: 1, grilling: true, approvedStart: true } }
+                    : { chatId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling', repoId: 'physical-target' }));
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool, enqueueChat } = remote(fetchImpl as any);
+        const result = asSuccess(await tool.handler(args, invocationStub));
+        expect(result).toMatchObject({ processId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling' });
+        const rpcBodies = fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/StartRalph')).map(([, init]) => JSON.parse(String(init!.body)));
+        expect(rpcBodies[0]).toEqual({ capabilities: {} });
+        expect(rpcBodies[1].launch).toMatchObject({ goalSpec: 'Interview the goal', entryPoint: 'grill', repoId: 'physical-target', ai: { provider: 'codex' } });
+        expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the old launch routes on servers without the RPC (plain 404)', async () => {
+        const fetchImpl = vi.fn(async (url: string) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            if (url.includes('/rpc/')) return new Response('', { status: 404 });
+            if (url.endsWith('/api/ralph-launch/capabilities')) return new Response(JSON.stringify({ version: 1, grilling: true }));
+            if (url.endsWith('/api/ralph-launch')) return new Response(JSON.stringify({ processId: 'queue_old', sessionId: 'ralph-old', phase: 'grilling' }));
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool } = remote(fetchImpl as any);
+        const result = asSuccess(await tool.handler(args, invocationStub));
+        expect(result).toMatchObject({ processId: 'queue_old', sessionId: 'ralph-old' });
+        expect(fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/api/ralph-launch'))).toHaveLength(1);
+    });
+
+    it('does not fall back when StartRalph itself answers 404 (a Connect error)', async () => {
+        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            if (url.endsWith('/StartRalph') && body.capabilities) return new Response(JSON.stringify({ capabilities: { version: 1, grilling: true } }));
+            if (url.endsWith('/StartRalph')) return new Response(JSON.stringify({ code: 'not_found', message: 'nope' }), { status: 404 });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool } = remote(fetchImpl as any);
+        expect(await tool.handler(args, invocationStub)).toHaveProperty('error');
+        expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
     });
 });

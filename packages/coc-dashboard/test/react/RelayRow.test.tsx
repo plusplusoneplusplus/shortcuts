@@ -98,14 +98,28 @@ describe('relay model', () => {
         })}`;
         expect(parseDelegatedResultJson(content)).toEqual({
             title: 'Fix login', summary: 'Usage limit reached', outcome: 'failed', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread',
+            serverIdentity: 'remote-identity',
         });
         expect(relayItemFromTurn({ role: 'user', content, turnIndex: 3 })).toMatchObject({
             kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread' },
-            content: 'Usage limit reached', error: 'Failed',
+            content: 'Usage limit reached', error: 'Failed', fileServerIdentity: 'remote-identity',
         });
         // A completed run shows its summary; a thread on a server of unknown identity has no link to guess.
         const done = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title: 'T', outcome: 'completed', summary: 'Opened PR #12', links: ['https://github.com/acme/app/pull/12'] })}`;
         expect(parseDelegatedResultJson(done)).toEqual({ title: 'T', summary: 'Opened PR #12', outcome: 'completed' });
+    });
+
+    it('marks a thread result body with its thread server so file links route there', () => {
+        const content = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Cleanup', outcome: 'completed',
+            summary: 'Report: [cleanup](/home/u/.coc/repos/group-coc/files/reports/cleanup.md)',
+            thread: { serverIdentity: 'id-arm', workspaceId: 'sandbox-sb1', threadId: 'rc1' }, links: [],
+        })}`;
+        const item = relayItemFromTurn({ role: 'user', content, turnIndex: 1 })!;
+        const { container } = render(<RelayRow items={[item]} wsId="group-coc" defaultOpen />);
+        const body = container.querySelector('[data-file-link-server]');
+        expect(body?.getAttribute('data-file-link-server')).toBe('id-arm');
+        expect(body?.textContent).toContain('cleanup');
     });
 
     it('keeps relay calls out of the whisper summary', () => {

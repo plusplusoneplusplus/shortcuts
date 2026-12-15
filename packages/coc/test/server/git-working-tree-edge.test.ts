@@ -19,6 +19,7 @@ import * as http from 'http';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -137,6 +138,7 @@ describe('Git Working Tree Edge Cases', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -455,8 +457,8 @@ deleted file mode 100644
     describe('GET /api/workspaces/:id/git/changes — all changes', () => {
         it('returns all working tree changes', async () => {
             mockGetAllChanges.mockResolvedValue([
-                { path: 'src/a.ts', status: 'modified', stage: 'unstaged' },
-                { path: 'src/b.ts', status: 'added', stage: 'staged' },
+                { filePath: `${WORKSPACE_ROOT}/src/a.ts`, status: 'modified', stage: 'unstaged' },
+                { filePath: `${WORKSPACE_ROOT}/src/b.ts`, status: 'added', stage: 'staged' },
             ]);
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes`);

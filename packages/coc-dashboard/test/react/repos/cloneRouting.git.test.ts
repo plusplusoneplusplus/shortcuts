@@ -41,6 +41,7 @@ function makeStub(baseUrl: string): StubClient {
                 `/workspaces/${ws}/git/commits/${hash}/diff`),
             branchRangeFileDiffPath: vi.fn((ws: string, fp: string) =>
                 `/workspaces/${ws}/git/branch-range/files/${encodeURIComponent(fp)}/diff`),
+            getCommitFileDiff: vi.fn(async (_ws: string, _hash: string, fp: string) => ({ diff: `body@${baseUrl}:${fp}` })),
             stageFile: vi.fn(async () => ({ success: true, baseUrl })),
             getCommitChatBinding: vi.fn(async () => ({ taskId: `task@${baseUrl}` })),
             createCommitChatBinding: vi.fn(async () => ({})),
@@ -96,7 +97,7 @@ import {
     getCocClientForWorkspace,
 } from '../../../src/react/repos/cloneRegistry';
 import { useCocClient } from '../../../src/react/repos/cloneRouting';
-import { fetchDiffFromSource } from '../../../src/react/features/git/diff/diffSource';
+import { createCommitDiffSource } from '../../../src/react/features/git/diff/diffSource';
 import { createElement } from 'react';
 import { WorkingTree } from '../../../src/react/features/git/working-tree/WorkingTree';
 import { useCommitChatBinding } from '../../../src/react/features/git/hooks/useCommitChatBinding';
@@ -165,26 +166,21 @@ describe('Working-tree comment routing (useCocClient)', () => {
     });
 });
 
-// ── Single-file diff fetch (fetchDiffFromSource → requestForWorkspace) ─────────
+// ── Single-file commit diff (commit DiffSource → gitApi on the clone's client) ──
 
-describe('Diff fetch routing (fetchDiffFromSource)', () => {
-    it('fetches a remote clone diff from the REMOTE server (no local fallthrough)', async () => {
-        const url = `/workspaces/${REMOTE_WS}/git/commits/abc123/files/src%2Ffoo.ts/diff`;
-        const result = await fetchDiffFromSource(REMOTE_WS, url);
-
-        const remote = clientFor(REMOTE_URL);
-        expect(remote.request).toHaveBeenCalledWith(url, undefined);
-        expect(result.diff).toBe(`body@${REMOTE_URL}:${url}`);
+describe('Commit diff routing', () => {
+    it('reads a remote clone diff from the REMOTE server (no local fallthrough)', async () => {
+        const result = await createCommitDiffSource(REMOTE_WS, 'abc123').fetchFileDiff('src/foo.ts');
+        expect(clientFor(REMOTE_URL).git.getCommitFileDiff).toHaveBeenCalledWith(REMOTE_WS, 'abc123', 'src/foo.ts', { full: undefined });
+        expect(result.diff).toBe(`body@${REMOTE_URL}:src/foo.ts`);
         // Must NOT hit the default origin client for a remote clone.
-        expect(LOCAL.request).not.toHaveBeenCalled();
+        expect(LOCAL.git.getCommitFileDiff).not.toHaveBeenCalled();
     });
 
-    it('fetches a LOCAL clone diff from the default origin client', async () => {
-        const url = `/workspaces/${LOCAL_WS}/git/commits/abc123/files/src%2Ffoo.ts/diff`;
-        const result = await fetchDiffFromSource(LOCAL_WS, url);
-
-        expect(LOCAL.request).toHaveBeenCalledWith(url, undefined);
-        expect(result.diff).toBe(`body@LOCAL:${url}`);
+    it('reads a LOCAL clone diff from the default origin client', async () => {
+        const result = await createCommitDiffSource(LOCAL_WS, 'abc123').fetchFileDiff('src/foo.ts');
+        expect(LOCAL.git.getCommitFileDiff).toHaveBeenCalledWith(LOCAL_WS, 'abc123', 'src/foo.ts', { full: undefined });
+        expect(result.diff).toBe('body@LOCAL:src/foo.ts');
         expect(stubsByBaseUrl.has(REMOTE_URL)).toBe(false);
     });
 });

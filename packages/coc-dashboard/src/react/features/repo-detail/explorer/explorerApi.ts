@@ -15,6 +15,7 @@ import type {
     ExplorerTreeResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../../api/cocClient';
+import { repoFiles } from '../../../api/files';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 
 /** Drops `.git` folders at any depth of a tree listing. */
@@ -30,12 +31,12 @@ export const explorerApi = {
         if (resolveCloneRoute(ref).kind === 'unresolved-remote') {
             return Promise.reject(new Error('The owning server is unavailable. Deletion was not sent.'));
         }
-        return getCocClientForWorkspace(ref).explorer.deleteEntry(workspaceId, path);
+        return repoFiles(getCocClientForWorkspace(ref)).deleteEntry(workspaceId, path);
     },
     /** A folder listing, without Git metadata folders (as VS Code hides `.git`). */
     tree(workspaceId: string, options?: ExplorerTreeOptions, routingRef?: string | null): Promise<ExplorerTreeResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.tree(workspaceId, options)
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .tree(workspaceId, options)
             .then(response => ({ ...response, entries: withoutGitFolders(response.entries) }));
     },
 
@@ -44,8 +45,8 @@ export const explorerApi = {
         options?: ExplorerFilesOptions & Pick<CocRequestOptions, 'signal'>,
         routingRef?: string | null,
     ): Promise<ExplorerFilesResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.listFiles(workspaceId, options);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .listFiles(workspaceId, options);
     },
 
     searchFiles(
@@ -54,8 +55,8 @@ export const explorerApi = {
         options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
         routingRef?: string | null,
     ): Promise<ExplorerSearchResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.searchFiles(workspaceId, query, options);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .searchFiles(workspaceId, query, options);
     },
 
     searchContent(
@@ -64,8 +65,8 @@ export const explorerApi = {
         options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
         routingRef?: string | null,
     ): Promise<ExplorerContentSearchResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.searchContent(workspaceId, query, options);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .searchContent(workspaceId, query, options);
     },
 
     replaceContent(
@@ -86,8 +87,8 @@ export const explorerApi = {
         options?: Pick<CocRequestOptions, 'signal'>,
         routingRef?: string | null,
     ): Promise<ExplorerBlobResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.readBlob(workspaceId, path, options);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .readBlob(workspaceId, path, options);
     },
 
     writeBlob(
@@ -96,8 +97,8 @@ export const explorerApi = {
         content: string,
         routingRef?: string | null,
     ): Promise<{ success: boolean }> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.writeBlob(workspaceId, path, content);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .writeBlob(workspaceId, path, content);
     },
 
     reveal(workspaceId: string, path: string, routingRef?: string | null): Promise<void> {

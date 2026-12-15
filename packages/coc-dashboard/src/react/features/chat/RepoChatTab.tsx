@@ -51,6 +51,8 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { chatReads } from '../../api/chatReads';
+import { queueApi } from '../../api/queue';
 import { repoChatList } from '../../api/repoChatList';
 
 export interface RepoChatTabProps {
@@ -611,13 +613,13 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
         let cancelled = false;
         // selectedTaskId is always a processId; probe /processes/ first, fall back to /queue/
-        const probeProcess = cloneClient.processes.get(selectedTaskId, { exclude: 'conversation' })
+        const probeProcess = chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' })
             .then((data: any) => {
                 if (cancelled) return;
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-                return cloneClient.queue.getTask(bareId).then((qData: any) => {
+                return queueApi(cloneClient).getTask(bareId).then((qData: any) => {
                     if (cancelled) return;
                     if (!qData?.task) throw new Error('not found');
                 });
@@ -647,6 +649,11 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (!location.hash.startsWith(routePrefix)) return;
         leaveMissingChat();
     }, [selectedTaskId, routeId, leaveMissingChat]);
+
+    // The header's Delete removed the open chat: go back to the list.
+    const handleChatDeleted = useCallback((taskId: string) => {
+        if (taskId === selectedTaskId) leaveMissingChat();
+    }, [selectedTaskId, leaveMissingChat]);
 
     // Update selectedTask when lists change
     useEffect(() => {
@@ -866,9 +873,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsPauseResumeLoading(true);
         try {
             if (isPaused) {
-                await cloneClient.queue.resume({ repoId: workspaceId });
+                await queueApi(cloneClient).resume({ repoId: workspaceId });
             } else {
-                await cloneClient.queue.pause({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await queueApi(cloneClient).pause({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
             }
             await fetchQueue(true);
         } finally {
@@ -879,7 +886,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     async function handleReleaseRepoGate() {
         setIsRepoGateReleaseLoading(true);
         try {
-            await cloneClient.queue.releaseRepoGate({ repoId: workspaceId });
+            await queueApi(cloneClient).releaseRepoGate({ repoId: workspaceId });
             await fetchQueue(true);
         } finally {
             setIsRepoGateReleaseLoading(false);
@@ -890,9 +897,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsAutopilotPauseLoading(true);
         try {
             if (isAutopilotPaused) {
-                await cloneClient.queue.resumeAutopilot({ repoId: workspaceId });
+                await queueApi(cloneClient).resumeAutopilot({ repoId: workspaceId });
             } else {
-                await cloneClient.queue.pauseAutopilot({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await queueApi(cloneClient).pauseAutopilot({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
             }
             await fetchQueue(true);
         } finally {
@@ -901,7 +908,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }
 
     async function handleSetTaskDelay(scope: 'all' | 'autopilot', delayMinutes: number | null) {
-        await cloneClient.queue.setTaskDelay(
+        await queueApi(cloneClient).setTaskDelay(
             { scope, delayMinutes },
             { repoId: workspaceId },
         );
@@ -909,7 +916,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }
 
     async function handleSkipTaskDelay(scope: 'all' | 'autopilot') {
-        await cloneClient.queue.skipTaskDelay(scope, { repoId: workspaceId });
+        await queueApi(cloneClient).skipTaskDelay(scope, { repoId: workspaceId });
         await fetchQueue(true);
     }
 
@@ -1307,6 +1314,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
             onNotFound={handleChatNotFound}
+            onChatDeleted={handleChatDeleted}
         />
     );
 

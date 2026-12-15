@@ -3,12 +3,13 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // DocumentService reads and edits the documents a chat or project keeps:
-// artifacts (Markdown, code and other records chats write) and notes
-// (Markdown pages in a repo's notes). Writes are checked against the
-// revision the client last read.
+// artifacts (Markdown, code and other records chats write), canvases (live
+// records such as Kusto queries) and notes (Markdown pages in a repo's
+// notes). Writes are checked against the revision the client last read.
 service DocumentService {
   rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
   rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse);
@@ -20,12 +21,26 @@ service DocumentService {
   rpc SearchDocuments(SearchDocumentsRequest) returns (SearchDocumentsResponse);
   // DeleteDocument deletes a note. Artifacts can't be deleted (FAILED_PRECONDITION).
   rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
+  // RunDocument runs a Kusto canvas's query on the server and saves the
+  // result into the canvas. FAILED_PRECONDITION while Kusto is turned off,
+  // INVALID_ARGUMENT for any other document.
+  rpc RunDocument(RunDocumentRequest) returns (RunDocumentResponse);
+  // OpenDocument starts (or reuses) the Copilot extension behind a canvas
+  // and returns where to show it. Either `id` (a saved extension canvas) or
+  // `chat_id` + `extension_key` (the extension's first canvas in that chat,
+  // reusing the chat's saved instance). NOT_FOUND while canvas extensions are
+  // turned off or for any other document; FAILED_PRECONDITION with the
+  // extension's message when it fails to start.
+  rpc OpenDocument(OpenDocumentRequest) returns (OpenDocumentResponse);
 }
 
 enum DocumentKind {
   DOCUMENT_KIND_UNSPECIFIED = 0;
   DOCUMENT_KIND_ARTIFACT = 1;
   DOCUMENT_KIND_NOTE = 2;
+  // Live records: Kusto queries and Copilot extension canvases. Listed only
+  // when asked for by kind.
+  DOCUMENT_KIND_CANVAS = 3;
 }
 
 message Document {
@@ -33,7 +48,8 @@ message Document {
   string id = 1;
   DocumentKind kind = 2;
   string title = 3;
-  // "markdown", "code", "svg", "html", "excalidraw" or "image".
+  // Artifacts: "markdown", "code", "svg", "html", "excalidraw" or "image".
+  // Canvases: "kusto" or "copilot-extension". Notes: "markdown".
   string format = 4;
   // Code artifacts: the language, for example "swift".
   string language = 5;
@@ -49,6 +65,11 @@ message Document {
   google.protobuf.Timestamp updated_at = 11;
   // False for formats a phone can only view (images, Excalidraw).
   bool editable = 12;
+  // Images: the MIME type, for example "image/png".
+  string mime_type = 13;
+  // Artifacts and canvases: who wrote the latest revision, "ai" or "user".
+  string last_editor = 14;
+  google.protobuf.Timestamp created_at = 15;
 }
 
 message ListDocumentsRequest {
@@ -57,8 +78,12 @@ message ListDocumentsRequest {
   string project_id = 1;
   string repo_id = 2;
   string chat_id = 3;
-  // Unset lists both kinds.
+  // Unset lists artifacts and notes; canvases only when asked for.
   DocumentKind kind = 4;
+  // An artifact or canvas id: list its saved versions instead, newest
+  // first, without content. Each one's revision names the version; read it
+  // with GetDocument and that revision. The scope fields are ignored.
+  string versions_of = 5;
 }
 
 message ListDocumentsResponse {
@@ -68,6 +93,8 @@ message ListDocumentsResponse {
 
 message GetDocumentRequest {
   string id = 1;
+  // Artifacts and canvases: read this saved version instead of the latest.
+  string revision = 2;
 }
 
 message GetDocumentResponse {
@@ -81,6 +108,10 @@ message UpdateDocumentRequest {
   string content = 2;
   // The revision the edit is based on; empty skips the check.
   string base_revision = 3;
+  // Artifacts and canvases: the new title (mask path "title").
+  string title = 4;
+  // "content" and/or "title"; empty = content only.
+  google.protobuf.FieldMask update_mask = 5;
 }
 
 message UpdateDocumentResponse {
@@ -93,10 +124,13 @@ message CreateDocumentRequest {
   string repo_id = 2;
   string chat_id = 3;
   // Artifacts are created as Markdown. Notes need a path ending in .md.
+  // Canvases need format "kusto" and the Kusto feature on.
   DocumentKind kind = 4;
   string title = 5;
   string path = 6;
   string content = 7;
+  // Canvases: "kusto".
+  string format = 8;
 }
 
 message CreateDocumentResponse {
@@ -134,3 +168,35 @@ message DeleteDocumentRequest {
 }
 
 message DeleteDocumentResponse {}
+
+message RunDocumentRequest {
+  string id = 1;
+  // Kusto: replace the stored query, cluster and database before running;
+  // unset keeps the stored ones.
+  optional string query = 2;
+  optional string cluster_url = 3;
+  optional string database = 4;
+}
+
+message RunDocumentResponse {
+  Document document = 1;
+  string content = 2;
+}
+
+message OpenDocumentRequest {
+  string id = 1;
+  // Restart the extension instead of reusing a running one.
+  bool reload = 2;
+  string chat_id = 3;
+  string extension_key = 4;
+}
+
+message OpenDocumentResponse {
+  // The canvas (kind CANVAS, format "copilot-extension").
+  Document document = 1;
+  // The extension's page, when it serves one.
+  string url = 2;
+  string embed = 3;
+  string instance_id = 4;
+  string extension_key = 5;
+}

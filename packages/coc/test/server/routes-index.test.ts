@@ -616,20 +616,16 @@ describe('registerAllRoutes', () => {
     });
 
     it.each([
-        [undefined, 'ENTRY_NOT_FOUND'],
-        [true, 'ENTRY_NOT_FOUND'],
-        [false, 'EXPLORER_DELETE_DISABLED'],
-    ] as const)('gates Explorer deletion on live features.explorerDelete (%s)', async (explorerDelete, code) => {
+        [undefined, true],
+        [true, true],
+        [false, false],
+    ] as const)('gates Explorer deletion on live features.explorerDelete (%s)', (explorerDelete, enabled) => {
         const routes: Route[] = [];
         const opts = makeOpts();
         if (explorerDelete !== undefined) Object.assign(opts.runtimeConfigService!.config.features, { explorerDelete });
-        registerAllRoutes(routes, opts);
-        const found = findRoute(routes, 'DELETE', '/api/repos/missing-workspace/entry')!;
-        const res = fakeRes();
-        await found.route.handler({ url: '/api/repos/missing-workspace/entry?path=a.txt' } as any, res, found.match);
-        // An unknown workspace never reaches deletion; only the gate decides the code.
-        expect(res.statusCode).toBe(404);
-        expect(JSON.parse(res.body)).toMatchObject({ code, partial: false, removedEntries: 0 });
+        const { rpc } = registerAllRoutes(routes, opts);
+        expect(rpc.repoFiles.isDeleteEnabled()).toBe(enabled);
+        expect(findRoute(routes, 'DELETE', '/api/repos/missing-workspace/entry')).toBeUndefined();
     });
 
     it('subscribes messaging workers to queue lifecycle events', async () => {
@@ -737,16 +733,14 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
         // Tasks (nested under /api/workspaces/:id/tasks)
         expect(patterns.some(p => p.includes('tasks'))).toBe(true);
-        // Workflows (nested under /api/workspaces/:id/workflows or /summary)
-        expect(patterns.some(p => p.includes('summary'))).toBe(true);
         // Admin
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
-        // Agent providers
-        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(true);
+        // Agent providers are RPC-only (ProviderService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
         // Logs
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(true);
-        // Remote servers
-        expect(patterns.some(p => p.includes('/api/servers'))).toBe(true);
+        // Remote servers are RPC-only (RemoteServerService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);
         // Terminal status
         expect(patterns.some(p => p.includes('/api/terminal/status'))).toBe(true);
         // Memory
