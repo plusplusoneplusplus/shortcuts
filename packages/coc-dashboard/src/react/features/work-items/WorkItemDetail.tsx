@@ -1454,7 +1454,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                             <div className="text-xs text-[#606060] dark:text-[#aaa] mb-2">
                                 Run #{item.executionHistory.length}
                                 {item.processId && (
-                                    <a href={`#process/${item.processId}`} className="ml-2 text-[#5b4bdb] hover:underline">
+                                    <a href={`#repos/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(item.processId)}`} className="ml-2 text-[#5b4bdb] hover:underline">
                                         View session →
                                     </a>
                                 )}
@@ -1670,7 +1670,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                             {onViewTask ? (
                                                 <button onClick={() => onViewTask(exec.taskId)} className="text-[#5b4bdb] hover:underline bg-transparent border-none cursor-pointer p-0 text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</button>
                                             ) : exec.processId ? (
-                                                <a href={`#process/${exec.processId}`} className="text-[#5b4bdb] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
+                                                <a href={`#repos/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(exec.processId)}`} className="text-[#5b4bdb] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
                                             ) : null}
                                             {exec.status === 'completed' && execOpenCommentCount > 0 && (
                                                 <button

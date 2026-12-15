@@ -187,7 +187,7 @@ describe('DreamsPanel', () => {
         expect(await screen.findByTestId('dreams-run-summary')).toBeTruthy();
         expect(screen.getByText('dream-task-2')).toBeTruthy();
         expect(screen.getByText('running')).toBeTruthy();
-        expect(screen.getByText('Open task').getAttribute('href')).toBe('#process/queue_dream-task-2');
+        expect(screen.getByText('Open task').getAttribute('href')).toBe('#repos/ws-1/activity/queue_dream-task-2');
     });
 
     it('records conversion links without creating external artifacts', async () => {

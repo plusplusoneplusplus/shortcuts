@@ -163,9 +163,8 @@ function formatSourceRanges(card: DreamCard): string {
         .join('\n');
 }
 
-function queueTaskActivityHash(run: AutomationRun): string {
-    const processId = run.chatId || toQueueProcessId(run.taskId || run.id);
-    return '#process/' + encodeURIComponent(processId);
+function queueTaskActivityHash(workspaceId: string, run: AutomationRun): string {
+    return sourceHash(workspaceId, run.chatId || toQueueProcessId(run.taskId || run.id));
 }
 
 const RUN_STATUS_LABELS: Partial<Record<AutomationRunStatus, string>> = {
@@ -1085,7 +1084,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                             <div className="text-[11px] uppercase tracking-wide text-[#848484]">Activity</div>
                             <a
                                 className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
-                                href={queueTaskActivityHash(lastRun)}
+                                href={queueTaskActivityHash(workspaceId, lastRun)}
                             >
                                 Open task
                             </a>
