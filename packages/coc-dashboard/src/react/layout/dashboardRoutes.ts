@@ -541,7 +541,9 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
     if (processLink) {
         const processId = processLink.processId;
         // A link that names a server is never matched against the lists loaded from this page's own server.
-        const repoId = processLink.serverIdentity ? null : findRepoIdForProcessDeepLink(ctx.queueState, processId, null);
+        const repoId = processLink.serverIdentity ? null : findRepoIdForProcessDeepLink(ctx.queueState, processId,
+            // A `#/session/<id>` link inside a chat means the chat's own repo; `#process/<id>` has no repo to assume.
+            rawHash.startsWith('#/') ? ctx.selectedRepoId : null);
         effects.push({ kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } });
         if (!repoId) return { effects, processLink: rawHash };
         const chatTab = resolveChatSubTab();
