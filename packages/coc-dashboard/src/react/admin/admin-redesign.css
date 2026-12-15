@@ -2267,7 +2267,7 @@
   .admin-redesign .ar-whatsapp .ar-btn { min-height: 36px; }
 }
 
-/* ── Configure machine selector (features.adminMachineSwitch) ── */
+/* ── Configure machine selector ── */
 .admin-redesign .ar-machine {
   margin-left: auto;
   display: flex;

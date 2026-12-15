@@ -52,7 +52,6 @@ import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteE
 import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
-import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
 import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
@@ -986,13 +985,11 @@ export function InitialChatComposer({
         baseUrl: cloneBaseUrl,
     });
     // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
     const wordHint = useWordHint({
         text: input,
         cursorPos,
         enabled:
-            composerWordHintEnabled
-            && !sending
+            !sending
             && !slashCommands.menuVisible
             && !modelCommand.modelMenuVisible,
     });

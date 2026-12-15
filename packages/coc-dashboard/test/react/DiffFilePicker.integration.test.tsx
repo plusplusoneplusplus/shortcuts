@@ -29,7 +29,6 @@ const VIEWERS = [
     { name: 'split', Viewer: SideBySideDiffViewer },
 ] as const;
 
-
 describe.each(VIEWERS)('changed-file picker integration — $name', ({ Viewer }) => {
     let rowTops: Record<string, number>;
     const descriptors = new Map<string, PropertyDescriptor | undefined>();
@@ -223,14 +222,4 @@ describe.each(VIEWERS)('changed-file picker integration — $name', ({ Viewer })
         expect(view.navigation).not.toHaveBeenCalled();
     });
 
-    it('retains noninteractive file paths when the admin setting is off', () => {
-        applyRuntimeConfigPatch({ diffFilePickerEnabled: false });
-        const view = mount(comparison());
-        const path = within(view.container.querySelector<HTMLElement>('[data-testid="diff-file-banner"]')!).getByTestId('diff-file-banner-path');
-        expect(path.tagName).toBe('SPAN');
-        fireEvent.click(path);
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(view.navigation).not.toHaveBeenCalled();
-        expect(view.scrollTo).not.toHaveBeenCalled();
-    });
 });

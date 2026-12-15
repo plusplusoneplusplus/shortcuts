@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { renderWithProviders } from '../test-utils';
-import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
+import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
 import { SplitWorkspacePanel } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
@@ -84,7 +84,6 @@ vi.mock('../../../src/react/hooks/ui/useLongPress', () => ({
 vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     getDraft: vi.fn().mockReturnValue(null),
 }));
-
 
 vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     ...await importOriginal<typeof import('../../../src/react/utils/config')>(),
@@ -682,12 +681,10 @@ describe('PauseMarkerRow — fractional-hour formatting', () => {
     });
 });
 
-
 describe('configured scheduler delay hints', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockQuotaData = null;
-        applyRuntimeConfigPatch({ schedulerDelayHintEnabled: true });
         globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     });
 
@@ -752,16 +749,4 @@ describe('configured scheduler delay hints', () => {
         expect(screen.getByTestId('scheduler-delay-hint-autopilot')).toHaveTextContent('7m');
     });
 
-    it('obeys live flag changes without modifying configured values', () => {
-        applyRuntimeConfigPatch({ schedulerDelayHintEnabled: false });
-        renderPane({ taskDelayMinutes: 15, autopilotTaskDelayMinutes: 7 });
-        expect(screen.queryByTestId('scheduler-delay-hint-all')).not.toBeInTheDocument();
-        act(() => applyRuntimeConfigPatch({ schedulerDelayHintEnabled: true }));
-        expect(screen.getByTestId('scheduler-delay-hint-all')).toHaveTextContent('15m');
-        act(() => applyRuntimeConfigPatch({ schedulerDelayHintEnabled: false }));
-        expect(screen.queryByTestId('scheduler-delay-hint-all')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('scheduler-delay-hint-autopilot')).not.toBeInTheDocument();
-        openAllMenu();
-        expect(screen.getByTestId('task-delay-all-15')).toHaveTextContent('✓');
-    });
 });

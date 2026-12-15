@@ -59,7 +59,6 @@ let mockEffortTiers: Record<string, { model: string; reasoningEffort?: string | 
 
 vi.mock('../../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,

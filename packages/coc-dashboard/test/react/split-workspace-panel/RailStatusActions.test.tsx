@@ -231,29 +231,6 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
         expect(mocks.remoteQuota).not.toHaveBeenCalled();
     });
 
-    it('leaves the rail and footer unchanged while the flag is off, and follows live flag updates', async () => {
-        applyRuntimeConfigPatch({ railStatusActionsEnabled: false });
-        renderPanel();
-        expect(within(rail()).queryByTestId('split-workspace-left-status')).toBeNull();
-        expect(screen.queryByTestId('rail-admin-toggle')).toBeNull();
-        expect(screen.queryByTestId('rail-agent-provider-quota-indicator')).toBeNull();
-        expect(within(rail()).getByText('Workspace')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-admin-toggle')).toBeTruthy();
-        await waitFor(() => expect(mocks.localQuota).toHaveBeenCalledTimes(1));
-
-        act(() => applyRuntimeConfigPatch({ railStatusActionsEnabled: true }));
-        const group = within(rail()).getByTestId('split-workspace-left-status');
-        expect(within(group).getAllByRole('button').map(b => b.getAttribute('aria-label')))
-            .toEqual(['Agent provider quota', 'Admin']);
-        // Enabling the rail copy does not start another quota read.
-        expect(mocks.localQuota).toHaveBeenCalledTimes(1);
-
-        act(() => applyRuntimeConfigPatch({ railStatusActionsEnabled: false }));
-        expect(within(rail()).queryByTestId('split-workspace-left-status')).toBeNull();
-        expect(screen.getByTestId('sidebar-admin-toggle')).toBeTruthy();
-        expect(mocks.localQuota).toHaveBeenCalledTimes(1);
-    });
-
     it('renders no rail slot without a docked footer', () => {
         renderPanel({ footer: false });
         expect(within(rail()).queryByTestId('split-workspace-left-status')).toBeNull();
