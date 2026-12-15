@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { detectRemoteUrl, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import {
+    clearDetectedRemotes,
+    detectRemoteUrlCached,
+    NO_REMOTE_TTL_MS,
     isCanonicalOriginId,
     mapWorkspaceOriginIds,
     resolveOriginIdForId,
@@ -46,6 +49,41 @@ function makeProcessStore(workspaces: WorkspaceInfo[]): {
 
 beforeEach(() => {
     mockedDetectRemoteUrl.mockReset();
+    clearDetectedRemotes();
+});
+
+describe('detectRemoteUrlCached', () => {
+    it('asks git once per checkout, also when it has no remote, and shares a read in flight', async () => {
+        mockedDetectRemoteUrl.mockImplementation(async root => (root === '/repos/a' ? 'https://github.com/o/a.git' : undefined));
+        const [a1, a2] = await Promise.all([detectRemoteUrlCached('/repos/a'), detectRemoteUrlCached('/repos/a')]);
+        expect([a1, a2]).toEqual(['https://github.com/o/a.git', 'https://github.com/o/a.git']);
+        expect(await detectRemoteUrlCached('/repos/folder')).toBeUndefined();
+        expect(await detectRemoteUrlCached('/repos/folder')).toBeUndefined();
+        expect(await detectRemoteUrlCached('/repos/a')).toBe('https://github.com/o/a.git');
+        expect(mockedDetectRemoteUrl).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again about a checkout without a remote once the no-remote time is up', async () => {
+        vi.useFakeTimers();
+        try {
+            mockedDetectRemoteUrl.mockResolvedValue(undefined);
+            await detectRemoteUrlCached('/repos/folder');
+            vi.advanceTimersByTime(NO_REMOTE_TTL_MS + 1);
+            mockedDetectRemoteUrl.mockResolvedValue('https://github.com/o/new.git');
+            expect(await detectRemoteUrlCached('/repos/folder')).toBe('https://github.com/o/new.git');
+            expect(mockedDetectRemoteUrl).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('lets mapping every workspace twice read each remote-less checkout once', async () => {
+        mockedDetectRemoteUrl.mockResolvedValue(undefined);
+        const { store } = makeProcessStore([workspace({ id: 'f1' }), workspace({ id: 'f2' }), workspace({ id: 'r', remoteUrl: 'https://github.com/o/r.git' })]);
+        await mapWorkspaceOriginIds(store);
+        await mapWorkspaceOriginIds(store);
+        expect(mockedDetectRemoteUrl).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('isCanonicalOriginId', () => {

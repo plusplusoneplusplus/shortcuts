@@ -165,6 +165,16 @@ export class RepoTreeService {
     }
 
     /**
+     * The registered repo's id, root and stored remote URL, without running git
+     * (no head sha). For callers that only need where it lives and its origin.
+     */
+    async resolveRepoRecord(repoId: string): Promise<{ id: string; localPath: string; remoteUrl?: string } | undefined> {
+        const workspaces = await this.readWorkspaces();
+        const ws = workspaces.find(w => w.id === repoId);
+        return ws ? { id: ws.id, localPath: ws.rootPath, ...(ws.remoteUrl ? { remoteUrl: ws.remoteUrl } : {}) } : undefined;
+    }
+
+    /**
      * Resolve just the on-disk root path for a repo, without spawning git.
      *
      * `resolveRepo` runs `git rev-parse` and `git remote get-url` to build a full

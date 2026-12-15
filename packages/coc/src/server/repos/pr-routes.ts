@@ -1128,11 +1128,19 @@ export function createPullRequestActions(
     }
 
     /** The repo and the storage scope its pull request state (progress, recents, chats) lives under. */
-    async function stateScope(repoId: string): Promise<{ repo: RepoInfo; storageScope: PullRequestStorageScope }> {
+    /**
+     * Where a repo's pull request state (chat bindings, review progress, recent
+     * PRs) is stored. Reads the registered record only: no git, no provider.
+     */
+    async function stateScope(repoId: string): Promise<{ storageScope: PullRequestStorageScope }> {
         if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
-        const repo = await svc.resolveRepo(repoId);
+        const repo = await svc.resolveRepoRecord(repoId);
         if (!repo) {throw new PullRequestRouteError(404, `Repo ${repoId} not found`);}
-        return { repo, storageScope: await resolvePrStorageScopeForRoute(svc, store, repoId, repoId, repo) };
+        return {
+            storageScope: await resolvePullRequestStorageScope({
+                workspaceId: repoId, repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath, processStore: store,
+            }),
+        };
     }
 
     /** Provider reads: auth failures become 401s. */
