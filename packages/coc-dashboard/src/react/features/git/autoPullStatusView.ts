@@ -7,7 +7,12 @@
  * the rounding rules can be unit-tested directly.
  */
 
-import type { GitAutoPullOutcome, GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
+import type { GitAutoPullOutcome } from '@plusplusoneplusplus/coc-shared/coc';
+
+/** The fields of GitService's `AutoPullStatus` these helpers read. */
+export type AutoPullStatusView = Partial<Pick<AutoPullStatus, 'enabled' | 'outcome' | 'message' | 'lastRunAt' | 'nextRunAt'>>;
 
 /** Human wording per terminal outcome, matching the server's AUTO_PULL_MESSAGES intent. */
 const OUTCOME_LABELS: Record<GitAutoPullOutcome, string> = {
@@ -25,10 +30,9 @@ const OUTCOME_LABELS: Record<GitAutoPullOutcome, string> = {
  * Returns undefined when nothing is scheduled, so callers can omit the row
  * rather than render a placeholder.
  */
-export function formatTimeUntil(nextRunAt: string | undefined, nowMs: number): string | undefined {
+export function formatTimeUntil(nextRunAt: Timestamp | undefined, nowMs: number): string | undefined {
     if (!nextRunAt) return undefined;
-    const dueMs = Date.parse(nextRunAt);
-    if (!Number.isFinite(dueMs)) return undefined;
+    const dueMs = timestampDate(nextRunAt).getTime();
     const remainingMs = dueMs - nowMs;
     // A tick that is due (or overdue) reads as "due" rather than a negative count:
     // the server may be mid-pull, and a countdown running backwards is noise.
@@ -44,15 +48,15 @@ export function formatTimeUntil(nextRunAt: string | undefined, nowMs: number): s
  * One-line description of the last run, e.g.
  * `skipped — uncommitted changes`. Undefined when the repo has never run.
  */
-export function describeLastRun(status: GitAutoPullStatusResponse | undefined): string | undefined {
+export function describeLastRun(status: AutoPullStatusView | undefined): string | undefined {
     if (!status?.outcome) return undefined;
-    return OUTCOME_LABELS[status.outcome] ?? status.outcome;
+    return OUTCOME_LABELS[status.outcome as GitAutoPullOutcome] ?? status.outcome;
 }
 
 /** Full detail for the title attribute: the outcome plus the server's message. */
-export function describeLastRunDetail(status: GitAutoPullStatusResponse | undefined): string | undefined {
+export function describeLastRunDetail(status: AutoPullStatusView | undefined): string | undefined {
     const label = describeLastRun(status);
     if (!label) return undefined;
-    const when = status?.lastRunAt ? new Date(status.lastRunAt).toLocaleString() : undefined;
+    const when = status?.lastRunAt ? timestampDate(status.lastRunAt).toLocaleString() : undefined;
     return [when, label, status?.message].filter(Boolean).join(' — ');
 }

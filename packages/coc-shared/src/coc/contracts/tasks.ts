@@ -32,7 +32,6 @@ export interface TaskTreeOptions {
   showArchived?: boolean;
 }
 
-
 export interface CreateTaskRequest {
   name: string;
   type?: 'folder' | 'file';
@@ -145,12 +144,6 @@ export interface FilePreviewResponse {
   [key: string]: unknown;
 }
 
-export interface ResolveWorkspaceHtmlResponse {
-  /** Canonical absolute path approved by the owning CoC server. */
-  path: string;
-}
-
-
 export interface CommentSelection {
   text?: string;
   startLine: number;
@@ -201,8 +194,6 @@ export interface TaskComment {
   [key: string]: unknown;
 }
 
-
-
 export interface CreateTaskCommentRequest {
   filePath: string;
   selection: CommentSelection;
@@ -229,7 +220,6 @@ export interface AddTaskCommentReplyRequest {
   isAI?: boolean;
 }
 
-
 export interface DocumentContext {
   surroundingLines?: string;
   nearestHeading?: string;
@@ -244,7 +234,6 @@ export interface AskTaskCommentAIRequest {
   question?: string;
   documentContext?: DocumentContext;
 }
-
 
 /** Resolve with AI for task file comments: one comment, or every open comment when `commentId` is omitted. */
 export interface ResolveTaskCommentsRequest {

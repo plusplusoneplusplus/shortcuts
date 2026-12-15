@@ -500,7 +500,7 @@ describe('RepoGitTab', () => {
         });
 
         it('reads the server-owned schedule instead of computing one', () => {
-            expect(source).toContain('gitApi(cloneClient).getAutoPullStatus(workspaceId)');
+            expect(source).toContain('gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })');
             expect(source).toContain('const refreshStatus = useCallback');
         });
 
