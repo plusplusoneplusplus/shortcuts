@@ -9,7 +9,7 @@
 /* @vitest-environment jsdom */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
-import { CompactionBubble } from '../../../src/react/features/chat/CompactionBubble';
+import { CompactionBubble, CompactionErrorNote } from '../../../src/react/features/chat/CompactionBubble';
 
 afterEach(() => cleanup());
 
@@ -51,5 +51,16 @@ describe('CompactionBubble', () => {
         const bubble = screen.getByTestId('compaction-bubble');
         expect(bubble.className).toContain('justify-end');
         expect(bubble.className).toContain('chat-message');
+    });
+});
+
+describe('CompactionErrorNote', () => {
+    it('shows a failed compaction as a quiet status, not an alert, and dismisses it', () => {
+        const dismiss = vi.fn();
+        render(<CompactionErrorNote error="thread busy" onDismiss={dismiss} />);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByTestId('compaction-error').textContent).toContain("Compaction didn't run: thread busy");
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(dismiss).toHaveBeenCalledTimes(1);
     });
 });

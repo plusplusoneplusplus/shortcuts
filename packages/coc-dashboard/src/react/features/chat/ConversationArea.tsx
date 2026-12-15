@@ -5,7 +5,7 @@ import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
-import { CompactionBubble } from './CompactionBubble';
+import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
@@ -238,6 +238,8 @@ export interface ConversationAreaProps {
     compactionQueued?: boolean;
     onCancelCompaction?: () => void;
     compactionError?: string;
+    /** Hides the failed-compaction note. */
+    onDismissCompactionError?: () => void;
     /** Custom instructions typed after the `/compact` token, surfaced in the compacting bubble. */
     compactInstructions?: string;
     /**
@@ -311,6 +313,7 @@ export function ConversationArea({
     compactionQueued,
     onCancelCompaction,
     compactionError,
+    onDismissCompactionError,
     compactInstructions,
     searchHighlightQuery,
     historyPaging,
@@ -656,7 +659,7 @@ export function ConversationArea({
                         {(isCompacting || compactionQueued) && (
                             <CompactionBubble instructions={compactInstructions} queued={compactionQueued} onCancel={onCancelCompaction} />
                         )}
-                        {compactionError && <div role="alert" className="text-red-600">{compactionError}</div>}
+                        {compactionError && <CompactionErrorNote error={compactionError} onDismiss={onDismissCompactionError} />}
                         {pendingAskUserBatch && (
                             <AskUserInline
                                 key={pendingAskUserBatch.batchId}
