@@ -8,10 +8,10 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { EventService, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
+import type { ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { rpcTargetOf as targetOf } from './rpc';
-import { createRpcClient } from './rpc';
+import { watchPageEvents } from './pageWatch';
 
 export type { ChangeTopic };
 
@@ -41,7 +41,6 @@ interface Feed {
 const feeds = new Map<string, Feed>();
 
 function run(key: string, client: CocClient, feed: Feed): void {
-    const rpc = createRpcClient(EventService, targetOf(client));
     let retryMs = CHANGES_RETRY_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abort: AbortController | undefined;
@@ -67,7 +66,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
         const signal = attempt.signal;
         void (async () => {
             try {
-                const stream = rpc.watch({ subscriptions: [{ id: 'changes', target: { case: 'changes', value: { topics: [] } } }] }, { signal });
+                const stream = watchPageEvents(targetOf(client), { case: 'changes', value: { topics: [] } }, signal, () => { feed.live = false; });
                 for await (const res of stream) {
                     if (stopped || signal.aborted) return;
                     const event = res.event;

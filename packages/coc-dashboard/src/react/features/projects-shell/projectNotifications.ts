@@ -6,8 +6,9 @@
  * them natively from its main process, so the page stays quiet there.
  */
 
-import { EventService, type ProjectNotification } from '@plusplusoneplusplus/coc-api';
-import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
+import type { ProjectNotification } from '@plusplusoneplusplus/coc-api';
+import { rpcTargetForBaseUrl } from '../../api/rpc';
+import { watchPageEvents } from '../../api/pageWatch';
 import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { chatHash, projectHash, withPanelThread } from './projectsModel';
 
@@ -40,8 +41,8 @@ export interface ProjectNotificationsDeps {
 export function startProjectNotifications(deps: ProjectNotificationsDeps = {}): () => void {
     if (isDesktopShell() && !deps.watch) return () => undefined;
     const api = browserNotifications();
-    const watch = deps.watch ?? (signal => createRpcClient(EventService, rpcTargetForBaseUrl(undefined))
-        .watch({ subscriptions: [{ id: 'notifications', target: { case: 'notifications', value: {} } }] }, { signal }));
+    const watch = deps.watch ?? (signal => watchPageEvents(rpcTargetForBaseUrl(undefined),
+        { case: 'notifications', value: {} }, signal));
     const isAway = deps.isAway ?? (() => document.hidden || !document.hasFocus());
     const navigate = deps.navigate ?? (hash => { window.focus(); window.location.hash = hash; });
     const show = deps.show ?? ((n, open) => {
