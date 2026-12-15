@@ -491,10 +491,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
-    /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
-    /** A send the server accepted. The answer comes later, so a retry whose first answer failed still finds it and does not send again. */
+    /** A send the server accepted; its answer is built apart from it. */
     interface AcceptedSend { delivery: JsonObject; turnIndex?: number; before: Set<string> }
-    const recentSends = new Map<string, { accepted: AcceptedSend; response?: { message?: Message; chat?: Chat; delivery: JsonObject } }>();
+    /**
+     * Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. The entry
+     * exists while the delivery runs (an overlapping retry waits for it) and after the answer failed
+     * (a retry only builds the answer again). A failed delivery removes it, so a retry really sends.
+     */
+    const recentSends = new Map<string, { accepted: Promise<AcceptedSend>; response?: { message?: Message; chat?: Chat; delivery: JsonObject } }>();
     const sideNotes = sideNoteMessages(deps.sideNotes);
 
     /**
@@ -1179,19 +1183,27 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const extra = (req.options ?? {}) as Record<string, unknown>;
             const hasImages = Array.isArray(extra.images) && extra.images.length > 0;
             if (!req.text.trim() && req.attachments.length === 0 && !hasImages) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
-            if (!req.deliveryOnly) {await load(req.chatId);}
-            // A retry after a failed answer finds the accepted send and only builds the answer again.
-            const accepted = previous?.accepted ?? await deliver(req.chatId, req.text, {
-                model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
-                extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
-            });
-            const entry: { accepted: AcceptedSend; response?: Awaited<ReturnType<typeof answerSend>> } = { accepted };
-            if (key) {
-                recentSends.set(key, entry);
-                if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
+            let entry = previous;
+            if (!entry) {
+                // No await before the entry is stored: an overlapping request with the same key must find it.
+                const accepted = (async () => {
+                    if (!req.deliveryOnly) {await load(req.chatId);}
+                    return deliver(req.chatId, req.text, {
+                        model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
+                        extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
+                    });
+                })();
+                entry = { accepted };
+                if (key) {
+                    const own = entry;
+                    recentSends.set(key, own);
+                    accepted.catch(() => { if (recentSends.get(key) === own) {recentSends.delete(key);} });
+                    if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
+                }
             }
-            entry.response = await answerSend(req.chatId, req.text, accepted, req.deliveryOnly);
-            return entry.response;
+            const answered = entry;
+            answered.response = await answerSend(req.chatId, req.text, await answered.accepted, req.deliveryOnly);
+            return answered.response;
         },
 
         async answerQuestion(req) {

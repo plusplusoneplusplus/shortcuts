@@ -629,6 +629,36 @@ describe('Connect RPC: ChatService', () => {
         }
     });
 
+    it('delivers once when two requests with one key overlap', async () => {
+        addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        const realGetProcess = store.getProcess;
+        (store as { getProcess: unknown }).getProcess = async (...args: Parameters<typeof realGetProcess>) => {
+            await new Promise(resolve => setTimeout(resolve, 60));
+            return realGetProcess.apply(store, args);
+        };
+        try {
+            const request = { chatId: 'g8', text: 'Next', idempotencyKey: 'k-overlap', deliveryOnly: true, options: {} };
+            const [first, second] = await Promise.all([chats().sendMessage(request), chats().sendMessage(request)]);
+            expect(second.delivery).toEqual(first.delivery);
+            expect(rest.filter(r => r.url === '/api/processes/g8/message')).toHaveLength(1);
+        } finally {
+            (store as { getProcess: unknown }).getProcess = realGetProcess;
+        }
+    });
+
+    it('sends again on a retry after a delivery that failed', async () => {
+        addProcess({ id: 'g9b', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        let calls = 0;
+        restReplies['POST /api/processes/g9b/message'] = () => (++calls === 1
+            ? { status: 500, body: { error: 'could not enqueue' } }
+            : { status: 202, body: { processId: 'g9b', turnIndex: 2, delivery: 'queued' } });
+        const request = { chatId: 'g9b', text: 'Next', idempotencyKey: 'k-fail', deliveryOnly: true, options: {} };
+        await expect(chats().sendMessage(request)).rejects.toBeInstanceOf(ConnectError);
+        const retry = await chats().sendMessage(request);
+        expect(retry.delivery).toMatchObject({ turnIndex: 2 });
+        expect(rest.filter(r => r.url === '/api/processes/g9b/message')).toHaveLength(2);
+    });
+
     it('keeps the route\'s HTTP status and error code on a failed send', async () => {
         restReplies['POST /api/processes/g1/message'] = () => ({ status: 410, body: { error: 'The AI session has ended.', code: 'SESSION_EXPIRED' } });
         const error = await chats().sendMessage({ chatId: 'g1', text: 'Hi' }).catch(e => e as ConnectError);

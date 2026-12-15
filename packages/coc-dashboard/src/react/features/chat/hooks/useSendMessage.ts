@@ -234,8 +234,8 @@ export function useSendMessage({
     const { archivedChatIds, unarchiveChat } = useChatPrefs();
     const followUpEventSourceRef = useRef<EventSource | null>(null);
     const resolveCurrentSendRef = useRef<(() => void) | null>(null);
-    // A send that failed keeps its key, so sending the same text again cannot deliver it twice.
-    const failedSendKeyRef = useRef<{ chatId: string; content: string; key: string } | null>(null);
+    // A send that failed keeps its key, so sending the very same request again cannot deliver it twice.
+    const failedSendKeyRef = useRef<{ signature: string; key: string } | null>(null);
     // Synchronous re-entry guard: the `/compact` POST is blocking and the
     // conversation is not idle while it runs, so any concurrent send (a second
     // `/compact` or a normal follow-up) must be dropped. A ref closes the
@@ -607,11 +607,14 @@ export function useSendMessage({
         onMessageSentRef.current?.();
         lastFailedMessageRef.current = '';
 
-        const failedKey = failedSendKeyRef.current;
-        const idempotencyKey = failedKey && failedKey.chatId === processId && failedKey.content === rawContent
-            ? failedKey.key : `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const sendRequest = async () => {
-            failedSendKeyRef.current = { chatId: processId, content: rawContent, key: idempotencyKey };
+            // Everything that goes into the request counts; the optimistic id is new per attempt.
+            const { optimisticId: _optimisticId, ...stable } = messageRequest as Record<string, unknown>;
+            const signature = JSON.stringify([processId, ownerQuery ?? null, stable]);
+            const failedKey = failedSendKeyRef.current;
+            const idempotencyKey = failedKey?.signature === signature
+                ? failedKey.key : `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            if (failedKey?.signature !== signature) failedSendKeyRef.current = null;
             try {
                 const response = await observeChatRequest(chatMessages(messageClient).sendMessage(processId, messageRequest, { ...ownerQuery, idempotencyKey }), () => {
                     const item = sendScope.pending.get(identity);
@@ -622,6 +625,7 @@ export function useSendMessage({
                 failedSendKeyRef.current = null;
                 return response;
             } catch (error) {
+                failedSendKeyRef.current = { signature, key: idempotencyKey };
                 if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted && !sendScope.pending.get(identity)?.restored) {
                     if (includeComposerContext) {
                         const next = [followUpInputRef.current, recoveryText].filter(Boolean).join('\n\n');
