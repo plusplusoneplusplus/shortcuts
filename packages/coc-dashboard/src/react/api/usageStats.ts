@@ -1,6 +1,6 @@
 /**
- * Token usage and turn performance over ServerService (GetTokenUsage,
- * GetTurnPerformance), aimed at the server behind the `CocClient` the caller
+ * Token usage and turn performance over ServerService (ListTokenUsage,
+ * ListTurnPerformance), aimed at the server behind the `CocClient` the caller
  * holds. Answers in the REST-era stats shapes so the stats views keep their
  * types.
  */
@@ -68,7 +68,7 @@ export function usageStatsApi(client: Pick<CocClient, 'options'>): UsageStatsApi
     const rpc = createRpcClient(ServerService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch });
     return {
         async tokenUsage(query = {}) {
-            const res = await rpc.getTokenUsage({ days: query.days ?? 0, timeZone: query.tz ?? '' });
+            const res = await rpc.listTokenUsage({ days: query.days ?? 0, timeZone: query.tz ?? '' });
             return {
                 entries: res.days.map(d => ({
                     date: d.date,
@@ -83,7 +83,7 @@ export function usageStatsApi(client: Pick<CocClient, 'options'>): UsageStatsApi
         },
         async turnPerformance(query = {}) {
             const groupBy = query.groupBy === undefined ? [] : Array.isArray(query.groupBy) ? query.groupBy : [query.groupBy];
-            const res = await rpc.getTurnPerformance({
+            const res = await rpc.listTurnPerformance({
                 days: query.days ?? 0, groupBy, firstTurnOnly: query.firstTurnOnly === true, chatId: query.processId ?? '',
             });
             return {

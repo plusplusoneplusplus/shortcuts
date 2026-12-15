@@ -416,7 +416,9 @@ export class RemoteDelegationReturn {
                 await health();
                 let result: unknown;
                 if (op === 'capabilities') {
-                    result = await call(() => rpc.getDelegationCapabilities({}, { signal }));
+                    const { server } = await call(() => rpc.getServer({}, { signal }));
+                    if (!server?.delegation) {throw new RemoteResultHttpError(404);}
+                    result = server.delegation;
                 } else if (op === 'admit') {
                     const { claim, intent } = body as { claim: unknown; intent: unknown };
                     result = receipt((await call(() => rpc.admitDelegation({ claimJson: JSON.stringify(claim), intentJson: JSON.stringify(intent) }, { signal }))).receiptJson);

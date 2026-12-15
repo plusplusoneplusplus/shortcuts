@@ -1,7 +1,7 @@
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import type { ServerService } from '../gen/coc/v1/server_pb';
 
-type DelegationMethods = Pick<ServiceImpl<typeof ServerService>, 'getDelegationCapabilities' | 'admitDelegation' | 'getDelegationReceipt'>;
+type DelegationMethods = Pick<ServiceImpl<typeof ServerService>, 'admitDelegation' | 'getDelegationReceipt'>;
 
 const parse = (json: string): Record<string, unknown> => {
     try {
@@ -12,12 +12,10 @@ const parse = (json: string): Record<string, unknown> => {
 };
 
 /**
- * The mock takes no delegations: it says so the way a server without result
- * return does, and refuses malformed requests the way the real one does.
+ * The mock takes no delegations (Server.delegation stays unset), and and refuses malformed requests the way the real one does.
  */
 export function createMockDelegationMethods(): DelegationMethods {
     return {
-        getDelegationCapabilities: () => { throw new ConnectError('Remote delegation is unavailable.', Code.NotFound); },
         admitDelegation: (req) => {
             parse(req.claimJson);
             parse(req.intentJson);

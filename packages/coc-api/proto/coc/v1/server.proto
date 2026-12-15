@@ -65,23 +65,22 @@ service ServerService {
   rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
 
   // Tokens and cost per day and model, across every chat on the server.
-  rpc GetTokenUsage(GetTokenUsageRequest) returns (GetTokenUsageResponse);
+  rpc ListTokenUsage(ListTokenUsageRequest) returns (ListTokenUsageResponse);
   // Time to first token and tokens per second of finished turns, grouped.
-  rpc GetTurnPerformance(GetTurnPerformanceRequest) returns (GetTurnPerformanceResponse);
+  rpc ListTurnPerformance(ListTurnPerformanceRequest) returns (ListTurnPerformanceResponse);
   // Remote delegation, called by another CoC server that sends a chat, a Ralph
   // run or a follow-up here. The caller polls; this server never calls back.
-  // GetDelegationCapabilities says whether this server takes delegations with
-  // result return (NotFound when it does not).
-  rpc GetDelegationCapabilities(GetDelegationCapabilitiesRequest) returns (GetDelegationCapabilitiesResponse);
+  // Server.delegation says whether this server takes delegations with result
+  // return (unset when it does not).
   // AdmitDelegation admits a launch, Ralph run or follow-up once per request
   // and answers its receipt. InvalidArgument proves nothing was admitted;
   // PermissionDenied: the request belongs to another caller.
   rpc AdmitDelegation(AdmitDelegationRequest) returns (AdmitDelegationResponse);
   // GetDelegationReceipt reads an admitted request's receipt again.
   rpc GetDelegationReceipt(GetDelegationReceiptRequest) returns (GetDelegationReceiptResponse);
-  // Voice dictation on this machine: engine state and the whisper.cpp model
-  // catalog. Transcription always runs on the server that serves the client.
-  rpc GetVoice(GetVoiceRequest) returns (GetVoiceResponse);
+  // Voice dictation on this machine: Server.voice (read_mask "voice") has the
+  // engine state and the whisper.cpp model catalog. Transcription always runs
+  // on the server that serves the client.
   // InstallVoice downloads a whisper.cpp model in the background (`model`),
   // or, with no model, starts the one-click whisper.cpp install. ALREADY_EXISTS
   // while whisper.cpp is installing; INVALID_ARGUMENT for an unknown model.
@@ -105,9 +104,8 @@ service ServerService {
   rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
 }
 
-message GetDelegationCapabilitiesRequest {}
-
-message GetDelegationCapabilitiesResponse {
+// Remote delegation this server takes (Server.delegation).
+message DelegationCapabilities {
   int32 version = 1;
   // Results of admitted work can be read back.
   bool results = 2;
@@ -195,12 +193,6 @@ message Voice {
   repeated VoiceModel models = 13;
 }
 
-message GetVoiceRequest {}
-
-message GetVoiceResponse {
-  Voice voice = 1;
-}
-
 message InstallVoiceRequest {
   // A model id to download; empty installs whisper.cpp itself.
   string model = 1;
@@ -271,7 +263,7 @@ message RestartTerminalResponse {
 }
 
 message GetServerRequest {
-  // Extra parts to fill: "data_stats". Empty: only the cheap fields.
+  // Extra parts to fill: "data_stats", "voice". Empty: only the cheap fields.
   google.protobuf.FieldMask read_mask = 1;
 }
 
@@ -319,6 +311,10 @@ message Server {
   string bind_address = 15;
   // What WipeData would delete now; only when read_mask names "data_stats".
   ServerDataStats data_stats = 16;
+  // Remote delegation with result return; unset when this server takes none.
+  DelegationCapabilities delegation = 17;
+  // Voice dictation state and model catalog; only when read_mask names "voice".
+  Voice voice = 18;
 }
 
 // The server's runtime data and the storage it lives in.
@@ -369,14 +365,14 @@ message DailyTokenUsage {
   TokenUsage total = 3;
 }
 
-message GetTokenUsageRequest {
+message ListTokenUsageRequest {
   // Only the last n days; 0 = all time.
   int32 days = 1;
   // IANA zone the days follow; empty = UTC.
   string time_zone = 2;
 }
 
-message GetTokenUsageResponse {
+message ListTokenUsageResponse {
   // Newest day first.
   repeated DailyTokenUsage days = 1;
   // Every model seen, sorted.
@@ -407,7 +403,7 @@ message TurnPerformanceGroup {
   int64 output_tokens = 6;
 }
 
-message GetTurnPerformanceRequest {
+message ListTurnPerformanceRequest {
   // Only turns started in the last n days; 0 = all time.
   int32 days = 1;
   // provider, model, workspace, turnIndex... Empty = provider. Unknown names
@@ -419,7 +415,7 @@ message GetTurnPerformanceRequest {
   string chat_id = 4;
 }
 
-message GetTurnPerformanceResponse {
+message ListTurnPerformanceResponse {
   repeated TurnPerformanceGroup groups = 1;
   repeated string group_by = 2;
   // The day window; unset = all time.
