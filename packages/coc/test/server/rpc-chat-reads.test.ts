@@ -185,3 +185,21 @@ describe('ChatService full reads match the old process read routes', () => {
         expect(res.processes.find(p => p.id === 'p1')).toEqual(asJson((await reads.get('p1', { exclude: ['conversation'] }))!.process));
     });
 });
+
+describe('chat reads without the conversation', () => {
+    it('read only the chat row, never every turn', async () => {
+        const info = { id: 'big', type: 'chat', promptPreview: 'p', status: 'completed', startTime: new Date(), metadata: { workspaceId: 'ws' } } as unknown as AIProcess;
+        const full: string[] = [];
+        const store = {
+            getProcessInfo: async (id: string) => id === 'big' ? info : undefined,
+            getProcess: async (id: string) => { full.push(id); return { ...info, conversationTurns: [] }; },
+        } as unknown as ProcessStore;
+        const reads = createChatReadOps({ store });
+        expect((await reads.get('big', { exclude: ['conversation'], workspaceId: 'ws' }))?.process.id).toBe('big');
+        expect(await reads.get('big', { exclude: ['conversation'], workspaceId: 'other' })).toBeUndefined();
+        expect(full).toEqual([]);
+        // The whole chat is still read when the conversation is wanted.
+        await reads.get('big');
+        expect(full).toEqual(['big']);
+    });
+});
