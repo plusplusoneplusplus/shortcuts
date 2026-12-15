@@ -27,6 +27,8 @@ export interface RemoteServerRuntimeServiceOptions {
      * the cache was cold keeps an identity-less server forever.
      */
     onRuntimeObserved?: (serverId: string) => void;
+    /** How long a background health probe started by `list()` stays fresh. Default {@link LIST_HEALTH_REFRESH_MS}. */
+    listHealthRefreshMs?: number;
 }
 
 type HealthCache = Map<string, RemoteServerHealth>;
@@ -40,6 +42,13 @@ type HealthCache = Map<string, RemoteServerHealth>;
  * Reconnect.
  */
 export const STALE_TUNNEL_HEALTH_MISSES = 2;
+
+/**
+ * `list()` is called on hot paths (every ListRemoteServers, every sandbox
+ * thread lookup), so it starts at most one background health probe per server
+ * in this window instead of one per call.
+ */
+export const LIST_HEALTH_REFRESH_MS = 15_000;
 
 export type RemoteServerDisconnectResult =
     | (RemoteServerRuntime & { kind: 'devtunnel'; tunnelId: string })
@@ -71,6 +80,8 @@ export class RemoteServerRuntimeService {
     private readonly healthCache: HealthCache = new Map();
     private readonly healthProbes = new Map<string, symbol>();
     private readonly healthInFlight = new Set<string>();
+    /** Per server: when `list()` last started a background probe. */
+    private readonly listProbeAt = new Map<string, number>();
     /** Per tunnel ID: failed probes in a row while the connector reports online. */
     private readonly staleTunnelMisses = new Map<string, number>();
 
@@ -386,11 +397,15 @@ export class RemoteServerRuntimeService {
     }
 
     private refreshHealth(servers: RemoteServer[]): void {
+        const now = Date.now();
+        const fresh = this.options.listHealthRefreshMs ?? LIST_HEALTH_REFRESH_MS;
         for (const server of servers) {
             if (this.healthInFlight.has(server.id)
+                || now - (this.listProbeAt.get(server.id) ?? -Infinity) < fresh
                 || (server.kind !== 'url' && this.toRuntime(server).status !== 'online')) {
                 continue;
             }
+            this.listProbeAt.set(server.id, now);
             this.healthInFlight.add(server.id);
             void this.healthForServer(server)
                 .catch(() => {
@@ -403,6 +418,7 @@ export class RemoteServerRuntimeService {
     }
 
     private cleanupChangedRuntime(before: RemoteServer, updated: RemoteServer): void {
+        this.listProbeAt.delete(before.id);
         this.healthProbes.delete(before.id);
         this.healthCache.delete(before.id);
         if (before.kind === 'devtunnel' && (updated.kind !== 'devtunnel' || updated.tunnelId !== before.tunnelId)) {
@@ -418,6 +434,7 @@ export class RemoteServerRuntimeService {
     }
 
     private cleanupRemovedRuntime(removed: RemoteServer): void {
+        this.listProbeAt.delete(removed.id);
         this.healthProbes.delete(removed.id);
         this.healthCache.delete(removed.id);
         if (removed.kind === 'devtunnel') {
