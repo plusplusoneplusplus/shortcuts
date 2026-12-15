@@ -21,7 +21,6 @@ import { SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS } from '../../featureFlags';
 import { getLocalFileLinkKind } from '../../../shared/markdown/markdownCore';
 import { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from '../canvasLink';
 import { isAbsolutePath } from '../../utils/path-resolution';
-import { isHtmlPageTabEnabled } from '../../utils/config';
 import { routeProjectFileLinkNow } from '../project-files/projectFileLinks';
 import { workspacePreviewClient } from '../file-viewer/workspacePreview';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from './browser-bridge';
@@ -364,7 +363,7 @@ function openFileReference(sourceEl: HTMLElement, ref: FileReference): void {
         }
         if (!isSourceCanvasNotePath(ref.filePath) && chat) {
             const bridge = desktopHtmlPageBridge();
-            if (bridge && isHtmlPageTabEnabled() && /\.html?$/i.test(ref.filePath)) {
+            if (bridge && /\.html?$/i.test(ref.filePath)) {
                 void openHtmlPageOrSource(ref, bridge);
                 return;
             }

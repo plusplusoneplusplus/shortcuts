@@ -6,7 +6,7 @@ import { recordDocumentId } from '../document-ids';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, FileSchema, type DocumentInfoSchema, type File } from '../gen/coc/v1/file_pb';
-import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, RepoSchema, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
 import { AutomationActionKind, AutomationRunStatus, AutomationSchema, AutomationSource, AutomationState, type Automation } from '../gen/coc/v1/automation_pb';
 
@@ -16,7 +16,8 @@ export interface MockData {
     /** Every repo the server knows; projects pick theirs from these. */
     repos: Repo[];
     /** Where a project's threads can run. */
-    environments: Environment[];
+    /** Values Project.run_server_id may take: this computer, a local sandbox, a remote server. */
+    runServerIds: string[];
     chats: Chat[];
     messages: Message[];
     providers: Provider[];
@@ -45,11 +46,7 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(RepoSchema, { id: 'repo-notes', name: 'notes', rootPath: '/Users/mock/src/notes' }),
     ];
     const repo = (id: string) => create(RepoSchema, repos.find(r => r.id === id)!);
-    const environments = [
-        create(EnvironmentSchema, { id: '', name: 'This computer', available: true }),
-        create(EnvironmentSchema, { id: 'local', name: 'Sandbox on this computer', available: true }),
-        create(EnvironmentSchema, { id: 'server-devbox', name: 'devbox', available: false }),
-    ];
+    const runServerIds = ['', 'local', 'server-devbox'];
 
     const projects = [
         create(ProjectSchema, {
@@ -62,7 +59,7 @@ export function defaultMockData(now: Date = new Date()): MockData {
         }),
         create(ProjectSchema, {
             id: 'proj-blog', name: 'Blog', icon: 'book', color: 'green',
-            repos: [repo('repo-blog')], environmentId: 'local',
+            repos: [repo('repo-blog')], runServerId: 'local',
             updatedAt: at(180),
         }),
     ];
@@ -209,5 +206,5 @@ export function defaultMockData(now: Date = new Date()): MockData {
             triggers: [cron('0 21 * * *', 'At 21:00')], action: prompt('Ask me how my day went.'), nextRunAt: at(-600), createdAt: at(40000) }),
     ];
 
-    return { projects, repos, environments, chats, messages, providers, documents, automations, defaultProvider: 'claude' };
+    return { projects, repos, runServerIds, chats, messages, providers, documents, automations, defaultProvider: 'claude' };
 }

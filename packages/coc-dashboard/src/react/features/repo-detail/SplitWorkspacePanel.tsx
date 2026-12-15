@@ -27,7 +27,6 @@ import { DOCK_MIN_CHAT_WIDTH, DOCK_MIN_WIDTH, RESIZE_HANDLE_TOTAL } from './Work
 import { RailJobOpenerContext, RailJobStatuses, type RailJobOpener, type RailJobPreview } from './RailJobStatuses';
 import { RailControlsContext, type RailControls } from './RailHoverPreview';
 import { RailStatusSlotContext } from '../../layout/railStatusSlot';
-import { useRailStatusActionsEnabled } from '../../hooks/feature-flags/useRailStatusActionsEnabled';
 
 export { splitWorkspaceWidthStorageKey } from './WorkspaceLeftWidth';
 
@@ -367,9 +366,9 @@ export function SplitWorkspacePanel({
     const expandButtonRef = useRef<HTMLButtonElement | null>(null);
     const closePeek = hoverPeek.close;
     const hasRailShortcuts = railShortcuts != null;
-    // Bottom rail slot the docked footer portals its Admin/quota shortcuts into
-    // (`features.railStatusActions`); only meaningful when a footer is docked.
-    const railStatusActions = useRailStatusActionsEnabled() && footer != null;
+    // Bottom rail slot the docked footer portals its Admin/quota shortcuts into;
+    // only meaningful when a footer is docked.
+    const railStatusActions = footer != null;
     const [railStatusNode, setRailStatusNode] = useState<HTMLDivElement | null>(null);
     useEffect(() => {
         const node = railShortcutsRef.current;

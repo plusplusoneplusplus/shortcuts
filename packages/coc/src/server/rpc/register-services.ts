@@ -21,7 +21,6 @@ import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { registerCommentService } from './comment-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
-import { registerEnvironmentService } from './environment-service';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
@@ -100,12 +99,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerCommentService(router, deps.comments);
-
-    registerEnvironmentService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        onProjectChanged: deps.projects.onProjectChanged,
-    });
 
     registerExtensionService(router, {
         ...deps.extensions,

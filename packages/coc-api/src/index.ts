@@ -8,7 +8,6 @@ export * from './gen/coc/v1/chat_pb';
 export * from './gen/coc/v1/comment_pb';
 export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/device_pb';
-export * from './gen/coc/v1/environment_pb';
 export * from './gen/coc/v1/event_pb';
 export * from './gen/coc/v1/extension_pb';
 export * from './gen/coc/v1/file_pb';

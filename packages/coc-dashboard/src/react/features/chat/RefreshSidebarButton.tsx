@@ -1,9 +1,6 @@
 import { cn } from '../../ui';
-import { useRailManualRefreshEnabled } from '../../hooks/feature-flags/useRailManualRefreshEnabled';
 
 export function RefreshSidebarButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => Promise<void> }) {
-    const enabled = useRailManualRefreshEnabled();
-    if (!enabled) { return null; }
     return <button
         type="button"
         data-testid="split-workspace-left-refresh"

@@ -168,7 +168,6 @@ export interface AdminConfigUpdate {
   'workItems.sync.enabled'?: boolean;
   'workItems.aiAuthoring.enabled'?: boolean;
   'workItems.workflow.enabled'?: boolean;
-  'features.diffFilePicker'?: boolean;
   'features.diffContentSearch'?: boolean;
   'features.chatPad'?: boolean;
   'features.commitChatLens'?: boolean;
@@ -179,7 +178,6 @@ export interface AdminConfigUpdate {
   'features.teamsMessageReaction'?: boolean;
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
-  'features.quickAskSidenotes'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
   'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
@@ -224,8 +222,6 @@ export interface RuntimeDashboardConfig {
     workItemsAiAuthoringEnabled: boolean;
     workItemsWorkflowEnabled: boolean;
     gitCommitLookupEnabled: boolean;
-    /** Searchable changed-file navigation from diff headers (`features.diffFilePicker`). */
-    diffFilePickerEnabled: boolean;
     /** Full-content multi-file review search (`features.diffContentSearch`), default off. */
     diffContentSearchEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
@@ -241,7 +237,6 @@ export interface RuntimeDashboardConfig {
     toolScriptingEnabled: boolean;
     queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
-    quickAskSidenotesEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */
@@ -249,12 +244,8 @@ export interface RuntimeDashboardConfig {
     splitWorkspacePanelEnabled: boolean;
     /** Whether user-created chat folders are enabled in the chat list (feature flag, default off). */
     chatFoldersEnabled: boolean;
-    schedulerDelayHintEnabled: boolean;
-    quickSwitcherEnabled: boolean;
     /** Whether the Projects shell (new look) replaces the classic dashboard shell (feature flag, default off). */
     projectsShellEnabled: boolean;
-    /** Whether chat composers show the client-side English word hint (feature flag, default on). */
-    composerWordHintEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
     voiceDictationEnabled: boolean;
     /** Whether dictation plays start/stop/error tones (`voice.sounds`, default on). */
@@ -282,16 +273,12 @@ export interface RuntimeDashboardConfig {
     fileHistoryEnabled: boolean;
     /** VS Code-style Git blame toggle for right-panel file tabs (`features.fileBlame`); defaults off. */
     fileBlameEnabled: boolean;
-    /** Ctrl/Cmd+1–9 right-panel browser-tab switching and hints (`features.browserTabShortcuts`); defaults on. */
-    browserTabShortcutsEnabled: boolean;
     /** Right-panel web pages scoped to the conversation that opened them (`features.chatScopedBrowserTabs`); defaults off. */
     chatScopedBrowserTabsEnabled: boolean;
     /** Desktop browser toolbar favorites and most-visited menu (`features.browserFavorites`); defaults off. */
     browserFavoritesEnabled: boolean;
     /** Search engine for non-URL text typed in the browser address bar (`features.browserSearchEngine`); defaults off. */
     browserSearchEngine: 'off' | 'google' | 'bing' | 'duckduckgo';
-    /** Desktop: open local .html/.htm chat links as a rendered page tab (`features.htmlPageTab`). */
-    htmlPageTabEnabled: boolean;
     /**
      * Style new conversations start on, server-wide (`features.defaultChatStyle`).
      * `'default'` means "add no style instruction".

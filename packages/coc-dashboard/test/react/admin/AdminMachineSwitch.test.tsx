@@ -1,5 +1,5 @@
 /**
- * Desktop Admin machine switch (`features.adminMachineSwitch`).
+ * Desktop Admin machine switch.
  *
  * Drives the real AdminTargetProvider / AdminTargetGate / selector against
  * distinct mock servers routed by URL, so every assertion is about which
@@ -71,7 +71,6 @@ beforeEach(() => {
         const result = await handler(url, init);
         return result instanceof Response ? result : json(result);
     }));
-    // No adminMachineSwitchEnabled: the suite runs on the shipped default (on).
     (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', hostname: 'desk' };
     (window as any).cocDesktop = { isDesktop: true };
     resetSpaCocClientForTests();
@@ -206,21 +205,10 @@ describe('AC-01 selection and lifecycle', () => {
         expect(window.location.hash).toBe(hash);
     });
 
-    it('is on by default when the connected server omits the flag', async () => {
+    it('shows the machine selector in the desktop shell', async () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByTestId('admin-machine-selector')).toBeTruthy();
         await waitFor(() => expect(calls.some(c => c.url === '/api/servers')).toBe(true));
-    });
-
-    it.each([
-        ['flat', { adminMachineSwitchEnabled: false }],
-        ['runtime features', { features: { adminMachineSwitchEnabled: false } }],
-    ])('is inert with an explicit false (%s): no selector and page-origin transport', async (_shape, flag) => {
-        Object.assign((window as any).__DASHBOARD_CONFIG__, flag);
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(await screen.findByText('local|local')).toBeTruthy();
-        expect(screen.queryByTestId('admin-machine-selector')).toBeNull();
-        expect(calls.some(c => c.url === '/api/servers')).toBe(false);
     });
 
     it('stays off outside the desktop shell', async () => {
@@ -449,7 +437,6 @@ describe('Admin shell integration', () => {
     });
 });
 
-
 describe('owner-scoped Configure tiers entry', () => {
     it('mounts configuration only on the exact registered owner and performs no writes', async () => {
         window.location.hash = `#admin/agents?section=effort-tiers&owner=${encodeURIComponent(B)}`;
@@ -468,16 +455,7 @@ describe('owner-scoped Configure tiers entry', () => {
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
     });
 
-    it('does not bypass the remote Admin feature gate', () => {
-        (window as any).__DASHBOARD_CONFIG__.adminMachineSwitchEnabled = false;
-        window.location.hash = `#admin/agents?section=effort-tiers&owner=${encodeURIComponent(B)}`;
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(screen.getByRole('alert')).toHaveTextContent('Remote Admin is unavailable');
-        expect(screen.queryByTestId('probe')).toBeNull();
-        expect(calls).toEqual([]);
-    });
 });
-
 
 it('closing tier configuration with Escape keeps the underlying modal and draft', () => {
     const outerClose = vi.fn();

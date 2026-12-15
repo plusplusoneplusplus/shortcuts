@@ -3089,7 +3089,7 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
 describe('RepoChatTab: manual rail refresh', () => {
     let host: HTMLElement;
     beforeEach(() => {
-        (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: true };
+        (window as any).__DASHBOARD_CONFIG__ = {};
         host = document.createElement('div');
         document.body.appendChild(host);
     });
@@ -3099,23 +3099,6 @@ describe('RepoChatTab: manual rail refresh', () => {
     });
     const latestList = () => mockListPane.mock.calls.at(-1)![0];
     const refresh = () => host.querySelector<HTMLButtonElement>('[aria-label="Refresh sidebar"]')!;
-
-    it('defaults on and tracks explicit live opt-out and opt-in changes', async () => {
-        delete (window as any).__DASHBOARD_CONFIG__;
-        await renderTab('ws-1', undefined, props());
-        expect(refresh()).toHaveAttribute('title', 'Refresh chats and Git status');
-        const { DASHBOARD_CONFIG_UPDATED_EVENT } = await import('../../../src/react/utils/config');
-        act(() => {
-            (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: false };
-            window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT));
-        });
-        expect(refresh()).toBeNull();
-        act(() => {
-            (window as any).__DASHBOARD_CONFIG__ = { railManualRefreshEnabled: true };
-            window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT));
-        });
-        expect(refresh()).toHaveAttribute('title', 'Refresh chats and Git status');
-    });
 
     it('reloads rail data, and preserves chat/route/scroll', async () => {
         const sentinel = makeHistoryTask('queue_sn', { mode: 'sentinel', pinnedAt: '2026-10-01T00:00:00Z' });
