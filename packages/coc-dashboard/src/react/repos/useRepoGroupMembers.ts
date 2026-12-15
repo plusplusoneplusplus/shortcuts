@@ -5,6 +5,7 @@
  * picker and the group's Settings tab (`RepoGroupSettingsTab`). Kept in its own
  * module so the Settings tab does not have to import the view that renders it.
  */
+import { repoGroupsApi } from '../api/repoGroups';
 import { useEffect, useState } from 'react';
 import { getRepoGroup, type RepoGroupDetails, type RepoGroupMember } from './repoGroupService';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
@@ -35,7 +36,7 @@ export function useRepoGroupMembers(
         // no client for this base URL yet), which would otherwise escape the
         // effect and tear down whichever view mounted us.
         try {
-            (client ? client.request<RepoGroupDetails>(`/repo-groups/${encodeURIComponent(workspaceId)}`) : getRepoGroup(workspaceId, baseUrl))
+            (client ? repoGroupsApi(client).get(workspaceId) as Promise<RepoGroupDetails> : getRepoGroup(workspaceId, baseUrl))
                 .then(group => {
                     if (!cancelled) setMembers(group.members ?? []);
                 })

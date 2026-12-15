@@ -11,7 +11,7 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
  *
  * Remote repos are addressed by the dashboard's clone key
  * `remote:<serverId>:<workspaceId>` and fetched from each remote's own
- * `/api/workspaces` (and `/api/repo-groups/:id` for group members) at its
+ * ProjectService (ListRepos `all`, GetProject for group members) at its
  * effective base URL — the same REST surface the SPA's remote workspace
  * aggregation reads. Each remote gets a short per-request timeout; an
  * unreachable server never fails the listing and reports its last-known repos
@@ -533,10 +533,16 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (!isRepoGroupWorkspaceId(ws.id)) return { ...entry, type: 'repo' };
                 let memberIds: string[] = [];
                 try {
-                    const group = await requestJson(`${baseUrl}/api/repo-groups/${encodeURIComponent(ws.id)}`, listTimeoutMs);
-                    memberIds = Array.isArray(group?.members)
-                        ? group.members.map((m: { workspaceId?: unknown }) => m?.workspaceId).filter((id: unknown): id is string => typeof id === 'string')
-                        : [];
+                    // ProjectService.GetProject; peers from before it answer the old /api/repo-groups/:id.
+                    let ids: unknown[];
+                    try {
+                        const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
+                        ids = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
+                    } catch {
+                        const group = await requestJson(`${baseUrl}/api/repo-groups/${encodeURIComponent(ws.id)}`, listTimeoutMs);
+                        ids = Array.isArray(group?.members) ? group.members.map((m: { workspaceId?: unknown }) => m?.workspaceId) : [];
+                    }
+                    memberIds = ids.filter((id: unknown): id is string => typeof id === 'string');
                 } catch {
                     // Members are best-effort; the group itself stays listed.
                 }

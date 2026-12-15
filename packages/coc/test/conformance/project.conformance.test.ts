@@ -1,0 +1,101 @@
+/**
+ * ProjectService projects (repo groups): CreateProject with per-repo notes,
+ * UpdateProject's repos / sandbox_setup / thread_marks / adopted_at /
+ * member_chats_in_repos semantics, ListRepoAccess and DeleteProject.
+ * Every check makes its own repos and project and deletes them again.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { conformanceTargets, type ConformanceTarget } from './targets';
+import { expectCode, uniqueLabel } from './helpers';
+
+describe.each(conformanceTargets())('ProjectService projects ($name)', (factory) => {
+    let t: ConformanceTarget;
+    let dir: string;
+    beforeAll(async () => {
+        t = await factory.start();
+        dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-project-')));
+    });
+    afterAll(async () => {
+        await t?.close();
+        if (dir) {fs.rmSync(dir, { recursive: true, force: true });}
+    });
+
+    const client = () => t.client(ProjectService);
+
+    async function withProject(run: (projectId: string, repoIds: [string, string]) => Promise<void>) {
+        const ids: string[] = [];
+        for (const name of ['a', 'b']) {
+            const folder = path.join(dir, uniqueLabel(name));
+            fs.mkdirSync(folder);
+            ids.push((await client().createRepo({ rootPath: folder, name: uniqueLabel(`conformance-${name}`) })).repo!.id);
+        }
+        const [a, b] = ids as [string, string];
+        const { project } = await client().createProject({
+            name: uniqueLabel('conformance-project'),
+            repoIds: [a, b],
+            repos: [{ id: b, description: 'Docs', readOnly: true }],
+        });
+        try {
+            await run(project!.id, [a, b]);
+        } finally {
+            await client().deleteProject({ id: project!.id }).catch(() => undefined);
+            for (const id of ids) {await client().deleteRepo({ id }).catch(() => undefined);}
+        }
+    }
+
+    it('creates a project with per-repo notes and read-only flags', async () => {
+        await withProject(async (id, [a, b]) => {
+            const { project } = await client().getProject({ id });
+            expect(project!.repos.map(r => [r.id, r.description ?? '', r.readOnly ?? false])).toEqual([[a, '', false], [b, 'Docs', true]]);
+        });
+    });
+
+    it('keeps notes and flags a repos update leaves unset, and clears an empty note', async () => {
+        await withProject(async (id, [a, b]) => {
+            const { project } = await client().updateProject({ project: { id, repos: [{ id: a, description: 'App' }, { id: b, description: '' }] }, updateMask: { paths: ['repos'] } });
+            expect(project!.repos.map(r => [r.id, r.description ?? '', r.readOnly ?? false])).toEqual([[a, 'App', false], [b, '', true]]);
+        });
+    });
+
+    it('merges sandbox setup and removes an empty entry', async () => {
+        await withProject(async (id, [a, b]) => {
+            await client().updateProject({ project: { id, sandboxSetup: { [a]: { command: 'npm ci' }, [b]: { copy: ['.env*'] } } }, updateMask: { paths: ['sandbox_setup'] } });
+            const { project } = await client().updateProject({ project: { id, sandboxSetup: { [b]: {} } }, updateMask: { paths: ['sandbox_setup'] } });
+            expect(Object.keys(project!.sandboxSetup)).toEqual([a]);
+            expect(project!.sandboxSetup[a]?.command).toBe('npm ci');
+        });
+    });
+
+    it('stamps adopted_at once and marks threads with the server time', async () => {
+        await withProject(async (id) => {
+            const adopted = (await client().updateProject({ project: { id }, updateMask: { paths: ['adopted_at'] } })).project!;
+            expect(adopted.adoptedAt).toBeDefined();
+            const marked = (await client().updateProject({ project: { id, threadMarks: { 'chat-x': { resolved: true } } }, updateMask: { paths: ['thread_marks'] } })).project!;
+            expect(marked.adoptedAt).toEqual(adopted.adoptedAt);
+            expect(marked.threadMarks['chat-x']?.resolved).toBe(true);
+            expect(marked.threadMarks['chat-x']?.markedAt).toBeDefined();
+        });
+    });
+
+    it('saves member_chats_in_repos', async () => {
+        await withProject(async (id) => {
+            const { project } = await client().updateProject({ project: { id, memberChatsInRepos: true }, updateMask: { paths: ['member_chats_in_repos'] } });
+            expect(project!.memberChatsInRepos).toBe(true);
+        });
+    });
+
+    it('rejects create-time repo notes for repos outside repo_ids', async () => {
+        await expectCode(client().createProject({ name: uniqueLabel('x'), repoIds: [], repos: [{ id: 'not-listed' }] }), Code.InvalidArgument);
+    });
+
+    it('answers the access snapshot and not_found for an unknown project', async () => {
+        const access = await client().listRepoAccess({});
+        expect(typeof access.enabled).toBe('boolean');
+        await expectCode(client().listRepoAccess({ projectId: uniqueLabel('group-missing') }), Code.NotFound);
+    });
+});

@@ -1,9 +1,9 @@
 import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../api/cocClient';
+import { repoGroupsApi } from '../api/repoGroups';
 
 export function getRepoGroupAccess(groupId?: string, baseUrl?: string): Promise<RepoGroupAccessResponse> {
-    const query = groupId ? `?groupId=${encodeURIComponent(groupId)}` : '';
-    return getCocClientFor(baseUrl).request(`/repo-groups/access${query}`);
+    return repoGroupsApi(getCocClientFor(baseUrl)).access(groupId) as Promise<RepoGroupAccessResponse>;
 }
 
 export function getRepoGroupWriterConflicts(error: unknown): RepoGroupWriterConflict[] {

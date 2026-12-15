@@ -23,6 +23,7 @@
  * {@link ./prChatAssociation} module (unit-tested independently); this hook is the
  * thin async/React layer over it.
  */
+import { repoGroupsApi } from '../../../api/repoGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
@@ -344,7 +345,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         if (!isGroup || !workspaceId || !rawWorkspaceId) return;
         let cancelled = false;
         const client = getCocClientForWorkspace(workspaceId);
-        void client.request<RepoGroupDetails>(`/repo-groups/${encodeURIComponent(rawWorkspaceId)}`)
+        void (repoGroupsApi(client).get(rawWorkspaceId) as Promise<RepoGroupDetails>)
             .then(async group => {
                 const scopes = await Promise.all(group.members.filter(member => !member.stale).map(async member => {
                     try {

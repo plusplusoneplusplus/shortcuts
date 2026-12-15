@@ -12,6 +12,9 @@ message ModelChoice {
   string effort = 3;
   // Let the server pick the provider for each turn.
   bool auto = 4;
+  // The effort tier the pick came from (for example "deep"), when the client
+  // chose a tier rather than a raw effort. Empty = none.
+  string effort_tier = 5;
 }
 
 // A range of text, counted in Unicode code points.
