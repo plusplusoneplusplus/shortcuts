@@ -1605,7 +1605,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         ? followUpTierPayload.reasoningEffort as EffortLevel | null
         : effortOverride);
 
+    // Sending while scrolled up (or after a turnIndex jump) goes to the newest
+    // message and stays pinned there as the reply grows.
+    const jumpToNewest = useCallback(() => {
+        bottomPin.pin();
+        setIsScrolledUp(false);
+        const el = conversationContainerRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [bottomPin]);
+
     const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
+        onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
         taskId,
