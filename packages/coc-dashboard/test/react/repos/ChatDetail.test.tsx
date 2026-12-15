@@ -1876,10 +1876,9 @@ describe('ChatDetail', () => {
                 String(url).endsWith(path) && init?.method === 'POST');
         }
 
-        // Tests route repoChatList's DeleteChat to the REST history route (test/shims/repo-chat-list.ts).
         function deleteCalls() {
-            return fetchMock.mock.calls.filter(([url, init]: [string, RequestInit | undefined]) =>
-                String(url).includes('/history/') && init?.method === 'DELETE');
+            return fetchMock.mock.calls.filter(([url]: [string, RequestInit | undefined]) =>
+                String(url).includes('.ChatService/DeleteChat'));
         }
 
         function rpcBody(call: any[]) {
@@ -1950,7 +1949,7 @@ describe('ChatDetail', () => {
             const remote = 'http://remote-delete.example';
             registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: remote }]);
             const onChatDeleted = vi.fn();
-            setupCleanupFetch(makeProcess(), { '/history/proc-1': { body: {} } });
+            setupCleanupFetch(makeProcess(), { 'ChatService/DeleteChat': { body: {} } });
             render(<Wrap><ChatDetail taskId="task-1" workspaceId="remote-ws" onChatDeleted={onChatDeleted} /></Wrap>);
             await openMenu();
             fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
@@ -1959,14 +1958,15 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(onChatDeleted).toHaveBeenCalledWith('task-1'));
             const calls = deleteCalls();
             expect(calls).toHaveLength(1);
-            expect(String(calls[0][0])).toBe(`${remote}/api/workspaces/remote-ws/history/proc-1`);
+            expect(String(calls[0][0])).toBe(`${remote}/rpc/coc.v1.ChatService/DeleteChat`);
+            expect(rpcBody(calls[0])).toEqual({ id: 'proc-1' });
             expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull();
         });
 
         it('keeps the dialog open with the server error when Delete is refused', async () => {
             const onChatDeleted = vi.fn();
             setupCleanupFetch(makeProcess(), {
-                '/history/proc-1': { status: 409, body: { error: 'the chat is still running or queued' } },
+                'ChatService/DeleteChat': { status: 400, body: { code: 'failed_precondition', message: 'the chat is still running or queued' } },
             });
             render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={onChatDeleted} /></Wrap>);
             await openMenu();

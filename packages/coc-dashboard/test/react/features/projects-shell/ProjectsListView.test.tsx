@@ -155,3 +155,37 @@ describe('ProjectsListView remote read failures', () => {
         expect(screen.queryByTestId('projects-section-error')).toBeNull();
     });
 });
+
+describe('ProjectsListView card status', () => {
+    const now = Date.now();
+    const statuses = new Map([
+        ['Alpha', { working: 2, needsYou: 1, queued: 0, lastActivityAt: new Date(now - 5 * 60_000).toISOString(), repoCount: 3 }],
+        ['remote:srv-1:Gamma', { working: 0, needsYou: 0, queued: 0, lastActivityAt: new Date(now - 3 * 3_600_000).toISOString(), repoCount: 1 }],
+    ]);
+    const card = (name: string) => screen.getAllByTestId('projects-list-card').find(c => c.querySelector('.font-semibold')?.textContent === name)!;
+
+    it('shows working, needs-you, last activity and repo count', () => {
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        const alpha = card('Alpha');
+        expect(alpha.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('On this machine · 3 repos');
+        expect(alpha.querySelector('[data-testid="projects-list-card-working"]')!.textContent).toContain('2 working');
+        expect(alpha.querySelector('[data-testid="projects-list-card-needs-you"]')!.textContent).toContain('1 needs you');
+        expect(alpha.querySelector('[data-testid="projects-list-card-activity"]')!.textContent).toContain('Active 5m ago');
+    });
+
+    it('shows an offline project its cached status, without an error', () => {
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        const gamma = card('Gamma');
+        expect(gamma.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('Server offline · 1 repo');
+        expect(gamma.querySelector('[data-testid="projects-list-card-working"]')).toBeNull();
+        expect(gamma.querySelector('[data-testid="projects-list-card-activity"]')!.textContent).toContain('Active 3h ago');
+        expect(screen.queryByTestId('projects-section-error')).toBeNull();
+    });
+
+    it('shows no status line for a project with no known status', () => {
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        const beta = card('Beta Tools');
+        expect(beta.querySelector('[data-testid="projects-list-card-status"]')).toBeNull();
+        expect(beta.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('On this machine');
+    });
+});
