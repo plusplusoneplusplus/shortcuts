@@ -16,10 +16,12 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitCache } from '../../src/server/git/git-cache';
+import { gitReadOps } from '../../src/server/git/git-read-ops';
 import { hostRepoPath } from '../helpers/host-repo-path';
 
 // ============================================================================
@@ -47,7 +49,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 });
 
 // ============================================================================
-// Mock forge: execGit (used by execGitArgsSync and readGitFileAtCommit),
+// Mock forge: execGit (used by execGitArgsSync),
 // BranchService, and GitRangeService
 // ============================================================================
 
@@ -79,7 +81,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             return native.processGitPatch(await mockExecGit(args, root, {}), options?.maxLines);
         },
         execGit: (...args: any[]) => mockExecGit(...args),
-        // execGitArgsAsync / readGitFileAtCommit now delegate to forge execGitAsync.
+        // execGitArgsAsync delegates to forge execGitAsync.
         // Route it to the same mock; an async wrapper turns sync throws into rejections.
         execGitAsync: async (...args: any[]) => mockExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
@@ -185,6 +187,7 @@ describe('Git Commit Edge Cases', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -280,69 +283,6 @@ describe('Git Commit Edge Cases', () => {
         });
     });
 
-    describe('GET /api/workspaces/:id/git/commits/:hash/files/:file/content — special cases', () => {
-        it('returns 400 for file at nonexistent commit hash', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue(null);
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/deadbeef/files/${encodeURIComponent('src/missing.ts')}/content`,
-            );
-
-            expect(res.status).toBe(400);
-            const data = res.json();
-            expect(data.error).toContain('Failed to get commit file content');
-        });
-
-        it('falls back to parent ref for file deleted in commit', async () => {
-            mockGitFileContentAtCommit.mockImplementation(async (_root: string, rev: string) =>
-                rev === 'abc1234ef' ? null : 'deleted content\n');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files/${encodeURIComponent('deleted.ts')}/content`,
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.lines).toEqual(['deleted content']);
-            expect(data.resolvedRef).toBe('abc1234ef^:deleted.ts');
-        });
-
-        it('returns 200 with content for file added in commit', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue('export const added = true;\n');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files/${encodeURIComponent('added.ts')}/content`,
-            );
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.lines).toEqual(['export const added = true;']);
-            expect(data.resolvedRef).toBe('abc1234ef:added.ts');
-        });
-
-        it('returns 400 when file content exceeds 10MB', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue('x'.repeat(10 * 1024 * 1024 + 1));
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files/${encodeURIComponent('huge.bin')}/content`,
-            );
-
-            expect(res.status).toBe(400);
-            const data = res.json();
-            expect(data.error).toContain('too large');
-        });
-
-        it('returns 200 when file content is just under 10MB', async () => {
-            mockGitFileContentAtCommit.mockResolvedValue('x'.repeat(10 * 1024 * 1024 - 1));
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files/${encodeURIComponent('big.txt')}/content`,
-            );
-
-            expect(res.status).toBe(200);
-        });
-    });
-
     describe('GET /api/workspaces/:id/git/commits — pagination', () => {
         it('returns exactly 5 commits with ?limit=5', async () => {
             // Build 5 commit entries separated by NUL
@@ -352,7 +292,8 @@ describe('Git Commit Edge Cases', () => {
 
             mockExecGit.mockImplementation((args: string[]) => {
                 if (args[0] === 'log') {
-                    expect(args).toContain('--max-count=5');
+                    // ListCommits reads one row past the page to know whether more exist.
+                    expect(args).toContain('--max-count=6');
                     return commits;
                 }
                 return '';
@@ -395,7 +336,8 @@ describe('Git Commit Edge Cases', () => {
                 `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits`,
             );
 
-            expect(capturedArgs).toContain('--max-count=50');
+            // ListCommits reads one row past the page to know whether more exist.
+            expect(capturedArgs).toContain('--max-count=51');
         });
 
         it('returns empty list when git repo has no commits yet', async () => {
@@ -485,12 +427,10 @@ describe('Git Commit Edge Cases', () => {
                     ? 'R100\0old/path.ts\0new/path.ts\0'
                     : '5\t2\t\0old/path.ts\0new/path.ts\0');
 
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files`,
-            );
-
-            expect(res.status).toBe(200);
-            expect(res.json().files).toEqual([
+            // GetCommit reads the commit's metadata first; this drives the shared files read.
+            const ws = (await store.getWorkspaces()).find(w => w.id === WORKSPACE_ID)!;
+            const out = await gitReadOps().commitFiles(ws, 'abc1234ef');
+            expect(out.files).toEqual([
                 { status: 'R', path: 'new/path.ts', oldPath: 'old/path.ts', additions: 5, deletions: 2 },
             ]);
             expect(mockExecGit).toHaveBeenCalledWith(
@@ -499,37 +439,6 @@ describe('Git Commit Edge Cases', () => {
                 expect.anything(),
             );
 
-            (store.getWorkspaces as any).mockResolvedValue([
-                { id: WORKSPACE_ID, name: 'Commit Edge Repo', rootPath: WORKSPACE_ROOT },
-            ]);
-            gitCache.clear();
-        });
-
-        it('passes WSL UNC rootPath to forge execGit for file content', async () => {
-            const WSL_ROOT = '\\\\wsl$\\Ubuntu\\home\\user\\repo';
-            (store.getWorkspaces as any).mockResolvedValue([
-                { id: WORKSPACE_ID, name: 'WSL Repo', rootPath: WSL_ROOT },
-            ]);
-            gitCache.clear();
-
-            // The addon runs git on the host and cannot open a UNC repository,
-            // so this path keeps its `git show` pair. Rejecting from the
-            // capability proves the route never reaches for it.
-            mockGitFileContentAtCommit.mockRejectedValue(new Error('should not be called'));
-            mockExecGit.mockReturnValue('const x = 1;\n');
-
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abc1234ef/files/${encodeURIComponent('src/x.ts')}/content`,
-            );
-
-            expect(res.status).toBe(200);
-            expect(mockExecGit).toHaveBeenCalledWith(
-                expect.arrayContaining(['show']),
-                WSL_ROOT,
-                expect.anything(),
-            );
-
-            // Restore
             (store.getWorkspaces as any).mockResolvedValue([
                 { id: WORKSPACE_ID, name: 'Commit Edge Repo', rootPath: WORKSPACE_ROOT },
             ]);

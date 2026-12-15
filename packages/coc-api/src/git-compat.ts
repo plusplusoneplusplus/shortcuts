@@ -1,5 +1,5 @@
 /**
- * The REST git client's reads (`client.git.listCommits`, `getWorkingTreeChanges`,
+ * The old REST git client's reads (`client.git.listCommits`, `getWorkingTreeChanges`,
  * `getBranchRange`, ... in coc-client) over GitService, keeping the REST
  * answers: one-letter file statuses, ISO dates, `hash`/`shortHash` names,
  * absolute working-tree paths with their repository root, `onDefaultBranch`
@@ -10,7 +10,7 @@ import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     ChangeStage, CompareBase, FileStatus,
-    type Commit, type DiffResponse, type FileChange, type GitService, type Operation, type PatchSource, type Worktree,
+    type Commit, type DiffResponse, type FileChange, type GitService, type Operation, type PatchSource, type RunResponse, type Worktree,
 } from './gen/coc/v1/git_pb';
 
 /**
@@ -26,7 +26,7 @@ export class GitRunError extends Error {
 }
 
 /** REST git-op metadata for a patch commit. */
-interface PatchCommitJson { hash: string; subject?: string; author?: { name?: string; email?: string; date?: string } }
+export interface PatchCommitJson { hash: string; subject?: string; author?: { name?: string; email?: string; date?: string } }
 interface PatchSourceJson {
     sourceServer?: { id: string; label?: string };
     sourceWorkspace?: { id: string; name?: string };
@@ -36,7 +36,7 @@ interface PatchSourceJson {
     sourceRepoName?: string;
 }
 
-const patchCommitJson = (c: PatchSource['commits'][number]): PatchCommitJson => ({
+export const patchCommitJson = (c: PatchSource['commits'][number]): PatchCommitJson => ({
     hash: c.sha,
     ...(c.subject ? { subject: c.subject } : {}),
     author: {
@@ -119,7 +119,7 @@ const sides = (r: DiffResponse, path: string) => ({
     base: { content: r.base?.content ?? '', ref: r.base?.ref ?? '', exists: r.base?.exists ?? false },
     head: { content: r.head?.content ?? '', ref: r.head?.ref ?? '', exists: r.head?.exists ?? false },
     binary: r.binary, tooLarge: r.tooLarge,
-    ...(r.headMatchesWorkingCopy ? { modifiedMatchesWorkingCopy: true } : {}),
+    modifiedMatchesWorkingCopy: r.headMatchesWorkingCopy,
 });
 
 export function operationJson(repoId: string, op: Operation) {
@@ -129,6 +129,34 @@ export function operationJson(repoId: string, op: Operation) {
         ...(op.output ? { output: op.output } : {}),
         ...(op.error ? { error: op.error } : {}),
         ...(op.metadata ? { metadata: op.metadata as Record<string, unknown> } : {}),
+    };
+}
+
+/**
+ * A Run{apply_patch} answer in the REST apply shape. A refusal (dirty tree,
+ * conflicts, repo-mismatch) throws GitRunError with the REST error body.
+ */
+export function applyPatchResultJson(repoId: string, r: RunResponse, operation?: Operation) {
+    if (!r.success) {
+        throw new GitRunError(r.code ? 400 : 409, {
+            error: r.message,
+            ...(r.dirty ? { dirty: true } : {}),
+            ...(r.conflicts ? { conflicts: true } : {}),
+            ...(r.code ? { code: r.code } : {}),
+            ...(r.stashed ? { stashed: true } : {}),
+            ...(r.appliedCount ? { appliedCount: r.appliedCount } : {}),
+            ...(r.conflictPaths.length ? { conflictFiles: r.conflictPaths } : {}),
+        });
+    }
+    return {
+        success: true as const,
+        targetWorkspace: { id: repoId },
+        targetBranch: r.targetBranch || null,
+        targetHead: r.sha,
+        newCommitHash: r.sha,
+        stashed: r.stashed,
+        appliedCount: r.appliedCount,
+        operation: operation ? operationJson(repoId, operation) : { id: r.jobId, workspaceId: repoId, op: 'cherry-pick-transfer', status: 'success', startedAt: '' },
     };
 }
 
@@ -345,28 +373,8 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
                     },
                 },
             });
-            if (!r.success) {
-                throw new GitRunError(r.code ? 400 : 409, {
-                    error: r.message,
-                    ...(r.dirty ? { dirty: true } : {}),
-                    ...(r.conflicts ? { conflicts: true } : {}),
-                    ...(r.code ? { code: r.code } : {}),
-                    ...(r.stashed ? { stashed: true } : {}),
-                    ...(r.appliedCount ? { appliedCount: r.appliedCount } : {}),
-                    ...(r.conflictPaths.length ? { conflictFiles: r.conflictPaths } : {}),
-                });
-            }
-            const operation = r.jobId ? await rpc.getOperation({ repoId, id: r.jobId }).then(o => o.operation, () => undefined) : undefined;
-            return {
-                success: true as const,
-                targetWorkspace: { id: repoId },
-                targetBranch: r.targetBranch || null,
-                targetHead: r.sha,
-                newCommitHash: r.sha,
-                stashed: r.stashed,
-                appliedCount: r.appliedCount,
-                operation: operation ? operationJson(repoId, operation) : { id: r.jobId, workspaceId: repoId, op: 'cherry-pick-transfer', status: 'success', startedAt: '' },
-            };
+            const operation = r.success && r.jobId ? await rpc.getOperation({ repoId, id: r.jobId }).then(o => o.operation, () => undefined) : undefined;
+            return applyPatchResultJson(repoId, r, operation);
         },
 
         /** AI-driven reorder of unpushed commits (oldest first); follow `jobId` with getOperation. */

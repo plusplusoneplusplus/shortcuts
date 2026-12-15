@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CocClient,
   EventsClient,
-  GitClient,
   NotesClient,
   ProcessesClient,
   PullRequestsClient,
@@ -91,7 +90,6 @@ describe('CocClient integration wiring', () => {
       EventSource: RecordingEventSource,
     });
 
-    expect(client.git).toBeInstanceOf(GitClient);
     expect(client.notes).toBeInstanceOf(NotesClient);
     expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
@@ -109,7 +107,6 @@ describe('CocClient integration wiring', () => {
     const transport = readPrivateProperty<RequestAdapter>(client, 'transport');
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
-      client.git,
       client.notes,
       client.processes,
       client.pullRequests,
@@ -124,21 +121,19 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
-    await client.git.getBranchRange('repo-a');
     await client.notes.listRoots('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.getTask('task-1');
+    await client.queue.enqueue({ type: 'chat', payload: {} });
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
-      '/workspaces/repo-a/git/branch-range',
       '/workspaces/repo-a/notes/roots',
       '/processes',
       '/providers/config',
-      '/queue/task-1',
+      '/queue',
       '/workspaces',
       '/direct',
     ]);
@@ -346,7 +341,6 @@ function typeCheckPublicSurface(): string {
   const source = `
     import {
       CocClient,
-      GitClient,
       ProcessesClient,
       QueueClient,
       WorkspacesClient,
@@ -390,7 +384,6 @@ function typeCheckPublicSurface(): string {
 
     const constructors = [
       CocClient,
-      GitClient,
       ProcessesClient,
       QueueClient,
       WorkspacesClient,

@@ -207,7 +207,7 @@ Tool and command calls run outside the per-extension operation queue (`useHost`)
 holding the runtime against idle expiry.
 
 A composer message that is exactly `/name args`, claimed by no meta-command or skill, goes to
-`POST /api/workspaces/:ws/canvas-extensions/commands/run`; the owning extension runs it
+`ChatService.RunCommand` (`extensionCanvasesApi(client).runCopilotExtensionCommand`); the owning extension runs it
 (`command.execute` → `session.commands.handlePendingCommand` → `command.completed`) and the
 text never reaches the model. `{ handled: false }` (or a 404 from an older server) sends it
 as a normal message. Hooks are observational: the event bridge invokes `hooks.invoke` for
@@ -358,18 +358,19 @@ marker retains reopen input while excluding that record from runtime hydration.
 operation. Group records belong to the group conversation; runtime descriptors retain
 member cwd. `instance-service.ts` shares opening, persistence and per-conversation
 serialization across tool factories and tab reopening, preventing duplicate records and
-close/open races. `GET /api/workspaces/:id/canvas-extensions` lists discovered
-extensions (key, name, description) from discovery alone, never starting a child, and
-returns an empty list while the flag is off. `POST /api/workspaces/:id/canvas-extensions/open`
-with `{ processId, extensionKey }` opens the extension's first declared canvas in that
-conversation, always reusing its saved instance regardless of the singleton flag; it
-shares the owner queue and failure envelopes below. The panel's `+` menu uses both through `canvases.listCopilotExtensions`
-and `canvases.openCopilotExtensionByKey`.
-`POST /api/workspaces/:id/canvases/:canvasId/copilot-extension/open`
+close/open races. These operations reach clients through `canvas-extensions/canvas-extension-ops.ts`
+over RPC (there are no canvas-extension REST routes). `ExtensionService.ListExtensions` with
+kind `CANVAS_EXTENSION` and `repo_id` lists discovered extensions (`canvas-extension:<key>`,
+name, description) from discovery alone, never starting a child, and returns an empty list
+while the flag is off. `DocumentService.OpenDocument` with `chat_id` + `extension_key` opens
+the extension's first declared canvas in that conversation, always reusing its saved instance
+regardless of the singleton flag; it shares the owner queue and failures below. The panel's `+`
+menu uses both through `extensionCanvasesApi(client)` (`api/canvases.ts`).
+`DocumentService.OpenDocument` with a saved record's document `id`
 derives the conversation and extension identity/input from the saved record, revalidates
 the live owner/gate, re-sends `canvas.open` and returns an uncached runtime URL plus
 extension key. Closed records reopen with their original input. Request bodies cannot
-override ownership or input. The matching `POST .../copilot-extension/reload` route
+override ownership or input. With `reload: true` it
 shares tool reload and refreshes all saved open instances of the selected extension,
 including a closed target explicitly reopened by the desktop. Both operations
 share the owner queue with tools and wait for running owner operations to finish.
@@ -430,7 +431,7 @@ opening a runtime. Each mount/effect gets a unique attachment identity; record u
 retain the guest without reopening. The header keeps title, extension badge, fullscreen
 and close, while descriptor editing, export, history and comments stay unavailable.
 
-The typed client exposes `canvases.openCopilotExtension` for saved-record reopening.
+The desktop main process reopens saved records with `OpenDocument` (`extension-canvas-ipc.ts`).
 Native Copilot loading/rendering remain opted out on create/resume/fallback; the pinned
 runtime's opt-in controls and one-process/tool-set conformance are covered by
 `copilot-native-loader.test.ts`. See [SDK ownership](../sdk-wrapper.md#canvas-extension-ownership).

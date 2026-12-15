@@ -9,11 +9,7 @@ import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';
 import { registerQueueEnqueueRoutes } from '../routes/queue-enqueue';
-import { registerQueueStatsRoutes } from '../routes/queue-stats';
-import { registerQueueControlRoutes } from '../routes/queue-control';
-import { registerQueueFollowUpRoutes } from '../routes/queue-follow-up';
 import { registerQueueProviderRoutes } from '../routes/queue-provider';
-import { registerQueueImagesRoutes } from '../routes/queue-images';
 import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
@@ -66,11 +62,7 @@ export function registerQueueRoutes(
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
-    registerQueueEnqueueRoutes(routes, ctx);
-    registerQueueStatsRoutes(routes, ctx);
-    registerQueueControlRoutes(routes, ctx);
-    registerQueueFollowUpRoutes(routes, ctx);
-    registerQueueImagesRoutes(routes, ctx);
+    const enqueueOps = registerQueueEnqueueRoutes(routes, ctx);
     registerQueueProviderRoutes(routes, ctx);
-    return createQueueOps(ctx);
+    return Object.assign(createQueueOps(ctx), enqueueOps);
 }

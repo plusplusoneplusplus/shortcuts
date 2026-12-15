@@ -26,6 +26,7 @@ import { computeStorageKey, patchDiffComment, deleteDiffCommentById } from '../.
 import { GIT_REVIEW_POPOUT_CHANNEL } from '../../../contexts/GitReviewPopOutContext';
 import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
 import { commentsApi } from '../../../api/comments';
+import { queueApi } from '../../../api/queue';
 
 // ============================================================================
 // Request/Response Types
@@ -97,7 +98,7 @@ async function pollTaskResult(
         if (!isCurrent()) throw new Error('Diff context changed');
         await wait(delay);
         if (!isCurrent()) throw new Error('Diff context changed');
-        const { task } = await client.queue.getTask(taskId);
+        const { task } = await queueApi(client).getTask(taskId);
         if (!isCurrent()) throw new Error('Diff context changed');
         if (task.status === 'completed') {
             return task.result;

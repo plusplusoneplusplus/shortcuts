@@ -10,7 +10,15 @@ import {
     SandboxSchema,
     SandboxService,
     SandboxState,
+    SandboxApplyOutcome,
+    SandboxApplyResultSchema,
+    SandboxCloseCheckSchema,
+    SandboxRepoCloseStateSchema,
+    SandboxRepoSchema,
+    SandboxThreadSchema,
+    SandboxThreadState,
     type Sandbox,
+    type SandboxThread,
 } from '../gen/coc/v1/sandbox_pb';
 
 const MAX_SANDBOXES = 4;
@@ -34,16 +42,22 @@ export function defaultMockSandboxes(): Sandbox[] {
     ];
 }
 
-export function createMockSandboxService(sandboxes: Sandbox[]): ServiceImpl<typeof SandboxService> {
+let nextId = 1;
+const invalid = (message: string): never => { throw new ConnectError(message, Code.InvalidArgument); };
+const repoName = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).pop() ?? 'repo';
+
+export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxThread[] = []): ServiceImpl<typeof SandboxService> {
     const find = (id: string) => {
+        if (!/^[A-Za-z0-9-]+$/.test(id)) {throw new ConnectError('a sandbox id is required', Code.InvalidArgument);}
         const found = sandboxes.find(s => s.id === id);
         if (!found) {throw new ConnectError(`sandbox ${id} not found`, Code.NotFound);}
         return found;
     };
     const touch = (s: Sandbox) => { s.activityAt = timestampFromDate(new Date()); };
     return {
-        listSandboxes: () => ({
+        listSandboxes: (req) => ({
             sandboxes: [...sandboxes]
+                .filter(s => !req.origin || s.origin?.server === req.origin || `${s.origin?.server}:${s.origin?.project}` === req.origin)
                 .sort((a, b) => Number((b.activityAt?.seconds ?? 0n) - (a.activityAt?.seconds ?? 0n)))
                 .map(s => clone(SandboxSchema, s)),
         }),
@@ -55,6 +69,7 @@ export function createMockSandboxService(sandboxes: Sandbox[]): ServiceImpl<type
                 state: active + preparing >= MAX_SANDBOXES ? SandboxCapacityState.FULL : SandboxCapacityState.OK,
                 max: MAX_SANDBOXES, active, preparing, parked: count(SandboxState.PARKED), maxPerRepo: 2,
                 location: '~/.coc/sandboxes', freeBytes: BigInt(80_000_000_000), minFreeBytes: BigInt(5_000_000_000),
+                enabled: true, repoUsage: [], cacheBytes: BigInt(0), cachedRepos: [], signIns: [],
             };
         },
         restoreSandbox: (req) => {
@@ -93,6 +108,78 @@ export function createMockSandboxService(sandboxes: Sandbox[]): ServiceImpl<type
                 throw new ConnectError(`sandbox ${req.id} has running chats; pass force`, Code.FailedPrecondition);
             }
             sandboxes.splice(sandboxes.indexOf(s), 1);
+            return { sandbox: clone(SandboxSchema, s) };
+        },
+        createSandbox: (req) => {
+            if (req.requestId) {
+                const same = sandboxes.find(s => s.requestId === req.requestId);
+                if (same) {return { sandbox: clone(SandboxSchema, same) };}
+            }
+            if (req.repos.length === 0) {throw new ConnectError('at least one repo is required', Code.InvalidArgument);}
+            const now = timestampFromDate(new Date());
+            const id = `sbxnew${nextId++}`;
+            const s = create(SandboxSchema, {
+                id, title: req.title || 'Sandbox', state: SandboxState.READY, branch: `coc/${id}`,
+                repos: req.repos.map(r => r.name || repoName(r.url)), availableRepos: req.available.map(r => r.name || repoName(r.url)),
+                local: !req.origin, serverId: req.origin?.server ?? '', projectId: req.origin?.project ?? '',
+                workspaceId: `sandbox-${id}`, rootPath: `~/.coc/sandboxes/${id}`,
+                repoDetails: req.repos.map(r => create(SandboxRepoSchema, {
+                    url: r.url, name: r.name || repoName(r.url), path: `~/.coc/sandboxes/${id}/${r.name || repoName(r.url)}`,
+                    readOnly: r.readOnly, baseRef: r.baseRef,
+                })),
+                availableRepoDetails: req.available, origin: req.origin, requestId: req.requestId,
+                environmentId: req.environmentId, createdAt: now, updatedAt: now, activityAt: now,
+            });
+            sandboxes.push(s);
+            return { sandbox: clone(SandboxSchema, s) };
+        },
+        getSandbox: (req) => {
+            const s = find(req.id);
+            return {
+                sandbox: clone(SandboxSchema, s),
+                closeCheck: req.closeCheck ? create(SandboxCloseCheckSchema, {
+                    running: s.chats.filter(c => c.status === 'running' || c.status === 'queued'),
+                    waiting: s.chats.filter(c => c.pendingQuestions > 0 || c.waitingOnYou),
+                    repos: s.repos.map(name => create(SandboxRepoCloseStateSchema, { name })),
+                }) : undefined,
+            };
+        },
+        parkSandbox: (req) => {
+            const s = find(req.id);
+            if (s.state !== SandboxState.READY) {throw new ConnectError(`sandbox ${req.id} is not ready`, Code.FailedPrecondition);}
+            if (!req.stopChats && s.chats.some(c => c.status === 'running')) {
+                throw new ConnectError(`sandbox ${req.id} has running chats; pass stop_chats`, Code.FailedPrecondition);
+            }
+            s.state = SandboxState.PARKED;
+            s.parkedAt = timestampFromDate(new Date());
+            return { sandbox: clone(SandboxSchema, s) };
+        },
+        listSandboxThreads: (req) => ({
+            threads: !req.projectId ? invalid('a project id is required') : threads.filter(t => t.projectId === req.projectId).map(t => clone(SandboxThreadSchema, t)),
+        }),
+        createSandboxThread: (req) => {
+            if (!req.projectId) {throw new ConnectError('a project id is required', Code.InvalidArgument);}
+            if (!req.content.trim()) {throw new ConnectError('content is required', Code.InvalidArgument);}
+            const now = timestampFromDate(new Date());
+            const id = `thread${nextId++}`;
+            const t = create(SandboxThreadSchema, {
+                id, projectId: req.projectId, serverId: 'local', serverLabel: 'This computer', sandboxId: `sbx${id}`,
+                workspaceId: `sandbox-sbx${id}`, title: req.title || req.content.slice(0, 60), state: SandboxThreadState.STARTED,
+                chatId: `chat-${id}`, createdAt: now, updatedAt: now, online: true, sandboxState: SandboxState.READY, chatStatus: 'running',
+            });
+            threads.push(t);
+            return { thread: clone(SandboxThreadSchema, t) };
+        },
+        applySandboxThread: (req) => {
+            const t = threads.find(x => x.projectId === req.projectId && x.id === req.id);
+            if (!t) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}
+            if (t.serverId !== 'local') {throw new ConnectError('only sandboxes on this computer can be applied', Code.InvalidArgument);}
+            return { results: [create(SandboxApplyResultSchema, { repo: 'repo', outcome: SandboxApplyOutcome.NO_CHANGES })] };
+        },
+        deleteSandboxThread: (req) => {
+            const at = threads.findIndex(x => x.projectId === req.projectId && x.id === req.id);
+            if (at < 0) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}
+            threads.splice(at, 1);
             return {};
         },
     };

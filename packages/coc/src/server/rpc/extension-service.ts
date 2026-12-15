@@ -22,6 +22,7 @@ import type { SkillOps } from '../skills/skill-ops';
 import type { LlmToolExtensions } from './llm-tool-extensions';
 import type { McpExtensions } from './mcp-extensions';
 import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
+import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -35,6 +36,8 @@ export interface ExtensionServiceDeps {
     mcp?: McpExtensions;
     /** Built-in LLM tools (rpc/llm-tool-extensions.ts); without it LLM tool calls fail (FailedPrecondition). */
     llmTools?: LlmToolExtensions;
+    /** Copilot extensions that open canvases; listed empty without it. */
+    canvasExtensions?: Pick<CanvasExtensionOps, 'list'>;
 }
 
 type Enablement = Awaited<ReturnType<PluginStore['enablement']>>;
@@ -251,6 +254,18 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kinds.includes(ExtensionKind.LLM_TOOL)) {
                 if (kinds.length > 1) {throw new ConnectError('list LLM tools on their own', Code.InvalidArgument);}
                 return llmTools.list(req);
+            }
+            if (kinds.includes(ExtensionKind.CANVAS_EXTENSION)) {
+                if (kinds.length > 1) {throw new ConnectError('list canvas extensions on their own', Code.InvalidArgument);}
+                if (!req.repoId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
+                const found = await deps.canvasExtensions?.list(req.repoId) ?? [];
+                return {
+                    extensions: found.map(e => create(ExtensionSchema, {
+                        id: `canvas-extension:${e.extensionKey}`, kind: ExtensionKind.CANVAS_EXTENSION,
+                        name: e.name, description: e.description ?? '', installed: true, supported: true, enabled: true,
+                    })),
+                    autoUpdate: false,
+                };
             }
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };

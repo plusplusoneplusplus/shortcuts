@@ -1,9 +1,7 @@
 export { AdminClient } from './admin';
-export { CanvasesClient } from './canvases';
 export type { CommentsApi } from './comments';
 export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { ExplorerClient } from './explorer';
-export { GitClient } from './git';
 export { LanguageServersClient, parseLanguageServerRejection } from './language-servers';
 export { MemoryClient } from './memory';
 export { NotesClient } from './notes';
@@ -11,7 +9,6 @@ export { ProcessesClient } from './processes';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
-export { ServersClient } from './servers';
 export { TasksClient } from './tasks';
 export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';
 export { WorkspacesClient } from './workspaces';

@@ -1,18 +1,11 @@
 import type {
   EnqueueTaskRequest,
   EnqueueTaskResponse,
-  QueueImagesResponse,
-  QueueModelsResponse,
   QueuePauseScope,
-  QueueResolvedPromptResponse,
-  QueueSummarizeRequest,
-  QueueSummarizeResponse,
   QueueStatus,
-  QueueTaskResponse,
 } from '../contracts';
 import type { ChatProvider } from '../contracts/common';
 import type { RequestAdapter } from '../types';
-import { encodePathSegment } from '../url';
 
 export interface QueueRetryOptions {
   provider?: ChatProvider;
@@ -55,57 +48,15 @@ export interface QueuePauseOptions {
   until?: number | string;
 }
 
+/**
+ * The REST half of the queue that has not moved to ChatService yet. Task
+ * reads, images, resolved prompts, retry, summarize and cancel are ChatService
+ * RPCs now (coc-api `createQueueFacade`).
+ */
 export class QueueClient {
   constructor(private readonly transport: RequestAdapter) {}
 
-  models(): Promise<QueueModelsResponse> {
-    return this.transport.request<QueueModelsResponse>('/queue/models');
-  }
-
-  getTask(taskId: string): Promise<QueueTaskResponse> {
-    return this.transport.request<QueueTaskResponse>(`/queue/${encodePathSegment(taskId)}`);
-  }
-
-  images(taskId: string): Promise<QueueImagesResponse> {
-    return this.transport.request<QueueImagesResponse>(`/queue/${encodePathSegment(taskId)}/images`);
-  }
-
-  resolvedPrompt(taskId: string): Promise<QueueResolvedPromptResponse> {
-    return this.transport.request<QueueResolvedPromptResponse>(`/queue/${encodePathSegment(taskId)}/resolved-prompt`);
-  }
-
   enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse> {
     return this.transport.request<EnqueueTaskResponse>('/queue', { method: 'POST', body: { ...request } });
-  }
-
-  /**
-   * Re-run a failed or cancelled task by enqueueing a fresh copy from its
-   * preserved payload/config in a new chat. Pass `provider` to restart a chat
-   * on a different provider (model/effort then fall back to its defaults).
-   */
-  retry(taskId: string, options?: QueueRetryOptions): Promise<EnqueueTaskResponse> {
-    return this.transport.request<EnqueueTaskResponse>(`/queue/${encodePathSegment(taskId)}/retry`, {
-      method: 'POST',
-      ...(options?.provider ? { body: { provider: options.provider } } : {}),
-    });
-  }
-
-  summarize(request: QueueSummarizeRequest): Promise<QueueSummarizeResponse> {
-    return this.transport.request<QueueSummarizeResponse>('/queue/summarize', {
-      method: 'POST',
-      body: {
-        processIds: [...request.processIds],
-        workspaceId: request.workspaceId,
-        userPrompt: request.userPrompt,
-        ...(request.lensChat ? { lensChat: request.lensChat } : {}),
-      },
-    });
-  }
-
-  cancel(taskId: string, options?: QueueCancelOptions): Promise<unknown> {
-    return this.transport.request(`/queue/${encodePathSegment(taskId)}`, {
-      method: 'DELETE',
-      body: options?.reason === undefined ? undefined : { reason: options.reason },
-    });
   }
 }

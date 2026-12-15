@@ -25,6 +25,13 @@ service DocumentService {
   // result into the canvas. FAILED_PRECONDITION while Kusto is turned off,
   // INVALID_ARGUMENT for any other document.
   rpc RunDocument(RunDocumentRequest) returns (RunDocumentResponse);
+  // OpenDocument starts (or reuses) the Copilot extension behind a canvas
+  // and returns where to show it. Either `id` (a saved extension canvas) or
+  // `chat_id` + `extension_key` (the extension's first canvas in that chat,
+  // reusing the chat's saved instance). NOT_FOUND while canvas extensions are
+  // turned off or for any other document; FAILED_PRECONDITION with the
+  // extension's message when it fails to start.
+  rpc OpenDocument(OpenDocumentRequest) returns (OpenDocumentResponse);
 }
 
 enum DocumentKind {
@@ -174,4 +181,22 @@ message RunDocumentRequest {
 message RunDocumentResponse {
   Document document = 1;
   string content = 2;
+}
+
+message OpenDocumentRequest {
+  string id = 1;
+  // Restart the extension instead of reusing a running one.
+  bool reload = 2;
+  string chat_id = 3;
+  string extension_key = 4;
+}
+
+message OpenDocumentResponse {
+  // The canvas (kind CANVAS, format "copilot-extension").
+  Document document = 1;
+  // The extension's page, when it serves one.
+  string url = 2;
+  string embed = 3;
+  string instance_id = 4;
+  string extension_key = 5;
 }

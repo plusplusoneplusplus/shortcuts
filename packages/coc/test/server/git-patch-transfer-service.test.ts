@@ -89,26 +89,20 @@ describe('GitPatchTransferService.exportPatch', () => {
     });
 
     it('exports a single commit with provenance and the format-patch body', async () => {
-        h.branchService.exportCommitPatch.mockResolvedValue({
+        h.branchService.exportCommitPatches.mockResolvedValue({
             success: true,
             patch: 'PATCH-BODY',
-            commitHash: 'abc1234',
-            subject: 'feat: thing',
-            authorName: 'Alice',
-            authorEmail: 'alice@example.com',
-            authorDate: '2026-01-01T00:00:00Z',
+            commits: [{ commitHash: 'abc1234', subject: 'feat: thing', authorName: 'Alice', authorEmail: 'alice@example.com', authorDate: '2026-01-01T00:00:00Z' }],
         });
 
-        const payload = await h.service.exportPatch(SOURCE_WS, { hash: '  abc1234  ' });
+        const payload = await h.service.exportPatch(SOURCE_WS, { hashes: ['  abc1234  '] });
 
-        expect(h.branchService.exportCommitPatch).toHaveBeenCalledWith('/repos/source', 'abc1234');
+        expect(h.branchService.exportCommitPatches).toHaveBeenCalledWith('/repos/source', ['abc1234']);
+        const commit = { hash: 'abc1234', subject: 'feat: thing', author: { name: 'Alice', email: 'alice@example.com', date: '2026-01-01T00:00:00Z' } };
         expect(payload).toEqual({
             sourceWorkspace: { id: 'ws-source', name: 'Source Repo' },
-            sourceCommit: {
-                hash: 'abc1234',
-                subject: 'feat: thing',
-                author: { name: 'Alice', email: 'alice@example.com', date: '2026-01-01T00:00:00Z' },
-            },
+            sourceCommit: commit,
+            sourceCommits: [commit],
             normalizedSourceRemoteUrl: null,
             sourceRepoName: 'source repo',
             patch: { format: 'format-patch', body: 'PATCH-BODY' },
@@ -134,14 +128,14 @@ describe('GitPatchTransferService.exportPatch', () => {
     });
 
     it('normalizes the workspace remote URL when one is already known', async () => {
-        h.branchService.exportCommitPatch.mockResolvedValue({
-            success: true, patch: 'p', commitHash: 'abcd', subject: 's',
-            authorName: 'A', authorEmail: 'a@x', authorDate: 'd',
+        h.branchService.exportCommitPatches.mockResolvedValue({
+            success: true, patch: 'p',
+            commits: [{ commitHash: 'abcd', subject: 's', authorName: 'A', authorEmail: 'a@x', authorDate: 'd' }],
         });
 
         const payload: any = await h.service.exportPatch(
             { ...SOURCE_WS, remoteUrl: 'git@github.com:org/repo.git' } as WorkspaceInfo,
-            { hash: 'abcd' },
+            { hashes: ['abcd'] },
         );
 
         expect(payload.normalizedSourceRemoteUrl).toBeTruthy();
@@ -152,12 +146,12 @@ describe('GitPatchTransferService.exportPatch', () => {
 
     it('detects and backfills the remote URL when the workspace has none', async () => {
         detectRemoteUrl.mockResolvedValue('https://github.com/org/repo.git');
-        h.branchService.exportCommitPatch.mockResolvedValue({
-            success: true, patch: 'p', commitHash: 'abcd', subject: 's',
-            authorName: 'A', authorEmail: 'a@x', authorDate: 'd',
+        h.branchService.exportCommitPatches.mockResolvedValue({
+            success: true, patch: 'p',
+            commits: [{ commitHash: 'abcd', subject: 's', authorName: 'A', authorEmail: 'a@x', authorDate: 'd' }],
         });
 
-        const payload: any = await h.service.exportPatch(SOURCE_WS, { hash: 'abcd' });
+        const payload: any = await h.service.exportPatch(SOURCE_WS, { hashes: ['abcd'] });
 
         expect(h.processStore.updateWorkspace).toHaveBeenCalledWith('ws-source', {
             remoteUrl: 'https://github.com/org/repo.git',
@@ -167,19 +161,16 @@ describe('GitPatchTransferService.exportPatch', () => {
 
     it('rejects a missing hash with MISSING_FIELDS and a malformed one with 400', async () => {
         await expect(h.service.exportPatch(SOURCE_WS, {})).rejects.toMatchObject({ code: 'MISSING_FIELDS' });
-        await expect(h.service.exportPatch(SOURCE_WS, { hash: 'nope!' }))
-            .rejects.toMatchObject({ statusCode: 400, message: 'Missing or invalid hash' });
         await expect(h.service.exportPatch(SOURCE_WS, { hashes: [] }))
             .rejects.toMatchObject({ code: 'MISSING_FIELDS' });
         await expect(h.service.exportPatch(SOURCE_WS, { hashes: ['aaaa', 'zz'] }))
             .rejects.toMatchObject({ statusCode: 400, message: 'Missing or invalid hash' });
-        expect(h.branchService.exportCommitPatch).not.toHaveBeenCalled();
         expect(h.branchService.exportCommitPatches).not.toHaveBeenCalled();
     });
 
     it('404s when the commit cannot be exported', async () => {
-        h.branchService.exportCommitPatch.mockResolvedValue({ success: false });
-        await expect(h.service.exportPatch(SOURCE_WS, { hash: 'abcd' }))
+        h.branchService.exportCommitPatches.mockResolvedValue({ success: false });
+        await expect(h.service.exportPatch(SOURCE_WS, { hashes: ['abcd'] }))
             .rejects.toMatchObject({ statusCode: 404 });
 
         h.branchService.exportCommitPatches.mockResolvedValue({ success: false });

@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
@@ -69,6 +70,7 @@ describe('git commit routes', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any);
+        registerGitRestRoutes(routes, { store: store, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any });
         server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), {
             store, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }),
         }));
@@ -124,14 +126,14 @@ describe('git commit routes', () => {
             expect(mockInvokeOneShotAI.mock.calls[0][1]).toMatchObject({ model: 'm-1' });
         });
 
-        it('maps an AI failure to 502 and keeps the mode and file count', async () => {
+        it('reports an AI failure as an internal error with its message', async () => {
             mockGetCommitContext.mockResolvedValue(context('all'));
             mockInvokeOneShotAI.mockResolvedValue({ success: false, error: 'model exploded', unavailable: false });
 
             const res = await post(`${base()}/${WS}/git/commit-message/generate`, {});
 
-            expect(res.status).toBe(502);
-            expect(res.json).toEqual({ error: 'model exploded', mode: 'all', fileCount: 2 });
+            expect(res.status).toBe(500);
+            expect(res.json).toEqual({ error: 'model exploded' });
         });
 
         it('maps an unavailable AI service to 503', async () => {

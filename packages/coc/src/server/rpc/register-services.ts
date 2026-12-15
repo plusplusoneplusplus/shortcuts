@@ -1,0 +1,178 @@
+/**
+ * Registers every Connect RPC service on the `/rpc` router.
+ *
+ * Kept out of `server/index.ts` so parallel PRs that add or change a service
+ * touch only their own block here. Rules that keep merges clean:
+ * - one block per service, blocks in alphabetical order by service name;
+ * - one dependency per line inside a block;
+ * - new dependencies from the REST route setup go on `RpcRouteDeps`
+ *   (routes/index.ts), also one field per line.
+ */
+
+import type { ConnectRouter } from '@connectrpc/connect';
+import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
+import type { RpcRouteDeps } from '../routes';
+import { registerAdminService } from './admin-service';
+import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
+import { createChatAutomations } from './chat-automations';
+import { createChatPullRequests } from './chat-pull-requests';
+import { registerChatService, type ChatServiceDeps } from './chat-service';
+import { registerCommentService } from './comment-service';
+import { registerDeviceService, type DeviceServiceDeps } from './device-service';
+import { registerDocumentService, type DocumentServiceDeps } from './document-service';
+import { registerEnvironmentService } from './environment-service';
+import { registerExtensionService } from './extension-service';
+import { registerFileService, type FileServiceDeps } from './file-service';
+import { registerGitService, type GitServiceDeps } from './git-service';
+import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import { registerProjectService } from './project-service';
+import { registerProviderService } from './provider-service';
+import { registerPullRequestService } from './pull-request-service';
+import { registerRemoteServerService } from './remote-server-service';
+import { registerSandboxService } from './sandbox-service';
+import { registerServerService, type ServerServiceDeps } from './server-service';
+import { registerSettingService, type SettingServiceDeps } from './setting-service';
+import { registerWorkItemService } from './work-item-service';
+import { createMyWorkOps } from '../workspaces/my-work-ops';
+
+/** What `server/index.ts` hands over besides the REST route deps. One field per line. */
+export interface RpcServerContext {
+    dataDir: string;
+    store: ChatServiceDeps['store'];
+    getLocalBaseUrl: () => string;
+    /** Values for ServerService.GetServer. */
+    server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
+    /** Values for DeviceService pairing. */
+    devices: Omit<DeviceServiceDeps, 'dataDir'>;
+    canvases: DocumentServiceDeps['canvases'];
+    canvasExtensions: NonNullable<DocumentServiceDeps['canvasExtensions']>;
+    notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
+    scheduleManager: AutomationServiceDeps['manager'];
+    teamsChats: MessagingServiceDeps;
+    getWsServer: GitServiceDeps['getWsServer'];
+    notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
+    autoPullManager: GitServiceDeps['autoPullManager'];
+    runtimeConfig: SettingServiceDeps['runtimeConfig'];
+    deps: RpcRouteDeps;
+}
+
+export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext): void {
+    const { deps } = ctx;
+
+    registerAdminService(router, {
+        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        admin: deps.admin,
+    });
+
+    registerAutomationService(router, {
+        dataDir: ctx.dataDir,
+        store: ctx.store,
+        manager: ctx.scheduleManager,
+        chats: createChatAutomations(deps.chatAutomations),
+        dreams: deps.dreams,
+    });
+
+    const chatRpc = registerChatService(router, {
+        dataDir: ctx.dataDir,
+        store: ctx.store,
+        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
+        activity: deps.chatActivity,
+        canvasExtensions: ctx.canvasExtensions,
+        chatActions: deps.chatActions,
+        chatGroups: deps.chatGroups,
+        chatSettings: deps.chatSettings,
+        chatUpdates: deps.chatUpdates,
+        promptSuggestions: deps.promptSuggestions,
+        queue: deps.queue,
+        ralphSessions: deps.ralphSessions,
+        reads: deps.chatReads,
+        repoChatHistory: deps.repoChatHistory,
+        skills: deps.extensions.skills,
+        turnActions: deps.turnActions,
+    });
+
+    registerCommentService(router, deps.comments);
+
+    registerDeviceService(router, {
+        dataDir: ctx.dataDir,
+        ...ctx.devices,
+    });
+
+    registerDocumentService(router, {
+        store: ctx.store,
+        canvases: ctx.canvases,
+        canvasExtensions: ctx.canvasExtensions,
+        notes: ctx.notes,
+    });
+
+    registerEnvironmentService(router, {
+        dataDir: ctx.dataDir,
+        store: ctx.store,
+        onProjectChanged: deps.projects.onProjectChanged,
+    });
+
+    registerExtensionService(router, {
+        ...deps.extensions,
+        canvasExtensions: ctx.canvasExtensions,
+    });
+
+    registerFileService(router, {
+        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        notes: ctx.notes,
+        projectFiles: deps.projectFiles,
+        repos: deps.repoFiles,
+        tasks: deps.tasks,
+    });
+
+    registerGitService(router, {
+        store: ctx.store,
+        dataDir: ctx.dataDir,
+        getWsServer: ctx.getWsServer,
+        notesGitTimerManager: ctx.notesGitTimerManager,
+        autoPullManager: ctx.autoPullManager,
+        ...deps.gitWrites,
+    });
+
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats);
+
+    const projectRpc = registerProjectService(router, deps.projects);
+
+    if (deps.providers) {
+        registerProviderService(router, deps.providers);
+    }
+
+    registerPullRequestService(router, {
+        actions: deps.pullRequestActions,
+    });
+
+    registerRemoteServerService(router, {
+        remoteServers: deps.remoteServers,
+    });
+
+    registerSandboxService(router, deps.sandboxes);
+
+    registerServerService(router, {
+        ...ctx.server,
+        dataDir: ctx.dataDir,
+        stats: deps.stats,
+    });
+
+    registerSettingService(router, {
+        ...deps.preferences,
+        runtimeConfig: ctx.runtimeConfig,
+    });
+
+    registerWorkItemService(router, {
+        ops: deps.workItems,
+        myWork: createMyWorkOps(ctx.dataDir),
+    });
+
+    // EventService fans in the other services' watches, so it registers last.
+    router.service(EventService, createEventService({
+        watchChat: chatRpc.watchChat,
+        watchChats: chatRpc.watchChats,
+        watchMessages: messagingRpc.watchMessages,
+        watchProjects: projectRpc.watchProjects,
+    }));
+}

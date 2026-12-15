@@ -14,7 +14,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
-import { registerGitAutoPullRoutes } from '../../src/server/routes/api-git-auto-pull-routes';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { AutoPullManager, type AutoPullPreference, type AutoPullWorkspace } from '../../src/server/git/auto-pull-manager';
 import { writeAutoPullState } from '../../src/server/git/auto-pull-state';
 import type { Route } from '../../src/server/types';
@@ -51,12 +51,9 @@ describe('GET /api/workspaces/:id/git/auto-pull', () => {
         const routes: Route[] = [];
         const store = createMockProcessStore();
         (store.getWorkspaces as any).mockImplementation(async () => workspaces);
-        registerGitAutoPullRoutes({
-            routes,
+        registerGitRestRoutes(routes, {
             store,
-            autoPullManager: {
-                getStatus: (id: string) => manager.getStatus(id),
-            } as unknown as AutoPullManager,
+            autoPullManager: { getStatus: (id: string) => manager.getStatus(id) },
         });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);

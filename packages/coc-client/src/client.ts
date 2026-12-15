@@ -1,4 +1,4 @@
-import { AdminClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkspacesClient } from './domains';
+import { AdminClient, ExplorerClient, LanguageServersClient, MemoryClient, NotesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, SyncClient, TasksClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -6,9 +6,7 @@ import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } 
 export class CocClient {
   readonly options: NormalizedCocClientOptions;
   readonly admin: AdminClient;
-  readonly canvases: CanvasesClient;
   readonly explorer: ExplorerClient;
-  readonly git: GitClient;
   readonly languageServers: LanguageServersClient;
   readonly memory: MemoryClient;
   readonly notes: NotesClient;
@@ -16,7 +14,6 @@ export class CocClient {
   readonly pullRequests: PullRequestsClient;
   readonly queue: QueueClient;
   readonly schedules: SchedulesClient;
-  readonly servers: ServersClient;
   readonly tasks: TasksClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
@@ -29,9 +26,7 @@ export class CocClient {
     this.options = normalizeOptions(options);
     this.transport = new HttpTransport(this.options);
     this.admin = new AdminClient(this.transport, this.options);
-    this.canvases = new CanvasesClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
-    this.git = new GitClient(this.transport);
     this.languageServers = new LanguageServersClient(this.transport);
     this.memory = new MemoryClient(this.transport);
     this.notes = new NotesClient(this.transport);
@@ -39,7 +34,6 @@ export class CocClient {
     this.pullRequests = new PullRequestsClient(this.transport);
     this.queue = new QueueClient(this.transport);
     this.schedules = new SchedulesClient(this.transport);
-    this.servers = new ServersClient(this.transport);
     this.tasks = new TasksClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;

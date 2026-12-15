@@ -14,8 +14,9 @@
 import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
-import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult } from '@plusplusoneplusplus/coc-client';
+import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { sandboxesApi } from '../../api/sandboxes';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
     applySandboxChat,
@@ -367,7 +368,7 @@ function RestoreSandbox({ chat, onChanged }: { chat: RemoteProjectChat; onChange
         setBusy(true);
         setError(null);
         try {
-            await getCocClientFor(chat.baseUrl).request(`/sandboxes/${encodeURIComponent(chat.sandboxId)}/restore`, { method: 'POST' });
+            await sandboxesApi(chat.baseUrl).restore(chat.sandboxId);
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not restore the sandbox.'));
@@ -498,8 +499,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
     const [busy, setBusy] = useState<'pr' | 'apply' | 'close' | 'add' | null>(null);
     const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const remote = getCocClientFor(chat.baseUrl);
-    const sandboxPath = `/sandboxes/${encodeURIComponent(chat.sandboxId)}`;
+    const remote = sandboxesApi(chat.baseUrl);
     useEffect(() => {
         if (!summary || summary.problems.length > 0) return;
         const timer = window.setTimeout(() => setSummary(null), SANDBOX_RESULT_MS);
@@ -510,8 +510,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         setError(null);
         setSummary(null);
         try {
-            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: {} });
-            setSummary({ kind: 'pr', ...summarizePullRequests(res.results) });
+            setSummary({ kind: 'pr', ...summarizePullRequests(await remote.createPullRequests(chat.sandboxId)) });
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
@@ -537,7 +536,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         setError(null);
         setSummary(null);
         try {
-            const res = await remote.request<{ repo: SandboxRepo }>(`${sandboxPath}/repos`, { method: 'POST', body: { repo: name } });
+            const res = await remote.addRepo(chat.sandboxId, name);
             const setup = res.repo.setup;
             setSummary({ kind: 'add', done: `Added ${res.repo.name}`, problems: setup && !setup.ok ? [`${res.repo.name}'s setup command failed; ask the chat to finish the setup`] : [] });
             onChanged();
@@ -557,7 +556,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         setError(null);
         setSummary(null);
         // Hosts without the check: judge from the listing (chats only).
-        const check = asCloseCheck(await remote.request<unknown>(`${sandboxPath}/close-check`).catch(() => null)) ?? closeCheckFromListing(chat);
+        const check = asCloseCheck(await remote.closeCheck(chat.sandboxId).catch(() => null)) ?? closeCheckFromListing(chat);
         if (closeCheckNeedsConfirm(check)) {
             setBusy(null);
             setConfirmClose(check);
@@ -571,7 +570,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         setError(null);
         setSummary(null);
         try {
-            await remote.request(`${sandboxPath}/park`, { method: 'POST', body: stopChats ? { stopChats: true } : {} });
+            await remote.park(chat.sandboxId, stopChats);
             await updateProjectThreads(project.workspaceId, { threadId: `sandbox:${chat.id}`, resolved: true }).catch(() => undefined);
             onChanged();
         } catch (err) {
