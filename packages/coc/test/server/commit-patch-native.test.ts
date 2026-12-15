@@ -137,7 +137,7 @@ const timer = setInterval(() => {
         }
     });
 
-    it('preserves root/ordinary/merge git-show behavior and literal file selection across workspaces', async () => {
+    it('diffs root/ordinary/merge commits against their first parent with literal file selection across workspaces', async () => {
         const one = fixture('one'), two = fixture('two');
         expect(git(one.root, 'show', '--format=', '--patch', one.head, '--', '[ab].txt')).toContain('+glob');
         // A workspace can point at another clone while retaining its ID.
@@ -157,11 +157,18 @@ const timer = setInterval(() => {
         const head = git(one.root, 'rev-parse', 'HEAD');
         const side = git(one.root, 'commit-tree', 'HEAD^{tree}', '-p', one.head, '-m', 'side');
         const merge = git(one.root, 'commit-tree', 'HEAD^{tree}', '-p', one.head, '-p', side, '-m', 'merge');
-        for (const commit of [one.head, head, merge]) {
+        for (const commit of [one.head, head]) {
             const result = await request(`/api/workspaces/one/git/commits/${commit}/diff`);
             expect(result).toEqual({ status: 200, body: { diff: git(one.root, 'show', '--format=', '--patch', '-M', '-C', commit) } });
         }
+        // git show's combined diff of a clean merge is empty, but the commit's
+        // file list is first-parent, so the diff must be too.
         expect(git(one.root, 'show', '--format=', '--patch', merge)).toBe('');
+        const mergeDiff = await request(`/api/workspaces/one/git/commits/${merge}/diff`);
+        expect(mergeDiff).toEqual({ status: 200, body: { diff: git(one.root, 'diff', '-M', '-C', one.head, merge) } });
+        expect(mergeDiff.body.diff).toContain('+ordinary');
+        const mergeFile = await request(`/api/workspaces/one/git/commits/${merge}/files/${encodeURIComponent('[ab].txt')}/diff`);
+        expect(mergeFile.body.diff).toContain('+ordinary');
     });
 
     it('lists root/merge metadata and literal rename paths without stale workspace caches', async () => {
