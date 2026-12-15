@@ -6,7 +6,7 @@
  * Starting a chat:
  *   1. collect the members' repo URLs (`WorkspaceInfo.remoteUrl`) and read-only flags,
  *   2. create the sandbox with `origin = {server: <this server's identity>, project}`:
- *      `POST <remote>/api/sandboxes`, or this server's `SandboxService` in-process
+ *      `SandboxService.CreateSandbox` on the remote, or this server's `SandboxService` in-process
  *      (`local: true`, so the hosting switch doesn't apply),
  *   3. record a link here (`documents` collection `remote-project-chats`, keyed by project),
  *   4. once the sandbox is `ready`, queue the first message in its workspace: on a remote
@@ -23,7 +23,7 @@
  * Step 4 runs from one background job (`remote-project-chats:advance`) that
  * polls every preparing link, so it survives restarts. The first message stays
  * in the link only until it is queued. Listing merges the links with the
- * remote's live `GET /api/sandboxes?origin=` answer; an unreachable remote
+ * remote's live `SandboxService.ListSandboxes(origin)` answer; an unreachable remote
  * leaves the links as last known, flagged offline.
  */
 
@@ -55,6 +55,8 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
+import { ConnectError } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, createSandboxRequestMessage, sandboxJson, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
 import { threadRunSummary } from './thread-run-reports';
 
 const COLLECTION = 'remote-project-chats';
@@ -748,10 +750,17 @@ export class RemoteProjectChats {
             label: server.label,
             reachable: !!baseUrl,
             baseUrl,
-            create: async body => (await this.request(baseUrl!, '/api/sandboxes', { method: 'POST', body }))?.sandbox,
-            get: async id => (await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}`))?.sandbox,
-            list: async origin => (await this.request(baseUrl!, `/api/sandboxes?origin=${encodeURIComponent(origin)}`))?.sandboxes ?? [],
-            purge: async id => { await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}?purge=true`, { method: 'DELETE' }); },
+            create: async body => sandboxJson((await this.sandboxClient(baseUrl!).createSandbox(
+                createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError)).sandbox!) as SandboxInfo,
+            get: async id => {
+                try {
+                    const { sandbox } = await this.sandboxClient(baseUrl!).getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
+                    return sandbox ? sandboxJson(sandbox) as SandboxInfo : undefined;
+                } catch (error) { return rpcError(error); }
+            },
+            list: async origin => (await this.sandboxClient(baseUrl!).listSandboxes({ origin }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError))
+                .sandboxes.map(s => sandboxJson(s) as SandboxInfo),
+            purge: async id => { await this.sandboxClient(baseUrl!).deleteSandbox({ id, purge: true }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError); },
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
             readResult: async (workspaceId, chat) => {
                 const { processId } = chat;
@@ -800,6 +809,11 @@ export class RemoteProjectChats {
         };
     }
 
+    /** The remote's SandboxService over Connect. */
+    private sandboxClient(baseUrl: string) {
+        return createCocClient(SandboxRpc, createCocTransport({ baseUrl, fetch: this.fetchImpl }));
+    }
+
     private async request(baseUrl: string, path: string, init?: { method: 'POST'; body: unknown } | { method: 'DELETE' }): Promise<any> {
         const res = await this.fetchImpl(`${baseUrl}${path}`, {
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -812,6 +826,11 @@ export class RemoteProjectChats {
         if (!res.ok) throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`);
         return body;
     }
+}
+
+/** A remote's refusal keeps its own message, like the REST error body did. */
+function rpcError(error: unknown): never {
+    throw error instanceof ConnectError ? new Error(error.rawMessage) : error;
 }
 
 function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: SandboxChat): boolean {
