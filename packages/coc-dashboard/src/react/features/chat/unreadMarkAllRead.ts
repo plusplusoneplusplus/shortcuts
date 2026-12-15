@@ -7,7 +7,7 @@ import { isUnseenGroupChat } from '../../repos/repoGroupChatRowLabels';
 import { getTaskCompletedAtIso } from './hooks/useUnseenChat';
 import { isChatTask, taskMatchesFilter } from './task-type-filter';
 import type { RailPinnedTab } from './rail-pinned-jobs';
-import { repoChatList } from '../../api/repoChatList';
+import { listRepoChatHistory } from './repoChatRows';
 
 export function unreadRailTaskVisible(task: any, tab: RailPinnedTab, excluded: Set<string>, archived?: ReadonlySet<string>): boolean {
     return !task.archived && !archived?.has(task.id) && taskMatchesFilter(task, excluded)
@@ -31,7 +31,7 @@ export async function markNativeUnreadRead({ client, workspaceId, tab, excluded,
     let offset = 0;
     for (;;) {
         signal.throwIfAborted();
-        const page = await repoChatList(client).history(workspaceId, { limit: 100, offset, unseen: true }, { signal });
+        const page = await listRepoChatHistory(client, workspaceId, { limit: 100, offset, unseen: true }, signal);
         signal.throwIfAborted();
         if (!Array.isArray(page.history) || (page.offset !== undefined && page.offset !== offset)
             || (page.hasMore && !page.history.length)) throw new Error('Could not read the full conversation list.');

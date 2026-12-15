@@ -129,6 +129,27 @@ export class PullRequestPreconditionError extends Error {
     }
 }
 
+/**
+ * Why a provider refused to turn on auto-merge:
+ * - `clean`: the PR can merge right now (no required checks or reviews
+ *   pending), so GitHub has nothing to wait for. Right after creation this
+ *   can pass once checks register.
+ * - `not-ready`: GitHub is still working out the PR's merge state.
+ * - `not-enabled`: the request was accepted but the PR shows no auto-merge.
+ * - `not-allowed`: auto-merge is off for the repository.
+ * - `draft`, `merge-method`, `permission`, `other`: as named.
+ */
+export type AutoMergeRefusalReason =
+    | 'clean' | 'not-ready' | 'not-enabled' | 'not-allowed' | 'draft' | 'merge-method' | 'permission' | 'other';
+
+/** The provider refused to enable auto-merge. `transient` refusals may pass if retried shortly. */
+export class AutoMergeRefusedError extends PullRequestPreconditionError {
+    constructor(message: string, readonly reason: AutoMergeRefusalReason, readonly transient: boolean) {
+        super(message);
+        this.name = 'AutoMergeRefusedError';
+    }
+}
+
 export type PullRequestStatus = 'open' | 'closed' | 'merged' | 'draft';
 
 export type ReviewVote =

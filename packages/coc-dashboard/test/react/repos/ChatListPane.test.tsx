@@ -2757,14 +2757,16 @@ describe('ChatListPane', () => {
             expect(window.confirm).toHaveBeenCalled();
         });
 
-        it('DELETE called when confirmed', async () => {
+        it('DeleteChat called when confirmed', async () => {
+            (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async () =>
+                new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
             renderPane({ history: [makeHistoryTask()], onMarkUnread: vi.fn(), workspaceId: 'ws-1' });
             fireEvent.contextMenu(document.querySelector('[data-task-id="h-1"]')!);
             fireEvent.click(screen.getByText(/Delete 1 chats/));
             await waitFor(() => {
                 expect(globalThis.fetch).toHaveBeenCalledWith(
-                    expect.stringContaining('/workspaces/ws-1/history/'),
-                    expect.objectContaining({ method: 'DELETE' }),
+                    expect.stringContaining('.ChatService/DeleteChat'),
+                    expect.objectContaining({ method: 'POST' }),
                 );
             });
         });

@@ -33,6 +33,25 @@ describe('detectPullRequestsInToolGroup', () => {
     });
 
     describe('create_pull_request results', () => {
+        it('carries a requested auto-merge that did not turn on, and the latest call decides', () => {
+            const refused = { ...CREATED_PR, autoMerge: { requested: true, enabled: false, reason: 'clean',
+                warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean' } };
+            const [pr] = detectPullRequestsInToolGroup([{ id: 'a', name: 'create_pull_request', result: JSON.stringify(refused) }]);
+            expect(pr.autoMergeNotice).toEqual({ reason: 'clean', warning: refused.autoMerge.warning });
+            const mcp = { content: [{ type: 'text', text: JSON.stringify(refused) }], isError: false };
+            expect(detectPullRequestsInToolGroup([{ id: 'm', name: 'mcp__coc_llm_tools__create_pull_request', result: mcp }])[0].autoMergeNotice)
+                .toMatchObject({ reason: 'clean' });
+            const enabled = { ...CREATED_PR, existing: true, autoMerge: { requested: true, enabled: true } };
+            const both = detectPullRequestsInToolGroup([
+                { id: 'a', name: 'create_pull_request', result: JSON.stringify(refused) },
+                { id: 'b', name: 'create_pull_request', result: JSON.stringify(enabled) },
+            ]);
+            expect(both).toHaveLength(1);
+            expect(both[0]).not.toHaveProperty('autoMergeNotice');
+            expect(detectPullRequestsInToolGroup([{ id: 'c', name: 'create_pull_request', result: CREATED_PR }])[0])
+                .not.toHaveProperty('autoMergeNotice');
+        });
+
         it.each([
             'create_pull_request',
             'mcp__coc_llm_tools__create_pull_request',

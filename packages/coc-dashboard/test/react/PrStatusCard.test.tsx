@@ -553,3 +553,31 @@ describe('PrStatusCard aggregate header status indicators', () => {
         expect(queryByTestId('pr-status-card-merge-status')).toBeNull();
     });
 });
+
+describe('PrStatusCard auto-merge notice', () => {
+    const notice = { warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean', reason: 'clean' };
+    const open = (item: PrStatusCardItem) => {
+        const view = render(<PrStatusCard items={[item]} />);
+        fireEvent.click(view.getByTestId('pr-status-card-toggle'));
+        return view;
+    };
+
+    it('shows the create_pull_request reason while the open PR has no auto-merge', () => {
+        const item = readyItem({ autoMergeNotice: notice });
+        const el = open(item).getByTestId(`pr-status-card-auto-merge-notice-${item.key}`);
+        expect(el.textContent).toContain('already clean');
+        expect(el.getAttribute('data-reason')).toBe('clean');
+    });
+
+    it('hides it once GitHub shows auto-merge on, or the PR is merged', () => {
+        const armed = readyItem({ autoMergeNotice: notice });
+        armed.pr = { ...armed.pr!, autoMerge: { enabled: true, state: 'armed' } };
+        const first = open(armed);
+        expect(first.queryByTestId(`pr-status-card-auto-merge-notice-${armed.key}`)).toBeNull();
+        first.unmount();
+        const merged = readyItem({ key: 'origin-1:102', autoMergeNotice: notice });
+        merged.pr = { ...merged.pr!, status: 'merged', mergedAt: '2026-12-15T00:00:00Z' };
+        expect(open(merged).queryByTestId(`pr-status-card-auto-merge-notice-${merged.key}`)).toBeNull();
+    });
+});
+
