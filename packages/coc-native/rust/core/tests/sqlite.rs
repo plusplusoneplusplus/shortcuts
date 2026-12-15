@@ -496,6 +496,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     .unwrap();
     assert_eq!(summaries.total, 1);
     assert_eq!(summaries.rows[0]["pending_ask_user_count"], Value::Integer(1));
+    assert_eq!(summaries.rows[0]["open_decision_count"], Value::Integer(0));
     assert_eq!(summaries.rows[0]["compaction_json"], Value::Text("{\"count\":2}".into()));
     assert_eq!(summaries.rows[0]["folder_id"], Value::Text("newer".into()));
     assert_eq!(summaries.rows[0]["last_reply_preview"], Value::Text("second".into()));

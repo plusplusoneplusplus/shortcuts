@@ -92,6 +92,11 @@ export async function forkChat(id: string, target?: ChatRpcTarget): Promise<stri
     return chat.id;
 }
 
+/** Answer a decision card with one of its options; the chat gets "Decision: … → <option>". */
+export async function answerDecision(client: CocClient, chatId: string, decisionId: string, option: string): Promise<void> {
+    await chatRpc(chatTargetForClient(client), c => c.answerQuestion({ chatId, questionId: decisionId, answer: option }));
+}
+
 /** Drop a message waiting in the chat's queue. */
 export async function deleteQueuedMessage(id: string, messageId: string, target?: ChatRpcTarget): Promise<void> {
     await chatRpc(target, c => c.deleteQueuedMessage({ chatId: id, id: messageId }));

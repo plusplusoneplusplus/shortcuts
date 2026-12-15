@@ -939,6 +939,8 @@ function formatAge(ms: number): string {
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
     const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    // Open decision cards wait on the user whether or not a turn runs.
+    const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
     const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
     return {
         processId: proc.id,
@@ -949,6 +951,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+        ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
         ...(resume ? { restartResumeAt: resume.firesAt } : {}),
     };

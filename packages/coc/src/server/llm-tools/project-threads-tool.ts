@@ -208,7 +208,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
             status: isPaused(entry.id, entry.status) ? 'paused (continues when the project resumes)'
-                : (entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+                : ((entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0) || (entry.openDecisionCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
             resolved: !isPaused(entry.id, entry.status) && isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
