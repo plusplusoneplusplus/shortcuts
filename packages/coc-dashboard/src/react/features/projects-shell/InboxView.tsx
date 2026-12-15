@@ -22,8 +22,13 @@ import { panelThreads, sandboxChatState, sandboxThreadState } from './ProjectVie
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 
 export const INBOX_REFRESH_MS = 10000;
+/** Safety re-read while this server signals chat and sandbox changes. */
+export const INBOX_SIGNALLED_REFRESH_MS = 30_000;
+/** Least time between two signalled re-reads. */
+export const INBOX_SIGNAL_GAP_MS = 3_000;
 export const INBOX_LIMIT = 200;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Statuses read on their own, so a long-running chat is never pushed off the recent page. */
@@ -142,9 +147,11 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
     useEffect(() => {
         let live = true;
         let pending = false;
+        let loadedAt = 0;
         const load = async () => {
             if (pending) return;
             pending = true;
+            loadedAt = Date.now();
             try {
                 const processes = chatReads(getSpaCocClient());
                 const current = ownersRef.current;
@@ -168,8 +175,27 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
             }
         };
         void load();
-        const timer = window.setInterval(() => { if (!backgroundRefreshPaused()) void load(); }, INBOX_REFRESH_MS);
-        return () => { live = false; window.clearInterval(timer); };
+        const client = getSpaCocClient();
+        let trailing: number | undefined;
+        const onSignal = () => {
+            if (backgroundRefreshPaused() || trailing !== undefined) return;
+            trailing = window.setTimeout(() => {
+                trailing = undefined;
+                if (live) void load();
+            }, Math.max(0, loadedAt + INBOX_SIGNAL_GAP_MS - Date.now()));
+        };
+        const unsubscribe = [subscribeServerChanges(client, 'chats', onSignal), subscribeServerChanges(client, 'sandboxes', onSignal)];
+        const timer = window.setInterval(() => {
+            if (backgroundRefreshPaused()) return;
+            if (serverChangesLive(client) && Date.now() - loadedAt < INBOX_SIGNALLED_REFRESH_MS) return;
+            void load();
+        }, INBOX_REFRESH_MS);
+        return () => {
+            live = false;
+            window.clearInterval(timer);
+            window.clearTimeout(trailing);
+            for (const stop of unsubscribe) stop();
+        };
     }, [ownersKey, active]);
     return items;
 }

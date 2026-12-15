@@ -28,7 +28,7 @@ export function topicsOfServerMessage(message: { type: string }): ChangeTopic[] 
             return ['chats', 'projects'];
         case 'workspace-topology-changed':
         case 'server-topology-changed':
-            return ['chats', 'projects'];
+            return ['chats', 'projects', 'sandboxes'];
         case 'project-order-changed':
             return ['projects'];
         default:
