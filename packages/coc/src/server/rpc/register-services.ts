@@ -147,7 +147,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerRemoteServerService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        remoteServers: deps.remoteServers,
     });
 
     registerSandboxService(router, {

@@ -1,0 +1,99 @@
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerSandboxService } from '../../src/server/rpc/sandbox-service';
+
+/** Canned REST answers keyed by `METHOD path?query`; anything else is a 404. */
+type Routes = Record<string, { status?: number; json: unknown }>;
+
+describe('Connect RPC: SandboxService', () => {
+    let routes: Routes;
+    let requests: { method: string; url: string; body: unknown }[];
+    let restServer: http.Server;
+    let rpcServer: http.Server;
+    let baseUrl: string;
+
+    beforeEach(async () => {
+        routes = {};
+        requests = [];
+        restServer = http.createServer((req, res) => {
+            let body = '';
+            req.on('data', c => { body += c; });
+            req.on('end', () => {
+                requests.push({ method: req.method ?? '', url: req.url ?? '', body: body ? JSON.parse(body) : undefined });
+                const hit = routes[`${req.method} ${req.url}`];
+                const text = typeof hit?.json === 'string';
+                res.writeHead(hit?.status ?? (hit ? 200 : 404), { 'content-type': text ? 'text/plain' : 'application/json' });
+                res.end(text ? hit!.json as string : JSON.stringify(hit ? hit.json : { error: 'Workspace not found' }));
+            });
+        });
+        await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
+        const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
+        const handleRpc = createRpcHandler(router => {
+            registerSandboxService(router, { getLocalBaseUrl: () => restUrl });
+        });
+        rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
+        baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
+    });
+
+    afterEach(async () => {
+        for (const server of [rpcServer, restServer]) {
+            server.closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+    });
+
+    const sandboxes = () => createCocClient(SandboxService, createCocTransport({ baseUrl }));
+
+    const row = {
+        id: 'abc123', title: 'Fix export', status: 'parked', branch: 'claude/fix', repos: ['shortcuts'], availableRepos: ['coc-ios'],
+        usedBy: { local: false, server: 'mac-id', serverLabel: 'Mac', projectId: 'p1' },
+        chats: [{ processId: 'c1', title: 'Fix', status: 'running', pendingAskUserCount: 1, activityAt: '2026-12-13T06:00:00.000Z' }],
+        pullRequests: [{ name: 'shortcuts', url: 'https://example.test/pr/1' }],
+        sizeBytes: 1234, createdAt: '2026-12-13T05:00:00.000Z', activityAt: '2026-12-13T06:00:00.000Z', parkedAt: '2026-12-13T06:10:00.000Z',
+    };
+
+    it('lists sandboxes from the overview', async () => {
+        routes['GET /api/sandboxes/overview'] = { json: { sandboxes: [row] } };
+        const [s] = (await sandboxes().listSandboxes({})).sandboxes;
+        expect(s).toMatchObject({
+            id: 'abc123', state: SandboxState.PARKED, repos: ['shortcuts'], availableRepos: ['coc-ios'], local: false,
+            serverId: 'mac-id', serverLabel: 'Mac', projectId: 'p1', sizeBytes: 1234n,
+        });
+        expect(s.chats[0]).toMatchObject({ chatId: 'c1', waitingOnYou: true, status: 'running' });
+        expect(s.pullRequests[0]).toMatchObject({ repo: 'shortcuts', url: 'https://example.test/pr/1' });
+        expect(s.parkedAt?.seconds).toBe(BigInt(Date.parse(row.parkedAt) / 1000));
+    });
+
+    it('maps capacity, and restores, adds a repo, opens PRs and deletes through REST', async () => {
+        routes['GET /api/sandboxes/status'] = { json: {
+            version: 1, state: 'low-disk', enabled: true, capacity: { max: 5, active: 2, preparing: 1, parked: 3 },
+            perRepo: { default: 2, usage: [] }, disk: { location: '/s', freeBytes: 10, minFreeBytes: 20, cacheBytes: 0 }, cachedRepos: [], auth: [],
+        } };
+        expect(await sandboxes().getSandboxCapacity({})).toMatchObject({
+            state: SandboxCapacityState.LOW_DISK, max: 5, active: 2, preparing: 1, parked: 3, maxPerRepo: 2, freeBytes: 10n, minFreeBytes: 20n,
+        });
+        routes['GET /api/sandboxes/overview'] = { json: { sandboxes: [{ ...row, status: 'ready' }] } };
+        routes['POST /api/sandboxes/abc123/restore'] = { json: { sandbox: {} } };
+        expect((await sandboxes().restoreSandbox({ id: 'abc123' })).sandbox?.state).toBe(SandboxState.READY);
+        routes['POST /api/sandboxes/abc123/repos'] = { status: 201, json: { sandbox: {}, repo: {} } };
+        await sandboxes().addSandboxRepo({ id: 'abc123', repo: 'coc-ios' });
+        expect(requests.at(-2)).toMatchObject({ method: 'POST', url: '/api/sandboxes/abc123/repos', body: { repo: 'coc-ios' } });
+        routes['POST /api/sandboxes/abc123/pr'] = { json: { sandbox: {}, results: [
+            { name: 'shortcuts', outcome: 'created', url: 'u' }, { name: 'coc-ios', outcome: 'uncommitted', error: 'dirty' },
+        ] } };
+        const { results } = await sandboxes().createSandboxPullRequests({ id: 'abc123' });
+        expect(results.map(r => [r.repo, r.outcome, r.error])).toEqual([
+            ['shortcuts', SandboxPullRequestOutcome.CREATED, ''], ['coc-ios', SandboxPullRequestOutcome.UNCOMMITTED, 'dirty'],
+        ]);
+        routes['DELETE /api/sandboxes/abc123?force=true'] = { json: { sandbox: {} } };
+        await sandboxes().deleteSandbox({ id: 'abc123', force: true });
+        routes['DELETE /api/sandboxes/abc123'] = { status: 409, json: { error: 'chats still run' } };
+        await expect(sandboxes().deleteSandbox({ id: 'abc123' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(sandboxes().restoreSandbox({ id: '../x' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+});

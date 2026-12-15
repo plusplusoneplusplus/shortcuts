@@ -67,7 +67,7 @@ describe('ThreadPrChip', () => {
         expect(chip.textContent).toBe('#3Unknown');
         expect(chip.getAttribute('data-state')).toBe('');
         expect(screen.getByTestId('projects-thread-pr-state').getAttribute('data-source')).toBe('unknown');
-        expect(chip.getAttribute('title')).toBe('other #3 · Unknown (live status unavailable)');
+        expect(chip.getAttribute('aria-label')).toBe('other #3 · Unknown (live status unavailable)');
         expect(getForOrigin).not.toHaveBeenCalled();
     });
 
@@ -75,7 +75,7 @@ describe('ThreadPrChip', () => {
         render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'other', state: 'merged' }} />);
         const chip = screen.getByTestId('projects-thread-pr');
         expect(chip.getAttribute('data-state')).toBe('merged');
-        expect(chip.getAttribute('title')).toBe('other #4 · Merged (last reported, live status unavailable)');
+        expect(chip.getAttribute('aria-label')).toBe('other #4 · Merged (last reported, live status unavailable)');
         const pill = screen.getByTestId('projects-thread-pr-state');
         expect(pill.textContent).toBe('Merged');
         expect(pill.getAttribute('data-source')).toBe('stored');
@@ -142,14 +142,63 @@ describe('ThreadPrChip state pill', () => {
         render(<ThreadPrChip pr={{ workspaceId: 'ws1', number: '9' }} />);
         await waitFor(() => expect(screen.getByTestId('projects-thread-pr-state').getAttribute('data-source')).toBe('unknown'));
         expect(screen.getByTestId('projects-thread-pr-state').textContent).toBe('Unknown');
-        expect(screen.getByTestId('projects-thread-pr').getAttribute('title')).toBe('#9 · Unknown (live status unavailable)');
+        expect(screen.getByTestId('projects-thread-pr').getAttribute('aria-label')).toBe('#9 · Unknown (live status unavailable)');
     });
 
     it('keeps the stored state, marked as last reported, when the live read fails', async () => {
         getForOrigin.mockRejectedValue(new Error('offline'));
         render(<ThreadPrChip pr={{ url: 'https://github.com/o/r/pull/9', name: 'r', state: 'open' }} />);
-        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('title')).toBe('r #9 · Open (last reported, live status unavailable)'));
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('aria-label')).toBe('r #9 · Open (last reported, live status unavailable)'));
         expect(screen.getByTestId('projects-thread-pr-state').getAttribute('data-source')).toBe('stored');
+    });
+});
+
+describe('ThreadPrChip hover card', () => {
+    beforeEach(() => {
+        clearLinkChipCache();
+        getForOrigin.mockReset();
+        getChecksForOrigin.mockReset();
+    });
+
+    it('shows title, repo, author, age, diff size, files, state and CI on hover', async () => {
+        getForOrigin.mockResolvedValue({
+            id: '9', number: 9, title: 'Fix the thing', status: 'open', url: 'https://github.com/o/r/pull/9', sourceBranch: 'a', targetBranch: 'main',
+            createdAt: new Date(Date.now() - 16 * 60_000).toISOString(),
+            author: { id: 1, displayName: 'octocat', avatarUrl: 'https://example.com/a.png' },
+            diffStats: { additions: 971, deletions: 2611, changedFiles: 67 },
+        });
+        getChecksForOrigin.mockResolvedValue({ checks: [{ id: '1', name: 'ci', status: 'running', source: 'github-checks' }] });
+        render(<ThreadPrChip pr={{ url: 'https://github.com/o/r/pull/9', name: 'r' }} />);
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('data-state')).toBe('open'));
+        fireEvent.mouseEnter(screen.getByTestId('pr-hover-trigger'));
+        const card = await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(screen.getByTestId('pr-card-title').textContent).toBe('Fix the thing');
+        expect(card).toHaveTextContent('o/r #9');
+        expect(screen.getByTestId('pr-card-author')).toHaveTextContent('octocat');
+        expect(card).toHaveTextContent('16m ago');
+        expect(screen.getByTestId('pr-card-diff').textContent).toBe('+971−2,611·67 files');
+        expect(card).toHaveTextContent('67 files');
+        expect(screen.getByTestId('pr-card-state').textContent).toBe('Open');
+        expect(screen.getByTestId('pr-card-ci').textContent).toBe('Checks running');
+    });
+
+    it('shows the repo and last reported state when the PR\'s repo is not registered', async () => {
+        render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'repo', state: 'merged' }} />);
+        fireEvent.mouseEnter(screen.getByTestId('pr-hover-trigger'));
+        const card = await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(card).toHaveTextContent('other/repo #4');
+        expect(card).toHaveTextContent("isn't added to CoC");
+        expect(screen.getByTestId('pr-card-state').textContent).toBe('Merged');
+        expect(screen.queryByTestId('pr-card-ci')).toBeNull();
+    });
+
+    it('closes the card when the pointer leaves', async () => {
+        render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'repo' }} />);
+        const trigger = screen.getByTestId('pr-hover-trigger');
+        fireEvent.mouseEnter(trigger);
+        await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        fireEvent.mouseLeave(trigger);
+        await waitFor(() => expect(screen.queryByTestId('link-chip-pr-card')).toBeNull());
     });
 });
 
