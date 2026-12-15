@@ -503,9 +503,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const payload = task.payload as unknown as ChatPayload;
                 task.processId = payload.processId;
                 try {
+                    // The message never reached the agent, so the chat is
+                    // stopped, not done: `completed` would report a reply that
+                    // was never given.
                     const current = await getProcessInfo(this.store, payload.processId!);
                     if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
-                        await this.store.updateProcess(payload.processId!, { status: 'completed' });
+                        await this.store.updateProcess(payload.processId!, { status: 'cancelled', endTime: new Date() });
                     }
                 } catch (err) {
                     logger.debug(LogCategory.AI, `[QueueExecutor] Failed to update process status for cancelled task ${task.id}: ${err instanceof Error ? err.message : String(err)}`);

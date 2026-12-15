@@ -2390,8 +2390,8 @@ describe('ClaudeSDKService.sendMessage', () => {
     });
 
     it('runs Claude with the chat environment variables over the server environment', async () => {
-        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
-        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success', result: 'ok' }]));
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success', result: 'ok' }]));
 
         await svc.sendMessage({ prompt: 'test', environmentVariables: { COC_TEST_STAGE: 'ci' } });
         await svc.sendMessage({ prompt: 'test' });
@@ -2480,7 +2480,7 @@ describe('ClaudeSDKService.sendMessage', () => {
 
     it('creates new Claude sessions with the caller-visible sessionId', async () => {
         queryFn.mockReturnValueOnce(makeMessages([
-            { type: 'result', subtype: 'success' },
+            { type: 'result', subtype: 'success', result: 'ok' },
         ]));
 
         let createdSessionId = '';
@@ -2499,7 +2499,7 @@ describe('ClaudeSDKService.sendMessage', () => {
 
     it('resumes existing Claude sessions instead of starting a fresh transcript', async () => {
         queryFn.mockReturnValueOnce(makeMessages([
-            { type: 'result', subtype: 'success', session_id: 'existing-session' },
+            { type: 'result', subtype: 'success', result: 'ok', session_id: 'existing-session' },
         ]));
 
         const result = await svc.sendMessage({
@@ -2517,7 +2517,7 @@ describe('ClaudeSDKService.sendMessage', () => {
     it('persists the provider-emitted session_id when Claude returns one', async () => {
         queryFn.mockReturnValueOnce(makeMessages([
             { type: 'system', subtype: 'init', session_id: 'provider-session' },
-            { type: 'result', subtype: 'success', session_id: 'provider-session' },
+            { type: 'result', subtype: 'success', result: 'ok', session_id: 'provider-session' },
         ]));
 
         const createdSessionIds: string[] = [];
@@ -2788,7 +2788,7 @@ describe('ClaudeSDKService.sendMessage', () => {
                         overageStatus: 'allowed',
                     },
                 },
-                { type: 'result', subtype: 'success' },
+                { type: 'result', subtype: 'success', result: 'ok' },
             ]));
 
             const result = await svc.sendMessage({ prompt: 'test' });
@@ -2880,7 +2880,7 @@ describe('ClaudeSDKService.sendMessage', () => {
             permissionDeniedFrame('WebFetch', {
                 tool_input: { url: 'https://example.com/SECRET_TOOL_INPUT' },
             }),
-            { type: 'result', subtype: 'success' },
+            { type: 'result', subtype: 'success', result: 'ok' },
         ]));
 
         const result = await svc.sendMessage({ prompt: 'fetch a page' });
@@ -2905,7 +2905,7 @@ describe('ClaudeSDKService.sendMessage', () => {
                 decision_reason_type: 'rule',
                 decision_reason: 'Blocked by disallowedTools',
             }),
-            { type: 'result', subtype: 'success' },
+            { type: 'result', subtype: 'success', result: 'ok' },
         ]));
 
         // CoC disables the native AskUserQuestion whenever its own ask_user tool

@@ -264,7 +264,7 @@ describe('ClaudeSDKService background tasks', () => {
         expect(typeof call.prompt).not.toBe('string');
         await fake.whenInputClosed();
         expect(fake.recordedInput).toEqual([
-            { type: 'user', message: { role: 'user', content: 'hello there' }, parent_tool_use_id: null },
+            { type: 'user', message: { role: 'user', content: 'hello there' }, parent_tool_use_id: null, uuid: expect.any(String) },
         ]);
     });
 
