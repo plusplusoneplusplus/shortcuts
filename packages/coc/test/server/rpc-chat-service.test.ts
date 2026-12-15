@@ -798,6 +798,37 @@ describe('Connect RPC: ChatService', () => {
             expect(rest.map(r => [r.url, (r.body as { content?: string; images?: string[] }).images])).toEqual([['/api/processes/g1/message', ['data:image/png;base64,AA']]]);
         });
 
+        it('keeps attached files when a message is edited or retried', async () => {
+            const files = '\n\n<attached_file name="notes.txt" path="/tmp/notes.txt" type="text/plain" size="5">\nhello\n</attached_file>';
+            const sent = () => rest.filter(r => r.url === '/api/processes/g1/message').map(r => (r.body as { content?: string }).content);
+            const reset = (content: string) => {
+                turns.set('g1', [turn(0, 'user', content)]);
+                rest.length = 0;
+                turnCalls.length = 0;
+            };
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', 'x'));
+                return { body: { turnIndex: 0 } };
+            };
+            const update = (value?: string) => chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: value === undefined ? [] : [{ kind: { case: 'text', value } }] }, updateMask: { paths: ['text'] } });
+
+            // An edit sends the new text with the original files.
+            reset('Summarize this' + files);
+            await update('Summarize this briefly');
+            expect(sent()).toEqual(['Summarize this briefly' + files]);
+
+            // A files-only message retried with empty text sends its files.
+            reset(files.trimStart());
+            await update();
+            expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
+            expect(sent()).toEqual([files.trimStart()]);
+
+            // Text that already carries the blocks is sent as is, not doubled.
+            reset('Summarize this' + files);
+            await update('Summarize this' + files);
+            expect(sent()).toEqual(['Summarize this' + files]);
+        });
+
         it('turns a refused rewind into FailedPrecondition', async () => {
             rewindFailure = new APIError(409, 'Conversation must be idle', 'CONVERSATION_NOT_IDLE');
             const error = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a trip' } }] }, updateMask: { paths: ['text'] } }).catch(e => e as ConnectError);
