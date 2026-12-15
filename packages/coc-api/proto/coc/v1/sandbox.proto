@@ -452,6 +452,9 @@ message SandboxThread {
   repeated SandboxArtifact artifacts = 30;
   // Open decision cards its chat posted, waiting on the user.
   int32 open_decisions = 31;
+  // Branches that hold the work of a closed (PARKED) sandbox. Empty when the
+  // sandbox branch alone does.
+  repeated string kept_branches = 32;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

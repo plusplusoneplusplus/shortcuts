@@ -32,3 +32,4 @@ export * from './realtime/events';
 export * from './domains';
 export * from './prompt-delivery';
 export * from './file-preview-formats';
+export * from './ci-fix-prompt';

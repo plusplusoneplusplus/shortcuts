@@ -54,6 +54,22 @@ export function createPrStatusFetcher(options: { dataDir: string }): PrStatusFet
     };
 }
 
+/** Whether a pull request from `branch` of the repo at `repoUrl` was merged. Throws on read/login failures. */
+export type BranchMergedFetcher = (repoUrl: string, branch: string) => Promise<boolean>;
+
+export function createBranchMergedFetcher(options: { dataDir: string }): BranchMergedFetcher {
+    return async (repoUrl, branch) => {
+        const base = repoUrl.replace(/\.git$/, '').replace(/\/+$/, '');
+        // A made-up PR number gives the repo's identity; only the repo part is used.
+        const pr = parsePullRequestUrl(base.includes('dev.azure.com') || base.includes('visualstudio.com') ? `${base}/pullrequest/1` : `${base}/pull/1`);
+        if (!pr) {return false;}
+        const service = await createService(options.dataDir, pr);
+        const repo = pr.provider === 'github' ? pr.repoPath : pr.repoPath.split('/').pop() ?? pr.repoPath;
+        const found = await service.listPullRequests(repo, { status: 'merged', sourceBranch: branch, top: 10 });
+        return found.some(item => item.status === 'merged');
+    };
+}
+
 async function createService(dataDir: string, pr: PrIdentity): Promise<IPullRequestsService> {
     const [org, project, repo] = pr.repoPath.split('/');
     const remoteUrl = pr.provider === 'github'

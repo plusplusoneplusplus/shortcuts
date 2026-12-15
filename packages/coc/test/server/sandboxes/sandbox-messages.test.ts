@@ -19,6 +19,13 @@ describe('sandbox thread messages', () => {
         expect(roundTrip(thread).sandboxStatus).toBeUndefined();
     });
 
+    it('names the branches that hold a closed sandbox\'s work', () => {
+        const parked = { ...thread, branch: 'coc/old', sandboxStatus: 'parked' as const, keptBranches: ['coc/next'] };
+        expect(roundTrip(parked).keptBranches).toEqual(['coc/next']);
+        expect(sandboxThreadMessage(parked).runLocation?.branch).toBe('coc/next');
+        expect(roundTrip({ ...thread, branch: 'coc/old' }).keptBranches).toBeUndefined();
+    });
+
     it('says a thread\'s host is offline instead of leaving it unknown', () => {
         expect(roundTrip({ ...thread, online: false }).online).toBe(false);
         expect(roundTrip({ ...thread, online: true }).online).toBe(true);

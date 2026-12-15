@@ -438,7 +438,7 @@ export class RemoteProjectChats {
                     ...publicLink(link, host?.label),
                     online: live !== undefined,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
-                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? {
                         chatStatus: chat.status,
                         ...(chat.title ? { title: chat.title } : {}),
@@ -717,7 +717,7 @@ export class RemoteProjectChats {
                 parentProcessId: link.parentProcessId!,
                 link: {
                     ...publicLink(link, hostLabel),
-                    ...(sandbox ? { branch: sandbox.branch, sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
+                    ...(sandbox ? { branch: sandbox.branch, ...keptBranchesOf(sandbox), sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
                 },
                 ...run,
             });
@@ -1034,6 +1034,11 @@ function setupFailuresOf(sandbox: SandboxInfo): { setupFailures?: Array<{ name: 
 function otherChatsOf(sandbox: SandboxInfo | undefined, processId: string | undefined): { sandboxChats?: SandboxChat[] } {
     const others = (sandbox?.chats ?? []).filter(c => c.processId !== processId);
     return others.length > 0 ? { sandboxChats: others } : {};
+}
+
+/** Branches holding a parked sandbox's work; cleared once it is back. */
+function keptBranchesOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'keptBranches'> {
+    return sandbox.status === 'parked' && sandbox.keptBranches?.length ? { keptBranches: sandbox.keptBranches } : {};
 }
 
 function pullRequestsOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'pullRequests'> {

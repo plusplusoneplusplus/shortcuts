@@ -279,6 +279,8 @@ export interface SandboxInfo {
     error?: string;
     /** When the sandbox was parked (status `parked`). */
     parkedAt?: string;
+    /** Branches that hold work no merged pull request covers, when it was parked (the sandbox branch is one only if it holds work). */
+    keptBranches?: string[];
     /** The create request's retry key, when it had one. */
     requestId?: string;
     /** Checkout size in bytes, measured from Git while preparing. */
@@ -476,6 +478,8 @@ export interface RemoteProjectChat {
     /** Remote server's URL as this server reaches it; set while online. */
     baseUrl?: string;
     branch?: string;
+    /** Branches that hold the work of a parked sandbox, when that is more than `branch` (a chat worked in another worktree). */
+    keptBranches?: string[];
     /** Pull requests opened from the sandbox, per repo. */
     pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Repos whose setup command failed in the sandbox, with the end of its output. */

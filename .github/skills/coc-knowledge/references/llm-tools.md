@@ -229,6 +229,13 @@ router promotion and recovery. Other triggers/reviews keep ordinary priority.
 Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes require
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
+Both repair prompts come from one module, `coc-shared/src/coc/ci-fix-prompt.ts`
+(re-exported by the server's `ci-failure-prompt.ts` and the dashboard's
+`prAutoFixPrompt.ts`). A repair turn pushes, checks once that the push arrived and
+ends: no sleeping, polling or waiting for CI, because CoC wakes the thread again when
+a check fails (a new head SHA resets the attempt count and the old head's checks are
+ignored). It never reruns a run that is not for the PR's newest commit, and stops with
+a note when the failure is not caused by the PR.
 The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
 prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
 retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that
