@@ -537,13 +537,15 @@ export function projectThreadIdForChat(
     return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
 }
 
-/** A project sandbox chat link, as `projectThreadPageHash` reads it. */
+/** A project sandbox chat link (a `SandboxThread`), as `projectThreadPageHash` reads it. */
 export interface SandboxThreadLink {
     id: string;
-    processId?: string;
+    /** The linked chat. */
+    chatId?: string;
     workspaceId?: string;
     sandboxId?: string;
-    sandboxChats?: readonly { processId: string }[];
+    /** Other chats in the link's sandbox. */
+    sandboxChats?: readonly { chatId: string }[];
 }
 
 /**
@@ -562,8 +564,8 @@ export function projectThreadPageHash(
     href?: string | null,
 ): string | null {
     for (const link of sandboxLinks) {
-        if (link.processId === chatId) {return remoteChatHash(selectionId, link.id);}
-        if (link.sandboxChats?.some(c => c.processId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
+        if (link.chatId === chatId) {return remoteChatHash(selectionId, link.id);}
+        if (link.sandboxChats?.some(c => c.chatId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
     }
     const reference = href?.startsWith('#chat-references/') ? parseDashboardChatReference(href) : null;
     const workspace = reference?.workspaceId ?? '';
