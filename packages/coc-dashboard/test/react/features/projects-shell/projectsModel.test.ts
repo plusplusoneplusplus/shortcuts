@@ -28,6 +28,7 @@ import {
     readPinned,
     resolvePinned,
     threadState,
+    usageLimitRetryLine,
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
@@ -118,6 +119,14 @@ describe('threadState', () => {
         expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
         expect(threadState({ id: '1', status: 'cancelled' })).toBe('cancelled');
         expect(threadState({ id: '1', status: 'completed' })).toBe('done');
+    });
+    it('shows a failed chat that waits for a usage limit as waiting, other failures as failed', () => {
+        const retryAt = '2026-12-14T09:07:00Z';
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: retryAt })).toBe('limited');
+        expect(usageLimitRetryLine(retryAt)).toMatch(/^Retries at \d{1,2}:07/);
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: 'soon' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'running', usageLimitRetryAt: retryAt })).toBe('working');
     });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt } from '../../src/coc/usage-limit';
+import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, usageLimitWaitAt } from '../../src/coc/usage-limit';
 import type { ProviderQuotaResult, ProviderQuotaType } from '../../src/coc/contracts/admin';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
@@ -77,5 +77,20 @@ describe('getExhaustedQuotaResetAt', () => {
             { type: 'c', isUnlimitedEntitlement: false, remainingPercentage: 0, resetDate: '2026-12-10T00:00:00Z' },
         ]), NOW)).toBeUndefined();
         expect(getExhaustedQuotaResetAt(undefined, NOW)).toBeUndefined();
+    });
+});
+
+describe('usageLimitWaitAt', () => {
+    const retry = { firesAt: '2026-12-11T14:07:00Z', resetsAt: '2026-12-11T14:06:00Z' };
+
+    it('gives the retry time of a failed chat that waits for a known limit end', () => {
+        expect(usageLimitWaitAt('failed', retry)).toBe('2026-12-11T14:07:00Z');
+    });
+
+    it('needs the user when the retry is cancelled, has no known end, or the chat is not failed', () => {
+        expect(usageLimitWaitAt('failed', undefined)).toBeUndefined();
+        expect(usageLimitWaitAt('failed', { firesAt: retry.firesAt })).toBeUndefined();
+        expect(usageLimitWaitAt('failed', { firesAt: 'soon', resetsAt: 'x' })).toBeUndefined();
+        expect(usageLimitWaitAt('running', retry)).toBeUndefined();
     });
 });

@@ -90,6 +90,19 @@ describe('groupThreads', () => {
         expect(screen.getByRole('img', { name: 'Waiting on you' })).toHaveAttribute('data-thread-stage', 'waiting');
     });
 
+    it('lists a usage-limit wait as Waiting, calmly, after Failed', () => {
+        const rows: ThreadItem[] = [
+            { id: 'wait', title: 'Limited', state: 'limited', subtitle: 'Retries at 9:07 AM' },
+            { id: 'failed', title: 'Broken', state: 'failed', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting', ['wait']],
+        ]);
+        render(<ThreadList items={[rows[0]]} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Waiting' })).toHaveAttribute('data-thread-stage', 'limited');
+        expect(screen.getByText('Retries at 9:07 AM')).toBeInTheDocument();
+    });
+
     it('groups by date, newest first', () => {
         expect(groupThreads(items, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Today', ['a']],

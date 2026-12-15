@@ -281,7 +281,7 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
             }
             const key = threadParentKey(report.projectId, report.parentProcessId);
             const at = now();
-            const batch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
+            const batch: HeldBatch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
             if (!batch.items.has(receiptId)) {
                 batch.items.set(receiptId, { receipt: receiptId, result, at });
                 batch.lastAt = at;

@@ -885,6 +885,12 @@ failed parent delivery releases one safe child fallback. Review admission and se
 reconcile held notices. Later child turns and compaction retain direct notices. Non-Sentinel
 jobs use direct notices immediately. Failures use fixed text or a recognized usage-limit reset.
 
+While a project chat waits for a usage limit (`usageLimitWaitAt`), `ThreadRunReporter`
+holds thread results in memory instead of starting turns that would fail at once. Nothing
+is persisted: the report pass re-offers unreported runs after a restart. Held results leave
+together, in order, as one steered message into the retry turn, or into the turn of a user
+message or provider switch. A cancelled retry or a limit with no known end delivers as usual.
+
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at
 `repos/<workspaceId>/messaging-job-notices-native.json`: terminal turns persist as `pending`,
