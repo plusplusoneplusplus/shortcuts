@@ -20,8 +20,10 @@ import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
 import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getHostname } from '../../utils/config';
 import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
+import { getRepoGroup } from '../../repos/repoGroupService';
 import {
     applyQuickSwitcherRecents,
+    asProjectChat,
     buildQuickSwitcherItems,
     isEditableTarget,
     isQuickSwitcherShortcut,
@@ -51,6 +53,32 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
         status: str(entry.status), startTime: str(entry.startTime),
         pendingAskUserCount: typeof entry.pendingAskUserCount === 'number' ? entry.pendingAskUserCount : undefined,
     };
+}
+
+/**
+ * Each listed local project's own chat id, from the project details (the same
+ * lookup the project page uses). Read once per project while the dialog is
+ * open; a project with no own chat, or whose details fail, maps to nothing.
+ */
+export function useLocalProjectChats(projectIds: readonly string[]): ReadonlyMap<string, string> {
+    const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
+    const asked = useRef(new Set<string>());
+    const mounted = useRef(true);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const key = [...new Set(projectIds)].sort().join('\n');
+    useEffect(() => {
+        for (const id of key ? key.split('\n') : []) {
+            if (asked.current.has(id)) continue;
+            asked.current.add(id);
+            getRepoGroup(id)
+                .then(details => {
+                    const chatId = details.orchestratorProcessId;
+                    if (mounted.current && chatId) setFound(prev => new Map(prev).set(id, chatId));
+                })
+                .catch(() => { /* shown as an ordinary chat */ });
+        }
+    }, [key]);
+    return found;
 }
 
 const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Action' };
@@ -139,9 +167,12 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         online: r.row.online,
         type: r.row.type,
     })), [topology]);
+    const localProjects = useMemo(() => new Map(workspaces.filter(ws => ws.serverKind === 'local' && ws.type === 'group').map(ws => [ws.workspaceId, ws.label])), [workspaces]);
+    const projectChats = useLocalProjectChats(useMemo(() => [...chats.map(c => c.workspaceId), ...(searchState?.results ?? []).map(hit => hit.workspaceId)]
+        .filter(id => localProjects.has(id)), [chats, searchState, localProjects]));
     const items = useMemo(
-        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname(), projectsShell }), recents),
-        [workspaces, chats, recents, projectsShell],
+        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname(), projectsShell, projectChats }), recents),
+        [workspaces, chats, recents, projectsShell, projectChats],
     );
     const results = useMemo(() => {
         const filtered = items.filter(item => category === 'all' || item.kind === category);
@@ -153,18 +184,18 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     const key = `chat:${hit.processId}`;
                     const existing = merged.get(key);
                     const workspace = workspaces.find(ws => ws.serverKind === 'local' && ws.workspaceId === hit.workspaceId);
-                    const item: QuickSwitcherItem = existing?.item ?? {
+                    const item: QuickSwitcherItem = existing?.item ?? asProjectChat({
                         key, kind: 'chat', label: hit.processTitle || hit.promptPreview || 'Untitled chat',
                         hash: chatHash(hit.workspaceId, hit.processId),
                         detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? 'No project' : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
-                    };
+                    }, hit.workspaceId, projectChats, localProjects.get(hit.workspaceId), projectsShell);
                     merged.set(key, { item: { ...item, snippet: hit.snippet } });
                 }
             }
             return [...merged.values()].slice(0, 60);
         }
         return ranked;
-    }, [items, category, query, trimmedQuery, fullText, searchState, workspaces, now]);
+    }, [items, category, query, trimmedQuery, fullText, searchState, workspaces, now, projectChats, localProjects, projectsShell]);
 
     useEffect(() => { setActive(0); }, [query, category]);
     const selectedIndex = Math.min(active, Math.max(0, results.length - 1));

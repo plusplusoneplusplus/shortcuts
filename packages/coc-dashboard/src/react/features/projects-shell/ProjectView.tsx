@@ -82,6 +82,8 @@ import {
     panelThreadFromHash,
     prLabel,
     projectHash,
+    projectOwnChatHash,
+    turnIndexFromHash,
     timeAgo,
     remoteChatHash,
     type ShellChat,
@@ -1125,9 +1127,11 @@ export function OrchestratorPane({ project, menu }: { project: ShellProject; men
             </div>
         );
     } else if (orchestratorId) {
+        // An old chat link sent here keeps its `?turnIndex=`: jump to that turn.
         body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
-                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader />
+                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader
+                targetTurnIndex={turnIndexFromHash(window.location.hash)} />
         );
     } else {
         body = (
@@ -1189,18 +1193,25 @@ export interface ProjectViewProps {
     projectMenu?: ProjectHeaderMenu;
 }
 
-export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
+export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
+    // On a project's landing page the orchestrator is the open chat, so its
+    // Automation tab, artifacts and chat-scoped tabs show in the panel.
+    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
+    // A chat link to the project's own chat (old links, Search) opens the
+    // project page instead, which shows that chat under the project's header.
+    const ownChatLink = linkedTaskId !== null && linkedTaskId === orchestratorId;
+    const taskId = ownChatLink ? null : linkedTaskId;
+    useEffect(() => {
+        if (ownChatLink) window.location.replace(projectOwnChatHash(selection, window.location.hash));
+    }, [ownChatLink, selection]);
     // Projects always show Threads/Context; a plain chat or repo chat shows only
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
-    // On a project's landing page the orchestrator is the open chat, so its
-    // Automation tab, artifacts and chat-scoped tabs show in the panel.
-    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
     const panelChatId = taskId ?? (remoteChatId ? null : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);

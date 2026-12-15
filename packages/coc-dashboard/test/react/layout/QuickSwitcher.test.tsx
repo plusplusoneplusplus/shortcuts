@@ -7,13 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let mockEnabled = true;
+let mockProjectsShell = false;
 const summaries = vi.fn();
 const search = vi.fn();
+const getRepoGroup = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../src/react/utils/config', async () => {
     const actual = await vi.importActual<any>('../../../src/react/utils/config');
-    return { ...actual, isQuickSwitcherEnabled: () => mockEnabled };
+    return { ...actual, isQuickSwitcherEnabled: () => mockEnabled, isProjectsShellEnabled: () => mockProjectsShell };
 });
+vi.mock('../../../src/react/repos/repoGroupService', () => ({ getRepoGroup }));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ processes: { summaries, search } }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
@@ -36,6 +39,9 @@ describe('QuickSwitcher', () => {
     });
     beforeEach(() => {
         mockEnabled = true;
+        mockProjectsShell = false;
+        getRepoGroup.mockReset();
+        getRepoGroup.mockRejectedValue(new Error('not a project'));
         search.mockReset();
         search.mockResolvedValue({ results: [] });
         window.location.hash = '';
@@ -221,4 +227,89 @@ describe('QuickSwitcher', () => {
         expect(screen.getByText('alpha')).toBeTruthy();
     });
 
+    describe('a project\'s own chat', () => {
+        const ownChatSummary = { id: 'queue_own', workspaceId: 'group-coc', title: 'Started simple chat in remote sandbox', activityAt: '2026-12-02T00:00:00Z' };
+        const threadSummary = { id: 'queue_thread', workspaceId: 'group-coc', title: 'Sandbox parked thread', activityAt: '2026-12-01T00:00:00Z' };
+        beforeEach(() => {
+            publishDashboardTopology(null, [
+                { id: 'ws-a', name: 'alpha', rootPath: 'a' } as any,
+                { id: 'group-coc', name: 'CoC', virtual: true } as any,
+                // A remote project with the same bare id: never asked, never relabeled.
+                { id: 'group-coc', name: 'CoC far', virtual: true, baseUrl: 'http://remote.test', remote: { serverId: 'srv1', serverLabel: 'Box', baseUrl: 'http://remote.test', serverKind: 'url', connection: 'online' } } as any,
+            ]);
+            summaries.mockResolvedValue({ summaries: [ownChatSummary, threadSummary] });
+            getRepoGroup.mockResolvedValue({ id: 'group-coc', name: 'CoC', members: [], orchestratorProcessId: 'queue_own' });
+        });
+
+        async function searchFor(query: string) {
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            const input = screen.getByRole('combobox');
+            fireEvent.change(input, { target: { value: query } });
+            return input;
+        }
+
+        it('labels a message hit with the project name and "Project chat", and Enter opens the project page', async () => {
+            mockProjectsShell = true;
+            search.mockResolvedValue({ results: [
+                { processId: 'queue_own', workspaceId: 'group-coc', processTitle: 'Started simple chat in remote sandbox', snippet: 'the <mark>sandbox parked</mark> state', turnIndex: 4, startTime: '', promptPreview: '' },
+            ] });
+            const input = await searchFor('sandbox parked');
+            await waitFor(() => expect(screen.getByText('parked', { exact: false, selector: 'mark' })).toBeTruthy());
+            const own = screen.getAllByTestId('quick-switcher-item').find(row => row.textContent?.includes('Project chat'))!;
+            expect(own.textContent).toContain('CoC');
+            expect(own.textContent).not.toContain('Started simple chat in remote sandbox');
+            expect(getRepoGroup).toHaveBeenCalledWith('group-coc');
+            expect(getRepoGroup).toHaveBeenCalledTimes(1);
+            fireEvent.mouseMove(own);
+            fireEvent.keyDown(input, { key: 'Enter' });
+            expect(window.location.hash).toBe('#repos/group-coc/project');
+        });
+
+        it('opens the project page on click, and other chats in the project keep their title and chat link', async () => {
+            mockProjectsShell = true;
+            search.mockResolvedValue({ results: [
+                { processId: 'queue_own', workspaceId: 'group-coc', processTitle: 'Started simple chat in remote sandbox', snippet: '<mark>parked</mark>', turnIndex: 1, startTime: '', promptPreview: '' },
+            ] });
+            await searchFor('parked');
+            await waitFor(() => expect(screen.getByText('Project chat')).toBeTruthy());
+            expect(screen.getByText('Sandbox parked thread')).toBeTruthy();
+            fireEvent.click(screen.getByText('Project chat'));
+            expect(window.location.hash).toBe('#repos/group-coc/project');
+            await searchFor('parked');
+            await waitFor(() => expect(screen.getByText('Sandbox parked thread')).toBeTruthy());
+            fireEvent.click(screen.getByText('Sandbox parked thread'));
+            expect(window.location.hash).toBe('#repos/group-coc/chats/queue_thread');
+        });
+
+        it('lists the own chat under the project name in the empty-query Recents and opens the project on click', async () => {
+            mockProjectsShell = true;
+            render(<QuickSwitcher />);
+            pressCtrlK();
+            await waitFor(() => expect(screen.getByText('Project chat')).toBeTruthy());
+            const own = screen.getByText('Project chat').closest('[data-testid="quick-switcher-item"]')!;
+            expect(own.textContent).toContain('CoC');
+            fireEvent.click(own);
+            expect(window.location.hash).toBe('#repos/group-coc/project');
+        });
+
+        it('keeps the chat link in the classic look, with the project label', async () => {
+            const input = await searchFor('CoC');
+            await waitFor(() => expect(screen.getByText('Project chat')).toBeTruthy());
+            const own = screen.getByText('Project chat').closest('[data-testid="quick-switcher-item"]') as HTMLElement;
+            fireEvent.mouseMove(own);
+            fireEvent.keyDown(input, { key: 'Enter' });
+            expect(window.location.hash).toBe('#repos/group-coc/chats/queue_own');
+        });
+
+        it('shows the chat as an ordinary chat when the project details fail', async () => {
+            mockProjectsShell = true;
+            getRepoGroup.mockRejectedValue(new Error('offline'));
+            await searchFor('remote sandbox');
+            await waitFor(() => expect(screen.getByText('Started simple chat in remote sandbox')).toBeTruthy());
+            expect(screen.queryByText('Project chat')).toBeNull();
+            fireEvent.click(screen.getByText('Started simple chat in remote sandbox'));
+            expect(window.location.hash).toBe('#repos/group-coc/chats/queue_own');
+        });
+    });
 });
