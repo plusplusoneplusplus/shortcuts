@@ -27,6 +27,20 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
 }
 
 describe('ConversationTurnBubble — raw view toggle', () => {
+    it('shows one tool card for a replayed snapshot followed by late duplicate tool events', () => {
+        const toolCall = { id: 'replayed-task', toolName: 'task', args: { description: 'Solo task' },
+            status: 'running', startTime: '2026-01-15T10:30:00Z' };
+        const start = { type: 'tool-start' as const, timestamp: '2026-01-15T10:30:00Z', toolCall };
+        const snapshot = makeTurn({ turnIndex: 1, content: '', streaming: true, timeline: [start] });
+        const { container, rerender } = render(<ConversationTurnBubble turn={snapshot} />);
+        expect(container.querySelectorAll('.tool-call-card[data-tool-id="replayed-task"]')).toHaveLength(1);
+        rerender(<ConversationTurnBubble turn={{ ...snapshot, timeline: [
+            start, { ...start },
+            { type: 'tool-complete', timestamp: '2026-01-15T10:30:01Z', toolCall: { ...toolCall, status: 'completed', result: 'Done' } },
+        ] }} />);
+        expect(container.querySelectorAll('.tool-call-card[data-tool-id="replayed-task"]')).toHaveLength(1);
+    });
+
     it('renders only the steering section but inspects the full logical response', () => {
         const logicalTurn = makeTurn({ turnIndex: 1, content: 'Before. After.' });
         const section = { ...logicalTurn, content: 'After.' };

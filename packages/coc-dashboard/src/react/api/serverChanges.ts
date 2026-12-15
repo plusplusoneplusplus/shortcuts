@@ -69,6 +69,9 @@ function run(key: string, client: CocClient, feed: Feed): void {
                 const stream = watchPageEvents(targetOf(client), { case: 'changes', value: { topics: [] } }, signal,
                     () => { feed.live = false; },
                     () => {
+                        feed.live = true;
+                        retryMs = CHANGES_RETRY_MS;
+                        for (const listener of [...feed.connectListeners]) listener();
                         for (const topic of CHANGE_TOPICS) {
                             for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
                         }

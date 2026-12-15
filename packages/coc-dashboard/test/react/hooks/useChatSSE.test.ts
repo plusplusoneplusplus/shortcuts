@@ -85,6 +85,34 @@ function makeOptions(overrides: Partial<UseChatSSEOptions> = {}): UseChatSSEOpti
 }
 
 describe('useChatSSE', () => {
+    it('replaces tool history on replayed snapshots and ignores tools from an abandoned view stream', () => {
+        let turns: ClientConversationTurn[] = [];
+        const setTurnsAndRef: UseChatSSEOptions['setTurnsAndRef'] = next => {
+            turns = typeof next === 'function' ? next(turns) : next;
+        };
+        const options = makeOptions({ setTurnsAndRef });
+        const { rerender } = renderHook(({ taskId }) => useChatSSE({ ...options, taskId }), {
+            initialProps: { taskId: 'first' },
+        });
+        const old = MockEventSource.last;
+        const snapshot = { turns: [{
+            role: 'assistant', content: '', streaming: true, turnIndex: 1,
+            timeline: [{ type: 'tool-start', timestamp: '2026-01-01T00:00:00Z',
+                toolCall: { id: 'task-1', toolName: 'task', status: 'running' } }],
+        }] };
+        act(() => old._emit('conversation-snapshot', snapshot));
+        act(() => old._emit('conversation-snapshot', snapshot));
+        expect(turns).toHaveLength(1);
+        expect(turns[0].timeline).toHaveLength(1);
+        rerender({ taskId: 'second' });
+        act(() => MockEventSource.last._emit('conversation-snapshot', { turns: [] }));
+        act(() => {
+            old._emit('tool-start', { toolCallId: 'task-1', toolName: 'task' });
+            old._emit('tool-complete', { toolCallId: 'task-1', result: 'late' });
+        });
+        expect(turns).toEqual([]);
+    });
+
     it('keeps streaming on the refreshed canonical response when persistence moved its index after a steer', () => {
         let turns: ClientConversationTurn[] = [];
         renderHook(() => useChatSSE(makeOptions({

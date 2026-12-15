@@ -122,10 +122,18 @@ class PageWatch {
                     if (![...this.slots.values()].includes(current) || (suspended && current.target.case !== 'notifications')) continue;
                     if (!attempt.ready.has(current)) {
                         if (this.pending !== attempt && this.current !== attempt) continue;
+                        if (current.target.case === 'chat' && attempt.seamless.has(current)) {
+                            // A stream heartbeat precedes async chat snapshots. Keep
+                            // the old source until this reader's authoritative state.
+                            const event = response.event;
+                            const initial = current.target.value.warmOnly ? 'warm_status' : 'conversation-snapshot';
+                            if (event.case !== 'ended' && !(event.case === 'activity' && event.value.kind === initial)) continue;
+                        }
                         attempt.ready.add(current);
                         current.source = attempt;
                     }
-                    if (current.source !== attempt) continue;
+                    if (current.source !== attempt
+                        && !(current.target.case === 'notifications' && response.event.case === 'notification')) continue;
                     const event = response.event;
                     // A handoff is not a disconnect/reconnect for retained readers.
                     if (event.case === 'synced') {

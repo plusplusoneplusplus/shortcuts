@@ -101,6 +101,19 @@ function Badge({ store }: { store: MessagingStore }) {
 describe('MessagesView', () => {
     afterEach(() => vi.restoreAllMocks());
 
+    it('refreshes current messages on each startup reconcile, including a handoff restart', async () => {
+        const { client, emit, store } = fakeClient();
+        const stop = store.retain();
+        try {
+            await waitFor(() => expect(client.watchMessages).toHaveBeenCalledTimes(1));
+            const before = client.listConversations.mock.calls.length;
+            emit({ case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } });
+            await waitFor(() => expect(client.listConversations).toHaveBeenCalledTimes(before + 1));
+            emit({ case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } });
+            await waitFor(() => expect(client.listConversations).toHaveBeenCalledTimes(before + 2));
+        } finally { stop(); }
+    });
+
     it('routes #messages and #messages/<chat>', () => {
         expect(parseShellRoute('#messages')).toEqual({ kind: 'messages', chatId: null });
         expect(parseShellRoute(messagesChatHash(DM))).toEqual({ kind: 'messages', chatId: DM });

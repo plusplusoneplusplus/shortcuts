@@ -329,7 +329,7 @@ export class MessagingStore {
                 if (event.value.state === MessagingState.READY && s.state !== MessagingState.READY) {void this.refreshAll();}
                 break;
             case 'reconcile':
-                if (event.value.reason !== 'startup') {void this.refreshAll();}
+                void this.refreshAll();
                 break;
             case 'messageAdded':
             case 'messageEdited': {

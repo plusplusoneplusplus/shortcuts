@@ -5,6 +5,7 @@ import type { CocClient } from '../../../src/react/api/coc-client';
 import { subscribeServerChanges, subscribeServerConnected, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
 import { watchPageEvents } from '../../../src/react/api/pageWatch';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
+import { ServerChangeFeed, watchChanges } from '@plusplusoneplusplus/coc-api';
 
 /** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */
 function streamResponse(messages: unknown[], end: unknown = {}, hold?: Promise<void>): Response {
@@ -72,13 +73,72 @@ describe('subscribeServerChanges', () => {
             await vi.advanceTimersByTimeAsync(0);
             expect(snapshots).toEqual([['first'], ['first', 'third']]);
             expect(refresh).toHaveBeenLastCalledWith([], []);
-            expect(connected).toHaveBeenCalledTimes(1);
+            expect(connected).toHaveBeenCalledTimes(2);
             expect(serverChangesLive(client)).toBe(true);
         } finally {
             stopRepos();
             stopConnected();
             abortFiles.abort();
             await filesDone;
+        }
+    });
+
+    it('refreshes connect-listener state when membership changes during the real one-second batch delay', async () => {
+        vi.useFakeTimers();
+        const feed = new ServerChangeFeed();
+        const streams: FakeWatchStream[] = [];
+        const producers: Promise<void>[] = [];
+        const fetchMock = vi.fn(async (_url, init) => {
+            const stream = fakeWatchStream(init);
+            streams.push(stream);
+            for (const sub of stream.request.subscriptions) {
+                if (sub.changes) producers.push((async () => {
+                    for await (const response of watchChanges(feed, { topics: [] }, init.signal, 1000)) {
+                        stream.push({ subscriptionId: sub.id, ...(response.event.case === 'synced'
+                            ? { synced: true } : { changed: response.event.value }) });
+                    }
+                })());
+            }
+            return stream.response;
+        });
+        const saved = ['first'];
+        const snapshots: string[][] = [];
+        const read = () => snapshots.push([...saved]);
+        const client = clientAt('https://batch.test', fetchMock);
+        const stopChanged = subscribeServerChanges(client, 'repos', read);
+        const stopConnected = subscribeServerConnected(client, read);
+        const files = new AbortController();
+        let filesDone: Promise<void> | undefined;
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            feed.notify('repos');
+            await vi.advanceTimersByTimeAsync(0); // First signal starts the 1 s batching delay.
+            expect(snapshots.at(-1)).toEqual(['first']);
+            await vi.advanceTimersByTimeAsync(100);
+            saved.push('third');
+            feed.notify('repos'); // Held by the old stream's batching delay.
+            await vi.advanceTimersByTimeAsync(0);
+            expect(snapshots.at(-1)).toEqual(['first']);
+            filesDone = (async () => {
+                for await (const _event of watchPageEvents({ apiBase: 'https://batch.test/api', fetch: fetchMock },
+                    { case: 'files', value: { repoId: 'ws' } }, files.signal)) { /* hold */ }
+            })();
+            await vi.advanceTimersByTimeAsync(0);
+            streams[1].push({ subscriptionId: 'files', synced: true });
+            await vi.advanceTimersByTimeAsync(0);
+            // Replacement has no delta: it began at the saved version. Its
+            // initial synced must still trigger the normal connect refresh.
+            expect(streams).toHaveLength(2);
+            expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+            expect(snapshots.at(-1)).toEqual(['first', 'third']);
+            expect(serverChangesLive(client)).toBe(true);
+        } finally {
+            stopChanged();
+            stopConnected();
+            files.abort();
+            await filesDone;
+            await vi.advanceTimersByTimeAsync(1000);
+            await Promise.all(producers);
         }
     });
 

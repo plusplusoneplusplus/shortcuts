@@ -262,6 +262,64 @@ describe('page-local Watch owner', () => {
         expect(streams[2].request.subscriptions[0].chat.chatId).toBe('second');
     });
 
+    it('keeps chat deltas on the old source until the replacement snapshot, then rejects late old tool events', async () => {
+        const chat = listen({ case: 'chat', value: { chatId: 'c', activity: true } });
+        const activity = (kind: string, data: unknown) => ({ subscriptionId: 'chat', activity: { kind, data } });
+        await flush();
+        streams[0].push(activity('conversation-snapshot', { turns: [] }));
+        await flush();
+        const warm = listen({ case: 'chat', value: { chatId: 'c', activity: true, warmOnly: true } });
+        await flush();
+        streams[1].push({ heartbeat: true }); // Must not switch away from old chat yet.
+        streams[0].push(activity('tool-start', { toolCallId: 'task-1', toolName: 'task' }));
+        await flush();
+        const tools = () => chat.events.filter((e: any) => e.value?.kind === 'tool-start');
+        expect(tools()).toHaveLength(1);
+        const snapshot = { turns: [{ role: 'assistant', turnIndex: 1, content: '', timeline: [
+            { type: 'tool-start', toolCall: { id: 'task-1', toolName: 'task', status: 'running' } },
+        ] }] };
+        streams[1].push(activity('conversation-snapshot', snapshot));
+        streams[0].push(activity('tool-start', { toolCallId: 'task-1', toolName: 'task' }));
+        streams[0].push(activity('tool-complete', { toolCallId: 'task-1', result: 'late old result' }));
+        await flush();
+        expect(tools()).toHaveLength(1);
+        expect(JSON.stringify(chat.events)).not.toContain('late old result');
+        const warmId = streams[1].request.subscriptions.find((sub: any) => sub.chat.warmOnly).id;
+        streams[1].push({ subscriptionId: warmId, activity: { kind: 'warm_status', data: { status: 'warm' } } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(chat.disconnect).not.toHaveBeenCalled();
+        warm.abort.abort(); // Removal starts another snapshot handoff in the same lane.
+        await flush();
+        streams[2].push(activity('conversation-snapshot', snapshot));
+        await flush();
+        expect(streams[1].signal.aborted).toBe(true);
+    });
+
+    it('delivers notifications from both sources until old close while another list target is pending', async () => {
+        const notes = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        const files = listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        // Partial readiness leaves the previous request open.
+        const notification = { projectId: 'p', chatId: 'c', title: 'Done', at: '2026-12-15T17:00:00Z' };
+        streams[1].push({ subscriptionId: 'notifications', notification });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'notifications', notification });
+        streams[0].push({ subscriptionId: 'notifications', notification: { ...notification, title: 'Old buffered note' } });
+        await flush();
+        expect(notes.events.filter((e: any) => e.case === 'notification')).toHaveLength(3);
+        streams[1].push({ heartbeat: true });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        files.abort.abort();
+    });
+
     it('switches each subscription on its first event while others keep the old source', async () => {
         const changes = listen({ case: 'changes', value: {} });
         const notifications = listen({ case: 'notifications', value: {} });

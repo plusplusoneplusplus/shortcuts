@@ -68,12 +68,19 @@ status) gets its own subscription so late views receive the initial snapshot.
 Overflow logs and leaves the consumer's
 existing refresh path active instead of throwing. Chat switches do not restart lists.
 Membership changes open the replacement before closing the old request; each target
-switches on its first new event or the new heartbeat. Retained readers see no
+switches on its first new event or the new heartbeat. Chat handoffs instead wait
+for that reader's conversation snapshot (or initial warm status), since the
+stream heartbeat precedes asynchronous chat setup. Retained readers see no
 disconnect or extra `synced`. A failed replacement leaves the old request alive.
 On the replacement's suppressed `synced`, an internal resync callback invalidates
-change-driven lists and rescans the explorer: the old server subscription may have
+change-driven lists, runs the normal connect listeners and rescans the explorer:
+the old server subscription may have
 buffered/coalesced deltas already included in the replacement's initial version.
-Notification tags are stable across handoff duplicates.
+Messages refresh on startup reconcile, including replacement subscriptions.
+Notifications from both sources remain accepted until old close; stable
+Notification tags collapse handoff duplicates. Chat snapshots replace history,
+old-source events are ignored after cutover, and abandoned view streams cannot
+append tool events.
 
 After 30 seconds hidden, a page drops chat/list subscriptions except notifications
 when browser permission is granted (never desktop). Permission changes start/stop
