@@ -12,7 +12,6 @@ import "google/protobuf/timestamp.proto";
 // listed by name and never returned.
 service EnvironmentService {
   rpc ListSavedEnvironments(ListSavedEnvironmentsRequest) returns (ListSavedEnvironmentsResponse);
-  rpc GetSavedEnvironment(GetSavedEnvironmentRequest) returns (GetSavedEnvironmentResponse);
   rpc CreateSavedEnvironment(CreateSavedEnvironmentRequest) returns (CreateSavedEnvironmentResponse);
   rpc UpdateSavedEnvironment(UpdateSavedEnvironmentRequest) returns (UpdateSavedEnvironmentResponse);
   rpc DeleteSavedEnvironment(DeleteSavedEnvironmentRequest) returns (DeleteSavedEnvironmentResponse);
@@ -48,14 +47,6 @@ message ListSavedEnvironmentsRequest {}
 message ListSavedEnvironmentsResponse {
   // By name.
   repeated SavedEnvironment environments = 1;
-}
-
-message GetSavedEnvironmentRequest {
-  string id = 1;
-}
-
-message GetSavedEnvironmentResponse {
-  SavedEnvironment environment = 1;
 }
 
 message CreateSavedEnvironmentRequest {

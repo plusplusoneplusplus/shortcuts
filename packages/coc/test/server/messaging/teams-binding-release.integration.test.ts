@@ -13,7 +13,7 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-state';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -594,7 +594,7 @@ describe('Teams authoritative binding release', () => {
             handle = msg => handler(msg, () => {});
         });
         vi.spyOn(manager, 'setAnswerRelay').mockImplementation(value => { relay = value; });
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir: dir, store, manager, relayQueue: queue.createAggregateQueueFacade(),
             getBotManagedConversationsEnabled: () => true, getAnswerRelayEnabled: () => false,
             enqueueChat: async (workspaceId, prompt, id, botControl) => queue.enqueue({

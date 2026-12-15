@@ -1,10 +1,9 @@
 /**
- * Shared DevTunnel Electron glue used by both CoC Desktop (`main.ts`) and
- * CoCContainer Desktop (`container-main.ts`).
+ * DevTunnel Electron glue used by CoC Desktop (`main.ts`).
  *
  * Every behavioural decision lives in the electron-free modules (config store,
  * CLI reconciler, host lifecycle, launch gate, modal renderer). This module
- * provides only the thin wiring that both entry points duplicated: safe config
+ * provides only the thin wiring: safe config
  * reads, menu-input snapshots, public-URL caching, error dialogs, notifications,
  * modal lifecycle, config persistence with reconfigure, and start/stop flows.
  *
@@ -51,13 +50,13 @@ import type { DevTunnelMenuInput } from './app-menu';
 // ---------------------------------------------------------------------------
 
 export interface DevTunnelGlueOptions {
-    /** Resolved app data directory (e.g. `~/.coc` or `~/.coccontainer`). */
+    /** Resolved app data directory (e.g. `~/.coc`). */
     dataDir: () => string;
-    /** Log-line prefix, e.g. `[coc-desktop]` or `[coccontainer-desktop]`. */
+    /** Log-line prefix, e.g. `[coc-desktop]`. */
     logPrefix: string;
     /** Rebuild the native application menu (called on every observable state change). */
     rebuildMenu: () => void;
-    /** Optional store seam for config read/write (CoCContainer passes its suffix). */
+    /** Optional store seam for config read/write. */
     store?: DevTunnelConfigStore;
     /** Current server port, if known. */
     getServerPort: () => number | undefined;

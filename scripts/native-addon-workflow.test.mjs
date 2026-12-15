@@ -48,8 +48,6 @@ function jobBlock(workflow, name) {
 // Notes capability, and repo listing and file search have no JavaScript lane.
 // Every workflow job that boots the server must wait for and download the
 // platform addon, and nothing may reintroduce a COC_NATIVE=0 opt-out.
-// coccontainer counts too: its agent and messaging stores open SQLite through
-// the addon, so its server dies at startup without the binary.
 const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
 
 test("every job that boots the coc server supplies the addon", () => {
@@ -535,14 +533,12 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     const download = find((step) => step.uses === 'actions/download-artifact@v4', 'addon download');
     const build = find((step) => step.name === 'Build messaging consumers', 'Build messaging consumers');
     const connector = find((step) => step.name === 'Run connector contracts and regressions', 'connector suite');
-    const container = find((step) => step.name === 'Run container messaging regressions', 'container suite');
     assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
     assert.equal(steps[download].with.path, 'packages/coc-native');
-    assert.ok(forge < build && download < build && build < connector && build < container);
-    assert.equal(steps[build].run, 'npm run build -w packages/coc-api -w packages/coc-connector -w packages/coccontainer');
+    assert.ok(forge < build && download < build && build < connector);
+    assert.equal(steps[build].run, 'npm run build -w packages/coc-api -w packages/coc-connector');
     assert.equal(steps[connector].run, 'npm run test:run -w packages/coc-connector');
-    assert.equal(steps[container].run, 'npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts');
-    for (const index of [forge, download, build, connector, container]) {
+    for (const index of [forge, download, build, connector]) {
         assert.equal(steps[index].if, undefined, 'consumer validation and its prerequisites must run and fail normally on every platform');
         assert.equal(steps[index]['continue-on-error'], undefined);
     }

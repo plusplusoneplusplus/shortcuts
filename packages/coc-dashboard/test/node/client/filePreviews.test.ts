@@ -5,7 +5,6 @@ import { filePreviews } from '../../../src/react/api/filePreviews';
 import { getSpaCocClient, resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
     isCommitChatLensEnabled: vi.fn(() => false),

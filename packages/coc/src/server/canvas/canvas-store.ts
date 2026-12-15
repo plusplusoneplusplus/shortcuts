@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as path from 'path';
 import { reportCanvasCorruption, isAbsentError } from './canvas-diagnostics';
 import { removeManagedPath, assertManagedPath } from '../canvas-extensions/generated-packages';
 import { CanvasLayout, ARTIFACTS_DIR_NAME } from './canvas-layout';
@@ -209,6 +210,25 @@ export class CanvasStore {
     /** List artifact descriptors only (static types), newest first. */
     listArtifacts(workspaceId: string, filter?: { processId?: string }): CanvasDescriptor[] {
         return this.listCanvases(workspaceId, filter).filter(descriptor => isArtifactCanvasType(descriptor.type));
+    }
+
+    /**
+     * The workspaces holding a record with this id (artifact or canvas), for
+     * links that name a record without its workspace. Usually one; record ids
+     * carry a random suffix.
+     */
+    findWorkspaceIds(canvasId: string): string[] {
+        if (!isValidCanvasId(canvasId)) return [];
+        const reposDir = path.join(this.runtime.layout.dataDir, 'repos');
+        let workspaceIds: string[];
+        try {
+            workspaceIds = fs.readdirSync(reposDir);
+        } catch {
+            return [];
+        }
+        return workspaceIds.filter(workspaceId =>
+            fs.existsSync(this.artifacts.layout.descriptorPath(workspaceId, canvasId))
+            || fs.existsSync(this.runtime.layout.descriptorPath(workspaceId, canvasId)));
     }
 
     /**

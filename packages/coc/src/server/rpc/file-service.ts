@@ -13,7 +13,6 @@ import {
     FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
     type File, type FileSearchResultSchema, type Root,
 } from '@plusplusoneplusplus/coc-api';
-import { loopbackJson } from './loopback';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
 import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
@@ -33,8 +32,6 @@ import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile 
 import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
 
 export interface FileServiceDeps {
-    /** This server's own REST base URL. */
-    getLocalBaseUrl: () => string;
     /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
     tasks?: TasksFileOps;
     /** Notes roots. */
@@ -218,15 +215,6 @@ export async function notesCall<T>(work: () => Promise<T>, conflict: Code = Code
 type FileInit = MessageInitShape<typeof FileSchema>;
 type SearchResult = { path: string; line: number; text: string; highlights: { start: number; length: number }[] } & MessageInitShape<typeof FileSearchResultSchema>;
 
-const query = (params: Record<string, string | number | boolean | undefined>) => {
-    const q = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== '' && value !== false) {q.set(key, String(value));}
-    }
-    const text = q.toString();
-    return text ? `?${text}` : '';
-};
-
 const required = (value: string | undefined, name: string) => {
     if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
@@ -235,7 +223,6 @@ const required = (value: string | undefined, name: string) => {
 const clean = (p: string) => p.replace(/^\/+|\/+$/g, '');
 const isAbsolutePath = (p: string) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
 const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-const parentOf = (p: string) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const file = (init: FileInit) => create(FileSchema, init);
 const timestamp = (iso?: string | number) => {
     if (iso === undefined || iso === '') {return undefined;}
@@ -266,8 +253,6 @@ interface RootOps {
 }
 
 export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof FileService> {
-    const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
-
     function repoRoot(id: string, showIgnored: boolean): RootOps {
         const repos = deps.repos;
         type Entry = { name: string; type: 'dir' | 'file'; size?: number; path: string; children?: Entry[] };

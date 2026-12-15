@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { SandboxService, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
+import { SandboxService, SandboxState, type Sandbox, type SandboxCloseCheck } from '@plusplusoneplusplus/coc-api';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { createRpcClient } from '../api/rpc';
@@ -47,6 +47,15 @@ export function sandboxChatsLine(row: Sandbox): string {
     return `${row.chats.length} ${row.chats.length === 1 ? 'chat' : 'chats'}: ${names.join(', ')}${more}`;
 }
 
+/** What removing the sandbox would lose, or null when every change is pushed. */
+export function removeWarning(check: SandboxCloseCheck | undefined): string | null {
+    const lost = (check?.repos ?? []).flatMap(repo => [
+        ...(repo.unpushedCommits > 0 ? [`${repo.unpushedCommits} unpushed ${repo.unpushedCommits === 1 ? 'commit' : 'commits'} in ${repo.name}`] : []),
+        ...(repo.uncommitted ? [`uncommitted changes in ${repo.name}`] : []),
+    ]);
+    return lost.length ? `This loses ${lost.join(', ')}. The thread can't continue unless its branch was pushed.` : null;
+}
+
 /** What the card says when the list can't load; an old CoC has no SandboxService. */
 function listError(err: unknown): string {
     if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
@@ -68,7 +77,7 @@ export function SandboxListCard() {
     const [error, setError] = useState<string | null>(null);
     const [filter, setFilter] = useState<SandboxFilter>('all');
     const [refresh, setRefresh] = useState(0);
-    const [confirm, setConfirm] = useState<string | null>(null);
+    const [confirm, setConfirm] = useState<{ id: string; warning: string | null } | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -95,6 +104,14 @@ export function SandboxListCard() {
         return out;
     }, [rows]);
     const shown = (rows ?? []).filter(row => filter === 'all' || sandboxRowState(row) === filter);
+
+    const askDiscard = async (row: Sandbox) => {
+        setBusy(row.id);
+        // An older host can't answer this; the plain confirmation still shows.
+        const answer = await sandboxes.getSandbox({ id: row.id, closeCheck: true }).catch(() => null);
+        setConfirm({ id: row.id, warning: removeWarning(answer?.closeCheck) });
+        setBusy(null);
+    };
 
     const act = async (row: Sandbox, kind: 'discard' | 'restore') => {
         setBusy(row.id);
@@ -170,13 +187,16 @@ export function SandboxListCard() {
                                                 {row.state === SandboxState.PARKED && (
                                                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>Restore</button>
                                                 )}
-                                                {state !== 'running' && state !== 'preparing' && (confirm === row.id
+                                                {state !== 'running' && state !== 'preparing' && (confirm?.id === row.id
                                                     ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy !== null} data-testid="sandbox-discard-confirm" onClick={() => void act(row, 'discard')}>
                                                         {busy === row.id ? 'Removing...' : 'Remove for good?'}
                                                     </button>
-                                                    : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => setConfirm(row.id)}>
+                                                    : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => void askDiscard(row)}>
                                                         {row.state === SandboxState.READY ? 'Discard' : 'Remove'}
                                                     </button>)}
+                                                {confirm?.id === row.id && confirm.warning && (
+                                                    <p role="alert" className="mt-1 max-w-[260px] whitespace-normal text-[11.5px] text-[var(--ar-danger)]" data-testid="sandbox-discard-warning">{confirm.warning}</p>
+                                                )}
                                             </td>
                                         </tr>
                                     );

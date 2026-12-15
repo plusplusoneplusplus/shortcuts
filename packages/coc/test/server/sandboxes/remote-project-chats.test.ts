@@ -323,6 +323,17 @@ describe('remote project chats', () => {
         expect(startRemoteChat).not.toHaveBeenCalled();
     });
 
+    it('names the host a started thread\'s chat lives on, by its host chat id or link id, while the host is reachable', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
+        await settle(created.sandboxId);
+        expect(chats.remoteChatHost('queue_task-1')).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
+        expect(chats.remoteChatHost(created.id)).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
+        expect(chats.remoteChatHost('other-chat')).toBeUndefined();
+        remoteOnline = false;
+        expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
+    });
+
     it('keeps last-known links when the remote is offline', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
@@ -707,6 +718,24 @@ describe('remote project chats', () => {
             expect([...endReportPass.mock.calls[2][0]]).toEqual([]);
             // Held results cost no retry attempt and are offered again next pass.
             expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toEqual({ state: 'watching' });
+        });
+
+        it('reports a thread waiting on the user\'s answer once, without holding back other results', async () => {
+            const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
+            reporting = new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, endReportPass, fetchImpl: remoteFetch,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+            });
+            const { sandbox } = await startThread();
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', reason: expect.stringContaining('a question') });
+            expect([...endReportPass.mock.calls[0][0]]).toEqual([]);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
         });
 
         it('names the reporting thread for follow-ups from its parent chat only', async () => {

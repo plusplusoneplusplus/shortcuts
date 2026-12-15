@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import QRCode from 'qrcode';
 import { WhatsAppConnectionCard } from '../../../src/react/admin/WhatsAppConnectionCard';
-import { IMSettingsSection } from '../../../src/react/admin/IMSettingsSection';
 
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => undefined) } }));
 
@@ -202,28 +201,5 @@ describe('WhatsAppConnectionCard', () => {
         render(<WhatsAppConnectionCard />);
         expect(await screen.findByText('Error')).toBeDefined();
         expect(screen.getByText('Pairing failed')).toBeDefined();
-    });
-
-    it('keeps container pairing QR and connection status on container routes', async () => {
-        const fetch = vi.fn(async () => ({ ok: true, json: async () => ({
-            enabled: true, status: 'qr-pending', qr: 'CONTAINER-QR', error: null, groupJid: null, userName: 'CoC',
-        }) }));
-        vi.stubGlobal('fetch', fetch);
-        render(<IMSettingsSection />);
-        expect(await screen.findByText('Waiting for QR scan')).toBeDefined();
-        fireEvent.click(screen.getByText('Setup / Pair'));
-        expect(await screen.findByLabelText('WhatsApp pairing QR code')).toBeDefined();
-        expect(fetch.mock.calls.every(([url]) => url.includes('/container/messaging/'))).toBe(true);
-    });
-
-    it('keeps container messaging routes and disabled instructions unchanged', async () => {
-        const fetch = vi.fn(async () => ({ ok: true, json: async () => ({
-            enabled: false, status: 'disconnected', qr: null, error: null, groupJid: null, userName: 'CoC',
-        }) }));
-        vi.stubGlobal('fetch', fetch);
-        render(<IMSettingsSection />);
-        expect(await screen.findByText(/WhatsApp integration is disabled/)).toBeDefined();
-        expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/container\/messaging\/status$/));
-        expect(fetch.mock.calls.some(([url]) => url.includes('/messaging/whatsapp'))).toBe(false);
     });
 });

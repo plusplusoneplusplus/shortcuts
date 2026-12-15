@@ -8,7 +8,7 @@ import { McpTransport } from '@plusplusoneplusplus/coc-connector/teams';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
 
@@ -159,7 +159,7 @@ describe('Teams answer relay through the real multi-repo queues', () => {
         vi.spyOn(manager, 'setMessageHandler').mockImplementation(handler => {
             handle = msg => handler(msg, () => {});
         });
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir, store,
             enqueueChat: async () => { throw new Error('Expected relay admission'); },
             executeFollowUp: async () => { throw new Error('Expected correlated follow-up admission'); },

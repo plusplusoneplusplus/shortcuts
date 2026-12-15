@@ -355,3 +355,30 @@ describe('batched thread run reports', () => {
         expect(orchestratorTasks()).toHaveLength(1);
     });
 });
+
+describe('a thread waiting on the user', () => {
+    it('posts at once, even while other threads run, and says it needs an answer', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'thread-run-waiting-'));
+        const store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
+        try {
+            await store.registerWorkspace({ id: PROJECT, rootPath: path.join(directory, 'project'), name: 'Shop' });
+            await store.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
+                workingDirectory: path.join(directory, 'project'), metadata: { workspaceId: PROJECT, mode: 'ask', provider: 'claude', orchestrator: true } as never });
+            const queue = new TaskQueueManager();
+            const bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)), getTask: (id: string) => queue.getTask(id),
+                findTaskByProcessId: (id: string) => queue.getAll().find(task => task.processId === id), steerProcess: vi.fn(), executeFollowUp: vi.fn(),
+            } as unknown as QueueExecutorBridge;
+            const report = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+                batching: () => DEFAULT_THREAD_RESULT_BATCHING, activeTask: () => undefined });
+            const waiting = run({ outcome: 'waiting', key: 'ask::1', summary: 'Should I use Postgres or SQLite?', reason: 'Waiting for the user\'s answer to a question in the thread.' });
+            expect(await report(waiting)).toMatchObject({ state: 'wait' });
+            await report.endPass(new Set([threadParentKey(PROJECT, ORCHESTRATOR)]));
+            const prompt = queue.getTask(threadRunReceipt(waiting))!.payload.prompt as string;
+            expect(parseThreadResultPayload(prompt)).toMatchObject({ outcome: 'waiting', summary: 'Should I use Postgres or SQLite?' });
+            expect(prompt).toContain('waiting for the user\'s answer');
+        } finally {
+            store.close?.();
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
+});

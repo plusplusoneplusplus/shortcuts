@@ -11,7 +11,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', () => ({
             data-route={routingRef} data-focus={isActive ? focusRequest : 0} />,
 }));
 vi.mock('../../../src/react/utils/config', () => ({
-    getApiBase: () => '/api', isContainerMode: () => false,
+    getApiBase: () => '/api',
 }));
 function response(sessions: any[] = []) { return { ok: true, json: async () => ({ sessions }) }; }
 function deferred<T>() {

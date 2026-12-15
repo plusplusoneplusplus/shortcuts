@@ -38,10 +38,6 @@ export interface ServeCommandOptions {
     logDir?: string;
     /** Exit code to use when a restart is requested via AdminService.RestartServer (default: 75). */
     restartExitCode?: number;
-    /** Container URL for call-home mode (agent connects outbound to container). */
-    containerUrl?: string;
-    /** Agent name announced to container during registration (defaults to hostname). */
-    containerAgentName?: string;
     /** Serve the local MCP endpoint at `/mcp` for this run, whatever `features.mcpServer` says. */
     mcp?: boolean;
 }
@@ -59,10 +55,6 @@ export interface ExecutionServerOptions {
     openBrowser?: boolean;
     /** SPA colour theme. */
     theme?: 'auto' | 'light' | 'dark';
-    /** Container URL for call-home mode. When set, agent connects outbound to container via WS. */
-    containerUrl?: string;
-    /** Agent name announced to container during registration. */
-    containerAgentName?: string;
     /** Force the local MCP endpoint on for this run (`coc serve --mcp`). Otherwise `features.mcpServer` decides, live. */
     mcp?: boolean;
     /** Optional AI service injection (for testing). If not provided, uses sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT). */
@@ -102,6 +94,8 @@ export interface ExecutionServer {
     port: number;
     host: string;
     url: string;
+    /** Every REST route the request handler mounts (built-ins first), for API-surface tests. */
+    routes: readonly { method?: string; pattern: string | RegExp }[];
     /** Gracefully shut the server down. */
     close: (options?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }>;
 }

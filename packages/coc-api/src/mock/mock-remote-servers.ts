@@ -25,7 +25,7 @@ export function defaultMockRemoteServers(): RemoteServer[] {
     ];
 }
 
-/** Addresses containing "offline" fail TestRemoteServer and ConnectRemoteServer, so clients can test errors. */
+/** Addresses containing "offline" fail TestRemoteServer and ReconnectRemoteServer, so clients can test errors. */
 export function createMockRemoteServerService(servers: RemoteServer[]): ServiceImpl<typeof RemoteServerService> {
     let next = servers.length + 1;
     const find = (id: string) => {
@@ -104,13 +104,6 @@ export function createMockRemoteServerService(servers: RemoteServer[]): ServiceI
             return { health };
         },
         reconnectRemoteServer: (req) => connect(find(req.id)),
-        connectRemoteServer: (req) => connect(find(req.id)),
-        disconnectRemoteServer: (req) => {
-            const s = find(req.id);
-            s.status = RemoteServerStatus.IDLE;
-            s.effectiveUrl = s.kind === RemoteServerKind.URL ? s.address : '';
-            return out(s);
-        },
         restartRemoteServer: (req) => {
             const s = find(req.id);
             if (s.status !== RemoteServerStatus.ONLINE) {throw new ConnectError(`server ${req.id} is not online`, Code.FailedPrecondition);}

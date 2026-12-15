@@ -118,7 +118,8 @@ export interface ThreadRunReport {
     link: RemoteProjectChat;
     /** The same run always has the same key. */
     key: string;
-    outcome: 'completed' | 'failed' | 'cancelled';
+    /** `waiting`: the run is still going but asks the user a question (ask_user). */
+    outcome: 'completed' | 'failed' | 'cancelled' | 'waiting';
     /** The run's final reply, else its latest reply preview or start error. */
     summary: string;
     reason?: string;
@@ -499,6 +500,22 @@ export class RemoteProjectChats {
     }
 
     /**
+     * Where a sandbox thread on a remote server lives, by its chat id on that
+     * host (or the link's id): the host's URL and the chat id there.
+     * Undefined for unknown chats, sandboxes on this server, and remotes that
+     * are not registered or have no URL right now. Reads links only.
+     */
+    remoteChatHost(chatId: string): { baseUrl: string; chatId: string } | undefined {
+        for (const projectId of this.links.listWorkspaceIds()) {
+            const link = this.links.list(projectId).find(l => l.processId === chatId || l.id === chatId);
+            if (!link?.processId || link.serverId === LOCAL_SANDBOX_SERVER_ID) continue;
+            const baseUrl = this.options.remoteServers.list().find(s => s.id === link.serverId)?.effectiveUrl;
+            if (baseUrl) return { baseUrl, chatId: link.processId };
+        }
+        return undefined;
+    }
+
+    /**
      * Bring a local sandbox chat's work into the project's own folders: each
      * sandbox repo goes to the member folder with the same repo URL.
      */
@@ -641,7 +658,19 @@ export class RemoteProjectChats {
         const chat = sandbox.chats?.find(c => c.processId === link.processId);
         if (!chat) return 'running';
         if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
-        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) return 'running';
+        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) {
+            // A thread waiting on the user's answer is reported once per question set,
+            // and does not hold back other threads' results.
+            const asked = chat.pendingAskUserCount ?? 0;
+            if (!asked) return 'running';
+            return this.deliverRun(link, {
+                key: `ask:${chat.endTime ?? ''}:${asked}`,
+                outcome: 'waiting',
+                summary: chat.lastReplyPreview ?? '',
+                reason: `Waiting for the user's answer to ${asked === 1 ? 'a question' : `${asked} questions`} in the thread.`,
+                serverIdentity: host.serverIdentity,
+            }, sandbox);
+        }
         // A restart cut this run off and its host resumes it: not the run's outcome yet.
         if (chat.status === 'failed' && chat.restartResumeAt) return 'running';
         // endTime is set once per finished run; older hosts only report activity.

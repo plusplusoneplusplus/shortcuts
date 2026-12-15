@@ -12,7 +12,6 @@ import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { readWorkspaceQueue, workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
-import { isContainerMode } from '../../utils/config';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
@@ -370,12 +369,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     useEffect(() => () => { fetchGenerationRef.current++; historyGenerationRef.current++; }, []);
     useEffect(() => () => readWorkspaceQueue.invalidate(cloneClient, workspaceId), [cloneClient, workspaceId]);
     const fetchQueueAndHistory = useCallback(async (refresh = false, reportErrors = false) => {
-        // In container mode, skip fetch if agent hasn't been resolved yet —
-        // the effect will re-fire once currentAgentId is set.
-        if (isContainerMode() && !appState.currentAgentId) {
-            if (reportErrors) { throw new Error('The sidebar owner is not resolved yet.'); }
-            return;
-        }
         if (unresolvedRemote) {
             setLoading(false);
             if (reportErrors) throw new Error('The owning server is unavailable.');
@@ -436,7 +429,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setLoading(false);
         if (!reportErrors && errors.length) console.warn('Could not refresh sidebar data', ...errors);
         if (reportErrors && errors.length) throw new Error(errors.map(error => error instanceof Error ? error.message : String(error)).join('; '));
-    }, [workspaceId, queueDispatch, appState.currentAgentId, cloneClient, withPendingChatStamps, withPendingGroupStamps, unresolvedRemote, ownerKey, source]);
+    }, [workspaceId, queueDispatch, cloneClient, withPendingChatStamps, withPendingGroupStamps, unresolvedRemote, ownerKey, source]);
 
     const fetchQueue = fetchQueueAndHistory;
 

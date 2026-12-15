@@ -89,7 +89,9 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
 
         getSandbox: req => run(async () => {
             const id = sandboxId(req.id);
-            const sandbox = await hosting().get(id);
+            const sandbox = await host().get(id);
+            // This server's own sandboxes stay readable while hosting is off.
+            if (!sandbox?.local) {hosting();}
             if (!sandbox || sandbox.status === 'removed') {throw new ConnectError('Sandbox not found', Code.NotFound);}
             return {
                 sandbox: sandboxMessage(sandbox),

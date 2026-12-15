@@ -887,7 +887,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     ...(model ? { model } : {}),
                     ...(reasoningEffort ? { reasoningEffort } : {}),
                     ...(request.attachments?.length ? { attachments: request.attachments } : {}),
-                    deliveryMode: request.deliveryMode === 'steer' ? 'immediate' : request.deliveryMode ?? 'enqueue',
+                    deliveryMode: request.deliveryMode === 'enqueue' ? 'enqueue' : 'immediate',
                 }, { workspace: request.workspaceId, idempotencyKey: randomUUID() });
             } catch (err) {
                 const status = err instanceof ChatMessageError ? err.status : undefined;

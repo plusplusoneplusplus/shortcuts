@@ -3,7 +3,6 @@ import { getWorkspacePreferences, patchWorkspacePreferences } from
     '../../../src/react/hooks/preferences/preferencesApi';
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

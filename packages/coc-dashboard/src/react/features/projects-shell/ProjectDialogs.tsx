@@ -9,7 +9,7 @@ import { Button, Dialog } from '../../ui';
 import { useApp } from '../../contexts/AppContext';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { attachToProject, createProject, registerFolder } from './projectActions';
+import { attachToProject, createProject, registerFolder, startProjectWithGoal } from './projectActions';
 import type { ShellProject } from './projectsModel';
 
 interface PickerProps {
@@ -84,38 +84,92 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
     const { dispatch } = useApp();
     const picker = usePicker(open);
     const [name, setName] = useState('');
-    useEffect(() => { if (open) setName(''); }, [open]);
+    const [goal, setGoal] = useState('');
+    const [files, setFiles] = useState<File[]>([]);
+    const [startCoordinator, setStartCoordinator] = useState(true);
+    const [showRepos, setShowRepos] = useState(false);
+    const [dragging, setDragging] = useState(false);
+    useEffect(() => {
+        if (!open) return;
+        setName(''); setGoal(''); setFiles([]); setStartCoordinator(true); setShowRepos(false); setDragging(false);
+    }, [open]);
     const empty = useMemo(() => new Set<string>(), []);
+    const addFiles = (list: FileList | null) => {
+        if (!list || list.length === 0) return;
+        const incoming = [...list];
+        setFiles(prev => [...prev.filter(f => !incoming.some(n => n.name === f.name)), ...incoming]);
+    };
 
     const submit = async () => {
         picker.setBusy(true);
         picker.setError(null);
+        let created: string | null = null;
         try {
             if (!name.trim()) throw new Error('Enter a project name.');
             const members = await collectMembers(picker.picked, picker.folder, dispatch);
             const ws = await createProject(name, members);
             dispatch({ type: 'WORKSPACE_REGISTERED', workspace: ws });
+            created = ws.id;
+            if (startCoordinator && goal.trim()) await startProjectWithGoal(ws.id, goal, files);
             onCreated(ws.id);
         } catch (err) {
-            picker.setError(getSpaCocClientErrorMessage(err, 'Could not create the project.'));
+            const message = getSpaCocClientErrorMessage(err, 'Could not create the project.');
+            if (created) {
+                // The project exists; only the goal hand-off failed. Open it anyway.
+                picker.setError(`The project was created, but its chat did not start: ${message}`);
+                onCreated(created);
+                return;
+            }
+            picker.setError(message);
             picker.setBusy(false);
         }
     };
 
+    const submitLabel = picker.busy ? 'Creating…' : (startCoordinator && goal.trim() ? 'Create and start' : 'Create project');
     return (
         <Dialog open={open} onClose={onClose} title="New project" id="projects-new-project-dialog"
             footer={<>
                 <Button variant="secondary" onClick={onClose}>Cancel</Button>
-                <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-create-submit">{picker.busy ? 'Creating…' : 'Create project'}</Button>
+                <Button variant="primary" onClick={submit} disabled={picker.busy} data-testid="projects-create-submit">{submitLabel}</Button>
             </>}>
             <div className="flex flex-col gap-3 text-[13px]">
-                <p className="m-0 text-[#616161] dark:text-[#a0a0a0]">A project holds threads and the repos they work in. Start empty and attach repos later, or pick some now. Every registered repo is already a project of its own.</p>
                 <label className="flex flex-col gap-1 text-[12px] font-semibold">
                     Name
                     <input autoFocus value={name} onChange={e => setName(e.target.value)} data-testid="projects-name-input"
                         className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
                 </label>
-                <RepoAndFolderPicker exclude={empty} picked={picker.picked} onToggle={picker.toggle} folder={picker.folder} onFolder={picker.setFolder} />
+                <div className="flex flex-col gap-1">
+                    <label htmlFor="projects-goal-input" className="text-[12px] font-semibold">What do you want to work on?</label>
+                    <div onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
+                        onDrop={e => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }}
+                        data-testid="projects-goal-dropzone"
+                        className={`flex flex-col rounded-md border bg-white dark:bg-[#1e1e1e] ${dragging ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]'}`}>
+                        <textarea id="projects-goal-input" value={goal} onChange={e => setGoal(e.target.value)} rows={4} data-testid="projects-goal-input"
+                            placeholder="Describe the goal. Drop files here to add them to the project."
+                            className="resize-y rounded-md border-0 bg-transparent px-2 py-1.5 text-[13px] outline-none" />
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#ececec] px-2 py-1.5 dark:border-[#2b2b2b]">
+                            {files.map(f => (
+                                <span key={f.name} className="inline-flex items-center gap-1 rounded bg-[#f3f3f3] px-1.5 py-0.5 text-[12px] dark:bg-[#2a2d2e]" data-testid="projects-goal-file">
+                                    {f.name}
+                                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(prev => prev.filter(x => x !== f))}
+                                        className="border-0 bg-transparent p-0 text-[#616161] hover:text-[#1e1e1e] dark:text-[#a0a0a0]">×</button>
+                                </span>
+                            ))}
+                            <label className="cursor-pointer text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                                Add files
+                                <input type="file" multiple className="hidden" data-testid="projects-goal-file-input" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <label className="flex items-center gap-2 text-[12.5px]">
+                    <input type="checkbox" checked={startCoordinator} onChange={e => setStartCoordinator(e.target.checked)} data-testid="projects-start-coordinator" />
+                    Start the project chat on this goal when the project is created
+                </label>
+                {showRepos
+                    ? <RepoAndFolderPicker exclude={empty} picked={picker.picked} onToggle={picker.toggle} folder={picker.folder} onFolder={picker.setFolder} />
+                    : <button type="button" onClick={() => setShowRepos(true)} data-testid="projects-show-repos"
+                        className="self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">Add repos or folders (optional)</button>}
                 {picker.error && <div role="alert" className="text-[12px] text-[#dc2626]">{picker.error}</div>}
             </div>
         </Dialog>

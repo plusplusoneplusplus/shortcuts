@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/setting.proto.
  */
 export const file_coc_v1_setting: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAki1wIKEVNldHRpbmdEZWZpbml0aW9uEgsKA2tleRgBIAEoCRIoCgZzY29wZXMYAiADKA4yGC5jb2MudjEuU2V0dGluZ1Njb3BlS2luZBIhCgR0eXBlGAMgASgOMhMuY29jLnYxLlNldHRpbmdUeXBlEhMKC2VudW1fdmFsdWVzGAQgAygJEhAKCG51bGxhYmxlGAUgASgIEi0KDWRlZmF1bHRfdmFsdWUYBiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSJwoHcnVudGltZRgHIAEoDjIWLmNvYy52MS5TZXR0aW5nUnVudGltZRINCgVsYWJlbBgIIAEoCRIMCgRoaW50GAkgASgJEgsKA3RhYhgKIAEoCRINCgVncm91cBgLIAEoCRINCgVvcmRlchgMIAEoARINCgViYWRnZRgNIAEoCRISCgpkZXBlbmRzX29uGA4gASgJIlUKHUxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXF1ZXN0EicKBXNjb3BlGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCwoDdGFiGAIgASgJIlAKHkxpc3RTZXR0aW5nRGVmaW5pdGlvbnNSZXNwb25zZRIuCgtkZWZpbml0aW9ucxgBIAMoCzIZLmNvYy52MS5TZXR0aW5nRGVmaW5pdGlvbiJHChJHZXRTZXR0aW5nc1JlcXVlc3QSIwoFc2NvcGUYASABKAsyFC5jb2MudjEuU2V0dGluZ1Njb3BlEgwKBGtleXMYAiADKAkirwMKE0dldFNldHRpbmdzUmVzcG9uc2USNwoGdmFsdWVzGAEgAygLMicuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuVmFsdWVzRW50cnkSOwoIZGVmYXVsdHMYAiADKAsyKS5jb2MudjEuR2V0U2V0dGluZ3NSZXNwb25zZS5EZWZhdWx0c0VudHJ5EjkKB3NvdXJjZXMYAyADKAsyKC5jb2MudjEuR2V0U2V0dGluZ3NSZXNwb25zZS5Tb3VyY2VzRW50cnkSEAoIcmV2aXNpb24YBCABKAMaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASLTAQoVVXBkYXRlU2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRI5CgZ2YWx1ZXMYAiADKAsyKS5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0LlZhbHVlc0VudHJ5EhMKC3JlbW92ZV9rZXlzGAMgAygJGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEi1QMKFlVwZGF0ZVNldHRpbmdzUmVzcG9uc2USOgoGdmFsdWVzGAEgAygLMiouY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuVmFsdWVzRW50cnkSPgoIZGVmYXVsdHMYAiADKAsyLC5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXNwb25zZS5EZWZhdWx0c0VudHJ5EjwKB3NvdXJjZXMYAyADKAsyKy5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXNwb25zZS5Tb3VyY2VzRW50cnkSEAoIcmV2aXNpb24YBCABKAMSGAoQcmVzdGFydF9yZXF1aXJlZBgFIAEoCBpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkcKDURlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpFCgxTb3VyY2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgOMhUuY29jLnYxLlNldHRpbmdTb3VyY2U6AjgBIm4KEFJlcG9JbnN0cnVjdGlvbnMSEQoEYmFzZRgBIAEoCUgAiAEBEhAKA2FzaxgCIAEoCUgBiAEBEhYKCWF1dG9waWxvdBgDIAEoCUgCiAEBQgcKBV9iYXNlQgYKBF9hc2tCDAoKX2F1dG9waWxvdCItChpHZXRSZXBvSW5zdHJ1Y3Rpb25zUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIk0KG0dldFJlcG9JbnN0cnVjdGlvbnNSZXNwb25zZRIuCgxpbnN0cnVjdGlvbnMYASABKAsyGC5jb2MudjEuUmVwb0luc3RydWN0aW9ucyKRAQodVXBkYXRlUmVwb0luc3RydWN0aW9uc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIuCgxpbnN0cnVjdGlvbnMYAiABKAsyGC5jb2MudjEuUmVwb0luc3RydWN0aW9ucxIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siUAoeVXBkYXRlUmVwb0luc3RydWN0aW9uc1Jlc3BvbnNlEi4KDGluc3RydWN0aW9ucxgBIAEoCzIYLmNvYy52MS5SZXBvSW5zdHJ1Y3Rpb25zIkkKFkludGVncmF0aW9uQ3JlZGVudGlhbHMSEwoLYWRvX29yZ191cmwYASABKAkSGgoSaGFzX3RhdmlseV9hcGlfa2V5GAIgASgIIiIKIEdldEludGVncmF0aW9uQ3JlZGVudGlhbHNSZXF1ZXN0IlgKIUdldEludGVncmF0aW9uQ3JlZGVudGlhbHNSZXNwb25zZRIzCgtjcmVkZW50aWFscxgBIAEoCzIeLmNvYy52MS5JbnRlZ3JhdGlvbkNyZWRlbnRpYWxzIoMBCiNVcGRhdGVJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdBIvCgt1cGRhdGVfbWFzaxgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSEwoLYWRvX29yZ191cmwYAiABKAkSFgoOdGF2aWx5X2FwaV9rZXkYAyABKAkiWwokVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFsc1Jlc3BvbnNlEjMKC2NyZWRlbnRpYWxzGAEgASgLMh4uY29jLnYxLkludGVncmF0aW9uQ3JlZGVudGlhbHMiIQofTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzUmVxdWVzdCIxCiBMaXN0QnJvd3NlckFwcHJvdmVkU2l0ZXNSZXNwb25zZRINCgVzaXRlcxgBIAMoCSIvCiBDcmVhdGVCcm93c2VyQXBwcm92ZWRTaXRlUmVxdWVzdBILCgN1cmwYASABKAkiTwohQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlc3BvbnNlEgwKBHNpdGUYASABKAkSDQoFYWRkZWQYAiABKAgSDQoFc2l0ZXMYAyADKAkiMAogRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlcXVlc3QSDAoEc2l0ZRgBIAEoCSIyCiFEZWxldGVCcm93c2VyQXBwcm92ZWRTaXRlUmVzcG9uc2USDQoFc2l0ZXMYASADKAkq0QEKEFNldHRpbmdTY29wZUtpbmQSIgoeU0VUVElOR19TQ09QRV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZU0VUVElOR19TQ09QRV9LSU5EX1NFUlZFUhABEhsKF1NFVFRJTkdfU0NPUEVfS0lORF9VU0VSEAISIAocU0VUVElOR19TQ09QRV9LSU5EX1dPUktTUEFDRRADEh4KGlNFVFRJTkdfU0NPUEVfS0lORF9QUk9KRUNUEAQSGwoXU0VUVElOR19TQ09QRV9LSU5EX0NIQVQQBSqAAQoNU2V0dGluZ1NvdXJjZRIeChpTRVRUSU5HX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFlNFVFRJTkdfU09VUkNFX0RFRkFVTFQQARIXChNTRVRUSU5HX1NPVVJDRV9GSUxFEAISGgoWU0VUVElOR19TT1VSQ0VfUlVOVElNRRADKpEBCg5TZXR0aW5nUnVudGltZRIfChtTRVRUSU5HX1JVTlRJTUVfVU5TUEVDSUZJRUQQABIYChRTRVRUSU5HX1JVTlRJTUVfTElWRRABEh4KGlNFVFRJTkdfUlVOVElNRV9SRUxPQURBQkxFEAISJAogU0VUVElOR19SVU5USU1FX1JFU1RBUlRfUkVRVUlSRUQQAyqmAQoLU2V0dGluZ1R5cGUSHAoYU0VUVElOR19UWVBFX1VOU1BFQ0lGSUVEEAASGAoUU0VUVElOR19UWVBFX0JPT0xFQU4QARIXChNTRVRUSU5HX1RZUEVfU1RSSU5HEAISFwoTU0VUVElOR19UWVBFX05VTUJFUhADEhUKEVNFVFRJTkdfVFlQRV9FTlVNEAQSFgoSU0VUVElOR19UWVBFX09USEVSEAUyigwKDlNldHRpbmdTZXJ2aWNlEmcKFkxpc3RTZXR0aW5nRGVmaW5pdGlvbnMSJS5jb2MudjEuTGlzdFNldHRpbmdEZWZpbml0aW9uc1JlcXVlc3QaJi5jb2MudjEuTGlzdFNldHRpbmdEZWZpbml0aW9uc1Jlc3BvbnNlEkYKC0dldFNldHRpbmdzEhouY29jLnYxLkdldFNldHRpbmdzUmVxdWVzdBobLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlEk8KDlVwZGF0ZVNldHRpbmdzEh0uY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdBoeLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEkkKDExpc3RBY2NvdW50cxIbLmNvYy52MS5MaXN0QWNjb3VudHNSZXF1ZXN0GhwuY29jLnYxLkxpc3RBY2NvdW50c1Jlc3BvbnNlEkwKDUNyZWF0ZUFjY291bnQSHC5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlc3BvbnNlElUKEEdldEFjY291bnRTaWduSW4SHy5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlcXVlc3QaIC5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEl4KE0RlbGV0ZUFjY291bnRTaWduSW4SIi5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlcXVlc3QaIy5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlc3BvbnNlEk8KDlVwZGF0ZUFjY291bnRzEh0uY29jLnYxLlVwZGF0ZUFjY291bnRzUmVxdWVzdBoeLmNvYy52MS5VcGRhdGVBY2NvdW50c1Jlc3BvbnNlEkwKDURlbGV0ZUFjY291bnQSHC5jb2MudjEuRGVsZXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlQWNjb3VudFJlc3BvbnNlEl4KE0dldFJlcG9JbnN0cnVjdGlvbnMSIi5jb2MudjEuR2V0UmVwb0luc3RydWN0aW9uc1JlcXVlc3QaIy5jb2MudjEuR2V0UmVwb0luc3RydWN0aW9uc1Jlc3BvbnNlEmcKFlVwZGF0ZVJlcG9JbnN0cnVjdGlvbnMSJS5jb2MudjEuVXBkYXRlUmVwb0luc3RydWN0aW9uc1JlcXVlc3QaJi5jb2MudjEuVXBkYXRlUmVwb0luc3RydWN0aW9uc1Jlc3BvbnNlEnAKGUdldEludGVncmF0aW9uQ3JlZGVudGlhbHMSKC5jb2MudjEuR2V0SW50ZWdyYXRpb25DcmVkZW50aWFsc1JlcXVlc3QaKS5jb2MudjEuR2V0SW50ZWdyYXRpb25DcmVkZW50aWFsc1Jlc3BvbnNlEnkKHFVwZGF0ZUludGVncmF0aW9uQ3JlZGVudGlhbHMSKy5jb2MudjEuVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFsc1JlcXVlc3QaLC5jb2MudjEuVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFsc1Jlc3BvbnNlEm0KGExpc3RCcm93c2VyQXBwcm92ZWRTaXRlcxInLmNvYy52MS5MaXN0QnJvd3NlckFwcHJvdmVkU2l0ZXNSZXF1ZXN0GiguY29jLnYxLkxpc3RCcm93c2VyQXBwcm92ZWRTaXRlc1Jlc3BvbnNlEnAKGUNyZWF0ZUJyb3dzZXJBcHByb3ZlZFNpdGUSKC5jb2MudjEuQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlcXVlc3QaKS5jb2MudjEuQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlc3BvbnNlEnAKGURlbGV0ZUJyb3dzZXJBcHByb3ZlZFNpdGUSKC5jb2MudjEuRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlcXVlc3QaKS5jb2MudjEuRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_account, file_google_protobuf_field_mask, file_google_protobuf_struct]);
+  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAkiRwoSR2V0U2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRIMCgRrZXlzGAIgAygJIq8DChNHZXRTZXR0aW5nc1Jlc3BvbnNlEjcKBnZhbHVlcxgBIAMoCzInLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5EjsKCGRlZmF1bHRzGAIgAygLMikuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI5Cgdzb3VyY2VzGAMgAygLMiguY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkUKDFNvdXJjZXNFbnRyeRILCgNrZXkYASABKAkSJAoFdmFsdWUYAiABKA4yFS5jb2MudjEuU2V0dGluZ1NvdXJjZToCOAEi0wEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIjCgVzY29wZRgBIAEoCzIULmNvYy52MS5TZXR0aW5nU2NvcGUSOQoGdmFsdWVzGAIgAygLMikuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdC5WYWx1ZXNFbnRyeRITCgtyZW1vdmVfa2V5cxgDIAMoCRpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBItUDChZVcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEjoKBnZhbHVlcxgBIAMoCzIqLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5Ej4KCGRlZmF1bHRzGAIgAygLMiwuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI8Cgdzb3VyY2VzGAMgAygLMisuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDEhgKEHJlc3RhcnRfcmVxdWlyZWQYBSABKAgaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASJuChBSZXBvSW5zdHJ1Y3Rpb25zEhEKBGJhc2UYASABKAlIAIgBARIQCgNhc2sYAiABKAlIAYgBARIWCglhdXRvcGlsb3QYAyABKAlIAogBAUIHCgVfYmFzZUIGCgRfYXNrQgwKCl9hdXRvcGlsb3QiLQoaR2V0UmVwb0luc3RydWN0aW9uc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCSJNChtHZXRSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2USLgoMaW5zdHJ1Y3Rpb25zGAEgASgLMhguY29jLnYxLlJlcG9JbnN0cnVjdGlvbnMikQEKHVVwZGF0ZVJlcG9JbnN0cnVjdGlvbnNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSLgoMaW5zdHJ1Y3Rpb25zGAIgASgLMhguY29jLnYxLlJlcG9JbnN0cnVjdGlvbnMSLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIlAKHlVwZGF0ZVJlcG9JbnN0cnVjdGlvbnNSZXNwb25zZRIuCgxpbnN0cnVjdGlvbnMYASABKAsyGC5jb2MudjEuUmVwb0luc3RydWN0aW9ucyJJChZJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzEhMKC2Fkb19vcmdfdXJsGAEgASgJEhoKEmhhc190YXZpbHlfYXBpX2tleRgCIAEoCCIiCiBHZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdCJYCiFHZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USMwoLY3JlZGVudGlhbHMYASABKAsyHi5jb2MudjEuSW50ZWdyYXRpb25DcmVkZW50aWFscyKDAQojVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFsc1JlcXVlc3QSLwoLdXBkYXRlX21hc2sYASABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhMKC2Fkb19vcmdfdXJsGAIgASgJEhYKDnRhdmlseV9hcGlfa2V5GAMgASgJIlsKJFVwZGF0ZUludGVncmF0aW9uQ3JlZGVudGlhbHNSZXNwb25zZRIzCgtjcmVkZW50aWFscxgBIAEoCzIeLmNvYy52MS5JbnRlZ3JhdGlvbkNyZWRlbnRpYWxzIiEKH0xpc3RCcm93c2VyQXBwcm92ZWRTaXRlc1JlcXVlc3QiMQogTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzUmVzcG9uc2USDQoFc2l0ZXMYASADKAkiLwogQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlcXVlc3QSCwoDdXJsGAEgASgJIk8KIUNyZWF0ZUJyb3dzZXJBcHByb3ZlZFNpdGVSZXNwb25zZRIMCgRzaXRlGAEgASgJEg0KBWFkZGVkGAIgASgIEg0KBXNpdGVzGAMgAygJIjAKIERlbGV0ZUJyb3dzZXJBcHByb3ZlZFNpdGVSZXF1ZXN0EgwKBHNpdGUYASABKAkiMgohRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlc3BvbnNlEg0KBXNpdGVzGAEgAygJKtEBChBTZXR0aW5nU2NvcGVLaW5kEiIKHlNFVFRJTkdfU0NPUEVfS0lORF9VTlNQRUNJRklFRBAAEh0KGVNFVFRJTkdfU0NPUEVfS0lORF9TRVJWRVIQARIbChdTRVRUSU5HX1NDT1BFX0tJTkRfVVNFUhACEiAKHFNFVFRJTkdfU0NPUEVfS0lORF9XT1JLU1BBQ0UQAxIeChpTRVRUSU5HX1NDT1BFX0tJTkRfUFJPSkVDVBAEEhsKF1NFVFRJTkdfU0NPUEVfS0lORF9DSEFUEAUqgAEKDVNldHRpbmdTb3VyY2USHgoaU0VUVElOR19TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZTRVRUSU5HX1NPVVJDRV9ERUZBVUxUEAESFwoTU0VUVElOR19TT1VSQ0VfRklMRRACEhoKFlNFVFRJTkdfU09VUkNFX1JVTlRJTUUQAzKhCwoOU2V0dGluZ1NlcnZpY2USRgoLR2V0U2V0dGluZ3MSGi5jb2MudjEuR2V0U2V0dGluZ3NSZXF1ZXN0GhsuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2USTwoOVXBkYXRlU2V0dGluZ3MSHS5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2USSQoMTGlzdEFjY291bnRzEhsuY29jLnYxLkxpc3RBY2NvdW50c1JlcXVlc3QaHC5jb2MudjEuTGlzdEFjY291bnRzUmVzcG9uc2USTAoNQ3JlYXRlQWNjb3VudBIcLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdBodLmNvYy52MS5DcmVhdGVBY2NvdW50UmVzcG9uc2USVQoQR2V0QWNjb3VudFNpZ25JbhIfLmNvYy52MS5HZXRBY2NvdW50U2lnbkluUmVxdWVzdBogLmNvYy52MS5HZXRBY2NvdW50U2lnbkluUmVzcG9uc2USXgoTRGVsZXRlQWNjb3VudFNpZ25JbhIiLmNvYy52MS5EZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBojLmNvYy52MS5EZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2USTwoOVXBkYXRlQWNjb3VudHMSHS5jb2MudjEuVXBkYXRlQWNjb3VudHNSZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZUFjY291bnRzUmVzcG9uc2USTAoNRGVsZXRlQWNjb3VudBIcLmNvYy52MS5EZWxldGVBY2NvdW50UmVxdWVzdBodLmNvYy52MS5EZWxldGVBY2NvdW50UmVzcG9uc2USXgoTR2V0UmVwb0luc3RydWN0aW9ucxIiLmNvYy52MS5HZXRSZXBvSW5zdHJ1Y3Rpb25zUmVxdWVzdBojLmNvYy52MS5HZXRSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2USZwoWVXBkYXRlUmVwb0luc3RydWN0aW9ucxIlLmNvYy52MS5VcGRhdGVSZXBvSW5zdHJ1Y3Rpb25zUmVxdWVzdBomLmNvYy52MS5VcGRhdGVSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2UScAoZR2V0SW50ZWdyYXRpb25DcmVkZW50aWFscxIoLmNvYy52MS5HZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdBopLmNvYy52MS5HZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USeQocVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFscxIrLmNvYy52MS5VcGRhdGVJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdBosLmNvYy52MS5VcGRhdGVJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USbQoYTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzEicuY29jLnYxLkxpc3RCcm93c2VyQXBwcm92ZWRTaXRlc1JlcXVlc3QaKC5jb2MudjEuTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzUmVzcG9uc2UScAoZQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZRIoLmNvYy52MS5DcmVhdGVCcm93c2VyQXBwcm92ZWRTaXRlUmVxdWVzdBopLmNvYy52MS5DcmVhdGVCcm93c2VyQXBwcm92ZWRTaXRlUmVzcG9uc2UScAoZRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZRIoLmNvYy52MS5EZWxldGVCcm93c2VyQXBwcm92ZWRTaXRlUmVxdWVzdBopLmNvYy52MS5EZWxldGVCcm93c2VyQXBwcm92ZWRTaXRlUmVzcG9uc2ViBnByb3RvMw", [file_coc_v1_account, file_google_protobuf_field_mask, file_google_protobuf_struct]);
 
 /**
  * @generated from message coc.v1.SettingScope
@@ -41,145 +41,6 @@ export const SettingScopeSchema: GenMessage<SettingScope> = /*@__PURE__*/
   messageDesc(file_coc_v1_setting, 0);
 
 /**
- * @generated from message coc.v1.SettingDefinition
- */
-export type SettingDefinition = Message<"coc.v1.SettingDefinition"> & {
-  /**
-   * Dot-separated, for example "sandboxes.hostEnabled".
-   *
-   * @generated from field: string key = 1;
-   */
-  key: string;
-
-  /**
-   * @generated from field: repeated coc.v1.SettingScopeKind scopes = 2;
-   */
-  scopes: SettingScopeKind[];
-
-  /**
-   * @generated from field: coc.v1.SettingType type = 3;
-   */
-  type: SettingType;
-
-  /**
-   * @generated from field: repeated string enum_values = 4;
-   */
-  enumValues: string[];
-
-  /**
-   * Accepts null, which clears it back to the default.
-   *
-   * @generated from field: bool nullable = 5;
-   */
-  nullable: boolean;
-
-  /**
-   * @generated from field: google.protobuf.Value default_value = 6;
-   */
-  defaultValue?: Value | undefined;
-
-  /**
-   * @generated from field: coc.v1.SettingRuntime runtime = 7;
-   */
-  runtime: SettingRuntime;
-
-  /**
-   * Display; empty when the setting has a page of its own in the dashboard.
-   *
-   * @generated from field: string label = 8;
-   */
-  label: string;
-
-  /**
-   * @generated from field: string hint = 9;
-   */
-  hint: string;
-
-  /**
-   * Settings tab it shows on, for example "chat" or "sandboxes".
-   *
-   * @generated from field: string tab = 10;
-   */
-  tab: string;
-
-  /**
-   * @generated from field: string group = 11;
-   */
-  group: string;
-
-  /**
-   * Sort key within the group; can be fractional.
-   *
-   * @generated from field: double order = 12;
-   */
-  order: number;
-
-  /**
-   * "restart", "experimental" or "preview", or empty.
-   *
-   * @generated from field: string badge = 13;
-   */
-  badge: string;
-
-  /**
-   * Shown only while this other boolean setting is on.
-   *
-   * @generated from field: string depends_on = 14;
-   */
-  dependsOn: string;
-};
-
-/**
- * Describes the message coc.v1.SettingDefinition.
- * Use `create(SettingDefinitionSchema)` to create a new message.
- */
-export const SettingDefinitionSchema: GenMessage<SettingDefinition> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 1);
-
-/**
- * @generated from message coc.v1.ListSettingDefinitionsRequest
- */
-export type ListSettingDefinitionsRequest = Message<"coc.v1.ListSettingDefinitionsRequest"> & {
-  /**
-   * Only definitions for this scope; unspecified for all.
-   *
-   * @generated from field: coc.v1.SettingScopeKind scope = 1;
-   */
-  scope: SettingScopeKind;
-
-  /**
-   * Only definitions on this Settings tab; empty for all.
-   *
-   * @generated from field: string tab = 2;
-   */
-  tab: string;
-};
-
-/**
- * Describes the message coc.v1.ListSettingDefinitionsRequest.
- * Use `create(ListSettingDefinitionsRequestSchema)` to create a new message.
- */
-export const ListSettingDefinitionsRequestSchema: GenMessage<ListSettingDefinitionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 2);
-
-/**
- * @generated from message coc.v1.ListSettingDefinitionsResponse
- */
-export type ListSettingDefinitionsResponse = Message<"coc.v1.ListSettingDefinitionsResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.SettingDefinition definitions = 1;
-   */
-  definitions: SettingDefinition[];
-};
-
-/**
- * Describes the message coc.v1.ListSettingDefinitionsResponse.
- * Use `create(ListSettingDefinitionsResponseSchema)` to create a new message.
- */
-export const ListSettingDefinitionsResponseSchema: GenMessage<ListSettingDefinitionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 3);
-
-/**
  * @generated from message coc.v1.GetSettingsRequest
  */
 export type GetSettingsRequest = Message<"coc.v1.GetSettingsRequest"> & {
@@ -201,7 +62,7 @@ export type GetSettingsRequest = Message<"coc.v1.GetSettingsRequest"> & {
  * Use `create(GetSettingsRequestSchema)` to create a new message.
  */
 export const GetSettingsRequestSchema: GenMessage<GetSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 4);
+  messageDesc(file_coc_v1_setting, 1);
 
 /**
  * @generated from message coc.v1.GetSettingsResponse
@@ -239,7 +100,7 @@ export type GetSettingsResponse = Message<"coc.v1.GetSettingsResponse"> & {
  * Use `create(GetSettingsResponseSchema)` to create a new message.
  */
 export const GetSettingsResponseSchema: GenMessage<GetSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 5);
+  messageDesc(file_coc_v1_setting, 2);
 
 /**
  * @generated from message coc.v1.UpdateSettingsRequest
@@ -266,7 +127,7 @@ export type UpdateSettingsRequest = Message<"coc.v1.UpdateSettingsRequest"> & {
  * Use `create(UpdateSettingsRequestSchema)` to create a new message.
  */
 export const UpdateSettingsRequestSchema: GenMessage<UpdateSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 6);
+  messageDesc(file_coc_v1_setting, 3);
 
 /**
  * @generated from message coc.v1.UpdateSettingsResponse
@@ -305,7 +166,7 @@ export type UpdateSettingsResponse = Message<"coc.v1.UpdateSettingsResponse"> & 
  * Use `create(UpdateSettingsResponseSchema)` to create a new message.
  */
 export const UpdateSettingsResponseSchema: GenMessage<UpdateSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 7);
+  messageDesc(file_coc_v1_setting, 4);
 
 /**
  * A repo's instruction files' text; an unset mode has no file.
@@ -334,7 +195,7 @@ export type RepoInstructions = Message<"coc.v1.RepoInstructions"> & {
  * Use `create(RepoInstructionsSchema)` to create a new message.
  */
 export const RepoInstructionsSchema: GenMessage<RepoInstructions> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 8);
+  messageDesc(file_coc_v1_setting, 5);
 
 /**
  * @generated from message coc.v1.GetRepoInstructionsRequest
@@ -351,7 +212,7 @@ export type GetRepoInstructionsRequest = Message<"coc.v1.GetRepoInstructionsRequ
  * Use `create(GetRepoInstructionsRequestSchema)` to create a new message.
  */
 export const GetRepoInstructionsRequestSchema: GenMessage<GetRepoInstructionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 9);
+  messageDesc(file_coc_v1_setting, 6);
 
 /**
  * @generated from message coc.v1.GetRepoInstructionsResponse
@@ -368,7 +229,7 @@ export type GetRepoInstructionsResponse = Message<"coc.v1.GetRepoInstructionsRes
  * Use `create(GetRepoInstructionsResponseSchema)` to create a new message.
  */
 export const GetRepoInstructionsResponseSchema: GenMessage<GetRepoInstructionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 10);
+  messageDesc(file_coc_v1_setting, 7);
 
 /**
  * @generated from message coc.v1.UpdateRepoInstructionsRequest
@@ -395,7 +256,7 @@ export type UpdateRepoInstructionsRequest = Message<"coc.v1.UpdateRepoInstructio
  * Use `create(UpdateRepoInstructionsRequestSchema)` to create a new message.
  */
 export const UpdateRepoInstructionsRequestSchema: GenMessage<UpdateRepoInstructionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 11);
+  messageDesc(file_coc_v1_setting, 8);
 
 /**
  * @generated from message coc.v1.UpdateRepoInstructionsResponse
@@ -412,7 +273,7 @@ export type UpdateRepoInstructionsResponse = Message<"coc.v1.UpdateRepoInstructi
  * Use `create(UpdateRepoInstructionsResponseSchema)` to create a new message.
  */
 export const UpdateRepoInstructionsResponseSchema: GenMessage<UpdateRepoInstructionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 12);
+  messageDesc(file_coc_v1_setting, 9);
 
 /**
  * @generated from message coc.v1.IntegrationCredentials
@@ -436,7 +297,7 @@ export type IntegrationCredentials = Message<"coc.v1.IntegrationCredentials"> & 
  * Use `create(IntegrationCredentialsSchema)` to create a new message.
  */
 export const IntegrationCredentialsSchema: GenMessage<IntegrationCredentials> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 13);
+  messageDesc(file_coc_v1_setting, 10);
 
 /**
  * @generated from message coc.v1.GetIntegrationCredentialsRequest
@@ -449,7 +310,7 @@ export type GetIntegrationCredentialsRequest = Message<"coc.v1.GetIntegrationCre
  * Use `create(GetIntegrationCredentialsRequestSchema)` to create a new message.
  */
 export const GetIntegrationCredentialsRequestSchema: GenMessage<GetIntegrationCredentialsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 14);
+  messageDesc(file_coc_v1_setting, 11);
 
 /**
  * @generated from message coc.v1.GetIntegrationCredentialsResponse
@@ -466,7 +327,7 @@ export type GetIntegrationCredentialsResponse = Message<"coc.v1.GetIntegrationCr
  * Use `create(GetIntegrationCredentialsResponseSchema)` to create a new message.
  */
 export const GetIntegrationCredentialsResponseSchema: GenMessage<GetIntegrationCredentialsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 15);
+  messageDesc(file_coc_v1_setting, 12);
 
 /**
  * @generated from message coc.v1.UpdateIntegrationCredentialsRequest
@@ -493,7 +354,7 @@ export type UpdateIntegrationCredentialsRequest = Message<"coc.v1.UpdateIntegrat
  * Use `create(UpdateIntegrationCredentialsRequestSchema)` to create a new message.
  */
 export const UpdateIntegrationCredentialsRequestSchema: GenMessage<UpdateIntegrationCredentialsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 16);
+  messageDesc(file_coc_v1_setting, 13);
 
 /**
  * @generated from message coc.v1.UpdateIntegrationCredentialsResponse
@@ -510,7 +371,7 @@ export type UpdateIntegrationCredentialsResponse = Message<"coc.v1.UpdateIntegra
  * Use `create(UpdateIntegrationCredentialsResponseSchema)` to create a new message.
  */
 export const UpdateIntegrationCredentialsResponseSchema: GenMessage<UpdateIntegrationCredentialsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 17);
+  messageDesc(file_coc_v1_setting, 14);
 
 /**
  * @generated from message coc.v1.ListBrowserApprovedSitesRequest
@@ -523,7 +384,7 @@ export type ListBrowserApprovedSitesRequest = Message<"coc.v1.ListBrowserApprove
  * Use `create(ListBrowserApprovedSitesRequestSchema)` to create a new message.
  */
 export const ListBrowserApprovedSitesRequestSchema: GenMessage<ListBrowserApprovedSitesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 18);
+  messageDesc(file_coc_v1_setting, 15);
 
 /**
  * @generated from message coc.v1.ListBrowserApprovedSitesResponse
@@ -542,7 +403,7 @@ export type ListBrowserApprovedSitesResponse = Message<"coc.v1.ListBrowserApprov
  * Use `create(ListBrowserApprovedSitesResponseSchema)` to create a new message.
  */
 export const ListBrowserApprovedSitesResponseSchema: GenMessage<ListBrowserApprovedSitesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 19);
+  messageDesc(file_coc_v1_setting, 16);
 
 /**
  * @generated from message coc.v1.CreateBrowserApprovedSiteRequest
@@ -561,7 +422,7 @@ export type CreateBrowserApprovedSiteRequest = Message<"coc.v1.CreateBrowserAppr
  * Use `create(CreateBrowserApprovedSiteRequestSchema)` to create a new message.
  */
 export const CreateBrowserApprovedSiteRequestSchema: GenMessage<CreateBrowserApprovedSiteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 20);
+  messageDesc(file_coc_v1_setting, 17);
 
 /**
  * @generated from message coc.v1.CreateBrowserApprovedSiteResponse
@@ -590,7 +451,7 @@ export type CreateBrowserApprovedSiteResponse = Message<"coc.v1.CreateBrowserApp
  * Use `create(CreateBrowserApprovedSiteResponseSchema)` to create a new message.
  */
 export const CreateBrowserApprovedSiteResponseSchema: GenMessage<CreateBrowserApprovedSiteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 21);
+  messageDesc(file_coc_v1_setting, 18);
 
 /**
  * @generated from message coc.v1.DeleteBrowserApprovedSiteRequest
@@ -607,7 +468,7 @@ export type DeleteBrowserApprovedSiteRequest = Message<"coc.v1.DeleteBrowserAppr
  * Use `create(DeleteBrowserApprovedSiteRequestSchema)` to create a new message.
  */
 export const DeleteBrowserApprovedSiteRequestSchema: GenMessage<DeleteBrowserApprovedSiteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 22);
+  messageDesc(file_coc_v1_setting, 19);
 
 /**
  * @generated from message coc.v1.DeleteBrowserApprovedSiteResponse
@@ -624,7 +485,7 @@ export type DeleteBrowserApprovedSiteResponse = Message<"coc.v1.DeleteBrowserApp
  * Use `create(DeleteBrowserApprovedSiteResponseSchema)` to create a new message.
  */
 export const DeleteBrowserApprovedSiteResponseSchema: GenMessage<DeleteBrowserApprovedSiteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 23);
+  messageDesc(file_coc_v1_setting, 20);
 
 /**
  * @generated from enum coc.v1.SettingScopeKind
@@ -701,86 +562,6 @@ export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
   enumDesc(file_coc_v1_setting, 1);
 
 /**
- * @generated from enum coc.v1.SettingRuntime
- */
-export enum SettingRuntime {
-  /**
-   * @generated from enum value: SETTING_RUNTIME_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * Takes effect at once.
-   *
-   * @generated from enum value: SETTING_RUNTIME_LIVE = 1;
-   */
-  LIVE = 1,
-
-  /**
-   * Takes effect when the part that reads it reloads.
-   *
-   * @generated from enum value: SETTING_RUNTIME_RELOADABLE = 2;
-   */
-  RELOADABLE = 2,
-
-  /**
-   * @generated from enum value: SETTING_RUNTIME_RESTART_REQUIRED = 3;
-   */
-  RESTART_REQUIRED = 3,
-}
-
-/**
- * Describes the enum coc.v1.SettingRuntime.
- */
-export const SettingRuntimeSchema: GenEnum<SettingRuntime> = /*@__PURE__*/
-  enumDesc(file_coc_v1_setting, 2);
-
-/**
- * @generated from enum coc.v1.SettingType
- */
-export enum SettingType {
-  /**
-   * @generated from enum value: SETTING_TYPE_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_BOOLEAN = 1;
-   */
-  BOOLEAN = 1,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_STRING = 2;
-   */
-  STRING = 2,
-
-  /**
-   * @generated from enum value: SETTING_TYPE_NUMBER = 3;
-   */
-  NUMBER = 3,
-
-  /**
-   * One of enum_values.
-   *
-   * @generated from enum value: SETTING_TYPE_ENUM = 4;
-   */
-  ENUM = 4,
-
-  /**
-   * Any JSON the server validates itself.
-   *
-   * @generated from enum value: SETTING_TYPE_OTHER = 5;
-   */
-  OTHER = 5,
-}
-
-/**
- * Describes the enum coc.v1.SettingType.
- */
-export const SettingTypeSchema: GenEnum<SettingType> = /*@__PURE__*/
-  enumDesc(file_coc_v1_setting, 3);
-
-/**
  * SettingService is every setting the server keeps, at every scope, behind
  * one read and one write. Values are JSON (google.protobuf.Value).
  *
@@ -798,17 +579,6 @@ export const SettingTypeSchema: GenEnum<SettingType> = /*@__PURE__*/
  */
 export const SettingService: GenService<{
   /**
-   * ListSettingDefinitions describes the settings that have a known type,
-   * default and place in the dashboard's Settings page.
-   *
-   * @generated from rpc coc.v1.SettingService.ListSettingDefinitions
-   */
-  listSettingDefinitions: {
-    methodKind: "unary";
-    input: typeof ListSettingDefinitionsRequestSchema;
-    output: typeof ListSettingDefinitionsResponseSchema;
-  },
-  /**
    * GetSettings reads one scope's values.
    *
    * @generated from rpc coc.v1.SettingService.GetSettings
@@ -822,7 +592,7 @@ export const SettingService: GenService<{
    * UpdateSettings merges `values` into one scope and removes `remove_keys`,
    * then answers like GetSettings with no keys. At SERVER scope a removed key
    * is written as null, which clears a nullable setting back to its default;
-   * keys must be ListSettingDefinitions keys.
+   * keys must be the server's known settings (ADMIN_SETTING_DEFINITIONS).
    *
    * @generated from rpc coc.v1.SettingService.UpdateSettings
    */

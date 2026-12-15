@@ -30,7 +30,6 @@ import { BrowserApprovedSites } from './BrowserApprovedSites';
 import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
 import { AdminSearchSection, AdminSettingsSearchProvider, parseSettingsQuery } from './adminSettingsSearch';
 
-import { isContainerMode } from '../utils/config';
 import { AdminMachineSelector, useAdminDirtyGuard, useAdminLocalBadge, useAdminServer } from './adminTarget';
 import { AIProviderPage } from './AIProviderPage';
 import {
@@ -90,8 +89,6 @@ import { getServerConfig, getUserPreferences } from '../api/settings';
 // `./adminNavigation`.
 export { ALL_TOOL_NAV_ITEMS, TOOL_TAB_GROUP_LABELS };
 
-const AgentManagementPanel = lazy(() => import('../repos/AgentManagementPanel').then(m => ({ default: m.AgentManagementPanel })));
-const IMSettingsSection = lazy(() => import('./IMSettingsSection').then(m => ({ default: m.IMSettingsSection })));
 const TeamsConnectionCard = lazy(() => import('./TeamsConnectionCard').then(m => ({ default: m.TeamsConnectionCard })));
 const WhatsAppConnectionCard = lazy(() => import('./WhatsAppConnectionCard').then(m => ({ default: m.WhatsAppConnectionCard })));
 
@@ -236,17 +233,17 @@ export function AdminPanel() {
     // text. Kept out of the registry-driven Features card because the prompt
     // editors are multiline free text.
     const chatStyle = useAdminChatStyleSettings({ addToast });
-    // AI Provider page (non-container Agents tab) — default provider, enable
+    // AI Provider page (Agents tab) — default provider, enable
     // flags, Auto routing, availability, SDK install polling, and quotas.
     const providers = useAdminProviderSettings({
         addToast,
-        quotaActive: activeTab === 'agents' && !isContainerMode(),
+        quotaActive: activeTab === 'agents',
     });
     // Dreams tab config + provider activity (Knowledge nav group). Loaded with
     // the rest of the admin config; edited + saved from the Dreams tab.
     const dreams = useDreamsAdminConfig({
         addToast,
-        activityActive: activeDashboardTab === 'dreams-admin' && !isContainerMode(),
+        activityActive: activeDashboardTab === 'dreams-admin',
     });
     const serverRuntime = useServerRuntime({ addToast, onSaved: setConfig });
 
@@ -467,11 +464,9 @@ export function AdminPanel() {
             config={config}
             resolved={resolved}
             versionInfo={versionInfo}
-            isContainer={isContainerMode()}
             isDesktop={isDesktop}
             sources={sources}
             isDefaultValue={isDefaultValue}
-            addToast={addToast}
             serverName={serverRuntime.serverName}
             serverNameDirty={serverRuntime.serverNameDirty}
             serverNameSaving={serverRuntime.serverNameSaving}
@@ -741,9 +736,9 @@ export function AdminPanel() {
         window.location.hash = '#' + tab;
     }, [dispatch]);
 
-    // Sidebar nav groups are pure policy — container mode and the runtime
-    // `serversEnabled` gate are passed as explicit inputs (see adminNavigation).
-    const navGroups = buildAdminNavGroups({ isContainer: isContainerMode(), serversEnabled: adminServer.serversEnabled });
+    // Sidebar nav groups are pure policy — the runtime `serversEnabled` gate is
+    // passed as an explicit input (see adminNavigation).
+    const navGroups = buildAdminNavGroups({ serversEnabled: adminServer.serversEnabled });
 
     const handleNavItemClick = useCallback((item: AdminNavItem) => {
         setSettingsQuery('');
@@ -768,7 +763,6 @@ export function AdminPanel() {
     };
 
     const { activeNavKey, activeTabLabel, activeBreadcrumbGroup, activePageDescription } = deriveActiveNav({
-        isContainer: isContainerMode(),
         isToolEmbedded,
         activeDashboardTab,
         activeTab,
@@ -912,20 +906,20 @@ export function AdminPanel() {
                                             {renderSettingsSection(sub)}
                                         </AdminSearchSection>
                                     ))}
-                                    <AdminSearchSection label={getAdminTabLabel('server', isContainerMode())} data-testid="admin-settings-search-section-server">
+                                    <AdminSearchSection label={getAdminTabLabel('server')} data-testid="admin-settings-search-section-server">
                                         {renderServerRuntime()}
                                     </AdminSearchSection>
-                                    <AdminSearchSection label={getAdminTabLabel('browser', isContainerMode())} data-testid="admin-settings-search-section-browser">
+                                    <AdminSearchSection label={getAdminTabLabel('browser')} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
                                     </AdminSearchSection>
-                                    <AdminSearchSection label={getAdminTabLabel('sandboxes', isContainerMode())} data-testid="admin-settings-search-section-sandboxes">
+                                    <AdminSearchSection label={getAdminTabLabel('sandboxes')} data-testid="admin-settings-search-section-sandboxes">
                                         {renderSandboxSettings()}
                                     </AdminSearchSection>
-                                    <AdminSearchSection label={getAdminTabLabel('voice', isContainerMode())} data-testid="admin-settings-search-section-voice">
+                                    <AdminSearchSection label={getAdminTabLabel('voice')} data-testid="admin-settings-search-section-voice">
                                         {renderVoiceFeatures()}
                                     </AdminSearchSection>
-                                    <AdminSearchSection label={getAdminTabLabel('messaging', isContainerMode())} data-testid="admin-settings-search-section-teams">
+                                    <AdminSearchSection label={getAdminTabLabel('messaging')} data-testid="admin-settings-search-section-teams">
                                         {renderMessagesToggle()}
                                         {renderTeamsFeatures()}
                                     </AdminSearchSection>
@@ -1066,13 +1060,7 @@ export function AdminPanel() {
                             )}
 
 
-                            {activeTab === 'agents' && isContainerMode() && (
-                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
-                                    <AgentManagementPanel />
-                                </Suspense>
-                            )}
-
-                            {activeTab === 'agents' && !isContainerMode() && (
+                            {activeTab === 'agents' && (
                                 <AIProviderPage
                                     defaultProvider={providers.defaultProvider}
                                     setDefaultProvider={providers.setDefaultProvider}
@@ -1104,14 +1092,9 @@ export function AdminPanel() {
                                 />
                             )}
 
-                            {(activeTab === 'messaging' || activeTab === 'whatsapp') && isContainerMode() && (
-                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
-                                    <IMSettingsSection />
-                                </Suspense>
-                            )}
                             {/* Messages on/off sits above the connection card so it's the first thing on the page. */}
                             {activeTab === 'messaging' && !configLoading && !configError && renderMessagesToggle()}
-                            {activeTab === 'messaging' && !isContainerMode() && (
+                            {activeTab === 'messaging' && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
                                     <TeamsConnectionCard>
                                         <TeamsIc3StatusCard />
@@ -1120,7 +1103,7 @@ export function AdminPanel() {
                             )}
                             {/* Hidden until the admin config loads so edits are never overwritten by hydration. */}
                             {activeTab === 'messaging' && !configLoading && !configError && renderTeamsFeatures()}
-                            {activeTab === 'whatsapp' && !isContainerMode() && (
+                            {activeTab === 'whatsapp' && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
                                     <WhatsAppConnectionCard />
                                 </Suspense>

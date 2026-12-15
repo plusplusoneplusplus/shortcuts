@@ -293,10 +293,6 @@ jobs:
         run: npm run dist:win
         working-directory: packages/coc-desktop
 
-      - name: Build CoCContainer Windows distributable
-        run: npm run dist:win:container
-        working-directory: packages/coc-desktop
-
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -441,10 +437,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          # Ship the CoC installers only: no loose .node binaries, and no
-          # CoCContainer build (an internal variant, not a public download).
+          # Ship the CoC installers only: no loose .node binaries.
           mapfile -t files < <(find artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) \
-            ! -name 'CoCContainer*' ! -name '*.node' | sort)
+            ! -name '*.node' | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::No artifacts were downloaded for the release."
             exit 1

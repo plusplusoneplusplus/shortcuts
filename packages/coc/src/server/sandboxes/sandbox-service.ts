@@ -24,6 +24,7 @@ import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplu
 import {
     SandboxError,
     SandboxManager,
+    clonePath,
     parseSandboxRepoUrl,
     repoKey,
     type GitCredentialSource,
@@ -472,13 +473,22 @@ export class SandboxService {
 
     /**
      * What closing the sandbox would cut short (see {@link SandboxCloseCheck}),
-     * for the dashboard's confirmation. A parked sandbox has nothing left to lose.
+     * for the dashboard's confirmation. A parked sandbox reports the commits only
+     * its kept branch has, which removing it would lose.
      */
     async closeCheck(id: string): Promise<SandboxCloseCheck> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
+        if (record.status === 'parked') {
+            for (const repo of record.repos) {
+                if (repo.readOnly) {continue;}
+                const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), record.branch);
+                if (unpushedCommits > 0) {check.repos.push({ name: repo.name, uncommitted: false, unpushedCommits });}
+            }
+            return check;
+        }
         if (record.status !== 'ready') {return check;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
         for (const proc of processes.filter(p => !isSupersededRun(p))) {
@@ -499,10 +509,10 @@ export class SandboxService {
     }
 
     /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
-    private async unpushedCommits(repo: SandboxRepo): Promise<number> {
+    private async unpushedCommits(repo: SandboxRepo, cwd = repo.path, ref = 'HEAD'): Promise<number> {
         if (!repo.baseSha) {return 0;}
         try {
-            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..HEAD`, '--not', '--remotes'], repo.path)).trim();
+            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..${ref}`, '--not', '--remotes'], cwd)).trim();
             return Number(count) || 0;
         } catch {
             return 0;

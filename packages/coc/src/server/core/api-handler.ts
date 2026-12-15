@@ -25,7 +25,6 @@ import { getServerLogger } from '../logging/server-logger';
 import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
-import { registerBrowseHelperRoute } from '../workspaces/server-fs';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -238,7 +237,6 @@ export function registerApiRoutes(
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
-    chatMessageRoutes?: Route[],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -290,12 +288,10 @@ export function registerApiRoutes(
             cronEnabled,
             getLiveFeatureFlags,
             prepareChatWorkspace,
-            chatMessageRoutes,
         };
 
         const tracker = ctx.activeWorkspaceTracker!;
         startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
-        registerBrowseHelperRoute(routes);
         registerApiProcessRoutes(ctx);
     } finally {
         (routes as any).push = _origPush;

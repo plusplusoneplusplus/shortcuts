@@ -25,7 +25,6 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
-    isContainerMode: () => false,
     getRawApiBase: () => '/api',
     getHostname: () => 'localhost',
     isServersEnabled: () => false,
@@ -1005,16 +1004,8 @@ describe('RepoTabStrip', () => {
 });
 
 describe('getRepoDisplayName', () => {
-    it('returns just the repo name when no agentName', () => {
+    it('returns the repo name', () => {
         expect(getRepoDisplayName({ name: 'my-repo' })).toBe('my-repo');
-    });
-
-    it('returns agentName:name when agentName is present', () => {
-        expect(getRepoDisplayName({ name: 'my-repo', agentName: 'dev2' })).toBe('dev2:my-repo');
-    });
-
-    it('returns just the repo name when agentName is empty string', () => {
-        expect(getRepoDisplayName({ name: 'my-repo', agentName: '' })).toBe('my-repo');
     });
 });
 

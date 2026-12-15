@@ -261,38 +261,3 @@ test.describe('Logs view — clear button', () => {
         await expect(page.locator('[data-testid="log-row"]')).toHaveCount(0);
     });
 });
-
-// ── AdminService.ListLogs ─────────────────────────────────────────────────
-
-async function listLogs(serverUrl: string, body: Record<string, unknown>): Promise<any> {
-    const res = await fetch(`${serverUrl}/rpc/coc.v1.AdminService/ListLogs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    expect(res.status).toBe(200);
-    return res.json();
-}
-
-test.describe('AdminService.ListLogs', () => {
-    test('returns buffered log entries', async ({ serverUrl }) => {
-        clearLogBuffer();
-        captureEntry(fakeEntry({ level: 'info', msg: 'API test entry' }));
-
-        const body = await listLogs(serverUrl, {});
-
-        expect(Array.isArray(body.entries)).toBe(true);
-        expect(body.entries.some((e: any) => e.message === 'API test entry')).toBe(true);
-    });
-
-    test('level filter is applied by the server', async ({ serverUrl }) => {
-        clearLogBuffer();
-        captureEntry(fakeEntry({ level: 'debug', msg: 'Debug only' }));
-        captureEntry(fakeEntry({ level: 'error', msg: 'Error only' }));
-
-        const body = await listLogs(serverUrl, { minLevel: 'LOG_LEVEL_ERROR' });
-
-        expect(body.entries.some((e: any) => e.message === 'Error only')).toBe(true);
-        expect(body.entries.some((e: any) => e.message === 'Debug only')).toBe(false);
-    });
-});

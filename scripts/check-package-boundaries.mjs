@@ -27,7 +27,7 @@ const SOURCE_EXT = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
 const BUILD_OUTPUT = /^(?:dist|src|out|lib|build)(?:\/|$)/;
 
 // Applications may re-export what they consume; libraries must not.
-const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coccontainer', 'coc-desktop']);
+const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coc-desktop']);
 
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc-dashboard/src/';

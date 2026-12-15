@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import { githubIssueContentRevision, parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
@@ -131,13 +130,11 @@ function mirroredIssue(issueNumber: number, overrides: Partial<GitHubWorkItemIss
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
-function makeServer(mock: MockTransport, getSyncEnabled: () => boolean = () => true): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({
-        routes,
+function makeOps(mock: MockTransport, getSyncEnabled: () => boolean = () => true): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({
         workItemStore: store,
         processStore: {
             getWorkspaces: async () => [{
@@ -151,54 +148,17 @@ function makeServer(mock: MockTransport, getSyncEnabled: () => boolean = () => t
         getSyncEnabled,
         dataDir: tmpDir,
         githubTransport: mock.transport,
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(mock: MockTransport, getSyncEnabled?: () => boolean): Promise<void> {
-    server = makeServer(mock, getSyncEnabled);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+async function useOps(mock: MockTransport, getSyncEnabled?: () => boolean): Promise<void> {
+    ops = makeOps(mock, getSyncEnabled);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-}
 
 async function request(method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const payload = body === undefined ? undefined : JSON.stringify(body);
-        const urlObj = new URL(urlPath, baseUrl);
-        const req = http.request({
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: payload
-                ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-                : {},
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (payload) req.write(payload);
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 beforeEach(async () => {
@@ -207,7 +167,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -236,7 +195,7 @@ describe('GitHub-backed work item edits', () => {
             githubMirror: { issueId: 'I_12', issueNumber: 12, issueUrl: issueUrl(12), state: 'open', updatedAt: NOW, lastPulledAt: NOW },
         }));
         const mock = makeMockTransport([mirroredIssue(12)]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/pbi-1`, {
             title: 'Updated PBI',
@@ -289,7 +248,7 @@ describe('GitHub-backed work item edits', () => {
             title: 'GitHub Epic',
             labels: ['coc:type:epic', 'coc:status:created', 'coc:priority:normal'],
         })]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Renamed Epic',
@@ -320,7 +279,7 @@ describe('GitHub-backed work item edits', () => {
         await store.addWorkItem(githubBackedRoot());
         const mock = makeMockTransport([mirroredIssue(10, { title: 'GitHub Epic' })]);
         mock.failNextUpdate = new Error('GitHub API rejected the patch');
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Local title that should not persist',
@@ -342,7 +301,7 @@ describe('GitHub-backed work item edits', () => {
             labels: ['coc:type:epic', 'coc:status:executing', 'coc:priority:high', 'urgent'],
             updatedAt: LATER,
         })]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Stale local title',
@@ -385,7 +344,7 @@ describe('GitHub-backed work item edits', () => {
             labels: ['coc:type:epic', 'coc:status:created', 'coc:priority:normal'],
             updatedAt: LATER,
         })]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Resolved local title',
@@ -419,7 +378,7 @@ describe('GitHub-backed work item edits', () => {
             tracker: { kind: 'local-only' },
         }));
         const mock = makeMockTransport([]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/local-epic`, {
             title: 'Renamed Local Epic',
@@ -435,7 +394,7 @@ describe('GitHub-backed work item edits', () => {
     it('stores GitHub-backed local edits without provider transport calls when work item sync is disabled', async () => {
         await store.addWorkItem(githubBackedRoot());
         const mock = makeMockTransport([mirroredIssue(10, { title: 'GitHub Epic' })]);
-        await startServer(mock, () => false);
+        await useOps(mock, () => false);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Local-only while sync disabled',
@@ -454,7 +413,7 @@ describe('GitHub-backed work item edits', () => {
     it('does not call GitHub when only local-only fields change', async () => {
         await store.addWorkItem(githubBackedRoot());
         const mock = makeMockTransport([mirroredIssue(10)]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             autoExecute: true,
@@ -501,7 +460,7 @@ describe('GitHub-backed edit conflict detection via content revision', () => {
         const remote = epicRemoteIssue({ updatedAt: LATER });
         await store.addWorkItem(rootWithRevision(remote));
         const mock = makeMockTransport([remote]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Locally renamed epic',
@@ -522,7 +481,7 @@ describe('GitHub-backed edit conflict detection via content revision', () => {
         await store.addWorkItem(rootWithRevision(syncedRemote));
         // Remote title changed AND updated_at moved — a genuine remote edit.
         const mock = makeMockTransport([epicRemoteIssue({ title: 'Remote changed title', updatedAt: LATER })]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Stale local title',
@@ -542,7 +501,7 @@ describe('GitHub-backed edit conflict detection via content revision', () => {
         // timestamp-string-equality check would have missed this and silently
         // overwritten the remote edit; the revision check still flags it.
         const mock = makeMockTransport([epicRemoteIssue({ body: 'Remote prose edited elsewhere', updatedAt: NOW })]);
-        await startServer(mock);
+        await useOps(mock);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Local title that should not clobber remote',

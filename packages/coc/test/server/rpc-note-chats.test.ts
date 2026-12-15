@@ -24,7 +24,6 @@ describe('note chat bindings on FileService', () => {
     function client(withNoteChats = true) {
         return createClient(FileService, createRouterTransport(router => {
             registerFileService(router, {
-                getLocalBaseUrl: () => 'http://127.0.0.1:1',
                 notes: {} as never,
                 repos: {} as never,
                 projectFiles: {} as never,

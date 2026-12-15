@@ -127,10 +127,16 @@ describe('sandbox close check', () => {
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
     });
 
-    it('has nothing to report once parked', async () => {
-        const sandbox = await make([URL_APP]);
-        commitIn(sandbox.repos[0].path, 'a.txt');
+    it('reports the commits only a parked branch has, until they are pushed', async () => {
+        const sandbox = await make([URL_APP, URL_LIB]);
+        const [app, lib] = sandbox.repos;
+        commitIn(app.path, 'a.txt');
+        fs.writeFileSync(path.join(app.path, 'dirty.txt'), 'wip\n'); // parked as a snapshot commit
+        commitIn(lib.path, 'b.txt');
+        git(lib.path, 'push', '-q', 'origin', `HEAD:refs/heads/${sandbox.branch}`);
         await service.park(sandbox.id);
-        expect(await service.closeCheck(sandbox.id)).toEqual({ running: [], waiting: [], repos: [] });
+        expect(await service.closeCheck(sandbox.id)).toEqual({
+            running: [], waiting: [], repos: [{ name: app.name, uncommitted: false, unpushedCommits: 2 }],
+        });
     });
 });

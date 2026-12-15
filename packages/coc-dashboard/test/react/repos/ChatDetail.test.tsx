@@ -84,7 +84,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => undefined,
     isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',

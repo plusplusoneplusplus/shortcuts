@@ -189,7 +189,13 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    /** Set a thread aside for `days` (0 cancels its reminder). */
+    const remindThread = useCallback((threadId: string, days: number) => {
+        if (!groupId) return;
+        const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
+        updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
+    }, [groupId, baseUrl]);
+    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -455,8 +461,22 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        return isThreadResolved(next, adoptedAt) ? { ...next, resolved: true } : next;
+        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        const remindAt = activeReminder(marks[item.id], item);
+        return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/**
+ * A thread's reminder while it still applies: not yet due, and no activity in
+ * the thread since it was set (new activity brings the thread back early).
+ */
+export function activeReminder(mark: { at: string; remindAt?: string } | undefined, item: Pick<ThreadItem, 'activityAt' | 'state'>, now = Date.now()): string | undefined {
+    if (!mark?.remindAt) return undefined;
+    if (Date.parse(mark.remindAt) <= now) return undefined;
+    if (item.state === 'working' || item.state === 'queued' || item.state === 'needs-you') return undefined;
+    if (item.activityAt && Date.parse(item.activityAt) > Date.parse(mark.at)) return undefined;
+    return mark.remindAt;
 }
 
 /** The later of two Resolve / Reopen marks (a chat's own, and the project's), so a Reopen here outlasts an older Resolve there. */
@@ -515,7 +535,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
@@ -592,6 +612,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
         onOpenArtifact: setOpenArtifact,
+        ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
@@ -833,6 +854,28 @@ function RepoBackBar({ project }: { project: ShellProject }) {
                 ‹ {project.name} chats
             </a>
         </div>
+    );
+}
+
+/**
+ * Above a thread opened in a project's center column (where the project chat
+ * normally is): which project it belongs to, its title, and a way back.
+ */
+export function ProjectThreadBar({ project, title, onBack }: { project: ShellProject; title: string | null; onBack: () => void }) {
+    return (
+        <nav aria-label="Thread" className="flex h-9 flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]" data-testid="projects-thread-bar">
+            <button type="button" onClick={onBack} aria-label={`Back to ${project.name} chat`} title={`Back to ${project.name} chat (Esc)`} data-testid="projects-thread-bar-back"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+            </button>
+            <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
+                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
+                <ProjectIcon icon={project.icon} color={project.color} size="sm" />
+                <span className="max-w-[160px] truncate">{project.name}</span>
+            </button>
+            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
+            <span className="min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]" aria-current="page" data-testid="projects-thread-bar-title">{title || 'Thread'}</span>
+        </nav>
     );
 }
 
@@ -1094,6 +1137,24 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
+    // A thread opened where the project chat normally is: say so, and offer the way back.
+    const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
+    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject && remoteChatId ? groupProject.workspaceId : null, groupProject?.baseUrl);
+    const centerThreadTitle = useMemo(() => {
+        if (!showsThread) return null;
+        if (taskId) {
+            const found = findChatForTask(chats, taskId);
+            return found ? (found.thread ?? found.chat).title : null;
+        }
+        const link = sandboxLinks?.find(c => c.id === remoteChatId);
+        if (!link) return null;
+        const child = remoteChatProcessId && remoteChatProcessId !== link.processId ? link.sandboxChats?.find(c => c.processId === remoteChatProcessId) : undefined;
+        return child ? sandboxChatTitle(child) : link.title;
+    }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
+    const backToProjectChat = useCallback(() => {
+        window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
+    }, [selection]);
     // "View thread" (and other chat links) in a project open the thread in the
     // Threads tab, where the project's threads live, instead of leaving the project.
     const onChatLinkClick = (event: ReactMouseEvent) => {
@@ -1125,7 +1186,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
                         : taskId

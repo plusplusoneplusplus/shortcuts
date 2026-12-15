@@ -122,7 +122,7 @@ describe('ChatService full reads match the old process read routes', () => {
 
         reads = createChatReadOps({ store });
         const handler = createRpcHandler(router => {
-            registerChatService(router, { dataDir: '/nonexistent', store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: -1, reads });
+            registerChatService(router, { dataDir: '/nonexistent', store, searchWarmupMs: -1, reads });
         });
         server = http.createServer((req, res) => { if (!handler(req, res)) {res.writeHead(404).end();} });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
