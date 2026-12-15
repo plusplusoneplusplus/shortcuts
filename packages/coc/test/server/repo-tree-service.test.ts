@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as childProcess from 'child_process';
 import { loadNativeRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type { NativeRepoFiles } from '@plusplusoneplusplus/coc-native';
-import { RepoTreeService } from '../../src/server/repos/tree-service';
+import { RepoTreeService, clearRepoGitInfoCache, REPO_GIT_INFO_TTL_MS } from '../../src/server/repos/tree-service';
 
 // The addon is mandatory, so there is no JavaScript lane to inject `null` for.
 // Unguarded: a missing binary should fail this module at import.
@@ -48,6 +48,7 @@ function initGitRepo(dir: string): void {
 }
 
 beforeEach(() => {
+    clearRepoGitInfoCache();
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-tree-test-'));
     dataDir = path.join(tmpDir, 'data');
     repoDir = path.join(tmpDir, 'repo');
@@ -974,6 +975,47 @@ describe('RepoTreeService.toRepoInfo', () => {
 
         const overridden = await RepoTreeService.toRepoInfo({ id: 'r', name: 'r', rootPath: gitDir, remoteUrl: 'https://example.com/ws.git' });
         expect(overridden.remoteUrl).toBe('https://example.com/ws.git');
+    });
+
+    it('reuses git info for the same root until the cache is cleared', async () => {
+        if (!isGitAvailable()) return;
+
+        const gitDir = path.join(tmpDir, 'git-cache');
+        fs.mkdirSync(gitDir, { recursive: true });
+        initGitRepo(gitDir);
+        childProcess.execSync('git remote add origin https://example.com/a.git', { cwd: gitDir, stdio: 'pipe' });
+        const ws = { id: 'r', name: 'r', rootPath: gitDir };
+
+        // Concurrent callers share one lookup.
+        const [first, second] = await Promise.all([RepoTreeService.toRepoInfo(ws), RepoTreeService.toRepoInfo(ws)]);
+        expect(first.remoteUrl).toBe('https://example.com/a.git');
+        expect(second.remoteUrl).toBe('https://example.com/a.git');
+
+        childProcess.execSync('git remote set-url origin https://example.com/b.git', { cwd: gitDir, stdio: 'pipe' });
+        expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/a.git');
+
+        clearRepoGitInfoCache();
+        expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/b.git');
+    });
+
+    it('re-reads git once the cached info is older than the TTL', async () => {
+        if (!isGitAvailable()) return;
+
+        const gitDir = path.join(tmpDir, 'git-ttl');
+        fs.mkdirSync(gitDir, { recursive: true });
+        initGitRepo(gitDir);
+        childProcess.execSync('git remote add origin https://example.com/a.git', { cwd: gitDir, stdio: 'pipe' });
+        const ws = { id: 'r', name: 'r', rootPath: gitDir };
+        const now = Date.now();
+        const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            await RepoTreeService.toRepoInfo(ws);
+            childProcess.execSync('git remote set-url origin https://example.com/b.git', { cwd: gitDir, stdio: 'pipe' });
+            spy.mockReturnValue(now + REPO_GIT_INFO_TTL_MS + 1);
+            expect((await RepoTreeService.toRepoInfo(ws)).remoteUrl).toBe('https://example.com/b.git');
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     it('omits remoteUrl when there is neither an origin nor a workspace remote', async () => {
