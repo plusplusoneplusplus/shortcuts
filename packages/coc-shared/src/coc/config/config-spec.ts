@@ -225,7 +225,7 @@ export const CONFIG_SPEC = {
             enabled: bool({
                 default: true, runtime: 'live',
                 ui: {
-                    tab: 'chat', group: 'aiModes', order: 49, label: 'Batch thread results',
+                    tab: 'chat', group: 'aiModes', order: 52, label: 'Batch thread results',
                     hint: 'When several project threads finish close together, the chat that started them gets one message and writes one reply. A failed thread, or the last running one, posts at once; results never interrupt a reply to you.',
                     testId: 'toggle-thread-result-batching',
                 },
@@ -234,7 +234,7 @@ export const CONFIG_SPEC = {
             windowSeconds: setting({
                 value: { kind: 'number', integer: true, min: 0, max: 600 }, default: 30, runtime: 'live',
                 ui: {
-                    tab: 'chat', group: 'aiModes', order: 50, label: 'Batch quiet window (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
+                    tab: 'chat', group: 'aiModes', order: 53, label: 'Batch quiet window (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
                     hint: 'While other threads are still running, held results post once no new one has arrived for this long.',
                     control: { type: 'number', min: 0 }, testId: 'input-thread-result-window',
                 },
@@ -243,7 +243,7 @@ export const CONFIG_SPEC = {
             maxWaitSeconds: setting({
                 value: { kind: 'number', integer: true, min: 0, max: 3600 }, default: 180, runtime: 'live',
                 ui: {
-                    tab: 'chat', group: 'aiModes', order: 51, label: 'Batch max wait (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
+                    tab: 'chat', group: 'aiModes', order: 54, label: 'Batch max wait (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
                     hint: 'Held results always post this long after the first one arrived.',
                     control: { type: 'number', min: 0 }, testId: 'input-thread-result-max-wait',
                 },

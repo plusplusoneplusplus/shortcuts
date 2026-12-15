@@ -973,6 +973,9 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatStyleSelector': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
         'chat.restartAutoResume': 'chat',
+        'chat.threadResultBatching.enabled': 'chat',
+        'chat.threadResultBatching.windowSeconds': 'chat',
+        'chat.threadResultBatching.maxWaitSeconds': 'chat',
         // Appearance — every UI-only preference and feature toggle
         'features.composerWordHint': 'appearance',
         'features.chatFolders': 'appearance',
