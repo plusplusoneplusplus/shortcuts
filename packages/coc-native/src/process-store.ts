@@ -151,8 +151,9 @@ export class NativeProcessStore {
         workspaceId: string | undefined,
         limit: number,
         beforeTurnIndex?: number,
+        light?: boolean,
     ): NativeProcessHistoryPage | undefined {
-        return withSqliteError(() => this.handle.getProcessHistory(id, workspaceId, limit, beforeTurnIndex) ?? undefined);
+        return withSqliteError(() => this.handle.getProcessHistory(id, workspaceId, limit, beforeTurnIndex, light) ?? undefined);
     }
 
     public countProcesses(filter?: NativeProcessFilter): number {
