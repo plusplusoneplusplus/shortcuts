@@ -52,6 +52,12 @@ export interface ProjectThreadsCapability {
      * finished run back to `parentProcessId`; undefined otherwise.
      */
     reportingThread?(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined;
+    /**
+     * Where a thread of this project runs on another server, by its chat id
+     * (`serverId` and `workspaceId` narrow the match); undefined when the
+     * project has no such remote thread.
+     */
+    remoteThread?(projectId: string, target: { processId: string; serverId?: string; workspaceId?: string }): { serverId: string; workspaceId: string; processId: string } | undefined;
 }
 
 export interface ProjectThreadRow {

@@ -24,7 +24,7 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory as createRealWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
@@ -1514,6 +1514,92 @@ describe('follow-ups to a remote project thread that reports back', () => {
         const { tool, postRemoteChat } = fixture(undefined);
         await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
         expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
+    });
+});
+
+describe('cancel of a project thread on another server', () => {
+    const owned = { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_dup' };
+    function fixture(opts: { owner?: typeof owned; cancel?: ReturnType<typeof vi.fn> } = {}) {
+        const cancelRemoteChat = opts.cancel ?? vi.fn().mockResolvedValue({ serverIdentity: 'srv-owner', processId: 'queue_dup', outcome: 'stopped', status: 'cancelled' });
+        const remoteThread = vi.fn(() => opts.owner);
+        const cancelConversation = vi.fn();
+        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), cancelRemoteChat };
+        const { tool } = makeTool({ workspaceId: 'group-p1', storeWorkspaces: ['group-p1'], runtime: {
+            workspaceDirectory: directory, cancelConversation,
+            projectThreads: { start: vi.fn(), list: vi.fn(), remoteThread },
+        } });
+        return { tool, cancelRemoteChat, remoteThread, cancelConversation };
+    }
+
+    it('stops a thread of its own project through the remote server and reports it stopped', async () => {
+        const { tool, cancelRemoteChat, remoteThread, cancelConversation } = fixture({ owner: owned });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(remoteThread).toHaveBeenCalledWith('group-p1', owned);
+        expect(cancelRemoteChat).toHaveBeenCalledWith(owned);
+        expect(cancelConversation).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ processId: 'queue_dup', cancelled: true, outcome: 'stopped', status: 'cancelled' });
+    });
+
+    it('finds the thread by its chat id alone', async () => {
+        const { tool, remoteThread, cancelRemoteChat } = fixture({ owner: owned });
+        await tool.handler({ action: 'cancel', processId: 'queue_dup' }, invocationStub);
+        expect(remoteThread).toHaveBeenCalledWith('group-p1', { processId: 'queue_dup' });
+        expect(cancelRemoteChat).toHaveBeenCalledWith(owned);
+    });
+
+    it('says already finished when nothing was running', async () => {
+        const cancel = vi.fn().mockResolvedValue({ serverIdentity: 'srv-owner', processId: 'queue_dup', outcome: 'already-finished', status: 'completed' });
+        const { tool } = fixture({ owner: owned, cancel });
+        expect(await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub))
+            .toMatchObject({ cancelled: false, outcome: 'already-finished', status: 'completed' });
+    });
+
+    it('says the server is not reachable when it is offline', async () => {
+        const cancel = vi.fn().mockRejectedValue(new RemoteServerOfflineError('ubuntu-arm'));
+        const { tool } = fixture({ owner: owned, cancel });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(result).toMatchObject({ outcome: 'unreachable', error: expect.stringContaining('not reachable') });
+        expect(result).not.toHaveProperty('cancelled');
+    });
+
+    it('refuses a thread that is not a thread of its own project', async () => {
+        const { tool, cancelRemoteChat } = fixture({ owner: undefined });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_other', workspaceId: 'remote:srv-1:sandbox-9' }, invocationStub);
+        expect(result).toMatchObject({ error: expect.stringContaining('another project') });
+        expect(cancelRemoteChat).not.toHaveBeenCalled();
+    });
+});
+
+describe('remote stop transport (real directory, isolated HTTP fixtures)', () => {
+    const STOP = '/rpc/coc.v1.ChatService/StopChat';
+    function fixture(status: string, options: { servers?: any[]; stopFails?: boolean } = {}) {
+        const server = { id: 'alias', label: 'ubuntu-arm', kind: 'url', effectiveUrl: 'http://private-destination:4000', serverIdentity: 'destination-owner' } as any;
+        const fetchImpl = vi.fn(async (url: string) => {
+            if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
+            if (url.endsWith(STOP)) return options.stopFails ? new Response('down', { status: 503 }) : Response.json({ chat: { id: 'queue_dup' } });
+            return Response.json({ process: { id: 'queue_dup', type: 'chat', status, metadata: { workspaceId: 'ws-1' } } });
+        });
+        const directory = createWorkspaceDirectory({ store: makeStore(), remoteServers: { list: () => options.servers ?? [server] }, fetchImpl: fetchImpl as typeof fetch });
+        const stops = () => fetchImpl.mock.calls.filter(([url]) => url.endsWith(STOP));
+        return { directory, stops };
+    }
+    const target = { serverId: 'alias', workspaceId: 'ws-1', processId: 'queue_dup' };
+
+    it('calls StopChat on a running chat and reports it stopped', async () => {
+        const { directory, stops } = fixture('running');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', serverIdentity: 'destination-owner' });
+        expect(stops()).toHaveLength(1);
+    });
+
+    it('does not stop a chat that already finished', async () => {
+        const { directory, stops } = fixture('completed');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'already-finished', status: 'completed' });
+        expect(stops()).toHaveLength(0);
+    });
+
+    it('reports an unregistered or unreachable server as offline', async () => {
+        await expect(fixture('running', { servers: [] }).directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteServerOfflineError);
+        await expect(fixture('running', { stopFails: true }).directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteServerOfflineError);
     });
 });
 

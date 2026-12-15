@@ -38,6 +38,7 @@
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { crossProjectRefusal, projectRowsFor, resolveProjectRow, sendProjectMessage, type ProjectMessagesCapability } from './project-messages';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import type { AttachmentPayload } from '../core/attachment-utils';
@@ -60,6 +61,7 @@ import {
     createWorkspaceDirectory,
     parseRemoteCloneKey,
     RemoteChatAdmissionError,
+    RemoteServerOfflineError,
     type RemoteChatDispatchState,
     type WorkspaceDirectory,
 } from '../servers/workspace-directory';
@@ -274,6 +276,8 @@ export interface SendToConversationSuccess {
     sessionId?: string;
     /** Cancel only: false means the conversation was already terminal. */
     cancelled?: boolean;
+    /** Cancel of a thread on another server: what the stop really did. */
+    outcome?: 'stopped' | 'already-finished';
     /** Cancel only: resulting process/task status. */
     status?: ConversationCancellationResult['status'];
     /** Cancel only: the target's workspace, when recorded. */
@@ -293,6 +297,8 @@ export interface SendToConversationError {
     code?: string;
     /** Remote admission only; uncertain execution must be reconciled, never resubmitted blindly. */
     dispatchState?: RemoteChatDispatchState;
+    /** Cancel of a thread on another server whose server could not be reached. */
+    outcome?: 'unreachable';
 }
 
 /** An orchestrator's new thread, started in its own project sandbox. */
@@ -359,7 +365,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             'Prefer `provider: "auto"` unless a provider/model was requested. ' +
             '`resultDelivery.status`: "tracked" reports back later; remote "unavailable" needs `openLink`. ' +
             'Do not promise an automatic return or start a duplicate job. ' +
-            'Use `{ action: "cancel", processId }` to stop local work, retaining history. ' +
+            'Use `{ action: "cancel", processId }` to stop work, retaining history. ' +
             'Omit send-only fields; optional `workspaceId` asserts ownership. Returns `cancelled` and `status`; ' +
             '`cancelled: false` means already terminal. Failures return errors.',
         parameters: {
@@ -368,7 +374,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 action: {
                     type: 'string',
                     enum: ['send', 'cancel'],
-                    description: 'Default `send`; `cancel` stops a local process without sending content.',
+                    description: 'Default `send`; `cancel` stops a process without sending content.',
                 },
                 content: {
                     type: 'string',
@@ -379,12 +385,12 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 processId: {
                     type: 'string',
                     description:
-                        'Exact chat process ID, including queue_<taskId>. Remote post also requires remote workspaceId. Cancel is local only. Omit to create.',
+                        'Exact chat process ID, including queue_<taskId>. Remote post also requires remote workspaceId. Omit to create.',
                 },
                 workspaceId: {
                     type: 'string',
                     description: 'Create: ID from list_workspaces, remote:<serverId>:<workspaceId>, repo name, or name@server; default current repo. ' +
-                        'Remote post: required clone key. Cancel: optional local owner ID.',
+                        'Remote post: required clone key. Cancel: optional owner (or remote key).',
                 },
                 mode: {
                     type: 'string',
@@ -446,12 +452,43 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (args.workspaceId !== undefined && typeof args.workspaceId !== 'string') {
                     return { error: 'Cancel workspaceId must be an exact local workspace ID.' };
                 }
-                if (processId.startsWith('remote:') || args.workspaceId?.startsWith('remote:') || args.workspaceId?.includes('@')) {
-                    return { error: 'Cancellation on a remote CoC server is not supported. Cancel only accepts local conversation IDs and workspace IDs.' };
+                if (processId.startsWith('remote:')) {
+                    return { error: 'Use the exact chat id as thread; name its server with workspaceId remote:<serverId>:<workspaceId>.' };
+                }
+                const remoteKey = args.workspaceId?.startsWith('remote:') ? parseRemoteCloneKey(args.workspaceId) : null;
+                if (args.workspaceId?.startsWith('remote:') ? !remoteKey : args.workspaceId?.includes('@')) {
+                    return { error: 'Cancel workspaceId must be an exact local workspace ID or a remote clone key (remote:<serverId>:<workspaceId>).' };
                 }
                 if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority', 'attachments'] as const)
                     .some(field => args[field] !== undefined)) {
                     return { error: 'Cancel does not accept send-only fields; use { action: "cancel", processId, workspaceId? }.' };
+                }
+                // A thread on another server is the project's own thread, found by its stored link;
+                // a bare chat id only goes there when no local chat has that id.
+                const lookup = runtime?.projectThreads?.remoteThread;
+                const ownRemote = lookup && callerWorkspaceId && isRepoGroupWorkspaceId(callerWorkspaceId)
+                    && (remoteKey || !(await resolveProcessForTool(store, processId)))
+                    ? lookup.call(runtime!.projectThreads, callerWorkspaceId, { processId, ...(remoteKey ?? {}) }) : undefined;
+                if (remoteKey && !ownRemote) {
+                    return { error: 'That chat belongs to another project or is not a thread of this one; nothing was stopped.' };
+                }
+                if (ownRemote) {
+                    if (!directory.cancelRemoteChat) return { error: 'Stopping a thread on another server is not available in this context.' };
+                    try {
+                        const result = await directory.cancelRemoteChat(ownRemote);
+                        return {
+                            processId: result.processId,
+                            cancelled: result.outcome === 'stopped',
+                            outcome: result.outcome,
+                            status: result.status as ConversationCancellationResult['status'],
+                            openLink: buildDashboardChatReference(result.serverIdentity, ownRemote.workspaceId, result.processId),
+                        };
+                    } catch (err) {
+                        if (err instanceof RemoteServerOfflineError) {
+                            return { error: `Server "${err.server}" is not reachable, so the thread was not stopped. It may still be running; try again when the server is back.`, outcome: 'unreachable' };
+                        }
+                        return { error: `The server refused to stop the thread: ${err instanceof Error ? err.message : String(err)}` };
+                    }
                 }
                 if (!runtime?.cancelConversation) {
                     return { error: 'Cancellation is not available in this context (no cancellation capability was wired).' };

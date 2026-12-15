@@ -135,6 +135,16 @@ export interface RemoteChatPostResult {
     resultDelivery?: import('../llm-tools/send-to-conversation-tool').TrackedResultDelivery | import('../delegation/remote-delegation-return').UnavailableRemoteResult;
 }
 
+/** What a Stop on a remote chat really did. */
+export interface RemoteChatCancelResult {
+    serverIdentity: string;
+    processId: string;
+    /** `stopped`: it was running or queued and the server accepted the stop. `already-finished`: nothing to stop. */
+    outcome: 'stopped' | 'already-finished';
+    /** The chat's status on its server after the call. */
+    status: string;
+}
+
 export type RemoteChatDispatchState = 'not-started' | 'rejected' | 'uncertain';
 
 /** Admission errors never imply that retrying execution is safe. */
@@ -194,6 +204,12 @@ export interface WorkspaceDirectory {
     startRemoteChat(request: RemoteChatRequest): Promise<RemoteChatResult>;
     /** One follow-up through the destination's ChatService.SendMessage. */
     postRemoteChat?(request: RemoteChatPostRequest): Promise<RemoteChatPostResult>;
+    /**
+     * Stop one remote chat through the destination's ChatService.StopChat, the
+     * call behind the Stop button. Throws {@link RemoteServerOfflineError} when
+     * the server cannot be reached, and a plain Error when it refuses.
+     */
+    cancelRemoteChat?(request: { serverId: string; workspaceId: string; processId: string }): Promise<RemoteChatCancelResult>;
 }
 
 /** The slice of `RemoteServerRuntimeService` the directory needs. */
@@ -835,6 +851,45 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 throw new RemoteChatAdmissionError(`Remote server "${label}" returned an invalid task identity. Admission is uncertain; inspect the remote chat list. Do not launch a duplicate job.`, 'uncertain');
             }
             return { serverIdentity, processId: toQueueProcessId(taskId), ...(resultDelivery ? { resultDelivery } : {}) };
+        },
+
+        async cancelRemoteChat(request) {
+            const server = options.remoteServers?.list().find(s => s.id === request.serverId);
+            if (!server?.effectiveUrl) throw new RemoteServerOfflineError(server ? serverName(server) : request.serverId);
+            if (![request.workspaceId, request.processId].every(isRemoteId)) throw new Error('An exact remote workspace and process identity are required.');
+            const target = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
+            const service = remoteChatService(target.effectiveUrl, startTimeoutMs);
+            const readStatus = async (): Promise<string> => {
+                const { chat } = await rejectedAsRest(() => service.getChat({ id: request.processId, view: ChatView.RECORD, workspaceId: request.workspaceId }));
+                const proc: any = chat ? processFromChat(chat) : undefined;
+                if (!proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId) throw new Error('Remote chat not found.');
+                return String(proc.status);
+            };
+            let serverIdentity: string;
+            let before: string;
+            try {
+                const health = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
+                assertCurrentTarget(server.id, target);
+                if (!isRemoteId(health?.serverIdentity) || (target.serverIdentity && health.serverIdentity !== target.serverIdentity)) {
+                    throw new Error('Remote owner unavailable or replaced');
+                }
+                serverIdentity = health.serverIdentity;
+                before = await readStatus();
+            } catch (err) {
+                if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the request (HTTP ${err.status}).`);
+                throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
+            }
+            if (before !== 'running' && before !== 'queued') {
+                return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before };
+            }
+            try {
+                await rejectedAsRest(() => service.stopChat({ id: request.processId }));
+            } catch (err) {
+                if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the stop (HTTP ${err.status}).`);
+                throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
+            }
+            const after = await readStatus().catch(() => 'cancelled');
+            return { serverIdentity, processId: request.processId, outcome: 'stopped', status: after };
         },
 
         async postRemoteChat(request) {
