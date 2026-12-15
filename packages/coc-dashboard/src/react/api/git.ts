@@ -11,7 +11,7 @@
  * (`GitCommitListResponse`, `GitWorkingTreeChangesResponse`, ...) so the git
  * UI keeps its result handling. Connect errors throw as plain `Error`s with the
  * server's message; a refused write throws the facade's `GitRunError`, which
- * carries the REST `status` and `body`. Other writes are `gitRun(client)` (`./gitRun`).
+ * carries the REST `status` and `body`. Run-op writes call `gitService(client).run` (`features/git/gitService`).
  */
 
 import { ConnectError } from '@connectrpc/connect';

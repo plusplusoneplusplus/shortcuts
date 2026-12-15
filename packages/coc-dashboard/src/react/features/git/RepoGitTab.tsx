@@ -25,7 +25,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RunResponse } from '@plusplusoneplusplus/coc-api';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useMobileWorkspacePane } from '../repo-detail/mobileWorkspacePane';
@@ -505,10 +505,9 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         setCrossCloneCherryPickCommits(orderedCommits);
     }, [closeContextMenu, actions]);
 
-    const handleCrossCloneCherryPickApplied = useCallback((response: GitPatchApplyResponse) => {
+    const handleCrossCloneCherryPickApplied = useCallback((response: RunResponse, target: string) => {
         data.refreshAll();
-        const target = response.targetWorkspace.name || response.targetWorkspace.id;
-        const commitHash = response.newCommitHash || response.targetHead;
+        const commitHash = response.sha;
         showToast(`Cherry-picked to ${target}${commitHash ? ` (${commitHash.slice(0, 7)})` : ''}`);
     }, [data.refreshAll, showToast]);
 
