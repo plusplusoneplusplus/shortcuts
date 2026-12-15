@@ -1,12 +1,13 @@
 /**
- * The old project (repo group) activity calls over RPC, keeping their answers:
+ * Test helper: the old project (repo group) activity calls over RPC, keeping their answers
+ * (moved from coc-api, which no longer ships it):
  * `GET /api/repo-groups/:id/chats` (the aggregated chat feed) over
  * ChatService.ListChats `project_feed`, and `POST /api/repo-groups/:id/git/pull-all`
  * over GitService.Run `pull_all`. Browser-safe.
  */
 import type { Client } from '@connectrpc/connect';
-import type { ChatService } from './gen/coc/v1/chat_pb';
-import type { GitService } from './gen/coc/v1/git_pb';
+import type { ChatService } from '@plusplusoneplusplus/coc-api';
+import type { GitService } from '@plusplusoneplusplus/coc-api';
 
 export type ProjectChatStatusJson = 'running' | 'queued' | 'completed' | 'failed' | 'cancelled';
 

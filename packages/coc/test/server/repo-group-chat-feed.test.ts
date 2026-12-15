@@ -23,7 +23,8 @@ import {
 } from '../../src/server/workspaces/repo-group-chat-feed';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, GitService, createCocClient, createCocTransport, createProjectActivityFacade, type ProjectChatFeedQueryJson } from '@plusplusoneplusplus/coc-api';
+import { ChatService, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createProjectActivityFacade, type ProjectChatFeedQueryJson } from '../helpers/project-activity-facade';
 import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
