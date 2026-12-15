@@ -20,6 +20,7 @@ import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
+import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { builtinRoutes, createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
@@ -1020,11 +1021,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
+    const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
+        trackRequest(req, res);
         if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });
+    server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
