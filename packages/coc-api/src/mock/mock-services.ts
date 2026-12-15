@@ -48,6 +48,7 @@ import { SettingService } from '../gen/coc/v1/setting_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mockRefinePrompt } from './mock-automation-extras';
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
@@ -1079,7 +1080,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const automation: ServiceImpl<typeof AutomationService> = {
         listAutomations: (req) => ({ automations: store.data.automations.filter(a =>
             req.projectId ? inProject(a, req.projectId, req.projectOnly) : req.repoId ? a.repoId === req.repoId : true) }),
-        getAutomation: (req) => ({ automation: automationOf(req.id) }),
+        getAutomation: (req) => ({ automation: automationOf(req.id), ...mockEventStatus(req.includeEvents) }),
         createAutomation: (req) => {
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation?.name.trim() || !req.automation.action?.prompt.trim()) {throw new ConnectError('name and action.prompt are required', Code.InvalidArgument);}
@@ -1097,9 +1098,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const triggers = req.updateMask?.paths.includes('triggers')
                 ? [...req.automation.triggers.filter(t => t.kind.case !== 'api'), ...target.triggers.filter(t => t.kind.case === 'api')]
                 : target.triggers;
-            applyMask(target, { ...req.automation, triggers }, req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
+            const plain = { paths: (req.updateMask?.paths ?? []).filter(p => !MOCK_AUTOMATION_EXTRA_PATHS.includes(p)) };
+            applyMask(target, { ...req.automation, triggers }, plain as typeof req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
+            const { apiToken } = applyAutomationExtras(target, req);
             target.nextRunAt = nextAt(target);
-            return { automation: target };
+            return { automation: target, apiToken };
         },
         deleteAutomation: (req) => {
             automationOf(req.id);
@@ -1122,6 +1125,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock has no dreams: no cards, and running them is NotFound.
         listDreamCards: () => ({ cards: [], automationId: '' }),
         updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
+        refineAutomationPrompt: (req) => mockRefinePrompt(req),
     };
 
     const messagingState = new MockMessaging(new Date(), delayMs);

@@ -73,6 +73,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         manager: ctx.scheduleManager,
         chats: createChatAutomations(deps.chatAutomations),
         dreams: deps.dreams,
+        extras: deps.scheduleExtras,
     });
 
     const chatRpc = registerChatService(router, {

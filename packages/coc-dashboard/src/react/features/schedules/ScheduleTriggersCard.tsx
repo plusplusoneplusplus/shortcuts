@@ -56,7 +56,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
             return;
         }
         let cancelled = false;
-        client.schedules.events(workspaceId, schedule.id)
+        schedulesApi(client).events(workspaceId, schedule.id)
             .then(res => { if (!cancelled) setEventStatus(res); })
             .catch(() => { if (!cancelled) setEventStatus(null); });
         return () => { cancelled = true; };
@@ -87,7 +87,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
         setApiBusy(true);
         setApiError(null);
         try {
-            const res = await client.schedules.createApiToken(workspaceId, schedule.id);
+            const res = await schedulesApi(client).createApiToken(workspaceId, schedule.id);
             setToken(res.token);
             onChanged();
         } catch (err) {
@@ -101,7 +101,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
         setApiBusy(true);
         setApiError(null);
         try {
-            await client.schedules.deleteApiToken(workspaceId, schedule.id);
+            await schedulesApi(client).deleteApiToken(workspaceId, schedule.id);
             setToken(null);
             onChanged();
         } catch (err) {

@@ -76,6 +76,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
+import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
@@ -301,6 +302,7 @@ export interface RpcRouteDeps {
     repoChatHistory: RepoChatHistoryOps;
     repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
+    scheduleExtras: ScheduleExtras;
     stats: StatsOps;
     tasks: TasksFileOps;
     terminals: TerminalOps;
@@ -826,10 +828,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         tokenTtlMs,
     });
 
-    registerScheduleRoutes(routes, scheduleManager, async (repoId) => {
-        const workspaces = await store.getWorkspaces();
-        return workspaces.find(w => w.id === repoId)?.rootPath;
-    }, resolvedAiService, repoEventPoller);
+    const getScheduleWorkspacePath = async (repoId: string) => (await store.getWorkspaces()).find(w => w.id === repoId)?.rootPath;
+    registerScheduleRoutes(routes, scheduleManager, getScheduleWorkspacePath);
+    const scheduleExtras = createScheduleExtras({ aiService: resolvedAiService, getWorkspacePath: getScheduleWorkspacePath, repoEvents: repoEventPoller });
 
     // Resolve a process (conversation) ID to its owning workspace. Backs the
     // automation route workspace-boundary checks (legacy cron compatibility and
@@ -1553,6 +1554,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
+            scheduleExtras,
             terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
