@@ -8,15 +8,15 @@
  */
 
 import { RepoGitTab } from '../git/RepoGitTab';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { RepoGroupGitTab } from '../../repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../repos/repoGroupService';
 import { useSplitGitPanel } from '../repo-detail/unified-right-panel/useSplitGitPanel';
 import type { ShellProject } from './projectsModel';
 
 export interface ProjectGitNavigatorProps {
     project: ShellProject;
     /** The group's members; `null` while loading (groups only). */
-    members: readonly RepoGroupMember[] | null;
+    members: readonly Repo[] | null;
     /** The chat the panel is showing. */
     chatId: string | null;
     /** Remote clone key the panel routes through, or null on this server. */

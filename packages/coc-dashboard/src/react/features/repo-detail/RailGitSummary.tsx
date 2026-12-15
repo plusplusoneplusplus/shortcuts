@@ -5,6 +5,7 @@
  * own branch; it never presents a group branch.
  */
 import { useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { BranchPickerModal } from '../git/branches/BranchPickerModal';
@@ -13,7 +14,6 @@ import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { cn } from '../../ui';
 import { useApp, type AppAction } from '../../contexts/AppContext';
 import { formatRelativeTime } from '../../utils/format';
-import type { RepoGroupMember } from '../../repos/repoGroupService';
 import { RailControlsContext, RailHoverPreview, type RailControls, type RailPreviewControl } from './RailHoverPreview';
 import {
     describeGroupMember,
@@ -242,7 +242,7 @@ interface GroupProps {
     selectionId: string;
     routingRef: string;
     client: CocClient;
-    members: readonly RepoGroupMember[] | undefined;
+    members: readonly Repo[] | undefined;
     scopeLabel: string;
 }
 

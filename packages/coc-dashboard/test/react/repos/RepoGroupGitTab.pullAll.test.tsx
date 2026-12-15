@@ -43,15 +43,15 @@ vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => (
 }));
 
 import { RepoGroupGitTab } from '../../../src/react/repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 const GROUP_ID = 'group-ml';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, stale: false, readOnly: false, ...overrides };
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, missing: false, readOnly: false, ...overrides } as Repo;
 }
 
-const MEMBERS = [member('vllm'), member('triton'), member('old', { stale: true, staleReason: 'path-missing' })];
+const MEMBERS = [member('vllm'), member('triton'), member('old', { missing: true, missingReason: 'path-missing' })];
 
 beforeEach(() => {
     pullAllSpy.mockReset();

@@ -14,6 +14,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
@@ -26,7 +27,7 @@ import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdate
 import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
-import { getRepoGroup, projectThreadMark, repoGroupMembers, updateProjectThreads, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
+import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
@@ -139,7 +140,7 @@ export interface ProjectPauseState {
 export const PAUSED_THREAD_SUBTITLE = 'Paused · continues when you resume the project';
 
 function useGroupMembers(project: ShellProject | null, refreshKey: unknown = null) {
-    const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
+    const [members, setMembers] = useState<Repo[] | null>(null);
     /** Where new chats run ('' = this computer); undefined until loaded. */
     const [runServerId, setRunServerId] = useState<string | undefined>(undefined);
     const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
@@ -187,7 +188,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         getRepoGroup(groupId, baseUrl)
             .then(details => {
                 if (!live) return;
-                setMembers(repoGroupMembers(details.repos));
+                setMembers(details.repos);
                 setRunServerId(details.runServerId);
                 setOrchestratorId(details.projectChatId || null);
                 setSandboxSetup(details.sandboxSetup);
@@ -320,7 +321,7 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
                 <AttachDialog
                     open={attachOpen}
                     project={project}
-                    members={members?.map(m => m.workspaceId) ?? []}
+                    members={members?.map(m => m.id) ?? []}
                     onClose={() => setAttachOpen(false)}
                     onAttached={selectionId => {
                         setAttachOpen(false);
@@ -619,7 +620,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
-    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
+    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
     // PR bindings change when a thread starts, finishes or changes stage, not on every
     // activity tick: keyed on ids and states, so a streaming chat doesn't re-list them
     // (one ListPullRequestChats per repo) on every chat list refresh.
@@ -845,7 +846,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
                 repoGroup={project?.kind === 'group' ? {
                     id: workspaceId,
                     name: project.name,
-                    liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
+                    liveRepoCount: members?.filter(member => !member.missing).length ?? 0,
                     members: members ?? undefined,
                     ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
                     preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,

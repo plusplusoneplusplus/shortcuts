@@ -41,14 +41,14 @@ vi.mock('../../src/react/api/cocClient', () => ({
     }),
 }));
 
-import type { RepoGroupMember } from '../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 const GROUP_ID = 'group-frontend';
 const OTHER_GROUP_ID = 'group-backend';
 const STORAGE_KEY = 'coc-repo-group-git-member-state';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, ...overrides } as RepoGroupMember;
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, ...overrides } as Repo;
 }
 
 /**
@@ -142,7 +142,7 @@ describe('RepoGroupGitTab member persistence', () => {
             <AppProvider>
                 <RepoGroupGitTab
                     workspaceId={GROUP_ID}
-                    members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                    members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
                 />
             </AppProvider>
         );

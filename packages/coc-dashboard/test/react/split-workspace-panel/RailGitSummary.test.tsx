@@ -8,7 +8,7 @@ import { SplitWorkspacePanel, splitWorkspaceGitCollapsedStorageKey } from '../..
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { GroupRailGit, RepoRailGit, RepoRailGitView } from '../../../src/react/features/repo-detail/RailGitSummary';
 import { useRepoRailGit } from '../../../src/react/features/repo-detail/useRailGitSummary';
-import type { RepoGroupMember } from '../../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 import { clearExplorerDirty, setExplorerInstanceDirty } from '../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -458,19 +458,19 @@ describe('collapsed rail Git summary · repository', () => {
 });
 
 describe('collapsed rail Git summary · repo group', () => {
-    const members: RepoGroupMember[] = [
-        { workspaceId: 'ws-harbor', name: 'Harbor', stale: false },
-        { workspaceId: 'ws-beacon', name: 'Beacon', stale: false },
-        { workspaceId: 'ws-gone', stale: true, staleReason: 'workspace-removed' },
-    ] as RepoGroupMember[];
+    const members: Repo[] = [
+        { id: 'ws-harbor', name: 'Harbor', missing: false },
+        { id: 'ws-beacon', name: 'Beacon', missing: false },
+        { id: 'ws-gone', missing: true, missingReason: 'workspace-removed' },
+    ] as Repo[];
 
     it.each(['changes', 'sync'])('keeps every member in compact %s cards with wrapping identity and a same-row Git action', async preview => {
         const client = fakeClient();
         const longName = 'repository-'.repeat(20);
         const longBranch = 'feature/'.repeat(30);
         const groupMembers = Array.from({ length: 9 }, (_, i) => ({
-            workspaceId: `ws-${i}`, name: i === 0 ? longName : `Repo ${i}`, stale: i === 8,
-        })) as RepoGroupMember[];
+            id: `ws-${i}`, name: i === 0 ? longName : `Repo ${i}`, missing: i === 8,
+        })) as Repo[];
         client.workspaces.gitInfoBatch.mockResolvedValue({ results: {
             'ws-0': info({ branch: longBranch }),
             'ws-1': info({ dirty: false, ahead: 0, behind: 0 }),
@@ -487,7 +487,7 @@ describe('collapsed rail Git summary · repo group', () => {
         await act(async () => trigger.focus());
         const popup = screen.getByRole('dialog');
         const rows = within(popup).getAllByTestId('rail-git-member');
-        expect(rows.map(row => row.dataset.member)).toEqual(groupMembers.map(member => member.workspaceId));
+        expect(rows.map(row => row.dataset.member)).toEqual(groupMembers.map(member => member.id));
         const name = within(rows[0]).getByText(longName);
         const branch = within(rows[0]).getByText(longBranch);
         expect(name.parentElement).toBe(branch.parentElement);
@@ -616,12 +616,12 @@ describe('collapsed rail Git summary · repo group', () => {
         client.git.listCommits.mockImplementation(id => id === 'ws-harbor'
             ? new Promise(resolve => { resolveHistory = resolve; })
             : Promise.resolve({ commits: [], unpushedCount: 0 }));
-        const body = (live: RepoGroupMember[]) => panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={live} scopeLabel="Group" />, 'group-product');
+        const body = (live: Repo[]) => panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={live} scopeLabel="Group" />, 'group-product');
         const view = render(body(members));
         await waitFor(() => expect(screen.getByTestId('split-workspace-left-git-sync')).not.toHaveTextContent('…'));
         act(() => screen.getByTestId('split-workspace-left-git-sync').focus());
         await waitFor(() => expect(client.git.listCommits).toHaveBeenCalledWith('ws-harbor', expect.any(Object)));
-        view.rerender(body(members.filter(member => member.workspaceId !== 'ws-harbor')));
+        view.rerender(body(members.filter(member => member.id !== 'ws-harbor')));
         await act(async () => resolveHistory({ commits: outgoing, unpushedCount: 3 }));
         expect(screen.queryByText('Outgoing change 3')).toBeNull();
         expect(screen.queryByText('Harbor')).toBeNull();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { TerminalSessionSummary } from '../../terminal/TerminalView';
 import { BrowserCookieImportDialog } from './BrowserCookieImportDialog';
 import { BrowserToolbarMenu } from './BrowserToolbarMenu';
@@ -19,7 +20,6 @@ import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { getBrowserSearchEngine } from '../../../utils/config';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { UnifiedCocPage } from './UnifiedCocPage';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
 import { formatGitAddressForDisplay, gitAddressSuggestions, resolveGitAddressText, useGitAddressData } from './gitAddressSuggestions';
 import { NativeViewNavButtons, NativeViewTab, nativeViewToolbar, nativeViewToolbarButton as toolbarButton } from './NativeViewTab';
 import { prepareBrowserWebview, useBrowserWebviewError } from './browserWebviewLayerStore';
@@ -85,7 +85,7 @@ export interface UnifiedBrowserTabProps {
      * The repo group's members when this tab is the group's own page; a
      * `coc://git` page shows and accepts them by name and suggests them.
      */
-    gitMembers?: readonly RepoGroupMember[];
+    gitMembers?: readonly Repo[];
 }
 
 /**

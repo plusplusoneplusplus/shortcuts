@@ -25,6 +25,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { isRemoteRepo, type RepoData } from './repoGrouping';
@@ -34,12 +35,10 @@ import {
     getRepoGroup,
     listRepoGroupServerOptions,
     memberRepos,
-    repoGroupMembers,
     updateProject,
     LOCAL_REPO_GROUP_SERVER,
     LOCAL_REPO_GROUP_SERVER_ID,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
-    type RepoGroupMember,
     type RepoGroupServerOption,
 } from './repoGroupService';
 import { getRepositoryApiErrorMessage } from './repositoryService';
@@ -70,10 +69,10 @@ interface MemberOption {
     workspaceId: string;
     name: string;
     rootPath?: string;
-    staleReason?: RepoGroupMember['staleReason'];
+    staleReason?: Repo['missingReason'];
 }
 
-function staleBadgeLabel(reason: RepoGroupMember['staleReason']): string {
+function staleBadgeLabel(reason: Repo['missingReason']): string {
     return reason === 'workspace-removed' ? 'removed' : 'path missing';
 }
 
@@ -93,7 +92,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
     const [descriptions, setDescriptions] = useState<Record<string, string>>({});
     // Pending read-only flags, same keying and same checked-only submission rule.
     const [readOnly, setReadOnly] = useState<Record<string, boolean>>({});
-    const [staleMembers, setStaleMembers] = useState<RepoGroupMember[]>([]);
+    const [staleMembers, setStaleMembers] = useState<Repo[]>([]);
     const [servers, setServers] = useState<RepoGroupServerOption[]>([LOCAL_REPO_GROUP_SERVER]);
     const [serverId, setServerId] = useState<string>(LOCAL_REPO_GROUP_SERVER_ID);
     const [loading, setLoading] = useState(false);
@@ -146,19 +145,19 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         getRepoGroup(groupId, groupBaseUrl)
             .then(project => {
                 if (cancelled) return;
-                const group = { name: project.name, members: repoGroupMembers(project.repos) };
+                const group = { name: project.name, members: project.repos };
                 setName(group.name);
-                setChecked(new Set(group.members.map(m => m.workspaceId)));
+                setChecked(new Set(group.members.map(m => m.id)));
                 setDescriptions(Object.fromEntries(
                     group.members
                         .filter(m => typeof m.description === 'string' && m.description.length > 0)
-                        .map(m => [m.workspaceId, m.description as string]),
+                        .map(m => [m.id, m.description as string]),
                 ));
                 setReadOnly(Object.fromEntries(
                     group.members
-                        .map(m => [m.workspaceId, m.readOnly]),
+                        .map(m => [m.id, m.readOnly === true]),
                 ));
-                setStaleMembers(group.members.filter(m => m.stale));
+                setStaleMembers(group.members.filter(m => m.missing));
             })
             .catch((err: unknown) => {
                 if (!cancelled) setError(getRepositoryApiErrorMessage(err, 'Failed to load project'));
@@ -172,7 +171,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
     // would reject them — they are not offered, which is what keeps a group's
     // members single-server.
     const options = useMemo<MemberOption[]>(() => {
-        const staleById = new Map(staleMembers.map(m => [m.workspaceId, m]));
+        const staleById = new Map(staleMembers.map(m => [m.id, m]));
         const seen = new Set<string>();
         const opts: MemberOption[] = [];
         for (const repo of repos) {
@@ -183,19 +182,19 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 workspaceId: id,
                 name: String(repo.workspace?.name ?? id),
                 rootPath: typeof repo.workspace?.rootPath === 'string' ? repo.workspace.rootPath : undefined,
-                staleReason: staleById.get(id)?.staleReason,
+                staleReason: staleById.get(id)?.missingReason,
             });
         }
         // Members whose workspace registration is gone are not in `repos`; they
         // still render (badged) so the user can uncheck them before saving.
         for (const member of staleMembers) {
-            if (seen.has(member.workspaceId)) continue;
-            seen.add(member.workspaceId);
+            if (seen.has(member.id)) continue;
+            seen.add(member.id);
             opts.push({
-                workspaceId: member.workspaceId,
-                name: member.name ?? member.workspaceId,
+                workspaceId: member.id,
+                name: member.name || member.id,
                 rootPath: member.rootPath,
-                staleReason: member.staleReason,
+                staleReason: member.missingReason,
             });
         }
         return opts;
