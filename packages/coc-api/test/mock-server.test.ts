@@ -13,7 +13,7 @@ import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, Revi
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
-import { ChatMode, DeliveryMode, Role } from '../src';
+import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
 import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
@@ -86,6 +86,23 @@ describe('mock CoC server', () => {
         const { server: info } = await client(ServerService).getServer({});
         expect(info?.apiVersion).toBe(API_VERSION);
         expect(info?.name).toBe('Mock CoC');
+    });
+
+    it('serves run locations and compaction markers', async () => {
+        const chats = client(ChatService);
+        const { chat: api } = await chats.getChat({ id: 'chat-coc-api' });
+        expect(api?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'mock-server', branch: 'coc/move-api-to-protobuf', sandboxState: SandboxState.READY });
+        expect(api?.compaction?.state).toBe('completed');
+        const { chat: ci } = await chats.getChat({ id: 'chat-coc-ci' });
+        expect(ci?.runLocation).toMatchObject({ kind: RunLocationKind.REMOTE_SANDBOX, machine: 'Mac', unreachable: true });
+        const { chat: project } = await chats.getChat({ id: 'chat-coc-project' });
+        expect(project?.runLocation?.kind).toBe(RunLocationKind.SERVER);
+        const { messages } = await chats.listMessages({ chatId: 'chat-coc-api' });
+        const compactions = messages.flatMap(m => m.parts).flatMap(p => p.kind.case === 'compaction' ? [p.kind.value] : []);
+        expect(compactions.map(c => c.source)).toEqual([CompactionSource.COMMAND, CompactionSource.PROVIDER]);
+        expect(compactions.every(c => c.phase === CompactionPhase.DONE)).toBe(true);
+        // The TodoWrite message stays the thread's latest assistant message.
+        expect(messages.filter(m => m.role === Role.ASSISTANT).at(-1)?.id).toBe('msg-api-1');
     });
 
     it('lists every RPC it serves, so clients detect features by name', async () => {

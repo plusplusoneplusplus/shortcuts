@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
@@ -81,6 +81,27 @@ describe('turnToMessage', () => {
         // Assistant text is never rewritten.
         expect(turnToMessage('p1', turn(1, 'assistant', '<chat-style>x</chat-style> ok')).parts.map(p => p.kind.value))
             .toEqual(['<chat-style>x</chat-style> ok']);
+    });
+});
+
+describe('turnToMessage: compactions', () => {
+    it('puts a provider compaction inside its turn, updated in place as it settles', () => {
+        const message = turnToMessage('p1', turn(4, 'assistant', '', {
+            timeline: [
+                { type: 'content', timestamp: new Date(), content: 'Reading.' },
+                { type: 'compaction', timestamp: new Date(Date.UTC(2026, 11, 12, 21)), compaction: { id: 'c1', phase: 'started', trigger: 'threshold', tokensBefore: 180000 } },
+                { type: 'compaction', timestamp: new Date(Date.UTC(2026, 11, 12, 21)), compaction: { id: 'c1', phase: 'completed', trigger: 'threshold', tokensBefore: 180000, tokensAfter: 40000 } },
+                { type: 'content', timestamp: new Date(), content: 'Done.' },
+            ],
+        }));
+        expect(message.parts.map(p => [p.id, p.kind.case])).toEqual([['text-1', 'text'], ['compaction-c1', 'compaction'], ['text-2', 'text']]);
+        expect(message.parts[1].kind.value).toMatchObject({ phase: CompactionPhase.DONE, source: CompactionSource.PROVIDER, trigger: 'threshold', tokensBefore: 180000n, tokensAfter: 40000n });
+    });
+
+    it('makes a /compact result turn a message holding only a COMMAND compaction part', () => {
+        const message = turnToMessage('p1', turn(5, 'assistant', 'Context compacted — removed 12 messages, freed ~3400 tokens', { displayOnly: true, compactionSummary: 'Summary.' }));
+        expect(message.parts.map(p => p.kind.case)).toEqual(['compaction']);
+        expect(message.parts[0].kind.value).toMatchObject({ id: 't5', phase: CompactionPhase.DONE, source: CompactionSource.COMMAND, messagesRemoved: 12n, tokensRemoved: 3400n, summary: 'Summary.' });
     });
 });
 
@@ -304,6 +325,7 @@ describe('Connect RPC: ChatService', () => {
         const handleRpc = createRpcHandler(router => {
             const impl = registerChatService(router, {
             turnActions,
+            machineName: () => 'test-box',
             queue: {
                 task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
                 cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
@@ -440,6 +462,29 @@ describe('Connect RPC: ChatService', () => {
         expect((await chats().getChat({ id: 'r1' })).chat?.workRepoIds).toEqual(['ws-repo']);
         expect((await chats().getChat({ id: 'g1' })).chat?.workRepoIds).toEqual([]);
         expect((await chats().getChat({ id: 't1' })).chat?.workRepoIds).toEqual([]);
+    });
+
+    it('says where a chat runs and carries its latest /compact run', async () => {
+        addProcess({ id: 'r2', workspaceId: 'ws-repo', title: 'Repo chat' }, { metadata: { compaction: { state: 'completed', messagesRemoved: 3, summary: 'S' } } } as Partial<AIProcess>);
+        addProcess({ id: 's1', workspaceId: 'sandbox-abc', title: 'Sandbox chat' });
+        const { chat: repo } = await chats().getChat({ id: 'r2' });
+        expect(repo?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER, machine: 'test-box' });
+        expect(repo?.compaction).toMatchObject({ state: 'completed', messagesRemoved: 3, summary: 'S' });
+        // No sandbox record left (this store has no database): the sandbox was deleted.
+        const { chat: sandbox } = await chats().getChat({ id: 's1' });
+        expect(sandbox?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'test-box', sandboxId: 'abc', sandboxState: SandboxState.REMOVED });
+        expect((await chats().getChat({ id: 'g1' })).chat?.compaction).toBeUndefined();
+    });
+
+    it('shows /compact results in the transcript but no other display-only turn', async () => {
+        addProcess({ id: 'c1', workspaceId: GLOBAL, title: 'Compacted' }, {}, [
+            turn(0, 'user', 'Hi'),
+            turn(1, 'assistant', 'Hello'),
+            turn(2, 'assistant', 'Context compacted — removed 2 messages, freed ~50 tokens', { displayOnly: true }),
+            turn(3, 'assistant', 'A display-only note', { displayOnly: true }),
+        ]);
+        const { messages } = await chats().listMessages({ chatId: 'c1' });
+        expect(messages.map(m => [m.id, m.parts[0]?.kind.case])).toEqual([['t0', 'text'], ['t1', 'text'], ['t2', 'compaction']]);
     });
 
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {
