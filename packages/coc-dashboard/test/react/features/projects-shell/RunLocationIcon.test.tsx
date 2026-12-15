@@ -1,3 +1,4 @@
+import { SandboxState } from '@plusplusoneplusplus/coc-api';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -32,10 +33,10 @@ describe('run location model', () => {
     });
 
     it('marks a closed or deleted sandbox and names the branch that keeps the work', () => {
-        expect(sandboxRunLocation(null, { serverId: 'srv2', serverLabel: 'ubuntu-arm', branch: 'coc/a', sandboxStatus: 'parked' }))
+        expect(sandboxRunLocation(null, { serverId: 'srv2', serverLabel: 'ubuntu-arm', branch: 'coc/a', sandboxState: SandboxState.PARKED }))
             .toEqual({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' });
-        expect(sandboxRunLocation(null, { serverId: 'local', sandboxStatus: 'removed' })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed' });
-        expect(sandboxRunLocation(null, { serverId: 'local', sandboxStatus: 'ready' })).toEqual({ kind: 'local-sandbox', machine: 'MBP' });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.REMOVED })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed' });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxState: SandboxState.READY })).toEqual({ kind: 'local-sandbox', machine: 'MBP' });
         expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }).line).toBe('Sandbox closed; work kept on coc/a');
         expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', closed: 'parked' }).line).toBe('Sandbox closed');
         expect(runLocationTip({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a', closed: 'removed' }).line).toBe('Sandbox deleted; work was on coc/a');

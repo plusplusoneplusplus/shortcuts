@@ -7,7 +7,9 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 
 const mockSummaries = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', async importOriginal => ({
@@ -19,12 +21,12 @@ vi.mock('../../../../src/react/api/chatUpdates', async importOriginal => ({
     ...(await importOriginal<object>()),
     setChatResolved: (...args: unknown[]) => mockSetChatResolved(...args),
 }));
-const mockListRemoteProjectChats = vi.fn();
+const mockListSandboxThreads = vi.fn();
 const mockGetRepoGroup = vi.fn();
 const mockUpdateProjectThreads = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    listRemoteProjectChats: (...args: unknown[]) => mockListRemoteProjectChats(...args),
+    listSandboxThreads: (...args: unknown[]) => mockListSandboxThreads(...args),
     getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
     updateProjectThreads: (...args: unknown[]) => mockUpdateProjectThreads(...args),
 }));
@@ -37,21 +39,23 @@ const coc = { workspaceId: 'group-coc', selectionId: 'group-coc', name: 'CoC', k
 const life = { workspaceId: 'group-life', selectionId: 'group-life', name: 'My Life', kind: 'group' } as ShellProject;
 const remoteCoc = { workspaceId: 'group-coc', selectionId: 'remote:box:group-coc', name: 'CoC (box)', kind: 'group', baseUrl: 'http://box' } as ShellProject;
 
-function link(id: string, extra: Partial<RemoteProjectChat> = {}): RemoteProjectChat {
-    return {
+type LinkInit = MessageInitShape<typeof SandboxThreadSchema>;
+
+function link(id: string, extra: LinkInit = {}): SandboxThread {
+    return sandboxThread({
         id, projectId: 'group-coc', serverId: 'local', serverLabel: 'This computer', sandboxId: `sb-${id}`, workspaceId: `sandbox-sb-${id}`,
-        title: `Thread ${id}`, state: 'started', processId: `queue_${id}`, createdAt: '2026-12-14T05:00:00Z', updatedAt: '2026-12-14T05:00:00Z',
-        online: true, sandboxStatus: 'ready', chatStatus: 'running', activityAt: '2026-12-14T05:50:00Z',
+        title: `Thread ${id}`, state: SandboxThreadState.STARTED, chatId: `queue_${id}`, createdAt: ts('2026-12-14T05:00:00Z'), updatedAt: ts('2026-12-14T05:00:00Z'),
+        online: true, sandboxState: SandboxState.READY, chatStatus: 'running', activityAt: ts('2026-12-14T05:50:00Z'),
         ...extra,
-    };
+    });
 }
 
-const remoteLink = (id: string, extra: Partial<RemoteProjectChat> = {}) =>
+const remoteLink = (id: string, extra: LinkInit = {}) =>
     link(id, { serverId: 'devbox', serverLabel: 'devbox', baseUrl: 'http://devbox', ...extra });
 
 beforeEach(() => {
     mockSummaries.mockReset();
-    mockListRemoteProjectChats.mockReset();
+    mockListSandboxThreads.mockReset();
     mockGetRepoGroup.mockReset();
     mockUpdateProjectThreads.mockReset();
     mockSetChatResolved.mockReset();
@@ -74,7 +78,7 @@ describe('buildInbox with project sandbox threads', () => {
             { id: 'queue_child', workspaceId: 'sandbox-sb-routing', status: 'running', activityAt: '2026-12-14T05:58:00Z' },
             { id: 'queue_global', workspaceId: 'global-workspace-00', status: 'running', activityAt: '2026-12-14T05:40:00Z' },
         ];
-        const routing = link('routing', { activityAt: '2026-12-14T05:59:00Z', sandboxChats: [{ processId: 'queue_child', title: 'Child', status: 'running', activityAt: '2026-12-14T05:58:00Z' }] });
+        const routing = link('routing', { activityAt: ts('2026-12-14T05:59:00Z'), sandboxChats: [{ chatId: 'queue_child', title: 'Child', status: 'running', activityAt: ts('2026-12-14T05:58:00Z') }] });
         const items = buildInbox(summaries, NOW, [{ project: coc, links: [routing] }]);
         expect(items.map(i => i.key)).toEqual(['group-coc|sandbox:routing', 'group-coc|sandbox:routing:queue_child', 'queue_global']);
         expect(items[1].sandbox).toMatchObject({ linkId: 'routing', processId: 'queue_child', threadId: 'sandbox:routing:queue_child' });
@@ -91,7 +95,7 @@ describe('buildInbox with project sandbox threads', () => {
     });
 
     it('lists a thread whose sandbox is still being made, after working ones', () => {
-        const items = buildInbox([], NOW, [{ project: coc, links: [link('new', { state: 'preparing', chatStatus: undefined, processId: undefined }), link('run')] }]);
+        const items = buildInbox([], NOW, [{ project: coc, links: [link('new', { state: SandboxThreadState.PREPARING, chatStatus: '', chatId: '' }), link('run')] }]);
         expect(items.map(i => [i.sandbox?.linkId, i.state])).toEqual([['run', 'working'], ['new', 'queued']]);
     });
 
@@ -100,10 +104,10 @@ describe('buildInbox with project sandbox threads', () => {
             project: coc,
             links: [
                 link('done', { chatStatus: 'completed' }),
-                link('ask', { pendingAskUserCount: 1 }),
+                link('ask', { pendingQuestions: 1 }),
                 link('failed', { chatStatus: 'failed' }),
                 link('marked', { chatStatus: 'failed' }),
-                link('closed', { chatStatus: 'failed', resolvedAt: '2026-12-14T05:55:00Z' }),
+                link('closed', { chatStatus: 'failed', resolvedAt: ts('2026-12-14T05:55:00Z') }),
             ],
             threads: { threadMarks: { 'sandbox:marked': { resolved: true, at: '2026-12-14T05:59:00Z' } } },
         }]);
@@ -111,7 +115,7 @@ describe('buildInbox with project sandbox threads', () => {
     });
 
     it('says when the server a thread runs on is offline', () => {
-        const items = buildInbox([], NOW, [{ project: coc, links: [remoteLink('off', { online: false, chatStatus: undefined })] }]);
+        const items = buildInbox([], NOW, [{ project: coc, links: [remoteLink('off', { online: false, chatStatus: '' })] }]);
         expect(items[0].sandbox?.where).toBe('devbox is offline.');
     });
 
@@ -126,12 +130,12 @@ describe('useInbox', () => {
         mockSummaries.mockImplementation(async (query: { status?: string[] }) => query.status
             ? { summaries: [{ id: 'queue_old', workspaceId: 'ws-repo', status: 'running', activityAt: '2026-12-13T06:00:00Z' }] }
             : { summaries: [] });
-        mockListRemoteProjectChats.mockImplementation(async (id: string) => id === 'group-coc' ? [remoteLink('dictation')] : [link('b')]);
+        mockListSandboxThreads.mockImplementation(async (id: string) => id === 'group-coc' ? [remoteLink('dictation')] : [link('b')]);
         const { result } = renderHook(() => useInbox([coc, life, remoteCoc]));
         await waitFor(() => expect(result.current).toHaveLength(3));
         expect(result.current.map(i => i.key).sort()).toEqual(['group-coc|sandbox:dictation', 'group-life|sandbox:b', 'queue_old']);
         expect(mockSummaries).toHaveBeenCalledWith({ status: ['running', 'queued', 'cancelling'], limit: 200 });
-        expect(mockListRemoteProjectChats.mock.calls.map(c => c[0]).sort()).toEqual(['group-coc', 'group-life']);
+        expect(mockListSandboxThreads.mock.calls.map(c => c[0]).sort()).toEqual(['group-coc', 'group-life']);
         // No thread failed, so no project's Resolve marks are needed.
         expect(mockGetRepoGroup).not.toHaveBeenCalled();
     });
@@ -140,11 +144,11 @@ describe('useInbox', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
             mockSummaries.mockResolvedValue({ summaries: [] });
-            mockListRemoteProjectChats.mockResolvedValueOnce([remoteLink('dictation')]).mockRejectedValue(new Error('slow'));
+            mockListSandboxThreads.mockResolvedValueOnce([remoteLink('dictation')]).mockRejectedValue(new Error('slow'));
             const { result } = renderHook(() => useInbox([coc]));
             await waitFor(() => expect(result.current.map(i => i.key)).toEqual(['group-coc|sandbox:dictation']));
             await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
-            expect(mockListRemoteProjectChats).toHaveBeenCalledTimes(2);
+            expect(mockListSandboxThreads).toHaveBeenCalledTimes(2);
             expect(result.current.map(i => i.key)).toEqual(['group-coc|sandbox:dictation']);
         } finally {
             vi.useRealTimers();
@@ -153,7 +157,7 @@ describe('useInbox', () => {
 
     it('reads Resolve marks for projects with a failed thread', async () => {
         mockSummaries.mockResolvedValue({ summaries: [] });
-        mockListRemoteProjectChats.mockResolvedValue([link('failed', { chatStatus: 'failed' })]);
+        mockListSandboxThreads.mockResolvedValue([link('failed', { chatStatus: 'failed' })]);
         mockGetRepoGroup.mockResolvedValue({ threadMarks: { 'sandbox:failed': { resolved: true, at: '2026-12-14T05:59:00Z' } } });
         const { result } = renderHook(() => useInbox([coc]));
         await waitFor(() => expect(mockGetRepoGroup).toHaveBeenCalledWith('group-coc'));
@@ -163,7 +167,7 @@ describe('useInbox', () => {
 });
 
 describe('InboxView sandbox rows', () => {
-    const items: InboxItem[] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('dictation', { sandboxChats: [{ processId: 'queue_child', title: 'Child', status: 'running' }] })] }]);
+    const items: InboxItem[] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('dictation', { sandboxChats: [{ chatId: 'queue_child', title: 'Child', status: 'running' }] })] }]);
 
     it('names the owning project, says where it runs, and opens the project sandbox thread', () => {
         render(<InboxView items={items} projects={[coc]} />);
@@ -196,7 +200,7 @@ describe('Inbox row details, as the Threads panel shows them', () => {
         const rows = buildInbox([
             { id: 'run', workspaceId: 'group-coc', status: 'running', liveStatus: 'Running tests', lastReplyPreview: "I'll first look around", activityAt: '2026-12-14T05:58:00Z' },
             { id: 'fail', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: '**Build broke** in step 3', activityAt: '2026-12-14T03:00:00Z' },
-        ], NOW, [{ project: coc, links: [link('ask', { chatStatus: 'running', pendingAskUserCount: 1, liveStatus: 'Waiting for your pick', activityAt: '2026-12-14T05:00:00Z' })] }]);
+        ], NOW, [{ project: coc, links: [link('ask', { chatStatus: 'running', pendingQuestions: 1, liveStatus: 'Waiting for your pick', activityAt: ts('2026-12-14T05:00:00Z') })] }]);
         expect(rows.map(r => [r.key, r.state, r.preview])).toEqual([
             ['group-coc|sandbox:ask', 'needs-you', 'Waiting for your pick'],
             ['fail', 'failed', 'Build broke in step 3'],
@@ -215,8 +219,8 @@ describe('Inbox row details, as the Threads panel shows them', () => {
         vi.setSystemTime(NOW);
         try {
             const rows = buildInbox([], NOW, [{ project: coc, links: [link('pr', {
-                chatStatus: 'failed', lastReplyPreview: 'Opened the PR; checks are running.', activityAt: '2026-12-14T04:00:00Z',
-                pullRequests: [{ url: 'https://github.com/o/r/pull/42', name: 'shortcuts', state: 'open' }],
+                chatStatus: 'failed', lastReplyPreview: 'Opened the PR; checks are running.', activityAt: ts('2026-12-14T04:00:00Z'),
+                pullRequests: [{ url: 'https://github.com/o/r/pull/42', repo: 'shortcuts', state: SandboxPullRequestState.OPEN }],
             })] }]);
             render(<InboxView items={rows} projects={[coc]} />);
             expect(screen.getByTestId('projects-inbox-preview').textContent).toBe('Opened the PR; checks are running.');

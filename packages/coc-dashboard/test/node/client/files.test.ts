@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.unmock('../../../src/react/api/files');
+vi.unmock('../../../src/react/features/repo-detail/explorer/repoFiles');
 
-import { repoFiles, serverFiles } from '../../../src/react/api/files';
+import { repoFiles, serverFiles } from '../../../src/react/features/repo-detail/explorer/repoFiles';
 
 /** A client whose fetch answers FileService calls (Connect JSON) from `answers`, keyed by method name. */
 function clientWith(answers: Record<string, { status?: number; body: unknown }>) {

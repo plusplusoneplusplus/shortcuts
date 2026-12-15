@@ -1,7 +1,7 @@
 import type { CocRequestOptions } from '../../../api/coc-client';
 import type { ExplorerBlobResponse, ExplorerContentReplaceFile, ExplorerContentReplaceOptions, ExplorerContentReplaceResponse, ExplorerContentSearchOptions, ExplorerContentSearchResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeEntry, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../../api/cocClient';
-import { repoFiles, serverFiles } from '../../../api/files';
+import { repoFiles, serverFiles } from './repoFiles';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 
 /** Drops `.git` folders at any depth of a tree listing. */

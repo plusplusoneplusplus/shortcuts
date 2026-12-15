@@ -22,6 +22,21 @@ import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
 import { SplitWorkspacePanel } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 
+// Pause markers are ChatService.UpdateQueue add_pause_marker; this reads a
+// captured call back as { afterIndex, repoId, durationHours?, scope? } with
+// the wire defaults (0, unset scope) filled in or left out like the old body.
+const markerOf = (call: any[]) => {
+    const raw = call[1]?.body as unknown;
+    const req = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+    const m = req.addPauseMarker ?? {};
+    return {
+        afterIndex: m.afterIndex ?? 0,
+        ...(req.repoId ? { repoId: req.repoId } : {}),
+        ...(m.durationHours ? { durationHours: m.durationHours } : {}),
+        ...(m.scope === 'QUEUE_SCOPE_AUTOPILOT' ? { scope: 'autopilot' } : m.scope === 'QUEUE_SCOPE_ALL' ? { scope: 'all' } : {}),
+    };
+};
+
 // ── Mutable quota state controlled per test ──────────────────────────────────
 let mockQuotaData: AgentProvidersQuotaResponse | null = null;
 
@@ -583,8 +598,8 @@ describe('PauseDurationMenu — per-section custom hours in the insert menu', ()
     beforeEach(() => {
         vi.clearAllMocks();
         mockQuotaData = null;
-        globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ markerId: 'pm-new' }), {
-            status: 201,
+        globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ pauseMarkerId: 'pm-new' }), {
+            status: 200,
             headers: { 'content-type': 'application/json' },
         }));
     });
@@ -615,10 +630,10 @@ describe('PauseDurationMenu — per-section custom hours in the insert menu', ()
 
         await waitFor(() => {
             const call = fetchMock.mock.calls.find(
-                (c: any[]) => typeof c[0] === 'string' && c[0].includes('/queue/pause-marker'),
+                (c: any[]) => typeof c[0] === 'string' && c[0].includes('.ChatService/UpdateQueue'),
             );
             expect(call).toBeTruthy();
-            expect(JSON.parse(call![1].body)).toEqual({
+            expect(markerOf(call!)).toEqual({
                 afterIndex: 0,
                 repoId: 'ws-1',
                 durationHours: 1.5,
@@ -636,7 +651,7 @@ describe('PauseDurationMenu — per-section custom hours in the insert menu', ()
 
         expect(screen.getByTestId('pause-duration-insert-0-autopilot-custom-error')).toBeTruthy();
         expect(fetchMock.mock.calls.some(
-            (c: any[]) => typeof c[0] === 'string' && c[0].includes('/queue/pause-marker'),
+            (c: any[]) => typeof c[0] === 'string' && c[0].includes('.ChatService/UpdateQueue'),
         )).toBe(false);
     });
 });

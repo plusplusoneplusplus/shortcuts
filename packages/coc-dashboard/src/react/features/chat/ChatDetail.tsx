@@ -147,6 +147,7 @@ import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
 import { queueApi } from '../../api/queue';
 import { chatRpc } from '../../api/chatRpc';
+import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
@@ -2449,13 +2450,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => () => { stopStreaming(); closeFollowUpStream(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleCancel = async () => {
-        await queueApi(client).cancel(bareTaskId);
+        await cancelQueuedTask(chatRpc(client), bareTaskId);
         if (!standalone) queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: workspaceId });
         onBack?.();
     };
 
     const handleMoveToTop = async () => {
-        await queueApi(client).moveToTop(bareTaskId);
+        await moveQueuedTaskToTop(chatRpc(client), bareTaskId);
         queueDispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
     };
 

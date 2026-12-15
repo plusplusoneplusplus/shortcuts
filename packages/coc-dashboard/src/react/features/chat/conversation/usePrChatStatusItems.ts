@@ -56,7 +56,7 @@ import {
 import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusFreshness';
 import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
-import { repoGitApi } from '../../../api/repoGit';
+import { getRepoGit } from '../../../repos/repoGitRead';
 
 export interface UsePrChatStatusItemsOptions {
     /** Currently-loaded conversation turns (PRs are detected in their tool output). */
@@ -350,7 +350,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             .then(async group => {
                 const scopes = await Promise.all(group.members.filter(member => !member.stale).map(async member => {
                     try {
-                        const info = await repoGitApi(client).gitInfo(member.workspaceId);
+                        const info = await getRepoGit(client, member.workspaceId);
                         if (!info.remoteUrl) return undefined;
                         return { workspaceId: member.workspaceId, remoteUrl: info.remoteUrl,
                             originId: resolveCanonicalOriginId({ workspaceId: member.workspaceId, remoteUrl: info.remoteUrl }) };

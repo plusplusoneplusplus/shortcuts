@@ -28,6 +28,17 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config'
 import { renderWithProviders } from '../test-utils';
 import { getServerConfig, updateServerConfig } from '../../../src/react/api/settings';
 
+/** Log streams LogsView opened (ServerService.WatchLogs, faked): the server each targets and whether it was closed. */
+const logStreams = vi.hoisted(() => [] as { apiBase: string; closed: boolean }[]);
+vi.mock('../../../src/react/api/logs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/api/logs')>()),
+    openLogStream: (target: { apiBase: string }) => {
+        const stream = { apiBase: target.apiBase, closed: false };
+        logStreams.push(stream);
+        return () => { stream.closed = true; };
+    },
+}));
+
 const A = 'http://127.0.0.1:5001';
 const B = 'http://127.0.0.1:5002';
 
@@ -41,6 +52,20 @@ function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
+const LIST_SERVERS = '/rpc/coc.v1.ServerService/ListRemoteServers';
+const KIND: Record<string, string> = { url: 'REMOTE_SERVER_KIND_URL', devtunnel: 'REMOTE_SERVER_KIND_DEV_TUNNEL', ssh: 'REMOTE_SERVER_KIND_SSH' };
+
+/** A registry entry as ServerService's RemoteServer (Connect JSON). */
+function remoteServer(s: any) {
+    return {
+        id: s.id, label: s.label, kind: KIND[s.kind], address: s.kind === 'url' ? s.url : s.kind === 'devtunnel' ? s.tunnelId : s.host,
+        ...(s.localPort ? { localPort: s.localPort } : {}),
+        status: `REMOTE_SERVER_STATUS_${String(s.status ?? 'idle').toUpperCase()}`,
+        ...(s.effectiveUrl ? { effectiveUrl: s.effectiveUrl } : {}),
+        ...(s.serverIdentity ? { serverIdentity: s.serverIdentity } : {}),
+    };
+}
+
 function server(id: string, label: string, url: string, extra: Record<string, unknown> = {}) {
     return { id, label, kind: 'url', url, effectiveUrl: url, status: 'online', addedAt: 0, updatedAt: 0, serverIdentity: `identity-${id}`, ...extra };
 }
@@ -50,7 +75,7 @@ beforeEach(() => {
     calls = [];
     registry = [server('a', 'build-box', A), server('b', 'build-box', B), server('c', 'laptop', 'http://127.0.0.1:5003', { kind: 'ssh', host: 'laptop', status: 'offline', effectiveUrl: undefined, localPort: 5003 })];
     routes = {
-        'GET /api/servers': () => registry,
+        [`POST ${LIST_SERVERS}`]: () => ({ servers: registry.map(remoteServer) }),
         [`GET ${A}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-a', uptime: 1, processCount: 0 }),
         [`GET ${B}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-b', uptime: 1, processCount: 0 }),
         [`GET ${A}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: true } }),
@@ -208,7 +233,7 @@ describe('AC-01 selection and lifecycle', () => {
     it('shows the machine selector in the desktop shell', async () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByTestId('admin-machine-selector')).toBeTruthy();
-        await waitFor(() => expect(calls.some(c => c.url === '/api/servers')).toBe(true));
+        await waitFor(() => expect(calls.some(c => c.url === LIST_SERVERS)).toBe(true));
     });
 
     it('stays off outside the desktop shell', async () => {
@@ -257,21 +282,13 @@ describe('AC-02 routing and ownership', () => {
     });
 
     it('closes the previous target log stream and opens the new one on switch', async () => {
-        const opened: { url: string; closed: boolean }[] = [];
-        class FakeEventSource extends EventTarget {
-            onerror: (() => void) | null = null;
-            onopen: (() => void) | null = null;
-            entry: { url: string; closed: boolean };
-            constructor(url: string) { super(); this.entry = { url, closed: false }; opened.push(this.entry); }
-            close() { this.entry.closed = true; }
-        }
-        vi.stubGlobal('EventSource', FakeEventSource);
+        logStreams.length = 0;
         vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0));
         render(<Shell><LogsView /></Shell>);
-        await waitFor(() => expect(opened.map(e => e.url)).toContain('/api/logs/stream'));
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain('/api'));
         await selectMachine('server:a');
-        await waitFor(() => expect(opened.map(e => e.url)).toContain(`${A}/api/logs/stream`));
-        expect(opened.find(e => e.url === '/api/logs/stream')!.closed).toBe(true);
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain(`${A}/api`));
+        expect(logStreams.find(e => e.apiBase === '/api')!.closed).toBe(true);
     });
 
     it('shows an identity mismatch as unavailable without mounting content', async () => {
@@ -400,7 +417,7 @@ describe('AC-03 dirty edits and unavailable targets', () => {
         expect(await screen.findByTestId('admin-machine-degraded')).toBeTruthy();
         await act(async () => { await expectBlocked(save!(), /no longer registered/); });
         fireEvent.click(screen.getByTestId('admin-machine-retry'));
-        await waitFor(() => expect(calls.filter(c => c.url === '/api/servers').length).toBeGreaterThan(2));
+        await waitFor(() => expect(calls.filter(c => c.url === LIST_SERVERS).length).toBeGreaterThan(2));
         expect(screen.getByTestId('admin-machine-degraded')).toBeTruthy();
         expect(calls.some(c => c.method === 'PUT')).toBe(false);
     });
@@ -443,7 +460,7 @@ describe('owner-scoped Configure tiers entry', () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByText('remote-b|remote')).toBeTruthy();
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
-        expect(calls.every(call => call.method === 'GET')).toBe(true);
+        expect(calls.every(call => call.method === 'GET' || call.url === LIST_SERVERS)).toBe(true);
         expect(screen.getByTestId('admin-machine-select')).toHaveValue('server:b');
     });
 

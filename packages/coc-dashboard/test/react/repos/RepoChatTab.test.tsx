@@ -227,6 +227,7 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
 // ── Mock fetchApi ──────────────────────────────────────────────────────
 
 const mockFetchApi = vi.fn();
+const mockUpdateQueue = vi.fn(async (_req: any) => ({}));
 const mockRemoteQueue = vi.fn();
 const mockRemoteHistory = vi.fn(async (_baseUrl: string, _id: string) => ({ history: [] as any[] }));
 const mockRemotePinned = vi.fn(async (_baseUrl: string, _id: string) => ({ entries: [] as any[] }));
@@ -257,13 +258,9 @@ vi.mock('../../../src/react/api/cocClient', () => ({
         queue: {
             list: (query?: { repoId?: string }) => mockFetchApi('/queue?repoId=' + encodeURIComponent(query?.repoId ?? '')),
             getTask: (taskId: string) => mockFetchApi(`/queue/${encodeURIComponent(taskId)}`),
-            pause: (scope?: { repoId?: string }, options?: any) => mockFetchApi('/queue/pause?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', ...(options ? { body: options } : {}) }),
-            resume: (scope?: { repoId?: string }) => mockFetchApi('/queue/resume?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST' }),
-            pauseAutopilot: (scope?: { repoId?: string }, options?: any) => mockFetchApi('/queue/pause-autopilot?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', ...(options ? { body: options } : {}) }),
-            resumeAutopilot: (scope?: { repoId?: string }) => mockFetchApi('/queue/resume-autopilot?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST' }),
-            setTaskDelay: (request: any, scope?: { repoId?: string }) => mockFetchApi('/queue/task-delay?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', body: request }),
-            skipTaskDelay: (scopeName: string, scope?: { repoId?: string }) => mockFetchApi('/queue/task-delay/skip?repoId=' + encodeURIComponent(scope?.repoId ?? ''), { method: 'POST', body: { scope: scopeName } }),
         },
+        // Queue controls are ChatService.UpdateQueue.
+        chatRpc: { updateQueue: (req: any) => mockUpdateQueue(req) },
         processes: {
             get: (processId: string, query?: any) => mockFetchApi(`/processes/${encodeURIComponent(processId)}`, query ? { query } : undefined),
             listGroupPins: (workspaceId: string) => mockFetchApi(`/workspaces/${encodeURIComponent(workspaceId)}/group-pins`),
@@ -282,6 +279,7 @@ vi.mock('../../../src/react/layout/DockedStatusFooter', () => ({
 
 // ── Import component under test (after mocks) ─────────────────────────
 
+import { QueueScope } from '@plusplusoneplusplus/coc-api';
 import { RepoChatTab } from '../../../src/react/features/chat/RepoChatTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { dispatchRalphIterationSelect } from '../../../src/react/features/chat/ralphIterationSelect';
@@ -1221,10 +1219,7 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', controls: { paused: true, pausedUntil: undefined }, updateMask: { paths: ['paused'] } });
         });
     });
 
@@ -1237,10 +1232,7 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/resume?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', controls: { paused: false, pausedUntil: undefined }, updateMask: { paths: ['paused'] } });
         });
     });
 
@@ -1253,10 +1245,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause-autopilot?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST' }),
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({
+                repoId: 'ws-1', controls: { autopilotPaused: true, autopilotPausedUntil: undefined }, updateMask: { paths: ['autopilot_paused'] },
+            });
         });
     });
 
@@ -1270,10 +1261,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST', body: { durationHours: 2 } }),
-            );
+            const req = mockUpdateQueue.mock.calls.at(-1)?.[0];
+            expect(req).toMatchObject({ repoId: 'ws-1', controls: { paused: true }, updateMask: { paths: ['paused'] } });
+            expect(Math.abs(Number(req.controls.pausedUntil.seconds) * 1000 - (Date.now() + 2 * 3_600_000))).toBeLessThan(60_000);
         });
     });
 
@@ -1287,10 +1277,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                '/queue/task-delay?repoId=ws-1',
-                { method: 'POST', body: { scope: 'autopilot', delayMinutes: 15 } },
-            );
+            expect(mockUpdateQueue).toHaveBeenCalledWith({
+                repoId: 'ws-1', controls: { autopilotTaskDelayMinutes: 15 }, updateMask: { paths: ['autopilot_task_delay_minutes'] },
+            });
         });
     });
 
@@ -1312,10 +1301,7 @@ describe('RepoChatTab: pause/resume', () => {
             await props.onSkipTaskDelay('autopilot');
         });
 
-        expect(mockFetchApi).toHaveBeenCalledWith(
-            '/queue/task-delay/skip?repoId=ws-1',
-            { method: 'POST', body: { scope: 'autopilot' } },
-        );
+        expect(mockUpdateQueue).toHaveBeenCalledWith({ repoId: 'ws-1', skipTaskDelay: QueueScope.AUTOPILOT });
     });
 
     it('timed autopilot pause passes duration options to queue client', async () => {
@@ -1328,10 +1314,9 @@ describe('RepoChatTab: pause/resume', () => {
         });
 
         await waitFor(() => {
-            expect(mockFetchApi).toHaveBeenCalledWith(
-                expect.stringContaining('/queue/pause-autopilot?repoId=ws-1'),
-                expect.objectContaining({ method: 'POST', body: { durationHours: 3 } }),
-            );
+            const req = mockUpdateQueue.mock.calls.at(-1)?.[0];
+            expect(req).toMatchObject({ repoId: 'ws-1', controls: { autopilotPaused: true }, updateMask: { paths: ['autopilot_paused'] } });
+            expect(Math.abs(Number(req.controls.autopilotPausedUntil.seconds) * 1000 - (Date.now() + 3 * 3_600_000))).toBeLessThan(60_000);
         });
     });
 

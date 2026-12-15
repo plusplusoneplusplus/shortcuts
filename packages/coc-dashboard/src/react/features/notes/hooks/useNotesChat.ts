@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AIProcess, ChatProvider, ChatStyle, EffortTierKey, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { notesFiles } from '../../../api/notesFiles';
+import { notesFiles } from '../notesFiles';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { isCommitChatLensEnabled } from '../../../utils/config';
 import { isQueueProcessId, toQueueProcessId } from '../../../utils/queue-process-id';

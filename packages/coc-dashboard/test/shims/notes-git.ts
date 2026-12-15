@@ -4,8 +4,8 @@ import { vi } from 'vitest';
 // `client.notes.<op>` (getGitStatus, saveCheckpoint, ...) on the client they hand
 // in. Route `notesGit(client)` to that fake. Tests of api/notesGit itself call
 // `vi.unmock` on it.
-vi.mock('../../src/react/api/notesGit', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/react/api/notesGit')>();
+vi.mock('../../src/react/features/notes/notesGit', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/react/features/notes/notesGit')>();
     return {
         ...actual,
         // A test that fakes a method on client.notes gets its fake; anything the

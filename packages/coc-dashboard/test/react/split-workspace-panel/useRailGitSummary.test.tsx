@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CocClient } from '../../../src/react/api/coc-client';
 import { useGroupRailGit, useRepoRailGit } from '../../../src/react/features/repo-detail/useRailGitSummary';
 
-const info = { isGitRepo: true, branch: 'feature', dirty: true, ahead: 2, behind: 1, upstream: 'origin/feature', remoteUrl: null };
+const info = { isGitRepo: true, branch: 'feature', detached: false, dirty: true, ahead: 2, behind: 1, upstream: 'origin/feature', remoteUrl: '', error: false };
 const members = [
     { workspaceId: 'ws-one', name: 'One', stale: false, readOnly: false },
     { workspaceId: 'ws-two', name: 'Two', stale: false, readOnly: false },

@@ -1,4 +1,8 @@
 /**
+ * Test-only copy of the dashboard's repo files client
+ * (coc-dashboard src/react/features/repo-detail/explorer/repoFiles.ts), for
+ * server suites written against the old Explorer routes.
+ *
  * The REST Explorer client's file calls (`client.explorer.tree`, `listFiles`,
  * `searchFiles`, `searchContent`, `readBlob`, `writeBlob`, `deleteEntry` in
  * coc-client) plus search replace, reveal and file identity, over FileService, keeping the REST answers: nested tree entries,
@@ -6,7 +10,7 @@
  * dashboard move onto the RPC without changing its shapes. Browser-safe.
  */
 import type { Client } from '@connectrpc/connect';
-import { FileView, RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
+import { FileView, RootKind, type File, type FileService } from '@plusplusoneplusplus/coc-api';
 
 export interface RepoTreeEntry {
     name: string;
