@@ -16,7 +16,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
-import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
+import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCommitMessage } from './CommitMessageModal';
 import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
 import { gitApi } from '../../../api/git';
@@ -525,10 +525,13 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
             ? { mode: 'staged', fileCount: new Set(staged.map(c => c.filePath)).size }
             : { mode: 'all', fileCount: new Set(unstaged.map(c => c.filePath)).size + untrackedCount });
     };
-    const generateCommitMessage = useCallback(
-        () => gitApi(cloneClient).generateCommitMessage(workspaceId),
-        [cloneClient, workspaceId],
-    );
+    const generateCommitMessage = useCallback(async (): Promise<GeneratedCommitMessage> => {
+        const r = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'generateMessage', value: {} } });
+        const scope = { mode: (r.commitMode || 'staged') as CommitMode, fileCount: r.fileCount };
+        // "Nothing to commit" carries the scope the server saw, for the dialog.
+        if (!r.success) throw Object.assign(new Error(r.message || 'Could not generate a commit message.'), { body: scope });
+        return { message: r.generatedMessage, ...scope };
+    }, [cloneClient, workspaceId]);
     const commitWorkingTree = useCallback(async (message: string) => {
         const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'commit', value: { message } } });
         if (!result.success) throw new Error(result.message || 'Commit failed');

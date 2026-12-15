@@ -28,7 +28,22 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
         originalBranch: x?.originalBranch ?? '',
         appliedShas: x?.appliedHashes ?? [],
         chatId: x?.taskId ?? x?.archivedTaskId ?? '',
+        generatedMessage: x?.generatedMessage ?? '',
+        clonedPath: x?.clonedPath ?? '',
     });
+
+    /** GetCommit from the REST-era fakes: the commit chat binding becomes `commit.chatId`. */
+    async function getCommitOn(git: Fake, req: { repoId: string; sha: string }) {
+        let chatId = '';
+        if (typeof git.getCommitChatBinding === 'function') {
+            try {
+                chatId = ((await git.getCommitChatBinding(req.repoId, req.sha)) as { taskId?: string } | undefined)?.taskId ?? '';
+            } catch (err: any) {
+                if (!(err?.status === 404 || String(err?.message ?? '').includes('404'))) {throw err;}
+            }
+        }
+        return { commit: { sha: req.sha, chatId }, files: [] };
+    }
 
     function runOn(git: Fake, repoId: string, op: { case?: string; value?: any }): Promise<unknown> {
         const call = (name: string, ...args: unknown[]) => {
@@ -68,6 +83,13 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
             case 'continueOperation': return call('continueOperation', repoId);
             case 'abortOperation': return call('abortOperation', repoId);
             case 'rebindChat': return call('rebindCommitChatBinding', repoId, v.oldSha, v.newSha);
+            case 'bindChat': return call('createCommitChatBinding', repoId, v.sha, v.chatId);
+            case 'unbindChat': return call('deleteCommitChatBinding', repoId, v);
+            case 'freshChat': return call('startFreshCommitChat', repoId, v);
+            case 'clone': return call('cloneRepository', opts({ url: v.url, parentDir: v.parentDir, dirName: v.dirName }));
+            case 'generateMessage': return call('generateCommitMessage', repoId, ...(v?.model ? [{ model: v.model }] : []))
+                .then((x: any) => ({ ...x, generatedMessage: x?.message, message: undefined }),
+                    (err: any) => (err?.body ? { success: false, error: err.message, ...err.body } : Promise.reject(err)));
             default: return Promise.reject(new Error(`Run op ${String(op.case)} is not faked in this test`));
         }
     }
@@ -85,6 +107,9 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
             return new Proxy({}, {
                 get: (_target, prop) => {
                     if (prop === 'then') {return undefined;}
+                    if (prop === 'getCommit' && typeof git.getCommitChatBinding === 'function') {
+                        return (req: { repoId: string; sha: string }) => getCommitOn(git, req);
+                    }
                     if (prop === 'run') {
                         return async (req: { repoId: string; op: { case?: string; value?: unknown } }) => toRun(await runOn(git, req.repoId, req.op));
                     }

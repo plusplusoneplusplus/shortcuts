@@ -1,10 +1,11 @@
 /**
  * The GitService client for the server behind a clone-aware `CocClient`, so a
  * remote clone's reads and writes land on that clone's server. Connect errors
- * throw as plain `Error`s carrying the server's message (what the git UI shows).
+ * throw as plain `Error`s carrying the server's message (what the git UI shows)
+ * and the Connect `code`.
  */
 
-import { ConnectError, type Client } from '@connectrpc/connect';
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { ChangeStage, GitService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
@@ -21,7 +22,7 @@ export function gitService(client: Pick<CocClient, 'options'>): GitServiceClient
                 try {
                     return await (method as (...a: unknown[]) => Promise<unknown>).apply(target, args);
                 } catch (error) {
-                    if (error instanceof ConnectError) {throw new Error(error.rawMessage || error.message);}
+                    if (error instanceof ConnectError) {throw Object.assign(new Error(error.rawMessage || error.message), { code: error.code });}
                     throw error;
                 }
             };
@@ -36,3 +37,6 @@ const STAGES: Record<string, ChangeStage> = { staged: ChangeStage.STAGED, unstag
 
 /** A working-tree row's stage name as the proto `ChangeStage`. */
 export const changeStageOf = (stage: string): ChangeStage => STAGES[stage] ?? ChangeStage.UNSPECIFIED;
+
+/** Whether a gitService call failed because the thing asked for does not exist. */
+export const isNotFound = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === Code.NotFound;

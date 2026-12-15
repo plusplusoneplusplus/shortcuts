@@ -9,7 +9,7 @@ import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { getRepoGit, listRepoGit, type RepoGit } from './repoGitRead';
-import { gitApi } from '../api/git';
+import { gitService } from '../features/git/gitService';
 import { serverFiles } from '../api/files';
 import { workspacesApi } from '../api/workspaces';
 
@@ -84,7 +84,11 @@ export async function cloneRepository(
     baseUrl?: string,
 ): Promise<CloneRepositoryResponse> {
     // GitService Run{clone}; git's own error comes back as the Error message.
-    return gitApi(getCocClientFor(baseUrl)).cloneRepository(request);
+    const r = await gitService(getCocClientFor(baseUrl)).run({
+        repoId: '',
+        op: { case: 'clone', value: { url: request.url, parentDir: request.parentDir, dirName: request.dirName ?? '' } },
+    });
+    return { clonedPath: r.clonedPath };
 }
 
 export function getWorkspaceGitInfo(workspaceId: string): Promise<RepoGit> {
