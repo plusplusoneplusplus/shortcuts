@@ -1,7 +1,7 @@
 /**
  * The old `/api/workspaces/:ws/canvases*` and `/artifacts*` JSON routes,
  * served for tests over FileService artifacts roots: each request goes through the
- * dashboard's facade (coc-api `createCanvasesFacade`) to an in-memory
+ * dashboard's records client (test copy, `createCanvasesFacade`) to an in-memory
  * FileService on the given mutation service, and answers in the old
  * wire's shape and status.
  *
@@ -11,7 +11,8 @@
 
 import type * as http from 'http';
 import { Code, ConnectError, createRouterTransport, createClient } from '@connectrpc/connect';
-import { FileService, RecordConflict, createCanvasesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService } from '@plusplusoneplusplus/coc-api';
+import { RecordConflict, createCanvasesFacade } from './canvases-facade';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { parseBody, sendError, sendJSON } from '../../src/server/core/api-handler';
 import type { CanvasMutationService } from '../../src/server/canvas/canvas-mutation-service';

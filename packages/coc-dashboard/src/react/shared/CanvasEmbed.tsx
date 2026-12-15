@@ -12,7 +12,7 @@ import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
-import { canvasesApi } from '../api/canvases';
+import { canvasesApi } from '../features/canvas/canvasRecords';
 
 export interface CanvasEmbedProps {
     workspaceId: string;
