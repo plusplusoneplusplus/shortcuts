@@ -10,7 +10,7 @@ import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { getRepoGit, listRepoGit, type RepoGit } from './repoGitRead';
 import { gitService } from '../features/git/gitService';
-import { serverFiles } from '../api/files';
+import { serverFiles } from '../features/repo-detail/explorer/repoFiles';
 import { workspacesApi } from '../api/workspaces';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {

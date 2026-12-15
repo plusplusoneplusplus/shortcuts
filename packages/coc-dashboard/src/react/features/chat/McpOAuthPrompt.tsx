@@ -5,15 +5,15 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CocClient } from '../../api/coc-client';
-import type { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
+import { McpAuthStatus } from '@plusplusoneplusplus/coc-api';
+import type { McpOAuthPromptAuth, useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import type { McpOAuthPromptData } from './hooks/useChatSSE';
 
 export type McpOAuthPromptStatus = 'waiting' | 'authorizing' | 'completed' | 'failed';
 
 export interface McpOAuthPromptProps {
     data: McpOAuthPromptData;
-    request: CocClient['request'];
+    auth: McpOAuthPromptAuth;
     onDismiss: (requestId: string) => void;
     /** Called when OAuth flow completes successfully. */
     onCompleted?: (requestId: string) => void;
@@ -24,7 +24,7 @@ export interface McpOAuthPromptProps {
 const POLL_INTERVAL_MS = 2_000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1_000; // 10 min max wait
 
-export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed }: McpOAuthPromptProps) {
+export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }: McpOAuthPromptProps) {
     const [status, setStatus] = useState<McpOAuthPromptStatus>('waiting');
     const [errorMessage, setErrorMessage] = useState<string | undefined>();
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -54,20 +54,20 @@ export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed
         // Start polling for completion
         const poll = setInterval(async () => {
             try {
-                const entry = await request<{ status: string; error?: string }>(`/mcp-oauth/pending/${encodeURIComponent(data.requestId)}`);
+                const entry = await auth.get(data.requestId);
                 if (!mountedRef.current || !activeRef.current) return;
-                if (entry.status === 'completed') {
+                if (entry?.status === McpAuthStatus.COMPLETED) {
                     stopPolling();
                     activeRef.current = false;
                     setStatus('completed');
                     // Dispatch only while this exact card is active. Dismissal never retries.
-                    void request(`/mcp-oauth/pending/${encodeURIComponent(data.requestId)}/complete-and-retry`, { method: 'POST' }).catch(() => {});
+                    void auth.completeAndRetry(data.requestId).catch(() => {});
                     onCompleted?.(data.requestId);
-                } else if (entry.status === 'failed') {
+                } else if (entry?.status === McpAuthStatus.FAILED) {
                     stopPolling();
                     activeRef.current = false;
                     setStatus('failed');
-                    setErrorMessage(entry.error ?? 'Authorization failed');
+                    setErrorMessage(entry.error || 'Authorization failed');
                     onFailed?.(data.requestId);
                 }
             } catch {
@@ -85,7 +85,7 @@ export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed
             setErrorMessage('Authorization timed out');
             onFailed?.(data.requestId);
         }, POLL_TIMEOUT_MS);
-    }, [data, request, onCompleted, onFailed, stopPolling]);
+    }, [data, auth, onCompleted, onFailed, stopPolling]);
 
     const handleDismiss = () => {
         activeRef.current = false;
@@ -206,7 +206,7 @@ export function McpOAuthPrompts({ controls }: { controls: ReturnType<typeof useC
             </button>
         </div>}
         {controls.prompts.map(data => <McpOAuthPrompt key={data.requestId} data={data}
-            request={controls.request} onCompleted={controls.remove} onFailed={controls.remove}
+            auth={controls.auth} onCompleted={controls.remove} onFailed={controls.remove}
             onDismiss={id => controls.dismiss([id])} />)}
         {controls.cancellationFailed && <div role="alert" className="mx-2 text-xs text-red-700 dark:text-red-400">
             A dismissed authentication request could not be cancelled. Sign-in has not been confirmed.

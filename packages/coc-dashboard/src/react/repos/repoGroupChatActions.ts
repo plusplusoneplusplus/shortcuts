@@ -1,8 +1,8 @@
 import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
-import { queueApi } from '../api/queue';
 import { chatRpc } from '../api/chatRpc';
+import { cancelQueuedTask, setQueuePaused, setQueueTaskDelay } from '../queue/queueControls';
 
 export type RepoGroupChatAction = 'pin' | 'unpin' | 'archive' | 'unarchive' | 'delete' | 'cancel';
 export interface RepoGroupChatActionResult {
@@ -29,10 +29,9 @@ export async function applyRepoGroupQueueControl(
 ): Promise<void> {
     if (!source.available || source.stale || serverKey !== 'local' && !baseUrl) throw new Error('The owning queue is unavailable.');
     const client = getCocClientFor(baseUrl);
-    const scope = { workspace: source.workspaceId };
-    if (action === 'delay') await queueApi(client).setTaskDelay({ scope: 'all', delayMinutes: minutes }, scope);
-    else if (action === 'pause') await queueApi(client).pause(scope);
-    else await queueApi(client).resume(scope);
+    const rpc = chatRpc(client);
+    if (action === 'delay') await setQueueTaskDelay(rpc, source.workspaceId, 'all', minutes);
+    else await setQueuePaused(rpc, source.workspaceId, action === 'pause');
 }
 
 /** Each mutation resolves the immutable row owner, never the navigation group or active clone alias. */
@@ -51,7 +50,7 @@ export async function applyRepoGroupChatAction(
             const client = getCocClientFor(baseUrl);
             const owner = { workspace: row.ownerWorkspaceId };
             if (action === 'cancel') {
-                if (row.section === 'queued' && row.queueTaskId) await queueApi(client).cancel(row.queueTaskId);
+                if (row.section === 'queued' && row.queueTaskId) await cancelQueuedTask(chatRpc(client), row.queueTaskId);
                 else await chatRpc(client).stopChat({ id: row.canonicalId });
             } else if (action === 'delete') await chatRpc(client).deleteChat({ id: row.canonicalId });
             else await client.request(`/processes/${encodeURIComponent(row.canonicalId)}/${action === 'pin' || action === 'unpin' ? 'pin' : 'archive'}`, {

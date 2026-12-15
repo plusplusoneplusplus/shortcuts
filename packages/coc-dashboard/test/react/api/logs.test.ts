@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-
-vi.unmock('../../../src/react/api/logs');
-const { openLogStream, toLogLine } = await import('../../../src/react/api/logs');
-const { LogLevel } = await import('@plusplusoneplusplus/coc-api');
+import { LogLevel } from '@plusplusoneplusplus/coc-api';
+import { openLogStream, toLogLine } from '../../../src/react/api/logs';
 
 /** A Connect server-stream answer: enveloped JSON messages, then the end-of-stream trailer. */
 function streamBody(messages: unknown[], end: unknown = {}): Uint8Array {

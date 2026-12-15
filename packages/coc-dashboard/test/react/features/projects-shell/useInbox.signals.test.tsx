@@ -9,7 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 const summaries = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', () => ({ getSpaCocClient: () => ({}) }));
 vi.mock('../../../../src/react/api/chatReads', () => ({ chatReads: () => ({ summaries }) }));
-vi.mock('../../../../src/react/repos/repoGroupService', () => ({ listRemoteProjectChats: vi.fn(async () => []) }));
+vi.mock('../../../../src/react/repos/repoGroupService', () => ({ listSandboxThreads: vi.fn(async () => []) }));
 
 import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
 import { useInbox, INBOX_REFRESH_MS, INBOX_SIGNAL_GAP_MS, INBOX_SIGNALLED_REFRESH_MS } from '../../../../src/react/features/projects-shell/InboxView';
