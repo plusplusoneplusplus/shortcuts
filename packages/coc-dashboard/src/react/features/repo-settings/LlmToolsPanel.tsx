@@ -4,11 +4,15 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { llmToolsApi, type LlmToolMeta, type LlmToolParam, type LlmToolsConfig } from '../../api/llmTools';
+import type { Extension, ListExtensionsResponse, LlmToolParam } from '@plusplusoneplusplus/coc-api';
+import { listLlmTools, updateLlmToolPolicy } from './llmTools';
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { invalidateRepoPreferences } from '../../api/repoPreferences';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../../api/staticConfigCache';
 import { useGlobalToast } from '../../contexts/ToastContext';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+
+const toolLabel = (tool: Extension) => tool.llmTool?.label || tool.name;
 
 interface LlmToolsPanelProps {
     workspaceId: string;
@@ -30,9 +34,9 @@ function formatParam(param: LlmToolParam): string {
  * Renders a small empty-state for tools with no params (`[]`) or no schema
  * (`undefined`) instead of a blank row.
  */
-function ToolParams({ tool }: { tool: LlmToolMeta }) {
+function ToolParams({ tool }: { tool: Extension }) {
     const [expanded, setExpanded] = useState(false);
-    const params = tool.params;
+    const params = tool.llmTool?.paramsKnown ? tool.llmTool.params : undefined;
 
     if (params === undefined) {
         return (
@@ -66,7 +70,7 @@ function ToolParams({ tool }: { tool: LlmToolMeta }) {
                 onClick={() => setExpanded(v => !v)}
                 aria-expanded={expanded}
                 aria-controls={panelId}
-                aria-label={`${tool.label}: ${count} parameter${count === 1 ? '' : 's'}`}
+                aria-label={`${toolLabel(tool)}: ${count} parameter${count === 1 ? '' : 's'}`}
                 className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-[#5b4bdb] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb] dark:text-[#8577f5]"
                 data-testid={`llm-tool-params-toggle-${tool.name}`}
             >
@@ -105,10 +109,10 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
     const baseUrl = useCloneBaseUrl(workspaceId);
     // Seed from a warm per-workspace cache hit so a reopen paints without a
     // loading flash and without refetching (AC-01).
-    const seed = peekConfig<LlmToolsConfig>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
-    const [tools, setTools] = useState<LlmToolMeta[]>(seed?.tools ?? []);
-    const [disabledTools, setDisabledTools] = useState<string[]>(seed?.disabledLlmTools ?? []);
-    const [approvalTools, setApprovalTools] = useState<string[]>(seed?.approvalRequiredLlmTools ?? []);
+    const seed = peekConfig<ListExtensionsResponse>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
+    const [tools, setTools] = useState<Extension[]>(seed?.extensions ?? []);
+    const [disabledTools, setDisabledTools] = useState<string[]>(seed?.llmToolPolicy?.disabled ?? []);
+    const [approvalTools, setApprovalTools] = useState<string[]>(seed?.llmToolPolicy?.approvalRequired ?? []);
     const [loading, setLoading] = useState(seed === undefined);
     const [saving, setSaving] = useState(false);
     const loadGenerationRef = useRef(0);
@@ -117,21 +121,21 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         const generation = ++loadGenerationRef.current;
         const key = configCacheKey.llmToolsConfig(workspaceId, baseUrl);
         // Warm cache hit — apply synchronously without a loading flash (AC-01).
-        const cached = peekConfig<LlmToolsConfig>(key);
+        const cached = peekConfig<ListExtensionsResponse>(key);
         if (cached !== undefined) {
-            setTools(cached.tools ?? []);
-            setDisabledTools(cached.disabledLlmTools ?? []);
-            setApprovalTools(cached.approvalRequiredLlmTools ?? []);
+            setTools(cached.extensions ?? []);
+            setDisabledTools(cached.llmToolPolicy?.disabled ?? []);
+            setApprovalTools(cached.llmToolPolicy?.approvalRequired ?? []);
             setLoading(false);
             return;
         }
         setLoading(true);
-        getOrFetchConfig(key, () => llmToolsApi(cloneClient).getLlmToolsConfig(workspaceId))
-            .then((data: LlmToolsConfig) => {
+        getOrFetchConfig(key, () => listLlmTools(cloneClient, workspaceId))
+            .then((data: ListExtensionsResponse) => {
                 if (generation !== loadGenerationRef.current) return;
-                setTools(data.tools ?? []);
-                setDisabledTools(data.disabledLlmTools ?? []);
-                setApprovalTools(data.approvalRequiredLlmTools ?? []);
+                setTools(data.extensions ?? []);
+                setDisabledTools(data.llmToolPolicy?.disabled ?? []);
+                setApprovalTools(data.llmToolPolicy?.approvalRequired ?? []);
             })
             .catch(() => {})
             .finally(() => {
@@ -152,17 +156,14 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         setDisabledTools(nextDisabled);
         setSaving(true);
         try {
-            await llmToolsApi(cloneClient).updateLlmToolsConfig(
-                workspaceId,
-                { disabledLlmTools: nextDisabled },
-            );
+            await updateLlmToolPolicy(cloneClient, workspaceId, { disabled: nextDisabled });
             // AC-05: drop the cached workspace config so other readers (e.g. the
             // chat conversation-retrieval check) refetch the changed config.
             invalidateConfig(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
             invalidateRepoPreferences(cloneClient, workspaceId);
-        } catch (e: any) {
+        } catch (e: unknown) {
             setDisabledTools(prevDisabled);
-            addToast(e?.message ?? 'Failed to save LLM tools config', 'error');
+            addToast(getSpaCocClientErrorMessage(e, 'Failed to save LLM tools config'), 'error');
         } finally {
             setSaving(false);
         }
@@ -176,15 +177,12 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         setApprovalTools(nextApproval);
         setSaving(true);
         try {
-            await llmToolsApi(cloneClient).updateLlmToolsConfig(
-                workspaceId,
-                { approvalRequiredLlmTools: nextApproval },
-            );
+            await updateLlmToolPolicy(cloneClient, workspaceId, { approvalRequired: nextApproval });
             invalidateConfig(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
             invalidateRepoPreferences(cloneClient, workspaceId);
-        } catch (e: any) {
+        } catch (e: unknown) {
             setApprovalTools(prevApproval);
-            addToast(e?.message ?? 'Failed to save LLM tools config', 'error');
+            addToast(getSpaCocClientErrorMessage(e, 'Failed to save LLM tools config'), 'error');
         } finally {
             setSaving(false);
         }
@@ -227,9 +225,9 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">
-                                            {tool.label}
+                                            {toolLabel(tool)}
                                         </span>
-                                        {!tool.enabledByDefault && (
+                                        {!(tool.llmTool?.enabledByDefault ?? true) && (
                                             <span className="flex-shrink-0 text-[9px] text-[#848484] bg-[#f3f3f3] dark:bg-[#333] px-1 rounded">
                                                 off
                                             </span>
@@ -240,7 +238,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                             </label>
                             <div className="pl-[46px] pr-2.5 pb-1.5 flex flex-col gap-1">
                                 <ToolParams tool={tool} />
-                                {tool.approvalGateable && (
+                                {tool.llmTool?.approvalGateable && (
                                     <label
                                         className={`inline-flex w-fit items-center gap-1.5 text-[10px] text-[#1e1e1e] dark:text-[#cccccc] ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                                         title={enabled ? 'Ask before this tool runs on interactive turns' : 'Enable the tool to require approval'}
