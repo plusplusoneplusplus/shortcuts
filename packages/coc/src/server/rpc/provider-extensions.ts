@@ -15,6 +15,7 @@ import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import {
     buildAgentProvidersResponse,
+    clearProviderModelCache,
     getProviderEffortTiers,
     getProviderEnabledModels,
     getProviderModelEfforts,
@@ -41,6 +42,8 @@ export interface ProviderExtensionDeps {
     providersFreshMs?: number;
     /** ListExtensions check_sdk: every registered SDK's own availability check, by provider id. */
     checkSdks?: () => Promise<Record<string, { available: boolean; error?: string }>>;
+    /** Load every provider's model list in the background at creation, so the first page load does not wait for the provider CLIs. */
+    warmModels?: boolean;
 }
 
 /** A catalog model as the provider lists it, with its enabled flag. */
@@ -207,8 +210,15 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
         });
     }
 
+    if (deps.warmModels) {rebuild().catch(() => { /* the first list call retries */ });}
+
     return {
         async list(req) {
+            // A refresh follows a sign-in or sign-out in a provider CLI, which the server cannot see.
+            if (req.providerModels && req.refresh) {
+                clearProviderModelCache();
+                invalidate();
+            }
             const [list, quota] = await Promise.all([
                 req.providerModels ? withModels() : statuses(),
                 req.providerQuota ? readQuota(req.refresh) : undefined,
@@ -237,6 +247,7 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
         async install(provider) {
             if (!deps.cocInstallDir) {throw new ConnectError('provider installs are not available on this server', Code.Unimplemented);}
             const result = installProviderSdk(requireProvider(provider), deps.cocInstallDir);
+            clearProviderModelCache(provider);
             invalidate();
             return patch(await status(provider), { installStatus: result.status === 'installed' ? 'installed' : 'installing' });
         },
