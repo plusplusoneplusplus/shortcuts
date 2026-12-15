@@ -209,8 +209,8 @@ describe('routes', () => {
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
         expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
-        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
-        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
         expect(parseShellRoute('#artifacts/ws-only')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
         expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
