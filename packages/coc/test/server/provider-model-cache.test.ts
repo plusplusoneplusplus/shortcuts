@@ -107,4 +107,32 @@ describe('provider SDK model list cache', () => {
         await listProviderModels(ctx, 'claude');
         expect(listModels).toHaveBeenCalledTimes(2);
     });
+    it('revokes a pending answer on sign-in/sign-out invalidation without disturbing the new refresh', async () => {
+        let release!: (models: unknown[]) => void;
+        const listModels = vi.fn()
+            .mockImplementationOnce(() => new Promise<unknown[]>(resolve => { release = resolve; }))
+            .mockResolvedValue([{ id: 'new-account' }]);
+        const ctx = ctxWith(listModels);
+        const oldRead = listProviderModels(ctx, 'claude');
+        await Promise.resolve();
+        clearProviderModelCache('claude');
+        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'new-account' }]);
+        release([{ id: 'old-account' }]);
+        expect(await oldRead).toEqual([]);
+        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'new-account' }]);
+        expect(listModels).toHaveBeenCalledTimes(2);
+    });
+
+    it('backs off and retries SDK methods that throw synchronously', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const listModels = vi.fn().mockImplementationOnce(() => { throw new Error('CLI missing'); })
+            .mockResolvedValue([{ id: 'recovered' }]);
+        const ctx = ctxWith(listModels);
+        expect(await listProviderModels(ctx, 'claude')).toEqual([]);
+        expect(await listProviderModels(ctx, 'claude')).toEqual([]);
+        expect(listModels).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(Date.now() + PROVIDER_MODELS_RETRY_MS + 1);
+        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'recovered' }]);
+    });
+
 });

@@ -27,6 +27,7 @@ import type {
 } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import { createCache } from '../cache';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
@@ -310,7 +311,7 @@ interface ProviderModelEntry {
     retryAt: number;
     loading?: Promise<ModelInfo[]>;
 }
-const providerModelCache = new Map<string, ProviderModelEntry>();
+const providerModelCache = createCache<ProviderModelEntry>({ namespace: 'provider-models', maxSize: 5 });
 
 /** Forgets cached SDK model lists: all of them (tests), or one provider's after its install or sign-in change. */
 export function clearProviderModelCache(provider?: string): void {
@@ -318,16 +319,17 @@ export function clearProviderModelCache(provider?: string): void {
     else providerModelCache.clear();
 }
 
-function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService): Promise<ModelInfo[]> {
+function loadProviderModels(provider: string, entry: ProviderModelEntry, sdkService: ISDKService): Promise<ModelInfo[]> {
     const loading: Promise<ModelInfo[]> = (async () => {
         let list: ModelInfo[] = [];
         try {
-            list = await sdkService.listModels() as unknown as ModelInfo[];
+            list = await Promise.resolve().then(() => sdkService.listModels()) as unknown as ModelInfo[];
         } catch {
             // An error counts as an empty answer.
         }
         entry.loading = undefined;
-        // A cleared entry is gone from the map, so its late answer is not kept.
+        // Invalidation revokes pending readers as well as the cached answer.
+        if (providerModelCache.get(provider) !== entry) return [];
         if (list.length > 0) {
             entry.models = list;
             entry.at = Date.now();
@@ -363,13 +365,13 @@ export async function listProviderModels(ctx: AgentProvidersRouteContext, provid
     const now = Date.now();
     if (entry.models) {
         if (now - entry.at >= PROVIDER_MODELS_TTL_MS && !entry.loading && now >= entry.retryAt) {
-            void loadProviderModels(entry, sdkService);
+            void loadProviderModels(provider, entry, sdkService);
         }
         return entry.models;
     }
     if (entry.loading) return entry.loading;
     if (now < entry.retryAt) return [];
-    return loadProviderModels(entry, sdkService);
+    return loadProviderModels(provider, entry, sdkService);
 }
 
 /** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */

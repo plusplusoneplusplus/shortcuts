@@ -3,8 +3,10 @@
  * status. No real npm installs run: the test packages are already installed.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as os from 'os';
+import * as childProcess from 'child_process';
+import { EventEmitter } from 'events';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Code } from '@connectrpc/connect';
@@ -14,6 +16,9 @@ import {
     getInstallState,
     getResolvedInstallState,
 } from '../../src/server/providers/provider-install';
+
+vi.mock('fs', async importOriginal => ({ ...await importOriginal<typeof import('fs')>() }));
+vi.mock('child_process', async importOriginal => ({ ...await importOriginal<typeof import('child_process')>() }));
 
 describe('Provider SDK installs', () => {
     let dataDir: string;
@@ -25,6 +30,7 @@ describe('Provider SDK installs', () => {
 
     afterEach(() => {
         clearInstallStates();
+        vi.restoreAllMocks();
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
@@ -65,4 +71,17 @@ describe('Provider SDK installs', () => {
             expect(() => installProviderSdk('codex', file)).toThrow(expect.objectContaining({ code: Code.Internal }));
         });
     });
+    it.each([0, 1])('notifies readers after an asynchronous install exits with %i', code => {
+        const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() });
+        vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+        const spawn = vi.spyOn(childProcess, 'spawn').mockReturnValue(child as childProcess.ChildProcess);
+        const settled = vi.fn();
+        expect(installProviderSdk('claude', dataDir, settled).status).toBe('installing');
+        expect(spawn).toHaveBeenCalledTimes(1);
+        expect(settled).not.toHaveBeenCalled();
+        child.emit('close', code);
+        expect(getInstallState('claude').status).toBe(code === 0 ? 'installed' : 'install-failed');
+        expect(settled).toHaveBeenCalledTimes(1);
+    });
+
 });

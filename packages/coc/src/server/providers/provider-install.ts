@@ -136,6 +136,7 @@ function runInstall(
     provider: string,
     pkg: string,
     installDir: string,
+    onSettled?: () => void,
 ): void {
     installStates.set(provider, {
         status: 'installing',
@@ -186,6 +187,7 @@ function runInstall(
                 completedAt: new Date().toISOString(),
             });
         }
+        onSettled?.();
     });
 }
 
@@ -203,8 +205,9 @@ export interface ProviderInstallResult {
  * (the coc package root, so it lands in coc's node_modules). Answers at once:
  * the install runs in the background; poll {@link getResolvedInstallState}.
  * An already-installed package is re-registered and reported as installed.
+ * onSettled invalidates callers' derived state after an asynchronous install finishes.
  */
-export function installProviderSdk(provider: string, cocInstallDir: string): ProviderInstallResult {
+export function installProviderSdk(provider: string, cocInstallDir: string, onSettled?: () => void): ProviderInstallResult {
     const pkg = PROVIDER_PACKAGES[provider];
     if (!pkg) {
         throw new ConnectError(`Unknown provider: ${provider}. Known providers: ${Object.keys(PROVIDER_PACKAGES).join(', ')}`, Code.InvalidArgument);
@@ -229,6 +232,6 @@ export function installProviderSdk(provider: string, cocInstallDir: string): Pro
     if (installStates.get(provider)?.status === 'installing') {
         throw new ConnectError('Install already in progress', Code.AlreadyExists);
     }
-    runInstall(provider, pkg, cocInstallDir);
+    runInstall(provider, pkg, cocInstallDir, onSettled);
     return { status: 'installing', message: `Installing ${pkg} in ${path.basename(cocInstallDir)}` };
 }

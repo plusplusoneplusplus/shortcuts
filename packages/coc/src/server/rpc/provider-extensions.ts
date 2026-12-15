@@ -154,16 +154,25 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
     // older than PROVIDERS_FRESH_MS; model setting changes drop it right away.
     let cached: { at: number; value: Extension[] } | undefined;
     let building: Promise<Extension[]> | undefined;
-    const rebuild = () => building ??= buildProviders().then(value => {
-        cached = { at: Date.now(), value };
-        return value;
-    }).finally(() => { building = undefined; });
+    let generation = 0;
+    const rebuild = (): Promise<Extension[]> => {
+        if (building) return building;
+        const started = generation;
+        const pending = buildProviders().then(value => {
+            // A refresh/install/settings change revokes this build, including its readers.
+            if (started !== generation) return withModels();
+            cached = { at: Date.now(), value };
+            return value;
+        }).finally(() => { if (building === pending) building = undefined; });
+        building = pending;
+        return pending;
+    };
     const withModels = async (): Promise<Extension[]> => {
         if (!cached) {return rebuild();}
         if (Date.now() - cached.at > (deps.providersFreshMs ?? PROVIDERS_FRESH_MS)) {rebuild().catch(() => { /* keep the last answer */ });}
         return cached.value;
     };
-    const invalidate = () => { cached = undefined; };
+    const invalidate = () => { generation++; cached = undefined; building = undefined; };
 
     async function buildProviders(): Promise<Extension[]> {
         return Promise.all((await statuses()).map(async p => {
@@ -246,7 +255,10 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
 
         async install(provider) {
             if (!deps.cocInstallDir) {throw new ConnectError('provider installs are not available on this server', Code.Unimplemented);}
-            const result = installProviderSdk(requireProvider(provider), deps.cocInstallDir);
+            const result = installProviderSdk(requireProvider(provider), deps.cocInstallDir, () => {
+                clearProviderModelCache(provider);
+                invalidate();
+            });
             clearProviderModelCache(provider);
             invalidate();
             return patch(await status(provider), { installStatus: result.status === 'installed' ? 'installed' : 'installing' });

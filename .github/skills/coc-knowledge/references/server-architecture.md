@@ -84,6 +84,11 @@ See the [native watch contract](../../../../packages/coc-native/AGENTS.md#filesy
 Startup migrations reconcile workspace registration,
 process history and workspace IDs. Model metadata warm-up runs before listening;
 a failed catalog warm-up is logged without blocking the listener.
+Provider extensions also warm their model lists in the background during route
+registration. Model reads share a request, serve the last good list after five
+minutes while refreshing, and back off for 30 seconds after empty/error answers.
+Explicit account refresh and install start/completion revoke pending model reads
+and aggregate builds, so late results cannot restore an invalidated catalog.
 Startup installs configured `skills.defaultSkills` into the global skills directory;
 `DEFAULT_BUNDLED_SKILLS` in `src/config.ts` includes `propose-diff` for read-only
 patch proposals that require explicit user approval before application. Bundled
