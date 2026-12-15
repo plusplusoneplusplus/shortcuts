@@ -60,6 +60,10 @@ beforeEach(async () => {
             resolveRepo: vi.fn().mockImplementation(async (id: string) => REMOTES[id]
                 ? { id, name: id, localPath: path.join(tmpDir, id), headSha: 'abc', clonedAt: '', remoteUrl: REMOTES[id] }
                 : undefined),
+            // Pull request state reads only the registered record (no git).
+            resolveRepoRecord: vi.fn().mockImplementation(async (id: string) => REMOTES[id]
+                ? { id, localPath: path.join(tmpDir, id), remoteUrl: REMOTES[id] }
+                : undefined),
         };
     });
     store = new SqliteProcessStore({ dbPath: ':memory:' });

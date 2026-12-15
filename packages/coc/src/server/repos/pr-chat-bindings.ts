@@ -5,8 +5,8 @@
  * first access.
  */
 
-import { detectRemoteUrl, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceOriginId } from './origin-scope';
 import { APIError } from '../errors';
 import { PullRequestChatBindingStore } from '../processes/pull-request-chat-binding-store';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
@@ -21,20 +21,6 @@ export interface PrChatBindings {
     startFresh(originId: string, prId: string, workspaceId: string): Promise<string | null>;
 }
 
-async function workspaceOriginId(
-    workspace: WorkspaceInfo,
-    processStore: Pick<ProcessStore, 'updateWorkspace'>,
-): Promise<string> {
-    let remoteUrl = workspace.remoteUrl;
-    if (!remoteUrl && workspace.rootPath) {
-        remoteUrl = await detectRemoteUrl(workspace.rootPath);
-        if (remoteUrl) {
-            await processStore.updateWorkspace(workspace.id, { remoteUrl });
-        }
-    }
-    return resolveCanonicalOriginId({ remoteUrl, workspaceId: workspace.id });
-}
-
 /** Workspace ids whose rows predate origin scoping and belong to `originId`. */
 async function legacyScopeIds(
     processStore: Pick<ProcessStore, 'getWorkspaces' | 'updateWorkspace'>,
@@ -42,7 +28,7 @@ async function legacyScopeIds(
 ): Promise<string[]> {
     const ids: string[] = [];
     for (const workspace of await processStore.getWorkspaces()) {
-        if (await workspaceOriginId(workspace, processStore) === originId) {
+        if (await resolveWorkspaceOriginId(workspace, processStore) === originId) {
             ids.push(workspace.id);
         }
     }
