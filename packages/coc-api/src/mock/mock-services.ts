@@ -502,6 +502,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const sideNotes = createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId));
     const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
         listChats: (req) => {
             if (req.projectFeed) {
