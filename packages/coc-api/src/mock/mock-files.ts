@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
+import { FileSchema, FileService, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
 import { fuzzy, type MockRepo } from './mock-repo';
 
@@ -57,6 +57,20 @@ export function createMockFileService(
     projectFiles: Record<string, Record<string, string>> = defaultMockProjectFiles(),
 ): ServiceImpl<typeof FileService> {
     const roots = new Map<string, MockRoot>();
+    /** Folders added as notes roots, by repo id. */
+    const addedNotesRoots = new Map<string, string[]>();
+    const MAX_ADDED_ROOTS = 10;
+    const notesRootInfo = (id: string, name: string) => create(RootInfoSchema, {
+        root: create(RootSchema, { kind: RootKind.NOTES, id, name }),
+        label: name || 'Notes',
+        isDefault: !name,
+    });
+    const notesOnly = (kind: RootKind, id: string) => {
+        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.Unimplemented);}
+        if (!id) {throw new ConnectError('id is required', Code.InvalidArgument);}
+        if (!repos[id]) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
+        return addedNotesRoots.get(id) ?? [];
+    };
     const fresh = (files: Record<string, string>): MockRoot => ({ files, dirs: new Set(), meta: new Map(), order: new Map() });
 
     const rootOf = (root: Root | undefined): MockRoot => {
@@ -70,8 +84,10 @@ export function createMockFileService(
             if (!repo) {throw new ConnectError(`repo ${root.id} not found`, Code.NotFound);}
             made = fresh(repo.files);
         } else if (root.kind === RootKind.NOTES) {
-            if (root.name) {throw new ConnectError(`notes root ${root.name} not found`, Code.NotFound);}
-            made = fresh(notes[root.id] ?? (notes[root.id] = {}));
+            if (root.name && !(addedNotesRoots.get(root.id) ?? []).includes(root.name)) {
+                throw new ConnectError(`notes root ${root.name} not found`, Code.NotFound);
+            }
+            made = root.name ? fresh({}) : fresh(notes[root.id] ?? (notes[root.id] = {}));
         } else if (root.kind === RootKind.PROJECT_FILES) {
             made = fresh(projectFiles[root.id] ?? (projectFiles[root.id] = {}));
         } else {
@@ -216,6 +232,32 @@ export function createMockFileService(
                 return highlights.length > 0 ? [{ path, line: i + 1, text, highlights }] : [];
             }));
             return { results: results.slice(0, limit), truncated: results.length > limit };
+        },
+        listRoots(req) {
+            const added = notesOnly(req.kind, req.id);
+            return {
+                roots: [notesRootInfo(req.id, ''), ...added.map(name => notesRootInfo(req.id, name))],
+                maxAdditional: MAX_ADDED_ROOTS,
+            };
+        },
+        createRoot(req) {
+            const added = notesOnly(req.kind, req.id);
+            const path = clean(req.path.replace(/\\/g, '/'));
+            if (!path || path.split('/').includes('..')) {throw new ConnectError('path must be a folder inside the repo', Code.InvalidArgument);}
+            if (added.includes(path)) {throw new ConnectError(`Root '${path}' is already configured.`, Code.AlreadyExists);}
+            if (added.length >= MAX_ADDED_ROOTS) {throw new ConnectError(`Maximum of ${MAX_ADDED_ROOTS} additional roots allowed.`, Code.InvalidArgument);}
+            addedNotesRoots.set(req.id, [...added, path]);
+            return { root: notesRootInfo(req.id, path) };
+        },
+        deleteRoot(req) {
+            const root = req.root;
+            const name = clean(root?.name ?? '');
+            if (root?.kind === RootKind.NOTES && !name) {throw new ConnectError('Cannot remove the default managed root.', Code.InvalidArgument);}
+            const added = notesOnly(root?.kind ?? RootKind.UNSPECIFIED, root?.id ?? '');
+            if (!added.includes(name)) {throw new ConnectError(`Root '${name}' is not configured.`, Code.NotFound);}
+            addedNotesRoots.set(root!.id, added.filter(n => n !== name));
+            for (const key of [...roots.keys()].filter(k => k === `${RootKind.NOTES}:${root!.id}:${name}`)) {roots.delete(key);}
+            return {};
         },
     };
 }

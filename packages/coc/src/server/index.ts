@@ -1435,5 +1435,4 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
-/** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';
-/** @internal */ export { registerNotesRootsRoutes } from './notes/notes-roots-handler';
+/** @internal */ export { createNotesRootOps } from './notes/notes-roots-ops';

@@ -77,7 +77,8 @@ import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullReque
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
@@ -293,6 +294,7 @@ export interface RpcRouteDeps {
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
     messagingRoutes: Route[];
+    notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
@@ -765,9 +767,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         onTasksChanged: (workspaceId) => getWsServer().broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() }),
     });
     registerNotesImageRoutes(routes, store, dataDir);
-    registerNotesGitAutoCommitRoutes(routes, store, dataDir, notesGitTimerManager, scheduleManager);
-    registerNotesFilePreviewRoutes(routes, store, dataDir);
-    registerNotesRootsRoutes(routes, store, dataDir);
 
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
@@ -1567,6 +1566,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            notesRoots: createNotesRootOps(store, dataDir),
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
@@ -1610,6 +1610,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                         workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
                         autoPullManager.configureWorkspace(workspaceId),
                     ]);
+                    notesGitTimerManager?.configureWorkspace(workspaceId, dataDir);
                 },
             },
         } };

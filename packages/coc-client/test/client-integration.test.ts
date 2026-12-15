@@ -118,7 +118,7 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
-    await client.notes.listRoots('repo-a');
+    await client.notes.listChatBindings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
     await client.workspaces.list();
@@ -126,7 +126,7 @@ describe('CocClient integration wiring', () => {
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
-      '/workspaces/repo-a/notes/roots',
+      '/workspaces/repo-a/notes/chat-bindings',
       '/processes',
       '/providers/config',
       '/workspaces',

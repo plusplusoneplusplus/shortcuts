@@ -16,9 +16,12 @@ import type {
     CocClient,
     CreateNoteNodeResponse,
     NoteContentResponse,
+    NoteFilePreviewResponse,
     NoteNodeType,
     NoteSearchResponse,
     NoteTreeResponse,
+    NotesRootEntry,
+    NotesRootsResponse,
     RenameNoteNodeResponse,
     ReorderNotesResponse,
     SaveNoteContentResponse,
@@ -55,5 +58,9 @@ export function notesFiles(client: CocClient) {
         reorder: (ws: string, parentPath: string, order: string[], root?: string): Promise<ReorderNotesResponse> =>
             call(() => notes.reorder(ws, parentPath, order, root)),
         search: (ws: string, query: string, root?: string): Promise<NoteSearchResponse> => call(() => notes.search(ws, query, root)),
+        listRoots: (ws: string): Promise<NotesRootsResponse> => call(() => notes.listRoots(ws)),
+        addRoot: (ws: string, rootPath: string): Promise<NotesRootEntry> => call(() => notes.addRoot(ws, rootPath)),
+        removeRoot: (ws: string, rootPath: string): Promise<{ removed: string }> => call(() => notes.removeRoot(ws, rootPath)),
+        previewFile: (ws: string, path: string): Promise<NoteFilePreviewResponse> => call(() => notes.filePreview(ws, path)),
     };
 }
