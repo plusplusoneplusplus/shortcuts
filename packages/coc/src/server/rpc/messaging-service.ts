@@ -285,13 +285,6 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             await deps.call(client => client.react(chatId, messageId, reaction));
             return {};
         }),
-        removeReaction: req => run(async () => {
-            const chatId = required(req.conversationId, 'conversation_id');
-            const messageId = required(req.messageId, 'message_id');
-            const reaction = required(req.reaction, 'reaction');
-            await deps.call(client => client.unreact(chatId, messageId, reaction));
-            return {};
-        }),
         sendTyping: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
             await deps.call(client => client.typing(chatId));

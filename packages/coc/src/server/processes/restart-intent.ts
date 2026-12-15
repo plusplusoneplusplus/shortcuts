@@ -35,6 +35,17 @@ export const RESTART_INTENT_FILE = 'restart-intent.json';
 /** Error recorded on a run the restart cut off. */
 export const RESTART_INTERRUPTED_ERROR = 'Interrupted by server restart';
 /**
+ * The update that drops a stale {@link RESTART_INTERRUPTED_ERROR} once a later
+ * turn of the chat completes: the chat is no longer interrupted, so the old
+ * error must not stay on a completed row. Other errors are left alone. `null`
+ * (not `undefined`) so the store writes the column instead of skipping it.
+ */
+export function clearStaleRestartError(error: string | null | undefined): Pick<AIProcess, 'error'> | Record<string, never> {
+    return typeof error === 'string' && error.startsWith(RESTART_INTERRUPTED_ERROR)
+        ? { error: null as unknown as string }
+        : {};
+}
+/**
  * A run that failed this long before the intent was written still counts: a
  * provider child can see the group SIGTERM a moment before this server does.
  */

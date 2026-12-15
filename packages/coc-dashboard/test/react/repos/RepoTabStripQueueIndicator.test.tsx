@@ -30,7 +30,6 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
-    isContainerMode: () => false,
     getRawApiBase: () => 'http://localhost:4000/api',
     getHostname: () => 'localhost',
     isServersEnabled: () => false,

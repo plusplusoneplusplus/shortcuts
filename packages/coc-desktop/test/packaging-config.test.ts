@@ -19,15 +19,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 type Build = {
-    appId?: string;
-    productName?: string;
-    artifactName?: string;
-    extraMetadata?: { main?: string };
     files?: string[];
     asarUnpack?: string[];
     mac?: { target?: string[]; files?: string[] };
     win?: { files?: string[] };
-    nsis?: { shortcutName?: string };
 };
 
 function buildConfig(): Build {
@@ -41,12 +36,6 @@ function desktopPackage(): {
 } {
     const file = path.resolve(__dirname, '../package.json');
     return JSON.parse(fs.readFileSync(file, 'utf8'));
-}
-
-function containerBuildConfig(): Build {
-    const file = path.resolve(__dirname, '../electron-builder.container.cjs');
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    return require(file) as Build;
 }
 
 describe('electron-builder packaging config', () => {
@@ -65,25 +54,21 @@ describe('electron-builder packaging config', () => {
         expect(pkg.scripts.start).toBe('node scripts/brand-dev-electron.mjs && electron .');
     });
 
-    it('builds both Windows installers without fetching a SQLite binary', () => {
+    it('builds the Windows installer without fetching a SQLite binary', () => {
         const { scripts } = desktopPackage();
         expect(scripts['dist:win']).toBe('electron-builder --win nsis --x64 -c.npmRebuild=false');
-        expect(scripts['dist:win:container']).toBe(
-            'electron-builder --config electron-builder.container.cjs --win nsis --x64 -c.npmRebuild=false',
-        );
+        expect(scripts).not.toHaveProperty('dist:win:container');
     });
 
     it('retains general native and executable unpacking without SQLite-specific rules', () => {
-        for (const config of [buildConfig(), containerBuildConfig()]) {
-            const unpack = config.asarUnpack ?? [];
-            expect(unpack).toContain('**/*.node');
-            expect(unpack).toContain('**/coc-symbols-lsp*');
-            expect(unpack).toContain('**/skiff*');
-            expect(unpack).toContain('**/@github/copilot/**');
-            expect(unpack).toContain('**/@github/copilot-sdk-*/**');
-            expect(unpack).toContain('**/@github/copilot-*-*/**');
-            expect(unpack.some((glob) => /sqlite/i.test(glob))).toBe(false);
-        }
+        const unpack = buildConfig().asarUnpack ?? [];
+        expect(unpack).toContain('**/*.node');
+        expect(unpack).toContain('**/coc-symbols-lsp*');
+        expect(unpack).toContain('**/skiff*');
+        expect(unpack).toContain('**/@github/copilot/**');
+        expect(unpack).toContain('**/@github/copilot-sdk-*/**');
+        expect(unpack).toContain('**/@github/copilot-*-*/**');
+        expect(unpack.some((glob) => /sqlite/i.test(glob))).toBe(false);
     });
 
     it('packs and unpacks both darwin WKWebView helpers', () => {
@@ -94,9 +79,7 @@ describe('electron-builder packaging config', () => {
             const helper = `node_modules/@plusplusoneplusplus/coc-native/prebuilt/darwin-${arch}/skiff.darwin-${arch}`;
             expect((config.files ?? []).some((glob) => !glob.startsWith('!') && path.matchesGlob(helper, glob))).toBe(true);
             expect(excludes.some((glob) => path.matchesGlob(helper, glob))).toBe(false);
-            for (const unpackConfig of [config, containerBuildConfig()]) {
-                expect((unpackConfig.asarUnpack ?? []).some((glob) => path.matchesGlob(helper, glob))).toBe(true);
-            }
+            expect((config.asarUnpack ?? []).some((glob) => path.matchesGlob(helper, glob))).toBe(true);
         }
     });
 
@@ -176,10 +159,8 @@ describe('electron-builder packaging config', () => {
         it('unpacks the coc-symbols-lsp executable from the asar so it can be spawned', () => {
             // The C/C++ symbol index server is a standalone executable, not a
             // .node addon, so the glob above does not cover it — and a file
-            // inside an asar archive cannot be spawned. The container build
-            // inherits this list.
+            // inside an asar archive cannot be spawned.
             expect(buildConfig().asarUnpack ?? []).toContain('**/coc-symbols-lsp*');
-            expect(containerBuildConfig().asarUnpack ?? []).toContain('**/coc-symbols-lsp*');
         });
 
         it('declares coc-native as a production dependency of the server package', () => {
@@ -189,33 +170,5 @@ describe('electron-builder packaging config', () => {
             expect(cocPkg.dependencies['@plusplusoneplusplus/coc-native']).toBeTruthy();
         });
     });
-
-        describe('CoCContainer Windows product', () => {
-            it('has a distinct application identity and installer name', () => {
-                const config = containerBuildConfig();
-                expect(config.appId).toBe('com.plusplusoneplusplus.coccontainer');
-                expect(config.productName).toBe('CoCContainer');
-                expect(config.artifactName).toBe('CoCContainer.Setup.${version}.${ext}');
-                expect(config.nsis?.shortcutName).toBe('CoCContainer');
-            });
-
-            it('boots the container entry and bundles the container server', () => {
-                const config = containerBuildConfig();
-                expect(config.extraMetadata?.main).toBe('dist/container-main.js');
-                expect(config.files).toContain('node_modules/@plusplusoneplusplus/coccontainer/dist/**/*');
-                // CoCContainer resolves CoC's generated dashboard HTML and SPA bundle
-                // at runtime, so the inherited CoC dist entries are required too.
-                expect(config.files).toContain('node_modules/@plusplusoneplusplus/coc/dist/**/*');
-                expect(config.files).toContain('!release/**');
-                expect(config.asarUnpack).toContain('**/*.node');
-            });
-
-            it('declares the container server as a production dependency', () => {
-                const pkg = JSON.parse(
-                    fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'),
-                ) as { dependencies?: Record<string, string> };
-                expect(pkg.dependencies?.['@plusplusoneplusplus/coccontainer']).toBeTruthy();
-            });
-        });
     });
 });

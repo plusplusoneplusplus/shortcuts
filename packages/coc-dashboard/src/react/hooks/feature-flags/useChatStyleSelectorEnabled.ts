@@ -13,8 +13,7 @@ const remoteFlagCache = new Map<string, boolean>();
 
 /**
  * REST base of a remote server, built from its server root.
- * Mirrors `cloneApiBase`: remote CoC servers are never in container mode, so
- * the plain configured `apiBasePath` (not `getApiBase()`) is appended.
+ * Mirrors `cloneApiBase`: the plain configured `apiBasePath` is appended.
  */
 function remoteApiBase(baseUrl: string): string {
     const apiBasePath = (globalThis as { window?: { __DASHBOARD_CONFIG__?: { apiBasePath?: string } } })

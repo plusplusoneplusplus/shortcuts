@@ -116,6 +116,14 @@ function resolveAccessibleDirectories(options: SendMessageOptions): string[] {
  * Executes Copilot SDK requests.  Receives all external dependencies at
  * construction time so it can be instantiated and tested in isolation.
  */
+/** Copilot's own router; every account has it. */
+const AUTO_MODEL = 'auto';
+
+/** The CLI rejects a turn this way, before running it, when the account has no such model. */
+function isModelUnavailableError(error: unknown): boolean {
+    return /Model "[^"]+" is not available/i.test(error instanceof Error ? error.message : String(error));
+}
+
 export class RequestRunner {
     constructor(
         private readonly isAvailable: () => Promise<SDKAvailabilityResult>,
@@ -211,6 +219,7 @@ export class RequestRunner {
         // NOT stop it in the finally block — the caller owns its lifecycle.
         const clientOwned = !options.client;
         let cocTools: CopilotCocTools | undefined;
+        let effectiveModel = options.model;
 
         try {
             throwIfAborted();
@@ -541,25 +550,40 @@ export class RequestRunner {
             }
 
             const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
-            let response: string;
+            let response = '';
             let tokenUsage: TokenUsage | undefined;
             let turnCount = 0;
             let capturedToolCalls: ToolCall[] | undefined;
             let userMessageEventId: string | undefined;
 
-            if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof session.on === 'function' && typeof session.send === 'function') {
-                const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
-                const streamingResult = await this.sendWithStreaming(session, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
+            const activeSession = session;
+            const runTurn = async () => {
+                if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof activeSession.on === 'function' && typeof activeSession.send === 'function') {
+                    const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
+                    const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
+                    throwIfAborted();
+                    response = streamingResult.response;
+                    tokenUsage = streamingResult.tokenUsage;
+                    turnCount = streamingResult.turnCount;
+                    capturedToolCalls = streamingResult.toolCalls;
+                    userMessageEventId = streamingResult.userMessageEventId;
+                } else {
+                    const sendResult = await this.sendWithTimeout(activeSession, options.prompt, timeoutMs, preparedAttachments);
+                    throwIfAborted();
+                    response = sendResult?.data?.content || '';
+                }
+            };
+            try {
+                await runTurn();
+            } catch (error) {
+                // The Copilot CLI's own default model can be one the account no
+                // longer has. The turn never started, so run it on Auto instead.
+                if (options.model || !isModelUnavailableError(error)) throw error;
                 throwIfAborted();
-                response = streamingResult.response;
-                tokenUsage = streamingResult.tokenUsage;
-                turnCount = streamingResult.turnCount;
-                capturedToolCalls = streamingResult.toolCalls;
-                userMessageEventId = streamingResult.userMessageEventId;
-            } else {
-                const sendResult = await this.sendWithTimeout(session, options.prompt, timeoutMs, preparedAttachments);
-                throwIfAborted();
-                response = sendResult?.data?.content || '';
+                sessionLog.warn({ err: error }, 'Copilot default model is not available; using Auto');
+                await session.setModel(AUTO_MODEL);
+                effectiveModel = AUTO_MODEL;
+                await runTurn();
             }
 
             const durationMs = Date.now() - startTime;
@@ -568,14 +592,14 @@ export class RequestRunner {
             if (!response) {
                 if (turnCount > 0) {
                     sessionLog.debug({ durationMs, turnCount }, 'Empty text response — treating as success (tool-based execution)');
-                    result = { success: true, response: '', sessionId: session.sessionId, effectiveModel: options.model, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
+                    result = { success: true, response: '', sessionId: session.sessionId, effectiveModel, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
                     return result;
                 }
-                result = { success: false, error: 'No response received from Copilot SDK', sessionId: session.sessionId, effectiveModel: options.model, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
+                result = { success: false, error: 'No response received from Copilot SDK', sessionId: session.sessionId, effectiveModel, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
                 return result;
             }
 
-            result = { success: true, response, sessionId: session.sessionId, effectiveModel: options.model, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
+            result = { success: true, response, sessionId: session.sessionId, effectiveModel, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
             return result;
 
         } catch (error) {
@@ -594,7 +618,7 @@ export class RequestRunner {
                 client = null;
             }
 
-            result = { success: false, error: `Copilot SDK error: ${errorMessage}`, sessionId: session?.sessionId, effectiveModel: options.model };
+            result = { success: false, error: `Copilot SDK error: ${errorMessage}`, sessionId: session?.sessionId, effectiveModel };
             return result;
 
         } finally {

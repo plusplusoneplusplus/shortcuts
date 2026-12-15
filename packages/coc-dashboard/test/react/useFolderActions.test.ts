@@ -7,7 +7,6 @@ import { useFolderActions } from '../../src/react/tasks/hooks/useFolderActions';
 
 // Stub getApiBase to return a known prefix
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

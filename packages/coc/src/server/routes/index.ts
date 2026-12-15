@@ -9,13 +9,12 @@ import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
 import * as path from 'path';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
 import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
-import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskQueueManager, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -37,7 +36,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
-import { createThreadRunReporter } from '../sandboxes/thread-run-reports';
+import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createRemoteDelegationOps, type RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../delegation/remote-delegation-results';
@@ -176,9 +175,6 @@ import { createTeamsReactionExecution } from '../messaging/teams-reaction-execut
 import { createTeamsReactionRuntime } from '../messaging/teams-reaction-runtime';
 import { sendTeamsReactionResult } from '../messaging/teams-reaction-reply';
 import { resolveTeamsReactionOutcome } from '../messaging/teams-reaction-outcome';
-import { createContainerSessionOps, type ContainerSessionOps } from '../container-sessions/container-session-ops';
-import { ContainerSessionStore } from '../container-sessions/container-session-store';
-import type { ContainerAgentInfo } from '../container-sessions/container-session-types';
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
@@ -205,7 +201,6 @@ export interface RegisterRoutesOptions {
     decisionService?: DecisionService;
     getWsServer: () => ProcessWebSocketServer;
     queuePersistence: SqliteQueuePersistence;
-    aiInvoker: AIInvoker;
     getTerminalSessionManager?: () => TerminalSessionManager | undefined;
     resolvedConfig?: ResolvedCLIConfig;
     runtimeConfigService?: RuntimeConfigService;
@@ -284,7 +279,6 @@ export interface RpcRouteDeps {
     chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
-    containerSessions: () => ContainerSessionOps | undefined;
     delegation: RemoteDelegationOps;
     noteChats: NoteChatOps;
     dreams: DreamOps;
@@ -344,7 +338,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         notesGitTimerManager,
         dataDir, configPath, tokenTtlMs, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
-        aiInvoker,
     } = opts;
     let workItemGitHubPullPoller: WorkItemGitHubPullPoller | undefined;
     let workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller | undefined;
@@ -1028,8 +1021,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             priority: 'normal',
         };
     };
-    const enqueueMessagingChat = (workspaceId: string, message: string, taskId?: string) =>
-        bridge.enqueue(messagingChatInput(workspaceId, message, taskId));
     // Teams threads start new chats in Ask unless a mode prefix says otherwise;
     // in a project the first one becomes its orchestrator.
     const enqueueTeamsChat = async (workspaceId: string, message: string, taskId?: string, mode?: MessagingChatMode, botControl?: CreateTaskInput['botControl'], images?: PreparedIncomingImages) => {
@@ -1040,40 +1031,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
     };
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
-
-    // Container default agent sessions (feature-flagged), served by ServerService.
-    let containerSessions: ContainerSessionOps | undefined;
-    if (opts.resolvedConfig?.containerDefaultAgent?.enabled) {
-        fs.mkdirSync(path.join(dataDir, 'container-sessions'), { recursive: true });
-        const containerDb = new NativeDatabase(path.join(dataDir, 'container-sessions', 'sessions.db'));
-        const containerSessionStore = new ContainerSessionStore(containerDb);
-        containerSessions = createContainerSessionOps({
-            store: containerSessionStore,
-            classifierDeps: {
-                invokeClassifier: async (systemPrompt: string, userPrompt: string) => {
-                    const combinedPrompt = `${systemPrompt}\n\n${userPrompt}`;
-                    const result = await aiInvoker(combinedPrompt);
-                    return result.response ?? '';
-                },
-            },
-            getAgents: async (): Promise<ContainerAgentInfo[]> => {
-                const workspaces = await store.getWorkspaces();
-                // Group workspaces by name or treat each as its own "agent"
-                return workspaces.map(w => ({
-                    id: w.id,
-                    name: w.name ?? w.id,
-                    workspaces: [{
-                        id: w.id,
-                        name: w.name ?? w.id,
-                        rootPath: w.rootPath ?? '',
-                        description: w.rootPath ?? '',
-                    }],
-                }));
-            },
-            forwardMessage: (_agentId, workspaceId, message, _existingProcessId) =>
-                enqueueMessagingChat(workspaceId, message),
-        });
-    }
 
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
     const questionRelay = new AskUserQuestionRelayHub({ store });
@@ -1392,6 +1349,27 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
+        const threadRunReporter = createThreadRunReporter({
+            store,
+            delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
+            recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
+            batching: () => {
+                const config = (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.threadResultBatching;
+                const defaults = DEFAULT_CONFIG.chat.threadResultBatching;
+                return {
+                    enabled: config?.enabled ?? defaults.enabled,
+                    windowMs: (config?.windowSeconds ?? defaults.windowSeconds) * 1000,
+                    maxWaitMs: (config?.maxWaitSeconds ?? defaults.maxWaitSeconds) * 1000,
+                    quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
+                };
+            },
+            activeTask: processId => {
+                const found = bridge.findTaskByProcessId(processId);
+                if (!found || (found.status !== 'running' && found.status !== 'queued')) return undefined;
+                const relayRequestId = bridge.getTask(found.id)?.payload.relayRequestId;
+                return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
+            },
+        });
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             store,
@@ -1401,12 +1379,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,
-            // Each finished run of a thread a chat started goes back to that chat.
-            reportRun: createThreadRunReporter({
-                store,
-                delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
-                recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
-            }),
+            // Each finished run of a thread a chat started goes back to that chat,
+            // several close together as one message (one reply).
+            reportRun: threadRunReporter,
+            endReportPass: running => threadRunReporter.endPass(running),
         });
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
@@ -1565,7 +1541,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
             sandboxes: sandboxRpc,
             delegation: remoteDelegation,
-            containerSessions: () => containerSessions,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),

@@ -29,7 +29,6 @@ interface DashboardConfig {
     sentinelEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
-    containerMode?: boolean;
     cronEnabled?: boolean;
     dreamsEnabled?: boolean;
     excalidrawEnabled?: boolean;
@@ -47,7 +46,6 @@ interface DashboardConfig {
     mcpOauthEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
-    containerDefaultAgentEnabled?: boolean;
     bindAddress?: string;
     /** Content hash of the dashboard bundle this page loaded. */
     buildId?: string;
@@ -217,17 +215,9 @@ export async function loadRuntimeConfig(): Promise<void> {
 }
 
 async function _doLoadRuntimeConfig(): Promise<void> {
-    await _fetchAndApplyRuntimeConfig(getBootstrapConfig().apiBasePath);
-}
-
-/**
- * Fetch runtime config from a given API base and merge into active config.
- * Shared between initial page load and container-mode agent switches.
- */
-async function _fetchAndApplyRuntimeConfig(apiBase: string): Promise<void> {
     try {
         const bootstrap = getBootstrapConfig();
-        const data = await fetchRuntimeConfig({ apiBase });
+        const data = await fetchRuntimeConfig({ apiBase: bootstrap.apiBasePath });
         if (!data || typeof data !== 'object' || !data.features) return;
 
         // Merge runtime features into the active config, preserving
@@ -255,40 +245,11 @@ export function _resetRuntimeConfig(): void {
     _runtimeConfigPromise = null;
 }
 
-/**
- * Module-level current agent ID for container mode API routing.
- * Set by AppContext when the selected workspace changes.
- * When set, getApiBase() returns `/api/agent/:agentId` so all API calls
- * are routed through the container's agent proxy.
- */
-let _currentAgentId: string | null = null;
-
-/** Called by AppContext when selected workspace changes.
- * In container mode, re-fetches runtime config from the agent so feature
- * flags (ralph, loops, etc.) reflect the agent's actual config.
- */
-export function setCurrentAgentId(agentId: string | null): void {
-    const prev = _currentAgentId;
-    _currentAgentId = agentId;
-    if (agentId && agentId !== prev && isContainerMode()) {
-        const base = getBootstrapConfig().apiBasePath + '/agent/' + encodeURIComponent(agentId);
-        _runtimeConfigPromise = _fetchAndApplyRuntimeConfig(base);
-    }
-}
-
-export function getCurrentAgentId(): string | null {
-    return _currentAgentId;
-}
-
 export function getApiBase(): string {
-    const base = getConfig().apiBasePath;
-    if (isContainerMode() && _currentAgentId) {
-        return base + '/agent/' + encodeURIComponent(_currentAgentId);
-    }
-    return base;
+    return getConfig().apiBasePath;
 }
 
-/** Returns the raw API base path without agent prefix. Use for container-level endpoints. */
+/** Same as {@link getApiBase}. */
 export function getRawApiBase(): string {
     return getConfig().apiBasePath;
 }
@@ -455,10 +416,6 @@ export function isVimNavigationEnabled(): boolean {
     return getConfig().vimNavigationEnabled === true;
 }
 
-export function isContainerMode(): boolean {
-    return getConfig().containerMode === true;
-}
-
 export function isCronEnabled(): boolean {
     return getConfig().cronEnabled === true;
 }
@@ -537,10 +494,6 @@ export function isCommitChatLensEnabled(): boolean {
 export function getCommitChatLensDormantMode(): 'ghost' | 'pill' | 'ghost-then-pill' {
     const mode = getConfig().commitChatLensDormantMode;
     return mode === 'pill' || mode === 'ghost-then-pill' ? mode : 'ghost';
-}
-
-export function isContainerDefaultAgentEnabled(): boolean {
-    return getConfig().containerDefaultAgentEnabled === true;
 }
 
 /** Returns true when the Codex SDK provider feature flag is enabled. */

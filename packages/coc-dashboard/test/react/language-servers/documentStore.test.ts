@@ -18,10 +18,11 @@ import {
     type LspDiagnostic,
 } from '../../../src/react/features/language-servers/documentStore';
 import {
-    CONTAINER_UNSUPPORTED_REASON,
     LanguageServerClient,
+    REMOTE_ROUTE_UNAVAILABLE_REASON,
     resetLanguageServerClientsForTests,
 } from '../../../src/react/features/language-servers/languageServerClient';
+import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { toMarkers } from '../../../src/react/features/language-servers/monacoBridge';
 import { FakeClient, FakeSocket, diagnostic, readyState } from './fakeLanguageTransport';
 
@@ -664,39 +665,29 @@ describe('LanguageDocumentStore', () => {
     });
 });
 
-describe('LanguageDocumentStore in container mode', () => {
+describe('LanguageDocumentStore on an unreachable host', () => {
     // The real transport client here, not `FakeClient`: the point is that the
     // store's first snapshot already says "unavailable" because the client
-    // refused the attachment without a socket.
-    const originalConfig = (window as unknown as Record<string, unknown>).__DASHBOARD_CONFIG__;
-
+    // refused the attachment without a socket (an unresolved remote route).
     beforeEach(() => {
         FakeSocket.instances = [];
-        (window as unknown as Record<string, unknown>).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            containerMode: true,
-        };
-    });
-
-    afterEach(() => {
-        (window as unknown as Record<string, unknown>).__DASHBOARD_CONFIG__ = originalConfig;
     });
 
     it('opens a document as unavailable, with no socket and no buffer loss', () => {
         const client = new LanguageServerClient({
-            workspaceId: 'ws-1',
+            workspaceId: 'ws-unrouted',
+            routingRef: buildRemoteCloneKey('server-missing', 'ws-unrouted'),
             editingSessionId: 'session-a',
             createSocket: (url: string) => new FakeSocket(url),
         });
-        const store = new LanguageDocumentStore({ workspaceId: 'ws-1', client });
+        const store = new LanguageDocumentStore({ workspaceId: 'ws-unrouted', client });
 
         const view = store.open({ path: 'src/a.ts', text: 'const a = 1;\n', fallbackLanguageId: 'typescript' });
 
         expect(FakeSocket.instances).toHaveLength(0);
         expect(view.getStatus()).toBe('unavailable');
         expect(view.isReady()).toBe(false);
-        expect(view.getSnapshot().unavailable?.reason).toBe(CONTAINER_UNSUPPORTED_REASON);
+        expect(view.getSnapshot().unavailable?.reason).toBe(REMOTE_ROUTE_UNAVAILABLE_REASON);
         // The editor still owns the text; only language support is missing.
         expect(view.getText()).toBe('const a = 1;\n');
 

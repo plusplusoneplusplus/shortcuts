@@ -12,8 +12,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 |-----------------------------|-----------------------------|
 | `coc/` | CLI, HTTP server and runtime composition; serves the dashboard bundle; [server](server-architecture.md) |
 | `coc-dashboard/` | Private React dashboard (`src/`, built to `dist/` and copied into coc's `dist`); [SPA](spa/shell.md), [rules](../../../../packages/coc-dashboard/AGENTS.md) |
-| `coccontainer/` | Messaging-integrated server and native agent/message stores |
-| `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
+| `coc-desktop/` | Private Electron host embedding the CoC server |
 | `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-api/` | Protobuf API contract (`proto/coc/v1`), generated TypeScript, and the Connect client transport shared by server and clients |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
@@ -47,9 +46,8 @@ both server and dashboard need (target and chat references, cron validation,
 chat folder validation, chat-style prompts, task kinds and task metadata
 readers, Ralph context and grill setup, `CONFIG_SPEC` with the config types and admin
 setting definitions, auto provider routing, browser approval sites, Teams status types)
-live in `coc-client`. coc-desktop starts the servers via
-`@plusplusoneplusplus/coc/server|config` and
-`@plusplusoneplusplus/coccontainer/server|config`.
+live in `coc-client`. coc-desktop starts the server via
+`@plusplusoneplusplus/coc/server|config`.
 `scripts/check-package-boundaries.mjs` (`npm run lint:boundaries`, part of
 `npm run lint`) enforces this against `scripts/package-boundaries-baseline.json`,
 which lists existing violations and may only shrink: after removing one, run
@@ -69,14 +67,13 @@ Run from the repository root unless noted:
 | `npm run lint` | Selected workspaces listed in root `package.json` |
 | `npm run ensure:native` | Ensure native addon and symbol-server binaries |
 | `npm run coc:link` | Build/link the local CoC CLI dependency chain |
-| `npm run dev:desktop` | Build/start Electron; build container dependencies first |
+| `npm run dev:desktop` | Build/start Electron; build server dependencies first |
 
 Package `test` scripts run Vitest watch mode; `test:run` is non-watch.
-The root test chain excludes `coc-connector` and `coccontainer`; test them explicitly
+The root test chain excludes `coc-connector`; test it explicitly
 with `npm run test:run -w packages/<name>`. Native integration tests require binaries.
-The three-platform `forge-test` CI job builds both consumers, runs the connector
-contract/type suite and container messaging/config/routing regressions against the
-matching native artifact. Root lint/coverage covers selected packages;
+The three-platform `forge-test` CI job builds the messaging consumers and runs the
+connector contract/type suite against the matching native artifact. Root lint/coverage covers selected packages;
 `package.json` is authoritative.
 CoC CI shards have a one-hour job limit. macOS runs one test-file worker per shard
 to bound concurrent native/jsdom resource use. The test wrapper's opt-in
@@ -103,7 +100,7 @@ Root `build:packages` runs:
 ```text
 coc-core -> coc-native -> coc-agent-sdk -> forge -> coc-git-providers
 -> coc-api -> coc-client -> coc-sandboxes -> monaco-kit -> coc-connector -> coc-mcp-oauth
--> coc -> coccontainer -> coc-desktop
+-> coc -> coc-desktop
 ```
 
 `coc`'s build runs the `coc-dashboard` build first.
@@ -113,13 +110,13 @@ CoC's prebuild builds those plus forge, client, connector and the other workspac
 metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.
 SDK imports native Git output, so native TypeScript emission must precede SDK.
-Desktop packaging needs both server packages built.
+Desktop packaging needs the server package built.
 
 ### Local runtime
 
 After linking, use `coc serve --no-open`.
-CoC and CoCContainer rebuild loops live in
-`scripts/coc-serve-loop.sh` / `.ps1` and `scripts/coccontainer-serve-loop.sh` / `.ps1`;
+The CoC rebuild loop lives in
+`scripts/coc-serve-loop.sh` / `.ps1`;
 they install dependencies and ensure native binaries before serving.
 See [Windows service](coc-service.md) for managed startup.
 
@@ -341,10 +338,8 @@ agent folders, then the inherited PATH (key spelling kept, so Windows gets one
 `<dataDir>/desktop-executable-paths.json` (absent = defaults). Main reads it once
 per start; the agent preflight uses the same composition. Shell profiles are
 never run. Attached external and remote servers keep their own environment.
-CoC defaults to 4000; CoCContainer defaults to 5000 and shares `~/.coccontainer`
-with its CLI. Enabled Windows DevTunnel hosting prefers a configured tunnel's
-single HTTP binding. The hosts use separate tunnel identities.
-`packages/coc-desktop/electron-builder.container.cjs` selects the container variant.
+CoC defaults to 4000. Enabled Windows DevTunnel hosting prefers a configured tunnel's
+single HTTP binding.
 
 `coc-desktop/src/update-install.ts` provides Electron-free installer downloads for
 CoC macOS arm64 and Windows x64. It requires the selected installer's exact
@@ -468,8 +463,7 @@ HTTP connections, and report success only after server shutdown.
 
 ### Container image
 
-The root `Dockerfile` ships the CoC server, distinct from the `coccontainer`
-workspace. It runs as uid 1000 with `HOME=/data`, data at `/data/.coc`, and `tini`
+The root `Dockerfile` ships the CoC server. It runs as uid 1000 with `HOME=/data`, data at `/data/.coc`, and `tini`
 as PID 1. The server binds `127.0.0.1:4000`: no `EXPOSE` or published CoC port.
 Use host networking or an authenticated same-network-namespace sidecar
 (`deploy/tenant/`). `docker/entrypoint.sh` owns optional first-boot seeding.
@@ -509,8 +503,8 @@ Public downloads are CoC macOS DMG and Windows NSIS installers with mandatory
 `<installer>.sha256` sidecars computed from the installer bytes in the release
 job. The job first replaces spaces in installer names with dots (GitHub's upload
 naming), so sidecars name the exact asset the updater downloads; they use
-standard SHA-256 output with asset basenames. CoCContainer
-installers and loose native binaries are excluded.
+standard SHA-256 output with asset basenames. Loose native binaries are
+excluded.
 
 Release CI audits dependencies and builds/tests native artifacts for Linux,
 macOS and Windows on x64/ARM64; installers stage their matching target.

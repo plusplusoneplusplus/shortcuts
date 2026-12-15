@@ -26,6 +26,7 @@ import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-p
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
+import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
@@ -685,6 +686,28 @@ describe('remote project chats', () => {
             else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('ends each pass with the parent chats whose threads still run, and waits on a held result without a retry', async () => {
+            const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
+            reportRun.mockImplementation(async () => ({ state: 'wait' as const, reason: 'Held' }));
+            reporting = new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, endReportPass, fetchImpl: remoteFetch,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+            });
+            const { created, sandbox } = await startThread();
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as any);
+            await reporting.report();
+            expect([...endReportPass.mock.calls[0][0]]).toEqual([threadParentKey(groupId, ORCHESTRATOR)]);
+
+            await finishRun(sandbox.workspaceId, 'Done.', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect([...endReportPass.mock.calls[2][0]]).toEqual([]);
+            // Held results cost no retry attempt and are offered again next pass.
+            expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toEqual({ state: 'watching' });
+        });
 
         it('names the reporting thread for follow-ups from its parent chat only', async () => {
             const { created, sandbox } = await startThread();

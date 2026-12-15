@@ -1,16 +1,13 @@
 /**
  * The server's own file system for the dashboard: folder browsing (the repo
  * folder picker) and trusted read-only file reads. Served by FileService on
- * ROOT_KIND_SERVER; the browse-helper page stays HTTP (a popup that posts the
- * listing back to the opener).
+ * ROOT_KIND_SERVER.
  */
 
-import * as url from 'url';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { getDefaultWslDistroAsync, getWslExecutablePath, isWithinDirectory, execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import type { Route } from '../types';
 import { isWithinTrustedReadOnlyDir } from '../tasks/tasks-handler-utils';
 
 export interface BrowseRoot {
@@ -306,61 +303,4 @@ export async function readTrustedServerFile(rawPath: string, options?: ServerFsO
         encoding: binary ? 'base64' : 'utf-8',
         mimeType,
     };
-}
-
-/**
- * GET /api/fs/browse-helper: an HTML page that lists a folder same-origin
- * (FileService.ListFiles on the server root) and posts the listing, in the
- * picker's shape, to the window that opened it. Container-mode dashboards
- * open it on a Dev Tunnel agent to browse without cross-origin cookie trouble,
- * so it stays HTTP.
- */
-export function registerBrowseHelperRoute(routes: Route[]): void {
-    routes.push({
-        method: 'GET',
-        pattern: '/api/fs/browse-helper',
-        handler: async (req, res) => {
-            const parsed = url.parse(req.url || '/', true);
-            const browsePath = typeof parsed.query.path === 'string' ? parsed.query.path : '~';
-            const showHidden = parsed.query.showHidden === 'true';
-            const html = `<!DOCTYPE html><html><head><title>Browsing...</title></head><body>
-<p>Loading directory listing...</p>
-<script>
-(async () => {
-  try {
-    const p = ${JSON.stringify(browsePath).replace(/</g, '\\u003c')};
-    const sh = ${JSON.stringify(showHidden)};
-    const resp = await fetch('/rpc/coc.v1.FileService/ListFiles', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: p, showHidden: sh }),
-    });
-    const body = await resp.json();
-    if (!resp.ok) throw new Error(body && body.message ? body.message : 'HTTP ' + resp.status);
-    const data = {
-      path: body.rootPath || p,
-      parent: body.parent || null,
-      entries: (body.files || []).map(f => ({ name: f.name, type: 'directory', isGitRepo: f.isGitRepo === true })),
-    };
-    if (body.drives) data.drives = body.drives;
-    if (body.browseRoots) data.browseRoots = body.browseRoots;
-    if (window.opener) {
-      window.opener.postMessage({ type: 'browse-result', data: data }, '*');
-      document.body.innerHTML = '<p>Done — this tab will close.</p>';
-      setTimeout(() => window.close(), 500);
-    } else {
-      document.body.innerHTML = '<pre>' + JSON.stringify(data, null, 2).replace(/</g, '&lt;') + '</pre>';
-    }
-  } catch (e) {
-    if (window.opener) {
-      window.opener.postMessage({ type: 'browse-error', error: e.message }, '*');
-    }
-    document.body.textContent = 'Error: ' + e.message;
-  }
-})();
-</script></body></html>`;
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(html);
-        },
-    });
 }

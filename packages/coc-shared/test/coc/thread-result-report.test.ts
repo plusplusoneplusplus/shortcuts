@@ -4,6 +4,7 @@ import {
     parseThreadResultPayload,
     THREAD_RESULT_INSTRUCTIONS,
     THREAD_RESULT_PREFIX,
+    threadResultEntries,
     threadResultSearchText,
 } from '../../src/coc/thread-result-report';
 
@@ -38,5 +39,17 @@ describe('thread result turns', () => {
         expect(threadResultSearchText(content('{"title":42,"summary":"Only summary"}'))).toBe('Only summary');
         expect(threadResultSearchText(content('{"title":"Cut'))).toBe('');
         expect(threadResultSearchText(THREAD_RESULT_INSTRUCTIONS)).toBe('');
+    });
+
+    it('lists a single result as itself and a batch as its results', () => {
+        expect(threadResultEntries(null)).toEqual([]);
+        expect(threadResultEntries({ title: 'One' })).toEqual([{ title: 'One' }]);
+        expect(threadResultEntries({ title: 'A and B', results: [{ title: 'A' }, null, 'x', [], { title: 'B' }] }))
+            .toEqual([{ title: 'A' }, { title: 'B' }]);
+    });
+
+    it('indexes a batch by its combined title and summary', () => {
+        expect(threadResultSearchText(content(JSON.stringify({ title: 'A and B', summary: 'A: done\nB: failed', results: [] }))))
+            .toBe('A and B\nA: done\nB: failed');
     });
 });

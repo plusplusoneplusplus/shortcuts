@@ -173,7 +173,6 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),

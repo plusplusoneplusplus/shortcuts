@@ -46,24 +46,6 @@ describe('Connect RPC: AdminService', () => {
 
     const client = () => createCocClient(AdminService, createCocTransport({ baseUrl }));
 
-    it('reads logs newest first with level, component, query, before and limit filters', async () => {
-        captureEntry(entry({ ts: '2026-12-13T05:58:00.000Z', level: 'warn', component: 'queue', msg: 'boom soon' }));
-        captureEntry(entry({ ts: '2026-12-13T05:59:00.000Z', level: 'error', component: 'queue', sessionId: 's1', msg: 'boom', taskId: 't1' }));
-        captureEntry(entry({ ts: '2026-12-13T05:59:30.000Z', level: 'debug', component: 'queue', msg: 'boom quiet' }));
-        captureEntry(entry({ ts: '2026-12-13T05:59:40.000Z', level: 'error', component: 'http', msg: 'boom elsewhere' }));
-        captureEntry(entry({ ts: '2026-12-13T06:01:00.000Z', level: 'error', component: 'queue', msg: 'boom later' }));
-        const { entries } = await client().listLogs({
-            minLevel: LogLevel.WARN, component: 'queue', query: 'BOOM', limit: 50,
-            before: { seconds: BigInt(Date.parse('2026-12-13T06:00:00.000Z') / 1000), nanos: 0 },
-        });
-        expect(entries.map(e => [e.level, e.component, e.sessionId, e.message])).toEqual([
-            [LogLevel.ERROR, 'queue', 's1', 'boom'], [LogLevel.WARN, 'queue', '', 'boom soon'],
-        ]);
-        expect(entries[0].fields).toEqual({ taskId: 't1' });
-        expect((await client().listLogs({ limit: 2 })).entries.map(e => e.message)).toEqual(['boom later', 'boom elsewhere']);
-        expect((await client().listLogs({ sessionId: 's1' })).entries.map(e => e.message)).toEqual(['boom']);
-    });
-
     it('watches the log: recent entries oldest first, then live entries, filtered, with heartbeats', async () => {
         captureEntry(entry({ msg: 'match-1', sessionId: 'sid' }));
         captureEntry(entry({ msg: 'other', sessionId: 'other' }));

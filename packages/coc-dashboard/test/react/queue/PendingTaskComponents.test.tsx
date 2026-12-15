@@ -22,7 +22,6 @@ import { PendingTaskPayload, MetaRow, FilePathValue } from '../../../src/react/q
 
 // Mock config for fetchApi (used internally by PendingTaskPayload for images)
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
     getWsPath: () => '/ws',

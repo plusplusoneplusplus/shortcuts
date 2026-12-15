@@ -16,7 +16,6 @@ const mockQueueDispatch = vi.fn();
 let mockAppState: any = {
     activeTab: 'repos',
     selectedRepoId: 'a',
-    currentAgentId: null,
     repoTabState: {},
     repoRouteState: {},
     notePathState: {},
@@ -87,7 +86,6 @@ beforeEach(() => {
     mockAppState = {
         activeTab: 'repos',
         selectedRepoId: 'a',
-        currentAgentId: null,
         repoTabState: {},
         repoRouteState: {},
         notePathState: {},

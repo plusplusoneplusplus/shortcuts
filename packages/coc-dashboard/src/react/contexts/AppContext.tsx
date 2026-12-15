@@ -9,7 +9,6 @@ import { REPO_SUB_TAB_VALUES } from '../types/dashboard';
 import type { WsStatus } from '../hooks/useWebSocket';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../api/repoPreferences';
-import { isContainerMode, setCurrentAgentId } from '../utils/config';
 import { isQueueProcessId, toTaskId } from '../utils/queue-process-id';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { patchUserPreferences } from '../api/settings';
@@ -203,7 +202,6 @@ export interface AppContextState {
      * preserved across virtual selections and deselection.
      */
     lastWorkspaceRepoId: string | null;
-    currentAgentId: string | null;
     activeRepoSubTab: RepoSubTab;
     reposSidebarCollapsed: boolean;
     selectedScheduleId: string | null;
@@ -258,7 +256,6 @@ const initialState: AppContextState = {
     workspaces: [],
     selectedRepoId: null,
     lastWorkspaceRepoId: null,
-    currentAgentId: null,
     activeRepoSubTab: 'chats',
     reposSidebarCollapsed: getInitialSidebarCollapsed(),
     selectedScheduleId: null,
@@ -305,7 +302,6 @@ export type AppAction =
     | { type: 'SET_ACTIVE_TAB'; tab: DashboardTab }
     | { type: 'SET_SELECTED_REPO'; id: string | null }
     | { type: 'SEED_LAST_WORKSPACE_REPO'; id: string }
-    | { type: 'SET_CURRENT_AGENT'; agentId: string | null }
     | { type: 'SET_REPO_SUB_TAB'; tab: RepoSubTab }
     | { type: 'RECORD_REPO_ROUTE_SUFFIX'; repoId: string; suffix: string }
     | { type: 'SET_REPO_GROUP_GIT_MEMBER'; groupId: string; memberId: string }
@@ -360,6 +356,9 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             updated[idx] = { ...updated[idx], ...action.process };
             // Process events are authoritative snapshots: omission releases presentation.
             if (!action.process.botControl) delete updated[idx].botControl;
+            // A cleared error is omitted from the snapshot (e.g. a stale restart
+            // error after a later turn completes): drop the cached one too.
+            if (!action.process.error) delete updated[idx].error;
             return { ...state, processes: updated };
         }
         case 'PROCESS_REMOVED': {
@@ -437,10 +436,6 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             // EMPTY slot — never clobbers an id set by a real in-session selection.
             if (state.lastWorkspaceRepoId || !action.id) return state;
             return { ...state, lastWorkspaceRepoId: action.id };
-        }
-        case 'SET_CURRENT_AGENT': {
-            setCurrentAgentId(action.agentId);
-            return { ...state, currentAgentId: action.agentId };
         }
         case 'SET_REPO_SUB_TAB': {
             const updatedRepoTabState = state.selectedRepoId
@@ -612,32 +607,6 @@ const AppContext = createContext<{ state: AppContextState; dispatch: Dispatch<Ap
 export function AppProvider({ children }: { children: ReactNode }) {
     const [state, dispatch] = useReducer(appReducer, initialState);
 
-    // In container mode, update the global agent ID whenever the selected workspace changes.
-    // This makes getApiBase() return the agent-prefixed path for all API calls.
-    useEffect(() => {
-        if (!isContainerMode()) return;
-        if (!state.selectedRepoId) {
-            if (state.currentAgentId !== null) {
-                dispatch({ type: 'SET_CURRENT_AGENT', agentId: null });
-            }
-            return;
-        }
-        const matches = state.workspaces.filter((w: any) => w.id === state.selectedRepoId);
-        let resolvedAgentId: string | null;
-        if (matches.length === 0) {
-            resolvedAgentId = null;
-        } else if (matches.length === 1) {
-            resolvedAgentId = matches[0].agentId ?? null;
-        } else {
-            // Multiple agents have the same workspace ID (same repo path).
-            // Prefer the one matching the current agent (set explicitly by click handler).
-            const preferred = matches.find((w: any) => w.agentId === state.currentAgentId);
-            resolvedAgentId = (preferred ?? matches[0]).agentId ?? null;
-        }
-        if (resolvedAgentId !== state.currentAgentId) {
-            dispatch({ type: 'SET_CURRENT_AGENT', agentId: resolvedAgentId });
-        }
-    }, [state.selectedRepoId, state.workspaces, state.currentAgentId]);
 
     // Debounced save of activity filters to server preferences
     const filterSaveRef = useRef<ReturnType<typeof setTimeout>>();

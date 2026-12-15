@@ -19,7 +19,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isDiffFilePickerEnabled: () => true,
     isDiffContentSearchEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => '',
     getWsPath: () => '/ws',
     isRalphEnabled: () => false,

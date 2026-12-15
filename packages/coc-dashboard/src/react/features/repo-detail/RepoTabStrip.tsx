@@ -8,15 +8,14 @@ import { AddRepoDialog } from '../../repos/AddRepoDialog';
 import { AddFolderDialog } from '../../repos/AddFolderDialog';
 import { CloneRepoDialog } from '../../repos/CloneRepoDialog';
 import type { RepoData, RepoGroup } from '../../repos/repoGrouping';
-import { groupReposByRemote, groupReposByAgent, applyGroupOrder, getRepoHashColor } from '../../repos/repoGrouping';
+import { groupReposByRemote, applyGroupOrder, getRepoHashColor } from '../../repos/repoGrouping';
 import { getRepoSelectionId } from '../../repos/cloneIdentity';
 import { resolveRepoTabOrder, sanitizeRepoTabOrder } from '../../repos/repoOrder';
 import { useApp } from '../../contexts/AppContext';
 import { useQueue } from '../../contexts/QueueContext';
-import { useContainerAgents } from '../../contexts/ContainerAgentContext';
 import { ToastContext } from '../../contexts/ToastContext';
 import { getSpaCocClient } from '../../api/cocClient';
-import { isContainerMode, getHostname } from '../../utils/config';
+import { getHostname } from '../../utils/config';
 import { GenerateTaskDialog } from '../../tasks/GenerateTaskDialog';
 import { openScopePopOut } from '../scope-window/scopeWindow';
 import {
@@ -26,19 +25,17 @@ import {
     getRepoQueueAccessibleLabel,
     getRepoDisplayName,
     computeVisibleRepoIds,
-    computeVisibleAgentIds,
     flattenGroups,
     buildRepoQueueStatusMap,
     computeRepoOverflowState,
 } from './repoTabModel';
-import { useRepoTabSelection } from './useRepoTabSelection';
 import { useRepoTabOrdering } from './useRepoTabOrdering';
 import { workspacesApi } from '../../api/workspaces';
 
 // Re-export the navigation-model surface consumed by RepoDetail, TopBar, and the
 // tab-strip test suites, now sourced from the extracted kernel modules.
 export type { RepoQueueStatus, RepoQueueStatusInfo };
-export { getRepoQueueStatusInfo, getRepoDisplayName, computeVisibleRepoIds, computeVisibleAgentIds };
+export { getRepoQueueStatusInfo, getRepoDisplayName, computeVisibleRepoIds };
 
 function RepoQueueStatusIcon({ icon }: { icon: NonNullable<RepoQueueStatusInfo['icon']> }) {
     if (icon === 'play') {
@@ -124,7 +121,6 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     const [addOpen, setAddOpen] = useState(false);
     const [addFolderOpen, setAddFolderOpen] = useState(false);
     const [cloneOpen, setCloneOpen] = useState(false);
-    const containerAgentCtx = useContainerAgents();
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [editRepoId, setEditRepoId] = useState<string | null>(null);
     const [generateDialog, setGenerateDialog] = useState<{
@@ -137,9 +133,6 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     const [overflowFilter, setOverflowFilter] = useState('');
     const [overflowHighlight, setOverflowHighlight] = useState(-1);
     const [visibleRepoIds, setVisibleRepoIds] = useState<Set<string> | null>(null);
-    const [openAgentDropdown, setOpenAgentDropdown] = useState<string | null>(null);
-    const [agentOverflowOpen, setAgentOverflowOpen] = useState(false);
-    const agentDropdownRef = useRef<HTMLDivElement>(null);
 
     const dropdownRef = useRef<HTMLDivElement>(null);
     const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -179,29 +172,13 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     );
     const orderedRepos = useMemo(() => resolveRepoTabOrder(repos, repoTabOrder), [repos, repoTabOrder]);
     const rawGroups = useMemo<RepoGroup[]>(() => {
-        if (isContainerMode()) {
-            const repoGroups = groupReposByAgent(repos, {});
-            // Ensure agents with 0 repos still appear as empty pills
-            const seen = new Set(repoGroups.map(g => g.normalizedUrl));
-            for (const agent of containerAgentCtx.agents) {
-                if (!seen.has(agent.id)) {
-                    repoGroups.push({
-                        normalizedUrl: agent.id,
-                        label: agent.name || agent.address,
-                        repos: [],
-                        expanded: true,
-                    });
-                }
-            }
-            return repoGroups;
-        }
         if (hasCustomRepoOrder) {
             return [{ normalizedUrl: null, label: 'Repositories', repos: orderedRepos, expanded: true }];
         }
         return groupReposByRemote(repos, {});
-    }, [hasCustomRepoOrder, orderedRepos, repos, containerAgentCtx.agents]);
+    }, [hasCustomRepoOrder, orderedRepos, repos]);
     const groups = useMemo(
-        () => isContainerMode() ? rawGroups : hasCustomRepoOrder ? rawGroups : applyGroupOrder(rawGroups, groupOrder),
+        () => hasCustomRepoOrder ? rawGroups : applyGroupOrder(rawGroups, groupOrder),
         [groupOrder, hasCustomRepoOrder, rawGroups],
     );
     const allRepoIds = useMemo(() => flattenGroups(groups), [groups]);
@@ -213,16 +190,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         [repos, queueState.repoQueueMap],
     );
 
-    // The single selection command shared by tabs, agent pills, agent submenus,
-    // and overflow rows — switches agent, selects, and refreshes on same-repo
-    // cross-agent switches, so those surfaces cannot drift apart.
-    const selectRepo = useRepoTabSelection({
-        dispatch,
-        currentAgentId: appState.currentAgentId,
-        onSelect,
-        selectedRepoId,
-        onRefresh,
-    });
+    const selectRepo = onSelect;
 
     const handleRemove = async (repoId: string) => {
         if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
@@ -262,7 +230,6 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     }, [selectedRepoId, allRepoIds]);
 
     useEffect(() => {
-        if (isContainerMode()) return; // container mode uses agent pill layout, not repo overflow
         const el = tabContainerRef.current;
         if (!el) return;
         if (typeof ResizeObserver === 'undefined') return;
@@ -274,21 +241,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
 
     // Recalc when repos change
     useEffect(() => {
-        if (isContainerMode()) return;
         recalcOverflow();
     }, [repos, recalcOverflow]);
-
-    // Container mode agent pill overflow detection — show first 10, "..." for rest
-    const AGENT_PILL_MAX = 10;
-    const visibleAgentGroups = useMemo(
-        () => isContainerMode() ? groups.slice(0, AGENT_PILL_MAX) : groups,
-        [groups],
-    );
-    const hiddenAgentGroups = useMemo(
-        () => isContainerMode() && groups.length > AGENT_PILL_MAX ? groups.slice(AGENT_PILL_MAX) : [],
-        [groups],
-    );
-    const hasAgentOverflow = hiddenAgentGroups.length > 0;
 
     const { overflowCount, hasOverflow, overflowHasUnseen, selectedIsHidden } = computeRepoOverflowState(
         visibleRepoIds,
@@ -296,7 +250,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         selectedRepoId,
         unseenCounts,
     );
-    const showOverflowControl = !isContainerMode() && (hasOverflow || customizeRepoTabs);
+    const showOverflowControl = hasOverflow || customizeRepoTabs;
 
     // Filtered repos for overflow dropdown (all repos, filtered by search)
     const filteredReposForDropdown = useMemo(() => {
@@ -377,17 +331,6 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         };
     }, [overflowOpen]);
 
-    // Close agent dropdown on outside click
-    useEffect(() => {
-        if (!openAgentDropdown) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (agentDropdownRef.current && !agentDropdownRef.current.contains(e.target as Node)) {
-                setOpenAgentDropdown(null);
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        return () => document.removeEventListener('mousedown', handleMouseDown);
-    }, [openAgentDropdown]);
     useEffect(() => {
         if (overflowOpen && overflowFilterRef.current) {
             overflowFilterRef.current.focus();
@@ -408,7 +351,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         } else if (e.key === 'Enter' && overflowHighlight >= 0 && overflowHighlight < flatFilteredRepos.length) {
             e.preventDefault();
             const targetWs = flatFilteredRepos[overflowHighlight].workspace;
-            selectRepo(targetWs.id, targetWs.agentId);
+            selectRepo(targetWs.id);
             setOverflowOpen(false);
         }
     };
@@ -417,7 +360,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
 
     const renderTab = (repo: RepoData) => {
         const ws = repo.workspace;
-        const isSelected = ws.id === selectedRepoId && (!ws.agentId || !appState.currentAgentId || ws.agentId === appState.currentAgentId);
+        const isSelected = ws.id === selectedRepoId;
         const unseenCount = unseenCounts[getRepoSelectionId(repo)] ?? 0;
         const color = getRepoHashColor(ws, getHostname() ?? 'local');
         const dotShape = (repo.gitInfoLoading || repo.gitInfo?.isGitRepo !== false) ? 'rounded-full' : 'rounded-sm';
@@ -456,7 +399,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             event.preventDefault();
                             return;
                         }
-                        selectRepo(ws.id, ws.agentId);
+                        selectRepo(ws.id);
                     }}
                     onContextMenu={e => {
                         e.preventDefault();
@@ -543,8 +486,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
             className="flex items-center flex-1 min-w-0"
             data-testid="repo-tab-strip"
         >
-        {/* Hidden measurement container — lightweight spans to measure natural widths (non-container mode only) */}
-        {!isContainerMode() && (
+        {/* Hidden measurement container — lightweight spans to measure natural widths */}
         <div
             ref={measureContainerRef}
             className="flex items-center gap-0.5 absolute invisible overflow-hidden h-0"
@@ -558,108 +500,14 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                 </div>
             ))}
         </div>
-        )}
         {/* Visible tab container */}
         <div
             ref={tabContainerRef}
-            className={
-                isContainerMode()
-                    ? 'flex items-center gap-0.5 px-1'
-                    : 'flex items-center gap-0.5 flex-1 min-w-0 px-1'
-            }
+            className="flex items-center gap-0.5 flex-1 min-w-0 px-1"
             data-testid="repo-tab-visible-container"
         >
-            {isContainerMode() ? (
-                /* Container mode: agent pills with hover submenu (max 10 visible) */
-                visibleAgentGroups.map((group) => {
-                    const agentId = group.normalizedUrl ?? 'unknown';
-                    const isOpen = openAgentDropdown === agentId;
-                    const isActiveAgent = appState.currentAgentId === agentId;
-                    const selectedInGroup = isActiveAgent && group.repos.find(r => r.workspace.id === selectedRepoId);
-                    const isEmptyActiveAgent = isActiveAgent && group.repos.length === 0;
-                    const totalUnseen = group.repos.reduce((sum, r) => sum + (unseenCounts[getRepoSelectionId(r)] ?? 0), 0);
-                    return (
-                        <div
-                            key={agentId}
-                            className="relative flex-shrink-0 group/agent"
-                            ref={isOpen ? agentDropdownRef : undefined}
-                            onMouseEnter={() => setOpenAgentDropdown(agentId)}
-                            onMouseLeave={() => setOpenAgentDropdown(prev => prev === agentId ? null : prev)}
-                        >
-                            <button
-                                data-testid="agent-pill"
-                                className={
-                                    'flex items-center gap-1 px-2.5 h-7 rounded text-xs whitespace-nowrap transition-colors cursor-pointer ' +
-                                    (selectedInGroup || isEmptyActiveAgent
-                                        ? 'bg-[#5b4bdb] text-white'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
-                                }
-                                onClick={() => {
-                                    if (group.repos.length === 0) {
-                                        dispatch({ type: 'SET_CURRENT_AGENT', agentId });
-                                    } else if (group.repos.length === 1) {
-                                        selectRepo(group.repos[0].workspace.id, agentId);
-                                    } else {
-                                        setOpenAgentDropdown(isOpen ? null : agentId);
-                                    }
-                                }}
-                            >
-                                <span>{group.label}</span>
-                                {group.repos.length > 0 && <span className="text-[9px] opacity-70">▾</span>}
-                                {totalUnseen > 0 && (
-                                    <span className="min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#d16969] text-white text-[8px] font-semibold flex items-center justify-center leading-none">
-                                        {totalUnseen > 99 ? '99+' : totalUnseen}
-                                    </span>
-                                )}
-                            </button>
-                            {isOpen && group.repos.length > 0 && (
-                                <div className="absolute top-full left-0 pt-1 z-[9999]">
-                                <div className="min-w-[200px] max-w-[320px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg py-1">
-                                    {group.repos.map(repo => {
-                                        const ws = repo.workspace;
-                                        const isSelected = ws.id === selectedRepoId;
-                                        const color = getRepoHashColor(ws, getHostname() ?? 'local');
-                                        const queueStatus = repoQueueStatusMap[ws.id] ?? 'idle';
-                                        const unseenCount = unseenCounts[getRepoSelectionId(repo)] ?? 0;
-                                        return (
-                                            <button
-                                                key={ws.id}
-                                                className={
-                                                    'w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer ' +
-                                                    (isSelected
-                                                        ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#8577f5] font-medium'
-                                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/5 dark:hover:bg-[#8577f5]/10')
-                                                }
-                                                onClick={() => {
-                                                    // Switch to this agent before selecting the repo
-                                                    selectRepo(ws.id, agentId);
-                                                    setOpenAgentDropdown(null);
-                                                }}
-                                                onContextMenu={e => {
-                                                    e.preventDefault();
-                                                    dispatch({ type: 'SET_CURRENT_AGENT', agentId });
-                                                    setContextMenu({ repoId: ws.id, x: e.clientX, y: e.clientY });
-                                                }}
-                                            >
-                                                <RepoQueueStatusIndicator status={queueStatus} color={color} idleShape="rounded-full" isSelected={isSelected} testId="agent-repo-dot" />
-                                                <span className="truncate">{getRepoDisplayName(ws)}</span>
-                                                {unseenCount > 0 && (
-                                                    <span className="ml-auto min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#d16969] text-white text-[8px] font-semibold flex items-center justify-center leading-none">
-                                                        {unseenCount > 99 ? '99+' : unseenCount}
-                                                    </span>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                </div>
-                            )}
-                        </div>
-                    );
-                })
-            ) : (
-                /* Normal mode: flat repo tabs with group separators */
-                groups.map((group, groupIndex) => {
+            {/* Flat repo tabs with group separators */}
+            {groups.map((group, groupIndex) => {
                     const visibleInGroup = group.repos.filter(r => isRepoVisible(r.workspace.id));
                     if (visibleInGroup.length === 0) return null;
                     return (
@@ -674,101 +522,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             {visibleInGroup.map(repo => renderTab(repo))}
                         </div>
                     );
-                })
-            )}
+                })}
         </div>
-        {/* Agent overflow "..." for container mode (more than 10 agents) */}
-        {isContainerMode() && hasAgentOverflow && (
-            <div className="relative flex-shrink-0 px-0.5" data-testid="agent-overflow-pill-container">
-                <button
-                    data-testid="agent-overflow-pill"
-                    className={
-                        'relative flex items-center justify-center h-7 px-2.5 rounded text-xs font-medium transition-colors cursor-pointer ' +
-                        'bg-gray-200 dark:bg-gray-700 text-[#1e1e1e] dark:text-[#cccccc] ' +
-                        'hover:bg-gray-300 dark:hover:bg-gray-600'
-                    }
-                    aria-label={`${hiddenAgentGroups.length} more agents`}
-                    title={`${hiddenAgentGroups.length} more agents`}
-                    onClick={() => setAgentOverflowOpen(prev => !prev)}
-                >
-                    +{hiddenAgentGroups.length}
-                </button>
-                {agentOverflowOpen && (
-                    <div
-                        data-testid="agent-overflow-dropdown"
-                        className="absolute right-0 top-full mt-1 z-[9999] min-w-[200px] max-w-[320px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg py-1"
-                        role="menu"
-                    >
-                        {hiddenAgentGroups.map(group => {
-                            const agentId = group.normalizedUrl ?? 'unknown';
-                            const isActiveAgent = appState.currentAgentId === agentId;
-                            const selectedInGroup = isActiveAgent && group.repos.find(r => r.workspace.id === selectedRepoId);
-                            const totalUnseen = group.repos.reduce((sum, r) => sum + (unseenCounts[getRepoSelectionId(r)] ?? 0), 0);
-                            return (
-                                <div key={agentId} className="relative px-1 py-0.5 group/overflow-agent">
-                                    <button
-                                        className={
-                                            'w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs rounded cursor-pointer ' +
-                                            (selectedInGroup
-                                                ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#8577f5] font-medium'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/5 dark:hover:bg-[#8577f5]/10')
-                                        }
-                                        onMouseEnter={() => setOpenAgentDropdown(agentId)}
-                                        onMouseLeave={() => setOpenAgentDropdown(prev => prev === agentId ? null : prev)}
-                                        onClick={() => {
-                                            if (group.repos.length === 1) {
-                                                onSelect(group.repos[0].workspace.id);
-                                                setAgentOverflowOpen(false);
-                                                setOpenAgentDropdown(null);
-                                            }
-                                        }}
-                                    >
-                                        <span className="truncate">{group.label}</span>
-                                        <span className="text-[10px] opacity-60 ml-auto">{group.repos.length}</span>
-                                        {totalUnseen > 0 && (
-                                            <span className="min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#d16969] text-white text-[8px] font-semibold flex items-center justify-center leading-none">
-                                                {totalUnseen > 99 ? '99+' : totalUnseen}
-                                            </span>
-                                        )}
-                                    </button>
-                                    {openAgentDropdown === agentId && group.repos.length > 0 && (
-                                        <div
-                                            className="absolute right-full top-0 pr-1 z-[10000]"
-                                            onMouseEnter={() => setOpenAgentDropdown(agentId)}
-                                            onMouseLeave={() => setOpenAgentDropdown(null)}
-                                        >
-                                        <div className="min-w-[180px] max-w-[280px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg py-1">
-                                            {group.repos.map(repo => {
-                                                const ws = repo.workspace;
-                                                const isSelected = ws.id === selectedRepoId;
-                                                const color = getRepoHashColor(ws, getHostname() ?? 'local');
-                                                const queueStatus = repoQueueStatusMap[ws.id] ?? 'idle';
-                                                return (
-                                                    <button
-                                                        key={ws.id}
-                                                        className={
-                                                            'w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer ' +
-                                                            (isSelected
-                                                                ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#8577f5] font-medium'
-                                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/5 dark:hover:bg-[#8577f5]/10')
-                                                        }
-                                                        onClick={() => { selectRepo(ws.id, agentId); setOpenAgentDropdown(null); setAgentOverflowOpen(false); }}
-                                                    >
-                                                        <RepoQueueStatusIndicator status={queueStatus} color={color} idleShape="rounded-full" isSelected={isSelected} testId="agent-overflow-repo-dot" />
-                                                        <span className="truncate">{getRepoDisplayName(ws)}</span>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
-        )}
         {/* "+N" overflow pill / customize order list */}
         {showOverflowControl && (
             <div ref={overflowRef} className="relative flex-shrink-0 px-0.5" data-testid="overflow-pill-container">
@@ -849,7 +604,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                         )}
                                         {groupRepos.map(repo => {
                                             const ws = repo.workspace;
-                                            const isSelected = ws.id === selectedRepoId && (!ws.agentId || !appState.currentAgentId || ws.agentId === appState.currentAgentId);
+                                            const isSelected = ws.id === selectedRepoId;
                                             const unseenCount = unseenCounts[getRepoSelectionId(repo)] ?? 0;
                                             const color = getRepoHashColor(ws, getHostname() ?? 'local');
                                             const queueStatus = repoQueueStatusMap[ws.id] ?? 'idle';
@@ -955,7 +710,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                     role="menuitem"
                                                     aria-label={accessibleLabel}
                                                     title={accessibleLabel}
-                                                    onClick={() => { selectRepo(ws.id, ws.agentId); setOverflowOpen(false); }}
+                                                    onClick={() => { selectRepo(ws.id); setOverflowOpen(false); }}
                                                     onContextMenu={e => {
                                                         e.preventDefault();
                                                         setContextMenu({ repoId: ws.id, x: e.clientX, y: e.clientY });

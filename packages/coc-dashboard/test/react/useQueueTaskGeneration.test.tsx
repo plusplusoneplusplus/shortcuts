@@ -7,7 +7,6 @@ import {
 } from '../../src/react/queue/hooks/useQueueTaskGeneration';
 
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

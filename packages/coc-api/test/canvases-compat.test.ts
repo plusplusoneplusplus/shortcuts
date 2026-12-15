@@ -38,7 +38,7 @@ describe('canvases compat facade', () => {
                 if (req.baseRevision === '1') {throw new ConnectError('document changed', Code.Aborted);}
                 return { document: doc('a1', { revision: '4' }) };
             },
-            createDocument: () => ({}), searchDocuments: () => ({}), deleteDocument: () => ({}), runDocument: () => ({}),
+            createDocument: () => ({}), runDocument: () => ({}),
         }));
         const { canvases, artifacts } = createCanvasesFacade(createClient(DocumentService, transport));
         expect((await canvases.list('ws-1')).map(r => [r.id, r.type])).toEqual([['q1', 'kusto'], ['a1', 'markdown']]);

@@ -1,26 +1,34 @@
-import { clone, create, fromJson, toJson, type JsonObject, type JsonValue, type MessageInitShape } from '@bufbuild/protobuf';
+import { clone, fromJson, toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import {
-    SettingDefinitionSchema, SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType,
-    type SettingDefinition, type SettingScope,
-} from '../gen/coc/v1/setting_pb';
+import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '../gen/coc/v1/setting_pb';
 import { createMockAccounts } from './mock-accounts';
 import { createMockIntegrations } from './mock-integrations';
 
 const value = (json: JsonValue) => fromJson(ValueSchema, json);
 
-export function defaultMockSettingDefinitions(): SettingDefinition[] {
-    const def = (key: string, type: SettingType, fallback: JsonValue, extra: MessageInitShape<typeof SettingDefinitionSchema> = {}) => create(SettingDefinitionSchema, {
-        key, type, defaultValue: value(fallback), scopes: [SettingScopeKind.SERVER], runtime: SettingRuntime.LIVE, ...extra,
+/** A SERVER setting the mock knows: its type, default, and whether changing it needs a restart. */
+export interface MockSettingDefinition {
+    key: string;
+    type: 'boolean' | 'number' | 'string' | 'enum';
+    defaultValue: Value;
+    enumValues?: string[];
+    /** Accepts null, which clears it back to the default. */
+    nullable?: boolean;
+    restartRequired?: boolean;
+}
+
+export function defaultMockSettingDefinitions(): MockSettingDefinition[] {
+    const def = (key: string, type: MockSettingDefinition['type'], fallback: JsonValue, extra: Partial<MockSettingDefinition> = {}): MockSettingDefinition => ({
+        key, type, defaultValue: value(fallback), ...extra,
     });
     return [
-        def('chat.followUpSuggestions', SettingType.BOOLEAN, true, { label: 'Follow-up suggestions', hint: 'Suggest replies after each turn.', tab: 'chat', group: 'uiChat', order: 1 }),
-        def('theme', SettingType.ENUM, 'auto', { enumValues: ['auto', 'light', 'dark'], label: 'Theme', tab: 'appearance', group: 'uiGeneral', order: 1 }),
-        def('sandboxes.hostEnabled', SettingType.BOOLEAN, false, { label: 'Host sandboxes for other servers', tab: 'sandboxes', group: 'sandboxes', order: 1 }),
-        def('sandboxes.maxSandboxes', SettingType.NUMBER, 4, { label: 'Most sandboxes at once', tab: 'sandboxes', group: 'sandboxes', order: 2, dependsOn: 'sandboxes.hostEnabled' }),
-        def('serve.port', SettingType.NUMBER, 4000, { runtime: SettingRuntime.RESTART_REQUIRED, badge: 'restart' }),
-        def('defaultModel', SettingType.STRING, null, { nullable: true, label: 'Default model', tab: 'ai', group: 'aiModes', order: 1 }),
+        def('chat.followUpSuggestions', 'boolean', true),
+        def('theme', 'enum', 'auto', { enumValues: ['auto', 'light', 'dark'] }),
+        def('sandboxes.hostEnabled', 'boolean', false),
+        def('sandboxes.maxSandboxes', 'number', 4),
+        def('serve.port', 'number', 4000, { restartRequired: true }),
+        def('defaultModel', 'string', null, { nullable: true }),
     ];
 }
 
@@ -46,14 +54,16 @@ function setAtPath(obj: JsonObject, path: string, v: JsonValue | undefined): voi
     if (v === undefined) {delete cur[last];} else {cur[last] = v;}
 }
 
-function check(d: SettingDefinition, json: JsonValue): string | undefined {
+function check(d: MockSettingDefinition, json: JsonValue): string | undefined {
     if (json === null) {return d.nullable ? undefined : `${d.key} can't be cleared`;}
     switch (d.type) {
-        case SettingType.BOOLEAN: return typeof json === 'boolean' ? undefined : `${d.key} must be a boolean`;
-        case SettingType.NUMBER: return typeof json === 'number' ? undefined : `${d.key} must be a number`;
-        case SettingType.STRING: return typeof json === 'string' ? undefined : `${d.key} must be a string`;
-        case SettingType.ENUM: return typeof json === 'string' && d.enumValues.includes(json) ? undefined : `${d.key} must be one of ${d.enumValues.join(', ')}`;
-        default: return undefined;
+        case 'boolean': return typeof json === 'boolean' ? undefined : `${d.key} must be a boolean`;
+        case 'number': return typeof json === 'number' ? undefined : `${d.key} must be a number`;
+        case 'string': return typeof json === 'string' ? undefined : `${d.key} must be a string`;
+        case 'enum': {
+            const values = d.enumValues ?? [];
+            return typeof json === 'string' && values.includes(json) ? undefined : `${d.key} must be one of ${values.join(', ')}`;
+        }
     }
 }
 
@@ -65,10 +75,10 @@ const toValues = (entries: [string, JsonValue | undefined][]): Record<string, Va
  * dot keys, stored in one nested config object; the other scopes are flat
  * preference objects.
  */
-export function createMockSettingService(definitions: SettingDefinition[], repoIds?: () => string[]): ServiceImpl<typeof SettingService> {
+export function createMockSettingService(definitions: MockSettingDefinition[], repoIds?: () => string[]): ServiceImpl<typeof SettingService> {
     const byKey = new Map(definitions.map(d => [d.key, d]));
     const config: JsonObject = {};
-    for (const d of definitions) {setAtPath(config, d.key, toJson(ValueSchema, d.defaultValue ?? value(null)));}
+    for (const d of definitions) {setAtPath(config, d.key, toJson(ValueSchema, d.defaultValue));}
     setAtPath(config, 'theme', 'dark');
     const fileKeys = new Set<string>(['theme']);
     const prefs = new Map<string, JsonObject>();
@@ -87,7 +97,7 @@ export function createMockSettingService(definitions: SettingDefinition[], repoI
     };
     const serverAnswer = (keys: string[]) => ({
         values: toValues(keys.length ? keys.map(k => [k, getAtPath(config, k)]) : Object.entries(config)),
-        defaults: Object.fromEntries(definitions.map(d => [d.key, clone(ValueSchema, d.defaultValue ?? value(null))])),
+        defaults: Object.fromEntries(definitions.map(d => [d.key, clone(ValueSchema, d.defaultValue)])),
         sources: Object.fromEntries(definitions.map(d => [d.key, fileKeys.has(d.key) ? SettingSource.FILE : SettingSource.DEFAULT])),
         revision,
     });
@@ -95,12 +105,6 @@ export function createMockSettingService(definitions: SettingDefinition[], repoI
     return {
         ...createMockAccounts(),
         ...createMockIntegrations(repoIds),
-        listSettingDefinitions: (req) => ({
-            definitions: definitions
-                .filter(d => !req.scope || d.scopes.includes(req.scope))
-                .filter(d => !req.tab || d.tab === req.tab)
-                .map(d => clone(SettingDefinitionSchema, d)),
-        }),
         getSettings: (req) => {
             if (req.scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(req.keys);}
             const obj = prefs.get(prefsKey(req.scope)) ?? {};
@@ -120,11 +124,11 @@ export function createMockSettingService(definitions: SettingDefinition[], repoI
                 if (errors.length) {throw new ConnectError(errors.join('; '), Code.InvalidArgument);}
                 for (const [k, v] of writes) {
                     const d = byKey.get(k)!;
-                    setAtPath(config, k, v === null ? toJson(ValueSchema, d.defaultValue ?? value(null)) : v);
+                    setAtPath(config, k, v === null ? toJson(ValueSchema, d.defaultValue) : v);
                     if (v === null) {fileKeys.delete(k);} else {fileKeys.add(k);}
                 }
                 revision += 1n;
-                return { ...serverAnswer([]), restartRequired: writes.some(([k]) => byKey.get(k)!.runtime === SettingRuntime.RESTART_REQUIRED) };
+                return { ...serverAnswer([]), restartRequired: writes.some(([k]) => byKey.get(k)!.restartRequired === true) };
             }
             const key = prefsKey(req.scope);
             const obj: JsonObject = { ...(prefs.get(key) ?? {}) };

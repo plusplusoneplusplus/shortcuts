@@ -10,8 +10,6 @@
  * floats over the top-right corner instead of taking a header row.
  */
 
-import { isContainerMode } from '../utils/config';
-import { readEffortTierSettingsTarget } from './openConfiguration';
 import { Dialog } from '../ui/Dialog';
 import { AdminPanel } from './AdminPanel';
 import { AdminTargetGate, AdminTargetProvider } from './adminTarget';
@@ -45,13 +43,11 @@ export function AdminDialog({ open, onClose }: AdminDialogProps) {
             )}
         >
             {/* Mount settings only after resolving the requested owner. */}
-            {isContainerMode() && readEffortTierSettingsTarget() ? (
-                <div role="alert" className="p-4">Configure tiers on the owning CoC server. Tier settings are unavailable in container Admin.</div>
-            ) : <AdminTargetProvider>
+            <AdminTargetProvider>
                 <AdminTargetGate>
                     <AdminPanel />
                 </AdminTargetGate>
-            </AdminTargetProvider>}
+            </AdminTargetProvider>
         </Dialog>
     );
 }

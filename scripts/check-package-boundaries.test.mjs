@@ -29,7 +29,6 @@ function pkg(root, dir, json) {
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'boundaries-'));
-    pkg(root, 'coccontainer', { name: '@plusplusoneplusplus/coccontainer' });
     pkg(root, 'coc-core', { name: '@plusplusoneplusplus/coc-core', exports: { '.': './dist/index.js', './platform/path-utils': './dist/platform/path-utils.js' } });
     pkg(root, 'core', { name: '@plusplusoneplusplus/core', exports: { '.': './dist/index.js', './util': './dist/util.js', './features/*': './dist/features/*.js' } });
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
@@ -142,13 +141,11 @@ test('the repository has no violations beyond its baseline', () => {
     assert.deepEqual(added, []);
 });
 
-test('coc-desktop starts coc and coccontainer through their public exports', () => {
+test('coc-desktop starts coc through its public exports', () => {
     const keys = [...scan(repoRoot).keys()];
     const desktopSrc = keys.filter((k) => k.includes(' packages/coc-desktop/src/'));
     assert.deepEqual(desktopSrc, []);
-    for (const name of ['coc', 'coccontainer']) {
-        const json = JSON.parse(readFileSync(join(repoRoot, 'packages', name, 'package.json'), 'utf8'));
-        assert.ok(json.exports['./server'], `${name} exports ./server`);
-        assert.ok(json.exports['./config'], `${name} exports ./config`);
-    }
+    const json = JSON.parse(readFileSync(join(repoRoot, 'packages', 'coc', 'package.json'), 'utf8'));
+    assert.ok(json.exports['./server'], 'coc exports ./server');
+    assert.ok(json.exports['./config'], 'coc exports ./config');
 });

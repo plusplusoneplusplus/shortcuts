@@ -97,7 +97,6 @@ vi.mock('@excalidraw/excalidraw', () => ({
 // selection hooks, which read further config getters left at their defaults.
 vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',

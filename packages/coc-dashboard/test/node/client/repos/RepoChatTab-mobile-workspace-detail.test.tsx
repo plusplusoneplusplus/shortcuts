@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     isRailStatusActionsEnabled: () => false,
     isSchedulesInScheduledSlideEnabled: () => mocks.schedulesEnabled,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
@@ -67,7 +66,7 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({
-        state: { currentAgentId: null, processes: [] },
+        state: { processes: [] },
         dispatch: mocks.appDispatch,
     }),
 }));

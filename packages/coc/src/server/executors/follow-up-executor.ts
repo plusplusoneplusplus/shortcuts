@@ -73,6 +73,7 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
+import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
 // ============================================================================
@@ -873,10 +874,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             // A turn that reports no model keeps the chat's known one.
                             model: result.effectiveModel ?? current.metadata?.model,
                         };
+                        const cancelled = turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled';
                         return {
-                            status: turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled'
-                                ? 'cancelled' as const : 'completed' as const,
+                            status: cancelled ? 'cancelled' as const : 'completed' as const,
                             endTime: new Date(),
+                            ...(cancelled ? {} : clearStaleRestartError(current.error)),
                             result: result.response || undefined,
                             metadata,
                             ...sessionTokenUpdates,
