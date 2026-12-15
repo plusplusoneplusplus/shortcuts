@@ -4,18 +4,40 @@
  */
 
 import { useMemo, useState } from 'react';
-import { projectHash, type ProjectSection } from './projectsModel';
+import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 
-export function ProjectsListView({ projectSections, onNewProject }: { projectSections: ProjectSection[]; onNewProject: () => void }) {
+/** The location line a project card shows under its name. */
+export function projectLocationLabel(project: ShellProject): string {
+    return project.offline ? 'Server offline' : project.serverLabel ? `On ${project.serverLabel}` : 'On this machine';
+}
+
+/**
+ * Keep the projects whose name, server label or section heading contains the
+ * query (trimmed, case-insensitive). The heading and card labels are what the
+ * page shows, so typing a host name like `ubuntu` finds that server's projects.
+ * Sections left empty are dropped.
+ */
+export function filterProjectSections(sections: readonly ProjectSection[], query: string): ProjectSection[] {
+    const q = query.trim().toLowerCase();
+    return sections
+        .map(section => {
+            if (!q) {return section;}
+            const fields = (p: ShellProject) => [p.name, section.label, p.serverLabel ?? 'this machine'];
+            return { ...section, projects: section.projects.filter(p => fields(p).some(f => f.toLowerCase().includes(q))) };
+        })
+        .filter(section => section.projects.length > 0);
+}
+
+export function ProjectsListView({ projectSections, onNewProject, loading = false }: {
+    projectSections: ProjectSection[];
+    onNewProject: () => void;
+    /** True until the first project list arrives; keeps "No projects yet" from flashing. */
+    loading?: boolean;
+}) {
     const [query, setQuery] = useState('');
-    const sections = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        return projectSections
-            .map(s => ({ ...s, projects: q ? s.projects.filter(p => p.name.toLowerCase().includes(q)) : s.projects }))
-            .filter(s => s.projects.length > 0);
-    }, [projectSections, query]);
+    const sections = useMemo(() => filterProjectSections(projectSections, query), [projectSections, query]);
     const total = projectSections.reduce((n, s) => n + s.projects.length, 0);
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-list-view">
@@ -34,11 +56,12 @@ export function ProjectsListView({ projectSections, onNewProject }: { projectSec
                     <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects"
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 )}
-                {total === 0 && (
-                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
-                        No projects yet. Create one, then attach the repos and folders it works on.
+                {total === 0 && loading && <div className="text-[13px] text-[#616161]" data-testid="projects-list-loading">Loading…</div>}
+                {(total === 0 && !loading) || (total > 0 && sections.length === 0) ? (
+                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
+                        {total > 0 ? 'No projects match.' : 'No projects yet. Create one, then attach the repos and folders it works on.'}
                     </div>
-                )}
+                ) : null}
                 {sections.map(section => (
                     <section key={section.label} className="flex flex-col gap-2">
                         {projectSections.length > 1 && (
@@ -53,7 +76,7 @@ export function ProjectsListView({ projectSections, onNewProject }: { projectSec
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
                                     className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
                                     <span className="flex items-center gap-2"><ProjectIcon icon={project.icon} color={project.color} /><span className="truncate text-[14px] font-semibold">{project.name}</span></span>
-                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{project.offline ? 'Server offline' : project.serverLabel ? `On ${project.serverLabel}` : 'On this machine'}</span>
+                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{projectLocationLabel(project)}</span>
                                 </a>
                             ))}
                         </div>

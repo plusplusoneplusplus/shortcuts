@@ -4,6 +4,7 @@ import { ExtensionKind, ExtensionSchema, ExtensionService, ExtensionSetting, typ
 import { isSkillId, isSkillKind, type MockSkillExtensions } from './mock-skills';
 import { createMockMcp, defaultMockMcp, isMcpId, type MockMcpExtensions } from './mock-mcp';
 import { createMockPrompts, isPromptId, type MockPromptExtensions } from './mock-prompts';
+import { createMockLanguageServers } from './mock-language-servers';
 import { createMockLlmTools, isLlmToolId, type MockLlmToolExtensions } from './mock-llm-tools';
 
 /** Overrides as the real store keeps them: plugin id -> on/off, per scope key. */
@@ -92,9 +93,12 @@ export function createMockExtensionService(
         if (value === ExtensionSetting.UNSPECIFIED) {delete map[key];} else {map[key] = value === ExtensionSetting.ON;}
     };
     return {
+        ...createMockLanguageServers(),
         listExtensions: (req) => {
             const kinds = req.kinds.length ? req.kinds : [ExtensionKind.PLUGIN, ExtensionKind.MARKETPLACE];
             if (kinds.includes(ExtensionKind.MCP_SERVER)) {return mcp.list(req);}
+            // Canvas extensions are off in the mock.
+            if (kinds.includes(ExtensionKind.CANVAS_EXTENSION)) {return { extensions: [], autoUpdate: false };}
             if (kinds.includes(ExtensionKind.PROMPT)) {
                 if (kinds.length > 1) {throw new ConnectError('list prompts on their own', Code.InvalidArgument);}
                 return { extensions: prompts.list(), autoUpdate: false };

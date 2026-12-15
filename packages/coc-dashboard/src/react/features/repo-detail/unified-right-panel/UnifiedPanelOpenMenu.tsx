@@ -72,7 +72,7 @@ import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { repoGitApi } from '../../../api/repoGit';
-import { canvasesApi } from '../../../api/canvases';
+import { canvasesApi, extensionCanvasesApi } from '../../../api/canvases';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -259,7 +259,7 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
-            .then(() => getCocClientForWorkspace(workspaceId).canvases.listCopilotExtensions(workspaceId))
+            .then(() => extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).listCopilotExtensions(workspaceId))
             .then(list => {
                 if (!cancelled) setExtensions(list.map(({ extensionKey, name, description }) => ({ extensionKey, name, description })));
             })
@@ -406,7 +406,7 @@ export function UnifiedPanelOpenMenu({
         setOpeningExtension(extension.extensionKey);
         setExtensionError(null);
         try {
-            const opened = await getCocClientForWorkspace(workspaceId).canvases.openCopilotExtensionByKey(workspaceId, {
+            const opened = await extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).openCopilotExtensionByKey(workspaceId, {
                 processId: chatId,
                 extensionKey: extension.extensionKey,
             });

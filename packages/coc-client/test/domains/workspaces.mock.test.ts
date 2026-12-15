@@ -202,43 +202,6 @@ describe('WorkspacesClient mock server contract', () => {
     } satisfies Partial<CocApiError>);
   });
 
-  it('lists terminal sessions for a workspace', async () => {
-    mock = await startMockServer();
-    const response = {
-      sessions: [
-        { id: 'sess-1', pinned: true, workspaceId: 'repo/one' },
-        { id: 'sess-2', pinned: false, workspaceId: 'repo/one' },
-      ],
-    };
-    mock.on('GET', '/api/workspaces/repo%2Fone/terminals', { body: response });
-    const client = createClient(mock);
-
-    await expect(client.workspaces.listTerminals('repo/one')).resolves.toEqual(response);
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fone/terminals');
-  });
-
-  it('deletes a terminal session', async () => {
-    mock = await startMockServer();
-    mock.on('DELETE', '/api/workspaces/repo%2Fone/terminals/sess-1', { noContent: true });
-    const client = createClient(mock);
-
-    await expect(client.workspaces.deleteTerminal('repo/one', 'sess-1')).resolves.toBeUndefined();
-    expectEmptyRequest(mock.requests[0], 'DELETE', '/api/workspaces/repo%2Fone/terminals/sess-1');
-  });
-
-  it('restarts an exited terminal session', async () => {
-    mock = await startMockServer();
-    const response = {
-      session: { id: 'sess-2', workspaceId: 'repo/one', pinned: false, status: 'running' },
-      cwdFallback: false,
-    };
-    mock.on('POST', '/api/workspaces/repo%2Fone/terminals/sess-1/restart', { body: response });
-    const client = createClient(mock);
-
-    await expect(client.workspaces.restartTerminal('repo/one', 'sess-1')).resolves.toEqual(response);
-    expectEmptyRequest(mock.requests[0], 'POST', '/api/workspaces/repo%2Fone/terminals/sess-1/restart');
-  });
-
 });
 
 function createClient(mock: MockServer): CocClient {

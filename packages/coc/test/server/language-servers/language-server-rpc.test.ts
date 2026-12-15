@@ -1,17 +1,18 @@
 /**
- * Behavior tests for the workspace-scoped language-server settings API.
- *
- * Handlers are invoked directly against the registered route table, the same
- * way the preferences routes are covered, so no HTTP server is needed.
+ * Behavior tests for the repo-scoped language-server RPCs on ExtensionService
+ * (GetLanguageServers, UpdateLanguageServers, InstallLanguageServer,
+ * RetryLanguageServer). Handlers are called directly, so no HTTP server is
+ * needed; answers are read as protobuf JSON.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Readable } from 'stream';
-import type { IncomingMessage, ServerResponse } from 'http';
-import { registerLanguageServerRoutes } from '../../../src/server/language-servers';
+import { toJson, type JsonObject } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { LanguageServerRejectionSchema, LanguageServersSchema, type LanguageServers } from '@plusplusoneplusplus/coc-api';
+import { createLanguageServerOps } from '../../../src/server/language-servers';
 import {
     getLanguageServerConfigPath,
     readLanguageServerConfig,
@@ -19,52 +20,11 @@ import {
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import type { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
+import { createLanguageServerRpcs } from '../../../src/server/rpc/language-server-extensions';
 
 const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
 
-import type { Route } from '../../../src/server/types';
-
 const WORKSPACE = 'ws-lang';
-
-function fakeReq(method: string, body: unknown): IncomingMessage {
-    const buf = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
-    const readable = new Readable({ read() {} });
-    readable.push(buf);
-    readable.push(null);
-    return Object.assign(readable, {
-        method,
-        headers: { 'content-type': 'application/json', 'content-length': String(buf.length) },
-    }) as unknown as IncomingMessage;
-}
-
-function fakeRes() {
-    const res = {
-        statusCode: 200,
-        headers: {} as Record<string, string>,
-        body: '',
-        writeHead: vi.fn((code: number) => { res.statusCode = code; }),
-        end: vi.fn((data: string) => { res.body = data; }),
-        setHeader: vi.fn((k: string, v: string) => { res.headers[k] = v; }),
-    };
-    return res as unknown as ServerResponse & { statusCode: number; body: string };
-}
-
-function findRoute(routes: Route[], method: string, url: string): { route: Route; match: RegExpMatchArray } {
-    for (const route of routes) {
-        if (route.method !== method) {
-            continue;
-        }
-        if (route.pattern instanceof RegExp) {
-            const match = url.match(route.pattern);
-            if (match) {
-                return { route, match };
-            }
-        } else if (route.pattern === url) {
-            return { route, match: [url] as unknown as RegExpMatchArray };
-        }
-    }
-    throw new Error(`No route for ${method} ${url}`);
-}
 
 function customDefinition(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
     return {
@@ -79,28 +39,56 @@ function customDefinition(overrides: Partial<LanguageServerDefinition> = {}): La
     };
 }
 
-describe('registerLanguageServerRoutes', () => {
+const STATUS: Partial<Record<Code, number>> = { [Code.InvalidArgument]: 400, [Code.NotFound]: 404, [Code.Unavailable]: 503, [Code.Internal]: 500 };
+type Body = { definitions?: unknown[]; searchPaths?: string[]; disabled?: string[]; definitionId?: string; sessionId?: string };
+
+describe('language-server RPCs', () => {
     let dataDir: string;
-    let routes: Route[];
     let runtimeManager: Pick<LanguageServerManager, 'listStates' | 'retry'> | undefined;
+    let rpcs: ReturnType<typeof createLanguageServerRpcs>;
 
     beforeEach(() => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-lsp-routes-'));
-        routes = [];
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-lsp-rpc-'));
         runtimeManager = undefined;
-        registerLanguageServerRoutes(routes, dataDir, () => runtimeManager as LanguageServerManager | undefined);
+        rpcs = createLanguageServerRpcs(createLanguageServerOps(dataDir, () => runtimeManager as LanguageServerManager | undefined));
     });
 
     afterEach(() => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function call(method: string, workspaceId: string, body?: unknown, suffix = '') {
-        const url = `/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers${suffix}`;
-        const found = findRoute(routes, method, url);
-        const res = fakeRes();
-        await found.route.handler(fakeReq(method, body ?? {}), res, found.match);
-        return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : undefined };
+    /** GET reads, PUT replaces (no mask), PATCH writes the fields in the body; suffix picks install/retry. */
+    async function call(method: 'GET' | 'PUT' | 'PATCH' | 'POST', repoId: string, body: Body = {}, suffix = '') {
+        const ctx = {} as never;
+        const languageServers = {
+            definitions: (body.definitions ?? []) as JsonObject[], searchPaths: body.searchPaths ?? [], disabled: body.disabled ?? [],
+        };
+        try {
+            let res: { languageServers?: LanguageServers };
+            if (method === 'GET') {res = await rpcs.getLanguageServers({ repoId } as never, ctx);}
+            else if (suffix === '/install') {res = await rpcs.installLanguageServer({ repoId, definitionId: body.definitionId ?? '' } as never, ctx);}
+            else if (suffix === '/retry') {res = await rpcs.retryLanguageServer({ repoId, sessionId: body.sessionId ?? '' } as never, ctx);}
+            else {
+                const paths = method === 'PUT' ? [] : [
+                    ...(body.definitions ? ['definitions'] : []), ...(body.searchPaths ? ['search_paths'] : []), ...(body.disabled ? ['disabled'] : []),
+                ];
+                res = await rpcs.updateLanguageServers({ repoId, languageServers, updateMask: { paths } } as never, ctx);
+            }
+            return { status: 200, json: toJson(LanguageServersSchema, res.languageServers!, { alwaysEmitImplicit: true }) as any };
+        } catch (error) {
+            const err = ConnectError.from(error);
+            const [rejection] = err.findDetails(LanguageServerRejectionSchema);
+            return {
+                status: STATUS[err.code] ?? 500,
+                json: {
+                    error: err.rawMessage,
+                    ...(rejection ? {
+                        errors: rejection.errors.map(({ field, message }) => ({ field, message })),
+                        config: { definitions: rejection.definitions, searchPaths: rejection.searchPaths },
+                    } : {}),
+                } as any,
+            };
+        }
     }
 
     it('GET returns every built-in preset before anything is configured', async () => {
@@ -120,7 +108,7 @@ describe('registerLanguageServerRoutes', () => {
         ]);
         // Nothing may start while support is off, preset included.
         expect(json.startable).toEqual(json.effective);
-        expect(json.runtimes).toEqual([]);
+        expect(json.sessions).toEqual([]);
     });
 
     it('GET exposes safe per-root runtime state without host paths', async () => {
@@ -145,26 +133,28 @@ describe('registerLanguageServerRoutes', () => {
 
         const { json } = await call('GET', WORKSPACE);
 
-        expect(json.runtimes[0]).toMatchObject({
+        expect(json.sessions[0]).toMatchObject({
+            id: 'session-1',
             projectRoot: 'crates/api',
             status: 'unavailable',
             recoveryCommand: 'rustup component add rust-analyzer',
+            lastAttemptAt: '2026-09-12T05:00:00Z',
         });
-        expect(JSON.stringify(json.runtimes)).not.toContain(dataDir);
-        expect(json.runtimes[0]).not.toHaveProperty('capabilities');
+        expect(JSON.stringify(json.sessions)).not.toContain(dataDir);
+        expect(json.sessions[0]).not.toHaveProperty('capabilities');
     });
 
     it('retries a workspace-owned session and returns its updated state', async () => {
         const retry = vi.fn().mockResolvedValue(true);
         runtimeManager = { listStates: vi.fn(() => []), retry };
-        const url = `/api/workspaces/${WORKSPACE}/language-servers/retry`;
-        const found = findRoute(routes, 'POST', url);
-        const res = fakeRes();
 
-        await found.route.handler(fakeReq('POST', { sessionId: 'session-1' }), res, found.match);
-
+        expect((await call('POST', WORKSPACE, { sessionId: 'session-1' }, '/retry')).status).toBe(200);
         expect(retry).toHaveBeenCalledWith(WORKSPACE, 'session-1');
-        expect(res.statusCode).toBe(200);
+
+        retry.mockResolvedValue(false);
+        expect((await call('POST', WORKSPACE, { sessionId: 'gone' }, '/retry')).status).toBe(404);
+        runtimeManager = undefined;
+        expect((await call('POST', WORKSPACE, { sessionId: 'session-1' }, '/retry')).status).toBe(503);
     });
 
     it('PUT persists a custom definition for the target workspace only', async () => {
@@ -195,17 +185,6 @@ describe('registerLanguageServerRoutes', () => {
         expect(replaced.status).toBe(200);
         expect(replaced.json).not.toHaveProperty('enabled');
         expect(replaced.json.definitions).toEqual([]);
-    });
-
-    it('PATCH ignores removed enable fields without disturbing stored definitions', async () => {
-        await call('PUT', WORKSPACE, { definitions: [customDefinition()] });
-
-        const patched = await call('PATCH', WORKSPACE, { enabled: false });
-
-        expect(patched.status).toBe(200);
-        expect(patched.json).not.toHaveProperty('enabled');
-        expect(patched.json.definitions).toHaveLength(1);
-        expect(patched.json.startable).toEqual(patched.json.effective);
     });
 
     it('PATCH can repoint the TypeScript preset', async () => {
@@ -274,6 +253,7 @@ describe('registerLanguageServerRoutes', () => {
         const java = await call('POST', WORKSPACE, { definitionId: 'java' }, '/install');
         expect(java.status).toBe(400);
         const missing = await call('POST', WORKSPACE, {}, '/install');
+        expect(missing.json.error).toMatch(/definitionId/);
         expect(missing.status).toBe(400);
     });
 
@@ -281,12 +261,6 @@ describe('registerLanguageServerRoutes', () => {
         await call('PUT', WORKSPACE, { definitions: [{ ...customDefinition(), id: 'yaml', command: 'my-yaml-ls' }] });
         const { json } = await call('GET', WORKSPACE);
         expect(json.installable).not.toContain('yaml');
-    });
-
-    it('PATCH rejects a disabled value that is not a list', async () => {
-        const rejected = await call('PATCH', WORKSPACE, { disabled: 'go' });
-        expect(rejected.status).toBe(400);
-        expect(rejected.json.errors).toEqual([{ field: 'disabled', message: expect.any(String) }]);
     });
 
     it('PATCH saves search paths without touching definitions and rejects invalid ones by index', async () => {
@@ -305,35 +279,6 @@ describe('registerLanguageServerRoutes', () => {
         // A definitions-only write keeps stored search paths; a replace clears them.
         expect((await call('PATCH', WORKSPACE, { definitions: [] })).json.searchPaths).toEqual(['~/.cargo/bin']);
         expect((await call('PUT', WORKSPACE, {})).json.searchPaths).toEqual([]);
-        expect((await call('PATCH', WORKSPACE, { searchPaths: 'nope' })).status).toBe(400);
-    });
-
-    it('rejects a non-array definitions list', async () => {
-        const badDefinitions = await call('PUT', WORKSPACE, { definitions: { id: 'fixture' } });
-        expect(badDefinitions.status).toBe(400);
-        expect(badDefinitions.json.errors[0].field).toBe('definitions');
-
-        // Neither attempt created a config file.
-        expect(fs.existsSync(getLanguageServerConfigPath(dataDir, WORKSPACE))).toBe(false);
-    });
-
-    it('rejects a non-object body', async () => {
-        const url = `/api/workspaces/${WORKSPACE}/language-servers`;
-        const found = findRoute(routes, 'PUT', url);
-        const res = fakeRes();
-        await found.route.handler(fakeReq('PUT', [customDefinition()]), res, found.match);
-
-        expect(res.statusCode).toBe(400);
-        expect(JSON.parse(res.body).error).toMatch(/JSON object/);
-    });
-
-    it('rejects a malformed JSON body', async () => {
-        const url = `/api/workspaces/${WORKSPACE}/language-servers`;
-        const found = findRoute(routes, 'PUT', url);
-        const res = fakeRes();
-        await found.route.handler(fakeReq('PUT', '{not json'), res, found.match);
-
-        expect(res.statusCode).toBe(400);
     });
 
     it('GET reports a corrupt config file as invalid without leaking the file path', async () => {
@@ -350,7 +295,7 @@ describe('registerLanguageServerRoutes', () => {
         expect(json.warnings[0]).not.toHaveProperty('filePath');
     });
 
-    it('routes a workspace id that needs URL encoding to that workspace', async () => {
+    it('keeps a repo id with spaces to that repo', async () => {
         const encodedWorkspace = 'ws with space';
 
         const put = await call('PUT', encodedWorkspace, { definitions: [customDefinition()] });

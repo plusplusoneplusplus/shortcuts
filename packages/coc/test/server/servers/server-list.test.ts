@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import { create, toJson } from '@bufbuild/protobuf';
+import { capacityMessage, GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { createServerList, summarizeSandboxStatus } from '../../../src/server/servers/server-list';
 import type { RemoteServerSource } from '../../../src/server/servers/workspace-directory';
 
@@ -43,8 +45,8 @@ describe('summarizeSandboxStatus', () => {
 describe('createServerList', () => {
     it('lists this machine first, then each remote with its sandbox status', async () => {
         const fetchImpl = vi.fn(async (url: string | URL | Request) => {
-            expect(String(url)).toBe('http://127.0.0.1:5001/api/sandboxes/status');
-            return jsonResponse(status({ state: 'full' }));
+            expect(String(url)).toBe('http://127.0.0.1:5001/rpc/coc.v1.SandboxService/GetSandboxCapacity');
+            return jsonResponse(toJson(GetSandboxCapacityResponseSchema, create(GetSandboxCapacityResponseSchema, capacityMessage(status({ state: 'full' })))));
         });
         const list = createServerList({
             localStatus: async () => status(),
@@ -87,7 +89,7 @@ describe('createServerList', () => {
             ['http://broken', async () => new Response('boom', { status: 500 })],
             ['http://down', async () => { throw new Error('connect ECONNREFUSED'); }],
         ]);
-        const fetchImpl = vi.fn(async (url: string | URL | Request) => responses.get(String(url).replace('/api/sandboxes/status', ''))!());
+        const fetchImpl = vi.fn(async (url: string | URL | Request) => responses.get(String(url).replace('/rpc/coc.v1.SandboxService/GetSandboxCapacity', ''))!());
         const rows = await createServerList({
             localStatus: async () => { throw new Error('disk unreadable'); },
             remoteServers: remotes([...responses.keys()].map(url => ({ id: url.slice(7), label: url, kind: 'url', status: 'online', effectiveUrl: url }))),

@@ -78,7 +78,8 @@ export {
     resolveSymbolsRuntime,
     symbolIndexDatabasePath,
 } from './symbols-adapter';
-export { registerLanguageServerRoutes } from './routes';
+export { createLanguageServerOps, LanguageServerOpError } from './config-ops';
+export type { LanguageServerOps, LanguageServerConfigResponse, LanguageServerConfigPatch } from './config-ops';
 export type {
     JsonRpcErrorBody,
     JsonRpcId,

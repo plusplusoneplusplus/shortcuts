@@ -82,6 +82,11 @@ service ChatService {
   // text), from the user's earlier prompts or, if enabled, a model. Answers
   // with an empty completion when nothing fits or promptAutocomplete is off.
   rpc CompletePrompt(CompletePromptRequest) returns (CompletePromptResponse);
+  // RunCommand runs a Copilot extension's `/name args` slash command in the
+  // chat, as the Copilot app does; it is never sent to the model. `handled`
+  // is false when no extension of the chat registers the command (send the
+  // text as a message then). FAILED_PRECONDITION when the command fails.
+  rpc RunCommand(RunCommandRequest) returns (RunCommandResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -187,6 +192,12 @@ message Chat {
   // Raw process data for a dashboard row. Set only when the request asks for
   // it (ListChatsRequest.include_detail).
   ChatListDetail detail = 35;
+  // GitService repo ids of the checkouts the chat works in, so a client can
+  // show its changes (GetStatus, Compare, Diff) before any PR exists: the
+  // chat's own repo, or for a sandbox chat each writable checkout as
+  // `sandbox-<id>/<repo name>`. Always set on GetChat (list answers may leave
+  // it empty); empty for chats that run in no single checkout.
+  repeated string work_repo_ids = 36;
 }
 
 message AutoCompact {
@@ -1174,4 +1185,15 @@ message CompletePromptResponse {
   string source = 2;
   // For history: "initial" or "follow-up".
   string history_source = 3;
+}
+
+message RunCommandRequest {
+  string chat_id = 1;
+  // The command name, without the slash.
+  string name = 2;
+  string args = 3;
+}
+
+message RunCommandResponse {
+  bool handled = 1;
 }

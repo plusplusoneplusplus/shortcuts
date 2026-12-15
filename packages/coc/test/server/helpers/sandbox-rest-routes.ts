@@ -1,5 +1,7 @@
 /**
- * Repo sandbox host routes (see `sandbox-service.ts`).
+ * The old sandbox REST routes, kept for server suites that drive the sandbox
+ * host and project threads over HTTP. The server itself serves them only as
+ * SandboxService RPCs (`src/server/rpc/sandbox-service.ts`).
  *
  *   GET    /api/sandboxes/capabilities   always answers; `enabled` is the flag
  *   GET    /api/sandboxes/overview       every sandbox here with who uses it (Admin); always answers
@@ -21,11 +23,11 @@
  */
 
 import type { AddSandboxRepoRequest, ApplySandboxRequest, ParkSandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
-import type { RemoteProjectChats } from './remote-project-chats';
-import { readJsonBody } from '../shared/router';
-import { sendJSON, sendError } from '../core/api-handler';
-import type { Route } from '../types';
-import { SandboxError, type SandboxService } from './sandbox-service';
+import type { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { readJsonBody } from '../../../src/server/shared/router';
+import { sendJSON, sendError } from '../../../src/server/core/api-handler';
+import type { Route } from '../../../src/server/types';
+import { SandboxError, type SandboxService } from '../../../src/server/sandboxes/sandbox-service';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
