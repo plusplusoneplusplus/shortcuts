@@ -10,7 +10,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    FileSchema, FileService, RootKind, codePointRange, codePointRangesOf, snippetAround,
+    FileSchema, FileService, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
     type File, type FileSearchResultSchema, type Root,
 } from '@plusplusoneplusplus/coc-api';
 import { loopbackJson } from './loopback';
@@ -23,6 +23,8 @@ import { createTaskFiles } from './task-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
 import type { TreeNode } from '../notes/notes-tree';
+import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
+import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
 
 export interface FileServiceDeps {
     /** This server's own REST base URL. */
@@ -35,6 +37,33 @@ export interface FileServiceDeps {
     repos: { tree: RepoTreeService; isDeleteEnabled: () => boolean };
     /** Project files roots. */
     projectFiles: ProjectFileOps;
+    /** Named notes roots (ListRoots / CreateRoot / DeleteRoot); without it they are Unimplemented. */
+    notesRoots?: NotesRootOps;
+}
+
+const NOTES_ROOT_CODES: Record<NotesRootError['kind'], Code> = {
+    'not-found': Code.NotFound,
+    invalid: Code.InvalidArgument,
+    exists: Code.AlreadyExists,
+};
+
+async function notesRootCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof NotesRootError) {throw new ConnectError(err.message, NOTES_ROOT_CODES[err.kind]);}
+        throw err;
+    }
+}
+
+/** A notes root entry as RootInfo; the default root has the empty name. */
+export function toNotesRootInfo(workspaceId: string, entry: NotesRootEntry) {
+    return create(RootInfoSchema, {
+        root: create(RootSchema, { kind: RootKind.NOTES, id: workspaceId, name: entry.isDefault ? '' : entry.rootId }),
+        label: entry.label,
+        isDefault: entry.isDefault,
+        protected: entry.isProtected ?? false,
+    });
 }
 
 const messageOf = (err: unknown) => err instanceof Error ? err.message : String(err);
@@ -413,6 +442,12 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         }
     }
 
+    const notesRootsFor = (kind: RootKind): NotesRootOps => {
+        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.Unimplemented);}
+        if (!deps.notesRoots) {throw new ConnectError('notes roots are not served here', Code.Unimplemented);}
+        return deps.notesRoots;
+    };
+
     const taskFiles = deps.tasks ? createTaskFiles(deps.tasks) : undefined;
     const tasksOf = (root: Root | undefined) => {
         if (root?.kind !== RootKind.TASKS) {return undefined;}
@@ -468,6 +503,26 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.searchFiles(req, ctx);}
             return opsFor(req.root, req.showIgnored).search({ ...req, query: required(req.query, 'query') });
+        },
+        async listRoots(req) {
+            const roots = notesRootsFor(req.kind);
+            const id = required(req.id, 'id');
+            const listed = await notesRootCall(() => roots.list(id));
+            return { roots: listed.roots.map(entry => toNotesRootInfo(id, entry)), maxAdditional: listed.maxAdditionalRoots };
+        },
+        async createRoot(req) {
+            const roots = notesRootsFor(req.kind);
+            const id = required(req.id, 'id');
+            const entry = await notesRootCall(() => roots.add(id, required(req.path, 'path')));
+            return { root: toNotesRootInfo(id, entry) };
+        },
+        async deleteRoot(req) {
+            const roots = notesRootsFor(req.root?.kind ?? RootKind.UNSPECIFIED);
+            const id = required(req.root?.id, 'root.id');
+            const name = req.root?.name ?? '';
+            if (!name || name === DEFAULT_ROOT_ID) {throw new ConnectError('Cannot remove the default managed root.', Code.InvalidArgument);}
+            await notesRootCall(() => roots.remove(id, name));
+            return {};
         },
     };
 }
