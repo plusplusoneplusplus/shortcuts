@@ -6,7 +6,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, createChatReadsFacade, createCocClient, createCocTransport, type ChatReadsFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createChatReadsFacade, type ChatReadsFacade } from './chat-reads-facade';
 
 export interface WireResponse { status: number; body: string; headers: Record<string, string> }
 
