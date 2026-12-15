@@ -32,3 +32,11 @@ export function computeMessagePreview(content: string | undefined | null, maxLen
     if (text.length <= maxLength) return text;
     return text.slice(0, maxLength).trimEnd();
 }
+
+/**
+ * A chat row's reply preview: inline code keeps its text (a reply often names
+ * files and functions that way), then the usual 200-character preview.
+ */
+export function computeReplyPreview(content: string | undefined | null): string | undefined {
+    return computeMessagePreview(content?.replace(/`([^`\n]+)`/g, '$1'), 200);
+}
