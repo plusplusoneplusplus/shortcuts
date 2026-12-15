@@ -8,7 +8,7 @@ import type { ConvertDreamCardRequest, DreamCardCategory, DreamCardStatus, Dream
 import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { getCocClientForWorkspace, selectionIdForWorkspace } from '../../repos/cloneRegistry';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
@@ -114,7 +114,7 @@ function statusLabel(status: DreamCardStatus): string {
 }
 
 function sourceHash(workspaceId: string, processId: string): string {
-    return '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(processId);
+    return '#repos/' + encodeURIComponent(selectionIdForWorkspace(workspaceId)) + '/activity/' + encodeURIComponent(processId);
 }
 
 function workItemHash(workspaceId: string, workItemId: string): string {

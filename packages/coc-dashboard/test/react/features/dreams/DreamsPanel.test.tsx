@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DreamCard } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelHostProvider } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
+import { buildRemoteCloneKey } from '../../../../src/react/repos/cloneIdentity';
 import { dreamsOptions } from '../../../helpers/dreams-rpc';
 
 const mocks = vi.hoisted(() => ({
@@ -53,7 +55,8 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 
 // DreamsPanel routes every workspace-scoped call through the clone registry so a
 // remote clone hits its own server; locally this resolves to the same client.
-vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
+vi.mock('../../../../src/react/repos/cloneRegistry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../../src/react/repos/cloneRegistry')>()),
     getCocClientForWorkspace: () => makeClient(),
 }));
 
@@ -133,6 +136,21 @@ beforeEach(() => {
         tags: ['existing', 'dream'],
         createdAt: '2026-06-10T08:03:00.000Z',
         updatedAt: '2026-06-10T08:04:00.000Z',
+    });
+});
+
+describe('DreamsPanel — a repo on a connected server', () => {
+    it('links the queued task with the repo\'s selection id, not the bare workspace id', async () => {
+        registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl: 'http://remote.test', serverId: 'box', cloneKey: buildRemoteCloneKey('box', 'ws-1') }]);
+        try {
+            render(<DreamsPanel workspaceId="ws-1" />);
+            await screen.findByTestId('dream-card-dream-1');
+            fireEvent.click(screen.getByTestId('dreams-run-now'));
+            const link = await screen.findByText('Open task');
+            expect(link.getAttribute('href')).toBe(`#repos/${encodeURIComponent(buildRemoteCloneKey('box', 'ws-1'))}/activity/queue_dream-task-2`);
+        } finally {
+            resetCloneRegistryForTests();
+        }
     });
 });
 
