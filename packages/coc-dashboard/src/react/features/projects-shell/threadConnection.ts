@@ -4,8 +4,8 @@
  * remote server is offline (red) or still connecting (yellow).
  *
  * The live state comes from the shared remote connection store (the same one
- * behind RemoteStatusDot); a sandbox link's own `online` flag from its last
- * listing covers servers the registry does not know.
+ * behind RemoteStatusDot); a sandbox link's own `online: false` from its last
+ * listing (its host could not be read) marks it offline either way.
  */
 
 import { getRemoteConnection, useRemoteConnectionVersion, type RemoteConnectionDot } from '../remote-shell/remoteConnectionStatus';
@@ -24,8 +24,10 @@ export type ThreadHostState = Exclude<RemoteConnectionDot, 'connected'>;
 /** The host's state, or undefined when it is connected or the thread runs here. */
 export function threadHostState(host: ThreadHost | undefined): ThreadHostState | undefined {
     if (!host || (!host.serverId && !host.baseUrl && host.online === undefined)) return undefined;
-    // Until the registry knows the server, trust the listing: offline if it said so, else connected.
-    const dot = getRemoteConnection(host.serverId, { status: host.online === false ? 'offline' : 'online', baseUrl: host.baseUrl }).dot;
+    // The listing could not read the thread's host: offline, whatever the registry last heard.
+    if (host.online === false) return 'offline';
+    // Otherwise the registry's live state, falling back to connected until it knows the server.
+    const dot = getRemoteConnection(host.serverId, { status: 'online', baseUrl: host.baseUrl }).dot;
     return dot === 'connected' ? undefined : dot;
 }
 

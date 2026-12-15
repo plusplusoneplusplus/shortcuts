@@ -18,4 +18,9 @@ describe('sandbox thread messages', () => {
         expect(roundTrip({ ...thread, sandboxStatus: 'parked' })).toMatchObject({ sandboxStatus: 'parked' });
         expect(roundTrip(thread).sandboxStatus).toBeUndefined();
     });
+
+    it('says a thread\'s host is offline instead of leaving it unknown', () => {
+        expect(roundTrip({ ...thread, online: false }).online).toBe(false);
+        expect(roundTrip({ ...thread, online: true }).online).toBe(true);
+    });
 });
