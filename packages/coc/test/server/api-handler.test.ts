@@ -434,7 +434,7 @@ describe('API Handler', () => {
             const body = JSON.parse(patchRes.body);
             expect(body.workspace.name).toBe('new-name');
             expect(body.workspace.color).toBe('#fff');
-            expect(body.workspace.rootPath).toBe('/tmp/patch');
+            expect(body.workspace.rootPath).toBe(path.resolve('/tmp/patch'));
         });
 
         it('should return 404 when patching non-existent workspace', async () => {

@@ -42,6 +42,9 @@ const STATUS: Partial<Record<Code, number>> = {
     [Code.FailedPrecondition]: 409,
 };
 
+/** The `code` the old routes' APIError bodies carried for each status. */
+const REST_CODE: Record<number, string> = { 400: 'BAD_REQUEST', 404: 'NOT_FOUND', 409: 'CONFLICT' };
+
 function reply(status: number, body?: unknown): WorkspaceWireResponse {
     const text = body === undefined ? '' : JSON.stringify(body);
     return { status, body: text, rawBody: Buffer.from(text), headers: body === undefined ? {} : { 'content-type': 'application/json' } };
@@ -93,6 +96,7 @@ export async function workspaceRequest(url: string, options: { method?: string; 
         return reply(200, await facade.update(id, body as never));
     } catch (err) {
         const e = ConnectError.from(err);
-        return reply(STATUS[e.code] ?? 500, { error: e.rawMessage });
+        const status = STATUS[e.code] ?? 500;
+        return reply(status, { error: e.rawMessage, code: REST_CODE[status] ?? 'INTERNAL_ERROR' });
     }
 }

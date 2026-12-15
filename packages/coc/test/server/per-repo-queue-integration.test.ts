@@ -980,7 +980,8 @@ describe('Per-Repo Queue Integration', () => {
             const taskRes = await request(`${baseUrl}/api/queue/${taskId}`);
             expect(taskRes.status).toBe(200);
             const task = JSON.parse(taskRes.body).task;
-            expect(task.payload?.workingDirectory).toBe(rootPath);
+            // CreateRepo stores the resolved absolute path (a drive letter on Windows).
+            expect(task.payload?.workingDirectory).toBe(path.resolve(rootPath));
 
             // Verify the task is in the correct per-repo queue (use registered workspaceId)
             const statsRes = await request(`${baseUrl}/api/queue/stats?repoId=${workspaceId}`);
