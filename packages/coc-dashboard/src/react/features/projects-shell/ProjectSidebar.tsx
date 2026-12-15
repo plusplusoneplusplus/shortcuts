@@ -19,6 +19,7 @@ import { ThreadStateDot } from './ThreadStateDot';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { RemoteSectionError } from './RemoteSectionError';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -72,6 +73,8 @@ export interface ProjectSidebarProps {
      */
     onReorderProjects?: (projects: ShellProject[], newOrder: string[]) => void;
     onNewProject: () => void;
+    /** Reload the project lists (Retry on a remote server whose list failed to load). */
+    onRetryProjects?: () => void | Promise<void>;
     /** Archived projects, listed under a collapsed Archived section. */
     archived?: ShellProject[];
     /**
@@ -149,7 +152,7 @@ function readOpen(key: string): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
-    onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
+    onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
@@ -362,15 +365,16 @@ export function ProjectSidebar({
                     </button>
                 )}
                 {unpinnedSections.map(section => (
-                    section.projects.length === 0 ? null : (
+                    section.projects.length === 0 && !section.error ? null : (
                         <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
-                            {showServerLabels && (
+                            {(showServerLabels || section.error) && (
                                 <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
                                     {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
                                         fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
                                     <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
+                            {section.error && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
                             {section.projects.map(project => (
                                 <div key={project.selectionId} className={cn('group relative', draggingClass(project))}
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>

@@ -60,7 +60,7 @@ import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGrou
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
-import type { AggregatedRemoteWorkspaces, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
 import { repoGitApi, repoGitApiAt } from '../api/repoGit';
 
@@ -80,6 +80,8 @@ export interface ReposContextValue {
      * local groups from `AppContext.workspaces`. (AC-02)
      */
     remoteGroupWorkspaces: RemoteWorkspaceInfo[];
+    /** Online remote servers whose list failed to load (their sections show the error and a Retry). */
+    remoteFailures: RemoteSourceFailure[];
     fetchRepos: () => Promise<void>;
     unseenCounts: Record<string, number>;
     /** Persisted Ralph requests for human input, independent of process seen-state. */
@@ -127,6 +129,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
+    const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
     const [targetServerSources, setTargetServerSources] = useState<AggregatedRemoteWorkspaces['sources']>([]);
     const [pageOriginIdentity, setPageOriginIdentity] = useState<string>();
     const [pageOriginObservation, setPageOriginObservation] = useState(0);
@@ -298,11 +301,13 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                             ? error.message
                             : 'Failed to load remote CoC workspaces',
                     ],
+                    failures: [],
                 })),
             ]);
             setRemoteWarnings(remoteAggregate.warnings);
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
+            setRemoteFailures(remoteAggregate.failures ?? []);
             if (!Array.isArray(workspaces)) {
                 setRepos([]);
                 setLoading(false);
@@ -657,8 +662,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     })), [badgeGroups, groupBadges]);
 
     const value = useMemo<ReposContextValue>(
-        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
-        [repos, loading, remoteWarnings, remoteGroupWorkspaces, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
+        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
+        [repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
     );
 
     return <ReposContext.Provider value={value}>

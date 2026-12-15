@@ -88,9 +88,11 @@ export async function switchToClassicLook(): Promise<void> {
     applyRuntimeConfigPatch({ projectsShellEnabled: false });
 }
 
+const NO_REMOTE_FAILURES: never[] = [];
+
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, loading: reposLoading, remoteGroupWorkspaces, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
@@ -124,8 +126,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [overrides, setOverrides] = useState<ProjectOverrides>(NO_PROJECT_OVERRIDES);
     useEffect(() => { setOverrides(NO_PROJECT_OVERRIDES); }, [state.workspaces, remoteWorkspaces]);
     const sections = useMemo(
-        () => applyProjectOverrides(buildProjectSections(state.workspaces, remoteWorkspaces), overrides),
-        [state.workspaces, remoteWorkspaces, overrides],
+        () => applyProjectOverrides(buildProjectSections(state.workspaces, remoteWorkspaces, remoteFailures), overrides),
+        [state.workspaces, remoteWorkspaces, remoteFailures, overrides],
     );
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
@@ -269,7 +271,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} />;
+        main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
@@ -310,6 +312,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             onTogglePin={togglePin}
             onReorderProjects={onReorderProjects}
             onNewProject={() => setNewProjectOpen(true)}
+            onRetryProjects={() => fetchRepos()}
             archived={archivedProjects}
             onProjectAction={onProjectAction}
             onRenameProject={onRenameProject}

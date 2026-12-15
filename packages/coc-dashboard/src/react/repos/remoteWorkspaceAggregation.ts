@@ -20,6 +20,7 @@
  * per-clone request routing).
  */
 
+import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { type GitInfoResponse, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
@@ -114,6 +115,36 @@ export interface RemoteWorkspaceSource {
     gitInfo: RemoteGitInfoMap;
 }
 
+/**
+ * An online server whose workspace list could not be read. Its projects
+ * section stays visible with this error and a Retry instead of vanishing.
+ */
+export interface RemoteSourceFailure {
+    serverId: string;
+    serverLabel: string;
+    baseUrl: string;
+    /** Short text to show under the server's heading. */
+    message: string;
+    /** True when the server lacks the RPC or route this dashboard calls (it runs older CoC). */
+    outdated: boolean;
+}
+
+/** Shown when an online server answers that it lacks the RPC or route we call. */
+export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. Update it to see its projects.';
+
+/**
+ * Turn a failed remote read into the text the projects section shows. Only a
+ * missing RPC (Connect `unimplemented`, which a 404 also maps to) or a 404
+ * route means "older server"; anything else shows the error itself.
+ */
+export function describeRemoteLoadError(error: unknown): { message: string; outdated: boolean } {
+    const status = (error as { status?: unknown } | null)?.status;
+    const outdated = error instanceof ConnectError ? error.code === Code.Unimplemented : status === 404;
+    if (outdated) {return { message: OUTDATED_SERVER_MESSAGE, outdated };}
+    const raw = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
+    return { message: raw.trim() || 'Could not load projects', outdated };
+}
+
 export interface AggregatedRemoteWorkspaces {
     sources: RemoteWorkspaceSource[];
     /** Flat list of all tagged remote workspaces across every source. */
@@ -124,6 +155,8 @@ export interface AggregatedRemoteWorkspaces {
     gitInfo: RemoteGitInfoMap;
     /** Non-fatal per-server problems (e.g. fetch failures) for surfacing/logging. */
     warnings: string[];
+    /** Online servers whose list failed to load; their sections show the error and a Retry. */
+    failures: RemoteSourceFailure[];
 }
 
 const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
@@ -132,6 +165,7 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
     groupWorkspaces: [],
     gitInfo: {},
     warnings: [],
+    failures: [],
 };
 
 /**
@@ -305,6 +339,8 @@ function offlineSourceFromCache(
     };
 }
 
+interface SourceResult { source?: RemoteWorkspaceSource; warning?: string; failure?: RemoteSourceFailure }
+
 /**
  * Fetch + tag one online server's workspaces (and git-info batch) directly at
  * its effectiveUrl, and refresh its cache entry. On failure, fall back to the
@@ -313,7 +349,7 @@ function offlineSourceFromCache(
 async function loadOnlineSource(
     server: RemoteServer & { effectiveUrl: string },
     cache: ReturnType<typeof loadRemoteWorkspaceCache>,
-): Promise<{ source?: RemoteWorkspaceSource; warning?: string }> {
+): Promise<SourceResult> {
     const serverLabel = server.label || server.id;
     const baseUrl = server.effectiveUrl;
     try {
@@ -361,10 +397,12 @@ async function loadOnlineSource(
     } catch (error) {
         const offline = offlineSourceFromCache(server, cache);
         const reason = error instanceof Error ? error.message : 'failed to load remote workspaces';
+        // The server is online, so its section must stay visible and say why it is empty or stale.
+        const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...describeRemoteLoadError(error) };
         if (offline) {
-            return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)` };
+            return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)`, failure };
         }
-        return { warning: `${serverLabel}: ${reason}` };
+        return { warning: `${serverLabel}: ${reason}`, failure };
     }
 }
 
@@ -388,7 +426,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     const cache = loadRemoteWorkspaceCache();
 
-    const results = await Promise.all(servers.map(async (server): Promise<{ source?: RemoteWorkspaceSource; warning?: string }> => {
+    const results = await Promise.all(servers.map(async (server): Promise<SourceResult> => {
         if (isServerOnline(server)) {
             return loadOnlineSource(server, cache);
         }
@@ -398,6 +436,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     const sources = results.flatMap(result => (result.source ? [result.source] : []));
     const warnings = results.flatMap(result => (result.warning ? [result.warning] : []));
+    const failures = results.flatMap(result => (result.failure ? [result.failure] : []));
 
     const workspaces: RemoteWorkspaceInfo[] = [];
     const groupWorkspaces: RemoteWorkspaceInfo[] = [];
@@ -435,5 +474,5 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
     remoteWorkspaceSnapshot = workspaces;
     remoteGroupWorkspaceSnapshot = groupWorkspaces;
 
-    return { sources, workspaces, groupWorkspaces, gitInfo, warnings };
+    return { sources, workspaces, groupWorkspaces, gitInfo, warnings, failures };
 }
