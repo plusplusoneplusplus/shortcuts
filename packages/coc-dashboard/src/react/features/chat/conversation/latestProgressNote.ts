@@ -56,12 +56,12 @@ export function getLatestProgressNote(
             break;
         }
     }
-    if (noteIndex < 0) {return null;}
+    if (noteIndex < 0) { return null; }
     const note = chunks[noteIndex];
     // Nothing ran after the note: it is the reply text streaming in, shown in full.
-    if (!chunks.slice(noteIndex + 1).some(c => c.kind === 'tool')) {return null;}
+    if (!chunks.slice(noteIndex + 1).some(c => c.kind === 'tool')) { return null; }
     // Already the last block on screen, right above the indicator.
     const last = displayChunks[displayChunks.length - 1];
-    if (last && last.kind === 'content' && last.key === note.key) {return null;}
+    if (last && last.kind === 'content' && last.key === note.key) { return null; }
     return { key: note.key, text: progressNoteText(note.html!) };
 }
