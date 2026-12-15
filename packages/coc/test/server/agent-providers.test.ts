@@ -424,7 +424,7 @@ describe('AgentProvidersQuotaCache', () => {
 
 // ── Quota route registration ──────────────────────────────────────────────────
 
-describe('provider quota (ProviderService.ListProviders quota over the old REST wire)', () => {
+describe('provider quota (ExtensionService.ListExtensions provider_quota over the old REST wire)', () => {
     function makeRes() {
         const written: string[] = [];
         let statusCode = 200;

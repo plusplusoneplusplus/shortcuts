@@ -1,6 +1,6 @@
 /**
  * On-demand install of optional provider SDK packages (Codex, Claude, OpenCode),
- * served by ProviderService.InstallProvider; ListProviders reports the status.
+ * served by ExtensionService.InstallExtension (EXTENSION_KIND_PROVIDER); ListExtensions reports the status.
  *
  * After a successful install the provider's SDK service is re-registered in the
  * module-level `sdkServiceRegistry` so it becomes usable without a full server restart.
@@ -190,7 +190,7 @@ function runInstall(
 }
 
 // ============================================================================
-// Install entry point (ProviderService.InstallProvider)
+// Install entry point (ExtensionService.InstallExtension, providers)
 // ============================================================================
 
 export interface ProviderInstallResult {

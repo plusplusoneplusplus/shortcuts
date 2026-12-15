@@ -37,7 +37,8 @@ import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../h
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
 import { canvasesApi } from '../../api/canvases';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 import { queueApi } from '../../api/queue';
 import { serverFiles } from '../../api/files';
 
@@ -446,8 +447,9 @@ export function ImplementPlanLaunchDialog({
                     : [];
                 const implementations = [...prevImpls, record];
                 try {
-                    await chatSettings(sourceClient).patchMetadata(sourceProcessId, {
-                        set: { implementations },
+                    await chatRpc(sourceClient).updateChat({
+                        chat: { id: sourceProcessId, metadata: { implementations } as unknown as JsonObject },
+                        updateMask: { paths: ['metadata'] },
                     });
                     onRecordPersisted?.(record);
                 } catch (persistErr) {

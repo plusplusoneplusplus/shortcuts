@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
 // Agent provider status, installs, effort tiers and model queries go over
-// ProviderService (api/agentProviders). Component tests fake them either as
+// ExtensionService providers (api/agentProviders). Component tests fake them either as
 // `client.agentProviders.<op>` on the client they hand in (or a mocked
 // getSpaCocClient / getCocClientFor), or as fetches to the old
 // `/api/agent-providers*` routes; route `agentProvidersApi(client)` to the

@@ -6,6 +6,7 @@
  * to position 0 (before the slash).
  */
 /* @vitest-environment jsdom */
+import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -61,12 +62,12 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: mockPatchMetadata },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
         preferences: { getLlmToolsConfig: mockGetLlmToolsConfig },
     }),
     getSpaCocClient: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: mockPatchMetadata },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
         preferences: {
             getLlmToolsConfig: mockGetLlmToolsConfig,
         },
@@ -239,7 +240,7 @@ describe('FollowUpInputArea browser mode', () => {
         await screen.findByTestId('browser-mode-pill');
         expect(mockGetLlmToolsConfig).toHaveBeenCalledWith('ws-child');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn off browser mode' })); });
-        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } }, { workspace: 'ws-child' });
+        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } });
     });
     it('persists removal on the owning process without submitting a message', async () => {
         mockBrowserEnabled.value = true;
@@ -250,7 +251,7 @@ describe('FollowUpInputArea browser mode', () => {
         render(<FollowUpInputArea {...props} />);
         await screen.findByTestId('browser-mode-pill');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn off browser mode' })); });
-        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } }, { workspace: 'ws-1' });
+        expect(mockPatchMetadata).toHaveBeenCalledWith('current-process', { set: { browserMode: false } });
         expect(onChange).toHaveBeenCalledWith(false);
         expect(props.onSend).not.toHaveBeenCalled();
         expect(screen.queryByTestId('browser-mode-pill')).toBeNull();

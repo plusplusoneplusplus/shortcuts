@@ -1966,7 +1966,7 @@ describe('ChatListPane', () => {
                 });
             });
 
-            it('calls PATCH /api/processes/queue_<taskId> on rename confirm', async () => {
+            it('renames queue_<taskId> through UpdateChat on rename confirm', async () => {
                 const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
                 fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
                 renderPane({
@@ -1987,12 +1987,11 @@ describe('ChatListPane', () => {
                     fireEvent.click(screen.getByText('Rename'));
                 });
                 await waitFor(() => {
-                    const patchCall = fetchMock.mock.calls.find(
-                        (c: any[]) => typeof c[0] === 'string' && c[0].includes('/processes/queue_h-rename') && c[1]?.method === 'PATCH'
-                    );
-                    expect(patchCall).toBeTruthy();
-                    const body = JSON.parse(patchCall![1].body);
-                    expect(body.customTitle).toBe('New Name');
+                    const call = fetchMock.mock.calls.find((c: any[]) => String(c[0]).includes('.ChatService/UpdateChat'));
+                    expect(call).toBeTruthy();
+                    const raw = call![1].body;
+                    const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
+                    expect(body).toEqual({ chat: { id: 'queue_h-rename', title: 'New Name' }, updateMask: 'title' });
                 });
             });
         });

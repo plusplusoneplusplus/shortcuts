@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Provider model settings go over ProviderService RPC (api/providerModels), but
+// Provider model settings go over ExtensionService providers (api/providerModels), but
 // most tests fake them as `agentProviders` on a mocked getSpaCocClient /
 // getCocClientFor, or as fetches to the old REST routes (a stubbed fetch, through
 // test/helpers/rest-agent-providers-client.ts). Route each call there.

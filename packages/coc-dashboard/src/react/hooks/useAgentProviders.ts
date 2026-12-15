@@ -1,5 +1,5 @@
 /**
- * useAgentProviders — fetches live agent provider status over ProviderService.
+ * useAgentProviders — fetches live agent provider status over ExtensionService.
  * Copilot is always available; optional providers depend on admin config + SDK availability.
  */
 import { useState, useEffect, useCallback } from 'react';

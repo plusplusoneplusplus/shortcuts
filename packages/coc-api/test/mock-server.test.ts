@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
-    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
+    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ServerService, createCocClient, createCocTransport,
     EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
 import type { MessageInitShape } from '@bufbuild/protobuf';
@@ -274,15 +274,23 @@ describe('mock CoC server', () => {
         }
     });
 
-    it('lists models with their settings and saves enabled models and efforts', async () => {
-        const providers = client(ProviderService);
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
-        await providers.setEnabledModels({ provider: 'claude', modelIds: ['sonnet'] });
-        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: 'high' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.listModelEfforts({ provider: 'claude' })).efforts).toEqual({ opus: 'high' });
-        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: '' })).efforts).toEqual({});
-        await expect(providers.listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('lists providers, models with their settings and saves enabled models, efforts and tiers', async () => {
+        const ext = client(ExtensionService);
+        const listed = await ext.listExtensions({ kinds: [ExtensionKind.PROVIDER], providerModels: true, providerQuota: true });
+        expect(listed.extensions.map(e => [e.id, e.agentProvider?.available])).toEqual([['provider:claude', true], ['provider:copilot', true], ['provider:codex', false]]);
+        expect(listed.defaultProvider).toBe('claude');
+        expect(listed.extensions[1].agentProvider?.quota?.snapshots).toHaveLength(1);
+        const models = async () => (await ext.getExtension({ id: 'provider:claude' })).extension!.agentProvider!;
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
+        const update = (agentProvider: object, paths: string[]) => ext.updateExtension({ extension: { id: 'provider:claude', agentProvider }, updateMask: { paths } });
+        await update({ enabledModels: ['sonnet'] }, ['agent_provider.enabled_models']);
+        expect((await models()).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
+        expect((await update({ modelEfforts: { opus: 'high' } }, ['agent_provider.model_efforts'])).extension?.agentProvider?.modelEfforts).toEqual({ opus: 'high' });
+        expect((await update({ effortTiers: { low: { model: 'sonnet', effort: 'low' } } }, ['agent_provider.effort_tiers'])).extension?.agentProvider?.effortTiers.low)
+            .toMatchObject({ model: 'sonnet', effort: 'low', source: 'config' });
+        await expect(update({ effortTiers: { low: { model: 'nope' } } }, ['agent_provider.effort_tiers'])).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await ext.queryModel({ provider: 'claude', prompt: 'hi' })).response).toContain('hi');
+        await expect(ext.getExtension({ id: 'provider:nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('sends at most once per idempotency key', async () => {
@@ -1009,6 +1017,17 @@ describe('mock CoC server: chat parity features', () => {
         const call = messages.flatMap(m => m.parts).find(p => p.kind.case === 'toolCall' && p.kind.value.name === 'start_thread');
         expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.output)).toEqual({ thread: 'chat-coc-api' });
         expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
+    });
+
+    it('retries a photo-only message with empty text', async () => {
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'p.png', mimeType: 'image/png', data: new Uint8Array([1]) }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        await expect(chats().updateMessage({ message: { id: messages[1].id, chatId: id }, updateMask: { paths: ['text'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id }, updateMask: { paths: ['text'] } });
+        expect(retried.message?.attachments.map(a => a.name)).toEqual(['p.png']);
     });
 
     it('retries, edits with a removal event, and forks at a message', async () => {

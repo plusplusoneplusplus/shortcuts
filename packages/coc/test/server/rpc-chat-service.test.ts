@@ -742,6 +742,18 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().updateMessage({ message: { id: 't0', chatId: 'g1', pinned: true }, updateMask: { paths: ['text', 'pinned'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
+        it('retries a photo-only message with empty text, and refuses empty text without images', async () => {
+            await expect(chats().updateMessage({ message: { id: 't0', chatId: 'g1' }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            turns.set('g1', [turn(0, 'user', '', { images: ['data:image/png;base64,AA'] })]);
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', '', { images: ['data:image/png;base64,AA'] }));
+                return { body: { turnIndex: 0 } };
+            };
+            await chats().updateMessage({ message: { id: 't0', chatId: 'g1' }, updateMask: { paths: ['text'] } });
+            expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
+            expect(rest.map(r => [r.url, (r.body as { content?: string; images?: string[] }).images])).toEqual([['/api/processes/g1/message', ['data:image/png;base64,AA']]]);
+        });
+
         it('turns a refused rewind into FailedPrecondition', async () => {
             rewindFailure = new APIError(409, 'Conversation must be idle', 'CONVERSATION_NOT_IDLE');
             const error = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a trip' } }] }, updateMask: { paths: ['text'] } }).catch(e => e as ConnectError);

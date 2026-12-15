@@ -1,5 +1,5 @@
 /**
- * Optional provider SDK installs (ProviderService.InstallProvider) and their
+ * Optional provider SDK installs (ExtensionService.InstallExtension, providers) and their
  * status. No real npm installs run: the test packages are already installed.
  */
 

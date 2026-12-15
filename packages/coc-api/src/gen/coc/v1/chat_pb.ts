@@ -4829,7 +4829,8 @@ export const ChatService: GenService<{
   /**
    * UpdateMessage changes one message. Masks: "pinned", "archived", and
    * "text" on a user message: the chat rewinds to it and sends the new text in
-   * its place (the same text retries it). Files and git state are not reverted.
+   * its place (the same text retries it; empty text retries a message that has
+   * only images). Files and git state are not reverted.
    *
    * @generated from rpc coc.v1.ChatService.UpdateMessage
    */

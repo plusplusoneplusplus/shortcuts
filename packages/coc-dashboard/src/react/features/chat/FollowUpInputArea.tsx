@@ -70,7 +70,7 @@ import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -366,7 +366,7 @@ export function FollowUpInputArea({
     useEffect(() => { setBrowserCleared(false); }, [activeProcessId, persistedBrowserMode]);
     const clearBrowserMode = async () => {
         if (!activeProcessId || !browserWorkspaceId) return;
-        await chatSettings(browserClient).patchMetadata(activeProcessId, { set: { browserMode: false } }, { workspace: browserWorkspaceId });
+        await chatRpc(browserClient).updateChat({ chat: { id: activeProcessId, metadata: { browserMode: false } }, updateMask: { paths: ['metadata'] } });
         setBrowserCleared(true);
         onBrowserModeChange?.(false);
         const text = followUpInput.replace(/(^|\s)\/browser(?=\s|$)/gi, '$1').trim();

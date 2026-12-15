@@ -37,7 +37,8 @@ service ChatService {
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
   // UpdateMessage changes one message. Masks: "pinned", "archived", and
   // "text" on a user message: the chat rewinds to it and sends the new text in
-  // its place (the same text retries it). Files and git state are not reverted.
+  // its place (the same text retries it; empty text retries a message that has
+  // only images). Files and git state are not reverted.
   rpc UpdateMessage(UpdateMessageRequest) returns (UpdateMessageResponse);
   // DeleteMessage removes a message. A user message rewinds the chat: it and
   // everything after it leave the chat and the provider session, and its text

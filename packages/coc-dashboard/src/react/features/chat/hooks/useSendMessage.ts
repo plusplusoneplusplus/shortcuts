@@ -23,7 +23,8 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
-import { chatSettings } from '../../../api/chatSettings';
+import { CompactState } from '@plusplusoneplusplus/coc-api';
+import { chatRpc } from '../../../api/chatRpc';
 import { promoteToRalph } from '../../../api/ralphStart';
 import { chatMessages } from '../../../api/chatMessages';
 
@@ -328,20 +329,18 @@ export function useSendMessage({
         compactingRef.current = true;
         setCompacting?.(true, customInstructions);
         try {
-            const result = await chatSettings((compactClient ?? getMessageClient())).compact(
-                pid,
-                customInstructions,
-                (scopedOwner?.workspaceId ?? messageOwnerWorkspaceId ?? workspaceId)
-                    ? { workspace: scopedOwner?.workspaceId ?? messageOwnerWorkspaceId ?? workspaceId } : undefined,
-            );
+            const result = await chatRpc(compactClient ?? getMessageClient()).compactChat({
+                chatId: pid,
+                instructions: customInstructions?.trim() ?? '',
+            });
             if (activeCompactionOwner.current !== compactingRef) return;
-            if (result.state === 'queued' || result.state === 'running') {
-                notifyCompact?.(result.state === 'queued' ? 'Compaction queued.' : 'Compaction already running.', 'success');
+            if (result.state === CompactState.QUEUED || result.state === CompactState.RUNNING) {
+                notifyCompact?.(result.state === CompactState.QUEUED ? 'Compaction queued.' : 'Compaction already running.', 'success');
                 await refreshConversation(pid);
                 return;
             }
-            const removed = result.messagesRemoved ?? 0;
-            const freed = result.tokensRemoved ?? 0;
+            const removed = result.messagesRemoved;
+            const freed = Number(result.tokensRemoved);
             notifyCompact?.(
                 `Context compacted — removed ${removed} message${removed === 1 ? '' : 's'}, freed ~${freed} tokens`,
                 'success',
