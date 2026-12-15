@@ -17,6 +17,7 @@ import { createProjectContextMethods } from './project-context-service';
 import { createChatListMethods } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
+import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
@@ -61,6 +62,8 @@ export interface ProjectServiceDeps {
     listingDeps?: RemoteRepoListingDeps;
     /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
     chatList?: ChatListOps;
+    /** Pause / resume (UpdateProject "paused_at") and RestartProjectChat; absent = Unimplemented. */
+    pause?: ProjectPauseOps;
 }
 
 /** A workspace with every display field (ListRepos `all`). */
@@ -86,6 +89,7 @@ const UPDATABLE = new Set([
     'instructions',
     'member_chats_in_repos',
     'name',
+    'paused_at',
     'pinned',
     'project_chat_model',
     'repos',
@@ -228,6 +232,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 [repoId, create(RepoSandboxSetupSchema, { command: setup.command ?? '', copy: setup.copy ?? [] })])),
             memberChatsInRepos: file.memberChatsInRepos === true,
             pinnedFiles: file.pinnedFiles ?? [],
+            pausedAt: toTimestamp(file.pausedAt),
+            pausedChatIds: file.pausedChats ?? [],
         });
     }
 
@@ -304,6 +310,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
         },
 
+        async restartProjectChat(req) {
+            if (!req.projectId) {throw new ConnectError('project_id is required', Code.InvalidArgument);}
+            if (!deps.pause) {throw new ConnectError('restarting the project chat is not available on this server', Code.Unimplemented);}
+            if (!isRepoGroupWorkspaceId(req.projectId) || !readRepoGroup(dataDir, req.projectId)) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            try {
+                await deps.pause.restartProjectChat(req.projectId);
+            } catch (err) {
+                throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+            }
+            return {};
+        },
+
         async updateProject(req) {
             const input = req.project;
             if (!input?.id) {throw new ConnectError('project.id is required', Code.InvalidArgument);}
@@ -354,6 +372,14 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 }
             } catch (err) {
                 rethrow(err);
+            }
+            if (has('paused_at')) {
+                if (!deps.pause) {throw new ConnectError('pausing projects is not available on this server', Code.Unimplemented);}
+                try {
+                    await (input.pausedAt ? deps.pause.pause(input.id) : deps.pause.resume(input.id));
+                } catch (err) {
+                    throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+                }
             }
             // A pin or unpin lands the project on top of its new section.
             if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}

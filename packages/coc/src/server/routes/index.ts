@@ -117,7 +117,8 @@ import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-se
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
-import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
+import { createProjectPauseOps } from '../workspaces/project-pause';
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
@@ -149,7 +150,7 @@ import type { AgentProvidersRouteContext } from '../agent-providers/agent-provid
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import { resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID, resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
@@ -1399,6 +1400,30 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         };
     }
 
+    // Pause / resume / restart for projects (Projects look): holds the queues of
+    // the project and its local sandbox threads and stops running turns.
+    const sendProjectMessage = createSendMessageCapability(store, bridge);
+    const projectPause = createProjectPauseOps({
+        dataDir,
+        store,
+        pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
+        resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
+        cancelChat: processId => chatSettings.cancel(processId),
+        sendMessage: (processId, content) => sendProjectMessage({ processId, content, deliveryMode: 'enqueue' }),
+        localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
+            .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
+            .map(link => ({ workspaceId: link.workspaceId })),
+        closeWarm: async processId => {
+            await Promise.all(sdkServiceRegistry.getProviderNames()
+                .map(name => sdkServiceRegistry.get(name)?.evictWarm?.({ warmKey: processId }).catch(() => undefined)));
+        },
+        log: message => process.stderr.write(`${message}\n`),
+    });
+    // Queues start unpaused after a restart: hold paused projects' queues again.
+    void store.getWorkspaces()
+        .then(workspaces => projectPause.reapply(workspaces.map(w => w.id).filter(isRepoGroupWorkspaceId)))
+        .catch(() => undefined);
+
     // Quick Ask side-notes: per-process AI lookups on assistant chat turns.
     // Guarded by the live `features.quickAskSidenotes` admin flag (default off).
     const getQuickAskSidenotesEnabled = opts.runtimeConfigService
@@ -1554,6 +1579,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
+                pause: projectPause,
                 activeRepos: activeWorkspaceTracker,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
