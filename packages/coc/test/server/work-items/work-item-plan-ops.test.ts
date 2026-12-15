@@ -1,20 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { registerWorkItemPlanRoutes } from '../../../src/server/routes/work-item-plan-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
+import { createWorkItemPlanOps } from '../../../src/server/work-items/work-item-plan-ops';
 import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { safeRm } from '../../helpers/safe-rm';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 let workspaces: any[] = [];
 
 const processStore = {
@@ -25,60 +23,24 @@ const processStore = {
     },
 } as any;
 
-function makeServer(
+function makeOps(
     refineWithAI?: (plan: string, desc: string, title: string, instructions?: string) => Promise<string>,
     workflowEnabled = false,
-): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({ routes, workItemStore: store, processStore });
-    registerWorkItemPlanRoutes({ routes, workItemStore: store, processStore, refineWithAI, getWorkflowEnabled: () => workflowEnabled });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({ workItemStore: store, processStore }));
+    Object.assign(ops, createWorkItemPlanOps({ workItemStore: store, processStore, refineWithAI, getWorkflowEnabled: () => workflowEnabled }));
+    return ops;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
-}
 
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
 
 async function request(
     method: string,
     urlPath: string,
     body?: unknown,
 ): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const opts: http.RequestOptions = {
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        };
-        const req = http.request(opts, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = null;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (body) req.write(JSON.stringify(body));
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 const REPO_ID = 'test-repo';
@@ -90,10 +52,9 @@ describe('Work Item Plan Routes', () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-plan-routes-'));
         workspaces = [];
         store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir), scopeResolver: createWorkItemStorageScopeResolver(processStore) });
-        server = makeServer(async (plan, desc, title) => {
+        ops = makeOps(async (plan, desc, title) => {
             return `# Refined Plan for: ${title}\n\n${plan}\n\n## AI Additions\n- Error handling\n- Tests`;
         });
-        await startServer();
 
         // Create a work item to test plan operations
         const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, {
@@ -104,7 +65,6 @@ describe('Work Item Plan Routes', () => {
     });
 
     afterEach(async () => {
-        await stopServer();
         await safeRm(tmpDir);
     });
 
@@ -347,9 +307,7 @@ describe('Work Item Plan Routes', () => {
         });
 
         it('compares two local-only work item versions when workflow is enabled', async () => {
-            await stopServer();
-            server = makeServer(undefined, true);
-            await startServer();
+            ops = makeOps(undefined, true);
             const item = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, { title: 'Compare item' });
             await request('PUT', `/api/workspaces/${REPO_ID}/work-items/${item.body.id}/plan`, { content: 'one\ntwo\nthree' });
             await request('PUT', `/api/workspaces/${REPO_ID}/work-items/${item.body.id}/plan`, { content: 'one\nTWO\nthree\nfour' });
@@ -369,9 +327,7 @@ describe('Work Item Plan Routes', () => {
         });
 
         it('restores an older local-only goal version by creating a new current version', async () => {
-            await stopServer();
-            server = makeServer(undefined, true);
-            await startServer();
+            ops = makeOps(undefined, true);
             const item = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, {
                 title: 'Goal item',
                 type: 'goal',
@@ -413,9 +369,7 @@ describe('Work Item Plan Routes', () => {
         });
 
         it('rejects workflow version actions for remote-backed items', async () => {
-            await stopServer();
-            server = makeServer(undefined, true);
-            await startServer();
+            ops = makeOps(undefined, true);
             const item = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, { title: 'Remote item' });
             await store.updateWorkItem(item.body.id, {
                 githubMirror: {
@@ -448,13 +402,11 @@ describe('Work Item Plan Routes', () => {
         });
 
         it('forwards instructions to refineWithAI callback', async () => {
-            await stopServer();
             const received: string[] = [];
-            server = makeServer(async (plan, desc, title, instructions) => {
+            ops = makeOps(async (plan, desc, title, instructions) => {
                 received.push(instructions ?? '');
                 return `# Plan\n${plan}\nInstructions used: ${instructions}`;
             });
-            await startServer();
             const item = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, { title: 'Instr test' });
             await request('PUT', `/api/workspaces/${REPO_ID}/work-items/${item.body.id}/plan`, { content: 'Base plan' });
 
@@ -482,11 +434,9 @@ describe('Work Item Plan Routes', () => {
 
     describe('POST /plan/refine without AI', () => {
         it('returns 400 when AI is not available', async () => {
-            await stopServer();
-            server = makeServer(undefined); // no AI
-            await startServer();
+            ops = makeOps(undefined); // no AI
 
-            // Create item and plan in new server instance
+            // Create item and plan in new ops instance
             const item = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, {
                 title: 'No AI item',
             });

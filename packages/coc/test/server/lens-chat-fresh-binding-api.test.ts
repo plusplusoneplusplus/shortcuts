@@ -4,8 +4,9 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
-import { registerWorkItemChatRoutes } from '../../src/server/routes/api-work-item-chat-routes';
-import type { ApiRouteContext } from '../../src/server/routes/api-shared';
+import { createWorkItemChatBindingOps } from '../../src/server/work-items/work-item-chat-binding-ops';
+import type { WorkItemOps } from '../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from './helpers/work-item-ops-request';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
@@ -31,10 +32,20 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     };
 });
 
-function request(
+/** Work item chat bindings are served only by WorkItemService; their URLs call its ops. */
+let workItemOps: Partial<WorkItemOps> | undefined;
+
+async function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; json: () => any }> {
+    if (new URL(url).pathname.includes('/work-item-chat-bindings')) {
+        const parsed = new URL(url);
+        const answer = await callWorkItemOp(workItemOps!, options.method || 'GET', parsed.pathname + parsed.search,
+            options.body ? JSON.parse(options.body) : undefined);
+        const bodyStr = answer.status === 204 ? '' : JSON.stringify(answer.body);
+        return { status: answer.status, body: bodyStr, json: () => JSON.parse(bodyStr) };
+    }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -87,8 +98,7 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
-        // Work item chat bindings are served only by WorkItemService; mount their handlers directly.
-        registerWorkItemChatRoutes({ routes, store, db } as unknown as ApiRouteContext);
+        workItemOps = createWorkItemChatBindingOps({ store, db });
         // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
         registerGitRestRoutes(routes, { store, db });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });

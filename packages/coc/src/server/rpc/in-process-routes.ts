@@ -1,7 +1,10 @@
 import * as http from 'http';
 import { Socket } from 'net';
-import { Code, ConnectError } from '@connectrpc/connect';
+import { ConnectError } from '@connectrpc/connect';
 import type { Route } from '../types';
+import { connectCodeForStatus } from './api-error';
+
+export { connectCodeForStatus };
 
 /**
  * Runs route handlers that are no longer served over HTTP, in process.
@@ -21,16 +24,6 @@ export interface InProcessRoutes {
 export interface InProcessAnswer {
     status: number;
     body: unknown;
-}
-
-/** Maps an HTTP error status to the Connect code the RPC services use. */
-export function connectCodeForStatus(status: number): Code {
-    return status === 404 ? Code.NotFound
-        : status === 400 ? Code.InvalidArgument
-            : status === 403 ? Code.PermissionDenied
-                : status === 409 ? Code.FailedPrecondition
-                    : status === 501 ? Code.Unimplemented
-                        : status === 502 || status === 503 ? Code.Unavailable : Code.Internal;
 }
 
 function findRoute(routes: readonly Route[], method: string, pathname: string): { route: Route; match?: RegExpMatchArray } | undefined {

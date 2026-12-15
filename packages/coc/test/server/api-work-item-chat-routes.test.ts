@@ -1,12 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import * as http from 'http';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import { registerWorkItemChatRoutes } from '../../src/server/routes/api-work-item-chat-routes';
-import type { ApiRouteContext } from '../../src/server/routes/api-shared';
-import type { Route } from '../../src/server/types';
+import { createWorkItemChatBindingOps } from '../../src/server/work-items/work-item-chat-binding-ops';
+import type { WorkItemOps } from '../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from './helpers/work-item-ops-request';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 
@@ -30,42 +27,21 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     };
 });
 
-function request(
+/** Work item chat bindings are served only by WorkItemService; this calls their ops by the old URLs. */
+let workItemOps: Partial<WorkItemOps> | undefined;
+
+async function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                    const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: bodyStr,
-                        json: () => JSON.parse(bodyStr),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        if (options.body) { req.write(options.body); }
-        req.end();
-    });
+    const parsed = new URL(url);
+    const answer = await callWorkItemOp(workItemOps!, options.method || 'GET', parsed.pathname + parsed.search,
+        options.body ? JSON.parse(options.body) : undefined);
+    const bodyStr = answer.status === 204 ? '' : JSON.stringify(answer.body);
+    return { status: answer.status, body: bodyStr, json: () => JSON.parse(bodyStr) };
 }
 
 describe('Work-Item-Chat Binding API endpoints', () => {
-    let server: http.Server;
-    let port: number;
     let store: MockProcessStore;
     let db: Database;
 
@@ -85,22 +61,14 @@ describe('Work-Item-Chat Binding API endpoints', () => {
             { id: OTHER_WORKSPACE_ID, name: 'Other Repo', rootPath: '/other/repo', remoteUrl: 'https://github.com/owner/other.git' },
         ]);
 
-        const routes: Route[] = [];
-        registerApiRoutes(routes, store, undefined, undefined, undefined, db);
-        // Work item chat bindings are served only by WorkItemService; mount their handlers directly.
-        registerWorkItemChatRoutes({ routes, store, db } as unknown as ApiRouteContext);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handleRequest);
-        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-        port = (server.address() as any).port;
+        workItemOps = createWorkItemChatBindingOps({ store, db });
     });
 
     afterAll(async () => {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
         db.close();
     });
 
-    const base = () => `http://127.0.0.1:${port}`;
+    const base = () => 'http://localhost';
     const api = (workspaceId: string, wsPath: string) => `${base()}/api/workspaces/${workspaceId}/${wsPath}`;
     const originApi = (originPath: string) => `${base()}/api/origins/${ORIGIN_ID}/${originPath}`;
 

@@ -3,17 +3,16 @@ import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
 const SYNC_LINK = {
     provider: 'github',
@@ -35,60 +34,23 @@ const SYNC_LINK = {
     },
 };
 
-function makeServer(processStore: any = { getWorkspaces: async () => [] }): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({ routes, workItemStore: store, processStore });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+function makeOps(processStore: any = { getWorkspaces: async () => [] }): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({ workItemStore: store, processStore }));
+    return ops;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
-}
 
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
 
 async function request(
     method: string,
     urlPath: string,
     body?: unknown,
 ): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const opts: http.RequestOptions = {
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        };
-        const req = http.request(opts, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = null;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (body) req.write(JSON.stringify(body));
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 async function restartWithOriginScopedServer(): Promise<void> {
-    await stopServer();
     store = new SqliteWorkItemStore({
         dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: repoId => {
@@ -124,20 +86,17 @@ async function restartWithOriginScopedServer(): Promise<void> {
         ],
         updateWorkspace: async () => undefined,
     };
-    server = makeServer(processStore);
-    await startServer();
+    ops = makeOps(processStore);
 }
 
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-routes-'));
     store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
-    server = makeServer();
-    await startServer();
+    ops = makeOps();
 });
 
 afterEach(async () => {
-    await stopServer();
     clearWorkItemResponseCache();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });

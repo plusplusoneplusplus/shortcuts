@@ -1,17 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { registerWorkItemAiRoutes, MAX_CLARIFICATION_ROUNDS } from '../../../src/server/routes/work-item-ai-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
+import { createWorkItemAiOps, MAX_CLARIFICATION_ROUNDS } from '../../../src/server/work-items/work-item-ai-ops';
 import type {
     GenerateNewItemDraftFn,
     GenerateImproveItemDraftFn,
     AiDraftResponse,
-} from '../../../src/server/routes/work-item-ai-routes';
+} from '../../../src/server/work-items/work-item-ai-ops';
 import { SqliteWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
@@ -21,8 +20,7 @@ import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 let aiAuthoringEnabled = false;
 let workflowEnabled = false;
 
@@ -46,14 +44,13 @@ function testProcessStore() {
     } as any;
 }
 
-function makeServer(
+function makeOps(
     generateNewItemDraft?: GenerateNewItemDraftFn,
     generateImproveItemDraft?: GenerateImproveItemDraftFn,
-): http.Server {
-    const routes: Route[] = [];
+): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
     const processStore = testProcessStore();
-    registerWorkItemAiRoutes({
-        routes,
+    Object.assign(ops, createWorkItemAiOps({
         workItemStore: store,
         processStore,
         getAiAuthoringEnabled: () => aiAuthoringEnabled,
@@ -61,67 +58,31 @@ function makeServer(
         getHierarchyEnabled: () => false,
         generateNewItemDraft,
         generateImproveItemDraft,
-    });
+    }));
     // Also register CRUD routes so we can create test fixtures
-    registerWorkItemRoutes({ routes, workItemStore: store, processStore });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+    Object.assign(ops, createWorkItemCrudOps({ workItemStore: store, processStore }));
+    return ops;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
-}
 
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
 
 async function request(
     method: string,
     urlPath: string,
     body?: unknown,
 ): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const opts: http.RequestOptions = {
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        };
-        const req = http.request(opts, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = null;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        const requestBody = (
-            method === 'POST' &&
-            urlPath.startsWith(`/api/origins/${ORIGIN_ID}/work-items`) &&
-            urlPath.includes('/ai-draft') &&
-            body &&
-            typeof body === 'object' &&
-            !Array.isArray(body) &&
-            !Object.prototype.hasOwnProperty.call(body, 'workspaceId')
-        )
-            ? { ...(body as Record<string, unknown>), workspaceId: REPO_ID }
-            : body;
-        if (requestBody) req.write(JSON.stringify(requestBody));
-        req.end();
-    });
+    const requestBody = (
+        method === 'POST' &&
+        urlPath.startsWith(`/api/origins/${ORIGIN_ID}/work-items`) &&
+        urlPath.includes('/ai-draft') &&
+        body &&
+        typeof body === 'object' &&
+        !Array.isArray(body) &&
+        !Object.prototype.hasOwnProperty.call(body, 'workspaceId')
+    )
+        ? { ...(body as Record<string, unknown>), workspaceId: REPO_ID }
+        : body;
+    return callWorkItemOp(ops!, method, urlPath, requestBody);
 }
 
 const DRAFT_RESPONSE: AiDraftResponse = {
@@ -154,15 +115,13 @@ describe('Work Item AI Routes', () => {
             dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
-        server = makeServer(
+        ops = makeOps(
             async () => DRAFT_RESPONSE,
             async () => DRAFT_RESPONSE,
         );
-        await startServer();
     });
 
     afterEach(async () => {
-        await stopServer();
         await store.drainWrites();
         await fs.rm(tmpDir, { recursive: true, force: true });
     });
@@ -245,9 +204,7 @@ describe('Work Item AI Routes', () => {
             });
 
             it('returns 503 when no generator is injected', async () => {
-                await stopServer();
-                server = makeServer(undefined, undefined);
-                await startServer();
+                ops = makeOps(undefined, undefined);
 
                 const res = await request('POST', AI_DRAFT_PATH, {
                     prompt: 'Build a login page',
@@ -266,9 +223,7 @@ describe('Work Item AI Routes', () => {
             });
 
             it('returns a clarification response when generator returns clarification', async () => {
-                await stopServer();
-                server = makeServer(async () => CLARIFICATION_RESPONSE, async () => DRAFT_RESPONSE);
-                await startServer();
+                ops = makeOps(async () => CLARIFICATION_RESPONSE, async () => DRAFT_RESPONSE);
 
                 const res = await request('POST', AI_DRAFT_PATH, {
                     prompt: 'Build a login page',
@@ -281,12 +236,10 @@ describe('Work Item AI Routes', () => {
 
             it('passes clarificationCount and clarificationAnswers to the generator', async () => {
                 const capturedCtx: any[] = [];
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     async (ctx) => { capturedCtx.push(ctx); return DRAFT_RESPONSE; },
                     async () => DRAFT_RESPONSE,
                 );
-                await startServer();
 
                 await request('POST', AI_DRAFT_PATH, {
                     prompt: 'Build a login page',
@@ -299,12 +252,10 @@ describe('Work Item AI Routes', () => {
 
             it('passes workspaceId to the generator', async () => {
                 const capturedCtx: any[] = [];
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     async (ctx) => { capturedCtx.push(ctx); return DRAFT_RESPONSE; },
                     async () => DRAFT_RESPONSE,
                 );
-                await startServer();
 
                 await request('POST', AI_DRAFT_PATH, {
                     prompt: 'Build a login page',
@@ -323,16 +274,14 @@ describe('Work Item AI Routes', () => {
             });
 
             it('returns draft when clarificationCount reaches MAX and generator returns clarification', async () => {
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     // Generator insists on clarification even at the limit
                     async () => CLARIFICATION_RESPONSE,
                     async () => DRAFT_RESPONSE,
                 );
-                await startServer();
 
                 // At the last allowed round (MAX - 1), if generator still returns clarification
-                // the server should reject it (500 — generator violated the contract)
+                // the ops should reject it (500 — generator violated the contract)
                 const res = await request('POST', AI_DRAFT_PATH, {
                     prompt: 'Build a login page',
                     clarificationCount: MAX_CLARIFICATION_ROUNDS - 1,
@@ -380,9 +329,7 @@ describe('Work Item AI Routes', () => {
             });
 
             it('returns 500 when no generator is injected', async () => {
-                await stopServer();
-                server = makeServer(undefined, undefined);
-                await startServer();
+                ops = makeOps(undefined, undefined);
 
                 const res = await request('POST', aiImprovePath(workItemId), {
                     prompt: 'Improve this work item',
@@ -400,12 +347,10 @@ describe('Work Item AI Routes', () => {
 
             it('passes correct context to the generator', async () => {
                 const capturedCtx: any[] = [];
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     async () => DRAFT_RESPONSE,
                     async (ctx) => { capturedCtx.push(ctx); return DRAFT_RESPONSE; },
                 );
-                await startServer();
 
                 await request('POST', aiImprovePath(workItemId), {
                     prompt: 'Improve it',
@@ -419,12 +364,10 @@ describe('Work Item AI Routes', () => {
 
             it('defaults targets to [fields, goal] when omitted', async () => {
                 const capturedCtx: any[] = [];
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     async () => DRAFT_RESPONSE,
                     async (ctx) => { capturedCtx.push(ctx); return DRAFT_RESPONSE; },
                 );
-                await startServer();
 
                 await request('POST', aiImprovePath(workItemId), {
                     prompt: 'Improve it',
@@ -441,12 +384,10 @@ describe('Work Item AI Routes', () => {
             });
 
             it('surfaces generator errors without silently swallowing them', async () => {
-                await stopServer();
-                server = makeServer(
+                ops = makeOps(
                     async () => DRAFT_RESPONSE,
                     async () => { throw new Error('LLM service unavailable'); },
                 );
-                await startServer();
 
                 const res = await request('POST', aiImprovePath(workItemId), {
                     prompt: 'Improve it',
@@ -563,9 +504,7 @@ describe('Work Item AI Routes', () => {
 
             it('returns clarification without persisting a version', async () => {
                 workflowEnabled = true;
-                await stopServer();
-                server = makeServer(async () => DRAFT_RESPONSE, async () => CLARIFICATION_RESPONSE);
-                await startServer();
+                ops = makeOps(async () => DRAFT_RESPONSE, async () => CLARIFICATION_RESPONSE);
 
                 const res = await request('POST', aiApplyPath(workItemId), {
                     prompt: 'Draft this item',
@@ -581,9 +520,7 @@ describe('Work Item AI Routes', () => {
             it('rejects stale base snapshots before invoking the generator', async () => {
                 workflowEnabled = true;
                 const improve = vi.fn<GenerateImproveItemDraftFn>(async () => DRAFT_RESPONSE);
-                await stopServer();
-                server = makeServer(async () => DRAFT_RESPONSE, improve);
-                await startServer();
+                ops = makeOps(async () => DRAFT_RESPONSE, improve);
 
                 const updated = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/${workItemId}`, {
                     description: 'User edited before AI apply',
