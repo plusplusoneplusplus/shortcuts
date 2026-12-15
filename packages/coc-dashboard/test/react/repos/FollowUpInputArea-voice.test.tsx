@@ -4,6 +4,7 @@
  * tools into the ⋯ overflow menu.
  */
 /* @vitest-environment jsdom */
+import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -44,7 +45,7 @@ vi.mock('../../../src/react/features/chat/hooks/useContainerWidth', () => ({
 vi.mock('../../../src/react/api/cocClient', () => {
     const client = () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
-        processes: { patchMetadata: vi.fn().mockResolvedValue({ process: { metadata: {} } }) },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(vi.fn().mockResolvedValue({ process: { metadata: {} } }))(req) },
         preferences: { getLlmToolsConfig: vi.fn().mockResolvedValue({ tools: [], disabledLlmTools: [], conversationRetrievalAvailable: false }) },
     });
     return { getCocClientFor: client, getSpaCocClient: client };

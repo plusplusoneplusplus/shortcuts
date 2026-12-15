@@ -34,7 +34,6 @@ export * from './canvases-compat';
 export * from './chat-list-compat';
 export * from './chat-messages-compat';
 export * from './chat-reads-compat';
-export * from './chat-settings-compat';
 export * from './client';
 export * from './commands';
 export * from './comment-ids';

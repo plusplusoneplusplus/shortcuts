@@ -1011,6 +1011,17 @@ describe('mock CoC server: chat parity features', () => {
         expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
     });
 
+    it('retries a photo-only message with empty text', async () => {
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'p.png', mimeType: 'image/png', data: new Uint8Array([1]) }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        await expect(chats().updateMessage({ message: { id: messages[1].id, chatId: id }, updateMask: { paths: ['text'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id }, updateMask: { paths: ['text'] } });
+        expect(retried.message?.attachments.map(a => a.name)).toEqual(['p.png']);
+    });
+
     it('retries, edits with a removal event, and forks at a message', async () => {
         const made = await chats().createChat({ text: 'first' });
         const id = made.chat!.id;

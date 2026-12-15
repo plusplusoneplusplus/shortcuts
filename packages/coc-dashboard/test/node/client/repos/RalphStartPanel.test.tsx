@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { metadataPatchVia } from '../../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
@@ -33,7 +34,7 @@ vi.mock('../../../../src/react/repos/cloneRouting', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../src/react/repos/cloneRouting')>();
     return {
         ...actual,
-        useCocClient: () => ({ processes: { patchMetadata: mockPatchMetadata } }),
+        useCocClient: () => ({ chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) } }),
     };
 });
 

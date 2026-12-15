@@ -12,7 +12,9 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui/cn';
 import { formatTokenCount, type ContextAutoCompact, type ContextAutoCompactStatus } from '../../ui/ContextUsagePopover';
 import { formatThresholdInput, parseThresholdInput } from '../../utils/autoCompactThreshold';
-import { chatSettings } from '../../api/chatSettings';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { AutoCompact } from '@plusplusoneplusplus/coc-api';
+import { chatRpc } from '../../api/chatRpc';
 
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
@@ -26,6 +28,18 @@ export function isJobManagedChat(metadata: { workspaceId?: unknown; mode?: unkno
     const job = metadata?.sentinelScheduledJob as { jobId?: unknown; processId?: unknown; workspaceId?: unknown } | undefined;
     return !!job && typeof job.jobId === 'string' && typeof job.processId === 'string'
         && job.workspaceId === metadata?.workspaceId && (metadata?.mode === 'ask' || metadata?.mode === 'autopilot');
+}
+
+/** The panel's state from the Chat's auto_compact field. */
+export function autoCompactState(auto: AutoCompact | undefined): ProcessAutoCompactState {
+    if (!auto) {return { enabled: false, thresholdTokens: 0 };}
+    const at = auto.lastAt ? timestampDate(auto.lastAt).toISOString() : '';
+    return {
+        enabled: auto.enabled,
+        thresholdTokens: Number(auto.thresholdTokens),
+        ...(auto.pausedReason ? { paused: { reason: auto.pausedReason as 'failures' | 'unsupported', at } } : {}),
+        ...(auto.lastOutcome ? { lastResult: { outcome: auto.lastOutcome as NonNullable<ProcessAutoCompactState['lastResult']>['outcome'], at, ...(auto.lastError ? { error: auto.lastError } : {}) } } : {}),
+    };
 }
 
 function validState(state: ProcessAutoCompactState | undefined): ProcessAutoCompactState | undefined {
@@ -200,7 +214,6 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
     const dirty = () => !!session.draft && (session.draft.enabled !== (session.saved?.enabled ?? false)
         || parseThresholdInput(session.draft.threshold) !== (session.saved?.thresholdTokens ?? AUTO_COMPACT_THRESHOLD_DEFAULT));
     const notify = () => { if (active.current === session) render(value => value + 1); };
-    const query = workspaceId ? { workspace: workspaceId } : undefined;
 
     async function save() {
         if (active.current !== session || !available || jobManaged || readOnly || !processId) return;
@@ -215,7 +228,11 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         session.saveState = { kind: 'saving' };
         notify();
         try {
-            const { autoCompact } = await chatSettings(client).updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
+            const { chat } = await chatRpc(client).updateChat({
+                chat: { id: processId, autoCompact: { enabled: submitted.enabled, thresholdTokens: BigInt(Math.trunc(tokens)) } },
+                updateMask: { paths: ['auto_compact'] },
+            });
+            const autoCompact = autoCompactState(chat?.autoCompact);
             if (active.current !== session) return;
             session.saved = autoCompact;
             if (session.draft?.enabled === submitted.enabled && session.draft.threshold === submitted.threshold
@@ -245,8 +262,8 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         try {
             if (kind === 'cancel') await onCancelQueued();
             else {
-                const { autoCompact } = await chatSettings(client).resumeAutoCompact(processId, query);
-                if (active.current === session) onState(autoCompact);
+                const { chat } = await chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['auto_compact.paused'] } });
+                if (active.current === session) onState(autoCompactState(chat?.autoCompact));
             }
         } catch (error) {
             if (active.current === session) session.actionError = `Could not ${kind}: ${getSpaCocClientErrorMessage(error, 'Request failed.')}`;
