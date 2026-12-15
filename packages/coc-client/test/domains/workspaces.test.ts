@@ -3,7 +3,7 @@ import { WorkspacesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('WorkspacesClient', () => {
-  it('calls workspace list, registration, discovery, and instruction routes', async () => {
+  it('calls workspace list, registration and discovery routes', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
@@ -13,9 +13,6 @@ describe('WorkspacesClient', () => {
     await client.reportActiveWorkspace({ clientId: 'dashboard-tab', workspaceId: 'repo/a' });
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
-    await client.getInstructions('repo/a');
-    await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
-    await client.deleteInstruction('repo/a', 'ask');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces',
@@ -24,9 +21,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/active',
       '/workspaces/discover',
       '/fs/browse',
-      '/workspaces/repo%2Fa/instructions',
-      '/workspaces/repo%2Fa/instructions/ask',
-      '/workspaces/repo%2Fa/instructions/ask',
     ]);
     expect(adapter.calls[3].options).toMatchObject({
       method: 'POST',
@@ -34,21 +28,16 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[4].options?.query).toEqual({ path: 'C:\\repos' });
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
-    expect(adapter.calls[7].options).toMatchObject({
-      method: 'PUT',
-      body: { content: 'Ask carefully' },
-    });
-    expect(adapter.calls[8].options).toMatchObject({ method: 'DELETE' });
   });
 
   it('encodes workspace IDs with special characters once', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
-    await client.updateInstruction('repo/a space/雪%done', 'plan', { content: 'Plan' });
+    await client.delete('repo/a space/雪%done');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
-      '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/instructions/plan',
+      '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done',
     ]);
   });
 });

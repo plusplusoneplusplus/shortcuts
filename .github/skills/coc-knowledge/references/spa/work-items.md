@@ -146,7 +146,7 @@ the embedded fallback and closes it when selection changes.
 
 `workItems.workflow.enabled` is the disabled-by-default durable workflow gate turning
 local Work Items and Goals into the planning/execution command center. The SPA receives
-it as `workItemsWorkflowEnabled` from bootstrap config and `GET /api/config/runtime`;
+it as `workItemsWorkflowEnabled` from bootstrap config and the live runtime config (`Server.features`);
 gate UI on `isWorkItemsWorkflowEnabled()`. With it on:
 
 - The local create dialog exposes a Work Item vs Goal type selector for title-first

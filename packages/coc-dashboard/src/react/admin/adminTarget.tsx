@@ -45,6 +45,7 @@ import {
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { getServerEndpoint, fetchRemoteServers } from '../utils/serverRegistry';
+import { fetchRuntimeConfig, runtimeTargetOf } from '../api/runtimeConfig';
 
 // ── Transport seam ──────────────────────────────────────────────────────────
 
@@ -441,7 +442,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
                 fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
                 return;
             }
-            const runtime = await probe.client.request<{ features?: { serversEnabled?: boolean } }>('/config/runtime').catch(() => null);
+            const runtime = await fetchRuntimeConfig(runtimeTargetOf(probe.client)).catch(() => null);
             serversEnabled = runtime?.features?.serversEnabled === true;
         } catch (error) {
             fail(label, `${label} did not answer: ${getSpaCocClientErrorMessage(error, 'unreachable')}`);

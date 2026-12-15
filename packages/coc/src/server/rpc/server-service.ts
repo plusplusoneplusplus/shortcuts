@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import { createDelegationMethods } from './delegation-rpc';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
-import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
 import {
@@ -42,6 +42,10 @@ export interface ServerServiceDeps {
     terminals?: TerminalOps;
     /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
     voice?: VoiceOps;
+    /** The dashboard's feature flags and the config revision (Server.features, config_revision). */
+    runtime?: () => { features: Record<string, unknown>; revision: number };
+    /** Address the HTTP server is bound to. */
+    bindAddress?: string;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -127,6 +131,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         ...createDelegationMethods(deps.delegation),
         async getServer() {
             const chatCount = await deps.chatCount?.() ?? 0;
+            const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
                 server: create(ServerSchema, {
                     name: deps.getName(),
@@ -141,6 +146,9 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dashboardBuild: deps.dashboardBuild?.() ?? '',
                     chatCount: BigInt(chatCount),
                     commit: readBuildCommit(),
+                    features: runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : undefined,
+                    configRevision: BigInt(runtime?.revision ?? 0),
+                    bindAddress: deps.bindAddress ?? '',
                 }),
             });
         },

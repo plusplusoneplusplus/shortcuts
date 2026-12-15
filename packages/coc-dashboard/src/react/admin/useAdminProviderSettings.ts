@@ -109,9 +109,8 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
 
     // Provider availability + SDK install status load once on mount.
     useEffect(() => {
-        adminServer.fetch(adminServer.resolveUrl('/api/admin/providers/availability'))
-            .then(r => r.json())
-            .then((data: Record<string, { available: boolean; error?: string }>) => setProviderAvailability(data))
+        agentProvidersApi(adminServer.client).sdkAvailability()
+            .then(setProviderAvailability)
             .catch(() => { });
         loadSdkInstallStatuses();
     }, [loadSdkInstallStatuses]);

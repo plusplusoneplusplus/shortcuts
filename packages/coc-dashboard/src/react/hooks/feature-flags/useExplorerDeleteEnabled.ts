@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from '../../repos/cloneRegistry';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isExplorerDeleteEnabled } from '../../utils/config';
+import { fetchRuntimeConfig, runtimeTargetOf } from '../../api/runtimeConfig';
 
 export function useExplorerDeleteEnabled(workspaceId: string, routingRef?: string | null): {
     enabled: boolean; error: string | null;
@@ -23,7 +23,7 @@ export function useExplorerDeleteEnabled(workspaceId: string, routingRef?: strin
                     return;
                 }
                 setState({ ref, enabled: false, error: null });
-                const data = await getCocClientForWorkspace(ref).request<RuntimeDashboardConfig>('/config/runtime');
+                const data = await fetchRuntimeConfig(runtimeTargetOf(getCocClientForWorkspace(ref)));
                 if (!disposed && run === generation) {
                     setState({ ref, enabled: data.features?.explorerDeleteEnabled === true, error: null });
                 }

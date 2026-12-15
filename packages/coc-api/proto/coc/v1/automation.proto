@@ -26,6 +26,10 @@ service AutomationService {
   rpc ListDreamCards(ListDreamCardsRequest) returns (ListDreamCardsResponse);
   // Reviews a card: approve, dismiss, convert or supersede it.
   rpc UpdateDreamCard(UpdateDreamCardRequest) returns (UpdateDreamCardResponse);
+  // RefineAutomationPrompt asks a model to rewrite rough instructions into a
+  // clear prompt for a prompt automation, in the project's or repo's folder.
+  // UNAVAILABLE without an AI service, DEADLINE_EXCEEDED after 2 minutes.
+  rpc RefineAutomationPrompt(RefineAutomationPromptRequest) returns (RefineAutomationPromptResponse);
 }
 
 enum AutomationState {
@@ -212,10 +216,40 @@ message ListAutomationsResponse {
 
 message GetAutomationRequest {
   string id = 1;
+  // Also answer event_source and skipped_events (repo-event triggers).
+  bool include_events = 2;
 }
 
 message GetAutomationResponse {
   Automation automation = 1;
+  // With include_events: where the repo's events come from.
+  RepoEventSource event_source = 2;
+  // With include_events: events that matched but started no run, newest
+  // first, kept 7 days.
+  repeated RepoEventSkip skipped_events = 3;
+}
+
+// Where a repo's events come from, and whether polling works.
+message RepoEventSource {
+  // "idle" (nothing polled: no active automation here has event triggers),
+  // "ok", "unavailable" or "error".
+  string state = 1;
+  // owner/repo when resolved.
+  string repo = 2;
+  // Why polling is unavailable or failing.
+  string reason = 3;
+  google.protobuf.Timestamp last_polled_at = 4;
+}
+
+// A repo event that matched an automation's event kind but started no run.
+message RepoEventSkip {
+  google.protobuf.Timestamp at = 1;
+  string event = 2;
+  string action = 3;
+  string summary = 4;
+  string url = 5;
+  // "filtered", "duplicate", "loop-guard", "cap" or "queue-full".
+  string reason = 6;
 }
 
 message CreateAutomationRequest {
@@ -240,6 +274,10 @@ message CreateAutomationResponse {
 message UpdateAutomationRequest {
   // automation.id is required. Paths: name, triggers (replaces cron and repo
   // events; api is kept), action (whole action), state, on_failure_stop.
+  // "source" moves it between USER (the server's store) and REPO
+  // (.github/schedules/), which gives it a new id. "api_token" turns the API
+  // trigger on with a new token when automation.triggers holds an api
+  // trigger, else off; the token comes back once, in api_token.
   // Chat automations take only state (ACTIVE or PAUSED).
   Automation automation = 1;
   google.protobuf.FieldMask update_mask = 2;
@@ -247,6 +285,9 @@ message UpdateAutomationRequest {
 
 message UpdateAutomationResponse {
   Automation automation = 1;
+  // Set only when update_mask named api_token and turned it on: the bearer
+  // token for the API trigger. Only its hash is stored.
+  string api_token = 2;
 }
 
 message DeleteAutomationRequest {
@@ -346,4 +387,23 @@ message UpdateDreamCardRequest {
 
 message UpdateDreamCardResponse {
   DreamCard card = 1;
+}
+
+message RefineAutomationPromptRequest {
+  // Where it runs: a project or a repo (exactly one).
+  string project_id = 1;
+  string repo_id = 2;
+  // The rough instructions.
+  string prompt = 3;
+  // How to improve them (optional).
+  string hint = 4;
+  // Empty = the default model.
+  string model = 5;
+}
+
+message RefineAutomationPromptResponse {
+  // The refined instructions.
+  string prompt = 1;
+  // The model's answer before a wrapping code fence was stripped.
+  string raw = 2;
 }

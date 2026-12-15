@@ -1,12 +1,13 @@
 /**
  * ProviderTokensSection — Admin panel card for the Azure DevOps organization
- * and the Tavily key. Loads sanitized config via GET /api/providers/config and
- * saves via PUT /api/providers/config. GitHub accounts live in AccountsSection.
+ * and the Tavily key over SettingService (Get/UpdateIntegrationCredentials; the
+ * key is never read back). GitHub accounts live in AccountsSection.
  */
 
 import { useState, useEffect } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { useAdminDirtyGuard, useAdminServer } from './adminTarget';
+import { integrationCredentialsApi } from '../api/integrations';
 
 interface ProviderTokensSectionProps {
     onError: (msg: string) => void;
@@ -34,13 +35,12 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
     useEffect(() => {
         async function load() {
             try {
-                const data = await adminServer.client.request<{ providers?: { ado?: { orgUrl?: string }; tavily?: { hasApiKey?: boolean } } }>('/providers/config');
-                const providers = data?.providers ?? {};
-                if (providers?.ado?.orgUrl) {
-                    setAdoOrgUrlSaved(providers.ado.orgUrl);
-                    setAdoOrgUrl(providers.ado.orgUrl);
+                const credentials = await integrationCredentialsApi(adminServer.client).get();
+                if (credentials.adoOrgUrl) {
+                    setAdoOrgUrlSaved(credentials.adoOrgUrl);
+                    setAdoOrgUrl(credentials.adoOrgUrl);
                 }
-                setHasTavilyApiKey(!!providers?.tavily?.hasApiKey);
+                setHasTavilyApiKey(credentials.hasTavilyApiKey);
             } catch (err: unknown) {
                 onError(getSpaCocClientErrorMessage(err, 'Failed to load provider config'));
             }
@@ -54,10 +54,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
         setTavilyStatus('saving');
         setTavilyError('');
         try {
-            await adminServer.client.request('/providers/config', {
-                method: 'PUT',
-                body: { tavily: { apiKey: tavilyApiKey } },
-            });
+            await integrationCredentialsApi(adminServer.client).saveTavilyApiKey(tavilyApiKey);
             setTavilyApiKey('');
             setHasTavilyApiKey(true);
             setTavilyStatus('success');
@@ -74,10 +71,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
         setAdoStatus('saving');
         setAdoError('');
         try {
-            await adminServer.client.request('/providers/config', {
-                method: 'PUT',
-                body: { ado: { orgUrl: adoOrgUrl } },
-            });
+            await integrationCredentialsApi(adminServer.client).saveAdoOrgUrl(adoOrgUrl);
             setAdoOrgUrlSaved(adoOrgUrl);
             setAdoStatus('success');
             onSuccess('ADO settings saved');

@@ -251,6 +251,14 @@ message Server {
   int64 chat_count = 11;
   // Git commit this build was made from ("dev" for a source checkout).
   string commit = 12;
+  // The dashboard's feature flags and capability signals from the live
+  // config, for example {"serversEnabled": true}; servers older than this
+  // field leave it unset.
+  google.protobuf.Struct features = 13;
+  // Bumps with every config write.
+  int64 config_revision = 14;
+  // Address the HTTP server is bound to, for example "127.0.0.1".
+  string bind_address = 15;
 }
 
 message TokenCostBreakdown {

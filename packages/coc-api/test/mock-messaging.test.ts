@@ -69,4 +69,24 @@ describe('mock MessagingService', () => {
         const { notifyPolicy } = await client.updateNotifyPolicy({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true } });
         expect(notifyPolicy).toMatchObject({ groups: GroupAlerts.ALL, doNotDisturb: true });
     });
+
+    it('lists teams and channels, posts with latest replies, and posts and replies', async () => {
+        const { state, teams } = await client.listTeams({});
+        expect(state).toBe(MessagingState.READY);
+        const eng = teams.find(t => t.name === 'Engineering')!;
+        const general = eng.channels.find(c => c.name === 'General')!;
+        const { posts } = await client.listChannelPosts({ teamId: eng.id, channelId: general.id });
+        expect(posts[0].message?.text).toMatch(/CI runners/);
+        const release = posts.find(p => p.replyCount === 4)!;
+        expect(release.latestReplies.map(r => r.id)).toEqual(['c102', 'c103', 'c104']);
+        const { replies } = await client.listPostReplies({ teamId: eng.id, channelId: general.id, postId: release.message!.id });
+        expect(replies.map(r => r.id)).toEqual(['c101', 'c102', 'c103', 'c104']);
+
+        await client.sendChannelMessage({ teamId: eng.id, channelId: general.id, text: 'New post' });
+        await client.sendChannelMessage({ teamId: eng.id, channelId: general.id, replyToId: release.message!.id, text: 'Me too' });
+        const after = await client.listChannelPosts({ teamId: eng.id, channelId: general.id });
+        expect(after.posts[0].message).toMatchObject({ text: 'New post', fromMe: true });
+        expect(after.posts.find(p => p.message?.id === release.message!.id)?.latestReplies.at(-1)?.text).toBe('Me too');
+        await expect(client.sendChannelMessage({ teamId: eng.id, channelId: 'nope', text: 'x' })).rejects.toThrow(/not found/);
+    });
 });

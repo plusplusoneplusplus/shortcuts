@@ -23,41 +23,22 @@ async function navigateToAdmin(page: import('@playwright/test').Page, serverUrl:
     await expect(page.locator('[data-testid="settings-providers"]')).toBeVisible({ timeout: 5000 });
 }
 
-/** Intercept GET /api/providers/config to return the given providers shape,
- *  and PUT /api/providers/config to return 204, in a single route handler. */
-async function mockProviders(
-    page: import('@playwright/test').Page,
-    providers: Record<string, unknown>,
-): Promise<void> {
-    await page.route('**/api/providers/config', (route, req) => {
-        if (req.method() === 'GET') {
-            return route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ providers }),
-            });
-        }
-        if (req.method() === 'PUT') {
-            return route.fulfill({ status: 204, body: '' });
-        }
-        return route.continue();
-    });
-}
+const CREDENTIALS_RPC = '**/rpc/coc.v1.SettingService/*IntegrationCredentials';
 
-/** Intercept GET /api/providers/config to return the given providers shape. */
-async function mockGetProviders(
+/** Answer GetIntegrationCredentials with the given ADO org URL / Tavily state,
+ *  and UpdateIntegrationCredentials with the saved values. */
+async function mockCredentials(
     page: import('@playwright/test').Page,
-    providers: Record<string, unknown>,
+    credentials: { adoOrgUrl?: string; hasTavilyApiKey?: boolean },
 ): Promise<void> {
-    await page.route('**/api/providers/config', (route, req) => {
-        if (req.method() === 'GET') {
-            return route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ providers }),
-            });
-        }
-        return route.continue();
+    await page.route(CREDENTIALS_RPC, (route, req) => {
+        const update = req.url().endsWith('/UpdateIntegrationCredentials');
+        const body = update ? JSON.parse(req.postData() ?? '{}') : {};
+        return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ credentials: { ...credentials, ...(body.adoOrgUrl ? { adoOrgUrl: body.adoOrgUrl } : {}) } }),
+        });
     });
 }
 
@@ -72,7 +53,7 @@ test.describe('Admin: Provider Tokens section', () => {
     // ----------------------------------------------------------------
 
     test('provider tokens section renders without a GitHub token field', async ({ page, serverUrl }) => {
-        await mockGetProviders(page, {});
+        await mockCredentials(page, {});
         await navigateToAdmin(page, serverUrl);
 
         await expect(page.locator('[data-testid="provider-tokens-section-inner"]')).toBeVisible({ timeout: 5000 });
@@ -86,7 +67,7 @@ test.describe('Admin: Provider Tokens section', () => {
     // ----------------------------------------------------------------
 
     test('ADO section does not contain a PAT input', async ({ page, serverUrl }) => {
-        await mockGetProviders(page, {});
+        await mockCredentials(page, {});
         await navigateToAdmin(page, serverUrl);
 
         await expect(page.locator('[data-testid="ado-subsection"]')).toBeVisible({ timeout: 5000 });
@@ -100,26 +81,23 @@ test.describe('Admin: Provider Tokens section', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC7: ADO org URL can be saved (only orgUrl in PUT body)
+    // TC7: ADO org URL can be saved (only the org URL is written)
     // ----------------------------------------------------------------
 
-    test('saving ADO org URL sends PUT with orgUrl only', async ({ page, serverUrl }) => {
-        await mockProviders(page, {});
+    test('saving ADO org URL writes only the org URL', async ({ page, serverUrl }) => {
+        await mockCredentials(page, {});
         await navigateToAdmin(page, serverUrl);
 
         await expect(page.locator('[data-testid="ado-subsection"]')).toBeVisible({ timeout: 5000 });
 
-        const putPromise = page.waitForRequest(req =>
-            req.url().includes('/api/providers/config') && req.method() === 'PUT',
-        );
+        const putPromise = page.waitForRequest(req => req.url().endsWith('/rpc/coc.v1.SettingService/UpdateIntegrationCredentials'));
 
         await page.fill('[data-testid="ado-org-url-input"]', 'https://dev.azure.com/myorg');
         await page.click('[data-testid="ado-save-button"]');
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}');
-        expect(body).toEqual({ ado: { orgUrl: 'https://dev.azure.com/myorg' } });
-        expect((body.ado as any).token).toBeUndefined();
+        expect(body).toEqual({ updateMask: 'adoOrgUrl', adoOrgUrl: 'https://dev.azure.com/myorg' });
 
         await expect(page.locator('[data-testid="ado-save-success"]')).toBeVisible({ timeout: 5000 });
     });
@@ -129,7 +107,7 @@ test.describe('Admin: Provider Tokens section', () => {
     // ----------------------------------------------------------------
 
     test('ADO org URL is pre-filled from saved config', async ({ page, serverUrl }) => {
-        await mockGetProviders(page, { ado: { orgUrl: 'https://dev.azure.com/saved-org' } });
+        await mockCredentials(page, { adoOrgUrl: 'https://dev.azure.com/saved-org' });
         await navigateToAdmin(page, serverUrl);
 
         const input = page.locator('[data-testid="ado-org-url-input"]');
@@ -142,7 +120,7 @@ test.describe('Admin: Provider Tokens section', () => {
     // ----------------------------------------------------------------
 
     test('ADO save button is disabled when org URL is empty', async ({ page, serverUrl }) => {
-        await mockGetProviders(page, {});
+        await mockCredentials(page, {});
         await navigateToAdmin(page, serverUrl);
 
         await expect(page.locator('[data-testid="ado-subsection"]')).toBeVisible({ timeout: 5000 });

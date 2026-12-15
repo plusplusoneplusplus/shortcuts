@@ -221,9 +221,11 @@ describe('Server Integration', () => {
     describe('sse streaming', () => {
         it('uses explicit fixture defaults independently of ambient configuration', async () => {
             for (const url of [baseUrl, stubBaseUrl]) {
-                const res = await request(`${url}/api/config/runtime`);
+                const res = await request(`${url}/rpc/coc.v1.ServerService/GetServer`, {
+                    method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' },
+                });
                 expect(res.status).toBe(200);
-                const { features } = JSON.parse(res.body);
+                const { features } = JSON.parse(res.body).server;
                 expect(features.chatHistoryPagingEnabled).toBe(true);
                 expect(features.browserControlEnabled).toBe(false);
             }

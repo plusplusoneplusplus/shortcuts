@@ -2137,6 +2137,25 @@ describe('ProcessLifecycleRunner — effort tier resolved against the Auto-selec
         },
     );
 
+    it('gives an Auto chat sent without a tier the medium tier, not the CLI default model', async () => {
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
+        const task = makeAutoTask({});
+
+        await runner.run(task, makeOpts({ resolveDefaultProvider: autoResolverFor('copilot') }));
+
+        expect(task.config.model).toBe('gpt-6.1-sol');
+        expect(task.config.reasoningEffort).toBe('medium');
+    });
+
+    it('leaves a non-Auto chat without a model on the provider default', async () => {
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
+        const task = makeTask({ payload: { kind: 'chat', prompt: 'hi', workspaceId: 'ws-abc' } as any });
+
+        await runner.run(task, makeOpts({}));
+
+        expect(task.config.model).toBeUndefined();
+    });
+
     it('prefers admin-configured tiers over the hardcoded defaults', async () => {
         const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
         const task = makeAutoTask({ afterEffortTier: 'high' });
@@ -2196,15 +2215,6 @@ describe('ProcessLifecycleRunner — effort tier resolved against the Auto-selec
         }))).rejects.toThrow(/not compatible with Auto-selected provider 'codex'/);
         expect(executeByTypeFn).not.toHaveBeenCalled();
         expect(await store.getProcess(`queue_${task.id}`)).toBeUndefined();
-    });
-
-    it('leaves a task with no tier untouched', async () => {
-        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn(), 'copilot');
-        const task = makeAutoTask({});
-
-        await runner.run(task, makeOpts({ resolveDefaultProvider: autoResolverFor('claude') }));
-
-        expect(task.config.model).toBeUndefined();
     });
 
     it('ignores a non-tier string rather than indexing the tier map with it', async () => {
