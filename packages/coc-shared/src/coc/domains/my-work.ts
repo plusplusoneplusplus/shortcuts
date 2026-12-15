@@ -48,7 +48,7 @@ export interface MyWorkTaskPatch {
 /**
  * One "what changed" line from the Work Radar timeline note.
  *
- * Mirrors `TimelineEntry` in coc-api's `my-work-timeline.ts`. Every field
+ * Mirrors `TimelineEntry` in the dashboard's `features/my-work/timeline.ts`. Every field
  * but `id` and `text` is optional: the note is written by a sweep and
  * hand-edited, so the parser keeps whatever it can read off a line.
  */
