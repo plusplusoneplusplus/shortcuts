@@ -2,7 +2,7 @@
  * Opening a chat lands on the newest message and stays there while content
  * keeps growing after the first render (PR chips, relay rows, settings rows,
  * checklist cards), until the user scrolls up. An explicit turnIndex target
- * wins over the pin.
+ * and an unread ("New") divider above the viewport win over the pin.
  *
  * Before the fix the view scrolled to the bottom only when `turns` changed,
  * so anything that grew later left the last reply cut off with the
@@ -104,6 +104,42 @@ test.describe('chat opens pinned to the newest message', () => {
             await growLastMessage(page, 200);
             await page.waitForTimeout(500);
             await expect(target).toBeInViewport();
+            expect(await gap(page)).toBeGreaterThan(300);
+        } finally {
+            safeRmSync(rootPath);
+        }
+    });
+
+    test('lands on the unread divider when unread messages start above the viewport', async ({ page, serverUrl, mockAI }) => {
+        const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-bottom-pin-unread-'));
+        const wsId = `pin-unread-${Date.now().toString(36)}`;
+        try {
+            await seedWorkspace(serverUrl, wsId, 'pin', rootPath);
+            mockAI.mockSendMessage.mockResolvedValueOnce({
+                success: true, sessionId: 'sess-pin-unread',
+                response: Array.from({ length: 40 }, (_, i) => `Unread paragraph ${i}.`).join('\n\n'),
+            });
+            const task = await seedQueueTask(serverUrl, { repoId: wsId, payload: { workspaceId: wsId, prompt: 'Question' } });
+            const url = `${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(`queue_${task.id as string}`)}`;
+            await page.goto(url);
+            await expect(page.locator('.chat-message')).toHaveCount(2, { timeout: 15_000 });
+            await expect(page.locator('.streaming-indicator')).toHaveCount(0, { timeout: 15_000 });
+            await expect.poll(() => gap(page)).toBe(0);
+            await expect(page.getByTestId('unread-divider')).toHaveCount(0);
+
+            // The user last read up to just before the reply: the reply is unread.
+            await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('coc-chat-last-read:')).length)).toBeGreaterThan(0);
+            await page.evaluate(() => {
+                for (const key of Object.keys(localStorage).filter(k => k.startsWith('coc-chat-last-read:'))) {
+                    localStorage.setItem(key, String(Number(localStorage.getItem(key)) - 1));
+                }
+            });
+            await page.reload();
+            const divider = page.getByTestId('unread-divider');
+            await expect(divider).toBeInViewport({ timeout: 15_000 });
+            await growLastMessage(page, 200);
+            await page.waitForTimeout(500);
+            await expect(divider).toBeInViewport();
             expect(await gap(page)).toBeGreaterThan(300);
         } finally {
             safeRmSync(rootPath);

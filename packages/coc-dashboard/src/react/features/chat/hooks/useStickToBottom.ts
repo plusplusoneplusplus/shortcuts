@@ -22,15 +22,26 @@ function gapToBottom(el: HTMLElement): number {
     return el.scrollHeight - el.scrollTop - el.clientHeight;
 }
 
+function pinFor(node: Element | null | undefined): PinState | undefined {
+    for (let el: Element | null | undefined = node; el; el = el.parentElement) {
+        const state = pins.get(el);
+        if (state) return state;
+    }
+    return undefined;
+}
+
 /**
  * Stop pinning the chat scroller that contains `node` (or is `node`). Call it
  * before an explicit jump so late growth never pulls the view off the target.
  */
 export function releaseBottomPin(node: Element | null | undefined): void {
-    for (let el: Element | null | undefined = node; el; el = el.parentElement) {
-        const state = pins.get(el);
-        if (state) { state.pinned = false; return; }
-    }
+    const state = pinFor(node);
+    if (state) state.pinned = false;
+}
+
+/** True while the chat scroller holding `node` is still pinned to the bottom (nothing else has taken over). */
+export function isBottomPinned(node: Element | null | undefined): boolean {
+    return pinFor(node)?.pinned ?? false;
 }
 
 export function useStickToBottom(
