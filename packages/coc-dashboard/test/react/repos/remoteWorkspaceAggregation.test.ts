@@ -45,8 +45,8 @@ const remoteResponses = new Map<string, RemoteResponse>();
 const constructedBaseUrls: string[] = [];
 const summaryCalls: string[] = [];
 
-vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-client')>();
+vi.mock('../../../src/react/api/coc-client', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/react/api/coc-client')>();
     class MockCocClient {
         private readonly baseUrl: string;
         readonly workspaces: {

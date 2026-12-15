@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../../../src/react/api/coc-client';
 
 const mocks = vi.hoisted(() => ({
     getPad: vi.fn(),

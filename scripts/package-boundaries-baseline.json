@@ -3,9 +3,6 @@
   "violations": {
     "cross-package-reexport packages/coc-connector/src/core/inbound-image.ts -> @plusplusoneplusplus/coc-native": 1,
     "cross-package-reexport packages/coc-connector/src/core/types.ts -> @plusplusoneplusplus/coc-native": 1,
-    "relative-cross-package packages/coc-client/test/contract/server-harness.ts -> ../../../coc/src/config": 1,
-    "relative-cross-package packages/coc-client/test/contract/server-harness.ts -> ../../../coc/src/server": 1,
-    "relative-cross-package packages/coc-client/test/contract/server-harness.ts -> ../../../forge/src/copilot-sdk-wrapper/sdk-service-interface": 1,
     "relative-cross-package packages/coc-connector/test/core/native-types.test.ts -> ../../../coc-native/sdks/messaging-sdk/node/src/native-bindings": 1,
     "relative-cross-package packages/coc-dashboard/scripts/build.mjs -> ../../monaco-kit/src/workers.ts": 1,
     "relative-cross-package packages/coc-dashboard/test/react/ConversationTurnBubble-script-output.test.tsx -> ../../../coc/src/server/task-strategies/run-script-strategy": 1,

@@ -9,7 +9,7 @@ import {
     getSupportedReasoningEfforts,
     KNOWN_REASONING_EFFORTS,
 } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 

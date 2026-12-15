@@ -9,7 +9,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
+    BadgeCountSchema, ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
     type ChatFolder, type ChatGroupPlacement, type PinnedItem, type ProjectService,
 } from '@plusplusoneplusplus/coc-api';
 import type { ChatFolder as FolderRecord } from '../processes/chat-folders';
@@ -17,7 +17,10 @@ import { ChatListError, type ChatGroupState, type ChatListOps, type PinOrderEntr
 import { parseGroupFolderKey } from '../processes/group-folder-store';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
+    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList' | 'getBadgeCounts'>;
+
+/** Most scopes one GetBadgeCounts call may ask for. */
+export const MAX_BADGE_SCOPES = 500;
 
 const ts = (iso: string | undefined) => (iso ? timestampFromDate(new Date(iso)) : undefined);
 
@@ -47,7 +50,14 @@ async function guard<T>(run: () => Promise<T> | T): Promise<T> {
     }
 }
 
-export function createChatListMethods(ops: ChatListOps | undefined): ChatListMethods {
+/**
+ * `ralphAwaitingInput` counts a scope's Ralph sessions waiting for input
+ * (GetBadgeCounts); without it they count 0.
+ */
+export function createChatListMethods(
+    ops: ChatListOps | undefined,
+    ralphAwaitingInput?: (scopeId: string) => Promise<number>,
+): ChatListMethods {
     const need = (): ChatListOps => {
         if (!ops) {throw new ConnectError('this server has no chat list', Code.Unimplemented);}
         return ops;
@@ -102,6 +112,21 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         }),
 
         getChatList: req => guard(async () => ({ chatList: chatList(req.scopeId, req.unreadCountOnly) })),
+
+        // One call for every repo's list badges: the dashboard asked for an
+        // unread count and a Ralph count per repo, two requests each.
+        getBadgeCounts: req => guard(async () => {
+            if (req.scopeIds.length > MAX_BADGE_SCOPES) {throw new ConnectError(`at most ${MAX_BADGE_SCOPES} scope_ids`, Code.InvalidArgument);}
+            const o = need();
+            const ids = [...new Set(req.scopeIds.filter(Boolean))];
+            const ralph = await Promise.all(ids.map(id => ralphAwaitingInput ? ralphAwaitingInput(id).catch(() => 0) : 0));
+            return {
+                counts: Object.fromEntries(ids.map((id, i) => [id, create(BadgeCountSchema, {
+                    unreadCount: o.unseenCount(id),
+                    ralphAwaitingInput: ralph[i],
+                })])),
+            };
+        }),
 
         updateChatList: req => guard(async () => {
             const paths = checkMask(req.updateMask?.paths, ['pin_order', 'read_at']);

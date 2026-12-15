@@ -32,13 +32,17 @@ test.beforeAll(async () => {
                     short: [{ key: 'h', kind: 'sent', target: thread('Fix Safari export'), content: ${JSON.stringify(LONG_SUMMARY)} }],
                     brief: [{ key: 'b', kind: 'result', target: thread('Fix Safari export'), content: 'Merged.' }],
                     orchestrator: [{ key: 'o', kind: 'from', target: { orchestrator: true }, content: ${JSON.stringify(LONG_SUMMARY)} }],
+                    twoThreads: [
+                        { key: 't1', kind: 'sent', target: thread(${JSON.stringify(LONG_NAME)}), content: 'Rebase.' },
+                        { key: 't2', kind: 'sent', target: thread('Fix Safari export button in the share sheet'), content: 'Rebase.' },
+                    ],
                     folded: [
                         { key: 'f1', kind: 'sent', target: { orchestrator: true }, content: 'PR merged.' },
                         { key: 'f2', kind: 'sent', target: thread(${JSON.stringify(LONG_NAME)}), content: 'Rebase on main.' },
                     ],
                 };
                 createRoot(document.getElementById('fixture')).render(<>{Object.entries(rows).map(([id, items]) =>
-                    <div key={id} data-case={id}><RelayRow items={items} wsId="ws" /></div>)}</>);
+                    <div key={id} data-case={id}><RelayRow items={items} wsId="ws" defaultOpen={false} /></div>)}</>);
             `,
         },
         bundle: true, write: false, format: 'iife', platform: 'browser',
@@ -52,7 +56,7 @@ async function mount(page: Page, width: number) {
     await page.setContent(`<div id="fixture" style="width:${width}px"></div>`);
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
-    await expect(page.locator('[data-case]')).toHaveCount(6);
+    await expect(page.locator('[data-case]')).toHaveCount(7);
 }
 
 /** Widths of the parts of one row, and whether anything spills past the row. */
@@ -159,6 +163,29 @@ test('thread name keeps its room at a ~270px chat column; the summary gives way'
     expect(open.rowOverflow).toBeLessThanOrEqual(1);
     expect(open.chipClipped).toBe(false);
     expect(open.name).toBeGreaterThan(120);
+});
+
+test('one message to two threads keeps each comma beside the thread before it', async ({ page }) => {
+    for (const width of [270, 420, 760]) {
+        await mount(page, width);
+        const root = page.locator('[data-case="twoThreads"]');
+        const result = await root.evaluate(el => {
+            const row = el.querySelector<HTMLElement>('[data-testid="relay-row"]')!;
+            const seps = [...el.querySelectorAll<HTMLElement>('[data-testid="relay-separator"]')];
+            return {
+                overflow: row.scrollWidth - row.clientWidth,
+                seps: seps.map(sep => {
+                    const chip = sep.parentElement!.querySelector<HTMLElement>('[data-testid="relay-thread-chip"]')!.getBoundingClientRect();
+                    const box = sep.getBoundingClientRect();
+                    return { sameLine: Math.abs((box.top + box.bottom) / 2 - (chip.top + chip.bottom) / 2) < 4, gap: box.left - chip.right };
+                }),
+            };
+        });
+        expect(result.overflow, String(width)).toBeLessThanOrEqual(0);
+        expect(result.seps, String(width)).toHaveLength(1);
+        expect(result.seps[0].sameLine, String(width)).toBe(true);
+        expect(result.seps[0].gap, String(width)).toBeLessThan(4);
+    }
 });
 
 test('a wide chat column shows the thread name and the summary side by side', async ({ page }) => {

@@ -11,7 +11,7 @@
  * These are the PRIMITIVES; wiring them into individual tabs is AC-07.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { cloneWsUrl } from '../api/wsUrl';

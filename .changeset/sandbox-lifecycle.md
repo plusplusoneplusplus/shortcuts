@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": minor
-"@plusplusoneplusplus/coc-client": minor
 ---
 
 Sandbox lifecycle: cleanup never loses work, and sandboxes are safe under concurrency.

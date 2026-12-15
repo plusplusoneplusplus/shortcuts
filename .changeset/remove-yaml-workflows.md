@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": minor
-"@plusplusoneplusplus/coc-client": minor
 "@plusplusoneplusplus/coc-dashboard": minor
 "@plusplusoneplusplus/coccontainer": minor
 ---

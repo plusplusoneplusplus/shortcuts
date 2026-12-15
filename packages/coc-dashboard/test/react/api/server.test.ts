@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/server');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { adminApi, getServerInfo } from '../../../src/react/api/server';
 
 function connectResponse(body: unknown): Response {

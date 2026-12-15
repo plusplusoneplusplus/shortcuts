@@ -1,4 +1,4 @@
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { chatListApi } from '../../api/chatList';

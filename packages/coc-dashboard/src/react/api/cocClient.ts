@@ -1,4 +1,4 @@
-import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOptions, type QueryPrimitive } from '@plusplusoneplusplus/coc-client';
+import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOptions, type QueryPrimitive } from './coc-client';
 import { ConnectError } from '@connectrpc/connect';
 import { getApiBase } from '../utils/config';
 

@@ -9,7 +9,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { AutomationService, type DreamCard as DreamCardMessage, type DreamCardSchema } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { ConvertDreamCardRequest, DismissDreamCardRequest, DreamCard, DreamRunResponse, ListDreamCardsOptions, SupersedeDreamCardRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

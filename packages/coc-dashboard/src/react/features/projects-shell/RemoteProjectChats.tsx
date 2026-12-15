@@ -669,7 +669,8 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
     const controls = (
         <div className="flex flex-none items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-controls">
             {(status || (compact && busy === 'pr')) && <span role="status" className="whitespace-nowrap text-[12px]">{status ?? prLabel}</span>}
-            {!compact && chat.pullRequests?.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.name} testId="projects-sandbox-pr-link" />)}
+            {!compact && chat.pullRequests?.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.name} testId="projects-sandbox-pr-link"
+                autoFix={chat.processId ? { baseUrl: chat.baseUrl, workspaceId: chat.workspaceId, processId: chat.processId } : undefined} />)}
             {!compact && (
                 <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
                     className="h-[24px] flex-none whitespace-nowrap rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">

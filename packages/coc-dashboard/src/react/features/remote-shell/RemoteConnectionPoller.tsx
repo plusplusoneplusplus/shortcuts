@@ -1,7 +1,9 @@
 /**
- * RemoteConnectionPoller — keeps the remote status dots current. Polls the
- * server registry (`servers.list()`, answered from the server's cache, which
- * also kicks background health probes) every POLL_MS and on topology events.
+ * RemoteConnectionPoller — keeps the remote status dots current. Reads the
+ * server registry (`servers.list()`, answered from the server's cache) when
+ * the server signals a `servers` change, and on topology events; it polls
+ * every POLL_MS only while those signals are not live (the server keeps
+ * probing remotes on its own).
  * Also re-polls when `refreshKey` changes. When a server's status changes it calls `onStatusChanged` so the repo list
  * can refetch (a server that came online gets its live projects and socket).
  */
@@ -11,8 +13,11 @@ import { useEffect, useRef } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setRemoteServerStatuses } from './remoteConnectionStatus';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 
 export const REMOTE_CONNECTION_POLL_MS = 15_000;
+/** Safety re-read while the server signals server changes. */
+export const REMOTE_CONNECTION_SIGNALLED_POLL_MS = 120_000;
 
 export interface RemoteConnectionPollerProps {
     onStatusChanged?: () => void;
@@ -28,7 +33,9 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
     useEffect(() => {
         let cancelled = false;
         let first = true;
+        let polledAt = 0;
         const poll = async () => {
+            polledAt = Date.now();
             let list;
             try {
                 list = await fetchRemoteServers();
@@ -47,11 +54,18 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
         };
         pollRef.current = () => { void poll(); };
         void poll();
-        const id = setInterval(() => { if (!backgroundRefreshPaused()) void poll(); }, REMOTE_CONNECTION_POLL_MS);
+        const client = getSpaCocClient();
+        const unsubscribe = subscribeServerChanges(client, 'servers', () => { void poll(); });
+        const id = setInterval(() => {
+            if (backgroundRefreshPaused()) return;
+            if (serverChangesLive(client) && Date.now() - polledAt < REMOTE_CONNECTION_SIGNALLED_POLL_MS) return;
+            void poll();
+        }, REMOTE_CONNECTION_POLL_MS);
         const onRemoteConnect = () => { void poll(); };
         window.addEventListener('coc-remote-ws-connect', onRemoteConnect);
         return () => {
             cancelled = true;
+            unsubscribe();
             clearInterval(id);
             window.removeEventListener('coc-remote-ws-connect', onRemoteConnect);
             pollRef.current = undefined;

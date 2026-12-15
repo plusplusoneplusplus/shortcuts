@@ -38,6 +38,11 @@ describe('threadHostState', () => {
         setRemoteSocketState(arm.baseUrl, 'dropped');
         expect(threadHostState(arm)).toBe('reconnecting');
     });
+
+    it('is offline when the listing could not read the host, even while the registry says online', () => {
+        setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: 'online', baseUrl: arm.baseUrl }]);
+        expect(threadHostState({ serverId: 'arm', online: false })).toBe('offline');
+    });
 });
 
 describe('sandboxHost', () => {
@@ -70,7 +75,7 @@ describe('ThreadList host dots', () => {
 
     it('shows red for an offline machine and yellow while connecting, then blue once connected', () => {
         const rows = [item('a', 'working', { ...arm, online: false }), item('b', 'working'), item('c', 'done', { ...arm, online: false })];
-        render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const { rerender } = render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(dot('Thread a').getAttribute('data-host-state')).toBe('offline');
         expect(dot('Thread a').getAttribute('aria-label')).toBe('Machine offline');
         expect(dot('Thread b').getAttribute('data-host-state')).toBeNull();
@@ -78,6 +83,8 @@ describe('ThreadList host dots', () => {
         expect(dot('Thread c').getAttribute('data-host-state')).toBeNull();
         expect(screen.getByText('Offline · 1')).toBeTruthy();
 
+        // A listing that reached the host again; from then on the registry's live state counts.
+        rerender(<ThreadList items={[item('a', 'working', arm), rows[1], rows[2]]} taskId={null} actions={{ onOpen: vi.fn() }} />);
         act(() => { setRemoteServerStatuses([{ serverId: 'arm', label: 'ubuntu-arm', status: 'connecting', baseUrl: arm.baseUrl }]); });
         expect(dot('Thread a').getAttribute('data-host-state')).toBe('connecting');
         expect(screen.getByText('Working · 2')).toBeTruthy();

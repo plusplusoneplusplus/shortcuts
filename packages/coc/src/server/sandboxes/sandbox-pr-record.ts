@@ -20,7 +20,8 @@ import {
     type DetectedPullRequest,
 } from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { isSandboxWorkspaceId, updateSandboxRecordByWorkspace } from './sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, updateSandboxRecordByWorkspace } from './sandbox-service';
+import { bareTaskIdForProcess, recordPullRequestBindingForOrigin } from '../processes/record-pull-request-binding';
 import { sandboxRepoOriginId } from './sandbox-pr-repo';
 
 /** A PR to record: its URL and number, and the repo it lives in. */
@@ -142,6 +143,45 @@ export async function recordDetectedSandboxPullRequests(
         return recordSandboxPullRequests(store, workspaceId, detectPullRequestsInToolGroup(toolCalls));
     } catch {
         return 0;
+    }
+}
+
+/**
+ * Bind the PRs a sandbox chat opened (detected in its turns, `gh pr create`
+ * and the like) to that chat under the sandbox repo's origin, so PR repairs
+ * (auto-fix CI & conflicts) can target it. A PR already bound to another chat
+ * keeps its owner. Returns the PRs this chat owns. A no-op outside sandboxes.
+ * Never throws.
+ */
+export async function bindDetectedSandboxPullRequests(
+    store: SandboxPrRecordStore,
+    processId: string,
+    workspaceId: string | undefined,
+): Promise<Array<{ originId: string; prId: string }>> {
+    if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return [];}
+    try {
+        const record = readSandboxRecordByWorkspace(store, workspaceId);
+        if (!record) {return [];}
+        const turns = await store.getConversationTurns?.(processId);
+        if (!turns || turns.length === 0) {return [];}
+        const toolCalls = collectToolCallsFromTurns(turns);
+        if (toolCalls.length === 0) {return [];}
+        const owned: Array<{ originId: string; prId: string }> = [];
+        const seen = new Set<string>();
+        for (const pr of detectPullRequestsInToolGroup(toolCalls)) {
+            const repo = repoForPullRequest(record, pr);
+            if (!repo) {continue;}
+            const originId = sandboxRepoOriginId(record, repo);
+            const key = `${originId}#${pr.number}`;
+            if (seen.has(key)) {continue;}
+            seen.add(key);
+            const binding = recordPullRequestBindingForOrigin(store, originId, processId, pr.number, true);
+            if (binding && binding.taskId === bareTaskIdForProcess(processId)) {owned.push({ originId, prId: binding.prId });}
+        }
+        return owned;
+    } catch (err) {
+        getLogger().debug(LogCategory.AI, `[Sandboxes] Could not bind PRs for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+        return [];
     }
 }
 

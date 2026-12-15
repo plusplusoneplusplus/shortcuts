@@ -20,7 +20,7 @@ const renderer = buildSync({
         contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { CocClient } from '@plusplusoneplusplus/coc-client';
+            import { CocClient } from '../coc-dashboard/src/react/api/coc-client';
             import { createBrowserSocketRelay } from '../coc-dashboard/src/react/shared/file-path/browser-control-relay';
             import { useUnifiedPanelState } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
             import { UnifiedBrowserTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';

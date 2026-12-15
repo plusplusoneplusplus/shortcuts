@@ -45,6 +45,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
+import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
@@ -508,10 +509,15 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // local flag (the compact POST is blocking); reloads and other tabs derive it
     // from the persisted process metadata fetched via processes.get.
     const persistedCompaction = metadataProcess?.metadata?.compaction as
-        { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string } | undefined;
-    // A failed compaction leaves a quiet note until the user dismisses it; the
-    // dismissal is remembered per attempt so it doesn't come back on reload.
-    const failedCompactionKey = persistedCompaction?.state === 'failed' && persistedCompaction.error
+        { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string; completedAt?: string } | undefined;
+    // A failed compaction leaves a quiet note until the user dismisses it or
+    // newer work finishes after it; the dismissal is remembered per attempt so
+    // it doesn't come back on reload. The metadata itself is left as is.
+    const compactionFailureSuperseded = useMemo(
+        () => isCompactionFailureSuperseded(persistedCompaction, turns, metadataProcess),
+        [persistedCompaction, turns, metadataProcess],
+    );
+    const failedCompactionKey = persistedCompaction?.state === 'failed' && persistedCompaction.error && !compactionFailureSuperseded
         ? `coc:compaction-dismissed:${processId}:${persistedCompaction.taskId ?? persistedCompaction.startedAt ?? ''}`
         : undefined;
     const [dismissedCompactionKey, setDismissedCompactionKey] = useState<string | undefined>(undefined);

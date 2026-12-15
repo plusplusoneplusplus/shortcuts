@@ -318,6 +318,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-pull-requests-enabled',
             },
         }),
+        /** Project threads auto-fix CI failures and merge conflicts on the PRs they open. Default on. */
+        autoRepairProjectThreads: bool({
+            default: true, runtime: 'live',
+            ui: {
+                group: 'devTools', order: 31, label: 'Auto-fix project thread PRs',
+                hint: 'When a project thread opens a pull request, turn on Auto-fix CI & conflicts for it: failing checks and merge conflicts that block merging are sent back to that thread to fix, with a retry limit. Turning it off for one PR keeps it off. Works for GitHub and Azure DevOps.',
+                testId: 'toggle-pull-requests-auto-repair-project-threads',
+            },
+        }),
     },
     /** Servers configuration (multi-server connection manager). */
     servers: {

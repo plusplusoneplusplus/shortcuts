@@ -27,8 +27,9 @@ export function topicsOfServerMessage(message: { type: string }): ChangeTopic[] 
         // A project's updated_at and needs_you_count come from its chats.
             return ['chats', 'projects'];
         case 'workspace-topology-changed':
-        case 'server-topology-changed':
             return ['chats', 'projects', 'sandboxes'];
+        case 'server-topology-changed':
+            return ['chats', 'projects', 'sandboxes', 'servers'];
         case 'project-order-changed':
             return ['projects'];
         default:

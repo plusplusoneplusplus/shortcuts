@@ -43,6 +43,7 @@ import {
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { sandboxRepoOriginId, selectSandboxPullRequestRepo } from '../sandboxes/sandbox-pr-repo';
 import { recordSandboxRepoPullRequest } from '../sandboxes/sandbox-pr-record';
+import { autoArmPrRepair, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
 
 export const CREATE_PULL_REQUEST_TOOL_NAME = 'create_pull_request';
 
@@ -59,6 +60,8 @@ export interface CreatePullRequestToolDeps {
     store: PrBindingWriterStore;
     /** Late-bound, absent when trigger infrastructure is unavailable. */
     getCreateTrigger?: () => CreateTriggerFn | undefined;
+    /** Live setting: project threads get auto-fix (CI & conflicts) unless `autoFix: false`. Defaults on. */
+    autoRepairProjectThreads?: () => boolean;
     /** Injectable service (tests). Defaults to the shared create-PR service. */
     createPullRequest?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Reads a sandbox repo's `origin` remote (tests). Defaults to the shared PR Git operations. */
@@ -113,7 +116,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 body: { type: 'string', description: 'Markdown explaining what changed, why, and material validation/limitations; omit SHA manifests and internal automation bookkeeping unless requested (keep exact SHAs in tool arguments/job evidence).' },
                 base: { type: 'string', description: 'Target branch. Defaults to the repo\'s default branch.' },
                 draft: { type: 'boolean', description: 'Open as a draft PR. Default false.' },
-                autoFix: { type: 'boolean', description: 'Opt into Auto-fix CI & conflicts: authorize validated repairs, commits and pushes to this existing PR in its owner conversation, including green-CI merge conflicts. Explicit true upgrades a CI-only monitor; false/omitted preserves its scope. Set true only with user authorization for both CI and conflict repairs; does not bypass approvals or auto-merge policy.' },
+                autoFix: { type: 'boolean', description: 'Opt into Auto-fix CI & conflicts: authorize validated repairs, commits and pushes to this existing PR in its owner conversation, including green-CI merge conflicts. Explicit true upgrades a CI-only monitor; false/omitted preserves its scope. Set true only with user authorization for both CI and conflict repairs; does not bypass approvals or auto-merge policy. In a project thread, omitting it turns Auto-fix CI & conflicts on by default (once per PR); pass false to opt out.' },
                 autoMerge: { type: 'boolean', description: 'Turn on auto-merge. Default false. Set true only when authorized by the user, including invoking a skill with a documented auto-merge default; pass false when the user disables it.' },
                 mergeMethod: { type: 'string', enum: [...MERGE_METHODS], description: 'Auto-merge method. Default "merge".' },
                 commits: {
@@ -259,6 +262,19 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                     if (trigger.event.monitor === 'ci-failure') autoFix.scope = trigger.event.repairScope ?? 'ci';
                 } catch (err) {
                     autoFix.warning = err instanceof Error ? err.message : String(err);
+                }
+            } else if (a.autoFix === undefined && binding && binding.taskId === bareTaskIdForProcess(deps.processId)
+                && isProjectThreadWorkspace(deps.workspaceId)) {
+                // Project threads own their PRs: auto-fix CI and merge conflicts by default.
+                const armed = await autoArmPrRepair({
+                    getDatabase: deps.store.getDatabase?.bind(deps.store),
+                    createTrigger: deps.getCreateTrigger?.(),
+                    enabled: deps.autoRepairProjectThreads,
+                }, deps.workspaceId, deps.processId, { originId: binding.originId, prId: binding.prId });
+                if (armed.armed) {
+                    autoFix.enabled = armed.trigger.status === 'active';
+                    autoFix.triggerId = armed.trigger.id;
+                    if (armed.trigger.event.monitor === 'ci-failure') autoFix.scope = armed.trigger.event.repairScope ?? 'ci';
                 }
             }
             return { success: true, ...result, bound: binding?.taskId === bareTaskIdForProcess(deps.processId), autoFix };

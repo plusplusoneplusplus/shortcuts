@@ -34,7 +34,7 @@ function fixture() {
     pkg(root, 'core', { name: '@plusplusoneplusplus/core', exports: { '.': './dist/index.js', './util': './dist/util.js', './features/*': './dist/features/*.js' } });
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
     pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
-    pkg(root, 'coc-client', { name: '@plusplusoneplusplus/coc-client' });
+    pkg(root, 'coc-api', { name: '@plusplusoneplusplus/coc-api' });
     pkg(root, 'coc-dashboard', { name: '@plusplusoneplusplus/coc-dashboard' });
     pkg(root, 'sub', { name: '@plusplusoneplusplus/sub' });
     write(root, '.gitmodules', '[submodule "packages/sub"]\n\tpath = packages/sub\n\turl = https://example.invalid/sub.git\n');
@@ -101,7 +101,7 @@ test('scan reports each kind of boundary violation', (t) => {
         "import { d } from '../../core/src/d';",
     ].join('\n'));
     write(root, 'packages/coc-dashboard/src/view.tsx', [
-        "import { api } from '@plusplusoneplusplus/coc-client';",
+        "import { api } from '@plusplusoneplusplus/coc-api';",
         "import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';",
         "import { helper } from './helper';",
         "import { core } from '@plusplusoneplusplus/core';",
@@ -111,7 +111,7 @@ test('scan reports each kind of boundary violation', (t) => {
     write(root, 'packages/coc/src/server/spa/index.ts', "import { t } from '../tasks/task-types';\n");
     write(root, 'packages/core/src/index.ts', "export { x } from './x';\nexport * from '@plusplusoneplusplus/core';\n");
     write(root, 'packages/app/src/reexport.ts', "export { a } from '@plusplusoneplusplus/core';\n");
-    write(root, 'packages/coc/src/server/reexport.ts', "export type { Api } from '@plusplusoneplusplus/coc-client';\n");
+    write(root, 'packages/coc/src/server/reexport.ts', "export type { Api } from '@plusplusoneplusplus/coc-api';\n");
     write(root, 'packages/app/dist/skip.js', "require('@plusplusoneplusplus/core/dist/x');\n");
     write(root, 'packages/sub/src/skip.ts', "import x from '../../core/src/x';\n");
 

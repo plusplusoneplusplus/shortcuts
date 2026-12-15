@@ -5,7 +5,7 @@
  */
 
 import { useState, useCallback, useRef } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getGitReviewClient } from '../diff/diffSource';
 import type { DiffComment } from '../../../../comments/diff-comment-types';

@@ -7,7 +7,7 @@
  */
 
 import { ExtensionService, createMcpFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { McpConfigScope, McpServerCreateRequest, McpServerDetail, McpServerUpdateRequest, UpdateWorkspaceMcpConfigRequest, WorkspaceMcpConfigResponse, WorkspaceMcpToolsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

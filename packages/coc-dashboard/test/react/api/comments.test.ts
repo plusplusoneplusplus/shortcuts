@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/comments');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { decodeCommentId, encodeCommentId } from '@plusplusoneplusplus/coc-api';
 import { commentsApi } from '../../../src/react/api/comments';
 

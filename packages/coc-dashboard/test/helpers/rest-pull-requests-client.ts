@@ -7,7 +7,7 @@
  * tested in test/react/api/pullRequests.test.ts.
  */
 
-import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '../../src/react/api/coc-client';
 
 type Scope = { workspaceId?: string; repoId?: string; signal?: AbortSignal };
 

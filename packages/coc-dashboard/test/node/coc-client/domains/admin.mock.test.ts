@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocClient } from '../../src';
+import { CocClient } from '../../../../src/react/api/coc-client';
 import { startMockServer, type MockServer, type RecordedRequest } from '../mock-server';
 
 describe('AdminClient mock server contract', () => {

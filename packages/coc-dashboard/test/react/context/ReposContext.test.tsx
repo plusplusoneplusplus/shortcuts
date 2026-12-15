@@ -82,6 +82,7 @@ import {
 } from '../../../src/react/repos/cloneIdentity';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
+import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -495,6 +496,21 @@ describe('ReposContext', () => {
         attention.mockResolvedValue({ count: 0 });
         await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
+    });
+
+    it('loads page-load badges with one batched call per server instead of per-repo calls', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+        vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map([
+            ['ws-1', { unread: 2, ralphAwaitingInput: 1 }],
+            ['ws-2', { unread: 0, ralphAwaitingInput: 0 }],
+        ]));
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
+        render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
+        expect(vi.mocked(fetchBadgeCounts)).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(fetchBadgeCounts)).toHaveBeenCalledWith(undefined, ['ws-1', 'ws-2']);
+        expect(fetchUnseenCount).not.toHaveBeenCalled();
+        expect(attention).not.toHaveBeenCalled();
     });
 
     it('routes clone attention by owner when local and remote workspaces share an id', async () => {

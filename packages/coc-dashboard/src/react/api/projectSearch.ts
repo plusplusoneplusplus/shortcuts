@@ -10,7 +10,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { FileService, createProjectSearchFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { ExplorerContentSearchOptions, ExplorerRepoGroupContentSearchResponse, ExplorerRepoGroupSearchResponse, ExplorerSearchOptions } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

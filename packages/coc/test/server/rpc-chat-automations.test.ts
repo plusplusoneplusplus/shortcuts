@@ -14,7 +14,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerAutomationService, type AutomationServiceDeps } from '../../src/server/rpc/automation-service';
-import { createChatAutomations } from '../../src/server/rpc/chat-automations';
+import { createChatAutomations, prRepairGaveUp } from '../../src/server/rpc/chat-automations';
 import { CronStore } from '../../src/server/cron/cron-store';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
@@ -358,3 +358,14 @@ describe('Connect RPC: AutomationService chat automations', () => {
         });
     });
 });
+
+describe('prRepairGaveUp', () => {
+    it('flags statuses that need a person, not in-progress ones', () => {
+        expect(prRepairGaveUp('Conflict repair retry budget exhausted; human action required')).toBe(true);
+        expect(prRepairGaveUp('Conflict repair produced no new head or an ambiguous resolution; human action required')).toBe(true);
+        expect(prRepairGaveUp('Repairing confirmed merge conflict')).toBe(false);
+        expect(prRepairGaveUp('Waiting for current-head CI')).toBe(false);
+        expect(prRepairGaveUp(undefined)).toBe(false);
+    });
+});
+

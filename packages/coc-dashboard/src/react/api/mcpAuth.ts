@@ -10,7 +10,7 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { ExtensionService, McpAuthStatus, type McpAuthRequest } from '@plusplusoneplusplus/coc-api';
-import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 export interface McpAuthRecord {

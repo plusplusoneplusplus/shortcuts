@@ -43,7 +43,8 @@ message ChangesRequest {
   // Topics to signal: "chats" (any chat added, changed or removed),
   // "projects" (the project list or a project's fields) and "sandboxes"
   // (sandboxes or their threads, here or on a remote server this one relays
-  // for). Empty = all.
+  // for) and "servers" (the remote server list, or a remote's status or
+  // identity). Empty = all.
   repeated string topics = 1;
 }
 

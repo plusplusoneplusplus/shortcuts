@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/chatAutomations');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { cronsApi, triggersApi, wakeupsApi } from '../../../src/react/api/chatAutomations';
 

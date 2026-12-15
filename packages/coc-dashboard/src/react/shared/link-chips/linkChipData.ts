@@ -8,7 +8,7 @@
  * the same TTL so a long transcript never retries in a loop.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';

@@ -6,7 +6,7 @@ import {
   encodePathSegment,
   normalizeApiBasePath,
   normalizeBaseUrl,
-} from '../src';
+} from '../../../src/react/api/coc-client';
 
 describe('URL helpers', () => {
   describe('normalizeBaseUrl', () => {

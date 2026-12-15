@@ -26,7 +26,7 @@
  * fetch). This registry only serves per-clone, workspace-scoped tab data.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { getCocClientFor, getSpaCocClient, toSpaCocRequestOptions, translateSpaCocClientError } from '../api/cocClient';
 import { cloneWsUrl } from '../api/wsUrl';
 import { getApiBase } from '../utils/config';

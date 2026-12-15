@@ -1,4 +1,4 @@
-import type { CocRequestOptions, RequestAdapter } from '../../src';
+import type { CocRequestOptions, RequestAdapter } from '../../../../src/react/api/coc-client';
 
 export interface RequestCall {
   path: string;

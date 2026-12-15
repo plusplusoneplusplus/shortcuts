@@ -6,9 +6,9 @@
  * the client a test hands in has no `skills` fake.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../src/react/api/coc-client';
 import type { DiscoveredSkill, EffectiveSkillPathsResponse, GlobalSkillsConfig, InstallSkillsRequest, InstallSkillsResponse, ListBundledSkillsResponse, ListSkillsResponse, MergedSkillsResponse, ScanSkillsRequest, ScanSkillsResponse, SkillDetailResponse, SkillFileResponse, SkillInfo, UpdateGlobalSkillsConfigRequest, UpdateWorkspaceSkillsConfigRequest, WorkspaceSkillsConfig, WorkspaceSkillsPathResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { encodePathSegment, HttpTransport, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocRequestOptions, type RequestAdapter } from '../../src/react/api/coc-client';
 import type { SkillsApi } from '../../src/react/api/skills';
 
 function skillsPath(suffix = ''): string {

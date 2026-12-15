@@ -73,7 +73,7 @@ const STATUS_DOT: Record<PrStatusTone, string> = {
     neutral: 'bg-[#b0b0b0] dark:bg-[#6a6a6a]',
 };
 
-function StatusRow({ line, testId }: { line: PrStatusLine; testId: string }) {
+export function StatusRow({ line, testId }: { line: PrStatusLine; testId: string }) {
     return (
         <div className={`flex min-w-0 items-center gap-1.5 text-[12.5px] ${STATUS_TEXT[line.tone]}`} data-testid={testId} data-tone={line.tone}>
             <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${STATUS_DOT[line.tone]}`} />

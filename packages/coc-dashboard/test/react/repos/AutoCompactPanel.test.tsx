@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../../src/react/api/coc-client';
 import { type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { ComposerMetaStrip } from '../../../src/react/features/chat/ComposerMetaStrip';
 import { ContextWindowIndicator } from '../../../src/react/ui/ContextWindowIndicator';

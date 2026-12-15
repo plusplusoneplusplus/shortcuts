@@ -7,7 +7,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
@@ -27,7 +27,8 @@ import { chatSettings } from '../../../api/chatSettings';
 import { backgroundRefreshPaused } from '../../../shared/backgroundRefresh';
 
 /** Polling backstop for missed socket events, while the window is visible. */
-const POLL_MS = 30_000;
+// Cron, trigger and wake-up changes arrive as /ws events; this is only a safety re-read.
+const POLL_MS = 120_000;
 
 export interface ChatAutomationState {
     groups: { group: ChatAutomationGroup; items: ChatAutomationItem[] }[];

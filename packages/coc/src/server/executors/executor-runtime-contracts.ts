@@ -77,6 +77,8 @@ export interface CronInfraDeps {
 export interface TriggerInfraDeps {
     manager: TriggerManager;
     createTrigger?: CreateTriggerFn;
+    /** Live `pullRequests.autoRepairProjectThreads`: auto-fix on by default for project threads' PRs. */
+    autoRepairProjectThreads?: () => boolean;
 }
 
 // ============================================================================

@@ -22,7 +22,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 }));
 
 import { createWorkspaceFileNoteEditorIO } from '../../../src/react/tasks/WorkspaceFileNoteEditorIO';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 
 beforeEach(() => {
     vi.clearAllMocks();

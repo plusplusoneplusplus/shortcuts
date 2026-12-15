@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../api/coc-client';
 import { getApiBase } from '../../utils/config';
 import { toLegacyFetchInit, toSpaCocRequestOptions, translateSpaCocClientError } from '../../api/cocClient';
 import { getCocClientForWorkspace, requestForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from '../../repos/cloneRegistry';

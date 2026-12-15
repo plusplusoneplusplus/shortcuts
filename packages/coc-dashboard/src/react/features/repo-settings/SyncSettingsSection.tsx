@@ -10,7 +10,7 @@ import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { notesMirrorApi } from '../../api/notesMirror';
 import { useGlobalToast } from '../../contexts/ToastContext';
-import type { ReconcileReport, ResolutionStrategy, SyncResolutionReport, SyncStatus } from '@plusplusoneplusplus/coc-client';
+import type { ReconcileReport, ResolutionStrategy, SyncResolutionReport, SyncStatus } from '../../api/coc-client';
 
 const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
 const inputClass =

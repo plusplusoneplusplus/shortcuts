@@ -28,6 +28,14 @@ async function op<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
+/** A repo's Ralph sessions waiting for the user's input (list badges). */
+export async function countRalphAwaitingInput(dataDir: string, repoId: string): Promise<number> {
+    const store = new RalphSessionStore({ dataDir });
+    const ids = await store.listSessionIds(repoId);
+    const records = await Promise.all(ids.map(id => store.readSessionRecord(repoId, id)));
+    return records.filter(r => r?.phase === 'awaiting-input').length;
+}
+
 function summary(record: RalphSessionRecord, repoId: string, hasInFlightTask = false): RalphSession {
     return create(RalphSessionSchema, {
         id: record.sessionId, repoId, phase: record.phase, currentIteration: record.currentIteration, maxIterations: record.maxIterations,

@@ -186,17 +186,51 @@ describe('RelayRow', () => {
         expect(chip.parentElement!.parentElement!.className).toContain('flex');
     });
 
-    it('sets each opened message apart in its own bordered block', () => {
+    it('hangs opened messages off a thin accent rail instead of boxing each one', () => {
         render(<RelayRow items={[items[0], items[2]]} defaultOpen />);
+        expect(screen.getByTestId('relay-row-items').className).toContain('border-l-2');
         for (const item of screen.getAllByTestId('relay-item')) {
-            expect(item.className).toContain('border');
-            expect(item.className).toContain('rounded-lg');
+            expect(item.className).not.toContain('border');
+            expect(item.className).not.toContain('rounded');
         }
     });
 
-    it('keeps a lone message\'s failure visible when opened', () => {
+    it('opens a lone thread result by default with a done or failed dot; other messages start folded', () => {
+        const result = { key: 'r', kind: 'result' as const, target: { orchestrator: false, title: 'Fix Safari export' }, content: 'Merged PR 12.' };
+        const { unmount } = render(<RelayRow items={[result]} />);
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByTestId('relay-item').textContent).toContain('Merged PR 12.');
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('done');
+        unmount();
+        render(<RelayRow items={[{ ...result, error: 'Failed' }]} />);
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('failed');
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· Failed');
+        cleanup();
+        render(<RelayRow items={[items[1]]} />);
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('sent');
+    });
+
+    it('clamps a long message and lets the user show all of it', () => {
+        const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return 200; } });
+        try {
+            render(<RelayRow items={[items[0]]} defaultOpen />);
+            const text = screen.getByTestId('relay-item-text');
+            expect(text.className).toContain('line-clamp-4');
+            fireEvent.click(screen.getByTestId('relay-show-more'));
+            expect(text.className).not.toContain('line-clamp');
+            expect(screen.getByTestId('relay-show-more').textContent).toBe('Show less');
+        } finally {
+            if (height) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', height);
+        }
+    });
+
+    it('keeps a lone message\'s failure visible in its label, open or folded', () => {
         render(<RelayRow items={[{ ...items[0], error: 'No slot' }]} defaultOpen />);
-        expect(screen.getByTestId('relay-item-label').textContent).toBe('No slot');
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· No slot');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
+        expect(screen.getByTestId('relay-row-error').textContent).toBe('· No slot');
     });
 });
 

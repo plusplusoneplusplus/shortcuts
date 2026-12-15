@@ -15,7 +15,7 @@
  * (AC-02) already permits the cross-origin upgrade to `127.0.0.1:{port}`.
  */
 import { useEffect, useRef } from 'react';
-import type { ProcessWebSocketConnection } from '@plusplusoneplusplus/coc-client';
+import type { ProcessWebSocketConnection } from '../../api/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { useRepos } from '../../contexts/ReposContext';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';

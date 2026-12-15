@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { useApp } from '../../contexts/AppContext';
 import { useOptionalChatPrefs } from '../../contexts/chatPrefsConsumer';
 import { workspaceReadSource } from '../../api/workspaceReads';

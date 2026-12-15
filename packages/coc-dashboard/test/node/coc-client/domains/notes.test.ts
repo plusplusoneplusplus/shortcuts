@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CocClient, NotesClient } from '../../src';
+import { CocClient, NotesClient } from '../../../../src/react/api/coc-client';
 import { createMockAdapter } from './helpers';
 
 describe('NotesClient', () => {

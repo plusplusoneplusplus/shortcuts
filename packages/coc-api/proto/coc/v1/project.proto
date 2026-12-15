@@ -91,6 +91,10 @@ service ProjectService {
   rpc GetChatList(GetChatListRequest) returns (GetChatListResponse);
   // UpdateChatList reorders the Pinned section or records chats as read.
   rpc UpdateChatList(UpdateChatListRequest) returns (UpdateChatListResponse);
+  // GetBadgeCounts returns list badge counts for many repos or projects in
+  // one call: each scope's unread chat count (as GetChatList) and its Ralph
+  // sessions awaiting input. Unknown scopes count 0. At most 500 scope_ids.
+  rpc GetBadgeCounts(GetBadgeCountsRequest) returns (GetBadgeCountsResponse);
 }
 
 message Project {
@@ -682,6 +686,22 @@ message GetChatListRequest {
 
 message GetChatListResponse {
   ChatList chat_list = 1;
+}
+
+message GetBadgeCountsRequest {
+  repeated string scope_ids = 1;
+}
+
+message BadgeCount {
+  // Chats with activity after they were last read.
+  int32 unread_count = 1;
+  // Ralph sessions waiting for the user's input.
+  int32 ralph_awaiting_input = 2;
+}
+
+message GetBadgeCountsResponse {
+  // Scope id -> its counts; every requested scope is present.
+  map<string, BadgeCount> counts = 1;
 }
 
 message UpdateChatListRequest {

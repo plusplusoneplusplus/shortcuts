@@ -29,7 +29,7 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../api/coc-client';
 import { type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage, toLegacyFetchInit } from '../api/cocClient';
 import { getServerInfo } from '../api/server';

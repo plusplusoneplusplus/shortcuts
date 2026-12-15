@@ -135,7 +135,7 @@ In an existing clone, run `git submodule update --init --recursive` before `npm 
 | [`coc`](packages/coc/) | CLI, server, and dashboard ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/coc)) |
 | [`forge`](packages/forge/) | Core engine: Git CLI, diff providers, process store, review helpers ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/forge)) |
 | [`coc-agent-sdk`](packages/coc-agent-sdk/) | Provider-neutral agent SDK wrapper (Copilot, Codex, Claude) |
-| [`coc-client`](packages/coc-client/) | TypeScript client for the CoC server API |
+| [`coc-api`](packages/coc-api/) | Protobuf + Connect API: generated TypeScript client, server types and mock server |
 | [`coc-connector`](packages/coc-connector/) | Teams and WhatsApp connectors |
 | [`coc-native`](packages/coc-native/) | Rust/N-API addon: file search, Git, indexing, auth, messaging |
 | [`coccontainer`](packages/coccontainer/) | Gateway aggregating multiple CoC instances |
