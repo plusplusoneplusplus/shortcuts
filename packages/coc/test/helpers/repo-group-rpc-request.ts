@@ -12,7 +12,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ProjectService, RepoAccessSchema, createCocClient, createCocTransport, createRepoGroupsFacade } from '@plusplusoneplusplus/coc-api';
+import { ProjectService, RepoAccessSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createRepoGroupsFacade } from './repo-groups-facade';
 
 export interface RepoGroupWireResponse {
     status: number;
