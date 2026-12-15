@@ -225,6 +225,8 @@ The commit menu never derives its membership from paginated sidebar history.
 `useBranchRangeBaseMode` persists the choice per workspace. `useBranchRangeCache`
 keys by workspace/base mode, and Refresh drops every mode for the workspace.
 No-upstream fallback reports `baseModeFallback`; pop-out URLs serialize the mode.
+`BranchChanges` keeps its open file list across refreshes of the same workspace,
+base mode, refs and commit SHAs; a changed comparison resets file-level state.
 
 Commit and branch review use `GitFileReview`; inline PR files use `PrFilesPanel`;
 a chat's captured changes use `WhisperDiffPanel` (no transport; see

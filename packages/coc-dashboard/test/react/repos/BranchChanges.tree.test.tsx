@@ -100,6 +100,34 @@ async function expandFiles() {
     await user.click(screen.getByTestId('branch-changes-header'));
 }
 
+describe('BranchChanges refresh identity', () => {
+    it('keeps an unchanged refreshed range open and its file row clickable', async () => {
+        const range = { ...RANGE_INFO, baseSha: 'base-1', headSha: 'head-1' };
+        const selected = vi.fn();
+        const { rerender } = render(<BranchChanges workspaceId="ws-refresh" branchRangeData={range}
+            initialFiles={FILES} onFileSelect={selected} />);
+        await expandFiles();
+        const row = await screen.findByTestId('branch-file-row-packages/coc/src/a.ts');
+        rerender(<BranchChanges workspaceId="ws-refresh" branchRangeData={{ ...range }}
+            initialFiles={[...FILES]} onFileSelect={selected} />);
+        expect(screen.getByTestId('branch-changes-header')).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByTestId('branch-file-row-packages/coc/src/a.ts')).toBe(row);
+        await userEvent.click(row);
+        expect(selected).toHaveBeenCalledWith('packages/coc/src/a.ts');
+    });
+
+    it.each(['headSha', 'baseRef', 'workspaceId'])('resets expansion when %s changes the comparison', async field => {
+        const range = { ...RANGE_INFO, baseSha: 'base-1', headSha: 'head-1' };
+        const { rerender } = render(<BranchChanges workspaceId="ws-refresh" branchRangeData={range} initialFiles={FILES} />);
+        await expandFiles();
+        await screen.findByTestId('branch-file-row-packages/coc/src/a.ts');
+        rerender(<BranchChanges workspaceId={field === 'workspaceId' ? 'ws-other' : 'ws-refresh'}
+            branchRangeData={field === 'workspaceId' ? range : { ...range, [field]: 'changed' }} initialFiles={FILES} />);
+        expect(screen.getByTestId('branch-changes-header')).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByTestId('branch-changes-files')).toBeNull();
+    });
+});
+
 // ── normalizeStatus unit tests ────────────────────────────────────────
 
 describe('normalizeStatus', () => {
