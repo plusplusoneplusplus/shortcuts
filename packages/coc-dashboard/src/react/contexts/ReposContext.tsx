@@ -290,7 +290,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // workspaces in parallel.
             const [workspaces, processRes, remoteAggregate] = await Promise.all([
                 listWorkspaces(),
-                listProcessSummaries(5000).catch(() => null),
+                listProcessSummaries().catch(() => null),
                 aggregateRemoteWorkspaces().catch((error: unknown): AggregatedRemoteWorkspaces => ({
                     sources: [],
                     workspaces: [],

@@ -956,6 +956,11 @@ export type ProcessEventType = 'process-added' | 'process-updated' | 'process-re
 
 export interface ProcessEvent {
     type: ProcessEventType;
+    /**
+     * The changed process. On `process-updated` the SQLite store sends the
+     * header only: `conversationTurns` is not loaded. Read turns from the
+     * store when a listener needs them.
+     */
     process?: AIProcess;
 }
 

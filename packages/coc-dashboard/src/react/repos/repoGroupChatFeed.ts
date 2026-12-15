@@ -1,7 +1,7 @@
 /**
  * repoGroupChatFeed — pure model for a repo group's aggregated chat list.
  *
- * The group's owning server answers `GET /api/repo-groups/:id/chats` with rows
+ * The group's owning server answers the project feed (ChatService.ListChats `project_feed`) with rows
  * from the group itself and every explicit member. This module turns those pages
  * into rows with a stable identity and keeps them consistent while pages are
  * appended and the list refreshes live:

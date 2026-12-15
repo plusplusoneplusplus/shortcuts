@@ -20,6 +20,7 @@ import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { useProjectChats } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -41,6 +42,12 @@ import {
 } from './projectsModel';
 
 export const REPOS_OPEN_KEY = 'coc-projects-shell-repos-open';
+/** Selection ids of repos whose chats show nested under their row. */
+export const REPOS_EXPANDED_KEY = 'coc-projects-shell-repos-expanded';
+/** Chats shown under an expanded repo before "Show more". */
+export const REPO_SIDEBAR_CHATS = 5;
+/** Summaries read per expanded repo (chats plus their threads). */
+export const REPO_SIDEBAR_READ_LIMIT = 30;
 export const ARCHIVED_OPEN_KEY = 'coc-projects-shell-archived-open';
 export const SIDEBAR_WIDTH_KEY = 'coc-projects-shell-sidebar-width';
 export const SIDEBAR_DEFAULT_WIDTH = 264;
@@ -150,6 +157,70 @@ function readOpen(key: string): boolean {
     try { return window.localStorage.getItem(key) === '1'; } catch { return false; }
 }
 
+function readExpandedRepos(): string[] {
+    try {
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(REPOS_EXPANDED_KEY) ?? '[]');
+        return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch { return []; }
+}
+
+/**
+ * A repo under Repos: the row opens the repo page, the chevron shows or hides
+ * its newest chats nested below (read only while shown, re-read on server
+ * change signals), then "Show more" to the repo page's full list.
+ */
+function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
+    repo: ShellProject; active: boolean; expanded: boolean; taskId: string | null; onToggle: () => void; onOpen: () => void;
+}) {
+    return (
+        <div data-testid="projects-repo" data-repo-id={repo.selectionId}>
+            <div className="group relative">
+                <a href={projectHash(repo.selectionId)} data-testid="projects-repo-row" onClick={onOpen}
+                    className={cn(ROW, 'py-1 pr-8', active && ACTIVE, repo.offline && 'opacity-60')}>
+                    <Icon name="repo" />
+                    <span className="truncate">{repo.name}</span>
+                    {repo.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{repo.serverLabel}</span>}
+                </a>
+                <button type="button" onClick={onToggle} aria-expanded={expanded}
+                    aria-label={`${expanded ? 'Hide' : 'Show'} ${repo.name} chats`} title={expanded ? 'Hide chats' : 'Show chats'}
+                    data-testid="projects-repo-expand"
+                    className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:opacity-100 group-hover:opacity-100 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                        expanded ? 'opacity-100' : 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
+                    <Chevron open={expanded} />
+                </button>
+            </div>
+            {expanded && <RepoChats repo={repo} taskId={taskId} />}
+        </div>
+    );
+}
+
+function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null }) {
+    // Summaries include threads (child chats), so read a few pages' worth more than shown.
+    const { chats, truncated, loaded, error } = useProjectChats(repo.selectionId, repo.workspaceId, REPO_SIDEBAR_READ_LIMIT);
+    const shown = chats.slice(0, REPO_SIDEBAR_CHATS);
+    const NOTE = 'py-1 pl-[34px] pr-2 text-[12px] text-[#8a8a8a]';
+    return (
+        <div data-testid="projects-repo-chats">
+            {!loaded && !error && <div className={NOTE}>Loading…</div>}
+            {error && !loaded && <div className={NOTE} title={error}>Couldn't load chats</div>}
+            {loaded && chats.length === 0 && <div className={NOTE}>No chats yet</div>}
+            {shown.map(chat => (
+                <a key={chat.summary.id} href={chatHash(repo.selectionId, chat.summary.id)} data-testid="projects-repo-chat-row"
+                    className={cn(ROW, 'py-1 pl-[34px]', taskId === chat.summary.id && ACTIVE)}>
+                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                    {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
+                </a>
+            ))}
+            {(chats.length > REPO_SIDEBAR_CHATS || truncated) && (
+                <a href={projectHash(repo.selectionId)} data-testid="projects-repo-show-more"
+                    className="flex w-full items-center rounded-md py-1 pl-[34px] pr-2 text-left text-[12px] text-[#616161] no-underline hover:bg-[#e8e8e8] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                    Show more
+                </a>
+            )}
+        </div>
+    );
+}
+
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
     onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
@@ -157,6 +228,7 @@ export function ProjectSidebar({
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
     const [archivedOpen, setArchivedOpen] = useState(() => readOpen(ARCHIVED_OPEN_KEY));
+    const [expandedRepos, setExpandedRepos] = useState<string[]>(readExpandedRepos);
     const [renamingId, setRenamingId] = useState<string | null>(null);
     const [recentsOpen, setRecentsOpen] = useState(true);
     const resizable = className === undefined;
@@ -245,6 +317,11 @@ export function ProjectSidebar({
     }
 
     const toggleRepos = persistToggle(REPOS_OPEN_KEY, setReposOpen);
+    const toggleRepo = (selectionId: string) => setExpandedRepos(list => {
+        const next = list.includes(selectionId) ? list.filter(id => id !== selectionId) : [...list, selectionId];
+        try { window.localStorage.setItem(REPOS_EXPANDED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+        return next;
+    });
     const toggleArchived = persistToggle(ARCHIVED_OPEN_KEY, setArchivedOpen);
 
     /** A project row: inline rename field, or the link with its ⋯ menu (or plain pin button when there is no menu). */
@@ -443,12 +520,11 @@ export function ProjectSidebar({
                         {reposOpen && (
                             <div data-testid="projects-repos">
                                 {repos.map(repo => (
-                                    <a key={repo.selectionId} href={projectHash(repo.selectionId)} data-testid="projects-repo-row"
-                                        className={cn(ROW, 'py-1', activeSelectionId === repo.selectionId && ACTIVE, repo.offline && 'opacity-60')}>
-                                        <Icon name="repo" />
-                                        <span className="truncate">{repo.name}</span>
-                                        {repo.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{repo.serverLabel}</span>}
-                                    </a>
+                                    <RepoRow key={repo.selectionId} repo={repo} taskId={taskId}
+                                        active={activeSelectionId === repo.selectionId}
+                                        expanded={expandedRepos.includes(repo.selectionId)}
+                                        onToggle={() => toggleRepo(repo.selectionId)}
+                                        onOpen={() => { if (!expandedRepos.includes(repo.selectionId)) {toggleRepo(repo.selectionId);} }} />
                                 ))}
                             </div>
                         )}

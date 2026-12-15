@@ -96,6 +96,7 @@ import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOp
 import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
+import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
 import { warmWorkItemWorkspaceCache } from './work-item-cache-warming';
 import { createWorkItemStore } from '../work-items/work-item-store';
@@ -293,6 +294,7 @@ export interface RpcRouteDeps {
     notesMirror: NotesMirrorOps;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    projectActivity: ProjectActivityOps;
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
     promptSuggestions: PromptSuggestionOps;
@@ -1003,13 +1005,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
-        readQueue: (workspaceId) => readRepoQueueSnapshot({
-            bridge,
-            store,
-            botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
-        }, workspaceId),
-        getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
-        safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
         getExclusiveWriterEnabled: projectExclusiveWriter,
         onGroupRegistered: onProjectCreated,
     });
@@ -1539,6 +1534,17 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             comments: commentOps,
             notesMirror,
             notesRoots: createNotesRootOps(store, dataDir),
+            projectActivity: createProjectActivityOps({
+                store,
+                dataDir,
+                readQueue: (workspaceId) => readRepoQueueSnapshot({
+                    bridge,
+                    store,
+                    botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
+                }, workspaceId),
+                getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
+                safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
+            }),
             filePreviews: createFilePreviewOps(store, dataDir),
             noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,

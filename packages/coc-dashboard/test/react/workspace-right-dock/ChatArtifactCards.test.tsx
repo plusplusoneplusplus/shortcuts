@@ -24,6 +24,7 @@ vi.mock('../../../src/react/features/canvas/CanvasPanel', () => ({
 import { ChatArtifactsMenu } from '../../../src/react/features/chat/ChatArtifactsMenu';
 import { computePopoverPlacement } from '../../../src/react/ui/ReferenceList';
 import {
+    CanvasTabGuestProvider,
     UnifiedPanelHostProvider,
     type UnifiedPanelHost,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -83,6 +84,34 @@ describe('TurnArtifactCards', () => {
             expect(screen.queryByText('Open ↗')).toBeNull();
             cleanup();
         }
+    });
+
+    // A project thread opened inside the panel's Threads tab has no host of its
+    // own (host={null}), but its artifacts still open as tabs of the chat the
+    // panel shows — the regression where they had become inert.
+    it('opens a panel-embedded thread\'s artifact as a tab of the panel\'s chat', async () => {
+        render(
+            <UnifiedPanelHostProvider host={null}>
+                <CanvasTabGuestProvider guest={{ chatId: 'thread-1', host: { workspaceId: 'ws-1', chatId: 'orchestrator' } }}>
+                    <TurnArtifactCards artifacts={[plan]} content="" workspaceId="ws-1" chatId="thread-1" />
+                </CanvasTabGuestProvider>
+            </UnifiedPanelHostProvider>,
+        );
+        const card = screen.getByTestId('artifact-card');
+        expect(card.tagName).toBe('BUTTON');
+        await act(async () => { fireEvent.click(card); });
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'orchestrator')[0]).toMatchObject({
+            kind: 'browser', browserUrl: 'coc://artifact/plan-1', browserChatId: 'orchestrator', label: 'Rollout plan',
+        });
+    });
+
+    it('stays informational for a chat other than the embedded thread', () => {
+        render(
+            <CanvasTabGuestProvider guest={{ chatId: 'thread-1', host: { workspaceId: 'ws-1', chatId: 'orchestrator' } }}>
+                <TurnArtifactCards artifacts={[plan]} content="" workspaceId="ws-1" chatId="thread-2" />
+            </CanvasTabGuestProvider>,
+        );
+        expect(screen.getByTestId('artifact-card').tagName).toBe('DIV');
     });
 });
 
