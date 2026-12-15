@@ -774,10 +774,10 @@ describe('TeamsBridge', () => {
 
             // Mock fetch: first call for resolveGlobalSession, subsequent for process data
             const mockFetch = vi.fn().mockImplementation((url: string, opts?: any) => {
-                if (opts?.method === 'POST' && url.includes('/api/queue')) {
+                if (opts?.method === 'POST' && url.includes('/rpc/coc.v1.ChatService/CreateChat')) {
                     return Promise.resolve({
                         ok: true,
-                        json: async () => ({ id: 'proc-alice-001' }),
+                        json: async () => ({ chat: { id: 'proc-alice-001' } }),
                     });
                 }
                 if (url.includes('/api/processes/proc-alice-001')) {

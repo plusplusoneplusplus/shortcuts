@@ -211,7 +211,7 @@ describe('list_workspaces', () => {
                 'http://vm/api/workspaces': () => json({
                     workspaces: [{ id: 'r1', name: 'svc' }, { id: 'group-team', name: 'Team', virtual: true }],
                 }),
-                'http://vm/api/repo-groups/group-team': () => json({ id: 'group-team', name: 'Team', members: [{ workspaceId: 'r1', stale: false }] }),
+                'http://vm/rpc/coc.v1.ProjectService/GetProject': () => json({ project: { id: 'group-team', name: 'Team', repos: [{ id: 'r1' }] } }),
             }),
         });
 

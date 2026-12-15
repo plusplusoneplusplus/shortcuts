@@ -1,6 +1,9 @@
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, createChatReadsFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { randomUUID } from 'node:crypto';
+import {
+    ChatMessageError, ChatService, createChatMessagesFacade, createChatReadsFacade, createCocClient, createCocTransport, ServerService,
+} from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
@@ -18,8 +21,11 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
  * (cached in memory) flagged `online: false`.
  *
  * Starting a chat on a remote uses that remote's normal ChatService.CreateChat (`task`) (or
- * ChatService.StartRalph `launch`) with no local fallback. Remotes must run a
- * CoC with these RPCs: the old REST fallbacks are gone.
+ * ChatService.StartRalph `launch`) with no local fallback; a follow-up uses
+ * ChatService.SendMessage and the Auto check reads ServerService.GetServer
+ * `features`. Remotes must run a CoC with these RPCs: the old REST routes and
+ * fallbacks are gone. The only REST route still called is `GET /api/health`,
+ * which every CoC router serves.
  *
  * Output is deliberately minimal: names, IDs, server display name/kind and
  * reachability. No paths, URLs, hosts, tunnel IDs or credentials.
@@ -128,7 +134,7 @@ export class RemoteChatAdmissionError extends Error {
     }
 }
 
-/** One chat of a remote repo, as returned by the remote's `GET /api/processes`. */
+/** One chat of a remote repo, as returned by the remote's ChatService chat summaries. */
 export interface RemoteChatSummary {
     id: string;
     status?: string;
@@ -175,7 +181,7 @@ export interface WorkspaceDirectory {
     }): Promise<{ entries: ProcessIndexEntry[]; total: number; target: RemoteChatReadTarget }>;
     /** Start a chat on a remote server. Throws an Error with a model-facing message. */
     startRemoteChat(request: RemoteChatRequest): Promise<RemoteChatResult>;
-    /** One follow-up through the destination's existing message-delivery API. */
+    /** One follow-up through the destination's ChatService.SendMessage. */
     postRemoteChat?(request: RemoteChatPostRequest): Promise<RemoteChatPostResult>;
 }
 
@@ -278,6 +284,15 @@ export class RemoteServerOfflineError extends Error {
 
 function serverName(server: RemoteServerWithRuntime): string {
     return server.label || server.id;
+}
+
+/**
+ * Whether a SendMessage refusal proves nothing was admitted: a client error
+ * (not a timeout or a cancel), or 501 (the RPC or message delivery is not
+ * served there). Server errors and transport failures can follow admission.
+ */
+function isFollowUpRejection(status: number): boolean {
+    return (status >= 400 && status < 500 && status !== 408 && status !== 499) || status === 501;
 }
 
 function isRemoteId(value: unknown): value is string {
@@ -420,13 +435,36 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         }
     }
 
-    /** Chat reads on a remote's ChatService, each call cut off after `timeoutMs`; RPC errors throw as {@link RemoteRejectedError}. */
-    function remoteChatReads(baseUrl: string, timeoutMs: number) {
-        const timedFetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    /**
+     * A Connect transport to a remote for unary calls. Each call, headers and
+     * body both, is cut off after `timeoutMs`, so a stalled answer fails
+     * instead of hanging.
+     */
+    function remoteTransport(baseUrl: string, timeoutMs: number) {
+        const timedFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
             const timeout = AbortSignal.timeout(timeoutMs);
-            return fetchImpl(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+            const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+            const aborted = new Promise<never>((_, reject) => {
+                if (signal.aborted) {reject(signal.reason);}
+                signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            });
+            aborted.catch(() => {});
+            const res = await Promise.race([fetchImpl(input, { ...init, signal }), aborted]);
+            const body = await Promise.race([res.arrayBuffer(), aborted]);
+            return new Response([101, 204, 205, 304].includes(res.status) ? null : body,
+                { status: res.status, statusText: res.statusText, headers: res.headers });
         }) as typeof fetch;
-        return createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl, fetch: timedFetch })));
+        return createCocTransport({ baseUrl, fetch: timedFetch });
+    }
+
+    /** Chat reads on a remote's ChatService; wrap calls in {@link rejectedAsRest} for REST-style refusals. */
+    function remoteChatReads(baseUrl: string, timeoutMs: number) {
+        return createChatReadsFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
+    }
+
+    /** Follow-ups on a remote's ChatService.SendMessage; refusals throw as ChatMessageError with the REST status. */
+    function remoteChatMessages(baseUrl: string, timeoutMs: number) {
+        return createChatMessagesFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
     }
 
     /** A remote RPC's refusal as the {@link RemoteRejectedError} the REST callers expect; transport failures pass through. */
@@ -480,15 +518,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (!isRepoGroupWorkspaceId(ws.id)) return { ...entry, type: 'repo' };
                 let memberIds: string[] = [];
                 try {
-                    // ProjectService.GetProject; peers from before it answer the old /api/repo-groups/:id.
-                    let ids: unknown[];
-                    try {
-                        const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
-                        ids = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
-                    } catch {
-                        const group = await requestJson(`${baseUrl}/api/repo-groups/${encodeURIComponent(ws.id)}`, listTimeoutMs);
-                        ids = Array.isArray(group?.members) ? group.members.map((m: { workspaceId?: unknown }) => m?.workspaceId) : [];
-                    }
+                    // ProjectService.GetProject. No REST fallback: GET /api/repo-groups/:id is gone (#1580),
+                    // and a peer without ProjectService already failed ListRepos above.
+                    const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
+                    const ids: unknown[] = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
                     memberIds = ids.filter((id: unknown): id is string => typeof id === 'string');
                 } catch {
                     // Members are best-effort; the group itself stays listed.
@@ -656,12 +689,14 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 throw new RemoteServerOfflineError(server ? serverName(server) : serverId);
             }
             try {
-                const config = await requestJson(`${server.effectiveUrl}/api/config/runtime`, listTimeoutMs);
-                return config?.features?.autoAgentProviderRoutingEnabled === true;
+                // ServerService.GetServer `features` is built from the same live config
+                // the remote's CreateChat checks before it admits an Auto chat.
+                const { server: info } = await createCocClient(ServerService, remoteTransport(server.effectiveUrl, listTimeoutMs)).getServer({});
+                return (info?.features as Record<string, unknown> | undefined)?.autoAgentProviderRoutingEnabled === true;
             } catch (err) {
-                // Older servers may lack the capability endpoint. Other HTTP or
-                // transport failures do not prove that Auto is disabled.
-                if (err instanceof RemoteRejectedError && err.status === 404) {
+                // A server without GetServer (or without `features`) cannot prove Auto.
+                // Transport failures and other refusals do not prove that Auto is disabled.
+                if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
                     return false;
                 }
                 throw err;
@@ -791,8 +826,6 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 throw new RemoteChatAdmissionError('An exact remote workspace and process identity are required. No follow-up was sent.', 'not-started');
             }
             const target = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
-            const query = new URLSearchParams({ workspace: request.workspaceId });
-            const processPath = `/api/processes/${encodeURIComponent(request.processId)}`;
             let serverIdentity: string;
             let model = request.model;
             let reasoningEffort: string | undefined;
@@ -844,22 +877,24 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 resultDelivery = tracked?.unavailable;
             }
             try {
-                body = await requestJson(`${target.effectiveUrl}${processPath}/message?${query}`, startTimeoutMs, {
-                    method: 'POST', body: {
-                        content: request.content,
-                        ...(request.mode ? { mode: request.mode } : {}),
-                        ...(model ? { model } : {}),
-                        ...(reasoningEffort ? { reasoningEffort } : {}),
-                        ...(request.attachments?.length ? { attachments: request.attachments } : {}),
-                        deliveryMode: request.deliveryMode === 'steer' ? 'immediate' : request.deliveryMode ?? 'enqueue',
-                    },
-                });
+                // ChatService.SendMessage (`delivery_only`): the body travels as the
+                // message handler's fields, and the answer is its acknowledgment.
+                // The idempotency key makes a transport-level resend of this one
+                // request land once; this code never resends on its own.
+                body = await remoteChatMessages(target.effectiveUrl, startTimeoutMs).sendMessage(request.processId, {
+                    content: request.content,
+                    ...(request.mode ? { mode: request.mode } : {}),
+                    ...(model ? { model } : {}),
+                    ...(reasoningEffort ? { reasoningEffort } : {}),
+                    ...(request.attachments?.length ? { attachments: request.attachments } : {}),
+                    deliveryMode: request.deliveryMode === 'steer' ? 'immediate' : request.deliveryMode ?? 'enqueue',
+                }, { workspace: request.workspaceId, idempotencyKey: randomUUID() });
             } catch (err) {
-                const rejected = err instanceof RemoteRejectedError && err.status >= 400 && err.status < 500 && err.status !== 408;
-                throw new RemoteChatAdmissionError(rejected
-                    ? `Remote server rejected the follow-up (HTTP ${err.status}). No follow-up was admitted.`
+                const status = err instanceof ChatMessageError ? err.status : undefined;
+                throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
+                    ? `Remote server rejected the follow-up (HTTP ${status}). No follow-up was admitted.`
                     : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',
-                rejected ? 'rejected' : 'uncertain');
+                status !== undefined && isFollowUpRejection(status) ? 'rejected' : 'uncertain');
             }
             try {
                 assertCurrentTarget(server.id, target);

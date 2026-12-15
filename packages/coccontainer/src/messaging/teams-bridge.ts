@@ -1123,15 +1123,17 @@ export class TeamsBridge {
         const workspaceId = preferredWorkspaceId ?? 'ws-global';
         console.log(`[teams-bridge] Creating new chat: agent=${agentId}, workspace=${workspaceId}`);
 
-        const res = await this.fetchFromAgent(agentId, '/api/queue', {
+        // ChatService.CreateChat `task` (POST /api/queue is gone since #1537).
+        const res = await this.fetchFromAgent(agentId, '/rpc/coc.v1.ChatService/CreateChat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' },
             body: JSON.stringify({
-                type: 'chat',
-                payload: { workspaceId, prompt: text, mode: 'ask' },
+                task: { type: 'chat', payload: { workspaceId, prompt: text, mode: 'ask' } },
             }),
         });
-        const { id: processId } = await res.json() as { id: string };
+        if (!res.ok) throw new Error(`Chat creation failed: ${res.status}`);
+        const processId = ((await res.json()) as { chat?: { id?: string } }).chat?.id;
+        if (typeof processId !== 'string' || !processId.trim()) throw new Error('Missing chat ID');
         this.store.setGlobalSession(senderId, processId, agentId);
         return { processId, agentId };
     }
