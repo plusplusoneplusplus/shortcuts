@@ -2,8 +2,8 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    DocumentKind, DocumentSchema, DocumentService, encodeDocumentId, parseDocumentId, snippetAround,
-    type Document, type DocumentRef, type DocumentSearchResult,
+    DocumentKind, DocumentSchema, DocumentService, encodeDocumentId, parseDocumentId,
+    type Document, type DocumentRef,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { artifactKindOf } from '../artifacts/artifact-types';
@@ -209,39 +209,6 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
                     title: req.title.trim() || 'Untitled artifact', content: req.content, ...chat,
                 })),
             };
-        },
-
-        async searchDocuments(req) {
-            const query = req.query.trim();
-            if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const scope = await scopeOf(req);
-            const result = (document: Document, line: number, text: string): DocumentSearchResult[] => {
-                const hit = snippetAround(text, query, 10_000);
-                return hit ? [{ $typeName: 'coc.v1.DocumentSearchResult', document, line, snippet: hit.snippet, highlights: hit.highlights.map(h => ({ $typeName: 'coc.v1.TextRange', ...h })) }] : [];
-            };
-            const byName = listRecords(scope.workspaceId, scope.chatId, { artifacts: true, canvases: false }).flatMap(d => result(d, 0, d.title));
-            const byText: DocumentSearchResult[] = [];
-            let truncated = false;
-            if (!scope.chatId) {
-                const notes = await deps.notes.search(scope.workspaceId, query).catch(() => ({ results: [], truncated: false }));
-                truncated = notes.truncated;
-                for (const r of notes.results) {
-                    const document = fromNote(scope.workspaceId, r.path, undefined);
-                    for (const m of r.matches) {
-                        (m.line === 0 ? byName : byText).push(...result(document, m.line, m.line === 0 ? document.title : m.text));
-                    }
-                }
-            }
-            const all = [...byName, ...byText];
-            return { results: all.slice(0, limit), truncated: truncated || all.length > limit };
-        },
-
-        async deleteDocument(req) {
-            const ref = decodeDocumentId(req.id);
-            if (ref.kind !== 'note') {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
-            await notesCall(() => deps.notes.remove(ref.workspaceId, ref.path));
-            return {};
         },
 
         async runDocument(req, context) {

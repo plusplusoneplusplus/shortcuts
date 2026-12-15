@@ -7,9 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
-import {
-    SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType, createCocClient, createCocTransport,
-} from '@plusplusoneplusplus/coc-api';
+import { SettingScopeKind, SettingService, SettingSource, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences/repository';
@@ -56,20 +54,6 @@ describe('Connect RPC: SettingService', () => {
     });
 
     const client = () => createCocClient(SettingService, createCocTransport({ baseUrl }));
-
-    describe('definitions', () => {
-        it('lists every admin setting at SERVER scope with type, default and display', async () => {
-            const { definitions } = await client().listSettingDefinitions({});
-            expect(definitions).toHaveLength(ADMIN_SETTING_DEFINITIONS.length);
-            const density = definitions.find(d => d.key === 'taskCardDensity')!;
-            expect(density).toMatchObject({ type: SettingType.ENUM, enumValues: ['compact', 'dense'], scopes: [SettingScopeKind.SERVER] });
-            expect(definitions.find(d => d.key === 'serve.serverName')).toMatchObject({ type: SettingType.STRING, nullable: true });
-            expect(definitions.every(d => d.runtime !== SettingRuntime.UNSPECIFIED)).toBe(true);
-            const tab = definitions.find(d => d.tab)!.tab;
-            expect((await client().listSettingDefinitions({ tab })).definitions.every(d => d.tab === tab)).toBe(true);
-            expect((await client().listSettingDefinitions({ scope: SettingScopeKind.USER })).definitions).toEqual([]);
-        });
-    });
 
     describe('SERVER scope', () => {
         it('reads the resolved config, defaults, sources and revision', async () => {

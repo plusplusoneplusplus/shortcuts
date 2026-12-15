@@ -547,7 +547,7 @@ describe('runtime classification', () => {
     }
 });
 
-// ── field runtime metadata (served by SettingService.ListSettingDefinitions) ──
+// ── field runtime metadata ──
 
 describe('admin field runtime', () => {
     const runtimeOf = (key: string) => ADMIN_CONFIG_FIELDS.find(f => f.key === key)?.runtime;

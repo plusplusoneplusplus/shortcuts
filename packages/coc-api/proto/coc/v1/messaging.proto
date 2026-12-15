@@ -23,9 +23,8 @@ service MessagingService {
   rpc EditChatMessage(EditChatMessageRequest) returns (EditChatMessageResponse);
   // DeleteChatMessage deletes one of the user's own messages.
   rpc DeleteChatMessage(DeleteChatMessageRequest) returns (DeleteChatMessageResponse);
-  // SetReaction adds the user's reaction; RemoveReaction takes it away.
+  // SetReaction adds the user's reaction.
   rpc SetReaction(SetReactionRequest) returns (SetReactionResponse);
-  rpc RemoveReaction(RemoveReactionRequest) returns (RemoveReactionResponse);
   // SendTyping tells the chat the user is typing; it lasts a few seconds.
   rpc SendTyping(SendTypingRequest) returns (SendTypingResponse);
   // MarkRead moves the user's read position (in Teams too) and clears the
@@ -307,14 +306,6 @@ message SetReactionRequest {
 }
 
 message SetReactionResponse {}
-
-message RemoveReactionRequest {
-  string conversation_id = 1;
-  string message_id = 2;
-  string reaction = 3;
-}
-
-message RemoveReactionResponse {}
 
 message SendTypingRequest {
   string conversation_id = 1;

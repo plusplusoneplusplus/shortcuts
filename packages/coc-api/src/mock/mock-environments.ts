@@ -22,7 +22,6 @@ export function createMockEnvironmentService(environments: SavedEnvironment[]): 
     };
     return {
         listSavedEnvironments: () => ({ environments: [...environments].sort((a, b) => a.name.localeCompare(b.name)).map(e => clone(SavedEnvironmentSchema, e)) }),
-        getSavedEnvironment: req => ({ environment: clone(SavedEnvironmentSchema, find(req.id)) }),
         createSavedEnvironment: req => {
             const name = req.environment?.name.trim() ?? '';
             if (!name) throw new ConnectError('name is required', Code.InvalidArgument);

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/environment.proto.
  */
 export const file_coc_v1_environment: GenFile = /*@__PURE__*/
-  fileDesc("Chhjb2MvdjEvZW52aXJvbm1lbnQucHJvdG8SBmNvYy52MSI8CglSZXBvU2V0dXASEAoIcmVwb191cmwYASABKAkSDwoHY29tbWFuZBgCIAEoCRIMCgRjb3B5GAMgAygJIscCChBTYXZlZEVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIAoFcmVwb3MYAyADKAsyES5jb2MudjEuUmVwb1NldHVwEjoKCXZhcmlhYmxlcxgEIAMoCzInLmNvYy52MS5TYXZlZEVudmlyb25tZW50LlZhcmlhYmxlc0VudHJ5EhQKDHNlY3JldF9uYW1lcxgFIAMoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtwcm9qZWN0X2lkcxgIIAMoCRowCg5WYXJpYWJsZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIh4KHExpc3RTYXZlZEVudmlyb25tZW50c1JlcXVlc3QiTwodTGlzdFNhdmVkRW52aXJvbm1lbnRzUmVzcG9uc2USLgoMZW52aXJvbm1lbnRzGAEgAygLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQiKAoaR2V0U2F2ZWRFbnZpcm9ubWVudFJlcXVlc3QSCgoCaWQYASABKAkiTAobR2V0U2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEi0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQiwwEKHUNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSQwoHc2VjcmV0cxgCIAMoCzIyLmNvYy52MS5DcmVhdGVTYXZlZEVudmlyb25tZW50UmVxdWVzdC5TZWNyZXRzRW50cnkaLgoMU2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTwoeQ3JlYXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEi0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQilgIKHVVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEkoKC3NldF9zZWNyZXRzGAMgAygLMjUuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0LlNldFNlY3JldHNFbnRyeRIWCg5yZW1vdmVfc2VjcmV0cxgEIAMoCRoxCg9TZXRTZWNyZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJPCh5VcGRhdGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2USLQoLZW52aXJvbm1lbnQYASABKAsyGC5jb2MudjEuU2F2ZWRFbnZpcm9ubWVudCIrCh1EZWxldGVTYXZlZEVudmlyb25tZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIgCh5EZWxldGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2UylQQKEkVudmlyb25tZW50U2VydmljZRJkChVMaXN0U2F2ZWRFbnZpcm9ubWVudHMSJC5jb2MudjEuTGlzdFNhdmVkRW52aXJvbm1lbnRzUmVxdWVzdBolLmNvYy52MS5MaXN0U2F2ZWRFbnZpcm9ubWVudHNSZXNwb25zZRJeChNHZXRTYXZlZEVudmlyb25tZW50EiIuY29jLnYxLkdldFNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiMuY29jLnYxLkdldFNhdmVkRW52aXJvbm1lbnRSZXNwb25zZRJnChZDcmVhdGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLkNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLkNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZRJnChZVcGRhdGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZRJnChZEZWxldGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLkRlbGV0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLkRlbGV0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chhjb2MvdjEvZW52aXJvbm1lbnQucHJvdG8SBmNvYy52MSI8CglSZXBvU2V0dXASEAoIcmVwb191cmwYASABKAkSDwoHY29tbWFuZBgCIAEoCRIMCgRjb3B5GAMgAygJIscCChBTYXZlZEVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIAoFcmVwb3MYAyADKAsyES5jb2MudjEuUmVwb1NldHVwEjoKCXZhcmlhYmxlcxgEIAMoCzInLmNvYy52MS5TYXZlZEVudmlyb25tZW50LlZhcmlhYmxlc0VudHJ5EhQKDHNlY3JldF9uYW1lcxgFIAMoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtwcm9qZWN0X2lkcxgIIAMoCRowCg5WYXJpYWJsZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIh4KHExpc3RTYXZlZEVudmlyb25tZW50c1JlcXVlc3QiTwodTGlzdFNhdmVkRW52aXJvbm1lbnRzUmVzcG9uc2USLgoMZW52aXJvbm1lbnRzGAEgAygLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQiwwEKHUNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSQwoHc2VjcmV0cxgCIAMoCzIyLmNvYy52MS5DcmVhdGVTYXZlZEVudmlyb25tZW50UmVxdWVzdC5TZWNyZXRzRW50cnkaLgoMU2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTwoeQ3JlYXRlU2F2ZWRFbnZpcm9ubWVudFJlc3BvbnNlEi0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQilgIKHVVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0Ei0KC2Vudmlyb25tZW50GAEgASgLMhguY29jLnYxLlNhdmVkRW52aXJvbm1lbnQSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEkoKC3NldF9zZWNyZXRzGAMgAygLMjUuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0LlNldFNlY3JldHNFbnRyeRIWCg5yZW1vdmVfc2VjcmV0cxgEIAMoCRoxCg9TZXRTZWNyZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJPCh5VcGRhdGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2USLQoLZW52aXJvbm1lbnQYASABKAsyGC5jb2MudjEuU2F2ZWRFbnZpcm9ubWVudCIrCh1EZWxldGVTYXZlZEVudmlyb25tZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIgCh5EZWxldGVTYXZlZEVudmlyb25tZW50UmVzcG9uc2UytQMKEkVudmlyb25tZW50U2VydmljZRJkChVMaXN0U2F2ZWRFbnZpcm9ubWVudHMSJC5jb2MudjEuTGlzdFNhdmVkRW52aXJvbm1lbnRzUmVxdWVzdBolLmNvYy52MS5MaXN0U2F2ZWRFbnZpcm9ubWVudHNSZXNwb25zZRJnChZDcmVhdGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLkNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLkNyZWF0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZRJnChZVcGRhdGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLlVwZGF0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZRJnChZEZWxldGVTYXZlZEVudmlyb25tZW50EiUuY29jLnYxLkRlbGV0ZVNhdmVkRW52aXJvbm1lbnRSZXF1ZXN0GiYuY29jLnYxLkRlbGV0ZVNhdmVkRW52aXJvbm1lbnRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * How a fresh checkout of one repo is prepared.
@@ -142,40 +142,6 @@ export const ListSavedEnvironmentsResponseSchema: GenMessage<ListSavedEnvironmen
   messageDesc(file_coc_v1_environment, 3);
 
 /**
- * @generated from message coc.v1.GetSavedEnvironmentRequest
- */
-export type GetSavedEnvironmentRequest = Message<"coc.v1.GetSavedEnvironmentRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.GetSavedEnvironmentRequest.
- * Use `create(GetSavedEnvironmentRequestSchema)` to create a new message.
- */
-export const GetSavedEnvironmentRequestSchema: GenMessage<GetSavedEnvironmentRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 4);
-
-/**
- * @generated from message coc.v1.GetSavedEnvironmentResponse
- */
-export type GetSavedEnvironmentResponse = Message<"coc.v1.GetSavedEnvironmentResponse"> & {
-  /**
-   * @generated from field: coc.v1.SavedEnvironment environment = 1;
-   */
-  environment?: SavedEnvironment | undefined;
-};
-
-/**
- * Describes the message coc.v1.GetSavedEnvironmentResponse.
- * Use `create(GetSavedEnvironmentResponseSchema)` to create a new message.
- */
-export const GetSavedEnvironmentResponseSchema: GenMessage<GetSavedEnvironmentResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 5);
-
-/**
  * @generated from message coc.v1.CreateSavedEnvironmentRequest
  */
 export type CreateSavedEnvironmentRequest = Message<"coc.v1.CreateSavedEnvironmentRequest"> & {
@@ -200,7 +166,7 @@ export type CreateSavedEnvironmentRequest = Message<"coc.v1.CreateSavedEnvironme
  * Use `create(CreateSavedEnvironmentRequestSchema)` to create a new message.
  */
 export const CreateSavedEnvironmentRequestSchema: GenMessage<CreateSavedEnvironmentRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 6);
+  messageDesc(file_coc_v1_environment, 4);
 
 /**
  * @generated from message coc.v1.CreateSavedEnvironmentResponse
@@ -217,7 +183,7 @@ export type CreateSavedEnvironmentResponse = Message<"coc.v1.CreateSavedEnvironm
  * Use `create(CreateSavedEnvironmentResponseSchema)` to create a new message.
  */
 export const CreateSavedEnvironmentResponseSchema: GenMessage<CreateSavedEnvironmentResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 7);
+  messageDesc(file_coc_v1_environment, 5);
 
 /**
  * @generated from message coc.v1.UpdateSavedEnvironmentRequest
@@ -256,7 +222,7 @@ export type UpdateSavedEnvironmentRequest = Message<"coc.v1.UpdateSavedEnvironme
  * Use `create(UpdateSavedEnvironmentRequestSchema)` to create a new message.
  */
 export const UpdateSavedEnvironmentRequestSchema: GenMessage<UpdateSavedEnvironmentRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 8);
+  messageDesc(file_coc_v1_environment, 6);
 
 /**
  * @generated from message coc.v1.UpdateSavedEnvironmentResponse
@@ -273,7 +239,7 @@ export type UpdateSavedEnvironmentResponse = Message<"coc.v1.UpdateSavedEnvironm
  * Use `create(UpdateSavedEnvironmentResponseSchema)` to create a new message.
  */
 export const UpdateSavedEnvironmentResponseSchema: GenMessage<UpdateSavedEnvironmentResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 9);
+  messageDesc(file_coc_v1_environment, 7);
 
 /**
  * @generated from message coc.v1.DeleteSavedEnvironmentRequest
@@ -292,7 +258,7 @@ export type DeleteSavedEnvironmentRequest = Message<"coc.v1.DeleteSavedEnvironme
  * Use `create(DeleteSavedEnvironmentRequestSchema)` to create a new message.
  */
 export const DeleteSavedEnvironmentRequestSchema: GenMessage<DeleteSavedEnvironmentRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 10);
+  messageDesc(file_coc_v1_environment, 8);
 
 /**
  * @generated from message coc.v1.DeleteSavedEnvironmentResponse
@@ -305,7 +271,7 @@ export type DeleteSavedEnvironmentResponse = Message<"coc.v1.DeleteSavedEnvironm
  * Use `create(DeleteSavedEnvironmentResponseSchema)` to create a new message.
  */
 export const DeleteSavedEnvironmentResponseSchema: GenMessage<DeleteSavedEnvironmentResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_environment, 11);
+  messageDesc(file_coc_v1_environment, 9);
 
 /**
  * EnvironmentService manages saved environments: per-repo setup steps for
@@ -324,14 +290,6 @@ export const EnvironmentService: GenService<{
     methodKind: "unary";
     input: typeof ListSavedEnvironmentsRequestSchema;
     output: typeof ListSavedEnvironmentsResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.EnvironmentService.GetSavedEnvironment
-   */
-  getSavedEnvironment: {
-    methodKind: "unary";
-    input: typeof GetSavedEnvironmentRequestSchema;
-    output: typeof GetSavedEnvironmentResponseSchema;
   },
   /**
    * @generated from rpc coc.v1.EnvironmentService.CreateSavedEnvironment

@@ -146,13 +146,12 @@ there are no `/api/servers` REST routes.
 | `UpdateRemoteServer` | Edit label, address or local port (field mask) |
 | `RemoveRemoteServer` | Remove a server; unused tunnel connections are disconnected |
 | `TestRemoteServer` | Test an input before saving |
-| `ConnectRemoteServer` / `DisconnectRemoteServer` | Open or close a DevTunnel or SSH connection |
 | `ReconnectRemoteServer` | Kill and recreate the managed `devtunnel connect` / `ssh -N` process |
 | `RestartRemoteServer` | Ask the remote CoC to restart |
 | `GetRemoteServerHealth` | Connect if needed, then probe health |
 | `TransferCommits` | Export commits from a repo on one server (this one or a remote) and apply them on another, server to server |
 
-Direct URL servers do not support connect/disconnect/reconnect — there is no managed process.
+Direct URL servers do not support reconnect — there is no managed process.
 
 `TransferCommits` names the source and target repo ids plus server ids (empty means the current
 CoC) and the commits, oldest first. It does one ExportPatch on the source and one

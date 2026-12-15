@@ -404,11 +404,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
-        listProjects: (req) => {
-            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(bySortOrder);
-            const { items, next } = page(all, req.pageSize, req.pageToken);
-            return { projects: items, nextPageToken: next };
-        },
         getProject: (req) => ({ project: store.project(req.id) }),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
@@ -1080,27 +1075,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             });
             store.data.documents.push({ document, content: req.content });
             return { document };
-        },
-        searchDocuments: (req) => {
-            if (!req.query.trim()) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const inside = store.data.documents.filter(d => inScope(d.document, req));
-            const byName = inside.flatMap(d => {
-                const hit = snippetAround(d.document.title, req.query, 10_000);
-                return hit ? [{ document: d.document, line: 0, ...hit }] : [];
-            });
-            const byText = inside.filter(d => d.document.kind === DocumentKind.NOTE).flatMap(d => d.content.split('\n').flatMap((text, i) => {
-                const hit = snippetAround(text, req.query, 10_000);
-                return hit ? [{ document: d.document, line: i + 1, ...hit }] : [];
-            }));
-            const all = [...byName, ...byText];
-            return { results: all.slice(0, limit), truncated: all.length > limit };
-        },
-        deleteDocument: (req) => {
-            const entry = documentEntry(req.id);
-            if (entry.document.kind !== DocumentKind.NOTE) {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
-            store.data.documents.splice(store.data.documents.indexOf(entry), 1);
-            return {};
         },
         runDocument: (req) => {
             const entry = documentEntry(req.id);
