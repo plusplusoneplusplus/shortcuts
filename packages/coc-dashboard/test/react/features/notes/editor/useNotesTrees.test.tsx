@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import { useNotesTrees, notesRootParam } from '../../../../../src/react/features/notes/editor/useNotesTrees';
+import { emitServerChange } from '../../../../helpers/server-changes';
 
 const getTreeMock = vi.fn();
 
@@ -132,12 +133,12 @@ describe('useNotesTrees', () => {
         await waitFor(() => expect(getTreeMock).toHaveBeenCalledTimes(2));
 
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: 'other' } }));
+            emitServerChange('notes', ['other']);
         });
         expect(getTreeMock).toHaveBeenCalledTimes(2);
 
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: 'ws1' } }));
+            emitServerChange('notes', ['ws1']);
         });
         await waitFor(() => expect(getTreeMock).toHaveBeenCalledTimes(4));
         expect(result.current.getTree('docs').tree).not.toBeNull();
@@ -264,7 +265,7 @@ describe('useNotesTrees — a refresh keeps the previous tree', () => {
         });
 
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: 'ws1' } }));
+            emitServerChange('notes', ['ws1']);
         });
         await waitFor(() => expect(calls.length).toBe(4));
 

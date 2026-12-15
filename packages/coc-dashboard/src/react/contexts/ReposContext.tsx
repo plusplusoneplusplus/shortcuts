@@ -19,6 +19,7 @@ import { useQueue } from './QueueContext';
 import { fetchUnseenCount, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../hooks/preferences/seenStateApi';
 import { publishDashboardTopology } from '../shared/dashboard-discovery/topology';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { subscribeServerChanges, subscribeServerConnected } from '../api/serverChanges';
 import { countTasks } from '../repos/repoGrouping';
 import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
@@ -519,7 +520,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }));
     }, [appState.processes]);
 
-    // Targeted git-info refresh for a single workspace (triggered by WebSocket)
+    // Targeted git-info refresh for a single workspace (on the server's git signal)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
             ? getRepoGit(getCocClientFor(baseUrl), wsId)
@@ -536,36 +537,37 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             });
     }, []);
 
-    // RemoteCloneEventBridge feeds remote server events to AppContext and emits
-    // this scoped browser event so repository metadata can preserve owner routing.
+    // Change signals from this server and every remote that owns a listed repo:
+    // Git operations refresh that repo's git info, Ralph session changes its
+    // attention badge, and repo list changes (topology, project order) the list.
+    const remoteServersKey = useMemo(() => [...new Set(repos
+        .map(repo => isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : undefined)
+        .filter((baseUrl): baseUrl is string => !!baseUrl))].sort().join('|'), [repos]);
+    const changeHandlersRef = useRef({ fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention });
+    changeHandlersRef.current = { fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention };
     useEffect(() => {
-        const handleRemoteMessage = (event: Event) => {
-            const detail = (event as CustomEvent<{ message?: any; baseUrl?: string }>).detail;
-            const message = detail?.message;
-            const baseUrl = detail?.baseUrl;
-            if (!message || !baseUrl) return;
-            if (message.type === 'git-changed' && message.workspaceId) {
-                refreshGitInfoForWorkspace(message.workspaceId, baseUrl);
-            } else if (message.type === 'ralph-session-changed' && message.workspaceId) {
-                refreshAttentionForEvent(message.workspaceId, baseUrl);
-            } else if (message.type === 'workspace-topology-changed' || message.type === 'project-order-changed') {
-                fetchRepos('topology-change');
-            }
-        };
-        const handleRemoteConnect = (event: Event) => {
-            const baseUrl = (event as CustomEvent<{ baseUrl?: string }>).detail?.baseUrl;
-            if (baseUrl) {
-                void refreshRalphAttention(reposRef.current.filter(repo =>
-                    isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl));
-            }
-        };
-        window.addEventListener('coc-remote-ws-message', handleRemoteMessage);
-        window.addEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        return () => {
-            window.removeEventListener('coc-remote-ws-message', handleRemoteMessage);
-            window.removeEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        };
-    }, [fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention]);
+        const handlers = () => changeHandlersRef.current;
+        const reposOn = (baseUrl: string | undefined) => reposRef.current.filter(repo => baseUrl
+            ? isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl
+            : !isRemoteWorkspace(repo.workspace));
+        const servers = [undefined, ...(remoteServersKey ? remoteServersKey.split('|') : [])];
+        const stops = servers.flatMap(baseUrl => {
+            const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
+            const named = (workspaceIds: string[]) => workspaceIds.length > 0 ? workspaceIds : reposOn(baseUrl).map(repo => repo.workspace.id);
+            return [
+                subscribeServerChanges(client, 'git', workspaceIds => {
+                    for (const id of named(workspaceIds)) handlers().refreshGitInfoForWorkspace(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'ralph', workspaceIds => {
+                    for (const id of named(workspaceIds)) handlers().refreshAttentionForEvent(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'repos', () => { handlers().fetchRepos('topology-change'); }),
+                // A remote's changes while its stream was down were never signalled.
+                ...(baseUrl ? [subscribeServerConnected(client, () => { void handlers().refreshRalphAttention(reposOn(baseUrl)); })] : []),
+            ];
+        });
+        return () => { for (const stop of stops) stop(); };
+    }, [remoteServersKey]);
 
     // WebSocket: update process state in memory; reserve repository discovery for
     // topology changes and reconnect recovery. Git mutations refresh one workspace.
@@ -573,22 +575,14 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         browserRoutingRef: appState.selectedRepoId,
         broadcastProcessUpdates: true,
         onMessage: useCallback((msg: any) => {
-            if (msg.type === 'git-changed' && msg.workspaceId) {
-                refreshGitInfoForWorkspace(msg.workspaceId);
-            }
-            if (msg.type === 'ralph-session-changed' && msg.workspaceId) {
-                refreshAttentionForEvent(msg.workspaceId);
-            }
-            if (msg.type === 'workspace-topology-changed' || msg.type === 'server-topology-changed' || msg.type === 'project-order-changed') {
-                fetchRepos('topology-change');
-            } else if (msg.type === 'process-added' && msg.process) {
+            if (msg.type === 'process-added' && msg.process) {
                 dispatch({ type: 'PROCESS_ADDED', process: msg.process });
             } else if (msg.type === 'process-updated' && msg.process) {
                 dispatch({ type: 'PROCESS_UPDATED', process: msg.process });
             } else if (msg.type === 'process-removed' && msg.processId) {
                 dispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
             }
-        }, [dispatch, refreshGitInfoForWorkspace, refreshAttentionForEvent, fetchRepos]),
+        }, [dispatch]),
         onConnect: useCallback(() => {
             setPageOriginObservation(value => value + 1);
             if (hasConnectedOnceRef.current) {

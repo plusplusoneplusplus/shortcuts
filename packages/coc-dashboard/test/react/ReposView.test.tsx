@@ -1026,8 +1026,8 @@ describe('ReposContext — async git-info', () => {
         expect(source).toContain('getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger)');
     });
 
-    it('handles git-changed WebSocket events', () => {
-        expect(source).toContain("msg.type === 'git-changed'");
+    it('refreshes git info on git change signals', () => {
+        expect(source).toContain("subscribeServerChanges(client, 'git'");
         expect(source).toContain('refreshGitInfoForWorkspace');
     });
 

@@ -81,6 +81,7 @@ import {
     legacyPathOnlyWorkspaceIdForRootPath,
 } from '../../../src/react/repos/cloneIdentity';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
 import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
 
@@ -452,7 +453,7 @@ describe('ReposContext', () => {
                 ...workspace, remote: { ...workspace.remote, offline: true, connection: 'offline' },
             })),
         });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'server-topology-changed' }));
+        await act(async () => emitServerChange('repos', [], [], ''));
         await waitFor(() => expect(counts().badgePartial[remoteKey]).toBe(true));
         expect(counts().badgeCounts).toMatchObject({ [groupId]: 1, [remoteKey]: 7 });
         expect(groupBadgeMocks.getRepoGroupChats.mock.calls.filter(call => call[2] === 'https://owner.test')).toHaveLength(1);
@@ -488,13 +489,13 @@ describe('ReposContext', () => {
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).unseenCounts['ws-1']).toBe(2);
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
         attention.mockResolvedValue({ count: 1 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         attention.mockResolvedValue({ count: 0 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
     });
 
@@ -524,15 +525,11 @@ describe('ReposContext', () => {
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(4));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 0 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: remoteUrl, message: { type: 'ralph-session-changed', workspaceId: 'ws-1' } },
-        })));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(2));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 1 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', {
-            detail: { baseUrl: remoteUrl },
-        })));
+        await act(async () => emitServerConnected(remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(3));
     });
 
@@ -574,8 +571,8 @@ describe('ReposContext', () => {
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0));
         let resolvePause!: (value: { count: number }) => void;
         attention.mockImplementationOnce(() => new Promise(resolve => { resolvePause = resolve; }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await act(async () => resolvePause({ count: 1 }));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0);
     });
@@ -588,7 +585,7 @@ describe('ReposContext', () => {
         try {
             render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
             await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1));
-            await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+            await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
             expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1);
             expect(warning).toHaveBeenCalledWith('Could not refresh Ralph input attention', expect.any(Error));
         } finally {
@@ -684,11 +681,7 @@ describe('ReposContext', () => {
         act(() => webSocketMock.options?.onConnect?.());
         expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
 
-        act(() => webSocketMock.options?.onMessage({
-            type: 'workspace-topology-changed',
-            workspaceId: 'ws-2',
-            action: 'added',
-        }));
+        act(() => emitServerChange('repos', ['ws-2'], [], ''));
         await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
 
         act(() => webSocketMock.options?.onConnect?.());

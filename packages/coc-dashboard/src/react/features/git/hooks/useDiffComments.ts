@@ -8,16 +8,14 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CocClient } from '../../../api/coc-client';
-import { getWsPath } from '../../../utils/config';
 import { useCocClient, useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { useCommentCollection } from '../../../hooks/useCommentCollection';
 import { useCommentMutations } from '../../../hooks/useCommentMutations';
-import { useRealtime } from '../../../hooks/useRealtime';
-import { isRecord } from '../../../utils/typeGuards';
+import { useServerChanges } from '../../../hooks/useServerChanges';
+import { changeConcerns } from '../../../api/serverChanges';
 import { readDiffComment } from '../../../utils/commentContracts';
 import { getGitReviewClient } from '../diff/diffSource';
-import { cloneWsUrl } from '../../../api/wsUrl';
 import { isLineDiffComment, type DiffComment, type DiffCommentContext, type DiffCommentSelection } from '../../../../comments/diff-comment-types';
 import type { DiffLine } from '../diff/UnifiedDiffViewer';
 import { relocateDiffAnchor } from '../../../utils/relocateDiffAnchor';
@@ -453,22 +451,10 @@ export function useDiffComments(
     // WebSocket subscription for instant refresh on diff-comment-updated
     // ------------------------------------------------------------------
 
-    const onCommentMessage = useCallback((message: unknown) => {
-        const ctx = contextRef.current;
-        if (!ctx || !isCurrent() || !isRecord(message)
-            || message.type !== 'diff-comment-updated' || !isRecord(message.context)) return;
-        const eventContext = message.context;
-        if (eventContext.repositoryId === ctx.repositoryId
-            && eventContext.oldRef === ctx.oldRef
-            && eventContext.newRef === ctx.newRef
-            && eventContext.filePath === ctx.filePath) {
-            void fetchComments();
-        }
-    }, [fetchComments, isCurrent]);
-    useRealtime(
-        context ? cloneWsUrl(getWsPath(), routingTarget === null ? undefined : ownerBaseUrl) : null,
-        onCommentMessage,
-    );
+    // The owning server signalled a comment change in this workspace.
+    useServerChanges(context ? cloneClient : null, 'comments', workspaceIds => {
+        if (contextRef.current && isCurrent() && changeConcerns(workspaceIds, wsId)) void fetchComments();
+    });
 
     // ------------------------------------------------------------------
     // BroadcastChannel — refetch when pop-out window notifies comment changes
