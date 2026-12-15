@@ -46,6 +46,7 @@ import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
 import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
+import { revisionOf } from '../canvas/canvasRecords';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
@@ -634,7 +635,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const rows = items.map(item => {
         if (item.linkId) return item;
         const boundPrs = prBindings.get(item.id);
-        const own = artifactWorkspace ? artifacts.filter(a => a.document?.chatId === item.id).map(a => ({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })) : [];
+        const own = artifactWorkspace ? artifacts.filter(a => a.document?.chatId === item.id).map(a => ({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), source: { workspaceId: artifactWorkspace }, revision: revisionOf(a) })) : [];
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
