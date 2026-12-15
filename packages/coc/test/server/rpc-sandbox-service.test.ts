@@ -1,8 +1,8 @@
 /**
  * SandboxService over Connect, answered from the sandbox host and the
  * project-thread links: requests reach the host as the JSON shapes it works
- * in, answers come back as messages, and the coc-api compat readers turn them
- * back into the same JSON.
+ * in, answers come back as messages, and the server's sandbox-message readers turn them
+ * back into the same JSON (src/server/sandboxes/sandbox-messages.ts).
  */
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -10,12 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import {
     SandboxApplyMode, SandboxApplyOutcome, SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState, SandboxThreadState,
-    capacityJson, closeCheckJson, createCocClient, createCocTransport, createSandboxRequestMessage, sandboxJson, sandboxThreadJson,
+    createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import type { RemoteProjectChat, SandboxInfo, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerSandboxService, type SandboxServiceDeps } from '../../src/server/rpc/sandbox-service';
 import { SandboxError } from '../../src/server/sandboxes/sandbox-service';
+import { capacityJson, closeCheckJson, createSandboxRequestMessage, sandboxJson, sandboxThreadJson } from '../../src/server/sandboxes/sandbox-messages';
 
 const info: SandboxInfo = {
     id: 'abc123', title: 'Fix export', status: 'ready', workspaceId: 'sandbox-abc123', rootPath: '/s/abc123', branch: 'coc/fix-1',

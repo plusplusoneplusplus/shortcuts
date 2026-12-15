@@ -48,7 +48,8 @@ import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-att
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
 import { ConnectError } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, createSandboxRequestMessage, sandboxJson, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
+import { createSandboxRequestMessage, sandboxJson } from './sandbox-messages';
 import { threadParentKey, threadRunSummary } from './thread-run-reports';
 
 const COLLECTION = 'remote-project-chats';
@@ -904,15 +905,15 @@ export class RemoteProjectChats {
             reachable: !!baseUrl,
             baseUrl,
             create: async body => sandboxJson((await this.sandboxClient(baseUrl!).createSandbox(
-                createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError)).sandbox!) as SandboxInfo,
+                createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError)).sandbox!),
             get: async id => {
                 try {
                     const { sandbox } = await this.sandboxClient(baseUrl!).getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
-                    return sandbox ? sandboxJson(sandbox) as SandboxInfo : undefined;
+                    return sandbox ? sandboxJson(sandbox) : undefined;
                 } catch (error) { return rpcError(error); }
             },
             list: async origin => (await this.sandboxClient(baseUrl!).listSandboxes({ origin }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError))
-                .sandboxes.map(s => sandboxJson(s) as SandboxInfo),
+                .sandboxes.map(sandboxJson),
             purge: async id => { await this.sandboxClient(baseUrl!).deleteSandbox({ id, purge: true }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError); },
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
             readResult: async (workspaceId, chat) => {
