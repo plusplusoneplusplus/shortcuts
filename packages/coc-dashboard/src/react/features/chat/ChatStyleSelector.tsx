@@ -99,7 +99,8 @@ export function ChatStyleSelector({
                 onClick={() => setOpen(o => !o)}
                 className={cn(
                     'ctool shrink-0 inline-flex items-center gap-1 rounded-sm text-[11px]',
-                    mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
+                    // Phones show the chosen style ("Direct"), as wide screens do; it truncates only when the row is truly full.
+                    mobileTapTarget ? 'h-8 px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
                     'text-[#5a5a5a] dark:text-[#cccccc]',
                     'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
@@ -112,17 +113,11 @@ export function ChatStyleSelector({
                 aria-label={`Style: ${selectedLabel}`}
                 aria-describedby={hover.describedBy}
             >
-                <span aria-hidden="true" className={cn('font-mono text-[10px] font-semibold text-[#848484] dark:text-[#999]', mobileTapTarget ? 'inline sm:hidden' : 'hidden')}>
-                    S
-                </span>
                 <span
-                    className={cn(
-                        'font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate',
-                        mobileTapTarget && 'hidden sm:inline',
-                    )}
+                    className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate"
                     data-testid="chat-style-label"
                 >
-                    {compact ? selectedLabel : `Style: ${selectedLabel}`}
+                    {!compact && <span className={mobileTapTarget ? 'hidden sm:inline' : undefined}>Style: </span>}{selectedLabel}
                 </span>
                 <svg
                     width="7" height="7"

@@ -1,10 +1,11 @@
 import { vi } from 'vitest';
 
 // Git goes over GitService (features/git/gitService), but component tests fake
-// it the REST-era way: as `client.git.<op>` (stageFile, push, cherryPick, ...)
-// on the clone-aware client they hand in. When the client carries such a fake,
-// `gitService(client).run(...)` calls the old method the op replaced and turns
-// its answer into a RunResponse; a client without one gets the real client.
+// it the REST-era way: as `client.git.<op>` (listCommits, getWorkingTreeChanges,
+// stageFile, push, cherryPick, ...) on the clone-aware client they hand in. When
+// the client carries such a fake, the GitService call goes to the old method it
+// replaced and the answer becomes the proto message; a client without one gets
+// the real client.
 // Tests of gitService itself call `vi.unmock` on it.
 vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../src/react/features/git/gitService')>();
@@ -69,8 +70,16 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
         ...(c.path ? { file: { path: c.path, oldPath: c.oldPath ?? '', status: STATUS[c.status] ?? 0, stage: 0, additions: 0, deletions: 0, binary: false } } : {}),
     });
 
-    /** GetCommit from the REST-era fakes: the commit chat binding becomes `commit.chatId`. */
-    async function getCommitOn(git: Fake, req: { repoId: string; sha: string }) {
+    const file = (f: any) => ({
+        path: f.path ?? '', oldPath: f.oldPath ?? '', status: STATUS[f.status] ?? 0, stage: 0,
+        additions: f.additions ?? 0, deletions: f.deletions ?? 0, binary: false,
+    });
+
+    /**
+     * GetCommit from the REST-era fakes: `getCommit` (skip_files) or
+     * `listCommitFiles`, and the commit chat binding as `commit.chatId`.
+     */
+    async function getCommitOn(git: Fake, req: { repoId: string; sha: string; skipFiles?: boolean }) {
         let chatId = '';
         if (typeof git.getCommitChatBinding === 'function') {
             try {
@@ -79,8 +88,93 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                 if (!(err?.status === 404 || String(err?.message ?? '').includes('404'))) {throw err;}
             }
         }
-        return { commit: { sha: req.sha, chatId }, files: [] };
+        const base = req.skipFiles && typeof git.getCommit === 'function'
+            ? commit(await git.getCommit(req.repoId, req.sha))
+            : { sha: req.sha };
+        const files = !req.skipFiles && typeof git.listCommitFiles === 'function'
+            ? ((await git.listCommitFiles(req.repoId, req.sha)) as any)?.files ?? []
+            : [];
+        return { commit: { ...base, chatId }, files: files.map(file) };
     }
+
+    const STAGE_OF: Record<string, number> = { staged: 1, unstaged: 2, untracked: 3 };
+    /** GetStatus (with changes) from a REST-era `getWorkingTreeChanges` answer: paths relative to one root. */
+    async function workingTreeOn(git: Fake, req: { repoId: string; refresh?: boolean }) {
+        const r = await (git.getWorkingTreeChanges as Fn)(req.repoId, ...(req.refresh ? [{ refresh: true }] : [])) as any;
+        const changes: any[] = r?.changes ?? [];
+        const roots = [...new Set(changes.map(c => c.repositoryRoot ?? ''))];
+        const root = roots.length === 1 && changes.every(c => String(c.filePath).startsWith(roots[0])) ? roots[0] : '';
+        const rel = (p: string) => (root ? p.slice(root.length).replace(/^[\\/]/, '') : p);
+        return {
+            branch: '', upstream: '', ahead: 0, behind: 0, dirty: changes.length > 0, rootPath: root,
+            operation: r?.repoState?.operation === 'none' ? '' : (r?.repoState?.operation ?? ''),
+            conflictPaths: r?.repoState?.conflictFiles ?? [],
+            untrackedTruncated: !!r?.untrackedTruncated, untrackedTotal: r?.untrackedTotal ?? 0,
+            changes: changes.map(c => ({
+                path: rel(c.filePath ?? ''), oldPath: c.oldPath ?? c.originalPath ? rel(c.oldPath ?? c.originalPath) : '',
+                status: STATUS[c.status] ?? 0, stage: STAGE_OF[c.stage] ?? 0,
+                additions: c.additions ?? 0, deletions: c.deletions ?? 0, binary: !!c.isBinary,
+            })),
+        };
+    }
+
+    const BASE_NAME: Record<number, string> = { 1: 'default-branch', 2: 'upstream' };
+    /** Compare from REST-era `getBranchRange` and/or `listBranchRangeFiles` fakes. */
+    async function compareOn(git: Fake, req: { repoId: string; base?: number; refresh?: boolean }) {
+        const base = BASE_NAME[req.base ?? 1] ?? 'default-branch';
+        const q = { ...('refresh' in req ? { refresh: req.refresh } : {}), base };
+        const r: any = typeof git.getBranchRange === 'function' ? await git.getBranchRange(req.repoId, q) : {};
+        let files: any[] | undefined = Array.isArray(r?.files) ? r.files : undefined;
+        if (!files && typeof git.listBranchRangeFiles === 'function') {
+            files = ((await git.listBranchRangeFiles(req.repoId, { base })) as any)?.files;
+        }
+        return {
+            onBase: !!r?.onDefaultBranch, branch: r?.branchName ?? r?.defaultBranch ?? '',
+            baseRef: r?.baseRef ?? '', headRef: r?.headRef ?? '', baseSha: r?.baseSha ?? '', headSha: r?.headSha ?? '',
+            mergeBase: r?.mergeBase ?? '', commitCount: r?.commitCount ?? 0, additions: r?.additions ?? 0, deletions: r?.deletions ?? 0,
+            fileCount: r?.fileCount ?? files?.length ?? 0, files: (files ?? []).map(file), commits: (r?.commits ?? []).map(commit),
+            base: r?.baseMode === 'upstream' ? 2 : 1, baseFallback: !!r?.baseModeFallback,
+        };
+    }
+
+    const sides = (x: any) => ({
+        diff: '', truncated: false, totalLines: 0, files: [], language: x?.language ?? '',
+        base: x?.base ? { content: x.base.content ?? '', ref: x.base.ref ?? '', exists: x.base.exists ?? false } : undefined,
+        head: x?.head ? { content: x.head.content ?? '', ref: x.head.ref ?? '', exists: x.head.exists ?? false } : undefined,
+        binary: !!x?.binary, tooLarge: !!x?.tooLarge, headMatchesWorkingCopy: !!x?.modifiedMatchesWorkingCopy,
+    });
+    const patch = (x: any) => ({ diff: x?.diff ?? '', truncated: !!x?.truncated, totalLines: x?.totalLines ?? 0, files: [] });
+
+    /** The REST-era git read a Diff request replaced, or undefined when the test did not fake it. */
+    function diffOn(git: Fake, req: any): (() => Promise<unknown>) | undefined {
+        const has = (name: string) => typeof git[name] === 'function';
+        const call = (name: string, ...args: unknown[]) => async () => (git[name] as Fn)(...args);
+        const src = req.source ?? {};
+        const full = req.full ? { full: true } : {};
+        if (src.case === 'commitSha') {
+            if (!req.path) {return has('getCommitDiff') ? async () => patch(await call('getCommitDiff', req.repoId, src.value)()) : undefined;}
+            if (req.sides) {return has('getCommitFileDiffContent') ? async () => sides(await call('getCommitFileDiffContent', req.repoId, src.value, req.path)()) : undefined;}
+            return has('getCommitFileDiff') ? async () => patch(await call('getCommitFileDiff', req.repoId, src.value, req.path, { ...full, ...(req.oldPath ? { oldPath: req.oldPath } : {}) })()) : undefined;
+        }
+        if (src.case === 'compare') {
+            const base = BASE_NAME[src.value] ?? 'default-branch';
+            if (req.sides) {return has('getBranchRangeFileDiffContent') ? async () => sides(await call('getBranchRangeFileDiffContent', req.repoId, req.path, { base })()) : undefined;}
+            return has('getBranchRangeFileDiff') ? async () => patch(await call('getBranchRangeFileDiff', req.repoId, req.path, { ...full, base })()) : undefined;
+        }
+        if (src.case === 'stage') {
+            const stage = STAGE[src.value] ?? '';
+            if (req.sides) {return has('getWorkingTreeFileContent') ? async () => sides(await call('getWorkingTreeFileContent', req.repoId, req.path, stage)()) : undefined;}
+            return has('getWorkingTreeFileDiff') ? async () => patch(await call('getWorkingTreeFileDiff', req.repoId, req.path, { stage, full: !!req.full })()) : undefined;
+        }
+        return undefined;
+    }
+
+    /** A REST-era worktree record as a proto Worktree. */
+    const worktree = (w: any) => ({
+        id: w.id ?? '', path: w.path ?? '', branch: w.branch ?? '', baseRef: w.baseRef ?? '', baseSha: w.baseSha ?? '',
+        createdAt: ts(w.createdAt), sourceDirty: !!w.sourceDirty, sourceDirtyWarning: w.sourceDirtyWarning ?? '',
+        chatId: w.processId ?? '', ralphSessionId: w.ralphSessionId ?? '', status: w.status ?? '', cleanedAt: ts(w.cleanedAt),
+    });
 
     function runOn(git: Fake, repoId: string, op: { case?: string; value?: any }): Promise<unknown> {
         const call = (name: string, ...args: unknown[]) => {
@@ -144,8 +238,25 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
             return new Proxy({}, {
                 get: (_target, prop) => {
                     if (prop === 'then') {return undefined;}
-                    if (prop === 'getCommit' && typeof git.getCommitChatBinding === 'function') {
-                        return (req: { repoId: string; sha: string }) => getCommitOn(git, req);
+                    if (prop === 'getCommit' && ['getCommitChatBinding', 'getCommit', 'listCommitFiles'].some(n => typeof git[n] === 'function')) {
+                        return (req: { repoId: string; sha: string; skipFiles?: boolean }) => getCommitOn(git, req);
+                    }
+                    if (prop === 'compare' && (typeof git.getBranchRange === 'function' || typeof git.listBranchRangeFiles === 'function')) {
+                        return (req: { repoId: string; base?: number; refresh?: boolean }) => compareOn(git, req);
+                    }
+                    if (prop === 'diff') {
+                        return (req: any) => {
+                            const read = diffOn(git, req);
+                            if (read) {return read();}
+                            const value = realApi().diff as Fn | undefined;
+                            return value ? value(req) : Promise.reject(new Error('gitService.diff is not faked in this test'));
+                        };
+                    }
+                    if (prop === 'listWorktrees' && typeof git.listWorktrees === 'function') {
+                        return async (req: { repoId: string }) => {
+                            const r = await (git.listWorktrees as Fn)(req.repoId) as any;
+                            return { worktrees: (r?.worktrees ?? []).map(worktree) };
+                        };
                     }
                     if (prop === 'getOperation' && (typeof git.getOperation === 'function' || typeof git.getLatestOperation === 'function')) {
                         return (req: { repoId: string; id?: string; kind?: string }) => {
@@ -160,6 +271,7 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                             const fromAutoPull = /useGitAutoPullController/.test(new Error().stack ?? '');
                             const fake = fromAutoPull ? git.getAutoPullStatus : git.getRepoState;
                             if (req.skipBranch && req.skipChanges && typeof fake === 'function') {return getStatusOn(git, req, fromAutoPull);}
+                            if (!req.skipChanges && typeof git.getWorkingTreeChanges === 'function') {return workingTreeOn(git, req);}
                             const value = realApi().getStatus as Fn | undefined;
                             return value ? value(req) : Promise.reject(new Error('gitService.getStatus is not faked in this test'));
                         };
@@ -185,7 +297,7 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                                 const commits = (r?.commits ?? []).map(commit);
                                 return { commits, unpushedCount: 0, upstream: '', nextPageToken: r?.hasMore ? String(skip + commits.length) : '' };
                             }
-                            const r = await (git.listCommits as Fn)(req.repoId, { limit: req.pageSize, skip, ...(req.refresh ? { refresh: true } : {}), ...(req.query ? { search: req.query } : {}) }) as any;
+                            const r = await (git.listCommits as Fn)(req.repoId, { limit: req.pageSize, skip: skip || undefined, ...('refresh' in req ? { refresh: req.refresh } : {}), ...(req.query ? { search: req.query } : {}) }) as any;
                             const commits = (r?.commits ?? []).map(commit);
                             return { commits, unpushedCount: r?.unpushedCount ?? 0, upstream: r?.upstream ?? '', nextPageToken: commits.length >= (req.pageSize ?? 50) ? String(skip + commits.length) : '' };
                         };
@@ -201,7 +313,14 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                         };
                     }
                     if (prop === 'run') {
-                        return async (req: { repoId: string; op: { case?: string; value?: unknown } }) => toRun(await runOn(git, req.repoId, req.op));
+                        return async (req: { repoId: string; op: { case?: string; value?: unknown } }) => {
+                            if (req.op.case === 'removeWorktree') {
+                                if (typeof git.cleanupWorktree !== 'function') {throw new Error('client.git.cleanupWorktree is not faked in this test');}
+                                const r = await (git.cleanupWorktree as Fn)(req.repoId, req.op.value) as any;
+                                return { ...toRun(r), success: true, worktree: worktree(r?.worktree ?? {}), alreadyRemoved: !!r?.alreadyCleaned };
+                            }
+                            return toRun(await runOn(git, req.repoId, req.op));
+                        };
                     }
                     const value = realApi()[prop];
                     return value ?? (() => Promise.reject(new Error(`gitService.${String(prop)} is not faked in this test`)));

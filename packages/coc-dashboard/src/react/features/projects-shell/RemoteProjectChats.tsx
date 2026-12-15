@@ -11,6 +11,7 @@
  *     and a ⋯ menu with Apply and Discard (sent to that server).
  */
 
+import { useNewChatFocus } from '../chat/newChatFocus';
 import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
@@ -354,6 +355,8 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
 
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
 export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void }) {
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    useNewChatFocus(inputRef);
     const [content, setContent] = useState('');
     const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
     const [busy, setBusy] = useState(false);
@@ -381,7 +384,7 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { 
                 {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
                 <span>{serverLabel}, in its own new sandbox</span>
             </div>
-            <textarea value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
+            <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
                 onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
                 className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />

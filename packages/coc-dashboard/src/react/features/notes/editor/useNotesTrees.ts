@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { subscribeNotesChanged } from '../notesChanges';
 import { notesApi, type NoteTreeNode } from '../notesApi';
 
 /** Everything one root's section needs to render its body. */
@@ -52,8 +53,8 @@ interface TreeCache {
  * tree is kept for the rest of the session so collapsing and re-expanding never
  * re-fetches (AC-03).
  *
- * Switching workspace drops the whole cache. `notes-changed` events for the
- * current workspace refresh every root fetched so far.
+ * Switching workspace drops the whole cache. A server notes change in the
+ * current workspace refreshes every root fetched so far.
  */
 export function useNotesTrees(workspaceId: string, activeRootIds: string[]): UseNotesTreesResult {
     const [cache, setCache] = useState<TreeCache>(() => ({ scopeKey: workspaceId, entries: {} }));
@@ -148,13 +149,8 @@ export function useNotesTrees(workspaceId: string, activeRootIds: string[]): Use
     }, [fetchRoot]);
 
     useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail as { wsId?: string } | undefined;
-            if (detail?.wsId !== workspaceId) return;
-            void refreshAll();
-        };
-        window.addEventListener('notes-changed', handler);
-        return () => window.removeEventListener('notes-changed', handler);
+        if (!workspaceId) return;
+        return subscribeNotesChanged(workspaceId, () => { void refreshAll(); });
     }, [refreshAll, workspaceId]);
 
     const getTree = useCallback(

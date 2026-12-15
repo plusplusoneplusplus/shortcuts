@@ -77,6 +77,20 @@ describe('EventService.Watch on the mock server', () => {
         expect(changed).not.toContain('projects:chats');
     });
 
+    it('names the changed chat ids and serves a files subscription', async () => {
+        const controller = new AbortController();
+        const { events: seen, done } = collect(client(EventService).watch({
+            subscriptions: [
+                { id: 'chats', target: { case: 'changes', value: { topics: ['chats'] } } },
+                { id: 'files', target: { case: 'files', value: { repoId: 'repo-1' } } },
+            ],
+        }, { signal: controller.signal }), controller, e => e.sub === 'chats' && e.case === 'changed');
+        await expect.poll(() => seen.filter(e => e.case === 'synced').map(e => e.sub).sort()).toEqual(['chats', 'files']);
+        await client(ChatService).updateChat({ chat: { id: 'chat-global-1', title: 'Named' }, updateMask: { paths: ['title'] } });
+        await done;
+        expect(seen.find(e => e.case === 'changed')).toMatchObject({ sub: 'chats', value: { topic: 'chats', ids: ['chat-global-1'] } });
+    });
+
     it('ends a failed subscription with its code and keeps the others going', async () => {
         const controller = new AbortController();
         const { events: seen, done } = collect(client(EventService).watch({

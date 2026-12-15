@@ -11,7 +11,8 @@ import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { changeConcerns, subscribeServerChanges } from '../../api/serverChanges';
 import type { AIProcess } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCloneBaseUrl, useCocClient } from '../../repos/cloneRouting';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -146,7 +147,7 @@ import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
-import { queueApi } from '../../api/queue';
+import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
@@ -994,7 +995,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const {
         isCancelling, isPending, isTerminal,
-        nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
+        nonRetryableFollowUpError, inputDisabled, disabledPlaceholder, noSessionForFollowUp,
     } = deriveFollowUpAvailability({
         effectiveStatus, processDetails, task, loading, sessionExpired,
         stoppedChatResumeUnavailableError: getStoppedChatResumeUnavailableMessage(processDetails)
@@ -1539,13 +1540,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         let scheduled = false;
         const ownerBaseUrl = scopedOwner?.baseUrl ?? historyBaseUrl;
         const ownerWorkspaceId = scopedOwner?.workspaceId ?? workspaceId;
-        const eventName = ownerBaseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
-        const handle = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (ownerBaseUrl && detail?.baseUrl !== ownerBaseUrl) return;
-            const message = ownerBaseUrl ? detail?.message : detail;
-            if (message?.type !== 'process-added' && message?.type !== 'process-updated') return;
-            if (message.process?.id !== processId || message.process?.workspaceId !== ownerWorkspaceId) return;
+        // The owning server signalled a change of this chat.
+        const owner = ownerBaseUrl ? getCocClientFor(ownerBaseUrl) : getSpaCocClient();
+        const stop = subscribeServerChanges(owner, 'chats', (workspaceIds, ids) => {
+            if (!changeConcerns(workspaceIds, ownerWorkspaceId) || (ids.length > 0 && !ids.includes(processId))) return;
             ++generation;
             if (scheduled) return;
             scheduled = true;
@@ -1555,9 +1553,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const request = generation;
                 void refreshConversation(processId, () => active && request === generation);
             });
-        };
-        window.addEventListener(eventName, handle);
-        return () => { active = false; window.removeEventListener(eventName, handle); };
+        });
+        return () => { active = false; stop(); };
     }, [scopedOwner, historyBaseUrl, workspaceId, processId, refreshConversation]);
 
     // Auto-compact control in the context-usage popover, shared by every chat
@@ -2057,7 +2054,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Fetch full task data for pending tasks (metadata + payload)
     useEffect(() => {
         if (!taskId || !isPending) { setFullTask(null); return; }
-        queueApi(client).getTask(bareTaskId)
+        readQueueTask(client, bareTaskId)
             .then((data: any) => setFullTask(data?.task || null))
             .catch(() => setFullTask(null));
     }, [client, taskId, isPending, queueState.refreshVersion, bareTaskId]);
@@ -2191,7 +2188,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
 
@@ -2370,7 +2367,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     // Fall through to queue fetch with bare taskId
                 }
 
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (!active) return;
                 const refreshedTask = queueData?.task ?? null;
 
@@ -2687,7 +2684,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (retryingTask) return;
         setRetryingTask(true);
         try {
-            const res = await queueApi(client).retry(bareTaskId, provider ? { provider } : undefined);
+            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
             const newId = res?.task?.id;
             if (newId) {
                 openChatProcess(toQueueProcessId(String(newId)));
@@ -3143,7 +3140,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     nonRetryableError={nonRetryableFollowUpError}
                     onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
                     retryingTask={retryingTask}
-                    disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
+                    disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}
                     followUpInput={followUpInput}
                     setFollowUpInput={setFollowUpInput}

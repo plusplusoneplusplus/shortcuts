@@ -265,8 +265,10 @@ describe('describeCron', () => {
         expect(describeCron('0 */1 * * *')).toBe('Every 1 hour');
     });
 
-    it('returns "Every hour" for 0 * * * *', () => {
+    it('returns "Every hour" for 0 * * * *, and the minute otherwise', () => {
         expect(describeCron('0 * * * *')).toBe('Every hour');
+        expect(describeCron('59 * * * *')).toBe('Every hour at :59');
+        expect(describeCron('5 * * * *')).toBe('Every hour at :05');
     });
 
     it('returns "Every day at HH:MM" for fixed time patterns', () => {
@@ -277,6 +279,8 @@ describe('describeCron', () => {
 
     it('returns "Weekdays at HH:MM" for 1-5 dow', () => {
         expect(describeCron('0 9 * * 1-5')).toBe('Weekdays at 09:00');
+        expect(describeCron('59 23 * * 1-5')).toBe('Weekdays at 23:59');
+        expect(describeCron('0 10 * * 0,6')).toBe('Weekends at 10:00');
     });
 
     it('returns weekday name for single dow', () => {

@@ -19,7 +19,7 @@ import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCommitMessage } from './CommitMessageModal';
 import { gitService } from '../gitService';
 import { commentsApi } from '../../../api/comments';
-import { gitApi } from '../../../api/git';
+import { readWorkingTree } from '../gitModels';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -387,7 +387,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const changesRequestRef = useRef(0);
     const fetchChanges = useCallback(() => {
         const request = ++changesRequestRef.current;
-        return gitApi(cloneClient).getWorkingTreeChanges(workspaceId)
+        return readWorkingTree(cloneClient, workspaceId)
             .then(data => {
                 if (request !== changesRequestRef.current) return;
                 setChanges(data.changes ?? []);

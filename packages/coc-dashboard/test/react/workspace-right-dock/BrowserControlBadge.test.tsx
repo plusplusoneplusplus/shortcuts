@@ -1,6 +1,7 @@
 import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emitServerChange } from '../../helpers/server-changes';
 import { BrowserControlBadge } from '../../../src/react/shared/file-path/BrowserControlBadge';
 import { clearBrowserControlActivities, finishBrowserControlActivity, startBrowserControlActivity } from '../../../src/react/shared/file-path/browser-control-activity';
 import { _clearConfigCache, configCacheKey, invalidateConfig } from '../../../src/react/api/staticConfigCache';
@@ -21,7 +22,8 @@ vi.mock('../../../src/react/repos/cloneRouting', () => ({
     useCloneBaseUrl: () => mocks.baseUrl,
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => client, getCocClientFor: () => remoteClient,
+    // The owner's client, by its baseUrl (the key its change signals are filed under).
+    getSpaCocClient: () => client, getCocClientFor: (baseUrl?: string) => ({ ...remoteClient, options: { ...remoteClient.options, baseUrl } }),
 }));
 const client = { chatRpc: { stopChat: (req: { id: string }) => mocks.cancel(req.id) }, options: llmToolsOptions(ws => mocks.getConfig(ws)) };
 const remoteClient = { chatRpc: { stopChat: (req: { id: string }) => mocks.remoteCancel(req.id) }, options: llmToolsOptions(ws => mocks.remoteGetConfig(ws)) };
@@ -70,9 +72,7 @@ describe('AI controlling badge', () => {
         render(<BrowserControlBadge workspaceId="workspace-a" tabId="remote|tab-a" routingRef="remote-owner" />);
         await screen.findByText('AI controlling');
         mocks.remoteGetConfig.mockResolvedValue({ extensions: [], llmToolPolicy: { disabled: [] } });
-        const update = (baseUrl: string) => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl, message: { type: 'config-changed' } },
-        }));
+        const update = (baseUrl: string) => emitServerChange('config', [], [], baseUrl);
         await act(async () => update('https://other-owner.example'));
         expect(screen.getByText('AI controlling')).toBeTruthy();
         await act(async () => update(sourceBaseUrl));

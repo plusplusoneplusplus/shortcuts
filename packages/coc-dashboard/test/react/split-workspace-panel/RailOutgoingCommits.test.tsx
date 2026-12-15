@@ -13,7 +13,7 @@ const info = {
 } as RepoGit;
 const commit = (n: number): GitCommit => ({
     hash: n.toString(16).padStart(40, '0'), shortHash: n.toString(16).padStart(7, '0'),
-    subject: `Change ${n}`, author: 'Example', date: '2026-10-01T12:00:00Z', parentHashes: [],
+    subject: `Change ${n}`, author: 'Example', date: '2026-10-01T12:00:00.000Z', parentHashes: [],
 });
 function setup(baseUrl?: string) {
     const listCommits = vi.fn<(id: string, query: unknown) => Promise<GitCommitListResponse>>()

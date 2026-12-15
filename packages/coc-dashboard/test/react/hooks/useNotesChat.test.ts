@@ -16,16 +16,22 @@ import {
     notesChatDraftKey,
     useNotesChat,
 } from '../../../src/react/features/notes/hooks/useNotesChat';
+import { noteChatFetch } from '../../helpers/note-chat-rpc';
 
-const { cloneClient } = vi.hoisted(() => ({
-    cloneClient: {
-        notes: {
-            listChatBindings: vi.fn(),
-            createChat: vi.fn(),
-            deleteChatBindingByPath: vi.fn(),
+const { cloneClient, startChat } = vi.hoisted(() => {
+    /** ChatService.CreateChat: gets the queue task body, answers the task id. */
+    const startChat = vi.fn<(task: any) => Promise<string>>();
+    return {
+        startChat,
+        cloneClient: {
+            notes: {
+                listChatBindings: vi.fn(),
+                deleteChatBindingByPath: vi.fn(),
+            },
+            get options() { return { fetch: noteChatFetch(startChat) }; },
         },
-    },
-}));
+    };
+});
 
 vi.mock('../../../src/react/repos/cloneRouting', () => ({
     useCocClient: () => cloneClient,
@@ -40,7 +46,7 @@ describe('useNotesChat', () => {
         vi.clearAllMocks();
         localStorage.clear();
         cloneClient.notes.listChatBindings.mockResolvedValue({ bindings: {} });
-        cloneClient.notes.createChat.mockResolvedValue({ task: { id: 'created-task' } });
+        startChat.mockResolvedValue('created-task');
         cloneClient.notes.deleteChatBindingByPath.mockResolvedValue(undefined);
     });
 

@@ -36,10 +36,10 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
-import { canvasesApi } from '../canvas/canvasRecords';
+import { getCanvas, recordErrorMessage } from '../canvas/canvasRecords';
 import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
-import { queueApi } from '../../api/queue';
+import { enqueueTask } from '../../queue/queueRpc';
 import { serverFiles } from '../repo-detail/explorer/repoFiles';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
@@ -350,11 +350,11 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourceCanvasContent(canvasId: string): Promise<string> {
         try {
-            const canvas = await canvasesApi(sourceClient).get(workspaceId ?? '', canvasId);
+            const canvas = await getCanvas(sourceClient, workspaceId ?? '', canvasId);
             return canvas.content;
         } catch (err) {
             throw new Error(
-                `Could not read the plan canvas on the source server: ${getSpaCocClientErrorMessage(err, 'read failed')}`,
+                `Could not read the plan canvas on the source server: ${recordErrorMessage(err, 'read failed')}`,
             );
         }
     }
@@ -400,7 +400,7 @@ export function ImplementPlanLaunchDialog({
                 }
                 : undefined;
 
-            const result = await queueApi(targetClient).enqueue({
+            const result = await enqueueTask(targetClient, {
                 type: 'chat',
                 priority: 'normal',
                 payload: {

@@ -137,12 +137,20 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
         expect(deps.onProjectChanged).toHaveBeenCalledWith(project!.id, 'added');
     });
 
-    it('rejects an unknown repo, a bad icon and an empty name without creating anything', async () => {
+    it('rejects an unknown repo, a bad icon and an empty or overlong name without creating anything', async () => {
         const projects = client(ProjectService);
+        const long = await projects.createProject({ name: 'n'.repeat(300), repoIds: ['ws-app'] }).catch(e => ConnectError.from(e));
+        expect(long).toMatchObject({ code: Code.InvalidArgument, rawMessage: 'Project name must be at most 100 characters' });
         await expect(projects.createProject({ name: 'X', repoIds: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(projects.createProject({ name: 'X', repoIds: ['ws-app'], icon: 'Bad Icon' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(projects.createProject({ name: ' ', repoIds: ['ws-app'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
         expect(await listed()).toEqual([]);
+    });
+
+    it('keeps the id short for a long name at the limit', async () => {
+        const { project } = await client(ProjectService).createProject({ name: 'Long name '.repeat(10).trim(), repoIds: ['ws-app'] });
+        expect(project?.name).toHaveLength(99);
+        expect(project?.id.length).toBeLessThanOrEqual('group-'.length + 48);
     });
 
     it('updates only the masked fields, stores pins in the project, and lists pinned first', async () => {

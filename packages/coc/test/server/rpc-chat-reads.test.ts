@@ -8,7 +8,8 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ChatService, createChatReadsFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createChatReadsFacade } from '../helpers/chat-reads-facade';
 import type { AIProcess, ConversationTurn, ProcessFilter, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService } from '../../src/server/rpc/chat-service';

@@ -9,18 +9,18 @@
  */
 
 import type { CocClient } from '../../../api/coc-client';
-import type { GitBranchRangeResponse, GitCommitListResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import type { GitCommitItem } from '../commits/CommitList';
+import type { CompareResponse, ListCommitsResponse } from '@plusplusoneplusplus/coc-api';
 import { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';
 import type { BranchRangeInfo } from '../branches/BranchChanges';
 import { getBranchRangeCache, setBranchRangeCache, type CachedBranchRange } from '../hooks/useBranchRangeCache';
 import { getCommitsCache, setCommitsCache, type CachedCommits } from '../hooks/useCommitsCache';
 import { loadBranchRangeBaseMode } from '../hooks/useBranchRangeBaseMode';
-import { gitApi } from '../../../api/git';
+import { gitService } from '../gitService';
+import { baseModeOf, commitItemOf, compareBaseOf, fileChangeOf } from '../gitModels';
 
 /** The unfiltered first commit page as the commits cache stores it. */
-export function commitsCacheEntry(data: GitCommitListResponse): CachedCommits {
-    const commits = (data.commits || []) as GitCommitItem[];
+export function commitsCacheEntry(data: Pick<ListCommitsResponse, 'commits' | 'unpushedCount' | 'upstream'>): CachedCommits {
+    const commits = data.commits.map(commitItemOf);
     return {
         commits,
         unpushedCount: data.unpushedCount || 0,
@@ -29,41 +29,40 @@ export function commitsCacheEntry(data: GitCommitListResponse): CachedCommits {
     };
 }
 
-/** A branch-range response as the branch-range cache stores it. */
-export function branchRangeCacheEntry(data: GitBranchRangeResponse): CachedBranchRange {
-    if (data.onDefaultBranch) {
+/** A Compare answer as the branch-range cache stores it. */
+export function branchRangeCacheEntry(data: CompareResponse): CachedBranchRange {
+    const mode = { baseMode: baseModeOf(data.base), ...(data.baseFallback ? { baseModeFallback: true as const } : {}) };
+    if (data.onBase) {
         return {
             data: null, files: [], ahead: 0, behind: 0,
-            branchName: data.branchName || ('defaultBranch' in data ? data.defaultBranch : '') || '',
+            branchName: data.branch,
             onDefaultBranch: true,
-            baseRef: data.baseRef,
-            baseModeFallback: data.baseModeFallback,
+            ...(data.baseRef ? { baseRef: data.baseRef } : {}),
+            baseModeFallback: mode.baseModeFallback,
         };
     }
-    const range = data as Extract<GitBranchRangeResponse, { commitCount: number }>;
-    const files = Array.isArray(range.files) ? range.files : [];
+    const files = data.files.map(fileChangeOf);
     const info: BranchRangeInfo = {
-        commits: 'commits' in range ? range.commits : undefined,
-        baseSha: 'baseSha' in range ? range.baseSha : undefined,
-        headSha: 'headSha' in range ? range.headSha : undefined,
-        baseRef: range.baseRef,
-        headRef: range.headRef,
-        commitCount: range.commitCount,
-        additions: range.additions,
-        deletions: range.deletions,
-        mergeBase: range.mergeBase,
-        branchName: range.branchName,
+        commits: data.commits.map(commitItemOf),
+        ...(data.baseSha ? { baseSha: data.baseSha } : {}),
+        ...(data.headSha ? { headSha: data.headSha } : {}),
+        baseRef: data.baseRef,
+        headRef: data.headRef,
+        commitCount: data.commitCount,
+        additions: data.additions,
+        deletions: data.deletions,
+        mergeBase: data.mergeBase,
+        ...(data.branch ? { branchName: data.branch } : {}),
         fileCount: files.length,
-        baseMode: range.baseMode,
-        baseModeFallback: range.baseModeFallback,
+        ...mode,
     };
     return {
-        data: info, files, ahead: range.commitCount || 0,
-        behind: range.behindCount || 0,
-        branchName: range.branchName || range.headRef || '',
+        data: info, files, ahead: data.commitCount || 0,
+        behind: 0,
+        branchName: data.branch || data.headRef || '',
         onDefaultBranch: false,
-        baseRef: range.baseRef,
-        baseModeFallback: range.baseModeFallback,
+        baseRef: data.baseRef,
+        baseModeFallback: mode.baseModeFallback,
     };
 }
 
@@ -80,12 +79,12 @@ export function prefetchRepoGitData(client: CocClient, workspaceId: string): Pro
     const mode = loadBranchRangeBaseMode(workspaceId);
     const reads: Promise<unknown>[] = [];
     if (!getCommitsCache(workspaceId)) {
-        reads.push(gitApi(client).listCommits(workspaceId, { limit: COMMIT_PAGE_SIZE }).then(data => {
+        reads.push(gitService(client).listCommits({ repoId: workspaceId, pageSize: COMMIT_PAGE_SIZE }).then(data => {
             if (!getCommitsCache(workspaceId)) setCommitsCache(workspaceId, commitsCacheEntry(data));
         }));
     }
     if (!getBranchRangeCache(workspaceId, mode)) {
-        reads.push(gitApi(client).getBranchRange(workspaceId, { base: mode }).then(data => {
+        reads.push(gitService(client).compare({ repoId: workspaceId, base: compareBaseOf(mode) }).then(data => {
             if (!getBranchRangeCache(workspaceId, mode)) setBranchRangeCache(workspaceId, branchRangeCacheEntry(data), mode);
         }));
     }

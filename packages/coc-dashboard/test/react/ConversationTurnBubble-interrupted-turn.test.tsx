@@ -3,6 +3,7 @@ import { render, fireEvent, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ConversationTurnBubble, interruptionKind } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: 0, groupSingleLineMessages: true }),
@@ -87,7 +88,26 @@ describe('ConversationTurnBubble — interrupted assistant turns', () => {
         expect(getByTestId('interrupted-turn-banner').textContent).not.toContain('timed out');
     });
 
+    it('shows a message the agent never took as not delivered, with Retry', () => {
+        const onContinue = vi.fn();
+        const { getByTestId } = render(
+            <ConversationTurnBubble
+                turn={makeTurn({ content: '', interruptionReason: PROMPT_NOT_DELIVERED_REASON })}
+                onContinueInterrupted={onContinue}
+            />,
+        );
+        expect(getByTestId('interrupted-turn-banner').getAttribute('data-kind')).toBe('not-delivered');
+        expect(getByTestId('interrupted-turn-title').textContent).toBe('Message not delivered');
+        expect(getByTestId('interrupted-turn-body').textContent).toContain('Retry sends the same message again');
+        const retry = getByTestId('interrupted-turn-continue-btn');
+        expect(retry.textContent).toContain('Retry');
+        expect(retry.textContent).not.toContain('Continue');
+        fireEvent.click(retry);
+        expect(onContinue).toHaveBeenCalledTimes(1);
+    });
+
     it('classifies stored interruption reasons', () => {
+        expect(interruptionKind(PROMPT_NOT_DELIVERED_REASON)).toBe('not-delivered');
         expect(interruptionKind('Stopped by user')).toBe('stopped');
         expect(interruptionKind('Process cancelled')).toBe('stopped');
         expect(interruptionKind('Process orphaned by server restart')).toBe('restart');

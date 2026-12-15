@@ -166,7 +166,7 @@ describe('Working-tree comment routing (useCocClient)', () => {
     });
 });
 
-// ── Single-file commit diff (commit DiffSource → gitApi on the clone's client) ──
+// ── Single-file commit diff (commit DiffSource → gitService on the clone's client) ──
 
 describe('Commit diff routing', () => {
     it('reads a remote clone diff from the REMOTE server (no local fallthrough)', async () => {

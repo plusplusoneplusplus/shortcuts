@@ -427,7 +427,7 @@ describe('CLITaskExecutor executor dispatch', () => {
             expect(mockShellExecute).not.toHaveBeenCalled();
         });
 
-        it('prevents follow-up execution and reverts process status when cancelled', async () => {
+        it('prevents follow-up execution and marks the chat stopped when cancelled', async () => {
             const procId = 'proc-fu-cancel';
             store.processes.set(procId, {
                 id: procId,
@@ -448,10 +448,10 @@ describe('CLITaskExecutor executor dispatch', () => {
             expect(result.error?.message).toContain('cancelled');
             // FollowUpExecutor must not be invoked
             expect(mockFollowUpExecuteFollowUp).not.toHaveBeenCalled();
-            // Original process should be reverted to 'completed'
+            // The message never ran: the chat is stopped, never reported done.
             expect(store.updateProcess).toHaveBeenCalledWith(
                 procId,
-                expect.objectContaining({ status: 'completed' }),
+                expect.objectContaining({ status: 'cancelled' }),
             );
         });
 

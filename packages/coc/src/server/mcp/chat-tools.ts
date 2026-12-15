@@ -25,19 +25,18 @@ import {
     ChatView,
     createCocClient,
     createCocTransport,
-    createQueueFacade,
     DeliveryMode,
     ProjectService,
     Role,
     type Chat,
     type Message,
-    type QueueFacade,
 } from '@plusplusoneplusplus/coc-api';
 import type { CreateSandboxRequest, RemoteProjectChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { z } from 'zod';
 import { buildQueueSubmitRequest, formatQueueCliError, listRepoWorkspaces } from '../../commands/queue';
+import { createQueueTasksClient, type QueueTasksClient } from '../../commands/queue-tasks-rpc';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 
@@ -46,14 +45,14 @@ export interface ChatToolsClient {
     chat: Pick<Client<typeof ChatService>, 'listChats' | 'getChat' | 'listMessages' | 'sendMessage' | 'searchChats' | 'stopChat'>;
     repos: Pick<Client<typeof ProjectService>, 'listRepos'>;
     /** Queue enqueue, task reads and cancel (over ChatService). */
-    queue: Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'>;
+    queue: Pick<QueueTasksClient, 'enqueue' | 'getTask' | 'cancel'>;
 }
 
 /** Chat tools client for the CoC server at `baseUrl`. */
 export function createChatToolsClient(baseUrl: string, fetchImpl?: typeof fetch): ChatToolsClient {
     const transport = createCocTransport({ baseUrl, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
     const chat = createCocClient(ChatService, transport);
-    return { chat, repos: createCocClient(ProjectService, transport), queue: createQueueFacade(chat) };
+    return { chat, repos: createCocClient(ProjectService, transport), queue: createQueueTasksClient(chat) };
 }
 
 /** ChatService.StopChat on the server behind `client`. */

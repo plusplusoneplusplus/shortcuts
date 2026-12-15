@@ -8,15 +8,15 @@
 
 import { useCallback, useState } from 'react';
 import type { CocClient } from '../../../api/coc-client';
-import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import type { File } from '@plusplusoneplusplus/coc-api';
 import { buildBlankKustoContent, extractKustoSeed, pickLatestKustoCanvas } from '../kustoCreate';
-import { canvasesApi } from '../canvasRecords';
+import { canvasIdOf, chatIdOf, createCanvas, getCanvas, listCanvases, type CanvasDoc } from '../canvasRecords';
 
 export interface UseCreateKustoCanvasOptions {
     client: CocClient;
     workspaceId: string;
-    canvasRef: React.MutableRefObject<Canvas | null>;
-    availableCanvases: CanvasSummary[];
+    canvasRef: React.MutableRefObject<CanvasDoc | null>;
+    availableCanvases: File[];
     onCanvasCreated?: (canvasId: string) => void;
     onSelectCanvas?: (canvasId: string) => void;
     notify: (message: string, kind: 'error' | 'info') => void;
@@ -38,25 +38,25 @@ export function useCreateKustoCanvas({
         try {
             let seed = { clusterUrl: '', database: '' };
             try {
-                const all = await canvasesApi(client).list(workspaceId);
+                const all = await listCanvases(client, workspaceId);
                 const latest = pickLatestKustoCanvas(all);
                 if (latest) {
-                    const full = await canvasesApi(client).get(workspaceId, latest.id);
+                    const full = await getCanvas(client, workspaceId, canvasIdOf(latest));
                     seed = extractKustoSeed(full.content);
                 }
             } catch {
                 // Prefill is best-effort — fall back to an empty seed.
             }
-            const processId = canvasRef.current?.processId
-                ?? availableCanvases.find(c => c.processId)?.processId;
-            const created = await canvasesApi(client).create(workspaceId, {
-                type: 'kusto',
-                title: 'Kusto Query',
+            const chatId = chatIdOf(canvasRef.current)
+                ?? availableCanvases.map(chatIdOf).find(Boolean);
+            const created = await createCanvas(client, workspaceId, {
+                format: 'kusto',
+                name: 'Kusto Query',
                 content: buildBlankKustoContent(seed),
-                ...(processId ? { processId } : {}),
+                ...(chatId ? { chatId } : {}),
             });
-            onCanvasCreated?.(created.id);
-            onSelectCanvas?.(created.id);
+            onCanvasCreated?.(canvasIdOf(created));
+            onSelectCanvas?.(canvasIdOf(created));
         } catch {
             notify('Failed to create Kusto query', 'error');
         } finally {

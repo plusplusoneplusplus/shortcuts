@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppProvider } from '../../../src/react/contexts/AppContext';
+import { emitServerChange } from '../../helpers/server-changes';
 
 const { mockSchedulesClient, flag } = vi.hoisted(() => ({
     mockSchedulesClient: {
@@ -215,7 +216,7 @@ describe('ScheduledSlideSchedules — navigation and live refresh', () => {
         await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(1));
         mockSchedulesClient.list.mockResolvedValue([MY_PROMPT, REPO_SCRIPT]);
         act(() => {
-            window.dispatchEvent(new Event('schedule-changed'));
+            emitServerChange('schedules');
         });
         await waitFor(() => expect(mockSchedulesClient.list).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.getAllByTestId('scheduled-slide-schedule-row').length).toBe(2));

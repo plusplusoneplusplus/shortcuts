@@ -815,6 +815,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         return [...this.inFlightTurns].map(([processId, turn]) => ({ processId, provider: turn.provider }));
     }
 
+    forgetCancelled(taskId: string): void {
+        this.cancelledTasks.delete(taskId);
+    }
+
     cancel(taskId: string): void {
         this.cancelledTasks.add(taskId);
         // Abort the in-flight sendMessage turn (if any) so cancellation does

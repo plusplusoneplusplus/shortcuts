@@ -31,7 +31,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         workspaces: { deleteTerminal: async () => undefined },
     }),
     lookupCloneBaseUrl: () => null,
@@ -51,6 +51,7 @@ import { browserOpenInput, notesPageInput } from '../../../src/react/features/re
 import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { DesktopBrowserBridge } from '../../../src/react/shared/file-path/browser-bridge';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const SENTINEL = 'sentinel-chat';

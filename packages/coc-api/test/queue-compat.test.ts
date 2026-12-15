@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-    ChatService, QueueScope, createCocClient, createCocTransport, createQueueFacade, chatIdOfQueueTask,
+    ChatService, QueueScope, createCocClient, createCocTransport, chatIdOfQueueTask,
     queueItemFromRow, queueItemRow, queueStatsFromRest, queueStatsRest, queueTaskFromRow, queueTaskRow,
 } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { Code } from '@connectrpc/connect';
 
 describe('queue row converters', () => {
     it('round-trips a task row through QueueTask', () => {
@@ -37,53 +39,41 @@ describe('queue row converters', () => {
     });
 });
 
-describe('createQueueFacade (REST shapes over ChatService)', () => {
+describe('mock server queue RPCs', () => {
     let server: MockCocServer;
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
     afterAll(async () => { await server.close(); });
-    const facade = () => createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl: server.url })));
+    const rpc = () => createCocClient(ChatService, createCocTransport({ baseUrl: server.url }));
 
     it('pauses, delays and resumes a repo queue', async () => {
-        const q = facade();
-        const paused = await q.pause({ repoId: 'repo-a' }, { durationHours: 1 });
-        expect(paused).toMatchObject({ repoId: 'repo-a', paused: true, stats: { isPaused: true } });
-        expect(paused.pausedUntil).toBeGreaterThan(Date.now());
-        expect((await q.pauseAutopilot('repo-a')).stats).toMatchObject({ isAutopilotPaused: true });
-        expect(await q.setTaskDelay({ scope: 'autopilot', delayMinutes: 30 }, 'repo-a')).toMatchObject({ scope: 'autopilot', taskDelayMinutes: 30, stats: { autopilotTaskDelayMinutes: 30 } });
-        expect((await q.stats({ repoId: 'repo-a' })).stats).toMatchObject({ isPaused: true, isAutopilotPaused: true });
-        expect((await q.resume({ repoId: 'repo-a' })).stats).toMatchObject({ isPaused: false });
-        expect(await q.list({ repoId: 'repo-a' })).toMatchObject({ queued: [], running: [] });
+        const chat = rpc();
+        const until = timestampFromMs(Date.now() + 3_600_000);
+        const paused = await chat.updateQueue({ repoId: 'repo-a', controls: { paused: true, pausedUntil: until }, updateMask: { paths: ['paused'] } });
+        expect(queueStatsRest(paused.queue?.stats)).toMatchObject({ isPaused: true });
+        await chat.updateQueue({ repoId: 'repo-a', controls: { autopilotPaused: true }, updateMask: { paths: ['autopilot_paused'] } });
+        const delayed = await chat.updateQueue({ repoId: 'repo-a', controls: { autopilotTaskDelayMinutes: 30 }, updateMask: { paths: ['autopilot_task_delay_minutes'] } });
+        expect(queueStatsRest(delayed.queue?.stats)).toMatchObject({ autopilotTaskDelayMinutes: 30 });
+        const stats = (await chat.getQueue({ repoId: 'repo-a', statsOnly: true })).queue?.stats;
+        expect(queueStatsRest(stats)).toMatchObject({ isPaused: true, isAutopilotPaused: true });
+        const resumed = await chat.updateQueue({ repoId: 'repo-a', controls: { paused: false }, updateMask: { paths: ['paused'] } });
+        expect(queueStatsRest(resumed.queue?.stats)).toMatchObject({ isPaused: false });
+        const queue = (await chat.getQueue({ repoId: 'repo-a' })).queue;
+        expect(queue?.queued).toEqual([]);
+        expect(queue?.running).toEqual([]);
     });
 
-    it('rejects a bad pause and a bad delay scope before calling the server', async () => {
-        await expect(facade().pause('repo-a', { durationHours: 30 })).rejects.toThrow(/durationHours/);
-        await expect(facade().setTaskDelay({ scope: 'nope', delayMinutes: 1 })).rejects.toThrow(/scope/);
+    it('enqueues a task body as a chat whose queue task carries it', async () => {
+        const created = (await rpc().createChat({ task: { type: 'chat', displayName: 'Queued', payload: { kind: 'chat', prompt: 'Do it' } } })).chat;
+        expect(created?.queue && queueTaskRow(created.queue)).toMatchObject({ type: 'chat', displayName: 'Queued', payload: { prompt: 'Do it' } });
+        await expect(rpc().createChat({ task: { payload: {} } })).rejects.toThrow(/type/);
     });
 
-    it('enqueues a task body as a chat and answers with the task row', async () => {
-        const { task } = await facade().enqueue({ type: 'chat', displayName: 'Queued', payload: { kind: 'chat', prompt: 'Do it' } });
-        expect(task).toMatchObject({ type: 'chat', displayName: 'Queued', payload: { prompt: 'Do it' } });
-        expect(typeof task.id).toBe('string');
-        await expect(facade().enqueue({ payload: {} })).rejects.toThrow(/type/);
-    });
-
-    it('answers an unknown task read as the task routes did', async () => {
-        await expect(facade().getTask('no-such-task')).rejects.toThrow(/Task not found/);
-        await expect(facade().images('no-such-task')).rejects.toThrow(/Task not found/);
-        await expect(facade().resolvedPrompt('no-such-task')).rejects.toThrow(/Task not found/);
-    });
-
-    it('rejects a bad summarize request before calling the server', async () => {
-        const q = facade();
-        await expect(q.summarize({ processIds: undefined as never, workspaceId: 'ws' })).rejects.toThrow(/must be an array/);
-        await expect(q.summarize({ processIds: [], workspaceId: 'ws' })).rejects.toThrow(/at least 1/);
-        await expect(q.summarize({ processIds: [7 as never], workspaceId: 'ws' })).rejects.toThrow(/non-empty string/);
-        await expect(q.summarize({ processIds: ['a'], workspaceId: undefined as never })).rejects.toThrow(/workspaceId/);
+    it('answers an unknown task read with NotFound', async () => {
+        await expect(rpc().getChat({ id: chatIdOfQueueTask('no-such-task'), includeQueueTask: true })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('answers a pause marker insert with its id', async () => {
-        const res = await facade().insertPauseMarker({ afterIndex: 0, repoId: 'repo-a', durationHours: 2 });
-        expect(res).toMatchObject({ afterIndex: 0, durationHours: 2 });
-        expect(res.markerId).toBeTruthy();
+        const res = await rpc().updateQueue({ repoId: 'repo-a', addPauseMarker: { afterIndex: 0, durationHours: 2 } });
+        expect(res.pauseMarkerId).toBeTruthy();
     });
 });

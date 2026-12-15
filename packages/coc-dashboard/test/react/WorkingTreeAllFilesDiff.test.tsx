@@ -11,6 +11,18 @@ const h = vi.hoisted(() => ({
     panel: vi.fn(), mount: vi.fn(), unmount: vi.fn(), save: vi.fn(), openTab: vi.fn(),
     createComment: vi.fn(), reviewClientFor: vi.fn(), readBlob: vi.fn(),
 }));
+// Working changes from several repository roots (a multi-repo review) reach the
+// review as working-tree rows, so feed the rows straight in.
+vi.mock('../../src/react/features/git/gitModels', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../src/react/features/git/gitModels')>();
+    return {
+        ...actual,
+        readWorkingTree: (client: typeof h.client, repoId: string, options?: { refresh?: boolean }) =>
+            client.git.getWorkingTreeChanges(repoId, ...(options?.refresh ? [{ refresh: true }] : [])),
+        readWorkingTreeFileSides: (client: typeof h.client, repoId: string, path: string, stage: string) =>
+            client.git.getWorkingTreeFileContent(repoId, path, stage),
+    };
+});
 vi.mock('../../src/react/features/repo-detail/explorer/explorerApi', async importOriginal => {
     const actual = await importOriginal<typeof import('../../src/react/features/repo-detail/explorer/explorerApi')>();
     return { explorerApi: { ...actual.explorerApi, readBlob: h.readBlob } };

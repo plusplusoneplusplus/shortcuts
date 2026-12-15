@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { emitChatChange } from '../../helpers/chat-changes';
 import { useBotControlUpdates } from '../../../src/react/features/chat/hooks/useBotControlUpdates';
 
 const control = { state: 'active', source: 'teams', controllerLabel: 'Teams bridge' };
@@ -7,8 +8,9 @@ const process = { id: 'queue_chat', workspaceId: 'ws-example', botControl: contr
 const message = { type: 'process-updated', process };
 const remote = 'https://clone.example.test';
 
-function emit(name: string, detail: unknown) {
-    act(() => window.dispatchEvent(new CustomEvent(name, { detail })));
+/** A changed chat's summary from `server` ('' = this server). */
+function emit(server: string, change: { process: Record<string, unknown> }) {
+    act(() => emitChatChange(change.process as { id: string }, server));
 }
 
 describe('owning-server bot control updates', () => {
@@ -17,10 +19,10 @@ describe('owning-server bot control updates', () => {
         renderHook(() => useBotControlUpdates(remote, 'ws-example', update));
         const compaction = { state: 'queued', taskId: 'compact', customInstructions: 'keep decisions' };
         const compactMessage = { ...message, process: { ...process, compaction } };
-        emit('coc-local-ws-message', compactMessage);
-        emit('coc-remote-ws-message', { baseUrl: 'https://other.example.test', message: compactMessage });
+        emit('', compactMessage);
+        emit('https://other.example.test', compactMessage);
         expect(update).not.toHaveBeenCalled();
-        emit('coc-remote-ws-message', { baseUrl: remote, message: compactMessage });
+        emit(remote, compactMessage);
         expect(update).toHaveBeenCalledWith({ processId: process.id, workspaceId: process.workspaceId, control, compaction });
     });
 
@@ -29,33 +31,32 @@ describe('owning-server bot control updates', () => {
         renderHook(() => useBotControlUpdates(remote, 'ws-example', update));
         const autoCompact = { enabled: true, thresholdTokens: 850_000, taskId: 'auto' };
         const autoMessage = { ...message, process: { ...process, autoCompact } };
-        emit('coc-remote-ws-message', { baseUrl: 'https://other.example.test', message: autoMessage });
+        emit('https://other.example.test', autoMessage);
         expect(update).not.toHaveBeenCalled();
-        emit('coc-remote-ws-message', { baseUrl: remote, message: autoMessage });
+        emit(remote, autoMessage);
         expect(update).toHaveBeenCalledWith({ processId: process.id, workspaceId: process.workspaceId, control, autoCompact });
     });
 
-    it('observes local authoritative claims and omission releases, not automation messages', () => {
+    it('observes local authoritative claims and omission releases, not other chats', () => {
         const update = vi.fn();
         renderHook(() => useBotControlUpdates(undefined, 'ws-example', update));
-        emit('coc-local-ws-message', message);
+        emit('', message);
         expect(update).toHaveBeenLastCalledWith({ processId: process.id, workspaceId: process.workspaceId, control });
-        emit('coc-local-ws-message', { type: 'cron-updated', process });
-        emit('coc-local-ws-message', { ...message, process: { ...process, workspaceId: 'ws-other' } });
-        emit('coc-remote-ws-message', { baseUrl: remote, message });
+        emit('', { ...message, process: { ...process, workspaceId: 'ws-other' } });
+        emit(remote, message);
         expect(update).toHaveBeenCalledTimes(1);
-        emit('coc-local-ws-message', { ...message, process: { id: process.id, workspaceId: process.workspaceId } });
+        emit('', { ...message, process: { id: process.id, workspaceId: process.workspaceId } });
         expect(update).toHaveBeenLastCalledWith({ processId: process.id, workspaceId: process.workspaceId, control: undefined });
     });
 
     it('accepts only the exact remote owner even with colliding workspace/process IDs', () => {
         const update = vi.fn();
         renderHook(() => useBotControlUpdates(remote, 'ws-example', update));
-        emit('coc-local-ws-message', message);
-        emit('coc-remote-ws-message', { baseUrl: 'https://other.example.test', message });
-        emit('coc-remote-ws-message', { baseUrl: remote, message: { ...message, process: { ...process, workspaceId: 'ws-other' } } });
+        emit('', message);
+        emit('https://other.example.test', message);
+        emit(remote, { ...message, process: { ...process, workspaceId: 'ws-other' } });
         expect(update).not.toHaveBeenCalled();
-        emit('coc-remote-ws-message', { baseUrl: remote, message });
+        emit(remote, message);
         expect(update).toHaveBeenCalledOnce();
     });
 
@@ -67,22 +68,22 @@ describe('owning-server bot control updates', () => {
             { initialProps: { owner: remote, callback: first } },
         );
         rerender({ owner: 'https://other.example.test', callback: second });
-        emit('coc-remote-ws-message', { baseUrl: remote, message });
+        emit(remote, message);
         expect(first).not.toHaveBeenCalled();
         expect(second).not.toHaveBeenCalled();
-        emit('coc-remote-ws-message', { baseUrl: 'https://other.example.test', message });
+        emit('https://other.example.test', message);
         expect(second).toHaveBeenCalledOnce();
         unmount();
-        emit('coc-remote-ws-message', { baseUrl: 'https://other.example.test', message });
+        emit('https://other.example.test', message);
         expect(second).toHaveBeenCalledOnce();
     });
 
     it('clears invalid public values rather than reading private metadata', () => {
         const update = vi.fn();
         renderHook(() => useBotControlUpdates(undefined, undefined, update));
-        emit('coc-local-ws-message', { type: 'process-added', process: { ...process, botControl: { ...control, controllerKey: 'teams-bridge' } } });
+        emit('', { type: 'process-added', process: { ...process, botControl: { ...control, controllerKey: 'teams-bridge' } } });
         expect(update.mock.calls[0][0].control).toBeUndefined();
-        emit('coc-local-ws-message', { type: 'process-added', process: { id: process.id, metadata: { botControl: control } } });
+        emit('', { type: 'process-added', process: { id: process.id, metadata: { botControl: control } } });
         expect(update.mock.calls[1][0].control).toBeUndefined();
     });
 });

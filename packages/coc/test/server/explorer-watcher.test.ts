@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { ExplorerWatcher, explorerChangeFromBatch } from '../../src/server/repos/explorer-watcher';
+import { ExplorerWatcher, explorerChangeFromBatch, watchRepoFiles } from '../../src/server/repos/explorer-watcher';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 const ROOT = path.resolve('repo');
@@ -94,5 +94,28 @@ describe('ExplorerWatcher', () => {
         watcher.dispose();
         expect(service.subscriptions.size).toBe(0);
         await expect(watcher.acquire('a')).resolves.toBe(false);
+    });
+});
+
+describe('watchRepoFiles', () => {
+    it('acquires the repo, sends synced then its changes, and releases on abort', async () => {
+        const { service, watcher } = setup({ ws: ROOT, other: ROOT });
+        const controller = new AbortController();
+        const gen = watchRepoFiles(watcher, 'ws', controller.signal);
+        expect((await gen.next()).value).toEqual({ event: { case: 'synced', value: true } });
+        expect(watcher.isWatching('ws')).toBe(true);
+        const next = gen.next();
+        service.emit(1, ['src/a.ts']);
+        expect((await next).value).toEqual({ event: { case: 'filesChanged', value: { dirs: ['src'], rescan: false } } });
+        const done = gen.next();
+        controller.abort();
+        expect((await done).done).toBe(true);
+        expect(watcher.isWatching('ws')).toBe(false);
+    });
+
+    it('ends as unavailable when the repo cannot be watched', async () => {
+        const { watcher } = setup({ ws: undefined });
+        const gen = watchRepoFiles(watcher, 'ws', new AbortController().signal);
+        await expect(gen.next()).rejects.toThrow(/cannot watch/);
     });
 });

@@ -92,13 +92,15 @@ import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/use
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';
 import type { RightPanelView } from '../../../src/react/features/git/repoGitTab/types';
 import { rememberKnownCommit, resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { CompareBase, FileStatus } from '@plusplusoneplusplus/coc-api';
 import { _resetRepoGitPrefetch, branchRangeCacheEntry, commitsCacheEntry, prefetchRepoGitData } from '../../../src/react/features/git/repoGitTab/gitDataCacheEntries';
 
 function commit(hash: string): GitCommitItem {
     return {
         hash, shortHash: hash.slice(0, 7), subject: `subject ${hash.slice(0, 4)}`,
         author: 'Ada', authorEmail: 'ada@example.com',
-        date: '2026-01-01T00:00:00Z', parentHashes: [],
+        date: '2026-01-01T00:00:00.000Z', parentHashes: [],
     };
 }
 
@@ -327,10 +329,10 @@ describe('useRepoGitData', () => {
         const getBranchRange = clientFor(WS).git.getBranchRange;
         getBranchRange.mockClear();
 
-        act(() => result.current.setBaseModeAndRefetch('unpushed'));
+        act(() => result.current.setBaseModeAndRefetch('upstream'));
         await waitFor(() =>
-            expect(getBranchRange).toHaveBeenCalledWith(WS, { refresh: false, base: 'unpushed' }));
-        expect(result.current.baseMode).toBe('unpushed');
+            expect(getBranchRange).toHaveBeenCalledWith(WS, { refresh: false, base: 'upstream' }));
+        expect(result.current.baseMode).toBe('upstream');
     });
 
     it('ignores a base-mode change that is already active', async () => {
@@ -1190,13 +1192,18 @@ describe('useRepoGitData — cached first screen and prefetch', () => {
     });
 
     it('builds the same cache entries the hook writes', () => {
-        expect(commitsCacheEntry({ commits: [commit('aaaa1111')], unpushedCount: 2, upstream: 'origin/x' } as any))
+        const protoCommit = (c: GitCommitItem) => ({
+            sha: c.hash, shortSha: c.shortHash, subject: c.subject, author: c.author, authorEmail: c.authorEmail ?? '',
+            committedAt: timestampFromDate(new Date(c.date)), parentShas: c.parentHashes, body: '',
+        });
+        expect(commitsCacheEntry({ commits: [protoCommit(commit('aaaa1111'))], unpushedCount: 2, upstream: 'origin/x' } as any))
             .toEqual({ commits: [commit('aaaa1111')], unpushedCount: 2, upstream: 'origin/x', hasMore: false });
-        expect(branchRangeCacheEntry({ onDefaultBranch: true, defaultBranch: 'main', baseRef: 'origin/main' } as any))
+        expect(branchRangeCacheEntry({ onBase: true, branch: 'main', baseRef: 'origin/main', base: CompareBase.DEFAULT_BRANCH } as any))
             .toMatchObject({ data: null, onDefaultBranch: true, branchName: 'main', baseRef: 'origin/main' });
         expect(branchRangeCacheEntry({
-            onDefaultBranch: false, branchName: 'feat', headRef: 'feat', baseRef: 'origin/main',
-            commitCount: 3, behindCount: 1, additions: 4, deletions: 2, files: [{ path: 'a' }],
-        } as any)).toMatchObject({ ahead: 3, behind: 1, branchName: 'feat', onDefaultBranch: false, data: { fileCount: 1, commitCount: 3 } });
+            onBase: false, branch: 'feat', headRef: 'feat', baseRef: 'origin/main',
+            commitCount: 3, additions: 4, deletions: 2, files: [{ path: 'a', status: FileStatus.MODIFIED }], commits: [],
+            base: CompareBase.DEFAULT_BRANCH,
+        } as any)).toMatchObject({ ahead: 3, behind: 0, branchName: 'feat', onDefaultBranch: false, data: { fileCount: 1, commitCount: 3 }, files: [{ path: 'a', status: 'M' }] });
     });
 });

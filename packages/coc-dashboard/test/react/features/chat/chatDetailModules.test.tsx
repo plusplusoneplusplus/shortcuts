@@ -53,6 +53,19 @@ describe('deriveFollowUpAvailability', () => {
         expect(deriveFollowUpAvailability({ ...base, loading: true, effectiveStatus: 'running', processDetails: null, task: null }).inputDisabled).toBe(true);
         expect(deriveFollowUpAvailability({ ...base, effectiveStatus: 'running', processDetails: null, task: null }).inputDisabled).toBe(false);
     });
+
+    it('says the chat is loading while it loads, not that the session expired', () => {
+        const r = deriveFollowUpAvailability({ ...base, loading: true, effectiveStatus: 'completed', processDetails: null, task: null });
+        expect(r.inputDisabled).toBe(true);
+        expect(r.disabledPlaceholder).toBe('Loading conversation...');
+    });
+
+    it('says the session expired only when it did', () => {
+        const expired = deriveFollowUpAvailability({ ...base, sessionExpired: true, effectiveStatus: 'completed', processDetails: { sdkSessionId: 's1' }, task: null });
+        expect(expired).toMatchObject({ inputDisabled: true, disabledPlaceholder: 'Session expired.' });
+        const loaded = deriveFollowUpAvailability({ ...base, effectiveStatus: 'completed', processDetails: { sdkSessionId: 's1' }, task: null });
+        expect(loaded).toMatchObject({ inputDisabled: false, disabledPlaceholder: null });
+    });
 });
 
 describe('queuedFollowUpsFromProcess', () => {

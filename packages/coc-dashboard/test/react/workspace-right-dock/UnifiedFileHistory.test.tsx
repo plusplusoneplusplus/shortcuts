@@ -97,6 +97,7 @@ import { clearUnifiedPanelState } from '../../../src/react/features/repo-detail/
 import { clearUnifiedTreeState, writeUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 
@@ -142,7 +143,7 @@ beforeEach(() => {
                     + (opts?.oldPath ? `?oldPath=${encodeURIComponent(opts.oldPath)}` : ''),
             }),
         },
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     });
     applyRuntimeConfigPatch({ fileHistoryEnabled: true });
 });

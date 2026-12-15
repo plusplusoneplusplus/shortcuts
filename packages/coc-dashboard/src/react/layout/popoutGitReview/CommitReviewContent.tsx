@@ -21,7 +21,7 @@ import { CommitDetailIcon } from '../../features/git/commits/CommitDetailIcon';
 import { PopOutReviewChatLens, PopOutReviewChatSidePanel } from './PopOutReviewChatSlot';
 import { usePopOutReviewModel } from './usePopOutReviewModel';
 import type { GitCommitItem } from '../../features/git/commits/CommitList';
-import { gitApi } from '../../api/git';
+import { readCommitItem } from '../../features/git/gitModels';
 
 export interface CommitReviewContentProps {
     workspaceId: string;
@@ -43,7 +43,7 @@ export function CommitReviewContent({ workspaceId, commitHash, attachmentDestina
         setLoading(true);
         setCommit(null);
         onTitleLoaded?.(undefined);
-        Promise.resolve().then(() => gitApi(getGitReviewClient(workspaceId, attachmentDestinationId === workspaceId ? null : attachmentDestinationId)).getCommit(workspaceId, commitHash))
+        Promise.resolve().then(() => readCommitItem(getGitReviewClient(workspaceId, attachmentDestinationId === workspaceId ? null : attachmentDestinationId), workspaceId, commitHash))
             .then((data: GitCommitItem) => {
                 if (cancelled) return;
                 setCommit(data);

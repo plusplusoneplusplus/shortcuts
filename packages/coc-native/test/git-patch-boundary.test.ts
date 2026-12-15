@@ -345,7 +345,7 @@ describe('prepareGitRevisionPatch worker boundary', () => {
         'plans %s with literal paths, option boundaries and nullable defaults', async mode => {
             const prefix = mode === 'commit'
                 ? ['diff-tree', '--root', '--diff-merges=first-parent', '-r', '-p', '--no-commit-id']
-                : mode === 'show' ? ['show', '--format=', '--patch'] : ['diff'];
+                : mode === 'show' ? ['show', '--format=', '--patch', '--diff-merges=first-parent'] : ['diff'];
             for (const options of [
                 { base: 'base', head: 'head', file: undefined, context: undefined },
                 { base: 'base', head: 'head', file: null, context: null },

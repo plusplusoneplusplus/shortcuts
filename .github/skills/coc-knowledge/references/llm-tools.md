@@ -251,7 +251,7 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   and `report: { state: 'watching' }` (new links only; never backfilled), and the result says
   `resultDelivery: { status: 'tracked', jobId: <link id> }`. The `remote-project-chats:report`
   background job (every 10 s while any thread is watched) pulls each host's
-  `GET /api/sandboxes?origin=` listing (sender-only, local or remote alike); each newly finished
+  `SandboxService.ListSandboxes(origin)` listing (sender-only, local or remote alike); each newly finished
   run of the linked chat (key: its status and `endTime`), or a failed start, is read
   (ChatService `GetChat` + `ListMessages` with 4 turns on a remote) and handed to `sandboxes/thread-run-reports.ts`.
   The result read must match the listed terminal status and end time. Summaries use the latest
@@ -516,7 +516,7 @@ route layer next to `SandboxService`); own registry toggle, enabled by default, 
 (`id: "local"`, status from `SandboxService.status({ forThisServer: true })`, so hosting off
 doesn't block its own projects) and then each registered remote: `id`, `name`, `kind`,
 `connection` (`online` | `connecting` | `not-connected` | `offline`) and, for online remotes,
-a summary of their `GET /api/sandboxes/status` (4s each): `state`, `slots`, `perRepo`,
+a summary of their `SandboxService.GetSandboxCapacity` (4s each): `state`, `slots`, `perRepo`,
 `disk` in GB, `cachedRepos`, `signIns`. Idle tunnels are never connected. The disk location
 and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). In a
 project chat the chat tool marks the project's "Run chats on" row `projectDefault: true`
@@ -833,7 +833,7 @@ Orchestrator-only (`executors/chat-turn-context-builder.ts`, when
 `runtime.projectMembership` is set); the project id is bound by the server. It
 resolves `workspaceId` with `send_message`'s `resolveCreateTarget` (local id or repo
 name; remote repos are rejected) and calls `addMember` on the `RepoGroupMembership`
-that `registerRepoGroupRoutes` returns. That shares the `PATCH /api/repo-groups/:id`
+that `registerRepoGroupRoutes` returns. That shares ProjectService `UpdateProject`'s
 save, broadcast and chat-reconcile path, so `updateRepoGroup` validates the member
 (registered, not a group); `addMember` rejects existing members. It returns the
 resolved member list. It only adds members: no removal, no new repo registration.
@@ -869,7 +869,7 @@ session approval authorizes only that call. Cancellation before dispatch prevent
 execution. Other tools retain their preference-based approval policies.
 
 A project orchestrator (`metadata.orchestrator`, a read-only Ask chat that a
-repo group records as `orchestratorProcessId`; see `executors/orchestrator-profile.ts`)
+repo group records as its project chat (`Project.project_chat_id`); see `executors/orchestrator-profile.ts`)
 is read-only by tool removal: `buildChatTurnContext` adds provider write, shell and
 sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes them as
 `disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
