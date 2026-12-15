@@ -8,6 +8,7 @@
  */
 
 // @vitest-environment jsdom
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useMemo } from 'react';
@@ -1032,7 +1033,7 @@ describe('useGitAutoPullController', () => {
         const { result } = setup();
         await waitFor(() => expect(result.current.autoPullStatus?.outcome).toBe('skipped-dirty'));
         expect(clientFor(WS).git.getAutoPullStatus).toHaveBeenCalledWith(WS);
-        expect(result.current.autoPullStatus?.nextRunAt).toBe('2026-01-01T00:30:00.000Z');
+        expect(timestampDate(result.current.autoPullStatus!.nextRunAt!).toISOString()).toBe('2026-01-01T00:30:00.000Z');
     });
 
     it('swallows a status read failure and leaves the status undefined', async () => {
