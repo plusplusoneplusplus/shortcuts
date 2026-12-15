@@ -2,7 +2,7 @@
  * PromptsPanel — admin global system prompt editor + viewer for built-in
  * AI prompt templates. The editable "Global System Prompt" control sits at
  * the top; the built-in templates render below, read-only, from
- * ExtensionService (api/prompts).
+ * ExtensionService (ListExtensions, kind PROMPT) on the Admin server.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -11,9 +11,8 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { PromptCard } from './PromptCard';
 import { GlobalSystemPromptEditor } from './GlobalSystemPromptEditor';
 import { useAdminServer } from './adminTarget';
-import { promptsApi, type BuiltInPromptRecord } from '../api/prompts';
-
-type BuiltInPrompt = BuiltInPromptRecord;
+import { ExtensionKind, ExtensionService, type Extension } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 
 interface PromptsPanelProps {
     onError: (msg: string) => void;
@@ -27,14 +26,14 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
     // parent render refetches (and a render that the fetch causes loops forever).
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
-    const [prompts, setPrompts] = useState<BuiltInPrompt[]>([]);
+    const [prompts, setPrompts] = useState<Extension[]>([]);
     const [loading, setLoading] = useState(true);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const data = await promptsApi(adminServer.client).getPrompts();
-            setPrompts(Object.values(data));
+            const rpc = createRpcClient(ExtensionService, rpcTargetOf(adminServer.client));
+            setPrompts((await rpc.listExtensions({ kinds: [ExtensionKind.PROMPT] })).extensions);
         } catch (err: unknown) {
             onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load prompts'));
         } finally {
@@ -47,11 +46,12 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
     }, [load]);
 
 
-    const grouped = new Map<string, BuiltInPrompt[]>();
+    const grouped = new Map<string, Extension[]>();
     for (const p of prompts) {
-        const list = grouped.get(p.group) ?? [];
+        const group = p.prompt?.group ?? '';
+        const list = grouped.get(group) ?? [];
         list.push(p);
-        grouped.set(p.group, list);
+        grouped.set(group, list);
     }
 
     const sortedGroups = [...grouped.entries()].sort(
@@ -82,10 +82,10 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
                         {items.map(p => (
                             <PromptCard
                                 key={p.id}
-                                title={p.title}
-                                source={p.source}
+                                title={p.name}
+                                source={p.prompt?.source ?? ''}
                                 description={p.description}
-                                text={p.text}
+                                text={p.prompt?.text ?? ''}
                             />
                         ))}
                     </div>
