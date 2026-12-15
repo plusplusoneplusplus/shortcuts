@@ -60,11 +60,19 @@ describe('useQueueTaskGeneration (ChatService.CreateChat task)', () => {
     });
 
     it("shows the server's message on an RPC error", async () => {
-        fetchMock.mockResolvedValueOnce(json({ code: 'invalid_argument', message: 'text or an attachment is required' }, 400));
+        fetchMock.mockResolvedValueOnce(json({ code: 'invalid_argument', message: 'Invalid provider' }, 400));
         const { result } = renderHook(() => useQueueTaskGeneration('ws-1'));
-        await act(async () => { await result.current.enqueue({ prompt: '' }); });
+        await act(async () => { await result.current.enqueue({ prompt: 'test', provider: 'nope' }); });
         expect(result.current.status).toBe('error');
-        expect(result.current.error).toBe('text or an attachment is required');
+        expect(result.current.error).toBe('Invalid provider');
+    });
+
+    it('rejects an empty prompt without calling the server', async () => {
+        const { result } = renderHook(() => useQueueTaskGeneration('ws-1'));
+        await act(async () => { await result.current.enqueue({ prompt: '   ' }); });
+        expect(result.current.status).toBe('error');
+        expect(result.current.error).toBe('prompt is required');
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('network failure sets error', async () => {
