@@ -6,6 +6,7 @@
  * payload (including the resolved AI selection), local vs. remote routing,
  * canvas-backed plans, record persistence, and the close-without-enqueue paths.
  */
+import { metadataPatchVia } from '../../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
@@ -28,7 +29,7 @@ const mockRemoteAgentProvidersGetEffortTiers = vi.fn();
 // Stable remote client so observing fns survive useCocClient's memo per baseUrl.
 const remoteClient = {
     queue: { enqueue: mockRemoteEnqueue },
-    processes: { patchMetadata: mockRemoteUpdate },
+    chatRpc: { updateChat: (req: any) => metadataPatchVia(mockRemoteUpdate)(req) },
     explorer: { readTrustedBlob: mockRemoteReadTrustedBlob },
     canvases: { get: mockRemoteCanvasGet },
     agentProviders: {
@@ -40,7 +41,7 @@ const remoteClient = {
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         queue: { enqueue: mockEnqueue },
-        processes: { patchMetadata: mockProcessUpdate },
+        chatRpc: { updateChat: (req: any) => metadataPatchVia(mockProcessUpdate)(req) },
         explorer: { readTrustedBlob: mockReadTrustedBlob },
         canvases: { get: mockCanvasGet },
     }),

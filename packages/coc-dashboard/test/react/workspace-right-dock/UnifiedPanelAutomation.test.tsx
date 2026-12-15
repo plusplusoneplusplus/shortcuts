@@ -13,7 +13,8 @@ const { client, events } = vi.hoisted(() => {
             triggers: {
                 list: vi.fn(), pause: vi.fn(), resume: vi.fn(), delete: vi.fn(),
             },
-            processes: { get: vi.fn(), cancelUsageLimitRetry: vi.fn() },
+            processes: { get: vi.fn() },
+            chatRpc: { updateChat: vi.fn() },
             canvases: { list: async () => [] },
             events: { connect: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
                 events.add(onMessage);
@@ -86,7 +87,7 @@ beforeEach(() => {
     client.triggers.list.mockReset().mockResolvedValue([ciWatch()]);
     client.processes.get.mockReset().mockResolvedValue({ process: { id: CHAT, metadata: { type: 'chat' } } });
     retryUsageLimitNow.mockReset().mockResolvedValue(undefined);
-    client.processes.cancelUsageLimitRetry.mockReset().mockResolvedValue({ ok: true });
+    client.chatRpc.updateChat.mockReset().mockResolvedValue({});
     for (const fn of [client.crons.pause, client.crons.resume, client.crons.delete, client.triggers.pause, client.triggers.delete]) {
         fn.mockReset().mockResolvedValue({});
     }
@@ -123,7 +124,7 @@ describe('Automation tab', () => {
 
         await user.click(within(page).getByTestId('automation-delete-usage-limit-retry:usage-retry_1'));
         await user.click(within(page).getByTestId('automation-confirm-delete-usage-limit-retry:usage-retry_1'));
-        expect(client.processes.cancelUsageLimitRetry).toHaveBeenCalledWith(CHAT);
+        expect(client.chatRpc.updateChat).toHaveBeenCalledWith({ chat: { id: CHAT }, updateMask: { paths: ['usage_limit'] } });
     });
 
     it('does not appear for a chat that published nothing', () => {

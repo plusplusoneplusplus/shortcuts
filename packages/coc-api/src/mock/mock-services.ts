@@ -769,7 +769,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 idleOrThrow(target);
                 if (message.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
                 const text = textOf(req.message);
-                if (!text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                // Empty text retries a message that has only attachments (a photo).
+                if (!text.trim() && message.attachments.length === 0) {throw new ConnectError('text is required', Code.InvalidArgument);}
                 rewindFrom(target, message);
                 const sent = userMessage(store, target.id, text, message.attachments);
                 store.data.messages.push(sent);

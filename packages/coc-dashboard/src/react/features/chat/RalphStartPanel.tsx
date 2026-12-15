@@ -39,7 +39,8 @@ import {
 } from '../../shared/WorktreeLaunchControls';
 import { isGitWorktreeExecutionEnabled } from '../../utils/config';
 import { useRalphSessionView } from './useRalphSessionView';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphStart, startRalphFromInterview, type RalphLaunchBody } from '../../api/ralphStart';
 import { serverFilesAt } from '../../api/files';
 
@@ -326,8 +327,9 @@ export function RalphStartPanel({
                 };
                 if (canPersistSourceMetadata) {
                     try {
-                        await chatSettings(sourceClient).patchMetadata(processId, {
-                            set: { ralphLaunchedSession: pointer },
+                        await chatRpc(sourceClient).updateChat({
+                            chat: { id: processId, metadata: { ralphLaunchedSession: pointer } as unknown as JsonObject },
+                            updateMask: { paths: ['metadata'] },
                         });
                     } catch (persistErr) {
                         console.warn('Failed to persist ralphLaunchedSession pointer:', persistErr);

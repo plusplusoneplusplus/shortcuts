@@ -4093,13 +4093,9 @@ describe('ChatDetail — per-conversation after effort tier', () => {
         // UI updates immediately (optimistic).
         await waitFor(() => expect(selectorTier()).toBe('low'));
 
-        // Persisted per conversation via PATCH /api/processes/proc-1.
+        // Persisted per conversation via ChatService.UpdateChat (mask metadata).
         await waitFor(() => {
-            const patchCall = fetchMock.mock.calls.find(([url, init]: any) =>
-                typeof url === 'string' && url.includes('/processes/proc-1') && init?.method === 'PATCH');
-            expect(patchCall).toBeTruthy();
-            const body = JSON.parse((patchCall as any[])[1].body);
-            expect(body.metadataPatch.set.afterEffortTier).toBe('low');
+            expect(findPatchBodies().some(b => b.metadataPatch.set.afterEffortTier === 'low')).toBe(true);
         });
 
         // The workspace-global key is NOT written from ChatDetail anymore — the
@@ -4107,10 +4103,20 @@ describe('ChatDetail — per-conversation after effort tier', () => {
         expect(localStorage.getItem('coc:effort-tier:ws-1')).toBeNull();
     });
 
+    /** UpdateChat metadata patches on proc-1, as { metadataPatch: { set, unset } } (null = unset). */
     function findPatchBodies(): any[] {
         return fetchMock.mock.calls
-            .filter(([url, init]: any) => typeof url === 'string' && url.includes('/processes/proc-1') && init?.method === 'PATCH')
-            .map(([, init]: any) => JSON.parse(init.body));
+            .filter(([url]: any) => String(url).includes('.ChatService/UpdateChat'))
+            .map(([, init]: any) => bodyOf(init))
+            .filter(b => b?.chat?.id === 'proc-1' && String(b.updateMask) === 'metadata')
+            .map(b => {
+                const set: Record<string, unknown> = {};
+                const unset: string[] = [];
+                for (const [k, v] of Object.entries(b.chat.metadata ?? {})) {
+                    if (v === null) {unset.push(k);} else {set[k] = v;}
+                }
+                return { metadataPatch: { set, unset } };
+            });
     }
 
     it('restores a custom model from metadata.afterCustomModelEffort and shows it in the chip', async () => {

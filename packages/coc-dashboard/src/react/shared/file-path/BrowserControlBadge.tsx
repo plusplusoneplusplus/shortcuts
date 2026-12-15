@@ -5,7 +5,7 @@ import { useBrowserToolEnabled } from '../../features/chat/hooks/useBrowserMode'
 import { finishBrowserControlActivity, getBrowserControlActivity, subscribeBrowserControlActivity } from './browser-control-activity';
 import { getBrowserTakeover, subscribeBrowserTakeover } from './browser-takeover';
 import { desktopBrowserBridge } from './browser-bridge';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 
 export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: {
     workspaceId: string;
@@ -40,7 +40,7 @@ export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: 
         setStopping(true);
         setError(null);
         try {
-            await chatSettings(client).cancel(processId, { workspace: workspaceId });
+            await chatRpc(client).stopChat({ id: processId });
             if (activity.turnId) desktopBrowserBridge()?.control?.finish?.(activity.turnId);
             finishBrowserControlActivity(workspaceId, processId, baseUrl, activity.turnId);
         } catch {

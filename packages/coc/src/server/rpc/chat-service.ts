@@ -1182,7 +1182,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
                 if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
                 const text = messageText(message);
-                if (!text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                // Empty text retries a message that has only images (a photo).
+                if (!text.trim() && !turn.images?.length) {throw new ConnectError('text is required', Code.InvalidArgument);}
                 await rewind(process.id, turn.turnIndex);
                 const sent = await send(process.id, text, { images: turn.images });
                 return { message: sent.message, chat: sent.chat };
