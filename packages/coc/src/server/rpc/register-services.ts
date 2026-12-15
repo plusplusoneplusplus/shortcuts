@@ -70,6 +70,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chats: createChatAutomations(deps.chatAutomations),
         dreams: deps.dreams,
         extras: deps.scheduleExtras,
+        ralphSessions: deps.ralphSessions,
     });
 
     const chatRpc = registerChatService(router, {
@@ -89,7 +90,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
-        ralphSessions: deps.ralphSessions,
         reads: deps.chatReads,
         repoChatHistory: deps.repoChatHistory,
         sideNotes: deps.sideNotes,

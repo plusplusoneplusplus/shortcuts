@@ -21,6 +21,8 @@ vi.mock('../../../src/react/utils/serverRegistry', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../src/react/utils/serverRegistry')>()),
     fetchRemoteServers: () => mockServersList(),
 }));
+const projectRpc = vi.hoisted(() => ({ readProjectChatFeed: vi.fn(), searchProjectFiles: vi.fn(), searchProjectContent: vi.fn() }));
+vi.mock('../../../src/react/repos/projectRpc', () => projectRpc);
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: (baseUrl?: string) => {
         clientForCalls.push(baseUrl);
@@ -47,6 +49,7 @@ beforeEach(() => {
     mockRequest.mockReset().mockResolvedValue({});
     mockServersList.mockReset();
     mockGroupSearch.mockReset().mockResolvedValue({});
+    Object.values(projectRpc).forEach(fn => fn.mockReset().mockResolvedValue({}));
 });
 
 describe('repo-group requests route to the owning server', () => {
@@ -112,11 +115,11 @@ describe('repo-group requests route to the owning server', () => {
             REMOTE,
         );
 
-        expect(clientForCalls).toEqual([REMOTE]);
-        expect(mockGroupSearch).toHaveBeenCalledWith(
+        expect(projectRpc.searchProjectFiles).toHaveBeenCalledWith(
             'group-platform',
             'prompt',
             { limit: 25, showIgnored: true, signal: controller.signal },
+            REMOTE,
         );
     });
 });
@@ -127,17 +130,14 @@ describe('getRepoGroupChats', () => {
         await getRepoGroupChats('group a', {
             limit: 25, cursor: 'c1', owners: ['ws-a', 'ws-b'], statuses: ['running', 'failed'], archived: 'include', type: 'chat',
         }, REMOTE, controller.signal);
-        expect(clientForCalls).toEqual([REMOTE]);
-        expect(mockRequest).toHaveBeenCalledWith('/repo-groups/group%20a/chats', {
-            query: { limit: 25, cursor: 'c1', owners: 'ws-a,ws-b', statuses: 'running,failed', archived: 'include', type: 'chat' },
-            signal: controller.signal,
-        });
+        expect(projectRpc.readProjectChatFeed).toHaveBeenCalledWith('group a', {
+            limit: 25, cursor: 'c1', owners: ['ws-a', 'ws-b'], statuses: ['running', 'failed'], archived: 'include', type: 'chat',
+        }, REMOTE, controller.signal);
     });
 
-    it('omits empty filters and uses the local client for a local group', async () => {
+    it('uses the local server for a local group', async () => {
         await getRepoGroupChats('grp', { owners: [], statuses: [] });
-        expect(clientForCalls).toEqual([undefined]);
-        expect(mockRequest).toHaveBeenCalledWith('/repo-groups/grp/chats', { query: {}, signal: undefined });
+        expect(projectRpc.readProjectChatFeed).toHaveBeenCalledWith('grp', { owners: [], statuses: [] }, undefined, undefined);
     });
 });
 

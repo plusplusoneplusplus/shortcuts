@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -47,7 +48,7 @@ vi.mock('../../../src/react/api/cocClient', () => {
             getWorkingTreeChanges: (workspace: string) => { state.reads.push([workspace, baseUrl]); return Promise.resolve({ changes: state.changes }); },
         },
         comments: { listAll: async () => [] },
-        preferences: { getLlmToolsConfig: async () => ({ tools: [], conversationRetrievalAvailable: false }) },
+        options: llmToolsOptions(async () => ({})),
     });
     return { getSpaCocClient: () => client(), getCocClientFor: client };
 });

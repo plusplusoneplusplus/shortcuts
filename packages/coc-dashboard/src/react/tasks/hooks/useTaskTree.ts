@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { commentsApi } from '../../api/comments';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../tasksRpc';
 
 // ── Types ──────────────────────────────────────────────────────────────
 

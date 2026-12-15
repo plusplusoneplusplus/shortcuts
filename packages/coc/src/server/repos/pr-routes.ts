@@ -256,6 +256,8 @@ export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWork
 export interface OriginPullRequestChecksSnapshot {
     prStatus: ProviderPullRequestStatus;
     prNumber: number | string;
+    /** The PR's web page, when the provider reports it. */
+    prUrl?: string;
     autoMerge?: ProviderPullRequestAutoMerge;
     /** PR head (source) branch name, when the provider reports it. */
     headRef?: string;
@@ -327,6 +329,7 @@ export async function fetchOriginPullRequestChecksHeadless(
     return {
         prStatus: current.status,
         prNumber: current.number,
+        ...(typeof current.url === 'string' && current.url ? { prUrl: current.url } : {}),
         ...(current.autoMerge !== undefined ? { autoMerge: current.autoMerge } : {}),
         ...(headRef !== undefined ? { headRef } : {}),
         ...(headSha !== undefined ? { headSha } : {}),

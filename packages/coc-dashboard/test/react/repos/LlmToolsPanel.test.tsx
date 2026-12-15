@@ -13,9 +13,28 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // One stable client: repo preference caching is keyed by the client's identity.
-vi.mock('../../../src/react/api/cocClient', () => {
-    const client = { preferences: mocks.preferences };
-    return { getSpaCocClient: () => client };
+vi.mock('../../../src/react/api/cocClient', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/react/api/cocClient')>();
+    const { llmToolsOptions } = await import('../../helpers/rpc-fetch');
+    // `getLlmToolsConfig` fakes answer in the tool-registry shape; serve them as ListExtensions.
+    type Tool = { name: string; label?: string; description?: string; enabledByDefault?: boolean; approvalGateable?: boolean; params?: unknown[] };
+    type Config = { tools?: Tool[]; disabledLlmTools?: string[]; approvalRequiredLlmTools?: string[] };
+    const toListed = (c: Config) => ({
+        extensions: (c.tools ?? []).map(t => ({
+            id: `tool:${t.name}`, kind: 'EXTENSION_KIND_LLM_TOOL', name: t.name, description: t.description ?? '',
+            llmTool: { label: t.label ?? t.name, enabledByDefault: t.enabledByDefault ?? true, approvalGateable: t.approvalGateable ?? false,
+                paramsKnown: t.params !== undefined, params: t.params ?? [] },
+        })),
+        llmToolPolicy: { disabled: c.disabledLlmTools ?? [], approvalRequired: c.approvalRequiredLlmTools ?? [] },
+    });
+    const client = {
+        preferences: mocks.preferences,
+        options: llmToolsOptions(
+            async ws => toListed(await mocks.preferences.getLlmToolsConfig(ws)),
+            (ws, lists) => mocks.preferences.updateLlmToolsConfig(ws, lists),
+        ),
+    };
+    return { ...actual, getSpaCocClient: () => client };
 });
 
 vi.mock('../../../src/react/contexts/ToastContext', () => ({
@@ -64,9 +83,7 @@ describe('LlmToolsPanel', () => {
             tools: TOOLS,
             disabledLlmTools: ['tavily_web_search'],
         });
-        mocks.preferences.updateLlmToolsConfig.mockImplementation((_workspaceId: string, config: { disabledLlmTools: string[] }) =>
-            Promise.resolve({ tools: TOOLS, disabledLlmTools: config.disabledLlmTools })
-        );
+        mocks.preferences.updateLlmToolsConfig.mockResolvedValue(undefined);
     });
 
     it('loads and renders tool config through the typed preference client', async () => {
@@ -94,7 +111,7 @@ describe('LlmToolsPanel', () => {
         expect(screen.getByTestId('llm-tool-toggle-demo_tool')).toBeChecked();
         await act(async () => { fireEvent.click(screen.getByTestId('llm-tool-toggle-demo_tool')); });
         expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenCalledWith('new-owner', {
-            disabledLlmTools: ['tavily_web_search', 'demo_tool'],
+            disabled: ['tavily_web_search', 'demo_tool'],
         });
     });
 
@@ -112,7 +129,7 @@ describe('LlmToolsPanel', () => {
         }
         await act(async () => { fireEvent.click(screen.getByTestId(`llm-tool-toggle-${name}`)); });
         expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenCalledWith(workspaceId, {
-            disabledLlmTools: disabledLlmTools.filter(toolName => toolName !== name),
+            disabled: disabledLlmTools.filter(toolName => toolName !== name),
         });
         expect((screen.getByTestId(`llm-tool-toggle-${name}`) as HTMLInputElement).checked).toBe(true);
         const other = name === 'save_memory' ? 'recall_memory' : 'save_memory';
@@ -128,7 +145,7 @@ describe('LlmToolsPanel', () => {
         });
 
         expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenCalledWith('repo-a', {
-            disabledLlmTools: ['tavily_web_search', 'demo_tool'],
+            disabled: ['tavily_web_search', 'demo_tool'],
         });
     });
 
@@ -161,7 +178,7 @@ describe('LlmToolsPanel', () => {
         });
 
         expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenCalledWith('repo-a', {
-            disabledLlmTools: [],
+            disabled: [],
         });
     });
 
@@ -355,11 +372,11 @@ describe('LlmToolsPanel', () => {
 
             const toggle = screen.getByTestId('llm-tool-approval-toggle-demo_tool') as HTMLInputElement;
             await act(async () => { fireEvent.click(toggle); });
-            expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenLastCalledWith('approval-save', { approvalRequiredLlmTools: ['demo_tool'] });
+            expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenLastCalledWith('approval-save', { approvalRequired: ['demo_tool'] });
             expect(toggle.checked).toBe(true);
 
             await act(async () => { fireEvent.click(toggle); });
-            expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenLastCalledWith('approval-save', { approvalRequiredLlmTools: [] });
+            expect(mocks.preferences.updateLlmToolsConfig).toHaveBeenLastCalledWith('approval-save', { approvalRequired: [] });
             expect(toggle.checked).toBe(false);
         });
 

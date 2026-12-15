@@ -366,17 +366,6 @@ export interface TerminalSession {
   [key: string]: unknown;
 }
 
-export interface TerminalSessionsResponse {
-  sessions?: TerminalSession[];
-}
-
-export interface TerminalRestartResponse {
-  session: TerminalSession;
-  /** True when the recorded cwd was gone and the workspace root was used */
-  cwdFallback?: boolean;
-  notice?: string;
-}
-
 // ============================================================================
 // Ralph session journal
 // ============================================================================
