@@ -11,7 +11,7 @@ import type { CocClient } from './coc-client';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 
-export type ChangeTopic = 'chats' | 'projects';
+export type ChangeTopic = 'chats' | 'projects' | 'sandboxes';
 
 type Listener = (topic: ChangeTopic, workspaceIds: string[]) => void;
 

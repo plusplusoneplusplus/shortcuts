@@ -9,9 +9,9 @@
 import type { ChangedSchema, ChangesRequest } from './gen/coc/v1/event_pb';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 
-export type ChangeTopic = 'chats' | 'projects';
+export type ChangeTopic = 'chats' | 'projects' | 'sandboxes';
 
-export const CHANGE_TOPICS: readonly ChangeTopic[] = ['chats', 'projects'];
+export const CHANGE_TOPICS: readonly ChangeTopic[] = ['chats', 'projects', 'sandboxes'];
 
 export interface ChangeFeed {
     /** Bumped on every change of the topic. */

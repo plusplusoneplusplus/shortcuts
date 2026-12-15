@@ -861,8 +861,24 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessInfo(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
+        return this.readProcessInfo(id);
+    }
+
+    private readProcessInfo(id: string): AIProcess | undefined {
         const row = this.db.prepare(PROCESS_INFO_SQL).get<ProcessRow>(id);
         return row ? rowToProcess(row, undefined) : undefined;
+    }
+
+    /**
+     * Emit `process-updated` with the process header only. Listeners (the
+     * WebSocket summary broadcast, retry/resume hooks, canvas owners) never
+     * read `conversationTurns`; loading every turn here re-read a long chat's
+     * whole history on every status/metadata write.
+     */
+    private emitProcessUpdated(id: string): void {
+        if (!this.onProcessChange) return;
+        const process = this.readProcessInfo(id);
+        if (process) this.onProcessChange({ type: 'process-updated', process });
     }
 
     async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
@@ -1129,11 +1145,7 @@ export class SqliteProcessStore implements ProcessStore {
         if (Object.keys(assignments).length === 0 && syncSessionId === undefined) return;
         this.native.updateProcess(id, assignments, syncSessionId);
 
-        // Re-read for event
-        const updated = await this.getProcess(id);
-        if (updated) {
-            this.onProcessChange?.({ type: 'process-updated', process: updated });
-        }
+        this.emitProcessUpdated(id);
     }
 
     async removeProcess(id: string): Promise<void> {
@@ -1184,10 +1196,8 @@ export class SqliteProcessStore implements ProcessStore {
         // Notify runtime owners synchronously so archival revokes work before returning.
         if (this.onProcessChange) {
             for (const id of new Set(ids)) {
-                const record = this.native.getProcess(id);
-                if (!record) continue;
-                const turns = (record.turns as unknown as TurnRow[]).map(rowToTurn);
-                this.onProcessChange({ type: 'process-updated', process: rowToProcess(record.process as unknown as ProcessRow, turns) });
+                const process = this.readProcessInfo(id);
+                if (process) this.onProcessChange({ type: 'process-updated', process });
             }
         }
     }
@@ -1389,8 +1399,7 @@ export class SqliteProcessStore implements ProcessStore {
         appendTxn();
 
         if (appendResult) {
-            const updated = await this.getProcess(processId);
-            this.onProcessChange?.({ type: 'process-updated', process: updated ?? undefined });
+            this.emitProcessUpdated(processId);
         }
 
         return appendResult;
@@ -1426,8 +1435,7 @@ export class SqliteProcessStore implements ProcessStore {
         appendTxn();
 
         if (result) {
-            const updated = await this.getProcess(processId);
-            this.onProcessChange?.({ type: 'process-updated', process: updated ?? undefined });
+            this.emitProcessUpdated(processId);
         }
 
         return result;
@@ -1510,8 +1518,7 @@ export class SqliteProcessStore implements ProcessStore {
         txn();
 
         if (result) {
-            const updated = await this.getProcess(processId);
-            this.onProcessChange?.({ type: 'process-updated', process: updated ?? undefined });
+            this.emitProcessUpdated(processId);
         }
         return result;
     }

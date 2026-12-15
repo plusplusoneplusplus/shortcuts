@@ -88,10 +88,11 @@ describe('AppContext reducer', () => {
             expect(result.processes[0].title).toBe('original');
         });
 
-        it('returns same state when process id not found', () => {
+        it('adds a process missing from the index (older chats are not seeded)', () => {
             const state = makeState();
-            const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'unknown' } });
-            expect(result).toBe(state);
+            const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'unknown', status: 'running' } });
+            expect(result.processes.find(p => p.id === 'unknown')).toEqual({ id: 'unknown', status: 'running' });
+            expect(result.processes).toHaveLength(state.processes.length + 1);
         });
     });
 

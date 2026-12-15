@@ -30,6 +30,16 @@ describe('run location model', () => {
         expect(runLocationTip({ kind: 'remote', machine: 'ubuntu-arm' })).toEqual({ heading: 'Runs on ubuntu-arm', line: 'In the project folder' });
         expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm' })).toEqual({ heading: 'Runs on ubuntu-arm', line: 'In its own sandbox' });
     });
+
+    it('marks a closed or deleted sandbox and names the branch that keeps the work', () => {
+        expect(sandboxRunLocation(null, { serverId: 'srv2', serverLabel: 'ubuntu-arm', branch: 'coc/a', sandboxStatus: 'parked' }))
+            .toEqual({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxStatus: 'removed' })).toEqual({ kind: 'local-sandbox', machine: 'MBP', closed: 'removed' });
+        expect(sandboxRunLocation(null, { serverId: 'local', sandboxStatus: 'ready' })).toEqual({ kind: 'local-sandbox', machine: 'MBP' });
+        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }).line).toBe('Sandbox closed; work kept on coc/a');
+        expect(runLocationTip({ kind: 'remote-sandbox', machine: 'ubuntu-arm', closed: 'parked' }).line).toBe('Sandbox closed');
+        expect(runLocationTip({ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/a', closed: 'removed' }).line).toBe('Sandbox deleted; work was on coc/a');
+    });
 });
 
 describe('RunLocationIcon', () => {
@@ -85,6 +95,24 @@ describe('RunLocationIcon', () => {
             await act(async () => { fireEvent.click(screen.getByTestId('run-location-copy-branch')); });
             expect(writeText).toHaveBeenCalledWith('coc/fix-thing-9c2c');
             expect(screen.getByTestId('run-location-copy-branch')).toHaveAttribute('aria-label', 'Copied branch name');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('draws a struck-through box for a closed sandbox, with the branch copyable in its card', () => {
+        vi.useFakeTimers();
+        try {
+            render(<RunLocationIcon location={{ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/a', closed: 'parked' }} />);
+            const icon = screen.getByTestId('run-location-icon');
+            expect(icon).toHaveAttribute('data-closed', 'parked');
+            expect(icon).toHaveAttribute('aria-label', 'Runs on ubuntu-arm. Sandbox closed; work kept on coc/a');
+            expect(icon.querySelector('path[d="M1.5 1.5 14.5 14.5"]')).not.toBeNull();
+            fireEvent.mouseEnter(screen.getByTestId('run-location-icon-hover'));
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('Sandbox closed; work kept on coc/a');
+            expect(screen.getByTestId('run-location-branch')).toHaveTextContent('coc/a');
+            expect(screen.getByTestId('run-location-copy-branch')).toBeInTheDocument();
         } finally {
             vi.useRealTimers();
         }

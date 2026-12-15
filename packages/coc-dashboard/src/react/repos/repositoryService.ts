@@ -1,7 +1,7 @@
 import { ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
 import { CocApiError, CocNetworkError } from '../api/coc-client';
-import { type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GitInfoBatchResponse, type GitInfoResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type AIProcessStatus, type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GitInfoBatchResponse, type GitInfoResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
@@ -161,8 +161,30 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
     }
 }
 
-export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResponse> {
-    return chatReads(getSpaCocClient()).summaries({ limit });
+/** Newest chats seeded into the page-load process index. */
+export const PROCESS_INDEX_RECENT_LIMIT = 300;
+/** Statuses whose chats are always seeded, however old (live indicators). */
+const PROCESS_INDEX_ACTIVE_STATUSES: AIProcessStatus[] = ['running', 'queued', 'cancelling'];
+const PROCESS_INDEX_ACTIVE_LIMIT = 1000;
+
+/**
+ * Seed for the global process index: the newest chats plus every active one.
+ *
+ * Page load used to read 5,000 summaries (4.8 MB, 2-9 s on a large remote
+ * database) though its readers only need recent and live chats: title and
+ * preview merges, awaiting-input and compacting indicators. Older chats join
+ * the index through `process-updated` events when they change.
+ */
+export async function listProcessSummaries(): Promise<ProcessSummariesResponse> {
+    const reads = chatReads(getSpaCocClient());
+    const [recent, active] = await Promise.all([
+        reads.summaries({ limit: PROCESS_INDEX_RECENT_LIMIT }),
+        reads.summaries({ status: PROCESS_INDEX_ACTIVE_STATUSES, limit: PROCESS_INDEX_ACTIVE_LIMIT }).catch(() => null),
+    ]);
+    if (!active?.summaries?.length) return recent;
+    const seen = new Set(recent.summaries.map(summary => summary.id));
+    const extra = active.summaries.filter(summary => !seen.has(summary.id));
+    return extra.length === 0 ? recent : { ...recent, summaries: [...recent.summaries, ...extra] };
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {
