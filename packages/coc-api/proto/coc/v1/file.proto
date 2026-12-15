@@ -28,6 +28,15 @@ service FileService {
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
   // SearchFiles matches file names, or with content, lines of text.
   rpc SearchFiles(SearchFilesRequest) returns (SearchFilesResponse);
+  // ListRoots lists the named roots of one kind for a repo (notes only): the
+  // default root, task-derived roots and the repo folders added as roots.
+  rpc ListRoots(ListRootsRequest) returns (ListRootsResponse);
+  // CreateRoot adds a repo folder as a notes root. INVALID_ARGUMENT for a bad
+  // path or when the limit is reached, ALREADY_EXISTS when it is configured.
+  rpc CreateRoot(CreateRootRequest) returns (CreateRootResponse);
+  // DeleteRoot removes an added notes root (its files stay). The default and
+  // task-derived roots can't be removed (INVALID_ARGUMENT).
+  rpc DeleteRoot(DeleteRootRequest) returns (DeleteRootResponse);
 }
 
 enum RootKind {
@@ -223,3 +232,42 @@ message SearchFilesResponse {
   repeated FileSearchResult results = 1;
   bool truncated = 2;
 }
+
+message RootInfo {
+  // kind, id and the root's name ("" for the default root).
+  Root root = 1;
+  string label = 2;
+  bool is_default = 3;
+  // Task-derived: managed through task settings, can't be removed here.
+  bool protected = 4;
+}
+
+message ListRootsRequest {
+  RootKind kind = 1;
+  // The repo id.
+  string id = 2;
+}
+
+message ListRootsResponse {
+  repeated RootInfo roots = 1;
+  // How many folders can be added besides the default and task roots.
+  int32 max_additional = 2;
+}
+
+message CreateRootRequest {
+  RootKind kind = 1;
+  string id = 2;
+  // A folder relative to the repo checkout, `/` separators.
+  string path = 3;
+}
+
+message CreateRootResponse {
+  RootInfo root = 1;
+}
+
+message DeleteRootRequest {
+  // root.name is the added folder's path.
+  Root root = 1;
+}
+
+message DeleteRootResponse {}

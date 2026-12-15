@@ -25,6 +25,7 @@ import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService } from './project-service';
 import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
@@ -49,6 +50,8 @@ export interface RpcServerContext {
     notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
+    /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
+    teamsChannels?: MessagingChannelsDeps;
     getWsServer: GitServiceDeps['getWsServer'];
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
@@ -60,7 +63,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     const { deps } = ctx;
 
     registerAdminService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
         admin: deps.admin,
     });
 
@@ -70,6 +72,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         manager: ctx.scheduleManager,
         chats: createChatAutomations(deps.chatAutomations),
         dreams: deps.dreams,
+        extras: deps.scheduleExtras,
     });
 
     const chatRpc = registerChatService(router, {
@@ -120,6 +123,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerFileService(router, {
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         notes: ctx.notes,
+        notesRoots: deps.notesRoots,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
         tasks: deps.tasks,
@@ -134,7 +138,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes);
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, deps.projects);
 
@@ -164,6 +168,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerSettingService(router, {
         ...deps.preferences,
         runtimeConfig: ctx.runtimeConfig,
+        store: ctx.store,
     });
 
     registerWorkItemService(router, {

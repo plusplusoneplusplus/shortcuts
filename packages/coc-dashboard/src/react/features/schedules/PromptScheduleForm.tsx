@@ -183,7 +183,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     // the selected clone's server and scoped to this workspace; respects the
     // model selected in the form.
     const handleRefineInstructions = (hint: string, signal: AbortSignal): Promise<string> =>
-        cloneClient.schedules
+        schedulesApi(cloneClient)
             .refine(
                 workspaceId,
                 { instructions, hint: hint || undefined, model: model.trim() || undefined },
@@ -299,7 +299,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 // `.github/schedules/`. The move re-keys the schedule (repo ids
                 // are `repo:<slug>`), so navigate to the moved id.
                 if (store === 'repo' && createdId) {
-                    const moved = await cloneClient.schedules.move(workspaceId, createdId, 'repo');
+                    const moved = await schedulesApi(cloneClient).move(workspaceId, createdId, 'repo');
                     createdId = moved?.schedule?.id ?? createdId;
                     createdSource = 'repo';
                 }

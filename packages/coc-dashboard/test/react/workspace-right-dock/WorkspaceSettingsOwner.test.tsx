@@ -21,6 +21,9 @@ import { tasksFiles } from '../../../src/react/api/tasksFiles';
 import { mcpApi } from '../../../src/react/api/mcp';
 import { llmToolsApi } from '../../../src/react/api/llmTools';
 import { languageServersFor } from '../../../src/react/features/language-servers/languageServersApi';
+import { repoInstructionsApi } from '../../../src/react/api/integrations';
+
+vi.unmock('../../../src/react/api/integrations');
 
 const WS = 'ws-shared';
 const REMOTE = 'remote:server-a:ws-shared';
@@ -51,7 +54,7 @@ function Draft() {
     return <div>
         <input aria-label="Instruction" value={draft} onChange={e => setDraft(e.target.value)} />
         <button onClick={() => {
-            void client.workspaces.updateInstruction(WS, 'base', { content: draft })
+            void repoInstructionsApi(client).save(WS, 'base', draft)
                 .catch(err => setError(getSpaCocClientErrorMessage(err, 'Save failed')));
         }}>Save instruction</button>
         <span data-testid="same-client">{String(client === hookedClient)}</span>
@@ -78,7 +81,7 @@ describe('Settings concrete owner', () => {
         setActiveCloneForRouting('remote:server-b:ws-shared');
         const notes = createNotesApi(() => client);
         await mcpApi(client).getConfig(WS);
-        await client.workspaces.updateInstruction(WS, 'base', { content: 'Draft' });
+        await repoInstructionsApi(client).save(WS, 'base', 'Draft');
         await skillsApi(client).getWorkspaceConfig(WS);
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
         await tasksFiles(client).updateSettings(WS, { folderPaths: ['plans'] });
@@ -87,7 +90,8 @@ describe('Settings concrete owner', () => {
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await client.sync.getStatus(WS);
-        expect(network).toHaveBeenCalledTimes(10);
+        // enableAutoCommit reads the notesGit setting before writing it: two calls.
+        expect(network).toHaveBeenCalledTimes(11);
         expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`) || String(url).startsWith(`${BASE}/rpc/`))).toBe(true);
         expect(network.mock.calls.some(([url]) => String(url).includes(encodeURIComponent(REMOTE)))).toBe(false);
     });
@@ -95,8 +99,8 @@ describe('Settings concrete owner', () => {
     it('pins explicit local settings to page origin even when the same workspace id exists remotely', async () => {
         setActiveCloneForRouting('remote:server-b:ws-shared');
         const { client } = createWorkspaceSettingsClient(WS);
-        await client.workspaces.updateInstruction(WS, 'base', { content: 'Local draft' });
-        expect(network.mock.calls[0][0]).toBe(`/api/workspaces/${WS}/instructions/base`);
+        await repoInstructionsApi(client).save(WS, 'base', 'Local draft');
+        expect(network.mock.calls[0][0]).toBe('/rpc/coc.v1.SettingService/UpdateRepoInstructions');
     });
 
     it('refuses unresolved or replaced remote routes without sending anything locally or to a different endpoint', async () => {
@@ -105,7 +109,7 @@ describe('Settings concrete owner', () => {
         expect(() => createWorkspaceSettingsClient(REMOTE)).toThrow('unavailable');
         await expect(getWorkspaceSettings(WS, client)).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
         registerCloneBaseUrls([{ workspaceId: WS, serverId: 'server-a', baseUrl: OTHER }]);
-        await expect(client.workspaces.updateInstruction(WS, 'base', { content: 'Pending' })).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
+        await expect(repoInstructionsApi(client).save(WS, 'base', 'Pending')).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
         expect(network).not.toHaveBeenCalled();
     });
 

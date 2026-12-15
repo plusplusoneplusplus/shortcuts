@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/account.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 
 // SettingService is every setting the server keeps, at every scope, behind
@@ -41,6 +42,28 @@ service SettingService {
   rpc UpdateAccounts(UpdateAccountsRequest) returns (UpdateAccountsResponse);
   // Removes the account and its token.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+
+  // A repo's custom instructions: the .github/coc/instructions*.md files in
+  // its checkout, appended to every chat's system prompt (base) or to turns
+  // in one chat mode. An unknown repo is NotFound.
+  rpc GetRepoInstructions(GetRepoInstructionsRequest) returns (GetRepoInstructionsResponse);
+  // Writes the modes in update_mask ("base", "ask", "autopilot"); a masked
+  // mode left unset deletes its file. Answers the new state.
+  rpc UpdateRepoInstructions(UpdateRepoInstructionsRequest) returns (UpdateRepoInstructionsResponse);
+
+  // Credentials for integrations that aren't accounts: the Azure DevOps
+  // organization and the Tavily web search key. Secrets are never read back.
+  rpc GetIntegrationCredentials(GetIntegrationCredentialsRequest) returns (GetIntegrationCredentialsResponse);
+  // Writes the fields in update_mask ("ado_org_url", "tavily_api_key"); each
+  // must be non-empty (InvalidArgument).
+  rpc UpdateIntegrationCredentials(UpdateIntegrationCredentialsRequest) returns (UpdateIntegrationCredentialsResponse);
+
+  // Sites the browser tool may open without asking ("Always allow").
+  rpc ListBrowserApprovedSites(ListBrowserApprovedSitesRequest) returns (ListBrowserApprovedSitesResponse);
+  // Adds the site of `url` (InvalidArgument when it isn't an http(s) site).
+  rpc CreateBrowserApprovedSite(CreateBrowserApprovedSiteRequest) returns (CreateBrowserApprovedSiteResponse);
+  // NotFound when the site isn't listed.
+  rpc DeleteBrowserApprovedSite(DeleteBrowserApprovedSiteRequest) returns (DeleteBrowserApprovedSiteResponse);
 }
 
 enum SettingScopeKind {
@@ -150,4 +173,78 @@ message UpdateSettingsResponse {
   int64 revision = 4;
   // SERVER only: a written setting needs RestartServer to take effect.
   bool restart_required = 5;
+}
+
+// A repo's instruction files' text; an unset mode has no file.
+message RepoInstructions {
+  optional string base = 1;
+  optional string ask = 2;
+  optional string autopilot = 3;
+}
+
+message GetRepoInstructionsRequest {
+  string repo_id = 1;
+}
+
+message GetRepoInstructionsResponse {
+  RepoInstructions instructions = 1;
+}
+
+message UpdateRepoInstructionsRequest {
+  string repo_id = 1;
+  RepoInstructions instructions = 2;
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateRepoInstructionsResponse {
+  RepoInstructions instructions = 1;
+}
+
+message IntegrationCredentials {
+  // Azure DevOps organization URL, for example "https://dev.azure.com/org".
+  string ado_org_url = 1;
+  bool has_tavily_api_key = 2;
+}
+
+message GetIntegrationCredentialsRequest {}
+
+message GetIntegrationCredentialsResponse {
+  IntegrationCredentials credentials = 1;
+}
+
+message UpdateIntegrationCredentialsRequest {
+  google.protobuf.FieldMask update_mask = 1;
+  string ado_org_url = 2;
+  string tavily_api_key = 3;
+}
+
+message UpdateIntegrationCredentialsResponse {
+  IntegrationCredentials credentials = 1;
+}
+
+message ListBrowserApprovedSitesRequest {}
+
+message ListBrowserApprovedSitesResponse {
+  // Lower-case host names, for example "example.com".
+  repeated string sites = 1;
+}
+
+message CreateBrowserApprovedSiteRequest {
+  // A URL or host name.
+  string url = 1;
+}
+
+message CreateBrowserApprovedSiteResponse {
+  string site = 1;
+  // False when it was already listed.
+  bool added = 2;
+  repeated string sites = 3;
+}
+
+message DeleteBrowserApprovedSiteRequest {
+  string site = 1;
+}
+
+message DeleteBrowserApprovedSiteResponse {
+  repeated string sites = 1;
 }

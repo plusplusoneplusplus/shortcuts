@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Code } from '@connectrpc/connect';
 import { FileService, NotesConflict, createCocClient, createCocTransport, createNotesFilesFacade } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
 
@@ -42,5 +43,28 @@ describe('notes facade over FileService', () => {
         expect(found.results.find(r => r.path === 'Plans/Launch.md')?.matches[0]?.line).toBe(0);
         await notes().deleteNode('repo-shortcuts', 'Journal/monday.md');
         await expect(notes().getContent('repo-shortcuts', 'Journal/monday.md')).rejects.toMatchObject({ code: expect.any(Number) });
+    });
+
+    it('lists, adds and removes notes roots in the old roots shape', async () => {
+        expect(await notes().listRoots('repo-shortcuts')).toEqual({
+            roots: [{ rootId: 'default', label: 'Notes', isDefault: true }],
+            maxAdditionalRoots: 10,
+        });
+        expect(await notes().addRoot('repo-shortcuts', 'docs/notes/')).toEqual({ rootId: 'docs/notes', label: 'docs/notes', isDefault: false });
+        await expect(notes().addRoot('repo-shortcuts', 'docs/notes')).rejects.toMatchObject({ code: Code.AlreadyExists });
+        expect((await notes().listRoots('repo-shortcuts')).roots.map(r => r.rootId)).toEqual(['default', 'docs/notes']);
+        expect(await notes().removeRoot('repo-shortcuts', 'docs/notes')).toEqual({ removed: 'docs/notes' });
+        await expect(notes().removeRoot('repo-shortcuts', 'docs/notes')).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(notes().removeRoot('repo-shortcuts', '')).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('previews a note first, then a repo file, then answers missing', async () => {
+        expect(await notes().filePreview('repo-shortcuts', 'Plans/Launch.md')).toEqual({
+            content: expect.stringContaining('# Launch'), exists: true, type: 'note',
+        });
+        expect(await notes().filePreview('repo-shortcuts', 'README.md')).toEqual({
+            content: expect.stringContaining('# shortcuts'), exists: true, type: 'file',
+        });
+        expect(await notes().filePreview('repo-shortcuts', 'nope/missing.md')).toEqual({ content: '', exists: false, type: 'file' });
     });
 });

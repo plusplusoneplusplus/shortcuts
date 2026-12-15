@@ -10,7 +10,7 @@
  *
  * When a logger is injected via setServerLogger(), it is wrapped in a lightweight
  * proxy that intercepts log calls and feeds them into the in-process log capture
- * ring buffer (server-log-capture.ts). This enables /api/logs/stream without
+ * ring buffer (server-log-capture.ts). This enables AdminService.WatchLogs without
  * requiring log files to be configured.
  */
 

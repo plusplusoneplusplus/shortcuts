@@ -7,7 +7,6 @@ export * from './dreams';
 export * from './explorer';
 export * from './git';
 export * from './language-servers';
-export * from './memory';
 export * from './notes';
 export * from './preferences';
 export * from './repo-groups';

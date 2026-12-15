@@ -121,6 +121,20 @@ message GetStatusResponse {
   bool dirty = 13;
   // The checkout's absolute path on the server, which changes are relative to.
   string root_path = 14;
+  // Notes only: the periodic auto-commit (set with the WORKSPACE setting
+  // notesGit.autoCommit) and its last run.
+  NotesAutoCommitStatus auto_commit = 15;
+}
+
+message NotesAutoCommitStatus {
+  bool enabled = 1;
+  int64 interval_ms = 2;
+  // Unset before the first commit.
+  google.protobuf.Timestamp last_committed_at = 3;
+  // The last run's error; empty when it worked.
+  string error = 4;
+  // The notes folder is a git repo.
+  bool git_initialized = 5;
 }
 
 message AutoPullStatus {

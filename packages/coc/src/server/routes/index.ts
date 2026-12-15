@@ -67,18 +67,16 @@ import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
-import { registerInstructionRoutes } from '../skills/instruction-handler';
-import { registerProviderRoutes } from '../providers/provider-routes';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
-import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
+import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
@@ -147,6 +145,7 @@ import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
+import { checkSdkAvailability } from '../agent-providers/sdk-availability';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
@@ -157,7 +156,6 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
@@ -238,7 +236,6 @@ export interface RegisterRoutesOptions {
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     cronEmit?: CronEventEmit;
     hostname?: string;
-    bindAddress?: string;
     syncEngines?: Map<string, SyncEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
@@ -295,6 +292,7 @@ export interface RpcRouteDeps {
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
     messagingRoutes: Route[];
+    notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
@@ -307,6 +305,7 @@ export interface RpcRouteDeps {
     repoChatHistory: RepoChatHistoryOps;
     repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
+    scheduleExtras: ScheduleExtras;
     stats: StatsOps;
     tasks: TasksFileOps;
     terminals: TerminalOps;
@@ -742,7 +741,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    registerProviderRoutes(routes, dataDir);
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -767,9 +765,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         onTasksChanged: (workspaceId) => getWsServer().broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() }),
     });
     registerNotesImageRoutes(routes, store, dataDir);
-    registerNotesGitAutoCommitRoutes(routes, store, dataDir, notesGitTimerManager, scheduleManager);
-    registerNotesFilePreviewRoutes(routes, store, dataDir);
-    registerNotesRootsRoutes(routes, store, dataDir);
 
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
@@ -831,22 +826,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
         runtimeConfigService: opts.runtimeConfigService,
         tokenTtlMs,
-        sdkServiceRegistry: sdkServiceRegistry,
     });
 
-    // Runtime config endpoint for SPA feature flag freshness
-    if (opts.runtimeConfigService) {
-        registerRuntimeConfigRoutes(routes, {
-            runtimeConfigService: opts.runtimeConfigService,
-            hostname: opts.hostname ?? '',
-            bindAddress: opts.bindAddress ?? '127.0.0.1',
-        });
-    }
-
-    registerScheduleRoutes(routes, scheduleManager, async (repoId) => {
-        const workspaces = await store.getWorkspaces();
-        return workspaces.find(w => w.id === repoId)?.rootPath;
-    }, resolvedAiService, repoEventPoller);
+    const getScheduleWorkspacePath = async (repoId: string) => (await store.getWorkspaces()).find(w => w.id === repoId)?.rootPath;
+    registerScheduleRoutes(routes, scheduleManager, getScheduleWorkspacePath);
+    const scheduleExtras = createScheduleExtras({ aiService: resolvedAiService, getWorkspacePath: getScheduleWorkspacePath, repoEvents: repoEventPoller });
 
     // Resolve a process (conversation) ID to its owning workspace. Backs the
     // automation route workspace-boundary checks (legacy cron compatibility and
@@ -990,10 +974,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         opts.onRestartResumesScheduled?.();
     }
 
-    registerMemoryRoutes(routes, dataDir);
 
-    registerLogsRoutes(routes);
-    registerInstructionRoutes(routes, store);
     const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     registerHeapRoutes(routes);
     const projectExclusiveWriter = () =>
@@ -1570,9 +1551,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            notesRoots: createNotesRootOps(store, dataDir),
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
+            scheduleExtras,
             terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
@@ -1604,6 +1587,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 getDefaultProvider: concreteDefaultProvider,
                 // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
                 cocInstallDir: path.join(__dirname, '../../..'),
+                checkSdks: () => checkSdkAvailability(sdkServiceRegistry),
             } } : {}),
             preferences: {
                 dataDir,
@@ -1615,6 +1599,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                         workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
                         autoPullManager.configureWorkspace(workspaceId),
                     ]);
+                    notesGitTimerManager?.configureWorkspace(workspaceId, dataDir);
                 },
             },
         } };

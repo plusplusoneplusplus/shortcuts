@@ -324,6 +324,7 @@ function toolPart(call: ToolCall): Part {
 export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = []): Message {
     const parts: Part[] = [];
     const toolIndex = new Map<string, number>();
+    const callArgs = new Map<string, Record<string, unknown>>();
     let textCount = 0;
     const addText = (text: string) => {
         const last = parts[parts.length - 1];
@@ -339,8 +340,13 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
             if (item.type === 'content' && item.content) {
                 addText(item.content);
             } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
-                const part = toolPart(item.toolCall);
                 const at = toolIndex.get(item.toolCall.id);
+                // Copilot's finished rows carry no arguments: keep the ones the call started with.
+                const startArgs = at === undefined ? undefined : callArgs.get(item.toolCall.id);
+                const empty = !item.toolCall.args || Object.keys(item.toolCall.args).length === 0;
+                const call = empty && startArgs ? { ...item.toolCall, args: startArgs } : item.toolCall;
+                if (!empty) {callArgs.set(item.toolCall.id, item.toolCall.args);}
+                const part = toolPart(call);
                 if (at === undefined) {
                     toolIndex.set(item.toolCall.id, parts.length);
                     parts.push(part);

@@ -6,6 +6,7 @@ import {
     type SettingDefinition, type SettingScope,
 } from '../gen/coc/v1/setting_pb';
 import { createMockAccounts } from './mock-accounts';
+import { createMockIntegrations } from './mock-integrations';
 
 const value = (json: JsonValue) => fromJson(ValueSchema, json);
 
@@ -64,7 +65,7 @@ const toValues = (entries: [string, JsonValue | undefined][]): Record<string, Va
  * dot keys, stored in one nested config object; the other scopes are flat
  * preference objects.
  */
-export function createMockSettingService(definitions: SettingDefinition[]): ServiceImpl<typeof SettingService> {
+export function createMockSettingService(definitions: SettingDefinition[], repoIds?: () => string[]): ServiceImpl<typeof SettingService> {
     const byKey = new Map(definitions.map(d => [d.key, d]));
     const config: JsonObject = {};
     for (const d of definitions) {setAtPath(config, d.key, toJson(ValueSchema, d.defaultValue ?? value(null)));}
@@ -93,6 +94,7 @@ export function createMockSettingService(definitions: SettingDefinition[]): Serv
 
     return {
         ...createMockAccounts(),
+        ...createMockIntegrations(repoIds),
         listSettingDefinitions: (req) => ({
             definitions: definitions
                 .filter(d => !req.scope || d.scopes.includes(req.scope))

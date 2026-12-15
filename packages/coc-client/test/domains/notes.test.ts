@@ -3,7 +3,7 @@ import { CocClient, NotesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('NotesClient', () => {
-  it('calls notes image and preview endpoints', async () => {
+  it('calls the notes image endpoint', async () => {
     const adapter = createMockAdapter({
       tree: [],
       notesRoot: 'notes',
@@ -21,18 +21,16 @@ describe('NotesClient', () => {
     const client = new NotesClient(adapter);
 
     await client.uploadImage('repo/a', 'space image.png', 'data:image/png;base64,AAA=');
-    await client.previewFile('repo/a', 'Notebook/Page.md');
 
     expect(adapter.calls).toMatchObject([
       {
         path: '/workspaces/repo%2Fa/notes/image',
         options: { method: 'POST', body: { fileName: 'space image.png', data: 'data:image/png;base64,AAA=' } },
       },
-      { path: '/workspaces/repo%2Fa/notes/file-preview', options: { query: { path: 'Notebook/Page.md' } } },
     ]);
   });
 
-  it('calls note chat, AI create, note edit, and notes auto-commit endpoints with encoded IDs', async () => {
+  it('calls the note chat endpoint with encoded IDs', async () => {
     const adapter = createMockAdapter({
       task: { id: 'task-1' },
       taskId: 'task-2',
@@ -58,10 +56,6 @@ describe('NotesClient', () => {
       attachments: [{ name: 'note.txt', mimeType: 'text/plain', size: 12, dataUrl: 'data:text/plain;base64,AA==' }],
       lensChat: { inherited: true, source: 'features.commitChatLens' },
     });
-    await client.getAutoCommitStatus('repo/a');
-    await client.enableAutoCommit('repo/a');
-    await client.disableAutoCommit('repo/a');
-    await client.updateAutoCommitInterval('repo/a', 600_000);
 
     expect(adapter.calls).toMatchObject([
       {
@@ -83,10 +77,6 @@ describe('NotesClient', () => {
           },
         },
       },
-      { path: '/workspaces/repo%2Fa/notes/git/auto-commit/status' },
-      { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'POST', body: { intervalMs: 1_800_000 } } },
-      { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'DELETE' } },
-      { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'POST', body: { intervalMs: 600_000 } } },
     ]);
   });
 
@@ -247,61 +237,6 @@ describe('NotesClient', () => {
     const context = (adapter.calls[0].options?.body as Record<string, any>).payload.context;
     expect(context.noteChat).toEqual({ notePath: 'Notebook/Page.md', noteTitle: 'Page' });
     expect('scope' in context.noteChat).toBe(false);
-  });
-
-  it('encodes file paths through the HTTP transport query string', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ exists: true }), {
-      headers: { 'content-type': 'application/json' },
-    }));
-    const client = new CocClient({ baseUrl: 'http://localhost:4000', fetch: fetchMock as typeof fetch });
-
-    await client.notes.previewFile('repo/a', 'A B/Page #1.md');
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:4000/api/workspaces/repo%2Fa/notes/file-preview?path=A+B%2FPage+%231.md',
-      expect.objectContaining({ method: 'GET' }),
-    );
-  });
-
-  it('calls listRoots', async () => {
-    const adapter = createMockAdapter({
-      roots: [
-        { rootId: 'default', label: 'Notes', isDefault: true },
-        { rootId: 'docs/notes', label: 'docs/notes', isDefault: false },
-      ],
-      maxAdditionalRoots: 10,
-      tree: [],
-      notesRoot: '/some/path',
-    });
-    const client = new NotesClient(adapter);
-
-    await client.listRoots('repo/a');
-
-    expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/roots' },
-    ]);
-  });
-
-  it('calls addRoot with POST and body', async () => {
-    const adapter = createMockAdapter({ rootId: 'docs/notes', label: 'docs/notes', isDefault: false });
-    const client = new NotesClient(adapter);
-
-    await client.addRoot('repo/a', 'docs/notes');
-
-    expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/roots', options: { method: 'POST', body: { rootPath: 'docs/notes' } } },
-    ]);
-  });
-
-  it('calls removeRoot with DELETE and body', async () => {
-    const adapter = createMockAdapter({ removed: 'docs/notes' });
-    const client = new NotesClient(adapter);
-
-    await client.removeRoot('repo/a', 'docs/notes');
-
-    expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/roots', options: { method: 'DELETE', body: { rootPath: 'docs/notes' } } },
-    ]);
   });
 
   it('passes root param through image uploads', async () => {

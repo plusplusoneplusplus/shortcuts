@@ -7,7 +7,7 @@
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
+import { RootKind, type File, type FileService, type RootInfo } from './gen/coc/v1/file_pb';
 
 export type NotesNodeType = 'notebook' | 'section' | 'page';
 
@@ -126,7 +126,70 @@ export function createNotesFilesFacade(rpc: Client<typeof FileService>) {
                 truncated: names.truncated || content.truncated,
             };
         },
+
+        /** The notes roots (default, task-derived, added folders) in the old `/notes/roots` shape. */
+        async listRoots(ws: string): Promise<{ roots: NotesRootEntryJson[]; maxAdditionalRoots: number }> {
+            const res = await rpc.listRoots({ kind: RootKind.NOTES, id: ws });
+            return { roots: res.roots.map(rootEntryOf), maxAdditionalRoots: res.maxAdditional };
+        },
+
+        async addRoot(ws: string, rootPath: string): Promise<NotesRootEntryJson> {
+            const res = await rpc.createRoot({ kind: RootKind.NOTES, id: ws, path: rootPath });
+            return res.root ? rootEntryOf(res.root) : { rootId: rootPath, label: rootPath, isDefault: false };
+        },
+
+        async removeRoot(ws: string, rootPath: string): Promise<{ removed: string }> {
+            await rpc.deleteRoot({ root: root(ws, rootPath) });
+            return { removed: rootPath.replace(/\\/g, '/').replace(/\/+$/, '') };
+        },
+
+        /**
+         * The first {@link NOTE_PREVIEW_CHARS} characters of a note, or else of
+         * a repo file at the same path, for hover previews.
+         */
+        async filePreview(ws: string, path: string): Promise<NoteFilePreview> {
+            const head = (content: string) => content.slice(0, NOTE_PREVIEW_CHARS);
+            const read = (kind: RootKind) => rpc.getFile({ root: { kind, id: ws }, path }).then(
+                res => (res.binary ? undefined : res.content),
+                (err: unknown) => {
+                    const code = ConnectError.from(err).code;
+                    if (code === Code.NotFound || code === Code.InvalidArgument) {return undefined;}
+                    throw err;
+                },
+            );
+            const note = await read(RootKind.NOTES);
+            if (note !== undefined) {return { content: head(note), exists: true, type: 'note' };}
+            const file = await read(RootKind.REPO);
+            if (file !== undefined) {return { content: head(file), exists: true, type: 'file' };}
+            return { content: '', exists: false, type: 'file' };
+        },
     };
+}
+
+/** How much of a file a hover preview shows. */
+export const NOTE_PREVIEW_CHARS = 4096;
+
+export interface NoteFilePreview {
+    content: string;
+    exists: boolean;
+    type: 'note' | 'file';
+}
+
+export interface NotesRootEntryJson {
+    rootId: string;
+    label: string;
+    isDefault: boolean;
+    isProtected?: boolean;
+}
+
+function rootEntryOf(info: RootInfo): NotesRootEntryJson {
+    const entry: NotesRootEntryJson = {
+        rootId: info.isDefault ? 'default' : info.root?.name ?? '',
+        label: info.label,
+        isDefault: info.isDefault,
+    };
+    if (info.protected) {entry.isProtected = true;}
+    return entry;
 }
 
 export type NotesFilesFacade = ReturnType<typeof createNotesFilesFacade>;

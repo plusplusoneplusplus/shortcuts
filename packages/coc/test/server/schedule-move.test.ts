@@ -437,14 +437,14 @@ describe('Schedule Handler — move route', () => {
         expect(moveRes.body).toContain('already a user schedule');
     });
 
-    it('returns 400 for nonexistent schedule', async () => {
+    it('returns 404 for nonexistent schedule', async () => {
         await startServer();
 
         // Ensure workspace loaded
         await request(schedulesUrl());
 
         const moveRes = await postJSON(moveUrl('nonexistent'), { destination: 'repo' });
-        expect(moveRes.status).toBe(400);
+        expect(moveRes.status).toBe(404);
         expect(moveRes.body).toContain('not found');
     });
 });

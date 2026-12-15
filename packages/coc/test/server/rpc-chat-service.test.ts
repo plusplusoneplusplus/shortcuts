@@ -50,6 +50,17 @@ describe('turnToMessage', () => {
         expect(message.parts[3].kind.value).toMatchObject({ text: 'Proceed?', options: ['Yes', 'No'] });
     });
 
+    it('keeps a tool call\'s start arguments when its finished row has none (Copilot)', () => {
+        const call = { id: 'c1', name: 'sql', status: 'running' as const, startTime: new Date(), args: { query: 'UPDATE todos SET status = \'done\'' } };
+        const message = turnToMessage('p1', turn(1, 'assistant', '', {
+            timeline: [
+                { type: 'tool-start', timestamp: new Date(), toolCall: call },
+                { type: 'tool-complete', timestamp: new Date(), toolCall: { ...call, status: 'completed', args: {}, result: 'ok' } },
+            ],
+        }));
+        expect(message.parts[0].kind.value).toMatchObject({ inputJson: JSON.stringify(call.args), title: call.args.query, status: ToolCallStatus.SUCCEEDED });
+    });
+
     it('names the chat that posted a relayed user message', () => {
         const relayed = { ...turn(4, 'user', 'Done: PR merged'), turnSource: { source: 'chat' as const, chatId: 'thread-1', title: 'Fix login', role: 'thread' as const } };
         expect(turnToMessage('p1', relayed).relatedChat).toMatchObject({ chatId: 'thread-1', title: 'Fix login', role: 'from_thread' });

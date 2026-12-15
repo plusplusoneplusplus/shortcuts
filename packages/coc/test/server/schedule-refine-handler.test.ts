@@ -1,6 +1,7 @@
 /**
- * Tests for POST /api/workspaces/:id/schedules/refine (AI prompt-instruction
- * refinement used by the New/Edit Prompt Routine form).
+ * Tests for AutomationService.RefineAutomationPrompt (AI prompt-instruction
+ * refinement used by the New/Edit Prompt Routine form), driven over the old
+ * POST /schedules/refine wire through withScheduleRpc.
  *
  * Uses port 0 (OS-assigned) for test isolation.
  * Mocks the SDK service to avoid real AI calls.
@@ -16,12 +17,15 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
+import { withScheduleRpc } from './helpers/schedule-rpc';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
-function request(
+const request = withScheduleRpc(rawRequest);
+
+function rawRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
