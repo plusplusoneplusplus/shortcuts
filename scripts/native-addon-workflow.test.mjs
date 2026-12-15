@@ -539,7 +539,7 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
     assert.equal(steps[download].with.path, 'packages/coc-native');
     assert.ok(forge < build && download < build && build < connector && build < container);
-    assert.equal(steps[build].run, 'npm run build -w packages/coc-connector -w packages/coccontainer');
+    assert.equal(steps[build].run, 'npm run build -w packages/coc-api -w packages/coc-connector -w packages/coccontainer');
     assert.equal(steps[connector].run, 'npm run test:run -w packages/coc-connector');
     assert.equal(steps[container].run, 'npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts');
     for (const index of [forge, download, build, connector, container]) {
