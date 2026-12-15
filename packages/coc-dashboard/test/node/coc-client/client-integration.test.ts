@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CocClient,
   EventsClient,
-  NotesClient,
+  AdminClient,
+  TasksClient,
   WorkspacesClient,
   type CocEventSource,
   type CocRequestOptions,
@@ -87,7 +88,8 @@ describe('CocClient integration wiring', () => {
       EventSource: RecordingEventSource,
     });
 
-    expect(client.notes).toBeInstanceOf(NotesClient);
+    expect(client.admin).toBeInstanceOf(AdminClient);
+    expect(client.tasks).toBeInstanceOf(TasksClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -101,7 +103,8 @@ describe('CocClient integration wiring', () => {
     const transport = readPrivateProperty<RequestAdapter>(client, 'transport');
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
-      client.notes,
+      client.tasks,
+      client.schedules,
     ];
 
     for (const domain of httpDomains) {
@@ -289,7 +292,7 @@ function typeCheckPublicSurface(): string {
   const source = `
     import {
       CocClient,
-      WorkspacesClient,
+      TasksClient,
       EventsClient,
       ProcessWebSocketConnection,
       HttpTransport,
@@ -329,7 +332,7 @@ function typeCheckPublicSurface(): string {
 
     const constructors = [
       CocClient,
-      WorkspacesClient,
+      TasksClient,
       EventsClient,
       ProcessWebSocketConnection,
       HttpTransport,
