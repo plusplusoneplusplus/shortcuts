@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/ralph.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -195,6 +196,10 @@ message Automation {
   string state_reason = 16;
   // Read-only: how many times a chat loop has run.
   int32 run_count = 17;
+  // A Ralph session (ids from ListAutomations ralph). Lists carry summary
+  // fields; GetAutomation adds the journal (record, sections, files, resume
+  // defaults). Ralph sessions take no triggers, action or state.
+  RalphSession ralph = 18;
 }
 
 message ListAutomationsRequest {
@@ -210,6 +215,10 @@ message ListAutomationsRequest {
   string chat_id = 5;
   // Also list chats' own automations (left out unless chat_id is set).
   bool include_chats = 6;
+  // List repo_id's Ralph sessions instead (repo_id required).
+  bool ralph = 7;
+  // With ralph: only sessions waiting for the user's answer.
+  bool awaiting_input_only = 8;
 }
 
 message ListAutomationsResponse {
@@ -277,6 +286,10 @@ message CreateAutomationRequest {
   bool refine_prompt = 7;
   // How to improve the prompt (optional).
   string refine_hint = 8;
+  // Start a Ralph session instead (launch, start from an interview, approve
+  // a cross-target Start, promote an Ask chat, or read capabilities). Then
+  // project_id, repo_id and automation are not used.
+  RalphStart ralph = 9;
 }
 
 message CreateAutomationResponse {
@@ -284,6 +297,8 @@ message CreateAutomationResponse {
   // refine_prompt: the model's answer before a wrapping code fence was
   // stripped from automation.action.prompt.
   string raw_prompt = 2;
+  // ralph: what started.
+  RalphStartResult ralph = 3;
 }
 
 message UpdateAutomationRequest {
@@ -315,11 +330,24 @@ message RunAutomationRequest {
   string id = 1;
   // Optional context for this run, passed to the agent as untrusted data.
   string text = 2;
+  // On a Ralph session: what to do (text is not used).
+  oneof ralph_action {
+    // Extend a session that hit its cap or stopped without a signal.
+    RalphContinue ralph_continue = 3;
+    RalphNewLoop ralph_new_loop = 4;
+    RalphResume ralph_resume = 5;
+    RalphInput ralph_input = 6;
+    RalphStop ralph_stop = 7;
+    RalphSubmitPr ralph_submit_pr = 8;
+    RalphSetMaxIterations ralph_set_max_iterations = 9;
+  }
 }
 
 message RunAutomationResponse {
   Automation automation = 1;
   AutomationRun run = 2;
+  // A Ralph action's result.
+  RalphActionResult ralph = 3;
 }
 
 message ListAutomationRunsRequest {

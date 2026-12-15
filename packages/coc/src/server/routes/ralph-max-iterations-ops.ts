@@ -1,5 +1,5 @@
 /**
- * Ralph `max-iterations` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/max-iterations)
+ * Ralph `max-iterations` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/max-iterations)
  *
  * Sets a live Ralph session's total iteration cap to an absolute value.
  *

@@ -11,7 +11,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/ralph.proto.
  */
 export const file_coc_v1_ralph: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvcmFscGgucHJvdG8SBmNvYy52MSLuAgoMUmFscGhTZXNzaW9uEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDQoFcGhhc2UYAyABKAkSGQoRY3VycmVudF9pdGVyYXRpb24YBCABKAUSFgoObWF4X2l0ZXJhdGlvbnMYBSABKAUSFQoNb3JpZ2luYWxfZ29hbBgGIAEoCRIXCg90ZXJtaW5hbF9yZWFzb24YByABKAkSGgoSaGFzX2luX2ZsaWdodF90YXNrGAggASgIEicKBnJlY29yZBgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoIc2VjdGlvbnMYCiADKAsyHC5jb2MudjEuUmFscGhQcm9ncmVzc1NlY3Rpb24SJwoFZmlsZXMYCyADKAsyGC5jb2MudjEuUmFscGhTZXNzaW9uRmlsZRIxCg9yZXN1bWVfZGVmYXVsdHMYDCABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiJaChRSYWxwaFByb2dyZXNzU2VjdGlvbhIRCglpdGVyYXRpb24YASABKAUSDgoGc2lnbmFsGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoCRIMCgRib2R5GAQgASgJIjEKEFJhbHBoU2Vzc2lvbkZpbGUSDAoEbmFtZRgBIAEoCRIPCgdjb250ZW50GAIgASgJIoEBChBSYWxwaEFpU2VsZWN0aW9uEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYAyABKAkSEwoLZWZmb3J0X3RpZXIYBCABKAkSHQoVYXV0b19wcm92aWRlcl9yb3V0aW5nGAUgASgIIj0KFkdldFJhbHBoU2Vzc2lvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIkAKF0dldFJhbHBoU2Vzc2lvblJlc3BvbnNlEiUKB3Nlc3Npb24YASABKAsyFC5jb2MudjEuUmFscGhTZXNzaW9uIkgKGExpc3RSYWxwaFNlc3Npb25zUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhsKE2F3YWl0aW5nX2lucHV0X29ubHkYAiABKAgiQwoZTGlzdFJhbHBoU2Vzc2lvbnNSZXNwb25zZRImCghzZXNzaW9ucxgBIAMoCzIULmNvYy52MS5SYWxwaFNlc3Npb24iVAoNUmFscGhDb250aW51ZRIdChVhZGRpdGlvbmFsX2l0ZXJhdGlvbnMYASABKAUSJAoCYWkYAiABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiI/CgxSYWxwaE5ld0xvb3ASEAoIbmV3X2dvYWwYASABKAkSHQoVYWRkaXRpb25hbF9pdGVyYXRpb25zGAIgASgFIjMKC1JhbHBoUmVzdW1lEiQKAmFpGAEgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iLAoLUmFscGhBbnN3ZXISDgoGdmFsdWVzGAEgAygJEg0KBW11bHRpGAIgASgIImYKClJhbHBoSW5wdXQSJAoHYW5zd2VycxgBIAMoCzITLmNvYy52MS5SYWxwaEFuc3dlchIMCgRub3RlGAIgASgJEiQKAmFpGAMgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iCwoJUmFscGhTdG9wIg8KDVJhbHBoU3VibWl0UHIiLwoVUmFscGhTZXRNYXhJdGVyYXRpb25zEhYKDm1heF9pdGVyYXRpb25zGAEgASgFIvMCChVSdW5SYWxwaEFjdGlvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEikKCGNvbnRpbnVlGAMgASgLMhUuY29jLnYxLlJhbHBoQ29udGludWVIABIoCghuZXdfbG9vcBgEIAEoCzIULmNvYy52MS5SYWxwaE5ld0xvb3BIABIlCgZyZXN1bWUYBSABKAsyEy5jb2MudjEuUmFscGhSZXN1bWVIABIjCgVpbnB1dBgGIAEoCzISLmNvYy52MS5SYWxwaElucHV0SAASIQoEc3RvcBgHIAEoCzIRLmNvYy52MS5SYWxwaFN0b3BIABIqCglzdWJtaXRfcHIYCCABKAsyFS5jb2MudjEuUmFscGhTdWJtaXRQckgAEjsKEnNldF9tYXhfaXRlcmF0aW9ucxgJIAEoCzIdLmNvYy52MS5SYWxwaFNldE1heEl0ZXJhdGlvbnNIAEIICgZhY3Rpb24iqgEKFlJ1blJhbHBoQWN0aW9uUmVzcG9uc2USDwoHdGFza19pZBgBIAEoCRIWCg5uZXh0X2l0ZXJhdGlvbhgCIAEoBRIWCg5tYXhfaXRlcmF0aW9ucxgDIAEoBRISCgpsb29wX2luZGV4GAQgASgFEhQKDHN1Ym1pdF9pbmRleBgFIAEoBRIlCgdzZXNzaW9uGAYgASgLMhQuY29jLnYxLlJhbHBoU2Vzc2lvbiKIAgoLUmFscGhMYXVuY2gSEQoJZ29hbF9zcGVjGAEgASgJEhMKC2VudHJ5X3BvaW50GAIgASgJEhIKCnJlcXVlc3RfaWQYAyABKAkSHAoUc3Bhd25lZF9mcm9tX2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCRITCgtmb2xkZXJfcGF0aBgGIAEoCRIZChF3b3JraW5nX2RpcmVjdG9yeRgHIAEoCRIkCgJhaRgIIAEoCzIYLmNvYy52MS5SYWxwaEFpU2VsZWN0aW9uEikKCHdvcmt0cmVlGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBINCgV0aXRsZRgKIAEoCSKyAQoTUmFscGhJbnRlcnZpZXdTdGFydBIPCgdjaGF0X2lkGAEgASgJEhEKCWdvYWxfc3BlYxgCIAEoCRIVCg1nb2FsX3JldmlzaW9uGAMgASgJEg8KB3JlcG9faWQYBCABKAkSJAoCYWkYBSABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbhIpCgh3b3JrdHJlZRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiVgoOUmFscGhFeGVjdXRpb24SDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDgoGcmVtb3RlGAQgASgIIqIBChJSYWxwaFN0YXJ0QXBwcm92YWwSDwoHY2hhdF9pZBgBIAEoCRISCgp0YXJnZXRfa2V5GAIgASgJEhEKCWdvYWxfc3BlYxgDIAEoCRIVCg1nb2FsX3JldmlzaW9uGAQgASgJEhIKCnJlcXVlc3RfaWQYBSABKAkSKQoJZXhlY3V0aW9uGAYgASgLMhYuY29jLnYxLlJhbHBoRXhlY3V0aW9uIkgKDFJhbHBoUHJvbW90ZRIPCgdjaGF0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSFgoOZXh0cmFfZ3VpZGFuY2UYAyABKAkiGAoWUmFscGhDYXBhYmlsaXRpZXNDaGVjayKFAgoRU3RhcnRSYWxwaFJlcXVlc3QSJQoGbGF1bmNoGAEgASgLMhMuY29jLnYxLlJhbHBoTGF1bmNoSAASMAoJaW50ZXJ2aWV3GAIgASgLMhsuY29jLnYxLlJhbHBoSW50ZXJ2aWV3U3RhcnRIABIuCghhcHByb3ZhbBgDIAEoCzIaLmNvYy52MS5SYWxwaFN0YXJ0QXBwcm92YWxIABInCgdwcm9tb3RlGAQgASgLMhQuY29jLnYxLlJhbHBoUHJvbW90ZUgAEjYKDGNhcGFiaWxpdGllcxgFIAEoCzIeLmNvYy52MS5SYWxwaENhcGFiaWxpdGllc0NoZWNrSABCBgoEa2luZCJOChFSYWxwaENhcGFiaWxpdGllcxIQCghncmlsbGluZxgBIAEoCBIWCg5hcHByb3ZlZF9zdGFydBgCIAEoCBIPCgd2ZXJzaW9uGAMgASgFIrsCChJTdGFydFJhbHBoUmVzcG9uc2USDwoHY2hhdF9pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFcGhhc2UYBCABKAkSKQoId29ya3RyZWUYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEHdvcmt0cmVlX3dhcm5pbmcYBiABKAkSEgoKcmVxdWVzdF9pZBgHIAEoCRIpCglleGVjdXRpb24YCCABKAsyFi5jb2MudjEuUmFscGhFeGVjdXRpb24SEAoIYWRtaXR0ZWQYCSABKAgSGQoRc3ludGhlc2lzX2NoYXRfaWQYCiABKAkSLwoMY2FwYWJpbGl0aWVzGAsgASgLMhkuY29jLnYxLlJhbHBoQ2FwYWJpbGl0aWVzYgZwcm90bzM", [file_google_protobuf_struct]);
+  fileDesc("ChJjb2MvdjEvcmFscGgucHJvdG8SBmNvYy52MSLuAgoMUmFscGhTZXNzaW9uEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDQoFcGhhc2UYAyABKAkSGQoRY3VycmVudF9pdGVyYXRpb24YBCABKAUSFgoObWF4X2l0ZXJhdGlvbnMYBSABKAUSFQoNb3JpZ2luYWxfZ29hbBgGIAEoCRIXCg90ZXJtaW5hbF9yZWFzb24YByABKAkSGgoSaGFzX2luX2ZsaWdodF90YXNrGAggASgIEicKBnJlY29yZBgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoIc2VjdGlvbnMYCiADKAsyHC5jb2MudjEuUmFscGhQcm9ncmVzc1NlY3Rpb24SJwoFZmlsZXMYCyADKAsyGC5jb2MudjEuUmFscGhTZXNzaW9uRmlsZRIxCg9yZXN1bWVfZGVmYXVsdHMYDCABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiJaChRSYWxwaFByb2dyZXNzU2VjdGlvbhIRCglpdGVyYXRpb24YASABKAUSDgoGc2lnbmFsGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoCRIMCgRib2R5GAQgASgJIjEKEFJhbHBoU2Vzc2lvbkZpbGUSDAoEbmFtZRgBIAEoCRIPCgdjb250ZW50GAIgASgJIoEBChBSYWxwaEFpU2VsZWN0aW9uEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYAyABKAkSEwoLZWZmb3J0X3RpZXIYBCABKAkSHQoVYXV0b19wcm92aWRlcl9yb3V0aW5nGAUgASgIIlQKDVJhbHBoQ29udGludWUSHQoVYWRkaXRpb25hbF9pdGVyYXRpb25zGAEgASgFEiQKAmFpGAIgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iPwoMUmFscGhOZXdMb29wEhAKCG5ld19nb2FsGAEgASgJEh0KFWFkZGl0aW9uYWxfaXRlcmF0aW9ucxgCIAEoBSIzCgtSYWxwaFJlc3VtZRIkCgJhaRgBIAEoCzIYLmNvYy52MS5SYWxwaEFpU2VsZWN0aW9uIiwKC1JhbHBoQW5zd2VyEg4KBnZhbHVlcxgBIAMoCRINCgVtdWx0aRgCIAEoCCJmCgpSYWxwaElucHV0EiQKB2Fuc3dlcnMYASADKAsyEy5jb2MudjEuUmFscGhBbnN3ZXISDAoEbm90ZRgCIAEoCRIkCgJhaRgDIAEoCzIYLmNvYy52MS5SYWxwaEFpU2VsZWN0aW9uIgsKCVJhbHBoU3RvcCIPCg1SYWxwaFN1Ym1pdFByIi8KFVJhbHBoU2V0TWF4SXRlcmF0aW9ucxIWCg5tYXhfaXRlcmF0aW9ucxgBIAEoBSKlAQoRUmFscGhBY3Rpb25SZXN1bHQSDwoHdGFza19pZBgBIAEoCRIWCg5uZXh0X2l0ZXJhdGlvbhgCIAEoBRIWCg5tYXhfaXRlcmF0aW9ucxgDIAEoBRISCgpsb29wX2luZGV4GAQgASgFEhQKDHN1Ym1pdF9pbmRleBgFIAEoBRIlCgdzZXNzaW9uGAYgASgLMhQuY29jLnYxLlJhbHBoU2Vzc2lvbiKIAgoLUmFscGhMYXVuY2gSEQoJZ29hbF9zcGVjGAEgASgJEhMKC2VudHJ5X3BvaW50GAIgASgJEhIKCnJlcXVlc3RfaWQYAyABKAkSHAoUc3Bhd25lZF9mcm9tX2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCRITCgtmb2xkZXJfcGF0aBgGIAEoCRIZChF3b3JraW5nX2RpcmVjdG9yeRgHIAEoCRIkCgJhaRgIIAEoCzIYLmNvYy52MS5SYWxwaEFpU2VsZWN0aW9uEikKCHdvcmt0cmVlGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBINCgV0aXRsZRgKIAEoCSKyAQoTUmFscGhJbnRlcnZpZXdTdGFydBIPCgdjaGF0X2lkGAEgASgJEhEKCWdvYWxfc3BlYxgCIAEoCRIVCg1nb2FsX3JldmlzaW9uGAMgASgJEg8KB3JlcG9faWQYBCABKAkSJAoCYWkYBSABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbhIpCgh3b3JrdHJlZRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiVgoOUmFscGhFeGVjdXRpb24SDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDgoGcmVtb3RlGAQgASgIIqIBChJSYWxwaFN0YXJ0QXBwcm92YWwSDwoHY2hhdF9pZBgBIAEoCRISCgp0YXJnZXRfa2V5GAIgASgJEhEKCWdvYWxfc3BlYxgDIAEoCRIVCg1nb2FsX3JldmlzaW9uGAQgASgJEhIKCnJlcXVlc3RfaWQYBSABKAkSKQoJZXhlY3V0aW9uGAYgASgLMhYuY29jLnYxLlJhbHBoRXhlY3V0aW9uIkgKDFJhbHBoUHJvbW90ZRIPCgdjaGF0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSFgoOZXh0cmFfZ3VpZGFuY2UYAyABKAkiGAoWUmFscGhDYXBhYmlsaXRpZXNDaGVjayL+AQoKUmFscGhTdGFydBIlCgZsYXVuY2gYASABKAsyEy5jb2MudjEuUmFscGhMYXVuY2hIABIwCglpbnRlcnZpZXcYAiABKAsyGy5jb2MudjEuUmFscGhJbnRlcnZpZXdTdGFydEgAEi4KCGFwcHJvdmFsGAMgASgLMhouY29jLnYxLlJhbHBoU3RhcnRBcHByb3ZhbEgAEicKB3Byb21vdGUYBCABKAsyFC5jb2MudjEuUmFscGhQcm9tb3RlSAASNgoMY2FwYWJpbGl0aWVzGAUgASgLMh4uY29jLnYxLlJhbHBoQ2FwYWJpbGl0aWVzQ2hlY2tIAEIGCgRraW5kIk4KEVJhbHBoQ2FwYWJpbGl0aWVzEhAKCGdyaWxsaW5nGAEgASgIEhYKDmFwcHJvdmVkX3N0YXJ0GAIgASgIEg8KB3ZlcnNpb24YAyABKAUiuQIKEFJhbHBoU3RhcnRSZXN1bHQSDwoHY2hhdF9pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFcGhhc2UYBCABKAkSKQoId29ya3RyZWUYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEHdvcmt0cmVlX3dhcm5pbmcYBiABKAkSEgoKcmVxdWVzdF9pZBgHIAEoCRIpCglleGVjdXRpb24YCCABKAsyFi5jb2MudjEuUmFscGhFeGVjdXRpb24SEAoIYWRtaXR0ZWQYCSABKAgSGQoRc3ludGhlc2lzX2NoYXRfaWQYCiABKAkSLwoMY2FwYWJpbGl0aWVzGAsgASgLMhkuY29jLnYxLlJhbHBoQ2FwYWJpbGl0aWVzYgZwcm90bzM", [file_google_protobuf_struct]);
 
 /**
  * @generated from message coc.v1.RalphSession
@@ -66,28 +66,28 @@ export type RalphSession = Message<"coc.v1.RalphSession"> & {
   /**
    * The whole journal record (session.json: iterations, loops, final checks,
    * submits, worktree, pending input, human inputs), as stored.
-   * GetRalphSession only.
+   * GetAutomation only.
    *
    * @generated from field: google.protobuf.Struct record = 9;
    */
   record?: JsonObject | undefined;
 
   /**
-   * progress.md parsed per iteration. GetRalphSession only.
+   * progress.md parsed per iteration. GetAutomation only.
    *
    * @generated from field: repeated coc.v1.RalphProgressSection sections = 10;
    */
   sections: RalphProgressSection[];
 
   /**
-   * Raw files of the session folder. GetRalphSession only.
+   * Raw files of the session folder. GetAutomation only.
    *
    * @generated from field: repeated coc.v1.RalphSessionFile files = 11;
    */
   files: RalphSessionFile[];
 
   /**
-   * The AI the last iteration ran with, to prefill Resume. GetRalphSession only.
+   * The AI the last iteration ran with, to prefill Resume. GetAutomation only.
    *
    * @generated from field: coc.v1.RalphAiSelection resume_defaults = 12;
    */
@@ -195,88 +195,6 @@ export const RalphAiSelectionSchema: GenMessage<RalphAiSelection> = /*@__PURE__*
   messageDesc(file_coc_v1_ralph, 3);
 
 /**
- * @generated from message coc.v1.GetRalphSessionRequest
- */
-export type GetRalphSessionRequest = Message<"coc.v1.GetRalphSessionRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string session_id = 2;
-   */
-  sessionId: string;
-};
-
-/**
- * Describes the message coc.v1.GetRalphSessionRequest.
- * Use `create(GetRalphSessionRequestSchema)` to create a new message.
- */
-export const GetRalphSessionRequestSchema: GenMessage<GetRalphSessionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 4);
-
-/**
- * @generated from message coc.v1.GetRalphSessionResponse
- */
-export type GetRalphSessionResponse = Message<"coc.v1.GetRalphSessionResponse"> & {
-  /**
-   * @generated from field: coc.v1.RalphSession session = 1;
-   */
-  session?: RalphSession | undefined;
-};
-
-/**
- * Describes the message coc.v1.GetRalphSessionResponse.
- * Use `create(GetRalphSessionResponseSchema)` to create a new message.
- */
-export const GetRalphSessionResponseSchema: GenMessage<GetRalphSessionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 5);
-
-/**
- * @generated from message coc.v1.ListRalphSessionsRequest
- */
-export type ListRalphSessionsRequest = Message<"coc.v1.ListRalphSessionsRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * Only sessions waiting for the user's answer (phase awaiting-input).
-   *
-   * @generated from field: bool awaiting_input_only = 2;
-   */
-  awaitingInputOnly: boolean;
-};
-
-/**
- * Describes the message coc.v1.ListRalphSessionsRequest.
- * Use `create(ListRalphSessionsRequestSchema)` to create a new message.
- */
-export const ListRalphSessionsRequestSchema: GenMessage<ListRalphSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 6);
-
-/**
- * @generated from message coc.v1.ListRalphSessionsResponse
- */
-export type ListRalphSessionsResponse = Message<"coc.v1.ListRalphSessionsResponse"> & {
-  /**
-   * Summary fields only (no record, sections, files or resume defaults).
-   *
-   * @generated from field: repeated coc.v1.RalphSession sessions = 1;
-   */
-  sessions: RalphSession[];
-};
-
-/**
- * Describes the message coc.v1.ListRalphSessionsResponse.
- * Use `create(ListRalphSessionsResponseSchema)` to create a new message.
- */
-export const ListRalphSessionsResponseSchema: GenMessage<ListRalphSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 7);
-
-/**
  * Extend a session that hit its cap or stopped without a signal.
  *
  * @generated from message coc.v1.RalphContinue
@@ -300,7 +218,7 @@ export type RalphContinue = Message<"coc.v1.RalphContinue"> & {
  * Use `create(RalphContinueSchema)` to create a new message.
  */
 export const RalphContinueSchema: GenMessage<RalphContinue> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 8);
+  messageDesc(file_coc_v1_ralph, 4);
 
 /**
  * Start a new goal loop in a session that reached RALPH_COMPLETE.
@@ -326,7 +244,7 @@ export type RalphNewLoop = Message<"coc.v1.RalphNewLoop"> & {
  * Use `create(RalphNewLoopSchema)` to create a new message.
  */
 export const RalphNewLoopSchema: GenMessage<RalphNewLoop> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 9);
+  messageDesc(file_coc_v1_ralph, 5);
 
 /**
  * Re-enqueue a session stuck executing with no task in flight.
@@ -345,7 +263,7 @@ export type RalphResume = Message<"coc.v1.RalphResume"> & {
  * Use `create(RalphResumeSchema)` to create a new message.
  */
 export const RalphResumeSchema: GenMessage<RalphResume> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 10);
+  messageDesc(file_coc_v1_ralph, 6);
 
 /**
  * @generated from message coc.v1.RalphAnswer
@@ -369,7 +287,7 @@ export type RalphAnswer = Message<"coc.v1.RalphAnswer"> & {
  * Use `create(RalphAnswerSchema)` to create a new message.
  */
 export const RalphAnswerSchema: GenMessage<RalphAnswer> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 11);
+  messageDesc(file_coc_v1_ralph, 7);
 
 /**
  * Answer the question batch of a session awaiting input.
@@ -400,7 +318,7 @@ export type RalphInput = Message<"coc.v1.RalphInput"> & {
  * Use `create(RalphInputSchema)` to create a new message.
  */
 export const RalphInputSchema: GenMessage<RalphInput> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 12);
+  messageDesc(file_coc_v1_ralph, 8);
 
 /**
  * Stop a session waiting for input (ends USER_STOPPED).
@@ -415,7 +333,7 @@ export type RalphStop = Message<"coc.v1.RalphStop"> & {
  * Use `create(RalphStopSchema)` to create a new message.
  */
 export const RalphStopSchema: GenMessage<RalphStop> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 13);
+  messageDesc(file_coc_v1_ralph, 9);
 
 /**
  * Open a pull request with a complete session's commits.
@@ -430,7 +348,7 @@ export type RalphSubmitPr = Message<"coc.v1.RalphSubmitPr"> & {
  * Use `create(RalphSubmitPrSchema)` to create a new message.
  */
 export const RalphSubmitPrSchema: GenMessage<RalphSubmitPr> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 14);
+  messageDesc(file_coc_v1_ralph, 10);
 
 /**
  * @generated from message coc.v1.RalphSetMaxIterations
@@ -447,81 +365,14 @@ export type RalphSetMaxIterations = Message<"coc.v1.RalphSetMaxIterations"> & {
  * Use `create(RalphSetMaxIterationsSchema)` to create a new message.
  */
 export const RalphSetMaxIterationsSchema: GenMessage<RalphSetMaxIterations> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 15);
+  messageDesc(file_coc_v1_ralph, 11);
 
 /**
- * @generated from message coc.v1.RunRalphActionRequest
+ * What a Ralph action on RunAutomation did.
+ *
+ * @generated from message coc.v1.RalphActionResult
  */
-export type RunRalphActionRequest = Message<"coc.v1.RunRalphActionRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string session_id = 2;
-   */
-  sessionId: string;
-
-  /**
-   * @generated from oneof coc.v1.RunRalphActionRequest.action
-   */
-  action: {
-    /**
-     * @generated from field: coc.v1.RalphContinue continue = 3;
-     */
-    value: RalphContinue;
-    case: "continue";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphNewLoop new_loop = 4;
-     */
-    value: RalphNewLoop;
-    case: "newLoop";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphResume resume = 5;
-     */
-    value: RalphResume;
-    case: "resume";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphInput input = 6;
-     */
-    value: RalphInput;
-    case: "input";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphStop stop = 7;
-     */
-    value: RalphStop;
-    case: "stop";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphSubmitPr submit_pr = 8;
-     */
-    value: RalphSubmitPr;
-    case: "submitPr";
-  } | {
-    /**
-     * @generated from field: coc.v1.RalphSetMaxIterations set_max_iterations = 9;
-     */
-    value: RalphSetMaxIterations;
-    case: "setMaxIterations";
-  } | { case: undefined; value?: undefined };
-};
-
-/**
- * Describes the message coc.v1.RunRalphActionRequest.
- * Use `create(RunRalphActionRequestSchema)` to create a new message.
- */
-export const RunRalphActionRequestSchema: GenMessage<RunRalphActionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 16);
-
-/**
- * @generated from message coc.v1.RunRalphActionResponse
- */
-export type RunRalphActionResponse = Message<"coc.v1.RunRalphActionResponse"> & {
+export type RalphActionResult = Message<"coc.v1.RalphActionResult"> & {
   /**
    * The queued task for the next iteration or the PR submit; empty for stop
    * and set_max_iterations.
@@ -563,11 +414,11 @@ export type RunRalphActionResponse = Message<"coc.v1.RunRalphActionResponse"> & 
 };
 
 /**
- * Describes the message coc.v1.RunRalphActionResponse.
- * Use `create(RunRalphActionResponseSchema)` to create a new message.
+ * Describes the message coc.v1.RalphActionResult.
+ * Use `create(RalphActionResultSchema)` to create a new message.
  */
-export const RunRalphActionResponseSchema: GenMessage<RunRalphActionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 17);
+export const RalphActionResultSchema: GenMessage<RalphActionResult> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 12);
 
 /**
  * A new Ralph session (was POST /api/ralph-launch). entry_point "grill" opens
@@ -643,7 +494,7 @@ export type RalphLaunch = Message<"coc.v1.RalphLaunch"> & {
  * Use `create(RalphLaunchSchema)` to create a new message.
  */
 export const RalphLaunchSchema: GenMessage<RalphLaunch> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 18);
+  messageDesc(file_coc_v1_ralph, 13);
 
 /**
  * Start execution from a completed interview chat (was POST
@@ -692,7 +543,7 @@ export type RalphInterviewStart = Message<"coc.v1.RalphInterviewStart"> & {
  * Use `create(RalphInterviewStartSchema)` to create a new message.
  */
 export const RalphInterviewStartSchema: GenMessage<RalphInterviewStart> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 19);
+  messageDesc(file_coc_v1_ralph, 14);
 
 /**
  * Where a cross-target Start was admitted.
@@ -726,7 +577,7 @@ export type RalphExecution = Message<"coc.v1.RalphExecution"> & {
  * Use `create(RalphExecutionSchema)` to create a new message.
  */
 export const RalphExecutionSchema: GenMessage<RalphExecution> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 20);
+  messageDesc(file_coc_v1_ralph, 15);
 
 /**
  * Source-owned approval for a Start on another repo or server (was POST
@@ -776,7 +627,7 @@ export type RalphStartApproval = Message<"coc.v1.RalphStartApproval"> & {
  * Use `create(RalphStartApprovalSchema)` to create a new message.
  */
 export const RalphStartApprovalSchema: GenMessage<RalphStartApproval> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 21);
+  messageDesc(file_coc_v1_ralph, 16);
 
 /**
  * Promote a completed Ask chat into a Ralph interview in place (was POST
@@ -808,7 +659,7 @@ export type RalphPromote = Message<"coc.v1.RalphPromote"> & {
  * Use `create(RalphPromoteSchema)` to create a new message.
  */
 export const RalphPromoteSchema: GenMessage<RalphPromote> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 22);
+  messageDesc(file_coc_v1_ralph, 17);
 
 /**
  * Read whether this server can launch Ralph (was GET
@@ -824,14 +675,16 @@ export type RalphCapabilitiesCheck = Message<"coc.v1.RalphCapabilitiesCheck"> & 
  * Use `create(RalphCapabilitiesCheckSchema)` to create a new message.
  */
 export const RalphCapabilitiesCheckSchema: GenMessage<RalphCapabilitiesCheck> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 23);
+  messageDesc(file_coc_v1_ralph, 18);
 
 /**
- * @generated from message coc.v1.StartRalphRequest
+ * How to start a Ralph session (CreateAutomation ralph).
+ *
+ * @generated from message coc.v1.RalphStart
  */
-export type StartRalphRequest = Message<"coc.v1.StartRalphRequest"> & {
+export type RalphStart = Message<"coc.v1.RalphStart"> & {
   /**
-   * @generated from oneof coc.v1.StartRalphRequest.kind
+   * @generated from oneof coc.v1.RalphStart.kind
    */
   kind: {
     /**
@@ -867,11 +720,11 @@ export type StartRalphRequest = Message<"coc.v1.StartRalphRequest"> & {
 };
 
 /**
- * Describes the message coc.v1.StartRalphRequest.
- * Use `create(StartRalphRequestSchema)` to create a new message.
+ * Describes the message coc.v1.RalphStart.
+ * Use `create(RalphStartSchema)` to create a new message.
  */
-export const StartRalphRequestSchema: GenMessage<StartRalphRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 24);
+export const RalphStartSchema: GenMessage<RalphStart> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 19);
 
 /**
  * @generated from message coc.v1.RalphCapabilities
@@ -902,12 +755,14 @@ export type RalphCapabilities = Message<"coc.v1.RalphCapabilities"> & {
  * Use `create(RalphCapabilitiesSchema)` to create a new message.
  */
 export const RalphCapabilitiesSchema: GenMessage<RalphCapabilities> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 25);
+  messageDesc(file_coc_v1_ralph, 20);
 
 /**
- * @generated from message coc.v1.StartRalphResponse
+ * What CreateAutomation ralph started.
+ *
+ * @generated from message coc.v1.RalphStartResult
  */
-export type StartRalphResponse = Message<"coc.v1.StartRalphResponse"> & {
+export type RalphStartResult = Message<"coc.v1.RalphStartResult"> & {
   /**
    * The chat that runs (or interviews for) the session.
    *
@@ -977,9 +832,9 @@ export type StartRalphResponse = Message<"coc.v1.StartRalphResponse"> & {
 };
 
 /**
- * Describes the message coc.v1.StartRalphResponse.
- * Use `create(StartRalphResponseSchema)` to create a new message.
+ * Describes the message coc.v1.RalphStartResult.
+ * Use `create(RalphStartResultSchema)` to create a new message.
  */
-export const StartRalphResponseSchema: GenMessage<StartRalphResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_ralph, 26);
+export const RalphStartResultSchema: GenMessage<RalphStartResult> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 21);
 

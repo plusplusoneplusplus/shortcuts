@@ -53,7 +53,6 @@ export * from './project-order';
 export * from './project-activity-compat';
 export * from './pull-request-reviews';
 export * from './queue-compat';
-export * from './ralph-compat';
 export * from './repo-git-compat';
 export * from './repo-groups-compat';
 export * from './run-location';
