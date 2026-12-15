@@ -13,7 +13,7 @@ import { createProjectUsageOps, type ProjectUsage } from '../../src/server/works
 import { PullRequestChatBindingStore } from '../../src/server/processes/pull-request-chat-binding-store';
 import { fromProjectUsageResponse, toProjectUsageResponse } from '../../src/server/rpc/project-service';
 import { create } from '@bufbuild/protobuf';
-import { GetProjectUsageResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { GetProjectUsageResponseSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
 
 const NOW = Date.parse('2026-12-15T07:00:00Z');
 const usage = (input: number, output: number) => ({
@@ -108,5 +108,50 @@ describe('project usage', () => {
         expect(u.threads.map(t => [t.chatId, t.serverLabel, t.pullRequests])).toEqual([['r1', 'up', 1], ['orch', '', 0]]);
         expect(u.uncountedServers).toEqual(['down']);
         expect(u.pullRequests).toBe(1);
+    });
+
+    it('counts merged PRs, lines changed and artifacts per thread and in total, also from remote servers', async () => {
+        await addChat('orch', groupId, { tokens: [10, 0] });
+        await addChat('t1', 'sandbox-1', { tokens: [100, 0] });
+        await addChat('t2', 'sandbox-1', { tokens: [50, 0] });
+        let refreshed = 0;
+        const prsOf: Record<string, Array<{ state: number; diffStats?: { additions: number; deletions: number } }>> = {
+            t1: [
+                { state: PullRequestState.MERGED, diffStats: { additions: 40, deletions: 5 } },
+                { state: PullRequestState.OPEN, diffStats: { additions: 2, deletions: 1 } },
+            ],
+            t2: [{ state: PullRequestState.CLOSED }],
+        };
+        const artifacts: Record<string, Array<{ processId?: string }>> = {
+            'sandbox-1': [{ processId: 't1' }, { processId: 't1' }, { processId: 't2' }, {}],
+            [groupId]: [{ processId: 'orch' }],
+        };
+        const local = {
+            dataDir: tmpDir, store, now: () => NOW,
+            pullRequests: { forChat: (id: string) => prsOf[id] ?? [], refresh: async () => { refreshed++; } },
+            artifactsIn: (ws: string) => artifacts[ws] ?? [],
+        };
+        const ops = createProjectUsageOps({ ...local, localThreads: async () => [{ workspaceId: 'sandbox-1' }] });
+        const u = await ops.projectUsage(groupId, 0);
+        expect(refreshed).toBe(1);
+        expect(u.threads.map(t => [t.chatId, t.pullRequests, t.mergedPullRequests, t.linesAdded, t.linesRemoved, t.artifacts])).toEqual([
+            ['t1', 2, 1, 42, 6, 2], ['t2', 1, 0, 0, 0, 1], ['orch', 0, 0, 0, 0, 1],
+        ]);
+        expect([u.pullRequests, u.mergedPullRequests, u.linesAdded, u.linesRemoved, u.artifacts]).toEqual([3, 1, 42, 6, 4]);
+
+        // The same numbers arrive from a remote server; the sandbox listing can add merged PRs it saw.
+        const remote = createProjectUsageOps(local);
+        const home = createProjectUsageOps({
+            dataDir: tmpDir, store, now: () => NOW,
+            remoteThreads: async () => [
+                { serverId: 's', serverLabel: 'up', baseUrl: 'http://up', processId: 't1', workspaceId: 'sandbox-1', pullRequests: 2, mergedPullRequests: 2 },
+            ],
+            remoteUsage: async (_url, ids, days) =>
+                fromProjectUsageResponse(create(GetProjectUsageResponseSchema, toProjectUsageResponse(await remote.chatsUsage(ids, days)))),
+        });
+        const h = await home.projectUsage(groupId, 0);
+        const row = h.threads.find(t => t.chatId === 't1')!;
+        expect([row.mergedPullRequests, row.linesAdded, row.linesRemoved, row.artifacts]).toEqual([2, 42, 6, 2]);
+        expect([h.mergedPullRequests, h.linesAdded, h.artifacts]).toEqual([2, 42, 2]);
     });
 });

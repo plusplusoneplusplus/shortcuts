@@ -12,8 +12,8 @@ import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
 import {
-    ChatCompactionSchema, ChatListDetailSchema, ChatView,
-    type Chat, type ChatCompaction, type ChatListDetail, type ChatService,
+    ChatCompactionSchema, ChatDecisionSchema, ChatListDetailSchema, ChatView,
+    type Chat, type ChatCompaction, type ChatDecision, type ChatListDetail, type ChatService,
 } from './gen/coc/v1/chat_pb';
 import { MessageView } from './gen/coc/v1/turn_pb';
 import { tokenUsageFromProto, tokenUsageToProto, turnFromProto, type TurnJson } from './turns';
@@ -59,7 +59,7 @@ const TYPED_PROCESS_KEYS = new Set([
     'lastMessagePreview', 'conversationTurns', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens',
     'conversationTokens', 'cumulativeTokenUsage', 'lastEventAt', 'pinnedAt', 'archived', 'botControl', 'jobPreview',
     'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode', 'workItemId',
-    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount',
+    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions',
 ]);
 
 export interface ChatDetailOptions {
@@ -135,6 +135,7 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
     detail.sdkSessionId = str(record.sdkSessionId);
     detail.backend = str(record.backend);
     detail.workingDirectory = str(record.workingDirectory);
+    detail.decisions = decisionsToProto(record.decisions);
     detail.jobPreview = job ? { $typeName: 'coc.v1.ChatJobPreview', excerpt: str(job.excerpt), source: str(job.source), updatedAt: ts(job.updatedAt) } : undefined;
     const extra: Rec = {};
     for (const [key, value] of Object.entries(record)) {
@@ -142,6 +143,33 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
     }
     detail.extra = Object.keys(extra).length ? json(extra) : undefined;
     return detail;
+}
+
+/** A process's stored decision cards as ChatDecision messages. */
+export function decisionsToProto(raw: unknown): ChatDecision[] {
+    if (!Array.isArray(raw)) {return [];}
+    return raw.map(obj).filter((d): d is Rec => !!d && typeof d.id === 'string').map(d => create(ChatDecisionSchema, {
+        id: str(d.id),
+        question: str(d.question),
+        options: (Array.isArray(d.options) ? d.options : []).map(obj).filter((o): o is Rec => !!o)
+            .map(o => ({ label: str(o.label), consequence: str(o.consequence) })),
+        recommended: num(d.recommended) ?? 0,
+        reason: str(d.reason),
+        state: str(d.state),
+        ...(typeof d.chosen === 'number' ? { chosen: d.chosen } : {}),
+        answeredBy: str(d.answeredBy),
+        createdAt: ts(d.createdAt),
+        settledAt: ts(d.settledAt),
+    }));
+}
+
+/** A ChatDecision back in the stored (ProcessDecision) shape. */
+export function decisionFromProto(d: ChatDecision): Rec {
+    return compact({
+        id: d.id, question: d.question, options: d.options.map(o => ({ label: o.label, consequence: o.consequence })),
+        recommended: d.recommended, reason: d.reason || undefined, state: d.state || 'open',
+        chosen: d.chosen, answeredBy: d.answeredBy || undefined, createdAt: iso(d.createdAt) ?? '', settledAt: iso(d.settledAt),
+    });
 }
 
 /** A process's metadata for `Chat.metadata` (JSON-safe copy). */
@@ -185,6 +213,7 @@ export function processFromChat(chat: Chat): Rec {
         pinnedAt: iso(d?.pinnedAt),
         archived: chat.archived || undefined,
         botControl: d?.botControl ? compact({ ...botControlJson(d) }) : undefined,
+        decisions: d?.decisions.length ? d.decisions.map(decisionFromProto) : undefined,
         jobPreview: d?.jobPreview ? compact({ excerpt: d.jobPreview.excerpt, source: d.jobPreview.source, updatedAt: iso(d.jobPreview.updatedAt) }) : undefined,
         ...(d?.extra ?? {}),
     };
