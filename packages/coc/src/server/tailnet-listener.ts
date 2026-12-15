@@ -30,12 +30,25 @@ export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterface
 
 /** Checks `X-Coc-Device` against the paired Tailscale phones (auth-sdk pairing). */
 export function createDeviceCheck(dataDir: string): (header: string | undefined) => boolean {
-    return createNativeDeviceCheck(dataDir, 'tailscale');
+    // Built on first request; without the pairing capability nobody gets in.
+    let check: ((header: string | undefined) => boolean) | undefined;
+    return header => {
+        try {
+            check ??= createNativeDeviceCheck(dataDir, 'tailscale');
+        } catch {
+            return false;
+        }
+        return check(header);
+    };
 }
 
 /** True when any Tailscale phone is paired, so the listener should be up. */
 export function hasTailscaleDevices(dataDir: string): boolean {
-    return hasPairedDevices(dataDir, 'tailscale');
+    try {
+        return hasPairedDevices(dataDir, 'tailscale');
+    } catch {
+        return false;
+    }
 }
 
 export interface TailnetListenerOptions {

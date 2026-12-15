@@ -80,12 +80,16 @@ type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
  */
 export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceMethods; dispose(): void } {
     const mintTunnelAccess = deps.mintTunnelAccess ?? cliTunnelAccess(deps.dataDir, deps.getPort);
-    const pairings = new Pairings({
+    // Loaded now, so one-time SSH keys a crashed run left behind go at startup; a server
+    // whose SDK addon can't pair still starts, and pairing calls report the load error.
+    let loaded: Pairings | undefined;
+    const pairings = (): Pairings => loaded ??= new Pairings({
         dataDir: deps.dataDir,
         authorizedKeysPath: deps.authorizedKeysPath ?? path.join(os.homedir(), '.ssh', 'authorized_keys'),
         hostKeyDir: deps.hostKeyDir ?? (process.platform === 'win32' ? path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'ssh') : '/etc/ssh'),
         windowMs: deps.pairingWindowMs,
     });
+    try { pairings(); } catch { /* reported on first pairing call */ }
 
     const toDevice = (d: PairedDevice): Device => create(DeviceSchema, {
         id: d.id, name: d.name, mode: TO_PROTO[d.mode],
@@ -112,7 +116,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
                 const access = await mintTunnelAccess();
                 connection = { case: 'tunnel', value: create(TunnelPairingSchema, { url: access.url, token: access.token, tokenExpiresAt: timestampFromDate(access.expiresAt) }) };
             }
-            const window = pairings.open(mode, deps.getPort());
+            const window = pairings().open(mode, deps.getPort());
             if (window.ssh) {
                 connection = { case: 'ssh', value: create(SshPairingSchema, {
                     host: req.sshHost.trim(), port: req.sshPort || 22, user: req.sshUser.trim() || os.userInfo().username,
@@ -128,14 +132,14 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
         }),
 
         deletePairing(req) {
-            pairings.close(req.pairingId);
+            loaded?.close(req.pairingId);
             return {};
         },
 
         createDevice: req => rpc(async () => {
-            const mode = pairings.peek(req.pairingSecret);
+            const mode = pairings().peek(req.pairingSecret);
             const access = mode === 'tunnel' ? await mintTunnelAccess() : undefined;
-            const { device, deviceSecret } = pairings.claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
+            const { device, deviceSecret } = pairings().claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
             return {
                 device: toDevice(device), deviceSecret,
                 tunnelToken: access?.token ?? '',
@@ -145,7 +149,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
 
         renewTunnelAccess: req => rpc(async () => {
             try {
-                pairings.authenticate(req.deviceId, req.deviceSecret, 'tunnel');
+                pairings().authenticate(req.deviceId, req.deviceSecret, 'tunnel');
             } catch {
                 throw new ConnectError('unknown device', Code.PermissionDenied);
             }
@@ -153,15 +157,13 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             return { token: access.token, expiresAt: timestampFromDate(access.expiresAt) };
         }),
 
-        listDevices() {
-            return { devices: pairings.list().map(toDevice) };
-        },
+        listDevices: () => rpc(() => ({ devices: pairings().list().map(toDevice) })),
 
         deleteDevice: req => rpc(() => {
-            pairings.remove(req.id);
+            pairings().remove(req.id);
             return {};
         }),
     };
-    deps.scheduler?.register({ id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => pairings.hasOpenWindows(), run: () => pairings.sweep() });
-    return { methods, dispose: () => pairings.closeAll() };
+    deps.scheduler?.register({ id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => loaded?.hasOpenWindows() ?? false, run: () => loaded?.sweep() });
+    return { methods, dispose: () => loaded?.closeAll() };
 }
