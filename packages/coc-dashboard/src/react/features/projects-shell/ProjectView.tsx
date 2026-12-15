@@ -29,7 +29,7 @@ import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -48,6 +48,7 @@ import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/Co
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { revisionOf } from '../canvas/canvasRecords';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
+import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
@@ -623,6 +624,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
+    // The strip also lists the artifacts the project's sandbox threads saved, newest first.
+    const threadFiles = useMemo(() => (group && project ? sandboxThreadArtifacts(project, sandbox.chats) : []), [group, project, sandbox.chats]);
+    const stripArtifacts = useMemo(() => mergeThreadArtifacts(artifacts, threadFiles), [artifacts, threadFiles]);
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
     const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
     // PR bindings change when a thread starts, finishes or changes stage, not on every
@@ -740,7 +744,10 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })} />
+            <ArtifactStrip artifacts={stripArtifacts} onOpen={a => {
+                const stored = threadFiles.find(t => t.file === a);
+                setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
+            }} />
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
                     <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>
@@ -1293,6 +1300,16 @@ export interface ProjectViewProps {
     status?: ProjectStatus;
 }
 
+/**
+ * The chat the side panel follows while a sandbox thread fills the center: the shown chat of a
+ * sandbox on the project's own server (its tabs route there). A sandbox on another server keeps
+ * its links in the thread, since the panel can't reach that server's files.
+ */
+export function centerSandboxPanelChat(link: Pick<SandboxThread, 'chatId' | 'serverId' | 'state'> | null, processId: string | null): string | null {
+    if (!link || !isLocalSandboxChat(link) || link.state !== SandboxThreadState.STARTED) return null;
+    return processId || link.chatId || null;
+}
+
 export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
@@ -1312,7 +1329,11 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
-    const panelChatId = taskId ?? (remoteChatId ? null : orchestratorId);
+    // A sandbox thread in the center: the panel follows its shown chat, so its links open there.
+    const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupScope ? groupScope.workspaceId : null, groupScope?.baseUrl);
+    const centerSandbox = remoteChatId ? sandboxLinks?.find(c => c.id === remoteChatId) ?? null : null;
+    const panelChatId = taskId ?? (remoteChatId ? centerSandboxPanelChat(centerSandbox, remoteChatProcessId) : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // The classic right panel hosts this chat: file links, diffs and canvases
@@ -1332,10 +1353,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
     // A thread opened where the project chat normally is: say so, and offer the way back.
-    const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const groupProject = groupScope;
     const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
-    // Relay chips in the project chat name and open sandbox threads too, so the listing follows the whole project.
-    const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupProject ? groupProject.workspaceId : null, groupProject?.baseUrl);
     const centerThreadTitle = useMemo(() => {
         if (!showsThread) return null;
         if (taskId) {
@@ -1347,9 +1366,19 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         const child = remoteChatProcessId && remoteChatProcessId !== link.chatId ? link.sandboxChats.find(c => c.chatId === remoteChatProcessId) : undefined;
         return child ? sandboxChatTitle(child) : link.title;
     }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
+    // Back from a thread in the center: the project chat returns there and the thread moves to the side panel.
+    const centerPanelThread = !showsThread ? null
+        : remoteChatId
+            ? (remoteChatProcessId && remoteChatProcessId !== centerSandbox?.chatId ? `sandbox:${remoteChatId}:${remoteChatProcessId}` : `sandbox:${remoteChatId}`)
+            : taskId;
     const backToProjectChat = useCallback(() => {
-        window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
-    }, [selection]);
+        const threadId = centerPanelThread && isWideLayout() ? centerPanelThread : panelThreadFromHash(window.location.hash);
+        if (centerPanelThread && threadId === centerPanelThread) {
+            setPanelOpen(true);
+            setThreadsRequest(n => n + 1);
+        }
+        window.location.hash = withPanelThread(projectHash(selection), threadId);
+    }, [selection, centerPanelThread, setPanelOpen]);
     // A chat's thread in the side panel: the Threads tab's own lookup, or (tab not mounted) the listed chats and sandbox threads.
     const panelThreadFor = (chatId: string): string | null => threadLookupRef.current?.(chatId)
         ?? (findChatForTask(chats, chatId) ? chatId : null)

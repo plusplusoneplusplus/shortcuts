@@ -25,7 +25,7 @@ import type {
     SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest,
 } from '@plusplusoneplusplus/coc-shared/coc';
 
-type SandboxArtifactJson = { id: string; title: string; kind: string };
+type SandboxArtifactJson = { id: string; title: string; kind: string; updatedAt?: string };
 
 // ── Enum tables ──────────────────────────────────────────────────────────────
 
@@ -91,9 +91,9 @@ export function sandboxChatMessage(c: SandboxChat): SandboxChatMessage {
     });
 }
 
-const artifactMessage = (a: SandboxArtifactJson): SandboxArtifactMessage => create(SandboxArtifactSchema, { id: a.id, title: a.title, kind: a.kind });
+const artifactMessage = (a: SandboxArtifactJson): SandboxArtifactMessage => create(SandboxArtifactSchema, { id: a.id, title: a.title, kind: a.kind, updatedAt: time(a.updatedAt) });
 const artifactsJson = (list: readonly SandboxArtifactMessage[]): { artifacts?: SandboxArtifactJson[] } =>
-    (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind })) } : {});
+    (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind, ...opt('updatedAt', iso(a.updatedAt)) })) } : {});
 
 function pullRequestMessage(repo: string, pr: SandboxPullRequest): SandboxPullRequestMessage {
     return create(SandboxPullRequestSchema, {

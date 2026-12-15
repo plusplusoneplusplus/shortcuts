@@ -1,3 +1,5 @@
+import type { AddressInfo } from 'net';
+import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -976,6 +978,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
+    let tailnet: TailnetListener | undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1000,6 +1003,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             getPort: () => Number(new URL(localBaseUrl).port) || port,
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
+            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
         },
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1078,6 +1082,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    tailnet = createTailnetListener({ main: server, dataDir, host, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+    server.on('close', () => { void tailnet?.close(); });
     if (teamsMessagingManager.getStatus().enabled) {
         void teamsMessagingManager.connect().catch(err => {
             process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);

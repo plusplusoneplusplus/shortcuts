@@ -5,7 +5,7 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
-import { attachedFileBlocks, chatDisplayTitle, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -162,6 +162,11 @@ function fileBlockData(turn: ConversationTurn, fileIndex: number): Uint8Array | 
 }
 
 /** A user message's parts: one text part, or none for an attachments-only message. */
+/** The `<attached_file>` blocks at the end of a stored prompt, with their leading blank line; '' when there are none. */
+function attachedFilesTail(content: string): string {
+    return attachedFileBlocks(content).length > 0 ? content.slice(stripAttachedFileBlocks(content).length) : '';
+}
+
 const textParts = (text: string) => text ? [{ id: 'text-1', kind: { case: 'text' as const, value: text } }] : [];
 
 /** Message ids are `t<turnIndex>`. */
@@ -1231,8 +1236,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 // Edit, or retry with the same text: rewind to the user message and send in its place.
                 if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
                 if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
-                const text = messageText(message);
-                // Empty text retries a message that has only images (a photo).
+                // Reads strip the <attached_file> blocks, so an edit or retry
+                // sends only the typed text: put the original files back.
+                const typed = messageText(message);
+                const tail = attachedFileBlocks(typed).length > 0 ? '' : attachedFilesTail(turn.content ?? '');
+                const text = typed.trim() ? typed + tail : (tail.trimStart() || typed);
+                // Empty text retries a message that has only images or files.
                 if (!text.trim() && !turn.images?.length) {throw new ConnectError('text is required', Code.InvalidArgument);}
                 await rewind(process.id, turn.turnIndex);
                 const sent = await send(process.id, text, { images: turn.images });
