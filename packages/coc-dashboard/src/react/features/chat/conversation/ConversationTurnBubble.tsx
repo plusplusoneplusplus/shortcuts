@@ -1841,7 +1841,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // A finished task_complete is the agent's answer: show it as reply text.
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
-            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} />;
+            const index = displayChunks.findIndex(chunk => chunk.kind === 'tool' && chunk.toolId === toolId);
+            const visibleHtml = depth === 0 && index >= 0
+                ? displayChunks.slice(0, index).flatMap(chunk =>
+                    chunk.kind === 'content' && !chunk.parentToolId && chunk.html ? [chunk.html] : [])
+                : [];
+            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} visibleHtml={visibleHtml} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];

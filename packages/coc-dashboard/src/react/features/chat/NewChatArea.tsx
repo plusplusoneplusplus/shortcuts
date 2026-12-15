@@ -119,6 +119,7 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { skillsApi } from '../../api/skills';
 import { enqueueTask } from '../../queue/queueRpc';
+import { NEW_CHAT_FOCUS_EVENT } from './newChatFocus';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -185,6 +186,8 @@ export interface InitialChatComposerProps {
     onBack?: () => void;
     onSubmit: (submission: InitialChatComposerSubmission) => Promise<string | null | void>;
     onSubmitted?: (taskId: string | null, workspaceId?: string, selectionId?: string) => Promise<void> | void;
+    /** Focus on entry to New chat, except at phone width. */
+    focusOnMount?: boolean;
     heroTitle?: string;
     heroDescription?: string;
     /**
@@ -358,6 +361,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             onBack={onBack}
             onSubmit={handleSubmit}
             onSubmitted={handleSubmitted}
+            focusOnMount
             settingsLayout="responsive"
             hero={hero}
             defaultAiSelection={defaultAiSelection}
@@ -382,6 +386,7 @@ export function InitialChatComposer({
     onBack,
     onSubmit,
     onSubmitted,
+    focusOnMount = false,
     heroTitle = 'Start a new conversation',
     heroDescription = 'Type a message below to begin',
     heroIcon = '💬',
@@ -441,6 +446,15 @@ export function InitialChatComposer({
     const [settingsEditorOpen, setSettingsEditorOpen] = useState(false);
     const composerRootRef = useRef<HTMLDivElement>(null);
     const richTextRef = useRef<RichTextInputHandle>(null);
+    useEffect(() => {
+        if (!focusOnMount) return;
+        const focus = () => {
+            if (window.innerWidth >= 768) richTextRef.current?.focus();
+        };
+        focus();
+        window.addEventListener(NEW_CHAT_FOCUS_EVENT, focus);
+        return () => window.removeEventListener(NEW_CHAT_FOCUS_EVENT, focus);
+    }, [focusOnMount]);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const settingsEditorRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
