@@ -1,0 +1,262 @@
+/**
+ * Project usage (ProjectService.GetProjectUsage): token usage, PRs and files
+ * of one project. Local chats are summed from each chat's stored cumulative
+ * usage; threads on remote servers are asked with the same RPC (chat_ids)
+ * on their own server.
+ */
+
+import * as fs from 'fs';
+import * as path from 'path';
+import { aggregateChatUsage, sumTokenUsage, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
+import { projectFilesRoot } from './repo-group-workspace';
+
+/** Most chat ids one GetProjectUsage call takes. */
+export const PROJECT_USAGE_MAX_CHAT_IDS = 500;
+
+/** A project thread running on this server, in its own (sandbox) workspace. */
+export interface LocalUsageThread {
+    workspaceId: string;
+    /** The sandbox thread link. */
+    linkId?: string;
+}
+
+/** A project thread on another server. */
+export interface RemoteUsageThread {
+    linkId?: string;
+    serverId: string;
+    serverLabel?: string;
+    /** Set while the server is reachable. */
+    baseUrl?: string;
+    processId?: string;
+    title?: string;
+    workspaceId: string;
+    pullRequests?: number;
+}
+
+export interface UsageThread {
+    chatId: string;
+    title: string;
+    workspaceId: string;
+    serverId: string;
+    serverLabel: string;
+    projectChat: boolean;
+    model: string;
+    usage: TokenUsage;
+    pullRequests: number;
+    startedAt?: Date;
+    /** Sandbox thread link the chat belongs to. */
+    linkId?: string;
+}
+
+export interface ProjectUsage {
+    total: TokenUsage;
+    models: Array<{ model: string; usage: TokenUsage }>;
+    threads: UsageThread[];
+    threadCount: number;
+    pullRequests: number;
+    uncountedServers: string[];
+    fileCount: number;
+    fileBytes: number;
+}
+
+export interface ProjectUsageDeps {
+    dataDir: string;
+    store: Pick<ProcessStore, 'getAllProcesses'> & { getDatabase?: ProcessStore['getDatabase'] };
+    localThreads?(projectId: string): Promise<LocalUsageThread[]>;
+    remoteThreads?(projectId: string): Promise<RemoteUsageThread[]>;
+    /** Ask a remote server for the usage of some of its chats. */
+    remoteUsage?(baseUrl: string, chatIds: string[], days: number): Promise<ProjectUsage>;
+    now?: () => number;
+}
+
+export interface ProjectUsageOps {
+    projectUsage(projectId: string, days: number): Promise<ProjectUsage>;
+    /** Usage of the given chats on this server (a home server asking for its remote threads). */
+    chatsUsage(chatIds: string[], days: number): Promise<ProjectUsage>;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function activityMs(p: AIProcess): number {
+    const when = p.lastEventAt ?? p.endTime ?? p.startTime;
+    const ms = when instanceof Date ? when.getTime() : new Date(when as unknown as string).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+function titleOf(p: AIProcess): string {
+    return (p.customTitle || p.title || p.promptPreview || p.id).trim();
+}
+
+/** PRs each chat opened, from pull_request_chat_bindings (any repo). */
+function pullRequestCounts(store: ProjectUsageDeps['store'], chatIds: string[]): Map<string, number> {
+    const counts = new Map<string, number>();
+    const db = store.getDatabase?.();
+    if (!db || chatIds.length === 0) return counts;
+    const taskToChat = new Map(chatIds.map(id => [bareTaskIdForProcess(id), id]));
+    const tasks = [...taskToChat.keys()];
+    for (let i = 0; i < tasks.length; i += 500) {
+        const batch = tasks.slice(i, i + 500);
+        const rows = db.prepare(
+            `SELECT task_id, COUNT(DISTINCT pr_id) AS n FROM pull_request_chat_bindings WHERE task_id IN (${batch.map(() => '?').join(',')}) GROUP BY task_id`,
+        ).all(...batch) as Array<{ task_id: string; n: number }>;
+        for (const row of rows) {
+            const chat = taskToChat.get(row.task_id);
+            if (chat) counts.set(chat, (counts.get(chat) ?? 0) + Number(row.n));
+        }
+    }
+    return counts;
+}
+
+/** Number and total size of the files under `dir` (0 when it is missing). */
+export function folderSize(dir: string): { count: number; bytes: number } {
+    let count = 0;
+    let bytes = 0;
+    const walk = (d: string) => {
+        let entries: fs.Dirent[];
+        try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+        for (const entry of entries) {
+            const full = path.join(d, entry.name);
+            if (entry.isDirectory()) walk(full);
+            else if (entry.isFile()) {
+                count++;
+                try { bytes += fs.statSync(full).size; } catch { /* removed meanwhile */ }
+            }
+        }
+    };
+    walk(dir);
+    return { count, bytes };
+}
+
+function emptyUsage(): ProjectUsage {
+    return { total: sumTokenUsage([]), models: [], threads: [], threadCount: 0, pullRequests: 0, uncountedServers: [], fileCount: 0, fileBytes: 0 };
+}
+
+/** Sum per-model rows from several answers. */
+function mergeModels(lists: Array<Array<{ model: string; usage: TokenUsage }>>): Array<{ model: string; usage: TokenUsage }> {
+    const byModel = new Map<string, TokenUsage[]>();
+    for (const list of lists) for (const row of list) byModel.set(row.model, [...(byModel.get(row.model) ?? []), row.usage]);
+    return [...byModel].map(([model, usages]) => ({ model, usage: sumTokenUsage(usages) }))
+        .sort((a, b) => b.usage.totalTokens - a.usage.totalTokens);
+}
+
+export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
+    const now = deps.now ?? Date.now;
+    const cutoffOf = (days: number) => (days > 0 ? now() - days * DAY_MS : undefined);
+
+    /** Usage of `processes` (already filtered), as threads of `projectId` when given. */
+    function summarize(processes: AIProcess[], projectId: string | undefined, workspaceOf: Map<string, string> = new Map(), linkOf: Map<string, string> = new Map()): ProjectUsage {
+        const wsOf = (p: AIProcess) => workspaceOf.get(p.id) ?? (p.metadata?.workspaceId as string | undefined) ?? '';
+        const byId = new Map(processes.map(p => [p.id, p]));
+        const agg = aggregateChatUsage(processes);
+        const prs = pullRequestCounts(deps.store, processes.map(p => p.id));
+        const threads: UsageThread[] = agg.chats.map(chat => {
+            const p = byId.get(chat.id)!;
+            return {
+                chatId: chat.id,
+                title: titleOf(p),
+                workspaceId: wsOf(p),
+                serverId: '',
+                serverLabel: '',
+                projectChat: projectId !== undefined && wsOf(p) === projectId,
+                model: chat.model,
+                usage: chat.usage,
+                pullRequests: prs.get(chat.id) ?? 0,
+                ...(p.startTime ? { startedAt: new Date(p.startTime) } : {}),
+                ...(linkOf.get(wsOf(p)) ? { linkId: linkOf.get(wsOf(p)) } : {}),
+            };
+        });
+        return {
+            total: agg.total,
+            models: Object.entries(agg.byModel).map(([model, usage]) => ({ model, usage })).sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
+            threads,
+            threadCount: processes.filter(p => projectId === undefined || wsOf(p) !== projectId).length,
+            pullRequests: [...prs.values()].reduce((a, b) => a + b, 0),
+            uncountedServers: [],
+            fileCount: 0,
+            fileBytes: 0,
+        };
+    }
+
+    /** The chats in `workspaceIds` active since `cutoff`, and each one's workspace. */
+    async function processesIn(workspaceIds: string[], cutoff: number | undefined): Promise<{ processes: AIProcess[]; workspaceOf: Map<string, string> }> {
+        const lists = await Promise.all(workspaceIds.map(workspaceId =>
+            deps.store.getAllProcesses({ workspaceId, exclude: ['conversation'] }).catch(() => [] as AIProcess[])));
+        const workspaceOf = new Map<string, string>();
+        const processes: AIProcess[] = [];
+        lists.forEach((list, i) => {
+            for (const p of list) {
+                if (workspaceOf.has(p.id) || (cutoff !== undefined && activityMs(p) < cutoff)) continue;
+                workspaceOf.set(p.id, workspaceIds[i]);
+                processes.push(p);
+            }
+        });
+        return { processes, workspaceOf };
+    }
+
+    return {
+        async projectUsage(projectId, days) {
+            const cutoff = cutoffOf(days);
+            const localThreads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
+            const workspaceIds = [projectId, ...new Set(localThreads.map(t => t.workspaceId).filter(id => id && id !== projectId))];
+            const local = await processesIn(workspaceIds, cutoff);
+            const linkOf = new Map(localThreads.filter(t => t.linkId).map(t => [t.workspaceId, t.linkId!]));
+            const result = summarize(local.processes, projectId, local.workspaceOf, linkOf);
+
+            // Remote threads: one call per reachable server.
+            const remote = await deps.remoteThreads?.(projectId).catch(() => []) ?? [];
+            const byServer = new Map<string, RemoteUsageThread[]>();
+            for (const t of remote) if (t.processId) byServer.set(t.serverId, [...(byServer.get(t.serverId) ?? []), t]);
+            const answers = await Promise.all([...byServer].map(async ([serverId, threads]) => {
+                const label = threads[0].serverLabel || serverId;
+                const baseUrl = threads.find(t => t.baseUrl)?.baseUrl;
+                if (!baseUrl || !deps.remoteUsage) return { label, usage: undefined, threads };
+                const usage = await deps.remoteUsage(baseUrl, threads.map(t => t.processId!), days).catch(() => undefined);
+                return { label, usage, threads };
+            }));
+            const remoteRows: UsageThread[] = [];
+            for (const { label, usage, threads } of answers) {
+                if (!usage) {
+                    result.uncountedServers.push(label);
+                    continue;
+                }
+                const linkOf = new Map(threads.map(t => [t.processId!, t]));
+                for (const row of usage.threads) {
+                    const link = linkOf.get(row.chatId);
+                    remoteRows.push({
+                        ...row,
+                        title: row.title || link?.title || row.chatId,
+                        serverId: link?.serverId ?? '',
+                        serverLabel: label,
+                        projectChat: false,
+                        ...(link?.linkId ? { linkId: link.linkId } : {}),
+                        // The sandbox listing knows the PRs the remote thread opened.
+                        pullRequests: Math.max(row.pullRequests, link?.pullRequests ?? 0),
+                    });
+                }
+            }
+            const remoteAnswers = answers.filter(a => a.usage).map(a => a.usage!);
+            const files = folderSize(projectFilesRoot(deps.dataDir, projectId));
+            return {
+                total: sumTokenUsage([result.total, ...remoteAnswers.map(a => a.total)]),
+                models: mergeModels([result.models, ...remoteAnswers.map(a => a.models)]),
+                threads: [...result.threads, ...remoteRows].sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
+                threadCount: result.threadCount + remoteRows.length,
+                pullRequests: result.pullRequests + remoteRows.reduce((n, r) => n + r.pullRequests, 0),
+                uncountedServers: result.uncountedServers.sort(),
+                fileCount: files.count,
+                fileBytes: files.bytes,
+            };
+        },
+
+        async chatsUsage(chatIds, days) {
+            if (chatIds.length === 0) return emptyUsage();
+            const cutoff = cutoffOf(days);
+            const wanted = new Set(chatIds);
+            const processes = (await deps.store.getAllProcesses({ ids: chatIds, exclude: ['conversation'] }))
+                .filter(p => wanted.has(p.id) && (cutoff === undefined || activityMs(p) >= cutoff));
+            return summarize(processes, undefined);
+        },
+    };
+}
