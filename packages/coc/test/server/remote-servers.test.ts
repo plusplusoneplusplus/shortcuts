@@ -114,8 +114,8 @@ describe('RemoteServerService', () => {
         }));
     }
 
-    /** A CoC that answers GetServer and records GitService ExportPatch / Run calls (Connect JSON). */
-    async function startGitCoc(label: string, answers: { exportPatch?: unknown; run?: unknown; runStatus?: number }) {
+    /** A CoC that answers GetServer and records GitService Diff / Run calls (Connect JSON). */
+    async function startGitCoc(label: string, answers: { diff?: unknown; run?: unknown; runStatus?: number }) {
         const requests: MockCocRequest[] = [];
         const baseUrl = await listen(http.createServer(async (req, res) => {
             if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
@@ -124,7 +124,7 @@ describe('RemoteServerService', () => {
             }
             const body = await readBody(req);
             requests.push({ method: req.method ?? '', url: req.url ?? '', body });
-            if (req.url === '/rpc/coc.v1.GitService/ExportPatch' && answers.exportPatch) {send(res, 200, answers.exportPatch); return;}
+            if (req.url === '/rpc/coc.v1.GitService/Diff' && answers.diff) {send(res, 200, answers.diff); return;}
             if (req.url === '/rpc/coc.v1.GitService/Run' && answers.run) {send(res, answers.runStatus ?? 200, answers.run); return;}
             send(res, 404, { code: 'not_found', message: `Not found: ${req.url}` });
         }));
@@ -255,8 +255,8 @@ describe('RemoteServerService', () => {
     describe('TransferCommits', () => {
         const fullB = 'cba987654321cba987654321cba987654321cba9';
         const exported = {
-            patch: 'From abc123def456 Mon Sep 17 00:00:00 2001\n',
-            source: {
+            diff: 'From abc123def456 Mon Sep 17 00:00:00 2001\n',
+            patchSource: {
                 repoId: 'source-ws', repoName: 'Source Repo', normalizedRemoteUrl: 'example.test/org/repo', repoSlug: 'org/repo',
                 commits: [
                     { sha: 'abc123def456', subject: 'Move feature', author: 'Patch Author', authorEmail: 'patch-author@example.test' },
@@ -266,7 +266,7 @@ describe('RemoteServerService', () => {
         };
 
         async function setup(run: unknown) {
-            const source = await startGitCoc('source-coc', { exportPatch: exported });
+            const source = await startGitCoc('source-coc', { diff: exported });
             const target = await startGitCoc('target-coc', { run });
             const client = startApi(new DevTunnelConnector());
             const sourceServer = (await client.addRemoteServer({ kind: RemoteServerKind.URL, label: 'Source Server', address: source.baseUrl })).server!;
@@ -287,7 +287,7 @@ describe('RemoteServerService', () => {
             expect(r.source?.commits.map(c => c.sha)).toEqual(['abc123def456', fullB]);
             expect(r.targetServerLabel).toBe('Target Server');
             expect(source.requests).toEqual([
-                { method: 'POST', url: '/rpc/coc.v1.GitService/ExportPatch', body: { repoId: 'source-ws', shas: ['abc123def456', fullB] } },
+                { method: 'POST', url: '/rpc/coc.v1.GitService/Diff', body: { repoId: 'source-ws', formatPatch: { shas: ['abc123def456', fullB] } } },
             ]);
             expect(target.requests).toHaveLength(1);
             expect(target.requests[0]).toMatchObject({
@@ -295,7 +295,7 @@ describe('RemoteServerService', () => {
                 body: {
                     repoId: 'target-ws',
                     applyPatch: {
-                        patch: exported.patch, stash: true,
+                        patch: exported.diff, stash: true,
                         source: { serverId: sourceServer.id, serverLabel: 'Source Server', repoId: 'source-ws', normalizedRemoteUrl: 'example.test/org/repo' },
                     },
                 },
