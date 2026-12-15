@@ -34,11 +34,18 @@ describe('ProcessSseClient', () => {
     const emitted = new Set<string>();
     const sourceFile = ts.createSourceFile('sse-handler.ts', server, ts.ScriptTarget.Latest, true);
     function collectEvents(node: ts.Node): void {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'writeNamedEvent') {
-        const name = node.arguments[1];
-        // A dynamic event name needs explicit coverage rather than silently evading parity.
-        expect(name && ts.isStringLiteralLike(name), 'Server event names must be statically enumerable').toBe(true);
-        if (name && ts.isStringLiteralLike(name)) emitted.add(name.text);
+      // Events go out through `send(name, data)` (the ChatActivitySink every transport
+      // shares) or directly through `writeNamedEvent(res, name, data)`.
+      const callee = ts.isCallExpression(node) && ts.isIdentifier(node.expression) ? node.expression.text : '';
+      if (ts.isCallExpression(node) && (callee === 'send' || callee === 'writeNamedEvent')) {
+        const name = node.arguments[callee === 'send' ? 0 : 1];
+        // The SSE sink adapter forwards whatever name `send` got; those names are checked at the `send` calls.
+        const isSinkAdapter = callee === 'writeNamedEvent' && ts.isArrowFunction(node.parent) && ts.isPropertyAssignment(node.parent.parent) && node.parent.parent.name.getText() === 'send';
+        if (!isSinkAdapter) {
+          // A dynamic event name needs explicit coverage rather than silently evading parity.
+          expect(name && ts.isStringLiteralLike(name), 'Server event names must be statically enumerable').toBe(true);
+          if (name && ts.isStringLiteralLike(name)) emitted.add(name.text);
+        }
       }
       ts.forEachChild(node, collectEvents);
     }
