@@ -7,8 +7,7 @@
  * `answer` runs the same grounded lookup for a note or PDF selection (or a
  * figure crop through a vision model) and persists nothing.
  *
- * Every operation is off while the admin `features.quickAskSidenotes` flag is
- * off. Failures throw {@link SideNoteError} with a kind the RPC layer maps to a
+ * Failures throw {@link SideNoteError} with a kind the RPC layer maps to a
  * Connect code.
  */
 
@@ -49,7 +48,6 @@ export type SideNoteAIInvoke = (
 >;
 
 export type SideNoteErrorKind =
-    | 'disabled'
     | 'invalid'
     | 'not_found'
     | 'limit'
@@ -100,8 +98,6 @@ export interface SideNoteOps {
 export interface SideNoteOpsOptions {
     store: ProcessStore;
     dataDir: string;
-    /** Live getter for the admin `features.quickAskSidenotes` flag. */
-    getEnabled: () => boolean;
     /** AI invoker override (defaults to the one-shot CLI invoker). */
     invokeAI?: SideNoteAIInvoke;
     /** Vision invoker override for region crops (defaults to the CLI vision invoker). */
@@ -123,13 +119,12 @@ function boundedHistory(raw: ChatSideNoteTurn[] | undefined): ChatSideNoteTurn[]
 }
 
 export function createSideNoteOps(opts: SideNoteOpsOptions): SideNoteOps {
-    const { store, dataDir, getEnabled } = opts;
+    const { store, dataDir } = opts;
     const manager = opts.manager ?? new ChatSideNotesManager(dataDir);
     const invokeAI: SideNoteAIInvoke = opts.invokeAI ?? invokeSideNoteAI;
     const invokeVision: SideNoteVisionInvoke = opts.invokeVision ?? invokeSideNoteVisionAI;
 
     function guard(workspaceId: string): void {
-        if (!getEnabled()) {throw new SideNoteError('disabled', 'Quick Ask is disabled');}
         if (!workspaceId || !isValidWorkspaceId(workspaceId)) {
             throw new SideNoteError('invalid', 'Missing or invalid workspaceId');
         }

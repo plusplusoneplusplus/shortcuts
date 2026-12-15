@@ -1209,13 +1209,12 @@ describe('AdminPanel', () => {
         // settings stay on their domain tabs.
         const APPEARANCE_ONLY = [
             'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
-            'toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled',
-            'toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled',
+            'toggle-explorer-editor-tabs-enabled', 'toggle-chat-folders-enabled',
             'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
             'toggle-schedules-in-scheduled-slide-enabled', 'toggle-vim-navigation-enabled', 'toggle-explorer-delete-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
-            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
+            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
             integrations: ['toggle-kusto-enabled'],
         } as const;
 
@@ -1268,10 +1267,10 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-diff-file-picker-enabled')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('toggle-explorer-editor-tabs-enabled')).toBeDefined());
             await act(async () => {
                 fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
-                fireEvent.click(screen.getByTestId('toggle-diff-file-picker-enabled'));
+                fireEvent.click(screen.getByTestId('toggle-explorer-editor-tabs-enabled'));
             });
 
             let event!: KeyboardEvent;
@@ -1281,9 +1280,8 @@ describe('AdminPanel', () => {
             await waitFor(() => expect(writes).toHaveLength(2));
             const display = writes.find(w => 'showReportIntent' in w.body)!;
             expect(display.body).toEqual({ taskCardDensity: 'compact', historyGrouping: true, showReportIntent: true, toolCompactness: 1 });
-            const registry = writes.find(w => 'features.diffFilePicker' in w.body)!;
-            expect(registry.body['features.diffFilePicker']).toBe(false);
-            expect(registry.body['features.explorerEditorTabs']).toBe(true);
+            const registry = writes.find(w => 'features.explorerEditorTabs' in w.body)!;
+            expect(registry.body['features.explorerEditorTabs']).toBe(false);
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(true));
             await waitFor(() => expect((screen.getByTestId('settings-appearance-save') as HTMLButtonElement).disabled).toBe(true));
@@ -1316,7 +1314,6 @@ describe('AdminPanel', () => {
 
         it.each([
             ['explorer editor', 'toggle-explorer-editor-tabs-enabled'],
-            ['composer word hint', 'toggle-composer-word-hint-enabled'],
         ])('settings search for "%s" shows the Appearance toggle in place', async (query, testId) => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -1544,8 +1541,6 @@ describe('AdminPanel', () => {
             'toggle-browser-control-enabled',
             'toggle-browser-annotation-enabled',
             'toggle-sensitive-input-enabled',
-            'toggle-html-page-tab-enabled',
-            'toggle-browser-tab-shortcuts-enabled',
         ];
 
         async function gotoBrowserPage(): Promise<void> {
@@ -1582,11 +1577,9 @@ describe('AdminPanel', () => {
                 expect(screen.getByTestId('browser-group-browserAutomation').contains(screen.getByTestId(id)), id).toBe(true);
                 expect(screen.getByTestId(id).closest('.ar-row')?.textContent, id).toContain('Experimental');
             }
-            expect(screen.getByTestId('browser-group-browserPages').contains(screen.getByTestId('toggle-html-page-tab-enabled'))).toBe(true);
             // Defaults and absent-key fallbacks are unchanged.
             expect((screen.getByTestId('toggle-browser-control-enabled') as HTMLInputElement).checked).toBe(false);
             expect((screen.getByTestId('toggle-sensitive-input-enabled') as HTMLInputElement).checked).toBe(false);
-            expect((screen.getByTestId('toggle-html-page-tab-enabled') as HTMLInputElement).checked).toBe(true);
             // Outside the desktop shell the desktop-installation card is an
             // availability notice, never server-backed controls.
             expect(screen.getByTestId('desktop-browser-unavailable')).toBeDefined();
@@ -1603,10 +1596,6 @@ describe('AdminPanel', () => {
             });
             const section = screen.getByTestId('admin-settings-search-section-browser');
             expect(section.querySelectorAll('[data-testid="toggle-browser-control-enabled"]')).toHaveLength(1);
-            await act(async () => {
-                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'HTML page tabs' } });
-            });
-            expect(screen.getAllByTestId('toggle-html-page-tab-enabled')).toHaveLength(1);
         });
 
         it.each([
@@ -1614,11 +1603,8 @@ describe('AdminPanel', () => {
             ['toggle-browser-rich-paste-enabled', 'richPasteEnabled'],
             ['toggle-browser-background-control-enabled', 'backgroundEnabled'],
             ['toggle-browser-annotation-enabled', 'annotationEnabled'],
-            ['toggle-browser-tab-shortcuts-enabled', 'browserTabShortcuts'],
         ])('shows %s on by default and off when saved false', async (testId, field) => {
-            const saved = (value?: false) => field === 'browserTabShortcuts'
-                ? { browserControl: { enabled: true }, features: value === false ? { [field]: false } : {} }
-                : { browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } };
+            const saved = (value?: false) => ({ browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } });
             mockFullConfig(saved());
             let unmount!: () => void;
             await act(async () => { ({ unmount } = renderWithProviders()); });
@@ -1651,8 +1637,8 @@ describe('AdminPanel', () => {
         });
 
         it('saves only browser feature keys from the Browser page with Ctrl+S, keeping other drafts pending', async () => {
-            // An explicit opt-out survives the move and is re-sent unchanged.
-            mockFullConfig({ features: { htmlPageTab: false } });
+            // A saved non-default value survives the move and is re-sent unchanged.
+            mockFullConfig({ features: { browserFavorites: true } });
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
@@ -1660,7 +1646,7 @@ describe('AdminPanel', () => {
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-explorer-delete-enabled')); });
 
             await gotoBrowserPage();
-            expect((screen.getByTestId('toggle-html-page-tab-enabled') as HTMLInputElement).checked).toBe(false);
+            expect((screen.getByTestId('toggle-browser-favorites-enabled') as HTMLInputElement).checked).toBe(true);
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true);
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-browser-control-enabled')); });
             expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(false);
@@ -1679,10 +1665,8 @@ describe('AdminPanel', () => {
                 'browserControl.cursorOverlayEnabled': true,
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.annotationEnabled': true,
-                'features.htmlPageTab': false,
-                'features.browserTabShortcuts': true,
                 'features.chatScopedBrowserTabs': false,
-                'features.browserFavorites': false,
+                'features.browserFavorites': true,
                 'features.browserSearchEngine': 'off',
                 'features.sensitiveInput': false,
             });

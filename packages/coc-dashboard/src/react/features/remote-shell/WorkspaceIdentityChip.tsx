@@ -98,7 +98,6 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
         activeSummary,
         groupRows,
         remoteRows,
-        pinnedScopesEnabled,
         isPinned,
         pinsFull,
         togglePin,
@@ -115,7 +114,6 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
     // Keep pinning visible on every row, including multi-clone rows without a
     // per-clone menu and touch layouts where hover cannot reveal an action.
     const renderPinToggle = useCallback((ref: PinnedScopeRef, label: string) => {
-        if (!pinnedScopesEnabled) return null;
         const pinned = isPinned(ref);
         const blocked = !pinned && pinsFull;
         return (
@@ -139,7 +137,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 <PinGlyph filled={pinned} />
             </button>
         );
-    }, [pinnedScopesEnabled, isPinned, pinsFull, togglePin]);
+    }, [isPinned, pinsFull, togglePin]);
 
     // The model's menu items close the popover; clearing the menu itself stays
     // with the surface that opened it.

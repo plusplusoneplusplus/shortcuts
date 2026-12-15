@@ -17,7 +17,6 @@ const requests = new Map<string, SideNoteRestRequest>();
 let serverSeq = 0;
 
 async function startServer(opts: {
-    enabled?: boolean;
     invokeAI?: SideNoteAIInvoke;
     invokeVision?: SideNoteVisionInvoke;
 }): Promise<{
@@ -41,7 +40,6 @@ async function startServer(opts: {
     const request = sideNoteRestOverRpc({
         store: {} as never,
         dataDir,
-        getEnabled: () => opts.enabled ?? true,
         invokeAI,
         invokeVision,
     });
@@ -70,12 +68,6 @@ describe('ChatService.QuickAsk (old REST wire over RPC)', () => {
 
     const answerPath = '/api/quick-ask/answer?workspace=ws-1';
     const validBody = { selectedText: 'ring-allreduce', contextBefore: 'the ', contextAfter: ' algorithm' };
-
-    it('returns 404 when the feature is disabled', async () => {
-        const s = await startServer({ enabled: false });
-        servers.push(s);
-        expect((await req(s.baseUrl, 'POST', answerPath, validBody)).status).toBe(404);
-    });
 
     it('returns 400 for a missing/invalid workspace', async () => {
         const s = await startServer({});
@@ -301,10 +293,5 @@ describe('ChatService.QuickAsk (old REST wire over RPC)', () => {
             expect((await req(failed.baseUrl, 'POST', answerPath, { image: TINY_PNG_DATA_URL })).status).toBe(502);
         });
 
-        it('is gated by the feature flag', async () => {
-            const s = await startServer({ enabled: false });
-            servers.push(s);
-            expect((await req(s.baseUrl, 'POST', answerPath, { image: TINY_PNG_DATA_URL })).status).toBe(404);
-        });
     });
 });

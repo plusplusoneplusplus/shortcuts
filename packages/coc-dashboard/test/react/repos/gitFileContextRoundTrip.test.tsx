@@ -35,7 +35,6 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
 });
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,

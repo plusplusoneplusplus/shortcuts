@@ -1,5 +1,5 @@
 /**
- * Ctrl/Cmd+1–9 browser-tab switching (`features.browserTabShortcuts`).
+ * Ctrl/Cmd+1–9 browser-tab switching.
  *
  * Numbering follows the browser convention over the web (`browser`) tabs the
  * strip renders, in their visible order: 1–8 pick that tab and 9 the last one.
