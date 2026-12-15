@@ -24,8 +24,8 @@ export function ProjectActivityFeed({ project, onChange }: { project: ShellProje
     });
     const status = useMemo(() => feed.model ? feedProjectStatus(feed.model) : null, [feed.model]);
     const key = status ? JSON.stringify(status) : null;
-    // Only a read updates the report: an offline project keeps its last one.
-    useEffect(() => { if (status) {onChange(project.selectionId, status);} }, [project.selectionId, key, onChange]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Only a read updates the report (keyed by content, so an unchanged refresh is a no-op): an offline project keeps its last one.
+    useEffect(() => { if (status) {onChange(project.selectionId, status);} }, [project.selectionId, key, onChange]);
     useEffect(() => () => onChange(project.selectionId, undefined), [project.selectionId, onChange]);
     return null;
 }
