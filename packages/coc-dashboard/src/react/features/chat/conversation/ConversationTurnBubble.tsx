@@ -2273,6 +2273,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             chatStyle={injectedBlocks.chatStyle}
                             selectedSkills={injectedBlocks.selectedSkills}
                             skillNames={injectedBlocks.selectedSkillNames}
+                            askUserResume={injectedBlocks.askUserResume}
                         />
                     )}
                     {isUser && turn.repoGroupContext && (

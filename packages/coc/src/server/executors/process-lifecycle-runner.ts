@@ -73,6 +73,7 @@ import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
+import { clearStaleRestartError } from '../processes/restart-intent';
 import { turnProviderAttribution } from '../processes/active-provider-session';
 import { recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { bindDetectedPullRequestsForProcess } from '../processes/bind-detected-pull-requests';
@@ -1057,6 +1058,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status: 'completed' as const,
                                 endTime: new Date(),
+                                ...clearStaleRestartError(current.error),
                                 result: typeof result === 'string' ? result : JSON.stringify(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,

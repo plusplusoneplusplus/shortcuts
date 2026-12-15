@@ -97,6 +97,14 @@ describe('AppContext reducer', () => {
             expect(result.processes[0].name).toBe('test');
         });
 
+        it('drops a cached error the new snapshot no longer carries', () => {
+            const state = makeState({ processes: [{ id: 'p1', status: 'failed', error: 'Interrupted by server restart' }] });
+            const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p1', status: 'completed' } });
+            expect(result.processes[0]).not.toHaveProperty('error');
+            const failed = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p1', status: 'failed', error: 'boom' } });
+            expect(failed.processes[0].error).toBe('boom');
+        });
+
         it('is a no-op for unknown process id', () => {
             const state = makeState({ processes: [{ id: 'p1' }] });
             const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p999', status: 'failed' } });

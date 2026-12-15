@@ -358,6 +358,9 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             updated[idx] = { ...updated[idx], ...action.process };
             // Process events are authoritative snapshots: omission releases presentation.
             if (!action.process.botControl) delete updated[idx].botControl;
+            // A cleared error is omitted from the snapshot (e.g. a stale restart
+            // error after a later turn completes): drop the cached one too.
+            if (!action.process.error) delete updated[idx].error;
             return { ...state, processes: updated };
         }
         case 'PROCESS_REMOVED': {

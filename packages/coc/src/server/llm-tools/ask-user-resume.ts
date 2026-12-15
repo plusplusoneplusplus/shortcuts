@@ -16,6 +16,7 @@ import type {
     PendingAskUserQuestion,
 } from '@plusplusoneplusplus/forge';
 import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
+import { ASK_USER_RESUME_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { AskUserAnswerInput } from './ask-user-tool';
 import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT_SINKS } from './ask-user-tool';
 
@@ -27,7 +28,7 @@ export const ASK_USER_RESUME_FAILED_MESSAGE =
     "We couldn't resume this conversation with your answer. Start a new turn to continue.";
 
 const NEEDS_CONTEXT_GUIDANCE =
-    'The user needs more context before they can answer; provide the missing context and ask a revised version of this question again if the answer is still needed.';
+    'the user needs more context before they can answer; provide the missing context and ask a revised version of that question again if the answer is still needed.';
 
 function isDeferred(answer: AskUserAnswerInput): boolean {
     return answer.deferred === true || answer.reason === 'needs-context';
@@ -143,15 +144,34 @@ function formatEntryAnswer(answer: string | string[]): string {
 }
 
 function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
-    const lead = `${index + 1}. You asked: "${entry.question}"`;
+    const lead = `${index + 1}. Question: "${entry.question}"`;
     if (entry.skipped) {
-        return `${lead}\n   The user skipped this question (no answer provided).`;
+        return `${lead}\n   Answer: (skipped, no answer given)`;
     }
     if (entry.deferred) {
-        const note = entry.note ? ` They added: "${entry.note}"` : '';
-        return `${lead}\n   The user did not answer yet. ${NEEDS_CONTEXT_GUIDANCE}${note}`;
+        const note = entry.note ? `\n   Note: "${entry.note}"` : '';
+        return `${lead}\n   Answer: (not answered yet, needs more context)${note}`;
     }
-    return `${lead}\n   The user answered: ${formatEntryAnswer(entry.answer ?? '')}`;
+    return `${lead}\n   Answer: ${formatEntryAnswer(entry.answer ?? '')}`;
+}
+
+/**
+ * The server-written instructions for the resumed agent. They go in a leading
+ * `<coc-ask-user-resume>` block, which titles, previews, search and the
+ * transcript hide like the other injected blocks (see
+ * `INJECTED_PROMPT_BLOCK_TAGS`), so the user's bubble shows only the questions
+ * and answers that follow it.
+ */
+function buildResumeInstructions(record: PendingAskUserAnswer): string {
+    const lines = [
+        'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
+        'you asked via the ask_user tool. Their answers follow this block. Continue your turn as if these answers had ' +
+        'been returned to ask_user normally — do not call ask_user again for these same questions.',
+    ];
+    if (record.answers.some(entry => entry.deferred)) {
+        lines.push(`For a question marked "not answered yet, needs more context": ${NEEDS_CONTEXT_GUIDANCE}`);
+    }
+    return lines.join('\n');
 }
 
 /**
@@ -159,14 +179,15 @@ function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
  * the resumed agent. Carries every question, its answer, and the
  * skipped/deferred semantics so the agent sees the same information a live
  * `ask_user` tool_result would have conveyed.
+ *
+ * Shape: a `<coc-ask-user-resume>` block with the instructions, a blank line,
+ * then one numbered question/answer entry per question. Only the entries are
+ * shown to the user.
  */
 export function buildAskUserResumeMessage(record: PendingAskUserAnswer): string {
     const body = record.answers.map((entry, index) => formatEntry(entry, index)).join('\n');
     return (
-        'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
-        'you asked via the ask_user tool. The answers are below. Continue your turn as if these answers had ' +
-        'been returned to ask_user normally — do not call ask_user again for these same questions.\n\n' +
-        `${body}\n\n` +
-        'Continue.'
+        `<${ASK_USER_RESUME_BLOCK_TAG}>\n${buildResumeInstructions(record)}\n</${ASK_USER_RESUME_BLOCK_TAG}>\n\n` +
+        body
     );
 }
