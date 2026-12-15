@@ -9,7 +9,7 @@ import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
@@ -73,6 +73,42 @@ describe('turnToMessage', () => {
     });
 });
 
+describe('headIsListedOut', () => {
+    const head = (over: Record<string, unknown> = {}) => ({
+        id: 'c', type: 'chat', status: 'completed', archived: false, startTime: new Date('2026-12-01T00:00:00Z'),
+        lastEventAt: new Date('2026-12-10T00:00:00Z'), hasDreamStep: false, hasOpenMarks: false, ...over,
+    }) as Parameters<typeof headIsListedOut>[0];
+    const group = { name: 'App', members: [], adoptedAt: '2026-12-11T00:00:00Z' } as unknown as Parameters<typeof headIsListedOut>[1];
+    const hideDone = { includeDone: false };
+
+    it('drops archived and unpinned chats where those are filtered out', () => {
+        expect(headIsListedOut(head({ archived: true }), undefined, { includeDone: true })).toBe(true);
+        expect(headIsListedOut(head({ archived: true }), undefined, { includeDone: true, includeArchived: true })).toBe(false);
+        expect(headIsListedOut(head(), undefined, { includeDone: true, pinnedOnly: true })).toBe(true);
+        expect(headIsListedOut(head({ pinnedAt: '2026-12-01T00:00:00Z' }), undefined, { includeDone: true, pinnedOnly: true })).toBe(false);
+    });
+
+    it('drops chats quiet since before the project was adopted, as done', () => {
+        expect(headIsListedOut(head(), group, hideDone)).toBe(true);
+        expect(headIsListedOut(head({ lastEventAt: new Date('2026-12-12T00:00:00Z') }), group, hideDone)).toBe(false);
+        expect(headIsListedOut(head(), undefined, hideDone)).toBe(false);
+        expect(headIsListedOut(head(), group, { includeDone: true })).toBe(false);
+    });
+
+    it('keeps chats whose state could differ from the columns', () => {
+        expect(headIsListedOut(head({ hasOpenMarks: true }), group, hideDone)).toBe(false);
+        for (const status of ['running', 'queued', 'cancelling']) {
+            expect(headIsListedOut(head({ status }), group, hideDone)).toBe(false);
+        }
+    });
+
+    it('follows a thread mark over the adoption time', () => {
+        const marked = (mark: { resolved: boolean; at: string }) => ({ ...group, threadMarks: { c: mark } }) as unknown as Parameters<typeof headIsListedOut>[1];
+        expect(headIsListedOut(head(), marked({ resolved: false, at: '2026-12-11T00:00:00Z' }), hideDone)).toBe(false);
+        expect(headIsListedOut(head({ lastEventAt: new Date('2026-12-12T00:00:00Z') }), marked({ resolved: true, at: '2026-12-13T00:00:00Z' }), hideDone)).toBe(true);
+    });
+});
+
 describe('Connect RPC: ChatService', () => {
     let tmpDir: string;
     let entries: ProcessIndexEntry[];
@@ -114,11 +150,14 @@ describe('Connect RPC: ChatService', () => {
 
     /** Workspace each summaries read asked for; '*' for an unscoped read. */
     const summaryScopes: string[] = [];
+    /** Ids summaries reads were narrowed to. */
+    const summaryIds: string[] = [];
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
-        getProcessSummaries: async (filter?: { workspaceId?: string }) => {
+        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[] }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
-            const list = entries.filter(e => !filter?.workspaceId || e.workspaceId === filter.workspaceId);
+            if (filter?.ids) {summaryIds.push(...filter.ids);}
+            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId) && (!filter?.ids || filter.ids.includes(e.id)));
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
@@ -338,6 +377,28 @@ describe('Connect RPC: ChatService', () => {
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 'g2', 'orch', 't1']);
         const inbox = await chats().listChats({ allProjects: true, states: [ChatState.NEEDS_YOU, ChatState.FAILED, ChatState.WORKING] });
         expect(inbox.chats.map(c => c.id).sort()).toEqual(['g2', 't1']);
+    });
+
+    it('reads summaries only for chats a list can show when the store lists heads', async () => {
+        const listing = await chats().listChats({ projectId: PROJECT });
+        const done = await chats().listChats({ projectId: PROJECT, includeDone: true });
+        // Heads as the SQLite store derives them from the same rows.
+        (store as { listProcessHeads?: unknown }).listProcessHeads = async ({ workspaceId }: { workspaceId: string }) => entries
+            .filter(e => e.workspaceId === workspaceId)
+            .map(e => ({
+                id: e.id, type: e.type, status: e.status, archived: !!e.archived, pinnedAt: e.pinnedAt,
+                startTime: new Date(e.startTime), lastEventAt: e.activityAt ? new Date(e.activityAt) : undefined,
+                hasDreamStep: false, hasOpenMarks: (e.pendingAskUserCount ?? 0) > 0 || !!e.resolution,
+            }));
+        try {
+            summaryIds.length = 0;
+            expect((await chats().listChats({ projectId: PROJECT })).chats).toEqual(listing.chats);
+            // t-old went quiet before the project was adopted: done, so never read.
+            expect(summaryIds.sort()).toEqual(['orch', 't1']);
+            expect((await chats().listChats({ projectId: PROJECT, includeDone: true })).chats).toEqual(done.chats);
+        } finally {
+            delete (store as { listProcessHeads?: unknown }).listProcessHeads;
+        }
     });
 
     it('lists only pinned chats outside any project with pinned_only', async () => {
