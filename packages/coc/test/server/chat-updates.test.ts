@@ -73,3 +73,42 @@ describe('createChatUpdates().move', () => {
         expect(forkSpy).not.toHaveBeenCalled();
     });
 });
+
+describe('createChatUpdates().setUnread', () => {
+    function setup(endTime?: Date) {
+        const process = { id: 'chat-1', type: 'chat', status: endTime ? 'completed' : 'running', startTime: new Date('2026-12-15T10:00:00Z'), endTime, metadata: { workspaceId: 'ws' } };
+        const calls: unknown[][] = [];
+        const changes: unknown[] = [];
+        const store = {
+            getProcess: async (id: string) => (id === 'chat-1' ? process : undefined),
+            markSeen: (id: string, at: string) => calls.push(['seen', id, at]),
+            markUnseen: (id: string) => calls.push(['unseen', id]),
+            onProcessChange: (event: unknown) => changes.push(event),
+        } as unknown as ChatUpdateStore;
+        const updates = createChatUpdates({ store, folders: {} as ChatFolderGroupStore });
+        return { updates, calls, changes, process };
+    }
+
+    it('stores the end time as the seen stamp, the rule every unread check uses', async () => {
+        const { updates, calls, changes, process } = setup(new Date('2026-12-15T10:05:00.000Z'));
+        await updates.setUnread('chat-1', false);
+        expect(calls).toEqual([['seen', 'chat-1', '2026-12-15T10:05:00.000Z']]);
+        expect(changes).toEqual([{ type: 'process-updated', process }]);
+    });
+
+    it('marks unread and announces it too', async () => {
+        const { updates, calls, changes } = setup(new Date('2026-12-15T10:05:00.000Z'));
+        await updates.setUnread('chat-1', true);
+        expect(calls).toEqual([['unseen', 'chat-1']]);
+        expect(changes).toHaveLength(1);
+    });
+
+    it('stores now for a chat that has not ended', async () => {
+        const { updates, calls } = setup();
+        const before = Date.now();
+        await updates.setUnread('chat-1', false);
+        const at = new Date((calls[0] as string[])[2]).getTime();
+        expect(at).toBeGreaterThanOrEqual(before);
+        await expect(updates.setUnread('missing', false)).rejects.toBeInstanceOf(ChatUpdateError);
+    });
+});
