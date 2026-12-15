@@ -48,6 +48,7 @@ import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/Co
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { revisionOf } from '../canvas/canvasRecords';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
+import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
@@ -623,6 +624,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
+    // The strip also lists the artifacts the project's sandbox threads saved, newest first.
+    const threadFiles = useMemo(() => (group && project ? sandboxThreadArtifacts(project, sandbox.chats) : []), [group, project, sandbox.chats]);
+    const stripArtifacts = useMemo(() => mergeThreadArtifacts(artifacts, threadFiles), [artifacts, threadFiles]);
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
     const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
     // PR bindings change when a thread starts, finishes or changes stage, not on every
@@ -740,7 +744,10 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })} />
+            <ArtifactStrip artifacts={stripArtifacts} onOpen={a => {
+                const stored = threadFiles.find(t => t.file === a);
+                setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
+            }} />
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
                     <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>

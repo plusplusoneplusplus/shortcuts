@@ -6,7 +6,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
+import { FileSchema, SandboxState, type File, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
 import { recordsClient } from '../../../helpers/canvas-rpc';
 
 const list = vi.fn();
@@ -18,6 +19,11 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getCocClientFor: (baseUrl?: string) => baseUrl
         ? recordsClient({ listFiles: () => (remoteLists.get(baseUrl) ?? (() => Promise.reject(new Error('unreachable'))))() })
         : recordsClient({ listFiles: (req: unknown) => list(req) }),
+}));
+const sandboxThreads = vi.fn<(groupId: string, baseUrl?: string) => Promise<SandboxThread[]>>();
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../src/react/repos/repoGroupService')>(),
+    listSandboxThreads: (groupId: string, baseUrl?: string) => sandboxThreads(groupId, baseUrl),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
     CanvasPanel: ({ workspaceId, canvasId, routingRef }: { workspaceId: string; canvasId: string; routingRef: string | null }) =>
@@ -191,5 +197,80 @@ describe('ArtifactsView', () => {
         list.mockResolvedValue([]);
         render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE]} />);
         await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeTruthy());
+    });
+
+    describe('sandbox threads', () => {
+        const at = (iso: string) => timestampFromDate(new Date(iso));
+        const shop = { workspaceId: 'group-a', selectionId: 'group-a', name: 'Shop', kind: 'group' } as const;
+        const lab = { workspaceId: 'group-b', selectionId: 'group-b', name: 'Lab', kind: 'group' } as const;
+        const sources = () => projectSources([shop, lab] as never);
+        const thread = (id: string, init: Partial<Record<string, unknown>> = {}) => create(SandboxThreadSchema, {
+            id, projectId: 'group-a', serverId: 'local', sandboxId: id, workspaceId: `sandbox-${id}`, title: `Thread ${id}`, chatId: `chat-${id}`, online: true, ...init,
+        } as never);
+        const saved = (id: string, iso: string) => ({ id, title: `Doc ${id}`, kind: 'markdown', updatedAt: at(iso) });
+
+        beforeEach(() => {
+            sandboxThreads.mockReset();
+            list.mockResolvedValue([artifact('own', '2026-01-01T00:00:00Z')]);
+        });
+
+        it('lists running, closed and remote sandbox threads newest first, with one thread read per project', async () => {
+            const links = [
+                thread('run', { sandboxState: SandboxState.READY, artifacts: [saved('a-run', '2026-01-05T00:00:00Z')] }),
+                thread('closed', { sandboxState: SandboxState.PARKED, artifacts: [saved('a-closed', '2026-01-03T00:00:00Z')],
+                    sandboxChats: [{ chatId: 'chat-child', title: 'Child thread', artifacts: [saved('a-child', '2026-01-04T00:00:00Z')] }] }),
+                thread('arm', { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm:4000', artifacts: [saved('a-arm', '2026-01-06T00:00:00Z')] }),
+                ...Array.from({ length: 27 }, (_, i) => thread(`t${i}`)),
+            ];
+            sandboxThreads.mockImplementation(async id => id === 'group-a' ? links : []);
+            const all = await loadAllArtifacts(sources(), async () => []);
+            expect(all.items.map(e => `${e.artifact.name}|${e.thread?.title}|${e.source.workspaceId}|${e.source.baseUrl ?? ''}|${e.source.serverLabel ?? ''}`)).toEqual([
+                'Doc a-arm|Thread arm|sandbox-arm|http://arm:4000|ubuntu-arm',
+                'Doc a-run|Thread run|sandbox-run||',
+                'Doc a-child|Child thread|sandbox-closed||',
+                'Doc a-closed|Thread closed|sandbox-closed||',
+            ]);
+            expect(all.items[0].source.selectionId).toBe('remote:arm:sandbox-arm');
+            expect(all.items[0].source.name).toBe('Shop');
+            expect(all.items[3].thread?.hash).toBe('#repos/group-a/remote-chats/closed');
+            expect(all.items[2].thread?.hash).toBe('#repos/group-a/remote-chats/closed/chat-child');
+            // 30 threads, 2 projects: one thread read each, never one per thread or sandbox.
+            expect(sandboxThreads.mock.calls.map(c => c[0]).sort()).toEqual(['group-a', 'group-b']);
+        });
+
+        it("shows only the project's own threads' artifacts", async () => {
+            sandboxThreads.mockImplementation(async id => id === 'group-a' ? [thread('a', { artifacts: [saved('mine', '2026-01-02T00:00:00Z')] })]
+                : [thread('b', { projectId: 'group-b', artifacts: [saved('theirs', '2026-01-03T00:00:00Z')] })]);
+            const all = await loadAllArtifacts(projectSources([shop] as never), async () => []);
+            expect(all.items.map(e => e.artifact.name)).toEqual(['Doc mine']);
+        });
+
+        it('names an offline server and keeps the rest, without waiting on a slow thread read', async () => {
+            sandboxThreads.mockImplementation(async id => id === 'group-a'
+                ? [thread('arm', { serverId: 'arm', serverLabel: 'ubuntu-arm', online: false }), thread('ok', { artifacts: [saved('ok', '2026-01-02T00:00:00Z')] })]
+                : new Promise<SandboxThread[]>(() => { /* never answers */ }));
+            const all = await loadAllArtifacts(sources(), async ({ workspaceId }) => [artifact(`own-${workspaceId}`, '2026-01-01T00:00:00Z')],
+                undefined, 30);
+            expect(all.items.map(e => e.artifact.name)).toContain('Doc ok');
+            expect(all.items.map(e => e.artifact.path)).toContain('own-group-b');
+            expect(all.failedServers).toEqual(['ubuntu-arm']);
+            expect(all.pending).toBe(0);
+        });
+
+        it('shows the thread title on the card, finds it by search, and links to the thread from the viewer', async () => {
+            sandboxThreads.mockImplementation(async id => id === 'group-a'
+                ? [thread('run', { title: 'Fix the login bug', artifacts: [saved('a-run', '2026-01-05T00:00:00Z')] })] : []);
+            location.hash = '#artifacts';
+            const { rerender } = render(<ArtifactsView sources={sources()} />);
+            await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(3));
+            expect(screen.getByTestId('projects-artifacts-thread').textContent).toBe('Fix the login bug');
+            fireEvent.change(screen.getByTestId('projects-artifacts-search'), { target: { value: 'login' } });
+            expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(1);
+            fireEvent.click(screen.getByTestId('projects-artifacts-card'));
+            expect(location.hash).toBe('#artifacts/sandbox-run/a-run');
+            rerender(<ArtifactsView sources={sources()} open={parseOpen(location.hash)} />);
+            expect(screen.getByTestId('canvas-panel-stub').textContent).toBe('sandbox-run/a-run');
+            expect(screen.getByTestId('projects-artifacts-open-chat').getAttribute('href')).toBe('#repos/group-a/remote-chats/run');
+        });
     });
 });

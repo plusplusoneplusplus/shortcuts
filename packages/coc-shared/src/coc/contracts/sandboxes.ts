@@ -236,6 +236,8 @@ export interface SandboxChatArtifact {
     title: string;
     /** Artifact kind: markdown, code, svg, excalidraw, html or image. */
     kind: string;
+    /** When it last changed, ISO. */
+    updatedAt?: string;
 }
 
 /**
