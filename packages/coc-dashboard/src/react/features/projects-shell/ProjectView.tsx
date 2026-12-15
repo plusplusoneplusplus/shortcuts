@@ -549,7 +549,11 @@ export interface ChatsLoad {
 /** Finds a project's panel thread for a chat id (see `projectThreadIdForChat`), or null; set by the Threads tab. */
 export type ThreadLookup = (chatId: string) => string | null;
 
-export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; lookupRef?: MutableRefObject<ThreadLookup | null> }) {
+export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef, openRequest = 0 }: {
+    scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; lookupRef?: MutableRefObject<ThreadLookup | null>;
+    /** Bumped when a link or chip asks the panel for a thread (even the one already open), so an open artifact gives way. */
+    openRequest?: number;
+}) {
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<ThreadArtifact | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
@@ -558,6 +562,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const [restarted, setRestarted] = useState<{ selectionId: string; item: ThreadItem; workspaceId: string } | null>(null);
     useEffect(() => { setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => setOpenMeta(null), [openId]);
+    // A thread opened by link, chip or address shows over an open artifact. An artifact
+    // opened inside a thread leaves openId alone, so its Back still returns to that thread.
+    useEffect(() => { setOpenArtifact(null); }, [openId, openRequest]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
     const { orchestratorId, threadsState, paused, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
@@ -794,9 +801,9 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
-        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} lookupRef={threadLookupRef} /> },
+        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} lookupRef={threadLookupRef} openRequest={threadsRequest} /> },
         { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
-    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef]);
+    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef, threadsRequest]);
     const hostActiveRequest = useMemo(() => (withThreads && threadsRequest > 0 ? { id: 'threads', seq: threadsRequest } : null), [withThreads, threadsRequest]);
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
