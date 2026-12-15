@@ -21,7 +21,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAi
 import { type TaskFolder, filterGitMetadataFolders } from './hooks/useTaskTree';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from './tasksRpc';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

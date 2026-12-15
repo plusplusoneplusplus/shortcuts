@@ -51,7 +51,7 @@ import {
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { getServerInfo } from '../api/server';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
