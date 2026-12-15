@@ -4,7 +4,7 @@
  *
  * These used to be REST routes (`POST /api/processes/:id/fork`,
  * `DELETE /api/processes/:id/pending-messages/:msgId`,
- * `POST /api/processes/:id/usage-limit-retry/now`). ForkChat, DeleteQueuedMessage
+ * `POST /api/processes/:id/usage-limit-retry/now`). ForkChat, DeleteMessage (queued id)
  * and RetryNow are now the only way in, so the rules live here.
  */
 

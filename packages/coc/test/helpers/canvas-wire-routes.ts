@@ -1,8 +1,8 @@
 /**
  * The old `/api/workspaces/:ws/canvases*` and `/artifacts*` JSON routes,
- * served for tests over DocumentService: each request goes through the
+ * served for tests over FileService artifacts roots: each request goes through the
  * dashboard's facade (coc-api `createCanvasesFacade`) to an in-memory
- * DocumentService on the given mutation service, and answers in the old
+ * FileService on the given mutation service, and answers in the old
  * wire's shape and status.
  *
  * The REST record routes are gone; this keeps the canvas route suites'
@@ -11,12 +11,11 @@
 
 import type * as http from 'http';
 import { Code, ConnectError, createRouterTransport, createClient } from '@connectrpc/connect';
-import { DocumentService, RecordConflict, createCanvasesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, RecordConflict, createCanvasesFacade } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { parseBody, sendError, sendJSON } from '../../src/server/core/api-handler';
 import type { CanvasMutationService } from '../../src/server/canvas/canvas-mutation-service';
-import type { NotesFileOps } from '../../src/server/notes/notes-file-ops';
-import { registerDocumentService } from '../../src/server/rpc/document-service';
+import { createArtifactFiles } from '../../src/server/rpc/artifact-files';
 import type { Route } from '../../src/server/types';
 
 const STATUS: Partial<Record<Code, number>> = {
@@ -25,14 +24,15 @@ const STATUS: Partial<Record<Code, number>> = {
     [Code.Internal]: 500,
 };
 
-/** The facade over an in-memory DocumentService on `mutations`. */
+/** The facade over an in-memory FileService artifacts root on `mutations`. */
 export function canvasFacadeFor(mutations: CanvasMutationService, processStore?: ProcessStore) {
-    const transport = createRouterTransport(router => registerDocumentService(router, {
+    const artifacts = createArtifactFiles({
         store: processStore ?? ({ getProcess: async () => undefined } as unknown as ProcessStore),
         canvases: mutations,
-        notes: {} as NotesFileOps,
-    }));
-    return createCanvasesFacade(createClient(DocumentService, transport));
+    });
+    const { deleteFile: _d, searchFiles: _s, ...served } = artifacts;
+    const transport = createRouterTransport(router => router.service(FileService, served));
+    return createCanvasesFacade(createClient(FileService, transport));
 }
 
 export function registerCanvasWireRoutes(routes: Route[], mutations: CanvasMutationService, processStore?: ProcessStore): CanvasMutationService {

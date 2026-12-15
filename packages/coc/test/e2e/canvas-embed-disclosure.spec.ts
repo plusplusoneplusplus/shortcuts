@@ -59,14 +59,16 @@ for (const dark of [false, true]) {
                         contentType: 'text/html',
                         body: '<div id="fixture" class="markdown-body" style="height:100px;overflow:auto"></div>',
                     });
-                } else if (url.pathname === '/rpc/coc.v1.DocumentService/GetDocument') {
-                    const id = ['first', 'second'].find(name => recordDocumentId('ws-fixture', name) === route.request().postDataJSON().id);
+                } else if (url.pathname === '/rpc/coc.v1.FileService/GetFile') {
+                    const id = ['first', 'second'].find(name => recordDocumentId('ws-fixture', name) === route.request().postDataJSON().path);
                     if (!id) throw new Error('Unexpected document id');
                     await route.fulfill({
-                        json: { document: {
-                            id: recordDocumentId('ws-fixture', id), kind: 'DOCUMENT_KIND_CANVAS', title: `Message draft ${id}`,
-                            format: 'copilot-extension', repoId: 'ws-fixture', revision: '1',
-                            createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', lastEditor: 'ai',
+                        json: { file: {
+                            path: recordDocumentId('ws-fixture', id), name: `Message draft ${id}`, revision: '1', updatedAt: '2026-01-01T00:00:00Z',
+                            document: {
+                                kind: 'DOCUMENT_KIND_CANVAS', format: 'copilot-extension', repoId: 'ws-fixture',
+                                createdAt: '2026-01-01T00:00:00Z', lastEditor: 'ai',
+                            },
                         }, content: '{}' },
                     });
                 } else {

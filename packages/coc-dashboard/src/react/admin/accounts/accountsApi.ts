@@ -1,11 +1,14 @@
 /**
- * Connected accounts over SettingService (ListAccounts ... DeleteAccount),
+ * Connected accounts over SettingService (ListAccounts ... DeleteAccount;
+ * rules and bindings are settings),
  * aimed at the server the given `CocClient` reaches. The server never returns
  * tokens; these view shapes mirror `coc/src/server/accounts`.
  */
 
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
-    AccountBindingScope, AccountProvider, AccountSignInState, AccountSource, SettingService,
+    AccountBindingScope, AccountProvider, AccountSignInState, AccountSource, SettingScopeKind, SettingService,
     type Account, type AccountSignIn,
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
@@ -113,12 +116,22 @@ export function accountsApi(client: Pick<CocClient, 'options'>) {
         getSignIn: async (id: string) => toSession((await rpc.getAccountSignIn({ id })).signIn),
         cancelSignIn: async (id: string) => { await rpc.deleteAccountSignIn({ id }); },
         verify: async () => toState(await rpc.listAccounts({ verify: true })),
-        setRules: async (rules: AccountRuleView[]) => toState(await rpc.updateAccounts({ updateMask: mask('rules'), rules })),
-        setBinding: async (binding: { scope: 'repo' | 'project'; key: string; host: string; login: string | null }) => toState(await rpc.updateAccounts({
-            updateMask: mask('binding'),
-            binding: { scope: binding.scope === 'project' ? AccountBindingScope.PROJECT : AccountBindingScope.REPO, key: binding.key, host: binding.host, login: binding.login ?? '' },
-        })),
-        setDefault: async (id: string) => toState(await rpc.updateAccounts({ updateMask: mask('default_account_id'), defaultAccountId: id })),
+        /** Rules are the SERVER setting "accounts.rules". */
+        setRules: async (rules: AccountRuleView[]) => {
+            await rpc.updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { 'accounts.rules': fromJson(ValueSchema, rules.map(r => ({ pattern: r.pattern, login: r.login }))) } });
+            return toState(await rpc.listAccounts({}));
+        },
+        /** A binding is the repo's or project's "accounts.bindings.<host>" setting; a null login clears it. */
+        setBinding: async (binding: { scope: 'repo' | 'project'; key: string; host: string; login: string | null }) => {
+            const scope = { kind: binding.scope === 'project' ? SettingScopeKind.PROJECT : SettingScopeKind.WORKSPACE, id: binding.key };
+            const key = `accounts.bindings.${binding.host}`;
+            await rpc.updateSettings(binding.login ? { scope, values: { [key]: fromJson(ValueSchema, binding.login) } } : { scope, removeKeys: [key] });
+            return toState(await rpc.listAccounts({}));
+        },
+        setDefault: async (id: string) => {
+            await rpc.updateAccount({ account: { id, isDefault: true }, updateMask: mask('is_default') });
+            return toState(await rpc.listAccounts({}));
+        },
         remove: async (id: string) => { await rpc.deleteAccount({ id }); },
     };
 }

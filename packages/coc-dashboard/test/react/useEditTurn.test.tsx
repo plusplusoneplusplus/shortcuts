@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useEditTurn, type UseEditTurnOptions } from '../../src/react/features/chat/hooks/useEditTurn';
 import type { ChatAttachment } from '../../src/react/types/attachments';
-import { CocApiError } from '../../src/react/api/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -23,36 +23,23 @@ const IMAGE_ATTACHMENT: ChatAttachment = {
 };
 
 /**
- * A rejection shaped exactly like the one the typed client produces.
- *
- * This matters: the server answers through `handleAPIError`, so the wire body is
- * `{ error: { code, message } }` and `createApiError` lifts the code to a
- * top-level `code` field. An earlier version of this helper invented a flat
- * `body.code`, which no route ever returns — the 409 assertion below passed
- * against a shape that could not occur, while the real 409 fell through to the
- * server's raw wording.
+ * A refused rewind as the server sends it: a Connect error with the
+ * server's error code in the `coc-error-code` metadata.
  */
-function apiError(status: number, code: string, message: string) {
-    return new CocApiError({
-        status,
-        statusText: '',
-        url: `/api/processes/proc-1/turns/0/rewind`,
-        message,
-        code,
-        body: { error: { code, message } },
-    });
+function apiError(_status: number, code: string, message: string) {
+    return new ConnectError(message, Code.FailedPrecondition, { 'coc-error-code': code });
 }
 
 function setup(overrides: Partial<UseEditTurnOptions> = {}) {
     const calls: string[] = [];
-    const rewindTurn = vi.fn(async () => { calls.push('rewind'); return { restored: { content: 'original', images: [PNG] } }; });
+    const rewindTurn = vi.fn(async () => { calls.push('rewind'); return { text: 'original', images: [PNG], messagesRemoved: 1 }; });
     const refreshConversation = vi.fn(async () => { calls.push('refresh'); });
     const sendEdited = vi.fn(async () => { calls.push('send'); });
     const didSendFail = vi.fn(() => false);
     const restoreComposer = vi.fn();
     const onError = vi.fn();
     const opts: UseEditTurnOptions = {
-        client: { processes: { rewindTurn } },
+        client: { chatRpc: { deleteMessage: rewindTurn } } as never,
         processId: 'proc-1',
         refreshConversation,
         sendEdited,
@@ -87,7 +74,7 @@ describe('useEditTurn', () => {
         act(() => view.result.current.startEdit(2));
         await act(async () => { await view.result.current.submitEdit(2, { text: 'edited', attachments: [] }); });
 
-        expect(rewindTurn).toHaveBeenCalledWith('proc-1', 2);
+        expect(rewindTurn).toHaveBeenCalledWith({ chatId: 'proc-1', messageId: 't2' });
         expect(calls).toEqual(['rewind', 'refresh', 'send']);
     });
 
@@ -118,7 +105,7 @@ describe('useEditTurn', () => {
         act(() => view.result.current.startEdit(2));
         await act(async () => { await view.result.current.submitEdit(2, { text: 'my edit', attachments: [] }); });
 
-        // The mocked rewind returns `restored.content = 'original'`; it must not leak.
+        // The mocked rewind returns text 'original'; it must not leak.
         expect(sendEdited).toHaveBeenCalledWith('my edit', []);
     });
 

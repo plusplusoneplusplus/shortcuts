@@ -74,13 +74,13 @@ it('server composition forwards archive/delete events and awaits registry shutdo
                 input: { count: 41 }, title: 'Saved counter' }) });
         expect(await hosts.invoke(shutdownOwner, extension, { instanceId: instance.instanceId, actionName: 'increment' })).toBe(42);
         await hosts.stopConversation(shutdownOwner);
-        const restoredResponse = await fetch(`${server.url}/rpc/coc.v1.DocumentService/OpenDocument`, {
+        const restoredResponse = await fetch(`${server.url}/rpc/coc.v1.FileService/RunCanvas`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: recordDocumentId(owner.workspaceId, saved.id) }),
+            body: JSON.stringify({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: recordDocumentId(owner.workspaceId, saved.id), openExtension: {} }),
         });
         expect(restoredResponse.status).toBe(200);
         const restored = await restoredResponse.json();
-        expect(restored).toMatchObject({ document: { id: recordDocumentId(owner.workspaceId, saved.id) },
+        expect(restored).toMatchObject({ file: { path: recordDocumentId(owner.workspaceId, saved.id) },
             instanceId: instance.instanceId, extensionKey: extension.extensionKey });
         expect(await (await fetch(restored.url)).json()).toEqual({ count: 41 });
         const final = await hosts.open(shutdownOwner, extension, { ...instance, input: { count: 42 } });

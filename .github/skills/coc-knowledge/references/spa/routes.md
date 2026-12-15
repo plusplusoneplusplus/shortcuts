@@ -20,8 +20,9 @@ default-off `myWork.todayView` flag is on.
 
 ### Data
 
-`useMyWorkTasks(active)` uses `myWorkApi(client)` (`api/myWork.ts`: `getTasks`, `patchTask`,
-`addTask`, `archiveTasks`, `getTimeline`) over `WorkItemService` with repo id `my_work`
+`useMyWorkTasks(active)` uses `features/my-work/myWorkItems.ts` (`listMyWorkItems`,
+`updateMyWorkItem`, `createMyWorkItem`, `archiveDoneMyWorkItems`, `readMyWorkTimeline`) over
+`WorkItemService` with repo id `my_work`, and renders the proto `WorkItem`s directly
 (one work item per checkbox line; `person` marks follow-ups; archive = `UpdateWorkItem`
 `archived` with an empty id). `Action Items.md` and `Follow Ups.md` are the source of truth.
 There is no Sync or Generate Summary action.

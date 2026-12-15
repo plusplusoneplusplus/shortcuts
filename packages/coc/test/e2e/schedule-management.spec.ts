@@ -287,12 +287,13 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await navigateToSchedules(page, serverUrl, 'ws-mgmt-ui-edit1');
         await clickScheduleItem(page, 'Edit Cron UI Test');
 
-        // Click the Edit button in the detail toolbar
+        // Click the Edit button in the detail toolbar: the single schedule form opens in edit mode.
         await page.locator('[data-testid="edit-btn"]').click();
-        await expect(page.getByText('Edit Schedule')).toBeVisible({ timeout: 5_000 });
+        await expect(page.getByText('Edit Routine')).toBeVisible({ timeout: 5_000 });
 
-        // Ensure cron mode is active (click the Cron toggle button)
-        await page.getByRole('button', { name: 'Cron', exact: true }).click();
+        // '5 4 * * *' loads as the Daily preset; pick Custom to edit the cron expression.
+        await page.locator('[data-testid="prompt-preset-custom"]').click();
+        await page.locator('[data-testid="schedule-trigger-mode-cron"]').click();
         await expect(page.locator('[data-testid="cron-hint-panel"]')).toBeVisible({ timeout: 3_000 });
 
         // Update the cron expression
@@ -304,7 +305,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         // Edit form should close and detail view return
-        await expect(page.getByText('Edit Schedule')).not.toBeVisible({ timeout: 8_000 });
+        await expect(page.getByText('Edit Routine')).not.toBeVisible({ timeout: 8_000 });
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
 
         // Updated cron is displayed in the schedule info section
@@ -324,13 +325,13 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await clickScheduleItem(page, 'Cancel Edit Test');
 
         await page.locator('[data-testid="edit-btn"]').click();
-        await expect(page.getByText('Edit Schedule')).toBeVisible({ timeout: 5_000 });
+        await expect(page.getByText('Edit Routine')).toBeVisible({ timeout: 5_000 });
 
         // Click Cancel instead of Save
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
         // Detail view should return with the original cron intact
-        await expect(page.getByText('Edit Schedule')).not.toBeVisible({ timeout: 5_000 });
+        await expect(page.getByText('Edit Routine')).not.toBeVisible({ timeout: 5_000 });
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
         await expect(page.locator('[data-testid="trigger-timer"]')).toContainText('5 4 * * *');
     });

@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { FileService, PreviewKind, RootKind } from '@plusplusoneplusplus/coc-api';
+import { FileService, FileView, PreviewKind, RootKind } from '@plusplusoneplusplus/coc-api';
 import { expectCode, itUnlessGap, uniqueLabel } from './helpers';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 
@@ -58,8 +58,8 @@ describe.each(conformanceTargets())('FileService previews ($name)', (factory) =>
     const withRepo = itUnlessGap(factory, 'realGit');
 
     it('answers NOT_FOUND for a repo it does not know', async () => {
-        await expectCode(t.client(FileService).previewFile({ repoId: uniqueLabel('no-such-repo'), path: 'a.md' }), Code.NotFound);
-        await expectCode(t.client(FileService).resolveFile({ repoId: uniqueLabel('no-such-repo'), path: 'a.md' }), Code.NotFound);
+        await expectCode(t.client(FileService).getFile({ root: { kind: RootKind.REPO, id: uniqueLabel('no-such-repo') }, path: 'a.md', view: FileView.PREVIEW }), Code.NotFound);
+        await expectCode(t.client(FileService).getFile({ root: { kind: RootKind.REPO, id: uniqueLabel('no-such-repo') }, path: 'a.md', view: FileView.STAT }), Code.NotFound);
     });
 
     withRepo('previews files and folders and refuses paths outside the repo', async () => {
@@ -74,21 +74,21 @@ describe.each(conformanceTargets())('FileService previews ($name)', (factory) =>
         const repo = await t.addRepo!(folder, uniqueLabel('conformance-preview'));
         try {
             const files = t.client(FileService);
-            const file = await files.previewFile({ repoId: repo.id, path: 'docs/a.md', lines: 0 });
+            const file = (await files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: 'docs/a.md', view: FileView.PREVIEW, lines: 0 })).preview!;
             expect(file.kind).toBe(PreviewKind.FILE);
             expect(file.path.endsWith('docs/a.md') || file.path.endsWith('docs\\a.md')).toBe(true);
             expect(file.lines).toEqual(['# A', 'line 2']);
             expect(file.totalLines).toBe(2);
             expect(file.content).toBe('# A\nline 2\n');
 
-            const dir = await files.previewFile({ repoId: repo.id, path: 'docs' });
+            const dir = (await files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: 'docs', view: FileView.PREVIEW })).preview!;
             expect(dir.kind).toBe(PreviewKind.DIRECTORY);
             expect(dir.entries.map(e => [e.name, e.isDir])).toEqual([['a.md', false]]);
 
-            expect((await files.resolveFile({ repoId: repo.id, path: 'docs' })).isDir).toBe(true);
-            await expectCode(files.previewFile({ repoId: repo.id, path: 'docs/missing.md' }), Code.NotFound);
-            await expectCode(files.previewFile({ repoId: repo.id, path: `../${path.basename(outside)}` }), Code.PermissionDenied);
-            await expectCode(files.resolveFile({ repoId: repo.id, path: 'docs/a.md', html: true }), Code.InvalidArgument);
+            expect((await files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: 'docs', view: FileView.STAT })).preview?.kind).toBe(PreviewKind.DIRECTORY);
+            await expectCode(files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: 'docs/missing.md', view: FileView.PREVIEW }), Code.NotFound);
+            await expectCode(files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: `../${path.basename(outside)}`, view: FileView.PREVIEW }), Code.PermissionDenied);
+            await expectCode(files.getFile({ root: { kind: RootKind.REPO, id: repo.id }, path: 'docs/a.md', view: FileView.HTML }), Code.InvalidArgument);
         } finally {
             await repo.remove();
             fs.rmSync(folder, { recursive: true, force: true });
@@ -134,6 +134,6 @@ describe.each(conformanceTargets())('FileService server root and repo actions ($
         await expectCode(files.revealFile({ root: server, path: 'a.txt' }), Code.InvalidArgument);
         await expectCode(files.revealFile({ root: repoRoot(uniqueLabel('no-such-repo')), path: '' }), Code.InvalidArgument);
         await expectCode(files.revealFile({ root: repoRoot(uniqueLabel('no-such-repo')), path: 'a.txt' }), Code.NotFound);
-        await expectCode(files.resolveFile({ repoId: uniqueLabel('no-such-repo'), path: 'a.txt', identity: true }), Code.NotFound);
+        await expectCode(files.getFile({ root: { kind: RootKind.REPO, id: uniqueLabel('no-such-repo') }, path: 'a.txt', view: FileView.IDENTITY }), Code.NotFound);
     });
 });

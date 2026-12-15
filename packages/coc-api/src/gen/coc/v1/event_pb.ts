@@ -216,7 +216,7 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
     case: "part";
   } | {
     /**
-     * A message removed by EditMessage or RetryLastTurn.
+     * A message removed by an edit or retry (UpdateMessage "text") or a rewind.
      *
      * @generated from field: string removed_message_id = 6;
      */
