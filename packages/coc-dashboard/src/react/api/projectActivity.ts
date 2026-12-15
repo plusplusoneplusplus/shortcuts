@@ -12,7 +12,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, GitService, createProjectActivityFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { RepoGroupChatFeedQuery, RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

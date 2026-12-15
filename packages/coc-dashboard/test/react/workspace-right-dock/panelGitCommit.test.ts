@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import {
     chatCommitPanelTarget,
     GIT_OPEN_RECENT_LIMIT,

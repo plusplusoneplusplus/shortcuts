@@ -8,7 +8,7 @@
  * server, so a prefetch can make a switch faster but never staler.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useApp } from '../contexts/AppContext';
 import { useQueue } from '../contexts/QueueContext';
 import { workspaceReadSource } from '../api/workspaceReads';

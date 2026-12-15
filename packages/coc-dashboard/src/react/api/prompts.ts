@@ -6,7 +6,7 @@
  */
 
 import { ExtensionService, createPromptsFacade, type PromptsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 export type { BuiltInPromptRecord, PromptsFacade as PromptsApi } from '@plusplusoneplusplus/coc-api';

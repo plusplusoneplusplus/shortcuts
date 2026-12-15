@@ -17,7 +17,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     lookupCloneBaseUrl: () => null,
 }));
 
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 
 /** The client's own error shape — status is what the 404 tolerance keys on. */
 function apiError(message: string, status: number): CocApiError {

@@ -4,7 +4,7 @@ Follow [root instructions](../../AGENTS.md) and [coc rules](../coc/AGENTS.md). L
 
 Private React dashboard served by the CoC server.
 
-- `src/` is browser code. It imports only its own folder, `@plusplusoneplusplus/coc-client`, `monaco-kit` and the tiptap packages; `npm run lint:boundaries` enforces this. Code the server also needs belongs in `coc-client`.
+- `src/` is browser code. It imports only its own folder, `@plusplusoneplusplus/coc-api`, `@plusplusoneplusplus/coc-shared`, `monaco-kit` and the tiptap packages; `npm run lint:boundaries` enforces this. Code the server also needs belongs in `coc-shared`. The few REST calls kept by design (raw bytes, admin export/import, schedule fire URL, the events WebSocket) go through `src/react/api/coc-client/`.
 - `npm run build -w packages/coc-dashboard` bundles `src/entry.tsx` with `scripts/build.mjs` into `dist/` (bundle, CSS, workers, canvas vendor). `packages/coc` builds it first and copies `dist/` into its own `dist/server/spa/client/dist`; at dev time the server serves this package's `dist/` directly (`DASHBOARD_DIST_DIR`).
 - `npm run test:run -w packages/coc-dashboard -- test/react/<test>.test.tsx`. `test/node/**` runs in Node; everything else runs in jsdom.
 - `npm run typecheck -w packages/coc-dashboard`.

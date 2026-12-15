@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useEditTurn, type UseEditTurnOptions } from '../../src/react/features/chat/hooks/useEditTurn';
 import type { ChatAttachment } from '../../src/react/types/attachments';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../src/react/api/coc-client';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 

@@ -38,7 +38,6 @@ export default defineConfig({
             // imports resolve to TypeScript sources (same as packages/coc/vitest.config.ts).
             '@plusplusoneplusplus/coc-server': path.resolve(__dirname, 'packages/coc/src/server/index.ts'),
             '@plusplusoneplusplus/coc-agent-sdk/testing': path.resolve(__dirname, 'packages/coc-agent-sdk/src/testing/index.ts'),
-            '@plusplusoneplusplus/coc-client': path.resolve(__dirname, 'packages/coc-client/src/index.ts'),
             // Subpath alias must precede the core alias: Vite matches aliases in
             // order and treats a bare package name as a prefix of its subpaths.
             '@plusplusoneplusplus/coc-connector/teams': path.resolve(__dirname, 'packages/coc-connector/src/teams/index.ts'),

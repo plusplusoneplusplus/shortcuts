@@ -9,7 +9,7 @@
 
 import { ChatService, createSideNotesFacade } from '@plusplusoneplusplus/coc-api';
 import type { CreateSideNoteBody, QuickAskAnswerShape, QuickAskBody, SideNoteShape } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';

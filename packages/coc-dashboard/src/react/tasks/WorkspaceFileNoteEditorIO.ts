@@ -15,7 +15,7 @@
  * resolve to the default page-origin client, unchanged.
  */
 
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
 import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';

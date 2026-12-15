@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CocClient, type ProcessEvent } from '../../src';
+import { CocClient, type ProcessEvent } from '../../../../src/react/api/coc-client';
 
 class FakeWebSocket {
   static CONNECTING = 0;

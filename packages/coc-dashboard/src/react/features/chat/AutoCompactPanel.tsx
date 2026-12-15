@@ -6,7 +6,7 @@
  * without compaction cannot be turned on.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type CocClient } from '../../api/coc-client';
 import { AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES, AUTO_COMPACT_THRESHOLD_DEFAULT, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui/cn';

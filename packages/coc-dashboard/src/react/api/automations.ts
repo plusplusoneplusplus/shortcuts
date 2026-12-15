@@ -13,7 +13,7 @@
 import {
     AutomationService, createScheduleFacade,
 } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { CreateScheduleRequest, Schedule, ScheduleEventsResponse, ScheduleRunRecord, UpdateScheduleRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

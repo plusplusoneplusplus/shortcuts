@@ -5,7 +5,7 @@
  */
 
 import { ChatService, TurnActionError, createTurnActionsFacade, type TurnActionsFacade } from '@plusplusoneplusplus/coc-api';
-import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 import { chatTargetForClient } from './chatUpdates';
 

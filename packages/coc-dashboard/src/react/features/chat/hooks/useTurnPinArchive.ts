@@ -4,7 +4,7 @@
  */
 
 import { useCallback, type MutableRefObject } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { turnActions } from '../../../api/turnActions';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 

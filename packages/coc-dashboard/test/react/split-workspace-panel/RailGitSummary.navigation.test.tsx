@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';

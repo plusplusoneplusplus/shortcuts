@@ -6,7 +6,7 @@
  */
 
 import { GitService, createNotesMirrorFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 export function notesMirrorApi(client: Pick<CocClient, 'options'>) {

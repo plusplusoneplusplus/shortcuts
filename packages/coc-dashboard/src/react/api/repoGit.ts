@@ -6,7 +6,7 @@
  */
 
 import { ProjectService, createRepoGitFacade, type RepoGitFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 export type { RepoGitFacade as RepoGitApi, RepoGitInfoRecord } from '@plusplusoneplusplus/coc-api';

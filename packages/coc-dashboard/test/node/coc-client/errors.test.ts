@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocNetworkError } from '../src';
-import { createApiError } from '../src/errors';
+import { CocApiError, CocNetworkError } from '../../../src/react/api/coc-client';
+import { createApiError } from '../../../src/react/api/coc-client/errors';
 import { startMockServer, type MockResponse, type MockServer } from './mock-server';
 
 describe('client errors', () => {

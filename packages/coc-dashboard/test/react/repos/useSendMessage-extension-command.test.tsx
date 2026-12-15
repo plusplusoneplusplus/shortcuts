@@ -32,7 +32,7 @@ import { useSendMessage } from '../../../src/react/features/chat/hooks/useSendMe
 import type { UseSendMessageOptions } from '../../../src/react/features/chat/hooks/useSendMessage';
 import { ChatPreferencesProvider } from '../../../src/react/contexts/ChatPreferencesContext';
 import { parseSlashCommands, META_COMMANDS } from '../../../src/react/features/chat/slash-command-parser';
-import { CocApiError, CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, CocClient } from '../../../src/react/api/coc-client';
 
 const WORKSPACE = 'ws-test';
 const PROCESS = 'proc-1';

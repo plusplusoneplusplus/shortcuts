@@ -12,7 +12,7 @@
 import { ConnectError } from '@connectrpc/connect';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { ChangeStage, GitService, ResetMode, type RunRequestSchema, type RunResponse } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 type Op = MessageInitShape<typeof RunRequestSchema>['op'];

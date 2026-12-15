@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildApiUrl } from '@plusplusoneplusplus/coc-client';
+import { buildApiUrl } from '../../../src/react/api/coc-client';
 import { getCocClientFor, getSpaCocClient, resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 import { cloneWsUrl } from '../../../src/react/api/wsUrl';
 

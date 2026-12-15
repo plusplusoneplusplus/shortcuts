@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import { useQueue } from '../../contexts/QueueContext';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 

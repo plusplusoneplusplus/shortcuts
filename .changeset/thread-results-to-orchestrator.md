@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": patch
-"@plusplusoneplusplus/coc-client": patch
 "@plusplusoneplusplus/coc-dashboard": patch
 ---
 

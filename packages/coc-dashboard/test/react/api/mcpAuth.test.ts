@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 
 vi.unmock('../../../src/react/api/mcpAuth');
 const { mcpAuthApi, mcpAuthRequest } = await import('../../../src/react/api/mcpAuth');

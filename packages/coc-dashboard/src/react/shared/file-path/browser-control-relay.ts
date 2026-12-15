@@ -1,4 +1,4 @@
-import type { ProcessWebSocketConnection } from '@plusplusoneplusplus/coc-client';
+import type { ProcessWebSocketConnection } from '../../api/coc-client';
 import type { BrowserCommandRequest, BrowserNavigationPrompt, BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
 import { desktopBrowserBridge, type BrowserControlReveal, type BrowserControlActivityEvent } from './browser-bridge';
 import { getSpaCocClient, getCocClientFor } from '../../api/cocClient';

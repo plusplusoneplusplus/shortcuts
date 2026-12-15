@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": minor
-"@plusplusoneplusplus/coc-client": minor
 "@plusplusoneplusplus/coc-connector": minor
 ---
 

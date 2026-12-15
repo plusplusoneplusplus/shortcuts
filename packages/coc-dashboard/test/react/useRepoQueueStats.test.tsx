@@ -5,7 +5,7 @@ import { render } from '@testing-library/react';
 import { QueueProvider, useQueue } from '../../src/react/contexts/QueueContext';
 import { AppProvider } from '../../src/react/contexts/AppContext';
 import { useRepoQueueJobs, useRepoQueueStats } from '../../src/react/queue/hooks/useRepoQueueStats';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../src/react/api/coc-client';
 import { workspaceReadSource } from '../../src/react/api/workspaceReads';
 
 function Wrap({ children }: { children: ReactNode }) {

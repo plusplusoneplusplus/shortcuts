@@ -1,4 +1,4 @@
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { queueApi } from './queue';
 import { repoGitApi } from './repoGit';
 

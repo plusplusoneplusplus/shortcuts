@@ -13,7 +13,7 @@ import {
     AutomationRunStatus, AutomationService, AutomationState, decodeAutomationId, encodeAutomationId,
     type Automation,
 } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { CreateTriggerRequest, CronEntry, CronStatus, Trigger, TriggerOutcome, TriggerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 
 vi.unmock('../../../src/react/api/turnActions');
 const { turnActions } = await import('../../../src/react/api/turnActions');
