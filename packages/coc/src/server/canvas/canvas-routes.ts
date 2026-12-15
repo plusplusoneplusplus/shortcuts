@@ -46,19 +46,21 @@ export function registerCanvasRoutes(
     registerRawRoot(routes, 'artifact', (req, res, query) => {
         const wsId = query.get('id') ?? '';
         const artifactId = query.get('name') ?? '';
-        if (!isValidCanvasId(artifactId)) return sendError(res, 400, 'Invalid canvas ID');
+        if (!isValidCanvasId(artifactId)) { sendError(res, 400, 'Invalid canvas ID'); return; }
         const record = store.getCanvas(wsId, artifactId);
         if (record && query.get('thumb') === '1') {
             const thumb = artifactThumbnailResponse(record, req.headers['if-none-match']);
             if (thumb.status !== 200) {
-                if (thumb.status === 304) { res.writeHead(304, thumb.headers); return res.end(); }
-                return sendError(res, thumb.status, thumb.status === 413 ? 'Image too large for a thumbnail' : 'Artifact not found');
+                if (thumb.status === 304) { res.writeHead(304, thumb.headers); res.end(); return; }
+                sendError(res, thumb.status, thumb.status === 413 ? 'Image too large for a thumbnail' : 'Artifact not found');
+                return;
             }
             res.writeHead(200, thumb.headers);
-            return res.end(thumb.body);
+            res.end(thumb.body);
+            return;
         }
         const raw = record ? artifactRawResponse(record, query.get('download') === '1') : null;
-        if (!raw) return sendError(res, 404, 'Artifact not found');
+        if (!raw) { sendError(res, 404, 'Artifact not found'); return; }
         res.writeHead(200, raw.headers);
         res.end(raw.body);
     });
