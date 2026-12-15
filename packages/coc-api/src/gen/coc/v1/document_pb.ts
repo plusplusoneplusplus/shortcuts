@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/document.proto.
  */
 export const file_coc_v1_document: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSLbAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgSEQoJbWltZV90eXBlGA0gASgJEhMKC2xhc3RfZWRpdG9yGA4gASgJEi4KCmNyZWF0ZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoUBChRMaXN0RG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBITCgt2ZXJzaW9uc19vZhgFIAEoCSI8ChVMaXN0RG9jdW1lbnRzUmVzcG9uc2USIwoJZG9jdW1lbnRzGAEgAygLMhAuY29jLnYxLkRvY3VtZW50IjIKEkdldERvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCSJKChNHZXREb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50Eg8KB2NvbnRlbnQYAiABKAkiiwEKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkSDQoFdGl0bGUYBCABKAkSLwoLdXBkYXRlX21hc2sYBSABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjwKFlVwZGF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQirwEKFUNyZWF0ZURvY3VtZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBINCgV0aXRsZRgFIAEoCRIMCgRwYXRoGAYgASgJEg8KB2NvbnRlbnQYByABKAkSDgoGZm9ybWF0GAggASgJIjwKFkNyZWF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQibAoWU2VhcmNoRG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRINCgVxdWVyeRgEIAEoCRINCgVsaW1pdBgFIAEoBSJbChdTZWFyY2hEb2N1bWVudHNSZXNwb25zZRItCgdyZXN1bHRzGAEgAygLMhwuY29jLnYxLkRvY3VtZW50U2VhcmNoUmVzdWx0EhEKCXRydW5jYXRlZBgCIAEoCCKAAQoURG9jdW1lbnRTZWFyY2hSZXN1bHQSIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQSDAoEbGluZRgCIAEoBRIPCgdzbmlwcGV0GAMgASgJEiUKCmhpZ2hsaWdodHMYBCADKAsyES5jb2MudjEuVGV4dFJhbmdlIiMKFURlbGV0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIYChZEZWxldGVEb2N1bWVudFJlc3BvbnNlIowBChJSdW5Eb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkSEgoFcXVlcnkYAiABKAlIAIgBARIYCgtjbHVzdGVyX3VybBgDIAEoCUgBiAEBEhUKCGRhdGFiYXNlGAQgASgJSAKIAQFCCAoGX3F1ZXJ5Qg4KDF9jbHVzdGVyX3VybEILCglfZGF0YWJhc2UiSgoTUnVuRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJKnsKDERvY3VtZW50S2luZBIdChlET0NVTUVOVF9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWRE9DVU1FTlRfS0lORF9BUlRJRkFDVBABEhYKEkRPQ1VNRU5UX0tJTkRfTk9URRACEhgKFERPQ1VNRU5UX0tJTkRfQ0FOVkFTEAMytgQKD0RvY3VtZW50U2VydmljZRJMCg1MaXN0RG9jdW1lbnRzEhwuY29jLnYxLkxpc3REb2N1bWVudHNSZXF1ZXN0Gh0uY29jLnYxLkxpc3REb2N1bWVudHNSZXNwb25zZRJGCgtHZXREb2N1bWVudBIaLmNvYy52MS5HZXREb2N1bWVudFJlcXVlc3QaGy5jb2MudjEuR2V0RG9jdW1lbnRSZXNwb25zZRJPCg5VcGRhdGVEb2N1bWVudBIdLmNvYy52MS5VcGRhdGVEb2N1bWVudFJlcXVlc3QaHi5jb2MudjEuVXBkYXRlRG9jdW1lbnRSZXNwb25zZRJPCg5DcmVhdGVEb2N1bWVudBIdLmNvYy52MS5DcmVhdGVEb2N1bWVudFJlcXVlc3QaHi5jb2MudjEuQ3JlYXRlRG9jdW1lbnRSZXNwb25zZRJSCg9TZWFyY2hEb2N1bWVudHMSHi5jb2MudjEuU2VhcmNoRG9jdW1lbnRzUmVxdWVzdBofLmNvYy52MS5TZWFyY2hEb2N1bWVudHNSZXNwb25zZRJPCg5EZWxldGVEb2N1bWVudBIdLmNvYy52MS5EZWxldGVEb2N1bWVudFJlcXVlc3QaHi5jb2MudjEuRGVsZXRlRG9jdW1lbnRSZXNwb25zZRJGCgtSdW5Eb2N1bWVudBIaLmNvYy52MS5SdW5Eb2N1bWVudFJlcXVlc3QaGy5jb2MudjEuUnVuRG9jdW1lbnRSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSLbAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgSEQoJbWltZV90eXBlGA0gASgJEhMKC2xhc3RfZWRpdG9yGA4gASgJEi4KCmNyZWF0ZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoUBChRMaXN0RG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBITCgt2ZXJzaW9uc19vZhgFIAEoCSI8ChVMaXN0RG9jdW1lbnRzUmVzcG9uc2USIwoJZG9jdW1lbnRzGAEgAygLMhAuY29jLnYxLkRvY3VtZW50IjIKEkdldERvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCSJKChNHZXREb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50Eg8KB2NvbnRlbnQYAiABKAkiiwEKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkSDQoFdGl0bGUYBCABKAkSLwoLdXBkYXRlX21hc2sYBSABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjwKFlVwZGF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQirwEKFUNyZWF0ZURvY3VtZW50UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIiCgRraW5kGAQgASgOMhQuY29jLnYxLkRvY3VtZW50S2luZBINCgV0aXRsZRgFIAEoCRIMCgRwYXRoGAYgASgJEg8KB2NvbnRlbnQYByABKAkSDgoGZm9ybWF0GAggASgJIjwKFkNyZWF0ZURvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQibAoWU2VhcmNoRG9jdW1lbnRzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRINCgVxdWVyeRgEIAEoCRINCgVsaW1pdBgFIAEoBSJbChdTZWFyY2hEb2N1bWVudHNSZXNwb25zZRItCgdyZXN1bHRzGAEgAygLMhwuY29jLnYxLkRvY3VtZW50U2VhcmNoUmVzdWx0EhEKCXRydW5jYXRlZBgCIAEoCCKAAQoURG9jdW1lbnRTZWFyY2hSZXN1bHQSIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQSDAoEbGluZRgCIAEoBRIPCgdzbmlwcGV0GAMgASgJEiUKCmhpZ2hsaWdodHMYBCADKAsyES5jb2MudjEuVGV4dFJhbmdlIiMKFURlbGV0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCSIYChZEZWxldGVEb2N1bWVudFJlc3BvbnNlIowBChJSdW5Eb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkSEgoFcXVlcnkYAiABKAlIAIgBARIYCgtjbHVzdGVyX3VybBgDIAEoCUgBiAEBEhUKCGRhdGFiYXNlGAQgASgJSAKIAQFCCAoGX3F1ZXJ5Qg4KDF9jbHVzdGVyX3VybEILCglfZGF0YWJhc2UiSgoTUnVuRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJIlkKE09wZW5Eb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkSDgoGcmVsb2FkGAIgASgIEg8KB2NoYXRfaWQYAyABKAkSFQoNZXh0ZW5zaW9uX2tleRgEIAEoCSKCAQoUT3BlbkRvY3VtZW50UmVzcG9uc2USIgoIZG9jdW1lbnQYASABKAsyEC5jb2MudjEuRG9jdW1lbnQSCwoDdXJsGAIgASgJEg0KBWVtYmVkGAMgASgJEhMKC2luc3RhbmNlX2lkGAQgASgJEhUKDWV4dGVuc2lvbl9rZXkYBSABKAkqewoMRG9jdW1lbnRLaW5kEh0KGURPQ1VNRU5UX0tJTkRfVU5TUEVDSUZJRUQQABIaChZET0NVTUVOVF9LSU5EX0FSVElGQUNUEAESFgoSRE9DVU1FTlRfS0lORF9OT1RFEAISGAoURE9DVU1FTlRfS0lORF9DQU5WQVMQAzKBBQoPRG9jdW1lbnRTZXJ2aWNlEkwKDUxpc3REb2N1bWVudHMSHC5jb2MudjEuTGlzdERvY3VtZW50c1JlcXVlc3QaHS5jb2MudjEuTGlzdERvY3VtZW50c1Jlc3BvbnNlEkYKC0dldERvY3VtZW50EhouY29jLnYxLkdldERvY3VtZW50UmVxdWVzdBobLmNvYy52MS5HZXREb2N1bWVudFJlc3BvbnNlEk8KDlVwZGF0ZURvY3VtZW50Eh0uY29jLnYxLlVwZGF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5VcGRhdGVEb2N1bWVudFJlc3BvbnNlEk8KDkNyZWF0ZURvY3VtZW50Eh0uY29jLnYxLkNyZWF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5DcmVhdGVEb2N1bWVudFJlc3BvbnNlElIKD1NlYXJjaERvY3VtZW50cxIeLmNvYy52MS5TZWFyY2hEb2N1bWVudHNSZXF1ZXN0Gh8uY29jLnYxLlNlYXJjaERvY3VtZW50c1Jlc3BvbnNlEk8KDkRlbGV0ZURvY3VtZW50Eh0uY29jLnYxLkRlbGV0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5EZWxldGVEb2N1bWVudFJlc3BvbnNlEkYKC1J1bkRvY3VtZW50EhouY29jLnYxLlJ1bkRvY3VtZW50UmVxdWVzdBobLmNvYy52MS5SdW5Eb2N1bWVudFJlc3BvbnNlEkkKDE9wZW5Eb2N1bWVudBIbLmNvYy52MS5PcGVuRG9jdW1lbnRSZXF1ZXN0GhwuY29jLnYxLk9wZW5Eb2N1bWVudFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Document
@@ -564,6 +564,81 @@ export const RunDocumentResponseSchema: GenMessage<RunDocumentResponse> = /*@__P
   messageDesc(file_coc_v1_document, 15);
 
 /**
+ * @generated from message coc.v1.OpenDocumentRequest
+ */
+export type OpenDocumentRequest = Message<"coc.v1.OpenDocumentRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Restart the extension instead of reusing a running one.
+   *
+   * @generated from field: bool reload = 2;
+   */
+  reload: boolean;
+
+  /**
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string extension_key = 4;
+   */
+  extensionKey: string;
+};
+
+/**
+ * Describes the message coc.v1.OpenDocumentRequest.
+ * Use `create(OpenDocumentRequestSchema)` to create a new message.
+ */
+export const OpenDocumentRequestSchema: GenMessage<OpenDocumentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 16);
+
+/**
+ * @generated from message coc.v1.OpenDocumentResponse
+ */
+export type OpenDocumentResponse = Message<"coc.v1.OpenDocumentResponse"> & {
+  /**
+   * The canvas (kind CANVAS, format "copilot-extension").
+   *
+   * @generated from field: coc.v1.Document document = 1;
+   */
+  document?: Document | undefined;
+
+  /**
+   * The extension's page, when it serves one.
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string embed = 3;
+   */
+  embed: string;
+
+  /**
+   * @generated from field: string instance_id = 4;
+   */
+  instanceId: string;
+
+  /**
+   * @generated from field: string extension_key = 5;
+   */
+  extensionKey: string;
+};
+
+/**
+ * Describes the message coc.v1.OpenDocumentResponse.
+ * Use `create(OpenDocumentResponseSchema)` to create a new message.
+ */
+export const OpenDocumentResponseSchema: GenMessage<OpenDocumentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 17);
+
+/**
  * @generated from enum coc.v1.DocumentKind
  */
 export enum DocumentKind {
@@ -672,6 +747,21 @@ export const DocumentService: GenService<{
     methodKind: "unary";
     input: typeof RunDocumentRequestSchema;
     output: typeof RunDocumentResponseSchema;
+  },
+  /**
+   * OpenDocument starts (or reuses) the Copilot extension behind a canvas
+   * and returns where to show it. Either `id` (a saved extension canvas) or
+   * `chat_id` + `extension_key` (the extension's first canvas in that chat,
+   * reusing the chat's saved instance). NOT_FOUND while canvas extensions are
+   * turned off or for any other document; FAILED_PRECONDITION with the
+   * extension's message when it fails to start.
+   *
+   * @generated from rpc coc.v1.DocumentService.OpenDocument
+   */
+  openDocument: {
+    methodKind: "unary";
+    input: typeof OpenDocumentRequestSchema;
+    output: typeof OpenDocumentResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_document, 0);

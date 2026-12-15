@@ -1,5 +1,4 @@
 export { AdminClient } from './admin';
-export { CanvasesClient } from './canvases';
 export type { CommentsApi } from './comments';
 export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { ExplorerClient } from './explorer';
