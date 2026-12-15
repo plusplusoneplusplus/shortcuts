@@ -190,6 +190,16 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                             return { commits, unpushedCount: r?.unpushedCount ?? 0, upstream: r?.upstream ?? '', nextPageToken: commits.length >= (req.pageSize ?? 50) ? String(skip + commits.length) : '' };
                         };
                     }
+                    if (prop === 'blame' && typeof git.getFileBlame === 'function') {
+                        return async (req: { repoId: string; path: string }) => {
+                            const r = await (git.getFileBlame as Fn)(req.repoId, req.path) as any;
+                            if (Array.isArray(r?.commits)) {return r;} // already a BlameResponse
+                            return {
+                                lines: (r?.lines ?? []).map((l: any) => ({ sha: l.hash ?? '', text: l.text ?? '' })),
+                                commits: Object.values(r?.commits ?? {}).map(commit),
+                            };
+                        };
+                    }
                     if (prop === 'run') {
                         return async (req: { repoId: string; op: { case?: string; value?: unknown } }) => toRun(await runOn(git, req.repoId, req.op));
                     }
