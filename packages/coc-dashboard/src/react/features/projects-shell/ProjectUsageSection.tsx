@@ -216,14 +216,15 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                         return (
                                             <tr key={`${t.serverId}:${t.chatId}`} className="border-t border-[#eee] dark:border-[#333]" data-testid="project-usage-thread">
                                                 <td className="max-w-0 py-1 pr-2">
-                                                    <div className="flex min-w-0 items-baseline gap-1">
+                                                    <div className="flex min-w-0 items-baseline">
                                                         <a href={usageThreadHash(project, t, t.linkId ? linkChat.get(t.linkId) : undefined)} onClick={onClose}
                                                             className="min-w-0 truncate text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]"
                                                             title={[t.projectChat ? `${name}: ${t.title}` : name, where].filter(Boolean).join(' ')}
                                                             data-testid="project-usage-thread-name">
                                                             {name}
                                                         </a>
-                                                        {where && <span className={cn('shrink-0 whitespace-nowrap', MUTED)} data-testid="project-usage-thread-server">{where}</span>}
+                                                        {/* whitespace-pre keeps the leading space and "on ubuntu-arm" on one line. */}
+                                                        {where && <span className={cn('shrink-0 whitespace-pre', MUTED)} data-testid="project-usage-thread-server">{` ${where}`}</span>}
                                                     </div>
                                                 </td>
                                                 <td className={NUM}>{formatTokens(u.totalTokens)}</td>

@@ -121,7 +121,7 @@ describe('ProjectUsageSection', () => {
         expect(name).toHaveAttribute('title', 'A long thread title that needs the free width on ubuntu-arm');
         expect(name.className).toContain('truncate');
         expect(screen.getByTestId('project-usage-thread-server')).toHaveTextContent('on ubuntu-arm');
-        expect(screen.getByTestId('project-usage-thread-server').className).toContain('whitespace-nowrap');
+        expect(screen.getByTestId('project-usage-thread-server').className).toContain('whitespace-pre');
     });
 
     it('dates the project chat and rows that share a name', () => {
