@@ -1,4 +1,3 @@
-import type { WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useCanvasTabGuestHost, useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../../features/repo-detail/unified-right-panel/resolveChatFileLink';
@@ -16,7 +15,7 @@ import { isSourceCanvasDirectoryPath } from '../file-path-utils';
 import type { FileReference } from './file-path-preview';
 import { OPEN_CANVAS_REFERENCE_EVENT } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
-import { workspacesApi } from '../../api/workspaces';
+import { listWorkspaceRows } from '../../repos/projectRepos';
 
 const PreviewPane = lazy(() => import('../../features/repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
@@ -86,10 +85,10 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                     throw new Error('The owning remote server is unavailable.');
                 }
                 const client = workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null);
-                const result = await workspacesApi(client).list({ signal: controller.signal }) as WorkspacesResponse;
+                const workspaces = await listWorkspaceRows(client, controller.signal);
                 if (controller.signal.aborted) return;
                 const remote = parseRemoteCloneKey(ownerRoute);
-                const candidates = (result.workspaces ?? []).map(ws => ({
+                const candidates = workspaces.map(ws => ({
                     ...ws,
                     ...(remote ? { remote: { serverId: remote.serverId, cloneKey: buildRemoteCloneKey(remote.serverId, ws.id) } } : {}),
                 }));

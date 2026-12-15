@@ -23,7 +23,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import { CocClient } from '../api/coc-client';
-import { type GitInfoResponse, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type GitInfoResponse, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import {
@@ -34,7 +34,7 @@ import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
-import { workspacesApi } from '../api/workspaces';
+import { listWorkspaceRows } from './projectRepos';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status.
@@ -276,12 +276,6 @@ function isServerOnline(server: RemoteServer): server is RemoteServer & { effect
     return server.status === 'online' && typeof server.effectiveUrl === 'string' && server.effectiveUrl.length > 0;
 }
 
-function normalizeWorkspacesResponse(response: WorkspacesResponse | WorkspaceInfo[]): WorkspaceInfo[] {
-    if (Array.isArray(response)) {
-        return response;
-    }
-    return Array.isArray(response?.workspaces) ? response.workspaces : [];
-}
 
 /**
  * Split a server's raw workspace list into the repo rows the grid shows and the
@@ -354,7 +348,7 @@ async function loadOnlineSource(
     const baseUrl = server.effectiveUrl;
     try {
         const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
-        const rawWorkspaces = normalizeWorkspacesResponse(await workspacesApi(remoteClient).list() as WorkspacesResponse);
+        const rawWorkspaces = await listWorkspaceRows(remoteClient);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)

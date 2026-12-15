@@ -10,7 +10,7 @@ import { getRepoPreferences } from '../../api/repoPreferences';
 import { formatRelativeTime } from '../../utils/format';
 import { tasksFiles } from '../../tasks/tasksRpc';
 import { chatReads } from '../../api/chatReads';
-import { workspacesApi } from '../../api/workspaces';
+import { updateWorkspace } from '../../repos/repositoryService';
 
 interface RepoInfoTabProps {
     repo: RepoData;
@@ -151,7 +151,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
                         if (desc === (ws.description ?? '')) return;
                         setSavingDesc(true);
                         try {
-                            await workspacesApi(getSpaCocClient()).update(ws.id, { description: desc });
+                            await updateWorkspace(ws.id, { description: desc });
                         } finally {
                             setSavingDesc(false);
                         }
