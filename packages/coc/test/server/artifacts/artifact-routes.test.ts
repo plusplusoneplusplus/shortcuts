@@ -13,7 +13,7 @@ import type { Route } from '../../../src/server/types';
 
 const WS = 'ws';
 
-function request(handler: ReturnType<typeof createRouter>, method: string, url: string, body?: unknown): Promise<{ status: number; body: any; raw: Buffer; headers: http.IncomingHttpHeaders }> {
+function request(handler: ReturnType<typeof createRouter>, method: string, url: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<{ status: number; body: any; raw: Buffer; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
         const server = http.createServer(handler);
         server.listen(0, '127.0.0.1', () => {
@@ -21,7 +21,7 @@ function request(handler: ReturnType<typeof createRouter>, method: string, url: 
             const payload = body === undefined ? undefined : JSON.stringify(body);
             const req = http.request({
                 hostname: '127.0.0.1', port: address.port, path: url, method,
-                headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : undefined,
+                headers: { ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}), ...extraHeaders },
             }, res => {
                 const chunks: Buffer[] = [];
                 res.on('data', chunk => chunks.push(chunk));
@@ -119,6 +119,28 @@ describe('artifact records', () => {
             expect(response.headers['x-content-type-options']).toBe('nosniff');
             expect(response.headers['content-security-policy']).toBeUndefined();
             expect(response.raw.equals(PNG)).toBe(true);
+        });
+
+        it('serves an image thumbnail with a revision ETag, and 304 when it still matches', async () => {
+            const image = store.createCanvas({ workspaceId: WS, title: 'Shot', type: 'image', mimeType: 'image/png', content: PNG.toString('base64') });
+            const url = `/api/raw?root=artifact&id=${WS}&name=${image.id}&thumb=1`;
+            const first = await request(handler, 'GET', url);
+            expect(first.status).toBe(200);
+            expect(first.headers['content-type']).toBe('image/png');
+            expect(first.headers.etag).toBe('"r1"');
+            expect(first.headers['cache-control']).toBe('private, no-cache');
+            expect((await request(handler, 'GET', url, undefined, { 'If-None-Match': '"r1"' })).status).toBe(304);
+            store.updateCanvas(WS, image.id, { content: PNG.toString('base64'), editor: 'ai' });
+            const next = await request(handler, 'GET', url, undefined, { 'If-None-Match': '"r1"' });
+            expect([next.status, next.headers.etag]).toEqual([200, '"r2"']);
+        });
+
+        it('refuses a thumbnail of an image over 2 MB, and of anything but an image', async () => {
+            const big = store.createCanvas({ workspaceId: WS, title: 'Big', type: 'image', mimeType: 'image/png', content: Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64') });
+            expect((await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${big.id}&thumb=1`)).status).toBe(413);
+            expect((await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${big.id}`)).status).toBe(200);
+            const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'a' });
+            expect((await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${doc.id}&thumb=1`)).status).toBe(404);
         });
 
         it('serves HTML and SVG under a sandbox CSP that blocks the network', async () => {

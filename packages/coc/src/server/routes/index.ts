@@ -11,6 +11,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
+import {
+    archiveResolvedThreads,
+    pullRequestTaskIdsFromDatabase,
+    RESOLVED_THREAD_ARCHIVE_EVERY_MS,
+    type ResolvedThreadArchiverDeps,
+} from '../workspaces/resolved-thread-archiver';
 import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
@@ -1047,6 +1053,31 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         enabled: () => true,
         run: async () => { await reconcileChats(); },
     });
+    // Archive project threads resolved longer than chat.resolvedThreadArchive.days:
+    // shortly after start, then daily.
+    const threadArchive = () => opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive;
+    const archiveThreads = (signal: AbortSignal) => archiveResolvedThreads({
+        dataDir,
+        store: store as unknown as ResolvedThreadArchiverDeps['store'],
+        settings: () => ({
+            enabled: threadArchive()?.enabled ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.enabled,
+            days: threadArchive()?.days ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.days,
+        }),
+        readActiveIds: async workspaceId => {
+            const snapshot = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
+            return new Set([...snapshot.running, ...snapshot.queued].flatMap(task =>
+                typeof task.processId === 'string' ? [task.processId] : typeof task.id === 'string' ? [toQueueProcessId(task.id)] : []));
+        },
+        pullRequestTaskIds: taskIds => pullRequestTaskIdsFromDatabase(store.getDatabase?.(), taskIds),
+        log: message => projectChatsLog.info(message),
+    }, signal);
+    for (const when of [{ after: 60 * 1000 }, { every: RESOLVED_THREAD_ARCHIVE_EVERY_MS }]) {
+        opts.backgroundScheduler?.register({
+            id: `project-threads:archive-resolved:${'after' in when ? 'start' : 'daily'}`,
+            when,
+            run: async signal => { await archiveThreads(signal); },
+        });
+    }
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
@@ -1450,6 +1481,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
+            remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
     }
 

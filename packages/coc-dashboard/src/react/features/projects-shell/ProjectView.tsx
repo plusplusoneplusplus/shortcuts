@@ -13,6 +13,7 @@
  * project before the first send.
  */
 
+import { useProjectListStatus } from './ProjectListStatus';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -747,7 +748,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={stripArtifacts} onOpen={a => {
+            <ArtifactStrip artifacts={stripArtifacts}
+                sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
+                onOpen={a => {
                 const stored = threadFiles.find(t => t.file === a);
                 setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
             }} />
@@ -924,6 +927,8 @@ export interface ProjectChoice { selectionId: string; name: string; remote?: boo
 /** "No project" or a project, shown above a new chat's composer. */
 function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
     const value = scopeSelection(scope);
+    const list = useProjectListStatus();
+    const listProblem = choices.length === 0 && list.state !== 'ready' ? list.state : null;
     return (
         <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
             <span className="text-[#616161] dark:text-[#a0a0a0]">Project</span>
@@ -933,7 +938,11 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
                 <option value={GLOBAL_WORKSPACE_ID}>No project</option>
                 {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && <option value={value}>{scope.project.name}</option>}
                 {choices.map(c => <option key={c.selectionId} value={c.selectionId}>{c.name}</option>)}
+                {listProblem && <option disabled value="">{listProblem === 'loading' ? 'Loading projects…' : 'Projects did not load'}</option>}
             </select>
+            {listProblem === 'error' && list.retry && (
+                <button type="button" onClick={list.retry} data-testid="projects-chip-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
+            )}
         </label>
     );
 }

@@ -4,7 +4,7 @@ import { registerRawRoot } from '../raw/raw-route';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { CanvasStore, isValidCanvasId } from './canvas-store';
-import { artifactRawResponse } from '../artifacts/artifact-raw';
+import { artifactRawResponse, artifactThumbnailResponse } from '../artifacts/artifact-raw';
 import { createCanvasUpdateNotifier } from './canvas-update-notifier';
 import { CanvasMutationService } from './canvas-mutation-service';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
@@ -42,13 +42,25 @@ export function registerCanvasRoutes(
     // The artifact's content as a file: images decoded, HTML and SVG sandboxed.
     // `?download=1` adds an attachment disposition.
     // `GET /api/raw?root=artifact&id=<workspace>&name=<artifact>`.
-    registerRawRoot(routes, 'artifact', (_req, res, query) => {
+    // `&thumb=1` serves an image for a small tile: up to 2 MB, cached by revision.
+    registerRawRoot(routes, 'artifact', (req, res, query) => {
         const wsId = query.get('id') ?? '';
         const artifactId = query.get('name') ?? '';
-        if (!isValidCanvasId(artifactId)) return sendError(res, 400, 'Invalid canvas ID');
+        if (!isValidCanvasId(artifactId)) { sendError(res, 400, 'Invalid canvas ID'); return; }
         const record = store.getCanvas(wsId, artifactId);
+        if (record && query.get('thumb') === '1') {
+            const thumb = artifactThumbnailResponse(record, req.headers['if-none-match']);
+            if (thumb.status !== 200) {
+                if (thumb.status === 304) { res.writeHead(304, thumb.headers); res.end(); return; }
+                sendError(res, thumb.status, thumb.status === 413 ? 'Image too large for a thumbnail' : 'Artifact not found');
+                return;
+            }
+            res.writeHead(200, thumb.headers);
+            res.end(thumb.body);
+            return;
+        }
         const raw = record ? artifactRawResponse(record, query.get('download') === '1') : null;
-        if (!raw) return sendError(res, 404, 'Artifact not found');
+        if (!raw) { sendError(res, 404, 'Artifact not found'); return; }
         res.writeHead(200, raw.headers);
         res.end(raw.body);
     });

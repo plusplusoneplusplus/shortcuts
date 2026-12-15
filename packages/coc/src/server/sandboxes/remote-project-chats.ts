@@ -506,6 +506,14 @@ export class RemoteProjectChats {
         return link && isWatched(link) ? link.id : undefined;
     }
 
+    /** A thread of `projectId` on another server, by its chat id there. Reads stored links only. */
+    remoteThread(projectId: string, target: { processId: string; serverId?: string; workspaceId?: string }): { serverId: string; workspaceId: string; processId: string } | undefined {
+        const link = this.links.list(projectId).find(l => l.processId === target.processId && l.serverId !== LOCAL_SANDBOX_SERVER_ID
+            && (target.serverId === undefined || l.serverId === target.serverId)
+            && (target.workspaceId === undefined || l.workspaceId === target.workspaceId));
+        return link?.processId && link.workspaceId ? { serverId: link.serverId, workspaceId: link.workspaceId, processId: link.processId } : undefined;
+    }
+
     /**
      * Where a sandbox thread on a remote server lives, by its chat id on that
      * host (or the link's id): the host's URL and the chat id there.
