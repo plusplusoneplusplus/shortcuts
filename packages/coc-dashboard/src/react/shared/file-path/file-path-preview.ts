@@ -33,7 +33,9 @@ import {
     parseFilePathRef,
     recoverDashboardFileHref,
 } from '../file-path-utils';
-import { filePreviews } from '../../api/filePreviews';
+import { FileView, PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
+import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
+import { base64Of } from '../../features/chat/source-canvas/previewResponse';
 
 interface WorkspaceInfo {
     id: string;
@@ -42,42 +44,7 @@ interface WorkspaceInfo {
     baseUrl?: string;
 }
 
-interface FilePreviewResponse {
-    type?: 'file';
-    path: string;
-    fileName: string;
-    lines: string[];
-    totalLines: number;
-    truncated: boolean;
-}
-
-interface DirectoryPreviewResponse {
-    type: 'directory';
-    path: string;
-    dirName: string;
-    entries: { name: string; isDirectory: boolean }[];
-    totalEntries: number;
-    truncated: boolean;
-}
-
-interface ImagePreviewResponse {
-    type: 'image';
-    path: string;
-    fileName: string;
-    mimeType: string;
-    content: string;
-    size: number;
-}
-
-interface ImageTooLargeResponse {
-    type: 'image-too-large';
-    fileName: string;
-    size: number;
-}
-
-type PreviewResponse = (
-    FilePreviewResponse | DirectoryPreviewResponse | ImagePreviewResponse | ImageTooLargeResponse
-) & { resolvedWorkspaceId?: string };
+type PreviewResponse = FilePreview;
 
 interface CacheEntry {
     data: PreviewResponse | null;
@@ -220,8 +187,8 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
     if (projectFile?.kind === 'error') throw new Error(projectFile.message);
     if (projectFile) {
         try {
-            return await filePreviews(workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null))
-                .previewWorkspaceFile(projectFile.group.id, projectFile.absolutePath) as PreviewResponse;
+            return await fetchFilePreview(workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null),
+                projectFile.group.id, projectFile.absolutePath);
         } catch (err) {
             throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
         }
@@ -235,9 +202,8 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
     }
 
     try {
-        const preview = await filePreviews(getCocClientForWorkspace(target.wsId))
-            .previewWorkspaceFile(target.wsId, target.path) as PreviewResponse;
-        const ownerId = preview.resolvedWorkspaceId || target.wsId;
+        const preview = await fetchFilePreview(getCocClientForWorkspace(target.wsId), target.wsId, target.path);
+        const ownerId = preview.resolvedRepoId || target.wsId;
         const owner = workspaces.find((ws) => ws.id === ownerId);
         lastResolvedRootPath = owner?.rootPath ? normalizePath(owner.rootPath) : '';
         return preview;
@@ -303,14 +269,13 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
         let ownerId = target.wsId;
         if (!isAbsolutePath(filePath)) {
             // A repo-group relative ref needs the server's ordered member probe.
-            const preview = await filePreviews(getCocClientForWorkspace(ownerId))
-                .previewWorkspaceFile(ownerId, filePath) as PreviewResponse;
-            if (!('path' in preview)) {
+            const preview = await fetchFilePreview(getCocClientForWorkspace(ownerId), ownerId, filePath);
+            if (!preview.path) {
                 dispatchOpenSourceCanvas(ref);
                 return;
             }
             filePath = preview.path;
-            ownerId = preview.resolvedWorkspaceId ?? ownerId;
+            ownerId = preview.resolvedRepoId || ownerId;
         }
         const owner = workspaces.find(ws => ws.id === ownerId && !isRemoteWorkspace(ws));
         const remoteOwner = workspaces.some(ws => ws.id === ownerId && isRemoteWorkspace(ws));
@@ -319,8 +284,7 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
             return;
         }
 
-        const resolved = await filePreviews(getCocClientForWorkspace(owner.id))
-            .resolveWorkspaceHtml(owner.id, filePath);
+        const resolved = await fetchFilePreview(getCocClientForWorkspace(owner.id), owner.id, filePath, { view: FileView.HTML });
         filePath = resolved.path;
 
         const pageKey = `${ref.wsId ?? owner.id}\0${filePath}`;
@@ -648,7 +612,7 @@ function getTaskRelativePath(filePath: string): string | null {
     return null;
 }
 
-function renderPreview(data: FilePreviewResponse): void {
+function renderPreview(data: FilePreview): void {
     const tip = createTooltip();
     const gutterWidth = String(data.lines.length).length + 1;
     const rows = data.lines.map((line, i) =>
@@ -667,7 +631,7 @@ function renderPreview(data: FilePreviewResponse): void {
 
     tip.innerHTML =
         '<div class="file-preview-tooltip-header">' +
-        `<span class="file-preview-tooltip-filename">${escapeHtml(data.fileName)}</span>` +
+        `<span class="file-preview-tooltip-filename">${escapeHtml(data.name)}</span>` +
         `<span class="file-preview-tooltip-info">${gotoBtn}${data.lines.length} lines${escapeHtml(totalLabel)}</span>` +
         '</div>' +
         '<div class="file-preview-tooltip-body">' +
@@ -677,14 +641,14 @@ function renderPreview(data: FilePreviewResponse): void {
     attachBodyScrollGuard();
 }
 
-function renderDirectoryPreview(data: DirectoryPreviewResponse): void {
+function renderDirectoryPreview(data: FilePreview): void {
     const tip = createTooltip();
-    const folderCount = data.entries.filter(e => e.isDirectory).length;
-    const fileCount = data.entries.filter(e => !e.isDirectory).length;
+    const folderCount = data.entries.filter(e => e.isDir).length;
+    const fileCount = data.entries.filter(e => !e.isDir).length;
 
     const rows = data.entries.map(e =>
         '<div class="file-preview-dir-entry">' +
-        `<span class="file-preview-dir-icon">${e.isDirectory ? '\uD83D\uDCC1' : '\uD83D\uDCC4'}</span>` +
+        `<span class="file-preview-dir-icon">${e.isDir ? '\uD83D\uDCC1' : '\uD83D\uDCC4'}</span>` +
         `<span>${escapeHtml(e.name)}</span>` +
         '</div>'
     ).join('');
@@ -694,7 +658,7 @@ function renderDirectoryPreview(data: DirectoryPreviewResponse): void {
 
     tip.innerHTML =
         '<div class="file-preview-tooltip-header">' +
-        `<span class="file-preview-tooltip-filename">${escapeHtml(data.dirName)}</span>` +
+        `<span class="file-preview-tooltip-filename">${escapeHtml(data.name)}</span>` +
         `<span class="file-preview-tooltip-info">${escapeHtml(summary + totalLabel)}</span>` +
         '</div>' +
         '<div class="file-preview-tooltip-body">' +
@@ -710,15 +674,15 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function renderImagePreview(data: ImagePreviewResponse): void {
+function renderImagePreview(data: FilePreview): void {
     const tip = createTooltip();
     tip.innerHTML =
         '<div class="file-preview-tooltip-body file-preview-image-container">' +
-        `<img class="file-preview-image" src="data:${escapeHtml(data.mimeType)};base64,${data.content}" alt="${escapeHtml(data.fileName)}" />` +
+        `<img class="file-preview-image" src="data:${escapeHtml(data.mimeType)};base64,${base64Of(data.data)}" alt="${escapeHtml(data.name)}" />` +
         '</div>' +
         '<div class="file-preview-image-footer">' +
-        `<span>\uD83D\uDCC4 ${escapeHtml(data.fileName)}</span>` +
-        `<span class="file-preview-tooltip-info">${escapeHtml(formatFileSize(data.size))}</span>` +
+        `<span>\uD83D\uDCC4 ${escapeHtml(data.name)}</span>` +
+        `<span class="file-preview-tooltip-info">${escapeHtml(formatFileSize(Number(data.size)))}</span>` +
         '</div>';
 
     const img = tip.querySelector('.file-preview-image') as HTMLImageElement;
@@ -737,13 +701,13 @@ function renderImagePreview(data: ImagePreviewResponse): void {
     attachBodyScrollGuard();
 }
 
-function renderImageTooLarge(data: ImageTooLargeResponse): void {
+function renderImageTooLarge(data: FilePreview): void {
     const tip = createTooltip();
     tip.innerHTML =
         '<div class="file-preview-tooltip-body file-preview-image-container">' +
         '<div class="file-preview-image-error">' +
-        `\uD83D\uDCC4 ${escapeHtml(data.fileName)}` +
-        `<br><span class="file-preview-tooltip-info">Image too large to preview (${escapeHtml(formatFileSize(data.size))})</span>` +
+        `\uD83D\uDCC4 ${escapeHtml(data.name)}` +
+        `<br><span class="file-preview-tooltip-info">Image too large to preview (${escapeHtml(formatFileSize(Number(data.size)))})</span>` +
         '</div>' +
         '</div>';
     tip.style.display = 'block';
@@ -751,14 +715,14 @@ function renderImageTooLarge(data: ImageTooLargeResponse): void {
 }
 
 function renderResponse(data: PreviewResponse): void {
-    if (data.type === 'directory') {
+    if (data.kind === PreviewKind.DIRECTORY) {
         renderDirectoryPreview(data);
-    } else if (data.type === 'image') {
-        renderImagePreview(data as ImagePreviewResponse);
-    } else if (data.type === 'image-too-large') {
-        renderImageTooLarge(data as ImageTooLargeResponse);
+    } else if (data.kind === PreviewKind.IMAGE) {
+        renderImagePreview(data);
+    } else if (data.kind === PreviewKind.IMAGE_TOO_LARGE) {
+        renderImageTooLarge(data);
     } else {
-        renderPreview(data as FilePreviewResponse);
+        renderPreview(data);
     }
 }
 

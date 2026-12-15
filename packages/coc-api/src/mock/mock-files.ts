@@ -1,7 +1,7 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
+import { FileSchema, FileService, FileView, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type FilePreviewSchema, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
 import { mockServerFs } from './mock-server-fs';
 import { fuzzy, type MockRepo } from './mock-repo';
@@ -144,6 +144,57 @@ export function createMockFileService(
         return recursive ? sorted.flatMap(f => f.isDir ? [f, ...children(r, f.path, true)] : [f]) : sorted;
     };
 
+    function previewFile(req: { repoId: string; path: string; lines?: number }): MessageInitShape<typeof FilePreviewSchema> {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            const name = nameOf(path);
+            const text = repo.files[path];
+            if (text === undefined) {
+                const children = new Map<string, boolean>();
+                for (const p of Object.keys(repo.files).filter(p => p.startsWith(`${path}/`))) {
+                    const rest = p.slice(path.length + 1);
+                    const child = rest.split('/')[0];
+                    children.set(child, (children.get(child) ?? false) || rest.includes('/'));
+                }
+                if (children.size === 0) {throw new ConnectError('File not found', Code.NotFound);}
+                const entries = [...children].map(([n, isDir]) => ({ name: n, isDir }))
+                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
+                return { kind: PreviewKind.DIRECTORY, path, resolvedRepoId: req.repoId, name, entries: entries.slice(0, 30), totalEntries: entries.length, truncated: entries.length > 30 };
+            }
+            if (BINARY.test(path)) {throw new ConnectError('Binary files are not supported', Code.InvalidArgument);}
+            const all = text.split('\n');
+            if (all.at(-1) === '') {all.pop();}
+            const max = Math.min(req.lines ?? 20, 500);
+            return {
+                kind: PreviewKind.FILE, path, resolvedRepoId: req.repoId, name, size: BigInt(text.length),
+                lines: max === 0 ? all : all.slice(0, max), totalLines: all.length, truncated: max > 0 && all.length > max,
+                language: name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '',
+                mtimeMs: 0, ...(max === 0 ? { content: text } : {}),
+            };
+        }
+    function resolveFile(req: { repoId: string; path: string; html: boolean; identity: boolean }): MessageInitShape<typeof FilePreviewSchema> {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (req.identity) {
+                if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
+                const spelled = Object.keys(repo.files).find(p => p.toLowerCase() === path.toLowerCase());
+                if (!spelled) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
+                return { path: spelled };
+            }
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            if (req.html && !/\.html?$/i.test(path)) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            const text = repo.files[path];
+            const isDir = text === undefined && Object.keys(repo.files).some(p => p.startsWith(`${path}/`));
+            if (text === undefined && !isDir) {throw new ConnectError('File not found', Code.NotFound);}
+            if (req.html && isDir) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            return { kind: isDir ? PreviewKind.DIRECTORY : PreviewKind.FILE, path, resolvedRepoId: req.repoId, name: nameOf(path), size: BigInt(text?.length ?? 0) };
+        }
+
     return {
         listFiles(req) {
             if (req.root?.kind === RootKind.SERVER) {return mockServerFs.list(req.path, req.showHidden);}
@@ -156,6 +207,14 @@ export function createMockFileService(
             return { files: children(r, dir, req.recursive) };
         },
         getFile(req) {
+            if (req.view !== FileView.UNSPECIFIED) {
+                if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('file views take a repo root', Code.InvalidArgument);}
+                const at = { repoId: req.root.id, path: req.path };
+                return {
+                    preview: req.view === FileView.PREVIEW ? previewFile({ ...at, lines: req.lines })
+                        : resolveFile({ ...at, html: req.view === FileView.HTML, identity: req.view === FileView.IDENTITY }),
+                };
+            }
             if (req.root?.kind === RootKind.SERVER) {return mockServerFs.get(req.path);}
             const r = rootOf(req.root);
             const path = clean(req.path);
@@ -329,56 +388,6 @@ export function createMockFileService(
             rootOf(req.root);
             if (path.split('/').includes('..')) {throw new ConnectError('Invalid path: directory traversal not allowed', Code.InvalidArgument);}
             return {};
-        },
-        previewFile(req) {
-            const repo = repos[req.repoId];
-            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
-            const path = clean(req.path);
-            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
-            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
-            const name = nameOf(path);
-            const text = repo.files[path];
-            if (text === undefined) {
-                const children = new Map<string, boolean>();
-                for (const p of Object.keys(repo.files).filter(p => p.startsWith(`${path}/`))) {
-                    const rest = p.slice(path.length + 1);
-                    const child = rest.split('/')[0];
-                    children.set(child, (children.get(child) ?? false) || rest.includes('/'));
-                }
-                if (children.size === 0) {throw new ConnectError('File not found', Code.NotFound);}
-                const entries = [...children].map(([n, isDir]) => ({ name: n, isDir }))
-                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
-                return { kind: PreviewKind.DIRECTORY, path, resolvedRepoId: req.repoId, name, entries: entries.slice(0, 30), totalEntries: entries.length, truncated: entries.length > 30 };
-            }
-            if (BINARY.test(path)) {throw new ConnectError('Binary files are not supported', Code.InvalidArgument);}
-            const all = text.split('\n');
-            if (all.at(-1) === '') {all.pop();}
-            const max = Math.min(req.lines ?? 20, 500);
-            return {
-                kind: PreviewKind.FILE, path, resolvedRepoId: req.repoId, name, size: BigInt(text.length),
-                lines: max === 0 ? all : all.slice(0, max), totalLines: all.length, truncated: max > 0 && all.length > max,
-                language: name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '',
-                mtimeMs: 0, ...(max === 0 ? { content: text } : {}),
-            };
-        },
-        resolveFile(req) {
-            const repo = repos[req.repoId];
-            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
-            const path = clean(req.path);
-            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
-            if (req.identity) {
-                if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
-                const spelled = Object.keys(repo.files).find(p => p.toLowerCase() === path.toLowerCase());
-                if (!spelled) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
-                return { path: spelled };
-            }
-            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
-            if (req.html && !/\.html?$/i.test(path)) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
-            const text = repo.files[path];
-            const isDir = text === undefined && Object.keys(repo.files).some(p => p.startsWith(`${path}/`));
-            if (text === undefined && !isDir) {throw new ConnectError('File not found', Code.NotFound);}
-            if (req.html && isDir) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
-            return { isDir, path, resolvedRepoId: req.repoId, name: nameOf(path), size: BigInt(text?.length ?? 0) };
         },
         deleteRoot(req) {
             const root = req.root;

@@ -1,12 +1,12 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { EnvironmentService, RepoSetupSchema, SavedEnvironmentSchema, type RepoSetup, type SavedEnvironment } from '@plusplusoneplusplus/coc-api';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { RepoSetupSchema, SavedEnvironmentSchema, type ProjectService, type RepoSetup, type SavedEnvironment } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { EnvironmentError, EnvironmentStore, type EnvironmentRecord, type EnvironmentRepoSetup } from '../environments/environment-store';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 
-export interface EnvironmentServiceDeps {
+export interface SavedEnvironmentDeps {
     dataDir: string;
     store: ProcessStore;
     /** Tell open dashboards a project changed (a deleted environment detaches it). */
@@ -41,7 +41,11 @@ function rethrow(err: unknown): never {
 const repoMap = (repos: RepoSetup[]): Record<string, EnvironmentRepoSetup> =>
     Object.fromEntries(repos.map(repo => [repo.repoUrl, { command: repo.command, copy: repo.copy }]));
 
-export function createEnvironmentService(deps: EnvironmentServiceDeps): ServiceImpl<typeof EnvironmentService> {
+type SavedEnvironmentMethods = Pick<ServiceImpl<typeof ProjectService>,
+    'listSavedEnvironments' | 'createSavedEnvironment' | 'updateSavedEnvironment' | 'deleteSavedEnvironment'>;
+
+/** ProjectService's saved-environment methods. */
+export function createSavedEnvironmentMethods(deps: SavedEnvironmentDeps): SavedEnvironmentMethods {
     const environments = new EnvironmentStore(deps.dataDir);
 
     /** Project ids by the environment they use. */
@@ -123,8 +127,4 @@ export function createEnvironmentService(deps: EnvironmentServiceDeps): ServiceI
             return {};
         },
     };
-}
-
-export function registerEnvironmentService(router: ConnectRouter, deps: EnvironmentServiceDeps): void {
-    router.service(EnvironmentService, createEnvironmentService(deps));
 }

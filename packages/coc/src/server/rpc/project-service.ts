@@ -5,7 +5,7 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     moveProjectToFront, moveProjectToPlace, sortProjectsByOrder,
     type Repo,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
@@ -16,6 +16,7 @@ import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-age
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
+import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
@@ -51,7 +52,7 @@ export interface ProjectServiceDeps {
     onProjectsReordered?: () => void;
     /** Read the repo-group exclusive-writer flag the REST routes honour. */
     exclusiveWriter?: () => boolean;
-    /** Registered remote CoC servers, offered as environments. */
+    /** Registered remote CoC servers: where a project's chats may run (run_server_id). */
     remoteServers?: RemoteServerSource;
     /** Least time between two WatchProjects re-reads, ms. Default 2000. */
     watchIntervalMs?: number;
@@ -145,7 +146,7 @@ const UPDATABLE = new Set([
     'adopted_at',
     'archived_at',
     'color',
-    'environment_id',
+    'run_server_id',
     'icon',
     'instructions',
     'member_chats_in_repos',
@@ -281,7 +282,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             projectChatModel: toModelChoice(file.models?.orchestrator),
             threadModel: toModelChoice(file.models?.threads),
             usageLimitAutoRetry: file.usageLimitAutoRetry,
-            environmentId: file.runOn?.serverId ?? '',
+            runServerId: file.runOn?.serverId ?? '',
             savedEnvironmentId: file.environmentId ?? '',
             projectChatId: file.orchestratorProcessId ?? '',
             updatedAt: updated ? timestampFromDate(updated) : undefined,
@@ -323,22 +324,15 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         deps.onProjectsReordered?.();
     }
 
-    /** Where a project's chats can run: its own folders, a sandbox here, or a remote server. */
-    function environments() {
-        return [
-            create(EnvironmentSchema, { id: '', name: 'This computer', available: true }),
-            create(EnvironmentSchema, { id: LOCAL_SANDBOX_SERVER_ID, name: 'Sandbox on this computer', available: true }),
-            ...(deps.remoteServers?.list() ?? []).map(server => create(EnvironmentSchema, {
-                id: server.id,
-                name: server.label || server.id,
-                available: server.status !== 'failed',
-            })),
-        ];
+    /** Values run_server_id may take: '' (its own folders), a sandbox here, or a registered remote server. */
+    function isRunServer(id: string): boolean {
+        return id === '' || id === LOCAL_SANDBOX_SERVER_ID || (deps.remoteServers?.list() ?? []).some(server => server.id === id);
     }
 
     const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList),
+        ...createSavedEnvironmentMethods({ dataDir, store, onProjectChanged: deps.onProjectChanged }),
         async getProject(req) {
             return { project: await load(req.id) };
         },
@@ -351,15 +345,15 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
             if (unknownRepo) {throw new ConnectError(`repos names ${unknownRepo.id}, which is not in repo_ids`, Code.InvalidArgument);}
-            if (req.environmentId && !environments().some(e => e.id === req.environmentId)) {
-                throw new ConnectError(`unknown environment ${req.environmentId}`, Code.InvalidArgument);
+            if (!isRunServer(req.runServerId)) {
+                throw new ConnectError(`unknown server ${req.runServerId}`, Code.InvalidArgument);
             }
             try {
                 const ws = await createRepoGroup(dataDir, store, {
                     name: req.name,
                     members: req.repoIds,
                     ...repoPatches(req.repos),
-                    ...(req.environmentId ? { runOn: { serverId: req.environmentId } } : {}),
+                    ...(req.runServerId ? { runOn: { serverId: req.runServerId } } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 await deps.onProjectCreated?.(ws);
                 if (req.icon || req.color) {
@@ -404,8 +398,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const has = (p: string) => paths.includes(p);
-            if (has('environment_id') && !environments().some(e => e.id === input.environmentId)) {
-                throw new ConnectError(`unknown environment ${input.environmentId}`, Code.InvalidArgument);
+            if (has('run_server_id') && !isRunServer(input.runServerId)) {
+                throw new ConnectError(`unknown server ${input.runServerId}`, Code.InvalidArgument);
             }
             const models = has('project_chat_model') || has('thread_model')
                 ? {
@@ -433,7 +427,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(has('instructions') ? { instructions: input.instructions || null } : {}),
                     ...(models ? { models } : {}),
                     ...(has('usage_limit_auto_retry') ? { usageLimitAutoRetry: input.usageLimitAutoRetry ?? null } : {}),
-                    ...(has('environment_id') ? { runOn: input.environmentId ? { serverId: input.environmentId } : null } : {}),
+                    ...(has('run_server_id') ? { runOn: input.runServerId ? { serverId: input.runServerId } : null } : {}),
                     ...(has('notifications') ? { notifications: notificationSwitches(input.notifications) } : {}),
                     ...(has('saved_environment_id') ? { environmentId: await checkSavedEnvironment(dataDir, input.savedEnvironmentId) } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
@@ -629,10 +623,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
             }
             return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
-        },
-
-        listEnvironments() {
-            return { environments: environments() };
         },
 
         async deleteProject(req) {

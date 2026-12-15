@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/file.proto.
  */
 export const file_coc_v1_file: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb2MvdjEvZmlsZS5wcm90bxIGY29jLnYxIkAKBFJvb3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRuYW1lGAMgASgJIosCCgRGaWxlEgwKBHBhdGgYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZpc19kaXIYAyABKAgSDAoEc2l6ZRgEIAEoAxIQCghyZXZpc2lvbhgFIAEoCRIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwaW5uZWQYByABKAgSDQoFb3JkZXIYCCADKAkSDgoGc3lzdGVtGAkgASgIEhMKC2lzX2dpdF9yZXBvGA4gASgIEh4KBHRhc2sYDCABKAsyEC5jb2MudjEuVGFza0luZm8SIwoJbm90ZV9jaGF0GA0gASgLMhAuY29jLnYxLk5vdGVDaGF0IksKCE5vdGVDaGF0Eg8KB2NoYXRfaWQYASABKAkSLgoKY3JlYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiyAEKCFRhc2tJbmZvEg0KBWRlcHRoGAEgASgFEhYKDnRhc2tfcm9vdF9wYXRoGAIgASgJEhUKDWFic29sdXRlX3BhdGgYAyABKAkSFQoNcmVsYXRpdmVfcGF0aBgEIAEoCRIRCgliYXNlX25hbWUYBSABKAkSEAoIZG9jX3R5cGUYBiABKAkSDgoGc3RhdHVzGAcgASgJEhAKCGFyY2hpdmVkGAggASgIEg8KB2dyb3VwZWQYCSABKAgSDwoHY29udGV4dBgKIAEoCCKdAQoQTGlzdEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIRCglyZWN1cnNpdmUYAyABKAgSDQoFZGVwdGgYBCABKAUSFAoMc2hvd19pZ25vcmVkGAUgASgIEhMKC3Nob3dfaGlkZGVuGAcgASgIEhIKCm5vdGVfY2hhdHMYBiABKAgixgEKEUxpc3RGaWxlc1Jlc3BvbnNlEhsKBWZpbGVzGAEgAygLMgwuY29jLnYxLkZpbGUSEQoJdHJ1bmNhdGVkGAIgASgIEhEKCXJvb3RfcGF0aBgDIAEoCRIkCgdzdG9yYWdlGAQgASgLMhMuY29jLnYxLkZpbGVTdG9yYWdlEg4KBnBhcmVudBgFIAEoCRIOCgZkcml2ZXMYBiADKAkSKAoMYnJvd3NlX3Jvb3RzGAcgAygLMhIuY29jLnYxLkJyb3dzZVJvb3QiKQoKQnJvd3NlUm9vdBINCgVsYWJlbBgBIAEoCRIMCgRwYXRoGAIgASgJIkkKC0ZpbGVTdG9yYWdlEhIKCnVzZWRfYnl0ZXMYASABKAMSFwoKZnJlZV9ieXRlcxgCIAEoA0gAiAEBQg0KC19mcmVlX2J5dGVzIjoKDkdldEZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJImEKD0dldEZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUSDwoHY29udGVudBgCIAEoCRIOCgZiaW5hcnkYAyABKAgSEQoJbWltZV90eXBlGAQgASgJIm4KEUNyZWF0ZUZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJEg4KBmlzX2RpchgDIAEoCBIPCgdjb250ZW50GAQgASgJEg4KBmJpbmFyeRgFIAEoCCIwChJDcmVhdGVGaWxlUmVzcG9uc2USGgoEZmlsZRgBIAEoCzIMLmNvYy52MS5GaWxlIuoBChFVcGRhdGVGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIaCgRmaWxlGAMgASgLMgwuY29jLnYxLkZpbGUSLwoLdXBkYXRlX21hc2sYBCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEg8KB2NvbnRlbnQYBSABKAkSDgoGYmluYXJ5GAYgASgIEhUKDWJhc2VfcmV2aXNpb24YByABKAkSJgoQZGVzdGluYXRpb25fcm9vdBgIIAEoCzIMLmNvYy52MS5Sb290IjAKElVwZGF0ZUZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUiPQoRRGVsZXRlRmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkiFAoSRGVsZXRlRmlsZVJlc3BvbnNlIpECChJTZWFyY2hGaWxlc1JlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290Eg0KBXF1ZXJ5GAIgASgJEg8KB2NvbnRlbnQYAyABKAgSDAoEcGF0aBgEIAEoCRIWCg5jYXNlX3NlbnNpdGl2ZRgFIAEoCBISCgp3aG9sZV93b3JkGAYgASgIEg0KBXJlZ2V4GAcgASgIEg0KBWxpbWl0GAggASgFEhQKDHNob3dfaWdub3JlZBgJIAEoCBIUCgx0cmFja2VkX29ubHkYCiABKAgSGQoRaW5jbHVkZV91bnRyYWNrZWQYCyABKAgSDwoHaW5jbHVkZRgMIAMoCRIPCgdleGNsdWRlGA0gAygJItMBChBGaWxlU2VhcmNoUmVzdWx0EgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoBRIMCgR0ZXh0GAMgASgJEiUKCmhpZ2hsaWdodHMYBCADKAsyES5jb2MudjEuVGV4dFJhbmdlEg0KBXNjb3JlGAUgASgBEg4KBmJlZm9yZRgGIAMoCRINCgVhZnRlchgHIAMoCRISCgVncm91cBgIIAEoBUgAiAEBEg8KB3JlcG9faWQYCSABKAkSEQoJcmVwb19uYW1lGAogASgJQggKBl9ncm91cCKCAQoTU2VhcmNoRmlsZXNSZXNwb25zZRIpCgdyZXN1bHRzGAEgAygLMhguY29jLnYxLkZpbGVTZWFyY2hSZXN1bHQSEQoJdHJ1bmNhdGVkGAIgASgIEi0KB3Byb2plY3QYAyABKAsyHC5jb2MudjEuUHJvamVjdFNlYXJjaFN1bW1hcnkivwIKFFByb2plY3RTZWFyY2hTdW1tYXJ5Eg4KBnN0YXR1cxgBIAEoCRIUCgxtZW1iZXJfY291bnQYAiABKAUSHwoXc2VhcmNoYWJsZV9tZW1iZXJfY291bnQYAyABKAUSHQoVc2VhcmNoZWRfbWVtYmVyX2NvdW50GAQgASgFEiAKGHVuYXZhaWxhYmxlX21lbWJlcl9jb3VudBgFIAEoBRIbChNmYWlsZWRfbWVtYmVyX2NvdW50GAYgASgFEiwKB21lbWJlcnMYByADKAsyGy5jb2MudjEuUHJvamVjdFNlYXJjaE1lbWJlchIuCghmYWlsdXJlcxgIIAMoCzIcLmNvYy52MS5Qcm9qZWN0U2VhcmNoRmFpbHVyZRIVCg10b3RhbF9tYXRjaGVzGAkgASgFEg0KBWxpbWl0GAogASgFImMKE1Byb2plY3RTZWFyY2hNZW1iZXISDwoHcmVwb19pZBgBIAEoCRIRCglyZXBvX25hbWUYAiABKAkSFQoNdG90YWxfbWF0Y2hlcxgDIAEoBRIRCgl0cnVuY2F0ZWQYBCABKAgibgoUUHJvamVjdFNlYXJjaEZhaWx1cmUSDwoHcmVwb19pZBgBIAEoCRIWCglyZXBvX25hbWUYAiABKAlIAIgBARIOCgZyZWFzb24YAyABKAkSDwoHbWVzc2FnZRgEIAEoCUIMCgpfcmVwb19uYW1lIlwKCFJvb3RJbmZvEhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBINCgVsYWJlbBgCIAEoCRISCgppc19kZWZhdWx0GAMgASgIEhEKCXByb3RlY3RlZBgEIAEoCCI+ChBMaXN0Um9vdHNSZXF1ZXN0Eh4KBGtpbmQYASABKA4yEC5jb2MudjEuUm9vdEtpbmQSCgoCaWQYAiABKAkiTAoRTGlzdFJvb3RzUmVzcG9uc2USHwoFcm9vdHMYASADKAsyEC5jb2MudjEuUm9vdEluZm8SFgoObWF4X2FkZGl0aW9uYWwYAiABKAUiTQoRQ3JlYXRlUm9vdFJlcXVlc3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRwYXRoGAMgASgJIjQKEkNyZWF0ZVJvb3RSZXNwb25zZRIeCgRyb290GAEgASgLMhAuY29jLnYxLlJvb3RJbmZvIi8KEURlbGV0ZVJvb3RSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdCIUChJEZWxldGVSb290UmVzcG9uc2UiUQoSUHJldmlld0ZpbGVSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDAoEcGF0aBgCIAEoCRISCgVsaW5lcxgDIAEoBUgAiAEBQggKBl9saW5lcyIsCgxQcmV2aWV3RW50cnkSDAoEbmFtZRgBIAEoCRIOCgZpc19kaXIYAiABKAgi2AIKE1ByZXZpZXdGaWxlUmVzcG9uc2USIQoEa2luZBgBIAEoDjITLmNvYy52MS5QcmV2aWV3S2luZBIMCgRwYXRoGAIgASgJEhgKEHJlc29sdmVkX3JlcG9faWQYAyABKAkSDAoEbmFtZRgEIAEoCRIMCgRzaXplGAUgASgDEg0KBWxpbmVzGAYgAygJEhMKC3RvdGFsX2xpbmVzGAcgASgFEhEKCXRydW5jYXRlZBgIIAEoCBIQCghsYW5ndWFnZRgJIAEoCRIQCghtdGltZV9tcxgKIAEoARIUCgdjb250ZW50GAsgASgJSACIAQESEQoJbWltZV90eXBlGAwgASgJEgwKBGRhdGEYDSABKAwSJQoHZW50cmllcxgOIAMoCzIULmNvYy52MS5QcmV2aWV3RW50cnkSFQoNdG90YWxfZW50cmllcxgPIAEoBUIKCghfY29udGVudCJTChJSZXNvbHZlRmlsZVJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIMCgRwYXRoGAIgASgJEgwKBGh0bWwYAyABKAgSEAoIaWRlbnRpdHkYBCABKAgiaQoTUmVzb2x2ZUZpbGVSZXNwb25zZRIOCgZpc19kaXIYASABKAgSDAoEcGF0aBgCIAEoCRIYChByZXNvbHZlZF9yZXBvX2lkGAMgASgJEgwKBG5hbWUYBCABKAkSDAoEc2l6ZRgFIAEoAyLOAQoSUmVwbGFjZVRleHRSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBINCgVxdWVyeRgCIAEoCRITCgtyZXBsYWNlbWVudBgDIAEoCRIWCg5jYXNlX3NlbnNpdGl2ZRgEIAEoCBISCgp3aG9sZV93b3JkGAUgASgIEg0KBXJlZ2V4GAYgASgIEhUKDXByZXNlcnZlX2Nhc2UYByABKAgSJgoFZmlsZXMYCCADKAsyFy5jb2MudjEuUmVwbGFjZVRleHRGaWxlIksKD1JlcGxhY2VUZXh0RmlsZRIMCgRwYXRoGAEgASgJEioKB3RhcmdldHMYAiADKAsyGS5jb2MudjEuUmVwbGFjZVRleHRUYXJnZXQiWQoRUmVwbGFjZVRleHRUYXJnZXQSDAoEbGluZRgBIAEoBRIMCgR0ZXh0GAIgASgJEhQKDHN0YXJ0X2NvbHVtbhgDIAEoBRISCgplbmRfY29sdW1uGAQgASgFInEKE1JlcGxhY2VUZXh0UmVzcG9uc2USGAoQcmVwbGFjZWRfbWF0Y2hlcxgBIAEoBRIWCg5yZXBsYWNlZF9maWxlcxgCIAEoBRIoCgdza2lwcGVkGAMgAygLMhcuY29jLnYxLlJlcGxhY2VUZXh0U2tpcCJACg9SZXBsYWNlVGV4dFNraXASDAoEcGF0aBgBIAEoCRIOCgZyZWFzb24YAiABKAkSDwoHbWVzc2FnZRgDIAEoCSI9ChFSZXZlYWxGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCSIUChJSZXZlYWxGaWxlUmVzcG9uc2UqrQEKCFJvb3RLaW5kEhkKFVJPT1RfS0lORF9VTlNQRUNJRklFRBAAEhIKDlJPT1RfS0lORF9SRVBPEAESEwoPUk9PVF9LSU5EX05PVEVTEAISGwoXUk9PVF9LSU5EX1BST0pFQ1RfRklMRVMQAxITCg9ST09UX0tJTkRfVEFTS1MQBBIUChBST09UX0tJTkRfU0VSVkVSEAUSFQoRUk9PVF9LSU5EX1BST0pFQ1QQBiqYAQoLUHJldmlld0tpbmQSHAoYUFJFVklFV19LSU5EX1VOU1BFQ0lGSUVEEAASFQoRUFJFVklFV19LSU5EX0ZJTEUQARIaChZQUkVWSUVXX0tJTkRfRElSRUNUT1JZEAISFgoSUFJFVklFV19LSU5EX0lNQUdFEAMSIAocUFJFVklFV19LSU5EX0lNQUdFX1RPT19MQVJHRRAEMosHCgtGaWxlU2VydmljZRJACglMaXN0RmlsZXMSGC5jb2MudjEuTGlzdEZpbGVzUmVxdWVzdBoZLmNvYy52MS5MaXN0RmlsZXNSZXNwb25zZRI6CgdHZXRGaWxlEhYuY29jLnYxLkdldEZpbGVSZXF1ZXN0GhcuY29jLnYxLkdldEZpbGVSZXNwb25zZRJDCgpDcmVhdGVGaWxlEhkuY29jLnYxLkNyZWF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZUZpbGVSZXNwb25zZRJDCgpVcGRhdGVGaWxlEhkuY29jLnYxLlVwZGF0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLlVwZGF0ZUZpbGVSZXNwb25zZRJDCgpEZWxldGVGaWxlEhkuY29jLnYxLkRlbGV0ZUZpbGVSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZUZpbGVSZXNwb25zZRJGCgtTZWFyY2hGaWxlcxIaLmNvYy52MS5TZWFyY2hGaWxlc1JlcXVlc3QaGy5jb2MudjEuU2VhcmNoRmlsZXNSZXNwb25zZRJACglMaXN0Um9vdHMSGC5jb2MudjEuTGlzdFJvb3RzUmVxdWVzdBoZLmNvYy52MS5MaXN0Um9vdHNSZXNwb25zZRJDCgpDcmVhdGVSb290EhkuY29jLnYxLkNyZWF0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkNyZWF0ZVJvb3RSZXNwb25zZRJDCgpEZWxldGVSb290EhkuY29jLnYxLkRlbGV0ZVJvb3RSZXF1ZXN0GhouY29jLnYxLkRlbGV0ZVJvb3RSZXNwb25zZRJGCgtQcmV2aWV3RmlsZRIaLmNvYy52MS5QcmV2aWV3RmlsZVJlcXVlc3QaGy5jb2MudjEuUHJldmlld0ZpbGVSZXNwb25zZRJGCgtSZXNvbHZlRmlsZRIaLmNvYy52MS5SZXNvbHZlRmlsZVJlcXVlc3QaGy5jb2MudjEuUmVzb2x2ZUZpbGVSZXNwb25zZRJGCgtSZXBsYWNlVGV4dBIaLmNvYy52MS5SZXBsYWNlVGV4dFJlcXVlc3QaGy5jb2MudjEuUmVwbGFjZVRleHRSZXNwb25zZRJDCgpSZXZlYWxGaWxlEhkuY29jLnYxLlJldmVhbEZpbGVSZXF1ZXN0GhouY29jLnYxLlJldmVhbEZpbGVSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChFjb2MvdjEvZmlsZS5wcm90bxIGY29jLnYxIkAKBFJvb3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCRIMCgRuYW1lGAMgASgJIosCCgRGaWxlEgwKBHBhdGgYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZpc19kaXIYAyABKAgSDAoEc2l6ZRgEIAEoAxIQCghyZXZpc2lvbhgFIAEoCRIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwaW5uZWQYByABKAgSDQoFb3JkZXIYCCADKAkSDgoGc3lzdGVtGAkgASgIEhMKC2lzX2dpdF9yZXBvGA4gASgIEh4KBHRhc2sYDCABKAsyEC5jb2MudjEuVGFza0luZm8SIwoJbm90ZV9jaGF0GA0gASgLMhAuY29jLnYxLk5vdGVDaGF0IksKCE5vdGVDaGF0Eg8KB2NoYXRfaWQYASABKAkSLgoKY3JlYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiyAEKCFRhc2tJbmZvEg0KBWRlcHRoGAEgASgFEhYKDnRhc2tfcm9vdF9wYXRoGAIgASgJEhUKDWFic29sdXRlX3BhdGgYAyABKAkSFQoNcmVsYXRpdmVfcGF0aBgEIAEoCRIRCgliYXNlX25hbWUYBSABKAkSEAoIZG9jX3R5cGUYBiABKAkSDgoGc3RhdHVzGAcgASgJEhAKCGFyY2hpdmVkGAggASgIEg8KB2dyb3VwZWQYCSABKAgSDwoHY29udGV4dBgKIAEoCCKdAQoQTGlzdEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCRIRCglyZWN1cnNpdmUYAyABKAgSDQoFZGVwdGgYBCABKAUSFAoMc2hvd19pZ25vcmVkGAUgASgIEhMKC3Nob3dfaGlkZGVuGAcgASgIEhIKCm5vdGVfY2hhdHMYBiABKAgixgEKEUxpc3RGaWxlc1Jlc3BvbnNlEhsKBWZpbGVzGAEgAygLMgwuY29jLnYxLkZpbGUSEQoJdHJ1bmNhdGVkGAIgASgIEhEKCXJvb3RfcGF0aBgDIAEoCRIkCgdzdG9yYWdlGAQgASgLMhMuY29jLnYxLkZpbGVTdG9yYWdlEg4KBnBhcmVudBgFIAEoCRIOCgZkcml2ZXMYBiADKAkSKAoMYnJvd3NlX3Jvb3RzGAcgAygLMhIuY29jLnYxLkJyb3dzZVJvb3QiKQoKQnJvd3NlUm9vdBINCgVsYWJlbBgBIAEoCRIMCgRwYXRoGAIgASgJIkkKC0ZpbGVTdG9yYWdlEhIKCnVzZWRfYnl0ZXMYASABKAMSFwoKZnJlZV9ieXRlcxgCIAEoA0gAiAEBQg0KC19mcmVlX2J5dGVzIngKDkdldEZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJEh4KBHZpZXcYAyABKA4yEC5jb2MudjEuRmlsZVZpZXcSEgoFbGluZXMYBCABKAVIAIgBAUIICgZfbGluZXMihwEKD0dldEZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUSDwoHY29udGVudBgCIAEoCRIOCgZiaW5hcnkYAyABKAgSEQoJbWltZV90eXBlGAQgASgJEiQKB3ByZXZpZXcYBSABKAsyEy5jb2MudjEuRmlsZVByZXZpZXcibgoRQ3JlYXRlRmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkSDgoGaXNfZGlyGAMgASgIEg8KB2NvbnRlbnQYBCABKAkSDgoGYmluYXJ5GAUgASgIIjAKEkNyZWF0ZUZpbGVSZXNwb25zZRIaCgRmaWxlGAEgASgLMgwuY29jLnYxLkZpbGUi6gEKEVVwZGF0ZUZpbGVSZXF1ZXN0EhoKBHJvb3QYASABKAsyDC5jb2MudjEuUm9vdBIMCgRwYXRoGAIgASgJEhoKBGZpbGUYAyABKAsyDC5jb2MudjEuRmlsZRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDwoHY29udGVudBgFIAEoCRIOCgZiaW5hcnkYBiABKAgSFQoNYmFzZV9yZXZpc2lvbhgHIAEoCRImChBkZXN0aW5hdGlvbl9yb290GAggASgLMgwuY29jLnYxLlJvb3QiMAoSVXBkYXRlRmlsZVJlc3BvbnNlEhoKBGZpbGUYASABKAsyDC5jb2MudjEuRmlsZSI9ChFEZWxldGVGaWxlUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDAoEcGF0aBgCIAEoCSIUChJEZWxldGVGaWxlUmVzcG9uc2UikQIKElNlYXJjaEZpbGVzUmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDQoFcXVlcnkYAiABKAkSDwoHY29udGVudBgDIAEoCBIMCgRwYXRoGAQgASgJEhYKDmNhc2Vfc2Vuc2l0aXZlGAUgASgIEhIKCndob2xlX3dvcmQYBiABKAgSDQoFcmVnZXgYByABKAgSDQoFbGltaXQYCCABKAUSFAoMc2hvd19pZ25vcmVkGAkgASgIEhQKDHRyYWNrZWRfb25seRgKIAEoCBIZChFpbmNsdWRlX3VudHJhY2tlZBgLIAEoCBIPCgdpbmNsdWRlGAwgAygJEg8KB2V4Y2x1ZGUYDSADKAki0wEKEEZpbGVTZWFyY2hSZXN1bHQSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEgwKBHRleHQYAyABKAkSJQoKaGlnaGxpZ2h0cxgEIAMoCzIRLmNvYy52MS5UZXh0UmFuZ2USDQoFc2NvcmUYBSABKAESDgoGYmVmb3JlGAYgAygJEg0KBWFmdGVyGAcgAygJEhIKBWdyb3VwGAggASgFSACIAQESDwoHcmVwb19pZBgJIAEoCRIRCglyZXBvX25hbWUYCiABKAlCCAoGX2dyb3VwIoIBChNTZWFyY2hGaWxlc1Jlc3BvbnNlEikKB3Jlc3VsdHMYASADKAsyGC5jb2MudjEuRmlsZVNlYXJjaFJlc3VsdBIRCgl0cnVuY2F0ZWQYAiABKAgSLQoHcHJvamVjdBgDIAEoCzIcLmNvYy52MS5Qcm9qZWN0U2VhcmNoU3VtbWFyeSK/AgoUUHJvamVjdFNlYXJjaFN1bW1hcnkSDgoGc3RhdHVzGAEgASgJEhQKDG1lbWJlcl9jb3VudBgCIAEoBRIfChdzZWFyY2hhYmxlX21lbWJlcl9jb3VudBgDIAEoBRIdChVzZWFyY2hlZF9tZW1iZXJfY291bnQYBCABKAUSIAoYdW5hdmFpbGFibGVfbWVtYmVyX2NvdW50GAUgASgFEhsKE2ZhaWxlZF9tZW1iZXJfY291bnQYBiABKAUSLAoHbWVtYmVycxgHIAMoCzIbLmNvYy52MS5Qcm9qZWN0U2VhcmNoTWVtYmVyEi4KCGZhaWx1cmVzGAggAygLMhwuY29jLnYxLlByb2plY3RTZWFyY2hGYWlsdXJlEhUKDXRvdGFsX21hdGNoZXMYCSABKAUSDQoFbGltaXQYCiABKAUiYwoTUHJvamVjdFNlYXJjaE1lbWJlchIPCgdyZXBvX2lkGAEgASgJEhEKCXJlcG9fbmFtZRgCIAEoCRIVCg10b3RhbF9tYXRjaGVzGAMgASgFEhEKCXRydW5jYXRlZBgEIAEoCCJuChRQcm9qZWN0U2VhcmNoRmFpbHVyZRIPCgdyZXBvX2lkGAEgASgJEhYKCXJlcG9fbmFtZRgCIAEoCUgAiAEBEg4KBnJlYXNvbhgDIAEoCRIPCgdtZXNzYWdlGAQgASgJQgwKCl9yZXBvX25hbWUiXAoIUm9vdEluZm8SGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290Eg0KBWxhYmVsGAIgASgJEhIKCmlzX2RlZmF1bHQYAyABKAgSEQoJcHJvdGVjdGVkGAQgASgIIj4KEExpc3RSb290c1JlcXVlc3QSHgoEa2luZBgBIAEoDjIQLmNvYy52MS5Sb290S2luZBIKCgJpZBgCIAEoCSJMChFMaXN0Um9vdHNSZXNwb25zZRIfCgVyb290cxgBIAMoCzIQLmNvYy52MS5Sb290SW5mbxIWCg5tYXhfYWRkaXRpb25hbBgCIAEoBSJNChFDcmVhdGVSb290UmVxdWVzdBIeCgRraW5kGAEgASgOMhAuY29jLnYxLlJvb3RLaW5kEgoKAmlkGAIgASgJEgwKBHBhdGgYAyABKAkiNAoSQ3JlYXRlUm9vdFJlc3BvbnNlEh4KBHJvb3QYASABKAsyEC5jb2MudjEuUm9vdEluZm8iLwoRRGVsZXRlUm9vdFJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290IhQKEkRlbGV0ZVJvb3RSZXNwb25zZSIsCgxQcmV2aWV3RW50cnkSDAoEbmFtZRgBIAEoCRIOCgZpc19kaXIYAiABKAgi0AIKC0ZpbGVQcmV2aWV3EiEKBGtpbmQYASABKA4yEy5jb2MudjEuUHJldmlld0tpbmQSDAoEcGF0aBgCIAEoCRIYChByZXNvbHZlZF9yZXBvX2lkGAMgASgJEgwKBG5hbWUYBCABKAkSDAoEc2l6ZRgFIAEoAxINCgVsaW5lcxgGIAMoCRITCgt0b3RhbF9saW5lcxgHIAEoBRIRCgl0cnVuY2F0ZWQYCCABKAgSEAoIbGFuZ3VhZ2UYCSABKAkSEAoIbXRpbWVfbXMYCiABKAESFAoHY29udGVudBgLIAEoCUgAiAEBEhEKCW1pbWVfdHlwZRgMIAEoCRIMCgRkYXRhGA0gASgMEiUKB2VudHJpZXMYDiADKAsyFC5jb2MudjEuUHJldmlld0VudHJ5EhUKDXRvdGFsX2VudHJpZXMYDyABKAVCCgoIX2NvbnRlbnQizgEKElJlcGxhY2VUZXh0UmVxdWVzdBIaCgRyb290GAEgASgLMgwuY29jLnYxLlJvb3QSDQoFcXVlcnkYAiABKAkSEwoLcmVwbGFjZW1lbnQYAyABKAkSFgoOY2FzZV9zZW5zaXRpdmUYBCABKAgSEgoKd2hvbGVfd29yZBgFIAEoCBINCgVyZWdleBgGIAEoCBIVCg1wcmVzZXJ2ZV9jYXNlGAcgASgIEiYKBWZpbGVzGAggAygLMhcuY29jLnYxLlJlcGxhY2VUZXh0RmlsZSJLCg9SZXBsYWNlVGV4dEZpbGUSDAoEcGF0aBgBIAEoCRIqCgd0YXJnZXRzGAIgAygLMhkuY29jLnYxLlJlcGxhY2VUZXh0VGFyZ2V0IlkKEVJlcGxhY2VUZXh0VGFyZ2V0EgwKBGxpbmUYASABKAUSDAoEdGV4dBgCIAEoCRIUCgxzdGFydF9jb2x1bW4YAyABKAUSEgoKZW5kX2NvbHVtbhgEIAEoBSJxChNSZXBsYWNlVGV4dFJlc3BvbnNlEhgKEHJlcGxhY2VkX21hdGNoZXMYASABKAUSFgoOcmVwbGFjZWRfZmlsZXMYAiABKAUSKAoHc2tpcHBlZBgDIAMoCzIXLmNvYy52MS5SZXBsYWNlVGV4dFNraXAiQAoPUmVwbGFjZVRleHRTa2lwEgwKBHBhdGgYASABKAkSDgoGcmVhc29uGAIgASgJEg8KB21lc3NhZ2UYAyABKAkiPQoRUmV2ZWFsRmlsZVJlcXVlc3QSGgoEcm9vdBgBIAEoCzIMLmNvYy52MS5Sb290EgwKBHBhdGgYAiABKAkiFAoSUmV2ZWFsRmlsZVJlc3BvbnNlKq0BCghSb290S2luZBIZChVST09UX0tJTkRfVU5TUEVDSUZJRUQQABISCg5ST09UX0tJTkRfUkVQTxABEhMKD1JPT1RfS0lORF9OT1RFUxACEhsKF1JPT1RfS0lORF9QUk9KRUNUX0ZJTEVTEAMSEwoPUk9PVF9LSU5EX1RBU0tTEAQSFAoQUk9PVF9LSU5EX1NFUlZFUhAFEhUKEVJPT1RfS0lORF9QUk9KRUNUEAYqfAoIRmlsZVZpZXcSGQoVRklMRV9WSUVXX1VOU1BFQ0lGSUVEEAASFQoRRklMRV9WSUVXX1BSRVZJRVcQARISCg5GSUxFX1ZJRVdfU1RBVBACEhIKDkZJTEVfVklFV19IVE1MEAMSFgoSRklMRV9WSUVXX0lERU5USVRZEAQqmAEKC1ByZXZpZXdLaW5kEhwKGFBSRVZJRVdfS0lORF9VTlNQRUNJRklFRBAAEhUKEVBSRVZJRVdfS0lORF9GSUxFEAESGgoWUFJFVklFV19LSU5EX0RJUkVDVE9SWRACEhYKElBSRVZJRVdfS0lORF9JTUFHRRADEiAKHFBSRVZJRVdfS0lORF9JTUFHRV9UT09fTEFSR0UQBDL7BQoLRmlsZVNlcnZpY2USQAoJTGlzdEZpbGVzEhguY29jLnYxLkxpc3RGaWxlc1JlcXVlc3QaGS5jb2MudjEuTGlzdEZpbGVzUmVzcG9uc2USOgoHR2V0RmlsZRIWLmNvYy52MS5HZXRGaWxlUmVxdWVzdBoXLmNvYy52MS5HZXRGaWxlUmVzcG9uc2USQwoKQ3JlYXRlRmlsZRIZLmNvYy52MS5DcmVhdGVGaWxlUmVxdWVzdBoaLmNvYy52MS5DcmVhdGVGaWxlUmVzcG9uc2USQwoKVXBkYXRlRmlsZRIZLmNvYy52MS5VcGRhdGVGaWxlUmVxdWVzdBoaLmNvYy52MS5VcGRhdGVGaWxlUmVzcG9uc2USQwoKRGVsZXRlRmlsZRIZLmNvYy52MS5EZWxldGVGaWxlUmVxdWVzdBoaLmNvYy52MS5EZWxldGVGaWxlUmVzcG9uc2USRgoLU2VhcmNoRmlsZXMSGi5jb2MudjEuU2VhcmNoRmlsZXNSZXF1ZXN0GhsuY29jLnYxLlNlYXJjaEZpbGVzUmVzcG9uc2USQAoJTGlzdFJvb3RzEhguY29jLnYxLkxpc3RSb290c1JlcXVlc3QaGS5jb2MudjEuTGlzdFJvb3RzUmVzcG9uc2USQwoKQ3JlYXRlUm9vdBIZLmNvYy52MS5DcmVhdGVSb290UmVxdWVzdBoaLmNvYy52MS5DcmVhdGVSb290UmVzcG9uc2USQwoKRGVsZXRlUm9vdBIZLmNvYy52MS5EZWxldGVSb290UmVxdWVzdBoaLmNvYy52MS5EZWxldGVSb290UmVzcG9uc2USRgoLUmVwbGFjZVRleHQSGi5jb2MudjEuUmVwbGFjZVRleHRSZXF1ZXN0GhsuY29jLnYxLlJlcGxhY2VUZXh0UmVzcG9uc2USQwoKUmV2ZWFsRmlsZRIZLmNvYy52MS5SZXZlYWxGaWxlUmVxdWVzdBoaLmNvYy52MS5SZXZlYWxGaWxlUmVzcG9uc2ViBnByb3RvMw", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Root
@@ -416,6 +416,19 @@ export type GetFileRequest = Message<"coc.v1.GetFileRequest"> & {
    * @generated from field: string path = 2;
    */
   path: string;
+
+  /**
+   * @generated from field: coc.v1.FileView view = 3;
+   */
+  view: FileView;
+
+  /**
+   * PREVIEW: lines of a text file to return: default 20, 0 = all (and the
+   * whole text in preview.content), at most 500.
+   *
+   * @generated from field: optional int32 lines = 4;
+   */
+  lines?: number | undefined;
 };
 
 /**
@@ -450,6 +463,13 @@ export type GetFileResponse = Message<"coc.v1.GetFileResponse"> & {
    * @generated from field: string mime_type = 4;
    */
   mimeType: string;
+
+  /**
+   * Views other than CONTENT.
+   *
+   * @generated from field: coc.v1.FilePreview preview = 5;
+   */
+  preview?: FilePreview | undefined;
 };
 
 /**
@@ -1135,36 +1155,6 @@ export const DeleteRootResponseSchema: GenMessage<DeleteRootResponse> = /*@__PUR
   messageDesc(file_coc_v1_file, 28);
 
 /**
- * @generated from message coc.v1.PreviewFileRequest
- */
-export type PreviewFileRequest = Message<"coc.v1.PreviewFileRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string path = 2;
-   */
-  path: string;
-
-  /**
-   * Lines of a text file to return: default 20, 0 = all (and the whole text
-   * in content), at most 500.
-   *
-   * @generated from field: optional int32 lines = 3;
-   */
-  lines?: number | undefined;
-};
-
-/**
- * Describes the message coc.v1.PreviewFileRequest.
- * Use `create(PreviewFileRequestSchema)` to create a new message.
- */
-export const PreviewFileRequestSchema: GenMessage<PreviewFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 29);
-
-/**
  * @generated from message coc.v1.PreviewEntry
  */
 export type PreviewEntry = Message<"coc.v1.PreviewEntry"> & {
@@ -1184,12 +1174,12 @@ export type PreviewEntry = Message<"coc.v1.PreviewEntry"> & {
  * Use `create(PreviewEntrySchema)` to create a new message.
  */
 export const PreviewEntrySchema: GenMessage<PreviewEntry> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 30);
+  messageDesc(file_coc_v1_file, 29);
 
 /**
- * @generated from message coc.v1.PreviewFileResponse
+ * @generated from message coc.v1.FilePreview
  */
-export type PreviewFileResponse = Message<"coc.v1.PreviewFileResponse"> & {
+export type FilePreview = Message<"coc.v1.FilePreview"> & {
   /**
    * @generated from field: coc.v1.PreviewKind kind = 1;
    */
@@ -1285,85 +1275,11 @@ export type PreviewFileResponse = Message<"coc.v1.PreviewFileResponse"> & {
 };
 
 /**
- * Describes the message coc.v1.PreviewFileResponse.
- * Use `create(PreviewFileResponseSchema)` to create a new message.
+ * Describes the message coc.v1.FilePreview.
+ * Use `create(FilePreviewSchema)` to create a new message.
  */
-export const PreviewFileResponseSchema: GenMessage<PreviewFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 31);
-
-/**
- * @generated from message coc.v1.ResolveFileRequest
- */
-export type ResolveFileRequest = Message<"coc.v1.ResolveFileRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string path = 2;
-   */
-  path: string;
-
-  /**
-   * Check the path is an HTML file that may be embedded (INVALID_ARGUMENT
-   * otherwise); answers only path, its real path.
-   *
-   * @generated from field: bool html = 3;
-   */
-  html: boolean;
-
-  /**
-   * Answer only path, spelled as the repo's file system spells it.
-   *
-   * @generated from field: bool identity = 4;
-   */
-  identity: boolean;
-};
-
-/**
- * Describes the message coc.v1.ResolveFileRequest.
- * Use `create(ResolveFileRequestSchema)` to create a new message.
- */
-export const ResolveFileRequestSchema: GenMessage<ResolveFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 32);
-
-/**
- * @generated from message coc.v1.ResolveFileResponse
- */
-export type ResolveFileResponse = Message<"coc.v1.ResolveFileResponse"> & {
-  /**
-   * @generated from field: bool is_dir = 1;
-   */
-  isDir: boolean;
-
-  /**
-   * @generated from field: string path = 2;
-   */
-  path: string;
-
-  /**
-   * @generated from field: string resolved_repo_id = 3;
-   */
-  resolvedRepoId: string;
-
-  /**
-   * @generated from field: string name = 4;
-   */
-  name: string;
-
-  /**
-   * @generated from field: int64 size = 5;
-   */
-  size: bigint;
-};
-
-/**
- * Describes the message coc.v1.ResolveFileResponse.
- * Use `create(ResolveFileResponseSchema)` to create a new message.
- */
-export const ResolveFileResponseSchema: GenMessage<ResolveFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 33);
+export const FilePreviewSchema: GenMessage<FilePreview> = /*@__PURE__*/
+  messageDesc(file_coc_v1_file, 30);
 
 /**
  * @generated from message coc.v1.ReplaceTextRequest
@@ -1421,7 +1337,7 @@ export type ReplaceTextRequest = Message<"coc.v1.ReplaceTextRequest"> & {
  * Use `create(ReplaceTextRequestSchema)` to create a new message.
  */
 export const ReplaceTextRequestSchema: GenMessage<ReplaceTextRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 34);
+  messageDesc(file_coc_v1_file, 31);
 
 /**
  * Every span to rewrite in one file.
@@ -1447,7 +1363,7 @@ export type ReplaceTextFile = Message<"coc.v1.ReplaceTextFile"> & {
  * Use `create(ReplaceTextFileSchema)` to create a new message.
  */
 export const ReplaceTextFileSchema: GenMessage<ReplaceTextFile> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 35);
+  messageDesc(file_coc_v1_file, 32);
 
 /**
  * @generated from message coc.v1.ReplaceTextTarget
@@ -1485,7 +1401,7 @@ export type ReplaceTextTarget = Message<"coc.v1.ReplaceTextTarget"> & {
  * Use `create(ReplaceTextTargetSchema)` to create a new message.
  */
 export const ReplaceTextTargetSchema: GenMessage<ReplaceTextTarget> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 36);
+  messageDesc(file_coc_v1_file, 33);
 
 /**
  * @generated from message coc.v1.ReplaceTextResponse
@@ -1512,7 +1428,7 @@ export type ReplaceTextResponse = Message<"coc.v1.ReplaceTextResponse"> & {
  * Use `create(ReplaceTextResponseSchema)` to create a new message.
  */
 export const ReplaceTextResponseSchema: GenMessage<ReplaceTextResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 37);
+  messageDesc(file_coc_v1_file, 34);
 
 /**
  * @generated from message coc.v1.ReplaceTextSkip
@@ -1541,7 +1457,7 @@ export type ReplaceTextSkip = Message<"coc.v1.ReplaceTextSkip"> & {
  * Use `create(ReplaceTextSkipSchema)` to create a new message.
  */
 export const ReplaceTextSkipSchema: GenMessage<ReplaceTextSkip> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 38);
+  messageDesc(file_coc_v1_file, 35);
 
 /**
  * @generated from message coc.v1.RevealFileRequest
@@ -1565,7 +1481,7 @@ export type RevealFileRequest = Message<"coc.v1.RevealFileRequest"> & {
  * Use `create(RevealFileRequestSchema)` to create a new message.
  */
 export const RevealFileRequestSchema: GenMessage<RevealFileRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 39);
+  messageDesc(file_coc_v1_file, 36);
 
 /**
  * @generated from message coc.v1.RevealFileResponse
@@ -1578,7 +1494,7 @@ export type RevealFileResponse = Message<"coc.v1.RevealFileResponse"> & {
  * Use `create(RevealFileResponseSchema)` to create a new message.
  */
 export const RevealFileResponseSchema: GenMessage<RevealFileResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_file, 40);
+  messageDesc(file_coc_v1_file, 37);
 
 /**
  * @generated from enum coc.v1.RootKind
@@ -1651,6 +1567,64 @@ export const RootKindSchema: GenEnum<RootKind> = /*@__PURE__*/
   enumDesc(file_coc_v1_file, 0);
 
 /**
+ * What GetFile answers. Every view but the default takes a repo root (whose
+ * id may be a project id: paths then resolve against its member repos) and
+ * answers only GetFileResponse.preview. Their path is relative to the repo or
+ * absolute under the repo, a member repo, the server's data folder, the
+ * repo's task folder or the temp folder: PERMISSION_DENIED outside those,
+ * NOT_FOUND when missing.
+ *
+ * @generated from enum coc.v1.FileView
+ */
+export enum FileView {
+  /**
+   * The file and its content.
+   *
+   * @generated from enum value: FILE_VIEW_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A preview: a file's first lines (see lines), an image, or a folder's
+   * first entries. INVALID_ARGUMENT for binary files and files over 16 MiB.
+   *
+   * @generated from enum value: FILE_VIEW_PREVIEW = 1;
+   */
+  PREVIEW = 1,
+
+  /**
+   * What the path names (kind FILE or DIRECTORY, path, resolved_repo_id,
+   * name, size) without reading it.
+   *
+   * @generated from enum value: FILE_VIEW_STAT = 2;
+   */
+  STAT = 2,
+
+  /**
+   * Check the path is an HTML file that may be shown as a sandboxed preview
+   * (INVALID_ARGUMENT otherwise); answers only preview.path, its real path.
+   *
+   * @generated from enum value: FILE_VIEW_HTML = 3;
+   */
+  HTML = 3,
+
+  /**
+   * Answer only preview.path: the repo-relative path as the repo's file
+   * system spells it (case and Unicode form), for opening one buffer per
+   * file. Repo roots only.
+   *
+   * @generated from enum value: FILE_VIEW_IDENTITY = 4;
+   */
+  IDENTITY = 4,
+}
+
+/**
+ * Describes the enum coc.v1.FileView.
+ */
+export const FileViewSchema: GenEnum<FileView> = /*@__PURE__*/
+  enumDesc(file_coc_v1_file, 1);
+
+/**
  * @generated from enum coc.v1.PreviewKind
  */
 export enum PreviewKind {
@@ -1686,7 +1660,7 @@ export enum PreviewKind {
  * Describes the enum coc.v1.PreviewKind.
  */
 export const PreviewKindSchema: GenEnum<PreviewKind> = /*@__PURE__*/
-  enumDesc(file_coc_v1_file, 1);
+  enumDesc(file_coc_v1_file, 2);
 
 /**
  * FileService reads and edits files in a Root: a repo checkout, a repo's or
@@ -1709,6 +1683,11 @@ export const FileService: GenService<{
     output: typeof ListFilesResponseSchema;
   },
   /**
+   * GetFile reads a file. With a view it answers only `preview` instead, for
+   * a repo root: a preview (a file's first lines, an image, or a folder's
+   * first entries), what the path names, an HTML check, or the path's
+   * spelling on disk. See FileView.
+   *
    * @generated from rpc coc.v1.FileService.GetFile
    */
   getFile: {
@@ -1752,7 +1731,8 @@ export const FileService: GenService<{
     output: typeof DeleteFileResponseSchema;
   },
   /**
-   * SearchFiles matches file names, or with content, lines of text.
+   * SearchFiles matches file names, or with content, lines of text. Its own
+   * verb: it answers matches (lines, highlights, scores), not files.
    *
    * @generated from rpc coc.v1.FileService.SearchFiles
    */
@@ -1762,6 +1742,7 @@ export const FileService: GenService<{
     output: typeof SearchFilesResponseSchema;
   },
   /**
+   * Roots are a resource of their own: ListRoots, CreateRoot and DeleteRoot.
    * ListRoots lists the named roots of one kind for a repo (notes only): the
    * default root, task-derived roots and the repo folders added as roots.
    *
@@ -1795,37 +1776,9 @@ export const FileService: GenService<{
     output: typeof DeleteRootResponseSchema;
   },
   /**
-   * PreviewFile reads a file or folder of a repo for a preview: a file's
-   * first lines, an image, or a folder's first entries. The path is relative
-   * to the repo (a project's: to its member repos) or absolute under the repo,
-   * a member repo, the server's data folder, the repo's task folder or the
-   * temp folder. PERMISSION_DENIED outside those, NOT_FOUND when missing,
-   * INVALID_ARGUMENT for binary files and files over 16 MiB.
-   *
-   * @generated from rpc coc.v1.FileService.PreviewFile
-   */
-  previewFile: {
-    methodKind: "unary";
-    input: typeof PreviewFileRequestSchema;
-    output: typeof PreviewFileResponseSchema;
-  },
-  /**
-   * ResolveFile says what a path names (file or folder, and in which repo)
-   * without reading it, with PreviewFile's path rules. With html, it checks
-   * the file may be shown as a sandboxed HTML preview and answers its real path.
-   * With identity, it answers only path: the repo-relative path as the repo's
-   * file system spells it (case and Unicode form), for opening one buffer per file.
-   *
-   * @generated from rpc coc.v1.FileService.ResolveFile
-   */
-  resolveFile: {
-    methodKind: "unary";
-    input: typeof ResolveFileRequestSchema;
-    output: typeof ResolveFileResponseSchema;
-  },
-  /**
-   * ReplaceText rewrites the matched spans a content search returned, in a
-   * repo root. A file that changed since the search is skipped and reported.
+   * The two actions. ReplaceText rewrites the matched spans a content search
+   * returned, across files of a repo root. A file that changed since the
+   * search is skipped and reported.
    *
    * @generated from rpc coc.v1.FileService.ReplaceText
    */
@@ -1835,7 +1788,8 @@ export const FileService: GenService<{
     output: typeof ReplaceTextResponseSchema;
   },
   /**
-   * RevealFile shows a repo file in the server's OS file manager.
+   * RevealFile shows a repo file in the server's OS file manager (a side
+   * effect on the server's desktop, nothing in the file changes).
    *
    * @generated from rpc coc.v1.FileService.RevealFile
    */

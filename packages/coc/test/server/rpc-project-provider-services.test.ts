@@ -198,7 +198,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect(ConnectError.from(await move('group-gone', 0).catch(e => e)).code).toBe(Code.NotFound);
     });
 
-    it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
+    it('serves the settings sheet: repos to add, auto-continue and where chats run', async () => {
         const projects = client(ProjectService);
         await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });
         await store.registerWorkspace({ id: 'my_work', name: 'my_work', rootPath: tmpDir, virtual: true } as Parameters<ProcessStore['registerWorkspace']>[0]);
@@ -207,27 +207,26 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
             ['ws-app', 'app', 'https://github.com/o/app'],
             ['ws-docs', 'docs', ''],
         ]);
-        expect((await projects.listEnvironments({})).environments.map(e => [e.id, e.name, e.available])).toEqual([
-            ['', 'This computer', true],
-            ['local', 'Sandbox on this computer', true],
-            ['srv-box', 'Build box', true],
-            ['srv-down', 'srv-down', false],
-        ]);
         expect(a.usageLimitAutoRetry).toBeUndefined();
-        expect(a.environmentId).toBe('');
+        expect(a.runServerId).toBe('');
 
         const { project } = await projects.updateProject({
-            project: { id: a.id, usageLimitAutoRetry: false, environmentId: 'srv-box' },
-            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+            project: { id: a.id, usageLimitAutoRetry: false, runServerId: 'srv-box' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] },
         });
-        expect(project).toMatchObject({ usageLimitAutoRetry: false, environmentId: 'srv-box' });
+        expect(project).toMatchObject({ usageLimitAutoRetry: false, runServerId: 'srv-box' });
+        // Every run location is accepted: a sandbox here, or a registered server even while it is down.
+        for (const runServerId of ['local', 'srv-down']) {
+            await projects.updateProject({ project: { id: a.id, runServerId }, updateMask: { paths: ['run_server_id'] } });
+        }
+        await projects.updateProject({ project: { id: a.id, runServerId: 'srv-box' }, updateMask: { paths: ['run_server_id'] } });
         expect(readRepoGroup(tmpDir, a.id)).toMatchObject({ usageLimitAutoRetry: false, runOn: { serverId: 'srv-box' } });
 
-        const cleared = await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] } });
+        const cleared = await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['usage_limit_auto_retry', 'run_server_id'] } });
         expect(cleared.project?.usageLimitAutoRetry).toBeUndefined();
-        expect(cleared.project?.environmentId).toBe('');
+        expect(cleared.project?.runServerId).toBe('');
         expect(readRepoGroup(tmpDir, a.id)?.runOn).toBeUndefined();
-        await expect(projects.updateProject({ project: { id: a.id, environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+        await expect(projects.updateProject({ project: { id: a.id, runServerId: 'nope' }, updateMask: { paths: ['run_server_id'] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
