@@ -621,6 +621,8 @@ interface ActiveClaudeSession {
     abortController: AbortController;
     /** Pushes a message into the running turn; false once the turn can no longer take it. */
     steer?: (prompt: string) => boolean;
+    /** Ends the background tasks of an idle turn and completes it; false when not idle. */
+    stopBackgroundTasks?: () => Promise<boolean>;
 }
 
 /**
@@ -1234,6 +1236,13 @@ export class ClaudeSDKService implements ISDKService {
         // outlive it. The tree is captured at abort, while the CLI still runs.
         let cliPid: number | undefined;
         let treeCleanup: Promise<void> | undefined;
+        // Set when the user ended an idle turn's background tasks: the turn
+        // completes as a success even if the CLI exits hard while closing.
+        let backgroundTasksStopped = false;
+        // Durable rewind anchor for this turn (AC-04): the transcript uuid of
+        // the user message that opened it. Persisted onto the user turn's
+        // `sdkEventId` and later fed back to `rewindSession()`.
+        let userMessageEventId: string | undefined;
         const onTurnAbort = () => {
             if (cliPid !== undefined && !treeCleanup) treeCleanup = this.endCliProcessTree(cliPid);
         };
@@ -1311,6 +1320,22 @@ export class ClaudeSDKService implements ISDKService {
                 abortController.abort();
             },
         });
+
+        // The finished turn's result. Empty chunk signals end-of-stream; the
+        // context-window snapshot was already captured at turn end (before the
+        // input gate closed), while the subprocess could still answer.
+        const completedResult = (): IInvocationResult => {
+            options.onStreamingChunk?.('');
+            return {
+                success: true,
+                response: chunks.join(''),
+                sessionId: currentSessionId,
+                ...(tokenUsage ? { tokenUsage } : {}),
+                effectiveModel: model,
+                ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
+                ...(userMessageEventId ? { userMessageEventId } : {}),
+            } as IInvocationResult;
+        };
 
         const settleBackgroundTasks = (...ids: Array<string | undefined>) => {
             let changed = false;
@@ -1537,10 +1562,6 @@ export class ClaudeSDKService implements ISDKService {
             // the final task notification still settles the turn instead of
             // leaving it hanging until the drain cap aborts it.
             let turnTerminalSignalSeen = false;
-            // Durable rewind anchor for this turn (AC-04): the transcript uuid of
-            // the user message that opened it. Persisted onto the user turn's
-            // `sdkEventId` and later fed back to `rewindSession()`.
-            let userMessageEventId: string | undefined;
             // Narrower: an `end_turn` frame is final for the WHOLE turn, so it
             // settles the moment the last task drains. A `result` is final only
             // for its own turn — the SDK re-invokes after a background task
@@ -1578,6 +1599,18 @@ export class ClaudeSDKService implements ISDKService {
                 clearDrainCap();
                 clearPostDrainSettle();
                 await captureContextUsageThenClose();
+            };
+            // "Stop tasks" on a finished reply: end the CLI's process tree (the
+            // tasks) and complete the turn as a success instead of a Stop. The
+            // tree is captured before the input closes, while the CLI runs.
+            activeSession.stopBackgroundTasks = async () => {
+                if (settling || abortController.signal.aborted || !agentIdle || backgroundTasks.size === 0) return false;
+                backgroundTasksStopped = true;
+                if (cliPid !== undefined && !treeCleanup) treeCleanup = this.endCliProcessTree(cliPid);
+                backgroundTasks.clear();
+                emitBackgroundTasksChanged();
+                await settleNow();
+                return true;
             };
             // The turn's own work is done; only background tasks keep it open.
             const markAgentIdle = () => {
@@ -1854,21 +1887,11 @@ export class ClaudeSDKService implements ISDKService {
                 };
             }
 
-            // Empty chunk signals end-of-stream. The context-window snapshot was
-            // already captured at turn end (before the input gate closed), while
-            // the subprocess was still alive to answer the control request.
-            options.onStreamingChunk?.('');
-
-            return {
-                success: true,
-                response: chunks.join(''),
-                sessionId: currentSessionId,
-                ...(tokenUsage ? { tokenUsage } : {}),
-                effectiveModel: model,
-                ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
-                ...(userMessageEventId ? { userMessageEventId } : {}),
-            } as IInvocationResult;
+            return completedResult();
         } catch (err) {
+            // Ending the background tasks may end the CLI hard (it is part of
+            // the tree); the reply was already finished, so that is success.
+            if (backgroundTasksStopped && !abortController.signal.aborted && !idleTimedOut) return completedResult();
             this.logClaudeSDKException(err, {
                 requestedModel: options.model,
                 effectiveModel: model,
@@ -3057,6 +3080,10 @@ export class ClaudeSDKService implements ISDKService {
 
     public async steerSession(sessionId: string, prompt: string): Promise<boolean> {
         return this.sessions.get(sessionId)?.steer?.(prompt) ?? false;
+    }
+
+    public async stopBackgroundTasks(sessionId: string): Promise<boolean> {
+        return await this.sessions.get(sessionId)?.stopBackgroundTasks?.() ?? false;
     }
 
     public hasActiveSession(sessionId: string): boolean {

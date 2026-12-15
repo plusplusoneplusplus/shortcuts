@@ -133,6 +133,11 @@ export interface QueueExecutorBridge {
     isSessionAlive(processId: string): Promise<boolean>;
     cancelProcess?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
+    /**
+     * End the background tasks of a running turn whose reply is finished, so
+     * the turn completes normally. False when the turn is not in that state.
+     */
+    stopBackgroundTasks?(processId: string): Promise<boolean>;
     /** Answer a pending ask-user question. Returns true if the question was found and answered. */
     answerAskUserQuestion?(processId: string, questionId: string, answer: AskUserAnswerValue): Promise<boolean>;
     /** Skip a pending ask-user question. Returns true if the question was found and skipped. */
@@ -887,6 +892,18 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             return await dispatch();
         } catch (err) {
             getLogger().debug(LogCategory.AI, `[Bridge] Failed to steer session for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            return false;
+        }
+    }
+
+    async stopBackgroundTasks(processId: string): Promise<boolean> {
+        try {
+            const turn = this.inFlightTurns.get(processId);
+            if (!turn?.sessionId || turn.controller.signal.aborted) return false;
+            const service = this.getAiServiceForProvider(turn.provider);
+            return await service.stopBackgroundTasks?.(turn.sessionId) ?? false;
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[Bridge] Failed to stop background tasks for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             return false;
         }
     }

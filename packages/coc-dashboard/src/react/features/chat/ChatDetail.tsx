@@ -2470,13 +2470,16 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         try {
             restored = (await chatSettings(client).cancel(processId)).restoredMessages ?? [];
         } catch { /* best-effort: SSE will reflect the actual state */ }
-        // Stop drops messages still queued for the chat; put their text back in
+        // Stop drops the messages the user queued; put their text back in
         // the composer (after any draft) so nothing the user typed is lost.
         if (restored.length > 0) {
             const next = composerTextAfterStop(followUpInputRef.current, restored);
             setFollowUpInput(next);
             richTextRef.current?.setValue(next, next.length);
-            setPendingQueue([]);
+            // Only the user's own queued messages came back; ones CoC queued
+            // (thread results, relays) stay queued, so drop just these rows.
+            const restoredSet = new Set(restored);
+            setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
             addToast(stopRestoreNotice(restored.length), 'info');
         }
     }, [client, processId, addToast]);

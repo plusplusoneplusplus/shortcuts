@@ -192,6 +192,77 @@ describe('ClaudeSDKService steering', () => {
         expect(endTree).not.toHaveBeenCalled();
     });
 
+    it('Stop tasks on a finished reply ends the tree and completes the turn as a success, not a Stop', async () => {
+        const fake = makeFake([assistantText('server is up'), taskStarted('bg1'), resultMsg()], []);
+        const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown>; options?: { onProcessSpawned?: (pid: number) => void } }) => {
+            callOptions.options?.onProcessSpawned?.(4250);
+            return fake.queryFn(callOptions);
+        });
+        mockDynamicImport.mockResolvedValue({ query: queryFn });
+        const endTree = vi.spyOn(svc as unknown as { endCliProcessTree(pid: number): Promise<void> }, 'endCliProcessTree')
+            .mockResolvedValue(undefined);
+        const snapshots: Array<{ agentIdle?: boolean; backgroundTotalActive: number }> = [];
+
+        const sendP = svc.sendMessage({ prompt: 'start', onBackgroundTasksChanged: (info) => snapshots.push(info) });
+        await fake.whenPaused();
+        await flush();
+
+        await expect(svc.stopBackgroundTasks(SESSION)).resolves.toBe(true);
+        expect(endTree).toHaveBeenCalledWith(4250);
+        expect(snapshots.at(-1)).toMatchObject({ backgroundTotalActive: 0, agentIdle: false });
+        // The turn is settling: nothing more joins it.
+        await expect(svc.steerSession(SESSION, 'late')).resolves.toBe(false);
+
+        fake.release();
+        const result = await sendP;
+        expect(result.success).toBe(true);
+        expect(result.response).toBe('server is up');
+    });
+
+    it('Stop tasks reports success even when ending the tree kills the CLI mid-stream', async () => {
+        const reachedPause = deferred();
+        const gate = deferred();
+        const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown> }) => {
+            void (async () => { for await (const _ of callOptions.prompt) { /* drain */ } })();
+            return {
+                [Symbol.asyncIterator]() {
+                    return (async function* () {
+                        yield assistantText('done');
+                        yield taskStarted('bg1');
+                        yield resultMsg();
+                        reachedPause.resolve();
+                        await gate.promise;
+                        throw new Error('Claude Code process terminated by signal SIGTERM');
+                    })();
+                },
+                return: async (v?: unknown) => ({ done: true as const, value: v }),
+            };
+        });
+        mockDynamicImport.mockResolvedValue({ query: queryFn });
+        vi.spyOn(svc as unknown as { endCliProcessTree(pid: number): Promise<void> }, 'endCliProcessTree').mockResolvedValue(undefined);
+
+        const sendP = svc.sendMessage({ prompt: 'start' });
+        await reachedPause.promise;
+        await flush();
+        await expect(svc.stopBackgroundTasks(SESSION)).resolves.toBe(true);
+        gate.resolve();
+        const result = await sendP;
+        expect(result.success).toBe(true);
+        expect(result.response).toBe('done');
+    });
+
+    it('Stop tasks is refused while the agent is still working, so the caller stops the turn normally', async () => {
+        const fake = makeFake([assistantText('working'), taskStarted('bg1')], [resultMsg(), taskNotification('bg1'), { type: 'system', subtype: 'session_state_changed', state: 'idle' }]);
+        mockDynamicImport.mockResolvedValue({ query: fake.queryFn });
+        const sendP = svc.sendMessage({ prompt: 'start' });
+        await fake.whenPaused();
+        await flush();
+        await expect(svc.stopBackgroundTasks(SESSION)).resolves.toBe(false);
+        await expect(svc.stopBackgroundTasks('no-such-session')).resolves.toBe(false);
+        fake.release();
+        await sendP;
+    });
+
     it('returns false for an unknown session', async () => {
         await expect(svc.steerSession('no-such-session', 'hello')).resolves.toBe(false);
     });

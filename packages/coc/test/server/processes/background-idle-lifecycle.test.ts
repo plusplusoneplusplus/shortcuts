@@ -11,9 +11,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SqliteProcessStore, type AIProcess, type PendingMessage, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import { formatResidualTasksStatus, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { canSteerPendingMessage, steerPendingMessagesWhileIdle } from '../../../src/server/processes/idle-pending-delivery';
-import { cancelConversation } from '../../../src/server/processes/cancel-conversation';
+import { cancelConversation, isUserTypedPendingMessage } from '../../../src/server/processes/cancel-conversation';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
-import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+import { BackgroundTasksRegistry, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
 
 function runningProcess(id: string, extra: Partial<AIProcess> = {}): AIProcess {
@@ -95,21 +95,75 @@ describe('steerPendingMessagesWhileIdle', () => {
 });
 
 describe('Stop with queued messages', () => {
-    it('returns the queued text (oldest first) instead of dropping it silently', async () => {
+    const THREAD_RESULT = '<coc-thread-result>\nThread "Fix login" finished: PR #12 opened.\n</coc-thread-result>';
+    const stopBridge = (store: SqliteProcessStore, id: string, extra: Record<string, unknown> = {}) => ({
+        cancelProcess: vi.fn(async () => { await store.updateProcess(id, { status: 'cancelled' }); }),
+        getTask: vi.fn(() => undefined),
+        findTaskByProcessId: vi.fn(() => undefined),
+        ...extra,
+    }) as unknown as QueueExecutorBridge;
+
+    it('tells typed messages from ones CoC queued itself', () => {
+        expect(isUserTypedPendingMessage(pending('a', 'typed'))).toBe(true);
+        expect(isUserTypedPendingMessage(pending('r1', THREAD_RESULT, { relayRequestId: 'r1' }))).toBe(false);
+        expect(isUserTypedPendingMessage(pending('b', 'from a chat', { relayFrom: { source: 'chat', chatId: 'c9' } as PendingMessage['relayFrom'] }))).toBe(false);
+        for (const source of ['cron', 'wakeup', 'trigger']) {
+            expect(isUserTypedPendingMessage(pending('c', 'automation', { context: { source } }))).toBe(false);
+        }
+    });
+
+    it('hands back only what the user typed and keeps CoC messages queued without starting a turn', async () => {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         await store.addProcess(runningProcess('p5'));
         await store.appendPendingMessage('p5', pending('m1', 'raw one', { displayContent: 'please also fix the docs' }));
-        await store.appendPendingMessage('p5', pending('m2', 'and run lint'));
-        const bridge = {
-            cancelProcess: vi.fn(async () => { await store.updateProcess('p5', { status: 'cancelled' }); }),
-            getTask: vi.fn(() => undefined),
-            findTaskByProcessId: vi.fn(() => undefined),
-        } as unknown as QueueExecutorBridge;
+        await store.appendPendingMessage('p5', pending('r1', THREAD_RESULT, { relayRequestId: 'r1' }));
+        await store.appendPendingMessage('p5', pending('a1', 'PR auto-fix: CI failed', { context: { source: 'trigger', triggerId: 't', deliveryId: 'd' } }));
+        const bridge = stopBridge(store, 'p5', { enqueue: vi.fn(), steerProcess: vi.fn() });
 
         const result = await cancelConversation(store, bridge, 'p5');
 
-        expect(result).toMatchObject({ cancelled: true, status: 'cancelled', restoredMessages: ['please also fix the docs', 'and run lint'] });
-        expect((await store.getProcess('p5'))?.pendingMessages ?? []).toEqual([]);
+        expect(result).toMatchObject({ cancelled: true, status: 'cancelled', restoredMessages: ['please also fix the docs'] });
+        expect((await store.getProcess('p5'))?.pendingMessages?.map(m => m.id)).toEqual(['r1', 'a1']);
+        expect((bridge as unknown as { enqueue: ReturnType<typeof vi.fn> }).enqueue).not.toHaveBeenCalled();
+        // A second Stop finds nothing of the user's to stop.
+        const again = await cancelConversation(store, bridge, 'p5');
+        expect(again.cancelled).toBe(false);
+        expect((await store.getProcess('p5'))?.pendingMessages?.map(m => m.id)).toEqual(['r1', 'a1']);
+    });
+
+    it('with only background tasks left, ends the tasks and lets the turn complete instead of stopping it', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(runningProcess('p9'));
+        await store.appendPendingMessage('p9', pending('m1', 'typed while waiting', { images: ['data:image/png;base64,AA=='] }));
+        backgroundTasksRegistry.record('p9', {
+            backgroundAgents: [], backgroundShells: [{ id: 's1', description: 'coc serve --port 4917' }],
+            backgroundTotalActive: 1, backgroundWaitingForDrain: true, agentIdle: true,
+        });
+        const stopBackgroundTasks = vi.fn().mockResolvedValue(true);
+        const bridge = stopBridge(store, 'p9', { stopBackgroundTasks });
+        try {
+            const result = await cancelConversation(store, bridge, 'p9');
+            expect(result).toMatchObject({ cancelled: true, backgroundTasksStopped: true, status: 'running' });
+            expect(stopBackgroundTasks).toHaveBeenCalledWith('p9');
+            expect((bridge as unknown as { cancelProcess: ReturnType<typeof vi.fn> }).cancelProcess).not.toHaveBeenCalled();
+            const proc = await store.getProcess('p9');
+            expect(proc?.status).toBe('running'); // never 'cancelling' or 'cancelled'
+            // Queued messages drain when the turn completes, as usual.
+            expect(proc?.pendingMessages?.map(m => m.id)).toEqual(['m1']);
+            expect(result.restoredMessages).toBeUndefined();
+        } finally {
+            backgroundTasksRegistry.clear('p9');
+        }
+    });
+
+    it('falls back to a normal Stop when the turn is not idle on background tasks', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(runningProcess('p10'));
+        const stopBackgroundTasks = vi.fn().mockResolvedValue(true);
+        const bridge = stopBridge(store, 'p10', { stopBackgroundTasks });
+        const result = await cancelConversation(store, bridge, 'p10');
+        expect(stopBackgroundTasks).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ cancelled: true, status: 'cancelled' });
     });
 });
 

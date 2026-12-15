@@ -45,13 +45,7 @@ import { pendingMessageTask } from './queued-pending-message';
 import { truncateDisplayName } from '../shared/queue-utils';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
-import { backgroundTasksRegistry } from '../streaming/background-tasks-registry';
-
-/** True when the chat's running turn has finished its reply and only background tasks remain. */
-function agentIdleOnBackgroundTasks(processId: string): boolean {
-    const snapshot = backgroundTasksRegistry.get(processId);
-    return snapshot?.agentIdle === true && snapshot.backgroundTotalActive > 0;
-}
+import { isAgentIdleOnBackgroundTasks as agentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
