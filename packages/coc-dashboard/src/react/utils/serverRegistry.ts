@@ -7,9 +7,11 @@
 import { ConnectError } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
+    createRemoteServerFacade,
     RemoteServerKind as Kind,
     RemoteServerService,
     RemoteServerStatus as Status,
+    type CherryPickTransferRequestJson,
     type RemoteServer as RemoteServerMessage,
     type RemoteServerHealth as RemoteServerHealthMessage,
 } from '@plusplusoneplusplus/coc-api';
@@ -171,6 +173,15 @@ async function rpc<T>(owner: ServerRegistryOwner | undefined, call: (client: Ret
 
 function clientFor(owner: ServerRegistryOwner | undefined) {
     return createRpcClient(RemoteServerService, owner ?? { apiBase: getApiBase() });
+}
+
+/**
+ * Cross-clone cherry-pick: this server exports the commits from the source
+ * (this server or a remote) and applies them on the target. A refusal on the
+ * target (dirty tree, conflicts, repo-mismatch) throws GitRunError.
+ */
+export function cherryPickTransfer(request: CherryPickTransferRequestJson) {
+    return createRemoteServerFacade(clientFor(undefined)).cherryPickTransfer(request);
 }
 
 const LEGACY_REGISTRY_KEY = 'coc-remote-servers';

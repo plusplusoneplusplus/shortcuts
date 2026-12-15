@@ -75,24 +75,33 @@ export async function startSecondaryServer(): Promise<SecondaryServer> {
     };
 }
 
-/** Register `remoteUrl` on `serverUrl` as a `url`-kind remote server. */
+/** Register `remoteUrl` on `serverUrl` as a `url`-kind remote server (RemoteServerService). */
 export async function registerRemoteServer(
     serverUrl: string,
     label: string,
     remoteUrl: string,
 ): Promise<{ id: string; status?: string }> {
-    const res = await request(`${serverUrl}/api/servers`, {
+    const res = await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/AddRemoteServer`, {
         method: 'POST',
-        body: JSON.stringify({ kind: 'url', label, url: remoteUrl }),
+        body: JSON.stringify({ kind: 'REMOTE_SERVER_KIND_URL', label, address: remoteUrl }),
     });
-    expect(res.status, `POST /api/servers -> ${res.body}`).toBe(201);
-    return JSON.parse(res.body) as { id: string; status?: string };
+    expect(res.status, `AddRemoteServer -> ${res.body}`).toBe(200);
+    const { server } = JSON.parse(res.body) as { server: { id: string; status?: string } };
+    return { id: server.id, status: statusWord(server.status) };
 }
+
+/** Remove a registered remote server; missing ones are ignored. */
+export async function removeRemoteServer(serverUrl: string, id: string): Promise<void> {
+    await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/RemoveRemoteServer`, { method: 'POST', body: JSON.stringify({ id }) });
+}
+
+/** `REMOTE_SERVER_STATUS_ONLINE` -> `online`. */
+const statusWord = (status: string | undefined) => (status ?? '').replace(/^REMOTE_SERVER_STATUS_/, '').toLowerCase();
 
 /** Runtime status the primary server currently reports for a registered remote. */
 export async function remoteServerStatus(serverUrl: string, id: string): Promise<string> {
-    const res = await request(`${serverUrl}/api/servers`);
+    const res = await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/ListRemoteServers`, { method: 'POST', body: '{}' });
     if (res.status !== 200) return '';
-    const list = JSON.parse(res.body) as Array<{ id: string; status?: string }>;
-    return String(list.find(s => s.id === id)?.status ?? '');
+    const { servers = [] } = JSON.parse(res.body) as { servers?: Array<{ id: string; status?: string }> };
+    return statusWord(servers.find(s => s.id === id)?.status);
 }

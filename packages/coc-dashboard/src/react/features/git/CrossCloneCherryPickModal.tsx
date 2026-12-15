@@ -14,6 +14,7 @@ import {
 } from './crossCloneCherryPickTargets';
 import { GitRunError } from '@plusplusoneplusplus/coc-api';
 import { gitApi } from '../../api/git';
+import { cherryPickTransfer } from '../../utils/serverRegistry';
 
 interface CrossCloneCherryPickModalProps {
     open: boolean;
@@ -175,7 +176,7 @@ export function CrossCloneCherryPickModal({
                 setResult(response);
                 onApplied?.(response);
             } else {
-                const response = await getSpaCocClient().servers.cherryPickTransfer({
+                const response = await cherryPickTransfer({
                     source: {
                         serverId: LOCAL_COC_SERVER_ID,
                         workspaceId: sourceWorkspaceId,
@@ -188,8 +189,9 @@ export function CrossCloneCherryPickModal({
                     },
                 });
                 setResultServerLabel(response.target.server.label || selectedTarget.server.label);
-                setResult(response.result);
-                onApplied?.(response.result);
+                const applied = response.result as GitPatchApplyResponse;
+                setResult(applied);
+                onApplied?.(applied);
             }
         } catch (error) {
             setApplyError(getApplyErrorMessage(error, commits.length));

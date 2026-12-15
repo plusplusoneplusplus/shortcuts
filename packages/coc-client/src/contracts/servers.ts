@@ -1,10 +1,3 @@
-import type {
-  GitOpCommitMetadata,
-  GitOpServerMetadata,
-  GitOpWorkspaceMetadata,
-  GitPatchApplyResponse,
-} from './git';
-
 export type RemoteServerKind = 'url' | 'devtunnel' | 'ssh';
 export type RemoteServerRuntimeStatus = 'idle' | 'connecting' | 'online' | 'offline' | 'failed';
 
@@ -90,38 +83,3 @@ export interface RemoteServerRestartResponse {
   message?: string;
 }
 
-export interface CherryPickTransferEndpoint {
-  serverId?: string | null;
-  workspaceId: string;
-}
-
-export interface CherryPickTransferRequest {
-  source: CherryPickTransferEndpoint & {
-    /** Single commit (back-compat). Provide this or `commitHashes`. */
-    commitHash?: string;
-    /** Range of commits, ordered oldest-first. Provide this or `commitHash`. */
-    commitHashes?: string[];
-  };
-  target: CherryPickTransferEndpoint & {
-    stashAndContinue?: boolean;
-  };
-}
-
-export interface CherryPickTransferResponse {
-  success: true;
-  source: {
-    server: GitOpServerMetadata;
-    workspace: GitOpWorkspaceMetadata;
-    commit: GitOpCommitMetadata;
-    /** Present when a range was transferred; ordered oldest-first. */
-    commits?: GitOpCommitMetadata[];
-    normalizedRemoteUrl: string | null;
-  };
-  target: {
-    server: GitOpServerMetadata;
-    workspace: GitOpWorkspaceMetadata;
-    branch: string | null;
-    head?: string;
-  };
-  result: GitPatchApplyResponse;
-}
