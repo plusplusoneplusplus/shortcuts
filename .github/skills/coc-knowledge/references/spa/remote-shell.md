@@ -65,9 +65,7 @@ identity — group name only, no provider badge, no `⧉N`, none of which descri
 
 ### Pinned scope segments
 
-`features.pinnedScopes` (runtime `pinnedScopesEnabled`, `isPinnedScopesEnabled()`, hook
-`usePinnedScopesEnabled`; on by default, only meaningful with `scopeSwitcher`) adds
-user-pinned segments between the virtual scopes and the workspace chip, bracketed by
+The switcher shows user-pinned segments between the virtual scopes and the workspace chip, bracketed by
 `scope-pin-divider` on each side. A pin renders as `scope-segment` with
 `data-scope="pin"`, `data-pin-id`, `data-pin-kind`, an unread badge
 (`scope-pin-unseen-badge`), the shared pop-out icon, the shared right-click menu, and

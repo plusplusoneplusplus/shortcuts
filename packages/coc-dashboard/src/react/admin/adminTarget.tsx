@@ -1,9 +1,7 @@
 /**
  * adminTarget — the machine whose server-owned settings Desktop Admin edits.
  *
- * Gated by `features.adminMachineSwitch` (on by default; an explicit false
- * opts out) in the desktop shell,
- * `AdminTargetProvider` keeps an in-memory selection that starts on the
+ * In the desktop shell, `AdminTargetProvider` keeps an in-memory selection that starts on the
  * connected server every time the Admin dialog mounts. Server-owned Admin
  * code reads its transport from `useAdminServer()`; each selection gets its
  * own scoped `CocClient` whose reads are aborted when the selection changes
@@ -40,7 +38,6 @@ import {
     getHostname,
     getRawApiBase,
     getWsPath,
-    isAdminMachineSwitchEnabled,
     isServersEnabled,
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
@@ -347,7 +344,7 @@ function unavailableAccess(label: string): AdminServerAccess {
 export function AdminTargetProvider({ children }: { children: ReactNode }) {
     // Anchored to the connected server and read once per open, so selecting a
     // remote (or saving its features) cannot remove the selector mid-session.
-    const [enabled] = useState(() => isAdminMachineSwitchEnabled() && isDesktopShell());
+    const [enabled] = useState(() => isDesktopShell());
     if (!enabled) return readEffortTierSettingsTarget()?.baseUrl
         ? <div role="alert" className="p-4">Configure tiers on the owning server. Remote Admin is unavailable in this client.</div>
         : <>{children}</>;

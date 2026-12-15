@@ -31,7 +31,6 @@ import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import { usePromptAutocomplete } from '../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../hooks/usePromptAutocompleteEnabled';
 import { mergeGhostSources, useWordHint } from '../hooks/useWordHint';
-import { useComposerWordHintEnabled } from '../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../hooks/useChatPromptHistory';
 import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAiControls';
 import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
@@ -161,11 +160,10 @@ export function EnqueueDialog() {
         surface: 'queue',
     });
     // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
     const wordHint = useWordHint({
         text: prompt,
         cursorPos: promptCursorPos,
-        enabled: composerWordHintEnabled && !submitting && !slashCommands.menuVisible,
+        enabled: !submitting && !slashCommands.menuVisible,
     });
     const ghost = mergeGhostSources(prompt, autocomplete, wordHint);
 

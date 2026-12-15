@@ -41,7 +41,6 @@ import { useModifierKey } from '../../hooks/ui/useModifierKey';
 import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
 import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
-import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useWarmClientStatus } from './hooks/useWarmClientStatus';
 import { WarmIndicatorDot } from './WarmIndicatorDot';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
@@ -550,13 +549,11 @@ export function FollowUpInputArea({
         surface: 'follow-up',
     });
     // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
     const wordHint = useWordHint({
         text: followUpInput,
         cursorPos: followUpCursorPos,
         enabled:
-            composerWordHintEnabled
-            && !inputDisabled
+            !inputDisabled
             && !slashCommands.menuVisible
             && !(modelCommand?.modelMenuVisible ?? false),
     });

@@ -13,15 +13,12 @@
  * The answer never enters a chat thread and is not saved: it is a one-shot
  * side-note that lives in this component's state.
  *
- * The whole layer is gated behind the same admin `features.quickAskSidenotes`
- * flag as chat side-notes and is a no-op without a `workspaceId`, so it is always
- * safe to mount.
+ * The layer is a no-op without a `workspaceId`, so it is always safe to mount.
  */
 
 import { useCallback, useMemo } from 'react';
 import { quickAskApi } from '../../../../api/quickAsk';
 import { useCloneBaseUrl } from '../../../../repos/cloneRouting';
-import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskPill } from '../../../chat/quick-ask/QuickAskPill';
 import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
@@ -53,7 +50,7 @@ function newId(): string {
 }
 
 export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuickAskLayerProps) {
-    const enabled = useQuickAskSidenotesEnabled() && !!workspaceId;
+    const enabled = !!workspaceId;
 
     const baseUrl = useCloneBaseUrl(workspaceId);
     const owner = useMemo(() => ({ workspaceId, baseUrl, pdfUrl, enabled }), [workspaceId, baseUrl, pdfUrl, enabled]);

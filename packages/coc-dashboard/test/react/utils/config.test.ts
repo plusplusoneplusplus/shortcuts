@@ -10,23 +10,17 @@ import {
     getCommitChatLensDormantMode,
     isAutoAgentProviderRoutingEnabled,
     isCommitChatLensEnabled,
-    isComposerWordHintEnabled,
-    isQuickSwitcherEnabled,
     isDreamsEnabled,
     isExplorerDeleteEnabled,
     isExplorerEditorTabsEnabled,
     isFeatureEnabled,
     isBrowserBackgroundControlEnabled,
-    isBrowserTabShortcutsEnabled,
     isChatScopedBrowserTabsEnabled,
     isBrowserFavoritesEnabled,
     getBrowserSearchEngine,
     isFileBlameEnabled,
     isFileHistoryEnabled,
-    isRailManualRefreshEnabled,
-    isRailStatusActionsEnabled,
     isServersEnabled,
-    isSchedulerDelayHintEnabled,
     isSentinelEnabled,
 } from '../../../src/react/utils/config';
 
@@ -36,11 +30,8 @@ afterEach(() => {
 });
 
 describe.each([
-    ['railManualRefreshEnabled', isRailManualRefreshEnabled],
-    ['railStatusActionsEnabled', isRailStatusActionsEnabled],
     ['explorerDeleteEnabled', isExplorerDeleteEnabled],
     ['explorerEditorTabsEnabled', isExplorerEditorTabsEnabled],
-    ['schedulerDelayHintEnabled', isSchedulerDelayHintEnabled],
 ] as const)('%s default-on behavior', (flag, isEnabled) => {
     it('enables an absent setting with or without bootstrap config', () => {
         expect(isEnabled()).toBe(true);
@@ -197,31 +188,6 @@ describe('isDreamsEnabled', () => {
     it('returns true when dreamsEnabled is explicitly true', () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', dreamsEnabled: true };
         expect(isDreamsEnabled()).toBe(true);
-    });
-});
-
-describe('isComposerWordHintEnabled', () => {
-    it('defaults to true when composerWordHintEnabled is omitted', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isComposerWordHintEnabled()).toBe(true);
-    });
-
-    it('returns false only when explicitly disabled', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', composerWordHintEnabled: false };
-        expect(isComposerWordHintEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ composerWordHintEnabled: true });
-        expect(isComposerWordHintEnabled()).toBe(true);
-    });
-});
-
-describe('isQuickSwitcherEnabled', () => {
-    it('is on unless explicitly disabled', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isQuickSwitcherEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ quickSwitcherEnabled: false });
-        expect(isQuickSwitcherEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ quickSwitcherEnabled: true });
-        expect(isQuickSwitcherEnabled()).toBe(true);
     });
 });
 
@@ -382,12 +348,3 @@ describe('file blame runtime flag', () => {
     });
 });
 
-describe('browser tab shortcuts runtime flag', () => {
-    it('defaults on, turns off only for an explicit false and follows live updates', () => {
-        expect(isBrowserTabShortcutsEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: false });
-        expect(isBrowserTabShortcutsEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
-        expect(isBrowserTabShortcutsEnabled()).toBe(true);
-    });
-});

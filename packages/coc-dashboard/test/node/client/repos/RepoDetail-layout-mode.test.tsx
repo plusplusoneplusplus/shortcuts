@@ -143,8 +143,6 @@ vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
     isSessionContextAttachmentsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isPullRequestsEnabled: () => false,
-    isRailStatusActionsEnabled: () => false,
-
     isSchedulesInScheduledSlideEnabled: () => false,
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
