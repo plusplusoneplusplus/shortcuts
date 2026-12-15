@@ -158,6 +158,7 @@ describe('POST /api/processes/:id/turns/:turnIndex/rewind', () => {
         const routes: Route[] = [];
         registerApiProcessRoutes({
             routes,
+            chatMessageRoutes: routes,
             store,
             bridge,
             dataDir: '/tmp/test-coc',

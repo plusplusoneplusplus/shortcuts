@@ -4,7 +4,7 @@ import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
@@ -631,6 +631,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
             const paths = req.updateMask?.paths ?? [];
+            if (paths.includes('note')) {
+                const notePath = req.chat.note?.path ?? '';
+                if (!notePath) {throw new ConnectError('note.path is required', Code.InvalidArgument);}
+                if (notePath.startsWith('/') || notePath.split(/[\\/]/).includes('..')) {throw new ConnectError('notePath must be a relative path inside the notes root', Code.InvalidArgument);}
+                target.note = create(ChatNoteSchema, { path: notePath, title: req.chat.note?.title || (notePath.split('/').pop() ?? notePath).replace(/\.md$/, '') });
+                if (paths.length === 1) {return { chat: store.touch(target) };}
+            }
             if (paths.includes('project_id') && paths.includes('repo_id')) {throw new ConnectError('move to a project or a repo, not both', Code.InvalidArgument);}
             if (paths.includes('repo_id') && req.chat.repoId !== target.repoId) {
                 const moved = create(ChatSchema, { ...clone(ChatSchema, target), id: store.id('chat'), projectId: '', kind: ChatKind.CHAT, parentChatId: '', repoId: req.chat.repoId, state: ChatState.IDLE });
@@ -692,7 +699,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const previous = store.sentFor(req.idempotencyKey);
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
-            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
+            const optionImages = Array.isArray(req.options?.images) ? req.options.images.length : 0;
+            if (!req.text.trim() && req.attachments.length === 0 && optionImages === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             skillsOrThrow(target.repoId, req.skills);
             const attachments = keptAttachments(req.attachments);
             if (req.model) {target.model = req.model;}
@@ -704,7 +712,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 });
                 queuedAttachments.set(queued.id, attachments);
                 target.queued.push(queued);
-                const result = { message: create(MessageSchema, { id: queued.id, chatId: target.id, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }], attachments }), chat: store.touch(target) };
+                const result = { message: create(MessageSchema, { id: queued.id, chatId: target.id, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }], attachments }), chat: store.touch(target), delivery: { delivery: 'queued' } };
                 store.rememberSent(req.idempotencyKey, result);
                 return result;
             }
@@ -712,7 +720,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.data.messages.push(message);
             store.emit({ message });
             if (req.mode) {target.mode = req.mode;}
-            const result = { message, chat: store.touch(target, { preview: req.text.slice(0, 120) }) };
+            const steered = target.state === ChatState.WORKING;
+            const result = { message, chat: store.touch(target, { preview: req.text.slice(0, 120) }), delivery: { delivery: steered ? 'steered' : 'queued' } };
             store.rememberSent(req.idempotencyKey, result);
             // A steer joins the running turn; otherwise a new turn starts.
             if (target.state !== ChatState.WORKING) {startReply(target, req.text);}

@@ -9,6 +9,7 @@ import {
     browserDemoTabRef, buildBrowserDemoAttachment, clearBrowserDemoEdits, describeBrowserDemoStep, getBrowserDemoEdits, looksLikeSecret,
     setBrowserDemoEdits, type BrowserDemoEdits,
 } from './browser-demo-review';
+import { chatMessages } from '../../api/chatMessages';
 
 export interface BrowserDemoReviewProps {
     demoId: string;
@@ -84,7 +85,7 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
         setPending(true);
         setError(null);
         try {
-            await client.processes.sendMessage(draft.owner.processId, {
+            await chatMessages(client).sendMessage(draft.owner.processId, {
                 content: browserDemoMessageContent(edits, attachment),
                 deliveryMode: 'enqueue',
                 browserDemo: { inputAllowed: false },

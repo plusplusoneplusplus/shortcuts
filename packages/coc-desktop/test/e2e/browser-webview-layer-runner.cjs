@@ -97,11 +97,16 @@ const renderer = buildSync({
 
 const annotationRequests = [];
 const server = createServer((req, res) => {
-    if (req.method === 'POST' && req.url.startsWith('/api/processes/')) {
+    if (req.method === 'POST' && req.url === '/rpc/coc.v1.ChatService/SendMessage') {
         let body = '';
         req.on('data', data => { body += data; });
         req.on('end', () => {
-            annotationRequests.push({ url: req.url, body: JSON.parse(body) });
+            // Recorded in the old message-route shape: the composer body travels as `options`.
+            const sent = JSON.parse(body);
+            annotationRequests.push({
+                url: `/api/processes/${sent.chatId}/message?workspace=${encodeURIComponent(sent.workspaceId ?? '')}`,
+                body: { content: sent.text, ...(sent.options ?? {}) },
+            });
             res.setHeader('content-type', 'application/json');
             res.end('{}');
         });

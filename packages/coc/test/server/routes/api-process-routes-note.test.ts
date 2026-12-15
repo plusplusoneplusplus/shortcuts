@@ -111,6 +111,7 @@ describe('POST /api/processes/:id/note', () => {
         const routes: Route[] = [];
         registerApiProcessRoutes({
             routes,
+            chatMessageRoutes: routes,
             store,
             dataDir,
             gitOpsStore: {} as any,

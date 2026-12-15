@@ -24,6 +24,7 @@ import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
 import { chatSettings } from '../../../api/chatSettings';
 import { promoteToRalph } from '../../../api/ralphStart';
+import { chatMessages } from '../../../api/chatMessages';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -587,7 +588,7 @@ export function useSendMessage({
             // pending queue entry — the server is the source of truth.
             // Routed to the chat's clone (AC-07).
             try {
-                const response = await messageClient.processes.sendMessage(
+                const response = await chatMessages(messageClient).sendMessage(
                     processId,
                     messageRequest,
                     ownerQuery,
@@ -646,7 +647,7 @@ export function useSendMessage({
 
         try {
             // Idle chat: start the streaming follow-up against the chat's clone (AC-07).
-            await messageClient.processes.sendMessage(
+            await chatMessages(messageClient).sendMessage(
                 processId,
                 messageRequest,
                 ownerQuery,

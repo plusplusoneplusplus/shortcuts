@@ -14,7 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
 
@@ -81,7 +82,7 @@ describe('Buffered follow-up turn order (regression)', () => {
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);
@@ -137,7 +138,7 @@ describe('Buffered follow-up turn order (regression)', () => {
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);
@@ -207,7 +208,7 @@ describe('Buffered follow-up turn order (regression)', () => {
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);
@@ -259,7 +260,7 @@ describe('Buffered follow-up turn order (regression)', () => {
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);

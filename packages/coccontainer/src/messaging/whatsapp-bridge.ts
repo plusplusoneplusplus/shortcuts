@@ -535,14 +535,13 @@ export class WhatsAppBridge {
             }
 
             if (isFollowUp) {
-                const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
-                const url = `${agentAddr}/api/processes/${processId}/message${wsParam}`;
-                console.log(`[whatsapp-bridge] Sending follow-up to ${url}`);
+                const url = `${agentAddr}/rpc/coc.v1.ChatService/SendMessage`;
+                console.log(`[whatsapp-bridge] Sending follow-up to ${processId} on ${agentAddr}`);
                 const res = await fetch(url, {
                     signal,
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: msg.text }),
+                    headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' },
+                    body: JSON.stringify({ chatId: processId, text: msg.text, workspaceId: workspaceId ?? '', deliveryOnly: true }),
                 });
                 if (!res.ok) {
                     console.error(`[whatsapp-bridge] Follow-up failed: ${res.status}`);

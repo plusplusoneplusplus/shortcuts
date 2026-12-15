@@ -26,6 +26,7 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { InteractiveTable, tableToCsv } from '../../shared/InteractiveTable';
 import { KustoChart, numericColumnNames, seriesColor } from './KustoChart';
 import { canvasesApi } from '../../api/canvases';
+import { chatMessages } from '../../api/chatMessages';
 
 export interface KustoViewProps {
     workspaceId: string;
@@ -226,7 +227,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
         setAskError(null);
         setAskSent(false);
         try {
-            await client.processes.sendMessage(
+            await chatMessages(client).sendMessage(
                 canvas.processId,
                 { content: buildKustoAskAiMessage(query, instruction, canvas.id), mode: 'autopilot' },
                 { workspace: workspaceId },

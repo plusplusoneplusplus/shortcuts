@@ -114,6 +114,7 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
         const routes: Route[] = [];
         registerApiProcessRoutes({
             routes,
+            chatMessageRoutes: routes,
             store,
             bridge,
             dataDir: '/tmp/test-coc',

@@ -1092,12 +1092,10 @@ export class TeamsBridge {
 
         try {
             if (isFollowUp) {
-                const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
-                const apiPath = `/api/processes/${processId}/message${wsParam}`;
-                const res = await this.fetchFromAgent(agentId, apiPath, {
+                const res = await this.fetchFromAgent(agentId, '/rpc/coc.v1.ChatService/SendMessage', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content: msg.text }),
+                    headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' },
+                    body: JSON.stringify({ chatId: processId, text: msg.text, workspaceId: workspaceId ?? '', deliveryOnly: true }),
                 });
                 if (!res.ok) {
                     console.error(`[teams-bridge] Follow-up failed: ${res.status}`);

@@ -16,6 +16,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedConversationTurns, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 import { openMoreMenuTimestamp } from './helpers/message-menu';
+import { connectError, routeSendMessage } from './fixtures/chat-rpc';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -918,13 +919,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 500
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.fulfill({
-                    status: 500,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Internal server error' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.fulfill(connectError('internal', 'Internal server error', 500)));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Follow-up');
@@ -949,13 +944,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 410 (session expired)
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.fulfill({
-                    status: 410,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'session_expired', message: 'Session has ended.' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.fulfill(connectError('failed_precondition', 'Session has ended.', 410, 'SESSION_EXPIRED')));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Expired');
@@ -988,9 +977,7 @@ test.describe('Queue Task Conversation – Error Handling', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to abort (simulate network error)
-            await page.route(url => url.pathname === `/api/processes/queue_${taskId}/message`, (route) => {
-                route.abort('connectionfailed');
-            });
+            await routeSendMessage(page, `queue_${taskId}`, (route) => route.abort('connectionfailed'));
 
             // Send follow-up
             await page.fill('[data-testid="activity-chat-input"]', 'Network fail');
