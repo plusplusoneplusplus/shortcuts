@@ -4,7 +4,7 @@ import { PendingTaskPayload, MetaRow, FilePathValue } from './PendingTaskPayload
 import { useQueue } from '../contexts/QueueContext';
 import { QueuedTaskProvider, useQueueDetailsOwner } from './QueuedTaskProvider';
 import { ProviderBadge, getTaskProviderBadgeProvider } from '../features/chat/ProviderBadge';
-import { queueApi } from '../api/queue';
+import { readResolvedPrompt } from '../queue/queueRpc';
 
 export interface PendingTaskInfoPanelProps {
     task: any;
@@ -32,7 +32,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
         setResolvedPrompt(null);
         if (!task?.id || !client) return;
         let cancelled = false;
-        queueApi(client).resolvedPrompt(task.id)
+        readResolvedPrompt(client, task.id)
             .then((data: any) => { if (!cancelled && data) setResolvedPrompt(data); })
             .catch(() => { /* non-fatal */ });
         return () => { cancelled = true; };

@@ -21,7 +21,7 @@ import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { skillsApi } from '../api/skills';
 import { tasksFiles } from '../tasks/tasksRpc';
-import { queueApi } from '../api/queue';
+import { enqueueTask } from '../queue/queueRpc';
 
 export interface BulkFollowPromptDialogProps {
     wsId: string;
@@ -163,7 +163,7 @@ export function BulkFollowPromptDialog({ wsId, folder, onClose }: BulkFollowProm
                 if (model) body.config = { model };
 
                 try {
-                    await queueApi(getSpaCocClient()).enqueue(body);
+                    await enqueueTask(getSpaCocClient(), body);
                     succeeded++;
                 } catch {
                     failed++;
