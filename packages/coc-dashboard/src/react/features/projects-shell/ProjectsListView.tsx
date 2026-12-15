@@ -38,10 +38,9 @@ function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
     const parts = projectStatusParts(status);
     if (parts.length === 0) {return null;}
     return (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
-            {parts.map((part, i) => (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
+            {parts.map(part => (
                 <span key={part.key} className="flex items-center gap-1.5 whitespace-nowrap" data-testid={`projects-list-card-${part.key}`}>
-                    {i > 0 && <span aria-hidden="true">·</span>}
                     {part.key === 'working' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                     {part.key === 'needs-you' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#c27c0e]" />}
                     <span className={part.key === 'needs-you' ? 'font-semibold text-[#9a5b00] dark:text-[#e0a040]' : undefined}>{part.text}</span>
