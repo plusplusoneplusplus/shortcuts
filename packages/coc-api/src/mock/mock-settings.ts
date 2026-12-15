@@ -5,6 +5,7 @@ import {
     SettingDefinitionSchema, SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType,
     type SettingDefinition, type SettingScope,
 } from '../gen/coc/v1/setting_pb';
+import { createMockAccounts } from './mock-accounts';
 
 const value = (json: JsonValue) => fromJson(ValueSchema, json);
 
@@ -91,6 +92,7 @@ export function createMockSettingService(definitions: SettingDefinition[]): Serv
     });
 
     return {
+        ...createMockAccounts(),
         listSettingDefinitions: (req) => ({
             definitions: definitions
                 .filter(d => !req.scope || d.scopes.includes(req.scope))

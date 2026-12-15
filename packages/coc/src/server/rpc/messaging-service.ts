@@ -13,6 +13,8 @@ import {
     chatIdFromStore, storeConversationId,
     type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
 } from '../messaging/teams-chats-runtime';
+import { createMessagingConnectionRpcs } from './messaging-connections';
+import type { Route } from '../types';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -120,7 +122,11 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
     });
 }
 
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): ServiceImpl<typeof MessagingService> {
+/**
+ * `connectionRoutes` is the private table the Teams/WhatsApp messaging
+ * handlers register into (rpc/messaging-connections.ts).
+ */
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connectionRoutes?: readonly Route[]): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
         id: m.messageId,
         conversationId: m.chatId,
@@ -209,6 +215,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     };
 
     const impl: ServiceImpl<typeof MessagingService> = {
+        ...createMessagingConnectionRpcs(connectionRoutes),
         async getMessagingStatus() {
             await deps.refreshStatus();
             const status = deps.status;

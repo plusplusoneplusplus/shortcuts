@@ -1,0 +1,194 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+
+// Connected GitHub and Azure DevOps accounts. SettingService serves them
+// (ListAccounts ... DeleteAccount); tokens never leave the server.
+
+enum AccountProvider {
+  ACCOUNT_PROVIDER_UNSPECIFIED = 0;
+  ACCOUNT_PROVIDER_GITHUB = 1;
+  ACCOUNT_PROVIDER_ADO = 2;
+}
+
+enum AccountSource {
+  ACCOUNT_SOURCE_UNSPECIFIED = 0;
+  ACCOUNT_SOURCE_OAUTH = 1;
+  ACCOUNT_SOURCE_PAT = 2;
+  ACCOUNT_SOURCE_GH_CLI = 3;
+  ACCOUNT_SOURCE_AZURE_CLI = 4;
+}
+
+message Account {
+  string id = 1;
+  AccountProvider provider = 2;
+  string host = 3;
+  string login = 4;
+  string display_name = 5;
+  string avatar_url = 6;
+  AccountSource source = 7;
+  // Azure DevOps: the Entra tenant.
+  string tenant = 8;
+  repeated string scopes = 9;
+  // The token stopped working; sign in again.
+  bool needs_sign_in = 10;
+  // The host's default account.
+  bool is_default = 11;
+}
+
+// Repos whose remote URL matches `pattern` (a glob such as "github.com/acme/*")
+// use the account `login`.
+message AccountRule {
+  string pattern = 1;
+  string login = 2;
+}
+
+enum AccountBindingScope {
+  ACCOUNT_BINDING_SCOPE_UNSPECIFIED = 0;
+  ACCOUNT_BINDING_SCOPE_REPO = 1;
+  ACCOUNT_BINDING_SCOPE_PROJECT = 2;
+}
+
+// One repo or project uses the account `login` on `host`.
+message AccountBinding {
+  AccountBindingScope scope = 1;
+  // Repo or project id.
+  string key = 2;
+  string host = 3;
+  // Empty clears the binding (UpdateAccounts).
+  string login = 4;
+}
+
+// An account the local Azure CLI is signed in to.
+message AzureCliAccount {
+  string upn = 1;
+  string tenant = 2;
+  string subscription = 3;
+  string label = 4;
+  bool is_active = 5;
+}
+
+enum AccountSignInState {
+  ACCOUNT_SIGN_IN_STATE_UNSPECIFIED = 0;
+  ACCOUNT_SIGN_IN_STATE_STARTING = 1;
+  // Waiting for the user to enter `user_code` at `verification_uri`.
+  ACCOUNT_SIGN_IN_STATE_WAITING = 2;
+  ACCOUNT_SIGN_IN_STATE_DONE = 3;
+  ACCOUNT_SIGN_IN_STATE_FAILED = 4;
+}
+
+// A device-code sign-in in progress (GitHub OAuth or `az login`).
+message AccountSignIn {
+  string id = 1;
+  AccountProvider provider = 2;
+  string host = 3;
+  AccountSignInState state = 4;
+  string user_code = 5;
+  string verification_uri = 6;
+  // Milliseconds since the epoch.
+  int64 expires_at = 7;
+  // DONE: the account signed in.
+  Account account = 8;
+  // FAILED: why.
+  string error = 9;
+}
+
+message AccountImportFailure {
+  string host = 1;
+  string login = 2;
+  string error = 3;
+}
+
+message ListAccountsRequest {
+  // Re-check every GitHub token first (sets needs_sign_in).
+  bool verify = 1;
+  // Also list the accounts the local Azure CLI holds.
+  bool azure_cli = 2;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+  repeated AccountRule rules = 2;
+  repeated AccountBinding bindings = 3;
+  // False when the server has no GitHub OAuth App (tokens still work).
+  bool github_sign_in = 4;
+  repeated AzureCliAccount azure_cli_accounts = 5;
+  // azure_cli: why the Azure CLI could not be read.
+  string azure_cli_error = 6;
+}
+
+message CreateAccountRequest {
+  message GitHubToken {
+    string token = 1;
+    // Empty = github.com.
+    string host = 2;
+  }
+  message AzureCli {
+    string upn = 1;
+    string tenant = 2;
+  }
+  message GitHubSignIn {
+    string host = 1;
+  }
+  message AzureCliSignIn {}
+  message GitHubCliImport {}
+  oneof source {
+    GitHubToken github_token = 1;
+    // An account the Azure CLI already holds.
+    AzureCli azure_cli = 2;
+    // Starts a device-code sign-in; poll GetAccountSignIn.
+    GitHubSignIn github_sign_in = 3;
+    // Runs `az login --use-device-code`; poll GetAccountSignIn.
+    AzureCliSignIn azure_cli_sign_in = 4;
+    // Copies every account the GitHub CLI (gh) is signed in to.
+    GitHubCliImport github_cli_import = 5;
+  }
+}
+
+message CreateAccountResponse {
+  // github_token, azure_cli.
+  Account account = 1;
+  // github_sign_in, azure_cli_sign_in.
+  AccountSignIn sign_in = 2;
+  // github_cli_import.
+  repeated Account imported = 3;
+  repeated AccountImportFailure failed = 4;
+}
+
+message GetAccountSignInRequest {
+  string id = 1;
+}
+
+message GetAccountSignInResponse {
+  AccountSignIn sign_in = 1;
+}
+
+message DeleteAccountSignInRequest {
+  string id = 1;
+}
+
+message DeleteAccountSignInResponse {}
+
+message UpdateAccountsRequest {
+  // "rules": replace all rules. "binding": set or clear one binding.
+  // "default_account_id": make that account its host's default.
+  google.protobuf.FieldMask update_mask = 1;
+  repeated AccountRule rules = 2;
+  AccountBinding binding = 3;
+  string default_account_id = 4;
+}
+
+message UpdateAccountsResponse {
+  repeated Account accounts = 1;
+  repeated AccountRule rules = 2;
+  repeated AccountBinding bindings = 3;
+  bool github_sign_in = 4;
+}
+
+message DeleteAccountRequest {
+  string id = 1;
+}
+
+message DeleteAccountResponse {}

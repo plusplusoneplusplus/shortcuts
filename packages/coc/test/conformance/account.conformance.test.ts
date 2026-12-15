@@ -1,0 +1,50 @@
+/**
+ * SettingService account checks and ExtensionService MCP sign-in checks that
+ * change nothing on the host: adding a GitHub token or signing in needs
+ * GitHub, so the happy paths stay in test/server/accounts/rpc-accounts.test.ts
+ * and test/server/mcp-oauth/rpc-mcp-auth.test.ts.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { AccountBindingScope, ExtensionService, McpAuthStatus, SettingService } from '@plusplusoneplusplus/coc-api';
+import { conformanceTargets, type ConformanceTarget } from './targets';
+import { expectCode } from './helpers';
+
+describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factory) => {
+    let t: ConformanceTarget;
+    beforeAll(async () => { t = await factory.start(); });
+    afterAll(async () => { await t?.close(); });
+
+    it('lists no accounts on a fresh data directory', async () => {
+        const answer = await t.client(SettingService).listAccounts({});
+        if (t.isolated) {expect(answer.accounts).toEqual([]);}
+        else {expect(Array.isArray(answer.accounts)).toBe(true);}
+    });
+
+    it('validates account writes before touching anything', async () => {
+        const settings = t.client(SettingService);
+        await expectCode(settings.createAccount({}), Code.InvalidArgument);
+        await expectCode(settings.createAccount({ source: { case: 'githubToken', value: { token: ' ', host: '' } } }), Code.InvalidArgument);
+        await expectCode(settings.createAccount({ source: { case: 'azureCli', value: { upn: '', tenant: '' } } }), Code.InvalidArgument);
+        await expectCode(settings.updateAccounts({}), Code.InvalidArgument);
+        await expectCode(settings.updateAccounts({ updateMask: { paths: ['binding'] }, binding: { scope: AccountBindingScope.REPO } }), Code.InvalidArgument);
+    });
+
+    it('answers not_found for unknown accounts and sign-ins', async () => {
+        const settings = t.client(SettingService);
+        await expectCode(settings.deleteAccount({ id: 'github:github.com:nobody-here' }), Code.NotFound);
+        await expectCode(settings.updateAccounts({ updateMask: { paths: ['default_account_id'] }, defaultAccountId: 'github:github.com:nobody-here' }), Code.NotFound);
+        await expectCode(settings.getAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
+        await expectCode(settings.deleteAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
+    });
+
+    it('lists MCP sign-ins and refuses bad ones', async () => {
+        const ext = t.client(ExtensionService);
+        const { requests } = await ext.listMcpAuthRequests({ status: McpAuthStatus.PENDING });
+        if (t.isolated) {expect(requests).toEqual([]);}
+        await expectCode(ext.createMcpAuthRequest({}), Code.InvalidArgument);
+        await expectCode(ext.getMcpAuthRequest({ id: 'mcp-auth-unknown' }), Code.NotFound);
+        await expectCode(ext.deleteMcpAuthRequest({ id: 'mcp-auth-unknown' }), Code.NotFound);
+        await expectCode(ext.updateMcpAuthRequest({ id: 'mcp-auth-unknown', status: McpAuthStatus.COMPLETED }), Code.NotFound);
+    });
+});

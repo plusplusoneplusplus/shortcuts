@@ -1,3 +1,8 @@
+/**
+ * WhatsApp messaging connection handlers, registered into a PRIVATE route
+ * table that MessagingService runs in process (rpc/messaging-connections.ts);
+ * none of them is on the HTTP router.
+ */
 import { sendError, sendJSON } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
