@@ -380,6 +380,8 @@ export interface ProcessIndexEntry {
     pendingAskUserCount?: number;
     /** Open decision cards (`request_decision`) waiting on the user. */
     openDecisionCount?: number;
+    /** Summaries only: the pending usage-limit retry (`metadata.usageLimitRetry`): when it fires and when the provider says the limit ends. */
+    usageLimitRetry?: { firesAt: string; resetsAt?: string };
     /**
      * In-progress `/compact` lifecycle, forwarded from the process metadata
      * (`GenericProcessMetadata.compaction`). Lets list/sidebar views bucket a

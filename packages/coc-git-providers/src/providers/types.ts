@@ -23,10 +23,16 @@ export interface Comment {
     url?: string;
 }
 
+/**
+ * A thread's state. GitHub only has `active` and `resolved`; ADO also has
+ * `wont-fix`, `closed`, `by-design` and `pending`.
+ */
+export type CommentThreadStatus = 'active' | 'resolved' | 'wont-fix' | 'closed' | 'by-design' | 'pending';
+
 export interface CommentThread {
     id: number | string;
     comments: Comment[];
-    status: 'active' | 'resolved' | 'closed' | 'unknown';
+    status: CommentThreadStatus | 'unknown';
     createdAt: Date;
     threadContext?: {
         /** Repository-relative path for file-scoped review comments. */
@@ -68,8 +74,12 @@ export interface NewReviewComment extends ReviewCommentPosition {
     body: string;
 }
 
-/** `approve`, `request-changes` (ADO: "waiting for author") or `comment` (no vote). */
-export type ReviewEvent = 'approve' | 'request-changes' | 'comment';
+/**
+ * `approve`, `request-changes` (ADO: "waiting for author") or `comment` (no
+ * vote). ADO also takes `approve-with-suggestions`, `reject` and `reset-vote`
+ * (back to no vote); GitHub refuses those.
+ */
+export type ReviewEvent = 'approve' | 'request-changes' | 'comment' | 'approve-with-suggestions' | 'reject' | 'reset-vote';
 
 export interface SubmitReviewInput {
     event: ReviewEvent;

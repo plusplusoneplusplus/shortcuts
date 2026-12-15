@@ -208,6 +208,17 @@ describe('Inbox row details, as the Threads panel shows them', () => {
         ]);
     });
 
+    it('shows a usage-limit wait as Waiting with its retry time, not as Failed', () => {
+        const rows = buildInbox([
+            { id: 'wait', workspaceId: 'group-coc', status: 'failed', usageLimitRetryAt: '2026-12-14T09:07:00Z', lastReplyPreview: 'Error: usage limit', activityAt: '2026-12-14T05:00:00Z' },
+            { id: 'fail', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: 'Error: boom', activityAt: '2026-12-14T04:00:00Z' },
+        ], NOW, [{ project: coc, links: [link('thread', { chatStatus: 'failed', usageLimitRetryAt: ts('2026-12-14T09:07:00Z') })] }]);
+        expect(rows.map(r => [r.key, r.state])).toEqual([
+            ['fail', 'failed'], ['group-coc|sandbox:thread', 'limited'], ['wait', 'limited'],
+        ]);
+        expect(rows[2].preview).toMatch(/^Retries at /);
+    });
+
     it('leaves the preview empty when the only line is the where note', () => {
         const [row] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('gone', { online: false })] }]);
         expect(row.preview).toBe('');

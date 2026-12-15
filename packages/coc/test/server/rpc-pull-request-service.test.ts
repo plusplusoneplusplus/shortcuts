@@ -34,7 +34,8 @@ describe('Connect RPC: PullRequestService', () => {
             threads: answer('threads'), reviewers: answer('reviewers'), commits: answer('commits'), checks: answer('checks'),
             setAutoMerge: answer('setAutoMerge'), list: answer('list'), get: answer('get'), diff: answer('diff'), fileDiff: answer('fileDiff'),
             submitReview: answer('submitReview'), createReviewThread: answer('createReviewThread'), replyToThread: answer('replyToThread'),
-            setThreadResolved: answer('setThreadResolved'), checkLog: answer('checkLog'), merge: answer('merge'),
+            setThreadResolved: answer('setThreadResolved'), setThreadStatus: answer('setThreadStatus'),
+            setReviewerRequired: answer('setReviewerRequired'), checkLog: answer('checkLog'), merge: answer('merge'),
             viewerIsAuthor: answer('viewerIsAuthor'),
         } as PullRequestActions;
         const handleRpc = createRpcHandler(router => registerPullRequestService(router, { actions }));
@@ -167,8 +168,32 @@ describe('Connect RPC: PullRequestService', () => {
         const { comment } = await client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: 'ok' });
         expect([comment?.id, comment?.body, comment?.createdAt?.seconds]).toEqual(['42', 'ok', BigInt(Date.parse('2026-12-01T00:00:00Z') / 1000)]);
         await client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', resolved: true });
-        expect(actionCalls.slice(1)).toEqual([['replyToThread', 'ws1', '3', '41', 'ok'], ['setThreadResolved', 'ws1', '3', '41', true]]);
+        await client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', status: 'wont-fix' });
+        expect(actionCalls.slice(1)).toEqual([
+            ['replyToThread', 'ws1', '3', '41', 'ok'],
+            ['setThreadStatus', 'ws1', '3', '41', 'resolved'],
+            ['setThreadStatus', 'ws1', '3', '41', 'wont-fix'],
+        ]);
+        await expect(client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        answers.threads = { threads: [{ id: 5, status: 'by-design', comments: [] }, { id: 6, status: 'pending', comments: [] }] };
+        const states = (await client().listReviewThreads({ repoId: 'ws1', number: 3 })).threads.map(t => [t.status, t.resolved]);
+        expect(states).toEqual([['by-design', true], ['pending', false]]);
         await expect(client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('marks a reviewer required or optional', async () => {
+        answers.setReviewerRequired = { identity: { id: 'u1', displayName: 'Ann' }, vote: 'approved', isRequired: true };
+        const { reviewer } = await client().updateReviewer({ repoId: 'ws1', number: 3, reviewerId: 'u1', required: true });
+        expect([reviewer?.person?.name, reviewer?.required]).toEqual(['Ann', true]);
+        expect(actionCalls).toEqual([['setReviewerRequired', 'ws1', '3', 'u1', true]]);
+        await expect(client().updateReviewer({ repoId: 'ws1', number: 3, reviewerId: ' ', required: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('passes the extra Azure DevOps votes through', async () => {
+        answers.submitReview = { id: '' };
+        await client().submitReview({ repoId: 'ws1', number: 3, event: ReviewEvent.APPROVE_WITH_SUGGESTIONS });
+        await client().submitReview({ repoId: 'ws1', number: 3, event: ReviewEvent.RESET_VOTE });
+        expect(actionCalls.map(c => (c[3] as { event: string }).event)).toEqual(['approve-with-suggestions', 'reset-vote']);
     });
 
     it('reads a check log tail, clamping tail_lines', async () => {

@@ -1129,6 +1129,7 @@ export class SqliteProcessStore implements ProcessStore {
             thread_resolution_json?: string | null;
             last_reply_preview?: string | null;
             live_status?: string | null;
+            usage_limit_retry_json?: string | null;
             folder_id?: string | null;
         };
 
@@ -1171,6 +1172,10 @@ export class SqliteProcessStore implements ProcessStore {
             if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;
+            const usageLimitRetry = jsonParse<{ firesAt?: unknown; resetsAt?: unknown }>(row.usage_limit_retry_json ?? null);
+            if (usageLimitRetry && typeof usageLimitRetry.firesAt === 'string') {
+                entry.usageLimitRetry = { firesAt: usageLimitRetry.firesAt, ...(typeof usageLimitRetry.resetsAt === 'string' ? { resetsAt: usageLimitRetry.resetsAt } : {}) };
+            }
             if (row.folder_id != null) entry.folderId = row.folder_id;
             entries.push(entry);
         }

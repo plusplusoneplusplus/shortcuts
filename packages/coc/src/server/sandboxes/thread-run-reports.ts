@@ -13,8 +13,13 @@
  *   no other thread of that chat is running,
  *   else after a quiet window, never later than the max wait, and never while
  *   the chat answers the user or the user wrote in the last minute.
- * - A cancelled run, or a parent the user stopped, gets a display-only notice
- *   instead: it never wakes or resumes the parent.
+ * - While the parent waits for its provider's usage limit to end, every
+ *   result is held (a turn now would fail at once and add the same error). The
+ *   held results post together once the wait ends: into the retry turn, or into
+ *   the turn the user starts by writing or switching provider. Held results
+ *   live only in memory: after a restart the report pass offers them again.
+ * - A thread waiting out a usage limit, a cancelled run, or a parent the user
+ *   stopped gets a display-only notice: it never wakes or resumes the parent.
  * - The receipt is a hash of the exact parent, thread and run, so a retry
  *   after a crash or restart finds the earlier delivery instead of adding one.
  * - Links are built here from the thread's owning server identity; nothing in
@@ -24,8 +29,8 @@
 import { createHash } from 'node:crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    buildDashboardChatReference, isThreadResultReceipt, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULT_RECEIPT_PREFIX,
-    THREAD_RESULTS_INSTRUCTIONS, type ThreadResultBatch, type ThreadResultReport,
+    buildDashboardChatReference, isThreadResultReceipt, readUsageLimitRetryState, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX,
+    THREAD_RESULT_RECEIPT_PREFIX, THREAD_RESULTS_INSTRUCTIONS, usageLimitWaitAt, type ThreadResultBatch, type ThreadResultReport,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     emitDeliveryEvents,
@@ -39,6 +44,7 @@ export { threadRunSummary } from './thread-final-reply';
 
 const MAX_SUMMARY = 8_000;
 const MAX_NOTICE_SUMMARY = 1_000;
+const LIMIT_PROVIDER_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude', copilot: 'Copilot' };
 
 export function threadRunReceipt(report: ThreadRunReport): string {
     const { link } = report;
@@ -147,7 +153,16 @@ export function threadParentKey(projectId: string, parentProcessId: string): str
 }
 
 interface HeldResult { receipt: string; result: ThreadResultReport; at: number }
-interface HeldBatch { projectId: string; parentProcessId: string; items: Map<string, HeldResult>; firstAt: number; lastAt: number }
+interface HeldBatch {
+    projectId: string; parentProcessId: string; items: Map<string, HeldResult>; firstAt: number; lastAt: number;
+    /** Some result arrived while the parent waited for a usage limit. */
+    heldForLimit?: boolean;
+}
+
+/** True while the chat waits for its provider's usage limit to end and CoC retries it. */
+function waitsForUsageLimit(parent: AIProcess): boolean {
+    return !!usageLimitWaitAt(parent.status, readUsageLimitRetryState(parent.metadata as Record<string, unknown> | undefined));
+}
 
 /** The receipt of several results posted together: stable for the same set. */
 export function threadBatchReceipt(receipts: string[]): string {
@@ -196,8 +211,17 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
     const posted = new Set<string>();
 
     const notice = async (report: ThreadRunReport, result: ThreadResultReport, receiptId: string): Promise<ThreadRunReportOutcome> => {
+        const retry = report.usageLimitRetry;
+        const provider = retry?.provider;
+        const label = provider ? (LIMIT_PROVIDER_LABELS[provider] ?? provider) : '';
+        // Persist an explicit UTC date, never the hosting machine's local clock.
+        const chatLink = result.links.find(link => link.startsWith('#'));
+        const content = retry ? [
+            `Thread ${JSON.stringify(result.title)} hit its ${label ? `${label} ` : ''}usage limit and retries on ${new Date(retry.firesAt).toUTCString()}.`,
+            ...(chatLink ? [`[Open the thread](${chatLink})`] : []),
+        ].join('\n\n') : threadResultNotice(result);
         const state = await deps.delivery.deliverNoticeOnce(report.projectId, report.parentProcessId, `${receiptId}-notice`,
-            threadResultNotice(result));
+            content);
         return state === 'delivered' ? { state: 'reported' } : { state: 'wait', reason: 'The chat is busy; the notice waits until it is idle.' };
     };
 
@@ -211,7 +235,9 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
     const flush = async (batch: HeldBatch): Promise<void> => {
         const items = [...batch.items.values()];
         held.delete(threadParentKey(batch.projectId, batch.parentProcessId));
-        const steer = isThreadResultTask(deps.activeTask?.(batch.parentProcessId));
+        const task = deps.activeTask?.(batch.parentProcessId);
+        // After a usage-limit wait the results join the turn that ended it.
+        const steer = isThreadResultTask(task) || (!!batch.heldForLimit && !!task);
         try {
             if (items.length === 1) {
                 await deliver(batch.projectId, batch.parentProcessId, items[0].receipt, threadResultContent(items[0].result), steer);
@@ -228,11 +254,13 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
 
     const ready = async (batch: HeldBatch, othersRunning: boolean, settings: ThreadResultBatching): Promise<boolean> => {
         const at = now();
+        const parent = await deps.store.getProcess(batch.parentProcessId, batch.projectId);
+        if (!parent) return true; // Delivery reports the problem.
+        if (waitsForUsageLimit(parent)) return false;
+        if (batch.heldForLimit || !settings.enabled) return true;
         // Needs the user: never held behind other threads.
         if ([...batch.items.values()].some(item => item.result.outcome === 'failed' || item.result.outcome === 'waiting')) return true;
         if (at - batch.firstAt >= settings.maxWaitMs) return true;
-        const parent = await deps.store.getProcess(batch.parentProcessId, batch.projectId);
-        if (!parent) return true; // Delivery reports the problem.
         const task = deps.activeTask?.(batch.parentProcessId);
         if (task && !isThreadResultTask(task)) return false; // Answering the user: don't interrupt.
         if (userActive(parent, at, settings.quietMs)) return false;
@@ -249,24 +277,26 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
         const result = buildThreadResult(report);
         const receiptId = threadRunReceipt(report);
         try {
-            if (report.outcome === 'cancelled') return await notice(report, result, receiptId);
+            if (report.usageLimitRetry || report.outcome === 'cancelled') return await notice(report, result, receiptId);
             const settings = deps.batching?.();
             if (posted.delete(receiptId) || (settings?.enabled && alreadyDelivered(parent, receiptId))) return { state: 'reported' };
             // A stopped parent is never resumed by a result: show it instead.
             if (parent.status === 'cancelled' || parent.status === 'cancelling') throw new ReviewParentStoppedError('Review parent has been stopped');
             const task = deps.activeTask?.(report.parentProcessId);
-            if (!settings?.enabled || isThreadResultTask(task)) {
+            const waiting = waitsForUsageLimit(parent);
+            if (!waiting && (!settings?.enabled || isThreadResultTask(task))) {
                 // Already replying about thread results: this one joins that reply.
                 await deliver(report.projectId, report.parentProcessId, receiptId, threadResultContent(result), !!settings?.enabled);
                 return { state: 'reported' };
             }
             const key = threadParentKey(report.projectId, report.parentProcessId);
             const at = now();
-            const batch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
+            const batch: HeldBatch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
             if (!batch.items.has(receiptId)) {
                 batch.items.set(receiptId, { receipt: receiptId, result, at });
                 batch.lastAt = at;
             }
+            if (waiting) batch.heldForLimit = true;
             held.set(key, batch);
             return { state: 'wait', reason: 'Held to post with other thread results.' };
         } catch (error) {
@@ -279,7 +309,7 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
     reporter.endPass = async runningParents => {
         const settings = deps.batching?.() ?? DEFAULT_THREAD_RESULT_BATCHING;
         for (const [key, batch] of [...held]) {
-            if (!settings.enabled || await ready(batch, runningParents.has(key), settings)) await flush(batch);
+            if (await ready(batch, runningParents.has(key), settings)) await flush(batch);
         }
     };
     return reporter;

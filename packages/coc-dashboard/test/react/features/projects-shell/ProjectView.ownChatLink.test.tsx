@@ -79,7 +79,8 @@ describe('Projects look — links to a project\'s own chat', () => {
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/project?thread=queue_t1&turnIndex=3'));
         expect(getRepoGroup).toHaveBeenCalledWith('group-coc', undefined);
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC');
-        // The project page's chat jumps to the linked turn.
+        // The project page's chat jumps to the linked turn (it can render once
+        // more after the hash settles, so wait for the last render).
         await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 }));
     });
 
@@ -88,7 +89,7 @@ describe('Projects look — links to a project\'s own chat', () => {
         await waitFor(() => expect(window.location.hash).toBe(projectHash(remote.selectionId)));
         expect(getRepoGroup).toHaveBeenCalledWith('group-coc', 'http://remote.test');
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC remote');
-        expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', sourceBaseUrl: 'http://remote.test', targetTurnIndex: undefined });
+        await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', sourceBaseUrl: 'http://remote.test', targetTurnIndex: undefined }));
     });
 
     it('keeps other chats on their own chat page', async () => {

@@ -119,8 +119,10 @@ export interface ThreadRunReport {
     link: RemoteProjectChat;
     /** The same run always has the same key. */
     key: string;
-    /** `waiting`: the run is still going but asks the user a question (ask_user). */
+    /** `waiting`: asks the user a question, or waits for a usage-limit retry. */
     outcome: 'completed' | 'failed' | 'cancelled' | 'waiting';
+    /** A display-only wait notice, not the run's final result. */
+    usageLimitRetry?: { firesAt: string; provider?: string };
     /** The run's final reply, else its latest reply preview or start error. */
     summary: string;
     reason?: string;
@@ -448,6 +450,7 @@ export class RemoteProjectChats {
                         ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
                         ...(chat.liveStatus ? { liveStatus: chat.liveStatus } : {}),
                         ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
+                        ...(chat.usageLimitRetryAt ? { usageLimitRetryAt: chat.usageLimitRetryAt } : {}),
                         ...(chat.artifacts?.length ? { artifacts: chat.artifacts } : {}),
                     } : {}),
                     ...otherChatsOf(sandbox, link.processId),
@@ -676,7 +679,17 @@ export class RemoteProjectChats {
                 serverIdentity: host.serverIdentity,
             }, sandbox);
         }
-        // A restart cut this run off and its host resumes it: not the run's outcome yet.
+        if (chat.status === 'failed' && chat.usageLimitRetryAt) {
+            await this.deliverRun(link, {
+                key: `limit:${chat.endTime ?? chat.activityAt ?? chat.usageLimitRetryAt}`,
+                outcome: 'waiting',
+                summary: '',
+                usageLimitRetry: { firesAt: chat.usageLimitRetryAt, provider: chat.usageLimitProvider },
+                serverIdentity: host.serverIdentity,
+            }, sandbox);
+            return 'running';
+        }
+        // A restart cut this run off and its host retries it: not the run's outcome yet.
         if (chat.status === 'failed' && chat.restartResumeAt) return 'running';
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
@@ -705,7 +718,7 @@ export class RemoteProjectChats {
 
     private async deliverRun(
         link: StoredLink,
-        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity'>,
+        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry'>,
         sandbox?: SandboxInfo,
     ): Promise<void> {
         if (run.key === link.reportKey) return;
@@ -870,6 +883,7 @@ export class RemoteProjectChats {
             ...(chat.openDecisionCount ? { openDecisionCount: chat.openDecisionCount } : {}),
             ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
             ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
+            ...(chat.usageLimitRetryAt ? { usageLimitRetryAt: chat.usageLimitRetryAt } : {}),
         };
         const keys = [...KNOWN_CHAT_KEYS, 'title'] as const;
         if (keys.every(k => link[k] === known[k])) return link;
@@ -999,7 +1013,7 @@ function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: S
 }
 
 /** The chat state a link remembers from its last listing (besides the title). */
-const KNOWN_CHAT_KEYS = ['chatStatus', 'activityAt', 'pendingAskUserCount', 'openDecisionCount', 'lastReplyPreview', 'resolvedAt'] as const;
+const KNOWN_CHAT_KEYS = ['chatStatus', 'activityAt', 'pendingAskUserCount', 'openDecisionCount', 'lastReplyPreview', 'resolvedAt', 'usageLimitRetryAt'] as const;
 
 /** A live listing without the chat: what the link remembered no longer holds. */
 function withoutKnownChat(link: StoredLink): StoredLink {

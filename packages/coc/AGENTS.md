@@ -59,7 +59,7 @@ Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews, the desktop
 - `send_message` create defaults to `ask` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
 - Delegated jobs belong to the parent workspace. The first terminal result wins. Child output cannot change routing. Record the relationship before queue execution.
 - Sandbox run reports use final assistant text within the latest request, excluding progress and tool output. After three failed or mismatched reads for one listed run, use its preview with an explicit diagnostic; preserve its terminal outcome and delivery receipt.
-- Result reviews use `ProcessMessageDeliveryService.deliverOnce` with a stable receipt. Never steer. Stopped parents are rejected. Cancellation notices are display-only and do not resume a stopped parent.
+- Result reviews use `ProcessMessageDeliveryService.deliverOnce` with a stable receipt. Never steer. Stopped parents are rejected. Cancellation and thread usage-limit notices use `deliverNoticeOnce`: display-only, once per run/wait, without resuming the parent. Usage-limit notices do not consume the later final result; connected hosts supply the retry provider in `SandboxChat`.
 
 ## Chat and tools
 

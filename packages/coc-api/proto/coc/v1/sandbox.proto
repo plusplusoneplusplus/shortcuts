@@ -79,6 +79,10 @@ message SandboxChat {
   repeated SandboxArtifact artifacts = 14;
   // Open decision cards (request_decision) waiting on the user.
   int32 open_decisions = 15;
+  // Its latest run stopped on a usage limit and CoC retries it then.
+  google.protobuf.Timestamp usage_limit_retry_at = 16;
+  // Provider whose limit stopped this run.
+  string usage_limit_provider = 17;
 }
 
 // An artifact a sandbox chat saved.
@@ -452,6 +456,8 @@ message SandboxThread {
   repeated SandboxArtifact artifacts = 30;
   // Open decision cards its chat posted, waiting on the user.
   int32 open_decisions = 31;
+  // The linked chat's latest run stopped on a usage limit and CoC retries it then.
+  google.protobuf.Timestamp usage_limit_retry_at = 32;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.
