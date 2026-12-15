@@ -234,6 +234,8 @@ export function useSendMessage({
     const { archivedChatIds, unarchiveChat } = useChatPrefs();
     const followUpEventSourceRef = useRef<EventSource | null>(null);
     const resolveCurrentSendRef = useRef<(() => void) | null>(null);
+    // A send that failed keeps its key, so sending the same text again cannot deliver it twice.
+    const failedSendKeyRef = useRef<{ chatId: string; content: string; key: string } | null>(null);
     // Synchronous re-entry guard: the `/compact` POST is blocking and the
     // conversation is not idle while it runs, so any concurrent send (a second
     // `/compact` or a normal follow-up) must be dropped. A ref closes the
@@ -605,14 +607,19 @@ export function useSendMessage({
         onMessageSentRef.current?.();
         lastFailedMessageRef.current = '';
 
+        const failedKey = failedSendKeyRef.current;
+        const idempotencyKey = failedKey && failedKey.chatId === processId && failedKey.content === rawContent
+            ? failedKey.key : `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const sendRequest = async () => {
+            failedSendKeyRef.current = { chatId: processId, content: rawContent, key: idempotencyKey };
             try {
-                const response = await observeChatRequest(chatMessages(messageClient).sendMessage(processId, messageRequest, ownerQuery), () => {
+                const response = await observeChatRequest(chatMessages(messageClient).sendMessage(processId, messageRequest, { ...ownerQuery, idempotencyKey }), () => {
                     const item = sendScope.pending.get(identity);
                     if (item) item.slow = true;
                     updatePendingNotice();
                 }, sendScope.abort.signal);
                 removePendingSend(pendingId);
+                failedSendKeyRef.current = null;
                 return response;
             } catch (error) {
                 if (activeSendScope.current === sendScope && !sendScope.abort.signal.aborted && !sendScope.pending.get(identity)?.restored) {
