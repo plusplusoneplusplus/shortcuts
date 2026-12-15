@@ -14,6 +14,16 @@ type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body ?? {}), { status, headers: { 'content-type': 'application/json' } });
 
+const HTTP_STATUS: Record<string, number> = {
+    invalid_argument: 400, unauthenticated: 401, permission_denied: 403, not_found: 404, already_exists: 409,
+    failed_precondition: 400, unavailable: 503, internal: 500,
+};
+
+/** An error a handler throws to answer with a Connect error code (`not_found`, `already_exists`, ...). */
+export function rpcError(code: string, message = code): Error {
+    return Object.assign(new Error(message), { rpcCode: code });
+}
+
 export function rpcRequestBody(init?: RequestInit): Json {
     const raw = init?.body;
     if (!raw) {return {};}
@@ -34,7 +44,8 @@ export function rpcFetch(handlers: Record<string, RpcHandler>, fallback?: FetchL
         try {
             return json(await handler(body, url));
         } catch (error) {
-            return json({ code: 'internal', message: error instanceof Error ? error.message : String(error) }, 500);
+            const code = (error as { rpcCode?: string }).rpcCode ?? 'internal';
+            return json({ code, message: error instanceof Error ? error.message : String(error) }, HTTP_STATUS[code] ?? 500);
         }
     };
     return Object.assign(fn as FetchLike, { calls });

@@ -46,7 +46,7 @@ import {
     buildMarkdownCommentAnchor,
     resolveMarkdownReviewSelection,
 } from './markdown-document/markdownReviewSelection';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
 

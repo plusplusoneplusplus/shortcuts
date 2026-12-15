@@ -371,14 +371,3 @@ export interface AgentProvidersQuotaResponse {
   /** ISO 8601 timestamp for the cache refresh that produced this response, or null before any refresh. */
   lastUpdated: string | null;
 }
-
-/** Manual addition to the owning server's persistent browser approval list. */
-export interface BrowserApprovedSiteAddRequest {
-  url: string;
-}
-
-export interface BrowserApprovedSiteAddResponse {
-  site: string;
-  added: boolean;
-  sites: string[];
-}

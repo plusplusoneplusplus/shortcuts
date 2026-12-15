@@ -16,8 +16,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { AutomationService, encodeAutomationId, type RalphAiSelection, type RunAutomationRequest } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { RalphContinueRequest, RalphContinueResponse, RalphInputSubmitRequest, RalphNewLoopResponse, RalphResumeRequest, RalphResumeResponse, RalphSessionResponse, RalphStopResponse, RalphSubmitPrResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 const STATUS: Partial<Record<Code, number>> = { [Code.InvalidArgument]: 400, [Code.NotFound]: 404, [Code.FailedPrecondition]: 409 };
 

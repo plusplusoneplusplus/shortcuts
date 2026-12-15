@@ -10,7 +10,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, NotesConflict, createCocClient, createCocTransport, createNotesFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { NotesConflict, createNotesFilesFacade } from './notes-files-facade';
 
 export interface NotesWireResponse {
     status: number;

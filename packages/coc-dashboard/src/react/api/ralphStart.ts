@@ -15,8 +15,7 @@ import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { AutomationService, type RalphStartSchema, type RalphStartResult as RalphStartRpcResult } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400, [Code.PermissionDenied]: 403, [Code.NotFound]: 404, [Code.FailedPrecondition]: 409,
