@@ -10,14 +10,16 @@ import type {
     GitPullRequestIterationChanges,
     GitPullRequestChange,
     GitVersionDescriptor,
+    Comment,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
+import type { Timeline } from 'azure-devops-node-api/interfaces/BuildInterfaces';
 import {
     GitStatusState,
     VersionControlChangeType,
     GitVersionType,
     PullRequestStatus,
 } from './contracts';
-import type { AdoConnection, AdoGitApi } from './rest-client';
+import type { AdoBuildApi, AdoConnection, AdoGitApi } from './rest-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 export type { GitPullRequest, GitPullRequestSearchCriteria, GitPullRequestCommentThread };
@@ -25,24 +27,6 @@ export type { IdentityRefWithVote };
 export type { GitPullRequestIteration, GitPullRequestIterationChanges, GitPullRequestChange, GitCommitRef };
 export type { GitPullRequestStatus, GitStatus };
 export { GitStatusState, VersionControlChangeType, GitVersionType, PullRequestStatus };
-
-export interface AdoReviewedPullRequestCandidate {
-    pullRequest: GitPullRequest;
-    reviewer: IdentityRefWithVote;
-}
-
-const MEANINGFUL_REVIEW_VOTES = new Set([10, 5, -10, -5]);
-
-function sameAdoIdentity(left: string | undefined, right: string): boolean {
-    return (left ?? '').toLowerCase() === right.toLowerCase();
-}
-
-function getReviewHistoryTimestamp(pr: GitPullRequest): number {
-    const closedDate = pr.closedDate ? new Date(pr.closedDate).getTime() : Number.NaN;
-    if (Number.isFinite(closedDate)) return closedDate;
-    const createdDate = pr.creationDate ? new Date(pr.creationDate).getTime() : Number.NaN;
-    return Number.isFinite(createdDate) ? createdDate : 0;
-}
 
 export class AdoPullRequestError extends Error {
     constructor(message: string, public readonly cause?: unknown) {
@@ -65,8 +49,9 @@ export class AdoPullRequestNotFoundError extends Error {
  */
 export class AdoPullRequestsService {
     private gitApi: AdoGitApi | null = null;
+    private buildApi: AdoBuildApi | null = null;
 
-    constructor(private readonly connection: Pick<AdoConnection, 'getGitApi'>) {}
+    constructor(private readonly connection: Pick<AdoConnection, 'getGitApi'> & Partial<Pick<AdoConnection, 'getBuildApi'>>) {}
 
     // ── query ────────────────────────────────────────────────
 
@@ -210,6 +195,76 @@ export class AdoPullRequestsService {
         }
     }
 
+    /** Change a thread's status (1 active, 2 fixed, ...) or other writable fields. */
+    async updateThread(
+        repositoryId: string,
+        pullRequestId: number,
+        threadId: number,
+        update: GitPullRequestCommentThread,
+        project?: string,
+    ): Promise<GitPullRequestCommentThread> {
+        const api = await this.getGitApi();
+        try {
+            return await api.updateThread(update, repositoryId, pullRequestId, threadId, project);
+        } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            getLogger().error(LogCategory.ADO, `updateThread failed: repo=${repositoryId} PR #${pullRequestId} thread=${threadId}: ${errMsg}`);
+            throw new AdoPullRequestError(`Failed to update thread ${threadId} on PR ${pullRequestId}`, err);
+        }
+    }
+
+    /** Add a comment (a reply) to a thread. */
+    async createComment(
+        repositoryId: string,
+        pullRequestId: number,
+        threadId: number,
+        comment: Comment,
+        project?: string,
+    ): Promise<Comment> {
+        const api = await this.getGitApi();
+        try {
+            return await api.createComment(comment, repositoryId, pullRequestId, threadId, project);
+        } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            getLogger().error(LogCategory.ADO, `createComment failed: repo=${repositoryId} PR #${pullRequestId} thread=${threadId}: ${errMsg}`);
+            throw new AdoPullRequestError(`Failed to reply on thread ${threadId} of PR ${pullRequestId}`, err);
+        }
+    }
+
+    /** Cast `reviewerId`'s vote (10 approve, 5, 0, -5 waiting for author, -10 reject). */
+    async setReviewerVote(
+        repositoryId: string,
+        pullRequestId: number,
+        reviewerId: string,
+        vote: number,
+        project?: string,
+    ): Promise<IdentityRefWithVote> {
+        const api = await this.getGitApi();
+        try {
+            return await api.createPullRequestReviewer({ vote } as IdentityRefWithVote, repositoryId, pullRequestId, reviewerId, project);
+        } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            getLogger().error(LogCategory.ADO, `setReviewerVote failed: repo=${repositoryId} PR #${pullRequestId}: ${errMsg}`);
+            throw new AdoPullRequestError(`Failed to vote on PR ${pullRequestId}`, err);
+        }
+    }
+
+    // ── builds ───────────────────────────────────────────────
+
+    /** A build's timeline (stages, jobs, tasks with their log ids). */
+    async getBuildTimeline(buildId: number, project?: string): Promise<Timeline | null> {
+        const api = await this.getBuildApi();
+        // The SDK's `project` is required; the area client's project-less routes still resolve.
+        return api.getBuildTimeline(project as string, buildId);
+    }
+
+    /** All lines of one build log. */
+    async getBuildLogLines(buildId: number, logId: number, project?: string): Promise<string[]> {
+        const api = await this.getBuildApi();
+        return (await api.getBuildLogLines(project as string, buildId, logId)) ?? [];
+    }
+
+    // ── reviewers ────────────────────────────────────────────
     // ── reviewers ────────────────────────────────────────────
 
     async addReviewers(
@@ -251,48 +306,6 @@ export class AdoPullRequestsService {
             logger.error(LogCategory.ADO, `getReviewers failed: repo=${repositoryId} PR #${pullRequestId}: ${errMsg}`);
             throw new AdoPullRequestError(`Failed to get reviewers for PR ${pullRequestId}`, err);
         }
-    }
-
-    async listReviewedPullRequestCandidates(
-        repositoryId: string,
-        currentUserId: string | undefined,
-        project?: string,
-        top: number = 50,
-    ): Promise<AdoReviewedPullRequestCandidate[]> {
-        if (!currentUserId || top <= 0) {
-            return [];
-        }
-
-        const candidateTop = Math.min(Math.max(top * 4, top), 200);
-        const statuses = [PullRequestStatus.Completed, PullRequestStatus.Abandoned];
-        const candidates = (
-            await Promise.all(statuses.map(status => this.listPullRequests(
-                repositoryId,
-                { status, reviewerId: currentUserId },
-                project,
-                candidateTop,
-            )))
-        ).flat();
-
-        const byId = new Map<number, AdoReviewedPullRequestCandidate>();
-        for (const pullRequest of candidates) {
-            const pullRequestId = pullRequest.pullRequestId;
-            if (pullRequestId == null || byId.has(pullRequestId)) {
-                continue;
-            }
-            const reviewer = (pullRequest.reviewers ?? []).find(candidate =>
-                sameAdoIdentity(candidate.id, currentUserId)
-                && MEANINGFUL_REVIEW_VOTES.has(candidate.vote ?? 0),
-            );
-            if (!reviewer) {
-                continue;
-            }
-            byId.set(pullRequestId, { pullRequest, reviewer });
-        }
-
-        return [...byId.values()]
-            .sort((a, b) => getReviewHistoryTimestamp(b.pullRequest) - getReviewHistoryTimestamp(a.pullRequest))
-            .slice(0, top);
     }
 
     // ── iterations & file content ───────────────────────────
@@ -562,6 +575,15 @@ export class AdoPullRequestsService {
     }
 
     // ── internals ────────────────────────────────────────────
+
+    private async getBuildApi(): Promise<AdoBuildApi> {
+        if (this.buildApi) { return this.buildApi; }
+        if (!this.connection.getBuildApi) {
+            throw new AdoPullRequestError('Azure Pipelines logs are not available on this connection');
+        }
+        this.buildApi = await this.connection.getBuildApi();
+        return this.buildApi;
+    }
 
     private async getGitApi(): Promise<AdoGitApi> {
         if (this.gitApi) { return this.gitApi; }

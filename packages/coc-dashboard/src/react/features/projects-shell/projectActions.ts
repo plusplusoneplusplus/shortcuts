@@ -11,6 +11,7 @@ import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
+import { serverFiles } from '../../api/files';
 
 /** Last path segment of a folder path, on either separator. */
 export function folderName(folderPath: string): string {
@@ -26,7 +27,7 @@ export function folderName(folderPath: string): string {
 export async function registerFolder(folderPath: string, baseUrl?: string): Promise<WorkspaceInfo> {
     const rootPath = folderPath.trim();
     if (!rootPath) throw new Error('Enter a folder path.');
-    await getCocClientFor(baseUrl).workspaces.browseFolders(rootPath);
+    await serverFiles(getCocClientFor(baseUrl)).browseFolders(rootPath);
     return registerWorkspace({ name: folderName(rootPath), rootPath }, baseUrl);
 }
 

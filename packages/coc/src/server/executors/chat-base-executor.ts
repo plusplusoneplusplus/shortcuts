@@ -14,6 +14,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
+import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
 import type {
     AgentMode,
     Attachment,
@@ -1371,6 +1372,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
             const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
+            // A first turn has no usage yet, so only Codex's background compaction switch applies.
+            const { codexThreadConfig } = nativeCompactionOptions(taskProvider, undefined, readNativeCompactionSettings(this.dataDir));
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1400,6 +1403,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(codexThreadConfig ? { codexThreadConfig } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     ...(dangerousCommandGuard ? { dangerousCommandGuard } : {}),

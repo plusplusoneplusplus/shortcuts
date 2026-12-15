@@ -4,7 +4,7 @@
  *
  * Source of the goal spec (independent of endpoint):
  * - **File-based:** when `goalFilePath` is set, reads the goal spec from that
- *   file via `/api/fs/blob`. This is preferred whenever a goal file exists,
+ *   file via FileService (the server root). This is preferred whenever a goal file exists,
  *   because the file is the authoritative spec — the last assistant turn is
  *   often a short synthesis/confirmation that drops detail.
  * - **Turn-based fallback:** when no `goalFilePath` is provided, extracts the
@@ -41,6 +41,7 @@ import { isGitWorktreeExecutionEnabled } from '../../utils/config';
 import { useRalphSessionView } from './useRalphSessionView';
 import { chatSettings } from '../../api/chatSettings';
 import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphStart, startRalphFromInterview, type RalphLaunchBody } from '../../api/ralphStart';
+import { serverFilesAt } from '../../api/files';
 
 /**
  * Pointer persisted onto the **source** chat's process metadata
@@ -222,12 +223,13 @@ export function RalphStartPanel({
                         ?? 'The source workspace is unavailable. Reconnect it before reading the goal file.',
                     );
                 }
-                const resp = await fetch(
-                    `${sourceApiBase}/fs/blob?path=${encodeURIComponent(goalFilePath)}`,
-                );
-                if (!resp.ok) throw new Error(`Failed to read goal file (HTTP ${resp.status})`);
-                const data = await resp.json();
-                if (ownerRef.current === ownerKey) setGoalSpec(typeof data.content === 'string' ? data.content : '');
+                const data = await serverFilesAt({ apiBase: sourceApiBase })
+                    .readTrustedBlob(goalFilePath)
+                    .catch((err: unknown) => {
+                        const status = (err as { status?: number } | null)?.status;
+                        throw new Error(`Failed to read goal file (${status ? `HTTP ${status}` : err instanceof Error ? err.message : String(err)})`);
+                    });
+                if (ownerRef.current === ownerKey) setGoalSpec(data.content);
             } catch (err) {
                 if (ownerRef.current === ownerKey) {
                     setError(err instanceof Error ? err.message : 'Failed to read goal file');

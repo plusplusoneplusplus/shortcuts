@@ -234,6 +234,81 @@ describe('repo sandbox host', () => {
         expect(got.chats).toEqual([{ processId: 'p1', title: 'Fix it', status: 'completed' }]);
     });
 
+    describe('thread row reply preview', () => {
+        const user = (content: string, turnIndex: number) => ({ role: 'user', content, timestamp: new Date(), turnIndex, timeline: [] });
+        const tool = (name: string, id: string) => [
+            { type: 'tool-start', timestamp: new Date(), toolCall: { id, name, status: 'running' } },
+            { type: 'tool-complete', timestamp: new Date(), toolCall: { id, name, status: 'completed', result: `${name} output: secret tool text` } },
+        ];
+        const text = (content: string) => ({ type: 'content', timestamp: new Date(), content });
+        const reply = (turnIndex: number, timeline: unknown[], extra: Record<string, unknown> = {}) => ({
+            role: 'assistant', timestamp: new Date(), turnIndex, timeline,
+            content: timeline.map(item => (item as { content?: string }).content ?? '').join(''), ...extra,
+        });
+        const longProgress = 'Re-reading the PR before touching anything. PR identity, branch names and head f0350da match. '.repeat(12);
+        const priorRun = [user('First ask', 0), reply(1, [text('Earlier run answer.')])];
+        const latestRun = (timeline: unknown[], extra?: Record<string, unknown>) => [...priorRun, user('Fix it', 2), reply(3, timeline, extra)];
+        const finished = [
+            text(longProgress), ...tool('Bash', 't1'),
+            text('Investigating the remote-chats and sandbox-removal code paths.'), ...tool('Edit', 't2'),
+            text('Done: PR #42 merged. The fix is in `thread-final-reply.ts`.'),
+            ...tool('mcp__coc_llm_tools__suggest_follow_ups', 't3'), text(''),
+        ];
+
+        async function chatsOf(sandboxId: string) {
+            return (await request(baseUrl, `/api/sandboxes/${sandboxId}`)).json().sandbox.chats as Array<Record<string, unknown>>;
+        }
+
+        it('shows a finished run\'s final answer, not its progress, tool output or an earlier run', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'done', status: 'completed', metadata: { workspaceId: sandbox.workspaceId }, conversationTurns: latestRun(finished) } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat.lastReplyPreview).toBe('Done: PR #42 merged. The fix is in thread-final-reply.ts.');
+        });
+
+        it('keeps a running chat\'s current reply and live status', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({
+                id: 'live', status: 'running', metadata: { workspaceId: sandbox.workspaceId, liveStatus: { text: 'Running tests' } },
+                conversationTurns: latestRun([text('Investigating the code paths.'), ...tool('Bash', 't1')], { streaming: true }),
+            } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat).toMatchObject({ status: 'running', liveStatus: 'Running tests', lastReplyPreview: 'Investigating the code paths.' });
+        });
+
+        it('shows no preview when the finished run has no final answer', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'tool-last', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text(longProgress), ...tool('Bash', 't1')]) } as never);
+            await store.addProcess({ id: 'broke', status: 'failed', error: 'Provider crashed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text('Halfway through the fix.')], { interrupted: true }) } as never);
+            await store.addProcess({ id: 'stopped', status: 'cancelled', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: [...priorRun, user('Fix it', 2)] } as never);
+            const chats = await chatsOf(sandbox.id);
+            expect(chats).toHaveLength(3);
+            for (const chat of chats) expect(chat.lastReplyPreview).toBeUndefined();
+        });
+
+        it('truncates a long final answer like other reply previews', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            const answer = 'Final answer word. '.repeat(40);
+            await store.addProcess({ id: 'long', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: latestRun([text(longProgress), ...tool('Bash', 't1'), text(answer)]) } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat.lastReplyPreview).toBe(answer.replace(/\s+/g, ' ').trim().slice(0, 200).trimEnd());
+        });
+
+        it('follows the latest run when a finished chat runs again', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            await store.addProcess({ id: 'again', status: 'completed', endTime: new Date('2026-12-15T01:00:00Z'), lastEventAt: new Date('2026-12-15T01:00:00Z'),
+                metadata: { workspaceId: sandbox.workspaceId }, conversationTurns: latestRun(finished) } as never);
+            expect((await chatsOf(sandbox.id))[0].lastReplyPreview).toContain('PR #42 merged');
+            const turns = [...latestRun(finished), user('One more thing', 4), reply(5, [text('Checking.'), ...tool('Bash', 't9'), text('Second run answer.')])];
+            await store.updateProcess('again', { status: 'completed', endTime: new Date('2026-12-15T02:00:00Z'), lastEventAt: new Date('2026-12-15T02:00:00Z'), conversationTurns: turns } as never);
+            expect((await chatsOf(sandbox.id))[0].lastReplyPreview).toBe('Second run answer.');
+        });
+    });
+
     it('marks the sandbox failed when a base ref does not resolve', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP, baseRef: 'no-such-branch' }] });
         expect(sandbox.status).toBe('failed');

@@ -2,7 +2,8 @@
  * The REST Explorer client's file calls (`client.explorer.tree`, `listFiles`,
  * `searchFiles`, `searchContent`, `readBlob`, `writeBlob`, `deleteEntry` in
  * coc-client) and the project files calls (`/api/repo-groups/:id/files*`)
- * over FileService, keeping the REST answers: nested tree entries, path match
+ * plus search replace, reveal and file identity, and the server's own file
+ * system (folder picker, trusted reads), over FileService, keeping the REST answers: nested tree entries, path match
  * indices as UTF-16 offsets, one content match per hit, ISO times. Lets the
  * dashboard move onto the RPC without changing its shapes. Browser-safe.
  */
@@ -164,6 +165,71 @@ export function createRepoFilesFacade(rpc: Client<typeof FileService>) {
         async deleteEntry(repoId: string, path: string) {
             await rpc.deleteFile({ root: root(repoId), path });
             return { success: true as const };
+        },
+
+        /** Rewrite the matched spans a content search returned (`POST /api/repos/:id/search/replace`). */
+        async replaceContent(repoId: string, query: string, replacement: string, files: ReplaceFileJson[], options: ReplaceOptionsJson = {}) {
+            const res = await rpc.replaceText({
+                root: root(repoId), query, replacement, files,
+                caseSensitive: options.caseSensitive === true, wholeWord: options.wholeWord === true,
+                regex: options.regex === true, preserveCase: options.preserveCase === true,
+            });
+            return {
+                replacedMatches: res.replacedMatches,
+                replacedFiles: res.replacedFiles,
+                skipped: res.skipped.map(s => ({ path: s.path, reason: s.reason as ReplaceSkipJson['reason'], message: s.message })),
+            };
+        },
+
+        /** Show the file in the server's OS file manager (`GET /api/repos/:id/reveal`). */
+        async reveal(repoId: string, path: string): Promise<void> {
+            await rpc.revealFile({ root: root(repoId), path });
+        },
+
+        /** The repo-relative path as the repo's file system spells it (`GET /api/repos/:id/file-identity`). */
+        async fileIdentity(repoId: string, path: string, options: Signal & { timeoutMs?: number } = {}): Promise<{ path: string }> {
+            const res = await rpc.resolveFile({ repoId, path, identity: true }, { signal: options.signal, timeoutMs: options.timeoutMs });
+            return { path: res.path };
+        },
+    };
+}
+
+export interface ReplaceTargetJson { line: number; text: string; startColumn: number; endColumn: number }
+export interface ReplaceFileJson { path: string; targets: ReplaceTargetJson[] }
+export interface ReplaceOptionsJson { caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean; preserveCase?: boolean }
+export interface ReplaceSkipJson { path: string; reason: 'stale' | 'missing' | 'unreadable'; message: string }
+
+/** A folder listing in the old `GET /api/fs/browse` shape. */
+export interface BrowseFoldersJson {
+    path: string;
+    parent: string | null;
+    entries: { name: string; type: 'directory'; isGitRepo: boolean }[];
+    drives?: string[];
+    browseRoots?: { label: string; path: string }[];
+}
+
+/**
+ * The server's own file system (ROOT_KIND_SERVER) in the old shapes: the repo
+ * folder picker (`GET /api/fs/browse`) and trusted read-only reads
+ * (`GET /api/fs/blob`).
+ */
+export function createServerFilesFacade(rpc: Client<typeof FileService>) {
+    const root = { kind: RootKind.SERVER };
+    return {
+        async browseFolders(path: string, options: { showHidden?: boolean } & Signal = {}): Promise<BrowseFoldersJson> {
+            const res = await rpc.listFiles({ root, path, showHidden: options.showHidden === true }, { signal: options.signal });
+            return {
+                path: res.rootPath,
+                parent: res.parent || null,
+                entries: res.files.map(f => ({ name: f.name, type: 'directory' as const, isGitRepo: f.isGitRepo })),
+                ...(res.drives.length ? { drives: res.drives } : {}),
+                ...(res.browseRoots.length ? { browseRoots: res.browseRoots.map(r => ({ label: r.label, path: r.path })) } : {}),
+            };
+        },
+
+        async readTrustedBlob(path: string, options: Signal = {}) {
+            const res = await rpc.getFile({ root, path }, { signal: options.signal });
+            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType };
         },
     };
 }

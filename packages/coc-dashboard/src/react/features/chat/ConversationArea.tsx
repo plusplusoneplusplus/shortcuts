@@ -8,6 +8,7 @@ import { projectSteeringSections } from './conversation/steeringSections';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
+import { CompactionDivider, isCompactionResultTurn } from './conversation/CompactionDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
@@ -593,6 +594,9 @@ export function ConversationArea({
                                         {providerBoundary}
                                         {modelDivider}
                                         {modeDivider}
+                                        {isCompactionResultTurn(turn) && !isSelecting ? (
+                                            <CompactionDivider title={turn.content} summary={turn.compactionSummary} wsId={wsId} />
+                                        ) : (
                                         <div
                                             className={cn(
                                                 'flex items-start gap-2',
@@ -651,6 +655,7 @@ export function ConversationArea({
                                                 />
                                             </div>
                                         </div>
+                                        )}
                                     </div>
                                 );
                             });

@@ -17,7 +17,19 @@
  * mocked canvas context under jsdom.
  */
 
-import type { PaperRegionAnchor, PaperRect } from '@plusplusoneplusplus/coc-client';
+/** A box on one PDF page, as 0..1 fractions of the page size. */
+export interface PaperRect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** A region on a PDF page: 1-based page number plus its normalized box. */
+export interface PaperRegionAnchor {
+    page: number;
+    rect: PaperRect;
+}
 
 /** A drag rectangle in viewport (client) coordinates. */
 export interface RegionViewportBox {
@@ -29,7 +41,7 @@ export interface RegionViewportBox {
 
 /** Everything a region ask needs from one drag-a-box. */
 export interface RegionCapture {
-    /** Normalized `{page, rect}` anchor — persisted so the box re-highlights on reload. */
+    /** Normalized `{page, rect}` anchor of the asked region. */
     region: PaperRegionAnchor;
     /** PNG data URL of the cropped page region — attached to the vision model. */
     image: string;

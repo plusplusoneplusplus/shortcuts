@@ -191,7 +191,7 @@ export class ProviderFactory {
                 token: bearerToken,
                 project: parsed?.project,
                 repo: parsed?.repo,
-                // Only listing "my" PRs, review history and auto-complete need it.
+                // Only listing "my" PRs and auto-complete need it.
                 currentUserId: () => getOrResolveAdoUserId(orgUrl, bearerToken),
             }));
         }

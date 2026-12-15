@@ -43,6 +43,13 @@ service GitService {
   // its message; a bad request is InvalidArgument; conflicts and a dirty tree
   // are FailedPrecondition unless the op reports them in its answer.
   rpc Run(RunRequest) returns (RunResponse);
+  // GetNotesMirror is the state of a virtual workspace's notes mirror: the
+  // background sync of its notes with the git remote in its `sync` settings
+  // (My Work only; other repos answer NOT_FOUND).
+  rpc GetNotesMirror(GetNotesMirrorRequest) returns (GetNotesMirrorResponse);
+  // SyncNotesMirror syncs the notes mirror now and answers its new state.
+  // FAILED_PRECONDITION when no git remote is set.
+  rpc SyncNotesMirror(SyncNotesMirrorRequest) returns (SyncNotesMirrorResponse);
 }
 
 enum FileStatus {
@@ -687,4 +694,75 @@ message RunResponse {
   bool already_removed = 26;
   // clone: absolute path of the new checkout.
   string cloned_path = 27;
+}
+
+message GetNotesMirrorRequest {
+  string repo_id = 1;
+}
+
+message GetNotesMirrorResponse {
+  NotesMirror mirror = 1;
+}
+
+message SyncNotesMirrorRequest {
+  string repo_id = 1;
+}
+
+message SyncNotesMirrorResponse {
+  NotesMirror mirror = 1;
+}
+
+// A notes mirror's sync state.
+message NotesMirror {
+  // A git remote is set and the mirror runs.
+  bool enabled = 1;
+  bool in_progress = 2;
+  // Unset until the first sync finished.
+  google.protobuf.Timestamp last_sync_time = 3;
+  // Empty when the last sync succeeded.
+  string last_error = 4;
+  // The running sync is the one-time initial merge (far longer than a tick).
+  bool reconcile_in_progress = 5;
+  // What the initial merge did; unset when no merge set the baseline.
+  NotesMirrorReconcile reconcile_report = 6;
+  // A commit waits to reach the remote because the last push failed.
+  bool push_pending = 7;
+  string last_push_error = 8;
+  // What the latest auto-merge of conflicting edits did; unset when none ran.
+  NotesMirrorResolution last_resolution = 9;
+}
+
+// The one-time initial merge of a device's notes with the remote's.
+message NotesMirrorReconcile {
+  // Notes per outcome: identical, addedFromLocal, keptFromRemote, combined,
+  // keptBothBinary.
+  map<string, int32> counts = 1;
+  int32 total = 2;
+  // Notes whose two versions were combined into one.
+  repeated string combined = 3;
+  // Binaries kept in both versions.
+  repeated NotesMirrorFlaggedBinary flagged = 4;
+  // Tag holding the remote's pre-merge state; empty when nothing was pushed.
+  string backup_tag = 5;
+  string merged_commit = 6;
+  google.protobuf.Timestamp reconciled_at = 7;
+}
+
+message NotesMirrorFlaggedBinary {
+  // Holds the remote's version.
+  string path = 1;
+  // Where this device's version was kept.
+  string local_variant_path = 2;
+}
+
+message NotesMirrorResolution {
+  google.protobuf.Timestamp resolved_at = 1;
+  repeated NotesMirrorResolvedFile files = 2;
+  string commit = 3;
+}
+
+message NotesMirrorResolvedFile {
+  string path = 1;
+  // ai, simple or keptRemoteFallback (the remote copy was kept).
+  string strategy = 2;
 }

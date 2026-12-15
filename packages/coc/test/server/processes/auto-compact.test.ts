@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
-    autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, nativeCompactionOptions, parseAutoCompactSettings, readAutoCompact,
+    autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings, parseAutoCompactSettings, readAutoCompact,
     resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
 } from '../../../src/server/processes/auto-compact';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
@@ -463,6 +466,15 @@ describe('Chat auto-compact lifecycle', () => {
         expect((await autoState())?.taskId).toBeUndefined();
     });
 
+    it('leaves Codex compaction to Codex only when background compaction is turned on', async () => {
+        await enable();
+        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id, undefined, { codexBackgroundCompaction: true }))
+            .toEqual({ action: 'skipped', reason: 'provider-native' });
+        expect(compactTasks()).toHaveLength(0);
+        await respond({ currentTokens: 900, tokenLimit: LIMIT });
+        expect(queuedCompact()).toBeDefined();
+    });
+
     it.each(['copilot', 'claude'])('leaves compaction to %s, which compacts in the background itself', async provider => {
         await store.updateProcess(proc.id, { metadata: { ...(await current()).metadata!, provider } as any });
         await enable();
@@ -539,6 +551,37 @@ describe('nativeCompactionOptions', () => {
     it('returns nothing for providers CoC compacts itself', () => {
         for (const provider of ['codex', 'opencode', 'freehand'] as const) {
             expect(nativeCompactionOptions(provider, chat(on(600)))).toEqual({});
+        }
+        expect(nativeCompactionOptions('codex', chat(on(600)), { codexBackgroundCompaction: false })).toEqual({});
+    });
+
+    it('turns on Codex background compaction with the chat threshold as its token limit', () => {
+        const settings = { codexBackgroundCompaction: true };
+        expect(nativeCompactionOptions('codex', chat(on(600)), settings)).toEqual({
+            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 600 },
+        });
+        // Absolute tokens: no window needed and no clamping.
+        expect(nativeCompactionOptions('codex', chat(on(5000), {}), settings)).toEqual({
+            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 5000 },
+        });
+        // Auto-compact off or a first turn: Codex's own limit, still in the background.
+        for (const proc of [undefined, chat(undefined), chat({ enabled: false, thresholdTokens: 600 })]) {
+            expect(nativeCompactionOptions('codex', proc, settings)).toEqual({ codexThreadConfig: { features: { async_compaction: true } } });
+        }
+        // The Codex setting never changes the other providers.
+        expect(nativeCompactionOptions('copilot', chat(on(600)), settings)).toEqual({ backgroundCompactionThreshold: 0.6 });
+        expect(nativeCompactionOptions('opencode', chat(on(600)), settings)).toEqual({});
+    });
+
+    it('reads the Codex setting from the config file, defaulting off', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-native-compaction-'));
+        try {
+            expect(readNativeCompactionSettings(undefined)).toEqual({});
+            expect(readNativeCompactionSettings(dir)).toEqual({ codexBackgroundCompaction: false });
+            fs.writeFileSync(path.join(dir, 'config.yaml'), 'codex:\n  backgroundCompaction: true\n');
+            expect(readNativeCompactionSettings(dir)).toEqual({ codexBackgroundCompaction: true });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
         }
     });
 });

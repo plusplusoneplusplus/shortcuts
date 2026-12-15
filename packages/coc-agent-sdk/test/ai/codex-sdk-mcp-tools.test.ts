@@ -137,6 +137,32 @@ describe('CodexSDKService MCP tool wiring', () => {
         expect(defaultClient.startThread).toHaveBeenCalledTimes(1);
     });
 
+    it('applies codexThreadConfig to the turn thread, never to the shared client', async () => {
+        svc = new CodexSDKService();
+        const { ctor, instances } = makeCodexCtor();
+        const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn(), setThreadConfig: vi.fn() };
+        (svc as unknown as { sdk: unknown }).sdk = defaultClient;
+        (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
+        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+        const codexThreadConfig = { features: { async_compaction: true }, model_auto_compact_token_limit: 600 };
+
+        await svc.sendMessage({ prompt: 'hi', codexThreadConfig });
+        await svc.sendMessage({ prompt: 'hi', tools: [tool('ask_user')], codexThreadConfig });
+
+        // No tools: a fresh client takes the config; the shared client is untouched.
+        expect(defaultClient.startThread).not.toHaveBeenCalled();
+        expect(defaultClient.setThreadConfig).not.toHaveBeenCalled();
+        expect(instances).toHaveLength(2);
+        expect(instances[0].client.setThreadConfig).toHaveBeenCalledWith(codexThreadConfig);
+        expect(instances[0].client.close).toHaveBeenCalled();
+        // Tools: the config rides beside CoC's mcp_servers.
+        expect(instances[1].client.setThreadConfig).toHaveBeenCalledWith(expect.objectContaining({
+            ...codexThreadConfig,
+            mcp_servers: expect.objectContaining({ [COC_LLM_TOOLS_MCP_SERVER_NAME]: expect.anything() }),
+        }));
+    });
+
     it('deduplicates the Codex MCP enabled_tools allow-list', async () => {
         svc = new CodexSDKService();
         const { ctor, instances } = makeCodexCtor();

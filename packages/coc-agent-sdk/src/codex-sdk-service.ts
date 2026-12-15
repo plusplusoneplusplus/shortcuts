@@ -778,15 +778,20 @@ export class CodexSDKService implements ISDKService {
         const env = options.environmentVariables && Object.keys(options.environmentVariables).length > 0
             ? codexProcessEnv(options.environmentVariables)
             : undefined;
-        if (!this.codexCtor || ((!tools || tools.length === 0) && !env)) {
+        const extraConfig = options.codexThreadConfig && Object.keys(options.codexThreadConfig).length > 0
+            ? options.codexThreadConfig
+            : undefined;
+        if (!this.codexCtor || ((!tools || tools.length === 0) && !env && (!extraConfig || baseClient))) {
             // No tools: reuse the warm client when one was acquired for this
-            // turn, otherwise the shared cold-turn client. Neither carries MCP config.
-            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(undefined);
+            // turn, otherwise the shared cold-turn client. Only the warm client
+            // takes the turn's own thread config; the shared one never does.
+            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(extraConfig);
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
         }
         if (!tools || tools.length === 0) {
-            // Environment variables only: a fresh client launched with them.
-            const client = this.createAppServerClient({ idleClose: true, env });
+            // Environment variables or thread config only: a fresh client.
+            const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
+            if (extraConfig) client.setThreadConfig?.(extraConfig);
             return { client, cleanup: () => client.close?.() };
         }
 
@@ -795,6 +800,7 @@ export class CodexSDKService implements ISDKService {
         const threadConfig = (registration: CocToolBridgeRegistration) => {
             const http = buildCocLlmToolsHttpMcpConfig(registration);
             return {
+                ...extraConfig,
                 mcp_servers: {
                     [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
                         url: http.url,

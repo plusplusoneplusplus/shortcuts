@@ -82,6 +82,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
     }
 
     async function listMessages(req: ListMessagesRequest, fallback: () => Promise<{ messages: Message[]; nextPageToken: string }>) {
+        if (req.pinnedOnly) {return pinnedMessages(req);}
         if (req.view !== MessageView.FULL) {
             return fallback();
         }
@@ -105,6 +106,22 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             totalTurns: page?.totalTurns ?? 0,
             historyRevision: BigInt(page?.historyRevision ?? 0),
         };
+    }
+
+    /** A chat's pinned messages (ListMessages pinned_only), newest pin first. */
+    async function pinnedMessages(req: ListMessagesRequest) {
+        const pinned = await connect(() => reads.pinnedTurns(req.chatId, req.workspaceId || undefined));
+        if (!pinned) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+        const { process } = pinned;
+        const full = req.view === MessageView.FULL;
+        const messages = pinned.turns.map(turn => {
+                const message = deps.toMessage(process.id, turn, process);
+                message.pinned = true;
+                if (turn.pinnedAt) {message.pinnedAt = timestampFromDate(new Date(turn.pinnedAt));}
+                if (full) {message.turn = turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]);}
+                return limitToolOutputs(message, req.toolOutputMaxBytes);
+            });
+        return { messages, nextPageToken: '' };
     }
 
     /** ListChats with all_workspaces: the raw index, every workspace, in index order. */

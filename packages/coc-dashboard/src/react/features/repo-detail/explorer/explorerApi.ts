@@ -15,7 +15,7 @@ import type {
     ExplorerTreeResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../../api/cocClient';
-import { repoFiles } from '../../../api/files';
+import { repoFiles, serverFiles } from '../../../api/files';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 
 /** Drops `.git` folders at any depth of a tree listing. */
@@ -77,8 +77,8 @@ export const explorerApi = {
         options?: ExplorerContentReplaceOptions,
         routingRef?: string | null,
     ): Promise<ExplorerContentReplaceResponse> {
-        return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.replaceContent(workspaceId, query, replacement, files, options);
+        return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
+            .replaceContent(workspaceId, query, replacement, files, options);
     },
 
     readBlob(
@@ -107,11 +107,11 @@ export const explorerApi = {
         if (resolveCloneRoute(ref).kind === 'unresolved-remote') {
             return Promise.reject(new Error('The owning server is unavailable. The file was not revealed.'));
         }
-        return getCocClientForWorkspace(ref).explorer.reveal(workspaceId, path);
+        return repoFiles(getCocClientForWorkspace(ref)).reveal(workspaceId, path);
     },
 
     readTrustedBlob(path: string, options?: Pick<CocRequestOptions, 'signal'>): Promise<ExplorerBlobResponse> {
         // Trusted-blob reads are not workspace-scoped; keep them on the local client.
-        return getSpaCocClient().explorer.readTrustedBlob(path, options);
+        return serverFiles(getSpaCocClient()).readTrustedBlob(path, options);
     },
 };

@@ -30,7 +30,7 @@ function createMockAgentWithWS(): Promise<{
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 return res.end('{"status":"ok"}');
             }
-            if (req.url === '/api/workspaces') {
+            if (req.url === '/rpc/coc.v1.ProjectService/ListRepos') {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 return res.end('[]');
             }

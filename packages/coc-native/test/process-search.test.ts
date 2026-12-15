@@ -48,7 +48,9 @@ describe('typed async process search', () => {
             db.pragma('user_version = 44');
             expect((await db.searchConversations('native')).total).toBe(1);
             db.pragma('user_version = 45');
-            await expect(db.searchConversations('native')).rejects.toThrow('unsupported process database user_version: 45');
+            expect((await db.searchConversations('native')).total).toBe(1);
+            db.pragma('user_version = 46');
+            await expect(db.searchConversations('native')).rejects.toThrow('unsupported process database user_version: 46');
         } finally {
             db.close();
         }

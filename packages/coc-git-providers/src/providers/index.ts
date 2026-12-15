@@ -8,7 +8,6 @@ export {
     type Reviewer,
     type PullRequestCommit,
     type PullRequest,
-    type ReviewedPullRequest,
     type CheckStatus,
     type CheckSource,
     type PullRequestCheck,
@@ -21,6 +20,16 @@ export {
     type UpdatePullRequestInput,
     type CreateWorkItemInput,
     type UpdateWorkItemInput,
+    type ReviewCommentPosition,
+    type NewReviewComment,
+    type ReviewEvent,
+    type SubmitReviewInput,
+    type SubmittedReview,
+    type CreateReviewThreadInput,
+    type CheckLog,
+    type MergePullRequestInput,
+    type MergePullRequestResult,
+    PullRequestPreconditionError,
 } from './types';
 
 export type {

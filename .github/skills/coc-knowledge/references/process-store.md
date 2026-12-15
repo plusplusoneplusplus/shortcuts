@@ -470,7 +470,12 @@ turns map the chat's threshold to their native trigger via `nativeCompactionOpti
 `infiniteSessions.backgroundCompactionThreshold`, Claude gets
 `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in the turn env (which can only lower Claude's default
 trigger). With auto-compact off or no known `tokenLimit` the provider defaults stand.
-Codex, OpenCode and ACP keep CoC's queued compaction.
+Codex joins them only when the experimental admin setting `codex.backgroundCompaction`
+is on (default off, read per turn by `readNativeCompactionSettings`): every Codex turn,
+first or follow-up, loads its thread with `config.features.async_compaction = true`
+(SDK `codexThreadConfig`, sent as `thread/start`/`thread/resume` `config`) plus
+`model_auto_compact_token_limit = thresholdTokens` when the chat's auto-compact is on.
+OpenCode and ACP keep CoC's queued compaction.
 
 Chats compact with provider-default instructions.
 

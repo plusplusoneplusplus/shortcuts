@@ -44,7 +44,8 @@ const thread: RemoteProjectChat = {
     processId: 'c1', createdAt: '2026-12-13T05:00:00.000Z', updatedAt: '2026-12-13T06:00:00.000Z', online: true, branch: 'coc/fix-1',
     pullRequests: [{ name: 'app', url: 'https://example.test/acme/app/pull/7', state: 'open' }], setupFailures: [{ name: 'app', output: 'boom' }],
     sandboxStatus: 'ready', chatStatus: 'completed', pendingAskUserCount: 1, report: { state: 'watching' },
-    sandboxChats: [{ processId: 'c2', status: 'running', parentProcessId: 'c1' }],
+    lastReplyPreview: 'Done: PR #42 merged.',
+    sandboxChats: [{ processId: 'c2', status: 'running', parentProcessId: 'c1', lastReplyPreview: 'Checking the tests.', liveStatus: 'Running tests' }],
 };
 
 describe('Connect RPC: SandboxService', () => {

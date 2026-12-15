@@ -9,7 +9,6 @@ import * as os from 'os';
 import * as path from 'path';
 import * as childProcess from 'child_process';
 import { createRouter } from '../../src/server/shared/router';
-import { registerRepoRoutes } from '../../src/server/repos/repo-routes';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 import type { Route } from '../../src/server/types';
 import { safeRmSync } from '../helpers/safe-rm';
@@ -54,7 +53,6 @@ const REPO_NAME = 'test-repo';
 function makeServer(dir: string, service?: RepoTreeService): http.Server {
     const routes: Route[] = [];
     currentService = service ?? new RepoTreeService(dir);
-    registerRepoRoutes(routes, dir, currentService);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -116,33 +114,6 @@ afterEach(async () => {
 });
 
 // ── Tests ────────────────────────────────────────────────────────────────────
-
-describe('GET /api/repos', () => {
-    it('returns repo list', async () => {
-        seedDefaultRepo();
-        initGitRepo(repoDir);
-        // Create at least one commit so HEAD exists
-        fs.writeFileSync(path.join(repoDir, 'README.md'), '# Test');
-        childProcess.execSync('git add . && git commit -m "init"', { cwd: repoDir, stdio: 'pipe' });
-
-        const res = await fetch(`${baseUrl}/api/repos`);
-        expect(res.status).toBe(200);
-        const body = await res.json() as any[];
-        expect(Array.isArray(body)).toBe(true);
-        expect(body.length).toBe(1);
-        expect(body[0].id).toBe(REPO_ID);
-        expect(body[0].name).toBe(REPO_NAME);
-        expect(body[0].localPath).toBe(repoDir);
-        expect(body[0].headSha).toBeTruthy();
-    });
-
-    it('returns empty array when no workspaces', async () => {
-        const res = await fetch(`${baseUrl}/api/repos`);
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body).toEqual([]);
-    });
-});
 
 describe('GET /api/repos/:repoId/tree', () => {
     it('lists root directory', async () => {

@@ -11,7 +11,7 @@
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
  */
 
-import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { bareCocToolName } from '../../../utils/conversationScan';
 import { extractInjectedBlocks } from './injectedBlocks';
 
@@ -171,8 +171,7 @@ interface DelegatedResultJson {
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
 export function parseDelegatedResultJson(content: string | undefined): DelegatedResultJson | null {
     if (!content) return null;
-    const threadAt = content.indexOf(THREAD_RESULT_PREFIX);
-    if (threadAt >= 0) return parseThreadResultJson(content.slice(threadAt + THREAD_RESULT_PREFIX.length));
+    if (content.includes(THREAD_RESULT_PREFIX)) return threadResultFields(parseThreadResultPayload(content));
     const at = content.indexOf(SENTINEL_JOB_REVIEW_PREFIX);
     if (at < 0) return null;
     const parsed = parseObject(content.slice(at + SENTINEL_JOB_REVIEW_PREFIX.length).trim());
@@ -191,8 +190,7 @@ export function parseDelegatedResultJson(content: string | undefined): Delegated
 }
 
 /** A project thread's result (`ThreadResultReport`): its chat link is the first application-generated link. */
-function parseThreadResultJson(json: string): DelegatedResultJson {
-    const parsed = parseObject(json.trim());
+function threadResultFields(parsed: Record<string, unknown> | null): DelegatedResultJson {
     if (!parsed) return { title: null };
     const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
     const summary = str(parsed.reason) ?? str(parsed.summary);
