@@ -90,3 +90,30 @@ export function isStopSettling(
     if (!last || last.role === 'user') return true;
     return last.role === 'assistant' && !last.interrupted && !last.content && !last.timeline?.length;
 }
+
+/**
+ * Merge a read of the stored conversation into the turns on screen without
+ * losing text. A stored assistant turn that is only a shorter start of the
+ * same turn on screen (a throttled streaming write that stopped early) keeps
+ * the longer copy; a copy that differs in any other way is a real rewrite
+ * and wins. `stale` lists the turn indexes that kept the screen copy, so the
+ * caller can read again until the store catches up.
+ */
+export function keepLongerTurns(
+    onScreen: readonly ClientConversationTurn[],
+    stored: ClientConversationTurn[],
+): { turns: ClientConversationTurn[]; stale: number[] } {
+    const stale: number[] = [];
+    const byIndex = new Map<number, ClientConversationTurn>();
+    for (const turn of onScreen) {
+        if (turn.role === 'assistant' && turn.turnIndex != null) byIndex.set(turn.turnIndex, turn);
+    }
+    if (byIndex.size === 0) return { turns: stored, stale };
+    const turns = stored.map(turn => {
+        const shown = turn.role === 'assistant' && turn.turnIndex != null ? byIndex.get(turn.turnIndex) : undefined;
+        if (!shown || shown.content.length <= turn.content.length || !shown.content.startsWith(turn.content)) return turn;
+        stale.push(turn.turnIndex!);
+        return { ...turn, content: shown.content, timeline: shown.timeline, toolCalls: shown.toolCalls ?? turn.toolCalls, streaming: shown.streaming };
+    });
+    return { turns, stale };
+}

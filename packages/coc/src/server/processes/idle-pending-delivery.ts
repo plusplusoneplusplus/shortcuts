@@ -24,20 +24,30 @@ export interface IdlePendingDeliveryDeps {
     steer(processId: string, content: string, steeringId: string): Promise<boolean | SteeringBoundary>;
     /** Provider of the running turn, when known. */
     provider?: string;
+    /** Called once when the walk stops with a message still queued, with the reason. */
+    onRefused?(processId: string, messageId: string, reason: string): void;
     now?: () => Date;
+}
+
+/** Why a queued message cannot join the running turn as a steer; undefined when it can. */
+export function pendingSteerRefusal(message: PendingMessage, provider?: string): string | undefined {
+    if (message.images?.length) return 'has images';
+    if (message.attachments?.length || message.fileAttachmentMeta?.length) return 'has attachments';
+    if (message.skillNames?.length) return 'has skills';
+    if (message.resumeSessionId) return 'has a resume target';
+    if (message.queuePriority || message.respectQueueBarriers) return 'has queue scheduling';
+    // Server-owned reviews use their receipt as the message id and never steer.
+    if (message.relayRequestId !== undefined && message.relayRequestId === message.id) return 'is a server-owned review';
+    const context = message.context as Record<string, unknown> | undefined;
+    if (context && (context.browserDemo || context.sentinelRemoteResultReview || isLegacyPrOutcomeReview(context))) return 'has a review context';
+    if (provider && message.provider && message.provider !== provider) return `provider ${message.provider} differs from the running turn's ${provider}`;
+    if (message.content.trim().length === 0) return 'is empty';
+    return undefined;
 }
 
 /** True when a queued message can join the running turn as a steer without losing anything. */
 export function canSteerPendingMessage(message: PendingMessage, provider?: string): boolean {
-    if (message.images?.length || message.attachments?.length || message.fileAttachmentMeta?.length) return false;
-    if (message.skillNames?.length || message.resumeSessionId) return false;
-    if (message.queuePriority || message.respectQueueBarriers) return false;
-    // Server-owned reviews use their receipt as the message id and never steer.
-    if (message.relayRequestId !== undefined && message.relayRequestId === message.id) return false;
-    const context = message.context as Record<string, unknown> | undefined;
-    if (context && (context.browserDemo || context.sentinelRemoteResultReview || isLegacyPrOutcomeReview(context))) return false;
-    if (provider && message.provider && message.provider !== provider) return false;
-    return message.content.trim().length > 0;
+    return pendingSteerRefusal(message, provider) === undefined;
 }
 
 /**
@@ -50,9 +60,12 @@ export async function steerPendingMessagesWhileIdle(deps: IdlePendingDeliveryDep
     for (;;) {
         const proc = await deps.store.getProcess(processId);
         const message = proc?.pendingMessages?.[0];
-        if (!proc || proc.status !== 'running' || !message || !canSteerPendingMessage(message, deps.provider)) break;
+        if (!proc || !message) break;
+        if (proc.status !== 'running') { deps.onRefused?.(processId, message.id, `process is ${proc.status}`); break; }
+        const refusal = pendingSteerRefusal(message, deps.provider);
+        if (refusal) { deps.onRefused?.(processId, message.id, refusal); break; }
         const steered = await deps.steer(processId, message.content, message.id);
-        if (!steered) break;
+        if (!steered) { deps.onRefused?.(processId, message.id, 'the running turn did not accept the steer'); break; }
         const boundary = typeof steered === 'object' ? steered : undefined;
         const binding = readActiveProviderSession(proc);
         await deps.store.removePendingMessage(processId, message.id);
