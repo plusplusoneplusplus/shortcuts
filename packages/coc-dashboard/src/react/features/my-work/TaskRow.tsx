@@ -10,7 +10,7 @@
  * ISO date and the server owns the token.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
 import { ageInDays, formatAge, formatDue, snoozeOptions } from './taskBuckets';
 
 /**

@@ -29,3 +29,4 @@ export * from './auto-provider-router';
 export * from './browser-approval-site';
 export { serializeBrowserAnnotations, type BrowserAnnotationComment, type BrowserAnnotationPayloadSelection } from './browser-annotation-payload';
 export * from './realtime/events';
+export * from './domains';

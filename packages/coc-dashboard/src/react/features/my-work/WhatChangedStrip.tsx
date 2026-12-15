@@ -21,7 +21,7 @@
  *    survive tab switches, but not the reload that a morning refresh implies.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { MyWorkTimelineEntry } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTimelineEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { myWorkApi } from '../../api/myWork';
 
