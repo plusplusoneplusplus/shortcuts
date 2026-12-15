@@ -30,6 +30,7 @@ import { StreamingStateMachine, StreamingState } from './streaming-state-machine
 import { SessionTimerManager } from './session-timer-manager';
 import { SessionTelemetry } from './session-telemetry';
 import { createAnswerFallback } from './answer-fallback';
+import { separateTextBlock } from './text-blocks';
 import { bareCocLlmToolName } from './llm-tools/mcp-config';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
@@ -207,6 +208,9 @@ export class StreamingSession {
      * everything after it, even if steering/queuing emits more than one.
      */
     private userMessageEventId?: string;
+    /** The last text chunk sent, and whether a message ended since (the next delta starts a new one). */
+    private lastChunk?: string;
+    private messageEnded = false;
 
     /** Attempt id of a started compaction whose completion has not arrived. */
     private pendingCompactionId?: string;
@@ -488,9 +492,13 @@ export class StreamingSession {
     }
 
     private handleMessageDelta(event: ISessionEvent): void {
-        const delta = event.data?.deltaContent || '';
+        let delta = event.data?.deltaContent || '';
+        if (delta && this.messageEnded) {
+            delta = separateTextBlock(this.lastChunk, delta);
+        }
         this.telemetry.response += delta;
         if (delta) {
+            this.messageEnded = false;
             this.timers.resetIdleTimer();
             if (!event.agentId && !event.data?.parentToolCallId && delta.trim()) {
                 this.answerFallback.onText();
@@ -500,6 +508,7 @@ export class StreamingSession {
     }
 
     private emitStreamingChunk(chunk: string): void {
+        this.lastChunk = chunk;
         if (this.options.onStreamingChunk) {
             try {
                 this.options.onStreamingChunk(chunk);
@@ -513,6 +522,7 @@ export class StreamingSession {
         const messageContent = event.data?.content || '';
         if (messageContent) {
             this.telemetry.allMessages.push(messageContent);
+            this.messageEnded = true;
         }
         if (!event.agentId && !event.data?.parentToolCallId) {
             if (messageContent.trim()) this.answerFallback.onText();
@@ -539,7 +549,7 @@ export class StreamingSession {
         // emit the full message as a single chunk so SSE consumers get content.
         if (this.options.onStreamingChunk && messageContent && !this.telemetry.response) {
             this.timers.resetIdleTimer();
-            this.emitStreamingChunk(messageContent);
+            this.emitStreamingChunk(separateTextBlock(this.lastChunk, messageContent));
         }
     }
 
