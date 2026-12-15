@@ -15,6 +15,8 @@ export interface RowMenuItem {
     key?: string;
     danger?: boolean;
     separatorBefore?: boolean;
+    /** Shown before the label. */
+    icon?: React.ReactNode;
 }
 
 const MENU_WIDTH = 200;
@@ -113,7 +115,7 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
                             <button type="button" role="menuitem" onClick={event => { event.stopPropagation(); run(item.id); }} data-testid={`${itemTestIdPrefix}${item.id}`}
                                 className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
                                     item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
-                                <span className="truncate">{item.label}</span>
+                                <span className="flex min-w-0 items-center gap-2">{item.icon && <span aria-hidden="true" className="flex-none text-[#616161] dark:text-[#a0a0a0]">{item.icon}</span>}<span className="truncate">{item.label}</span></span>
                                 {item.key && <span aria-hidden="true" className="text-[11.5px] text-[#8a8a8a]">{item.key === 'Backspace' ? '⌫' : item.key.toUpperCase()}</span>}
                             </button>
                         </div>

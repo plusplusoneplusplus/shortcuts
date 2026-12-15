@@ -217,6 +217,30 @@ describe('panelThreads with an orchestrator', () => {
         expect(items[0].subtitle).toBe('Renamed the tab.');
     });
 
+    it('lists a sandbox thread\'s artifacts and those of the other chats in its sandbox, read from the sandbox', () => {
+        const link = {
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf', state: 'started' as const,
+            processId: 'p1', chatStatus: 'completed', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+            artifacts: [{ id: 'a1', title: 'Findings', kind: 'markdown' }],
+            sandboxChats: [{ processId: 'p2', status: 'completed', title: 'Mock', artifacts: [{ id: 'a2', title: 'Mock page', kind: 'html' }] }],
+        };
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items[0].artifacts).toEqual([{ id: 'a1', title: 'Findings', kind: 'markdown', source: { workspaceId: 'sandbox-s' } }]);
+        expect(items[1].artifacts).toEqual([{ id: 'a2', title: 'Mock page', kind: 'html', source: { workspaceId: 'sandbox-s' } }]);
+    });
+
+    it('opens a remote sandbox\'s artifacts through that server, and lists none while it is unreachable', () => {
+        const link = {
+            id: 'rc1', projectId: 'group-p', serverId: 'arm', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf', state: 'started' as const,
+            processId: 'p1', chatStatus: 'completed', createdAt: '', updatedAt: '2026-12-10T11:00:00Z', online: true, baseUrl: 'http://arm:4000',
+            artifacts: [{ id: 'a1', title: 'Findings', kind: 'markdown' }],
+        };
+        const [online] = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(online.artifacts?.[0].source).toEqual({ workspaceId: 'sandbox-s', baseUrl: 'http://arm:4000', selectionId: expect.stringContaining('sandbox-s') });
+        const { baseUrl: _gone, ...offline } = link;
+        expect(panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...offline, online: false }] })[0].artifacts).toBeUndefined();
+    });
+
     it('never lists sandbox threads for a global chat', () => {
         expect(panelThreads(withOrchestrator, { kind: 'global' }, 'orch', { sandbox: [{ id: 'x' } as never] }).map(i => i.id)).toEqual(['kid']);
     });

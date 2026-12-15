@@ -546,7 +546,10 @@ delegated jobs; a requested steer steers.
 ### Canvas tools
 
 `write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
-the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions. Artifacts are file-like records (see
+the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions;
+project chats (repo-group and sandbox workspaces, `isProjectThreadWorkspace`) always get them, with
+`PROJECT_ARTIFACT_GUIDANCE` telling them to publish plans, reports and designs as artifacts (shown on their
+Threads rows). Artifacts are file-like records (see
 [REST API](rest-api.md#services)). `write_artifact` writes text: `kind`
 is `markdown` (default), `code` (+ `language`), `svg` (stored as code with language
 `svg`), `excalidraw` or `html`, with revision-checked updates, comments and version
