@@ -34,7 +34,7 @@ import {
     readLanguageServers,
     replaceLanguageServers,
 } from './fixtures/language-server-seed';
-import { registerRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
+import { registerRemoteServer, removeRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
 import { execFileSync, spawnSync } from 'child_process';
 import { runMonacoMenuItem } from './helpers/monaco-menu';
@@ -1619,9 +1619,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 .toHaveAttribute('aria-label', /^Remote Python Repo \/ Remote Host/);
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);
@@ -1692,9 +1690,7 @@ test.describe('Explorer language support – direct remote clone', () => {
                 });
         } finally {
             if (remoteServerId) {
-                await request(`${serverUrl}/api/servers/${encodeURIComponent(remoteServerId)}`, {
-                    method: 'DELETE',
-                });
+                await removeRemoteServer(serverUrl, remoteServerId);
             }
             await secondary.cleanup();
             safeRmSync(tmpDir);

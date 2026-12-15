@@ -1,8 +1,9 @@
 /**
  * The queue page's reads and controls (list, stats, history, repos, pause,
  * resume, task delays, pause markers, PR gate, clear, reorder, freeze, admit,
- * force-fail, history delete) over ChatService's GetQueue / UpdateQueue /
- * UpdateChat / StopChat / DeleteChat, aimed at the same server (and through
+ * force-fail, history delete) and one task's detail, images and resolved
+ * prompt, retry, summarize and cancel over ChatService's GetQueue /
+ * UpdateQueue / GetChat / CreateChat / UpdateChat / StopChat / DeleteChat, aimed at the same server (and through
  * the same fetch) as the clone-aware `CocClient` the caller holds.
  *
  * `queueApi(client)` keeps the old `client.queue` method names and REST
@@ -14,6 +15,12 @@ import { ConnectError } from '@connectrpc/connect';
 import { ChatService, createQueueFacade } from '@plusplusoneplusplus/coc-api';
 import type {
     CocClient,
+    EnqueueTaskResponse,
+    QueueImagesResponse,
+    QueueResolvedPromptResponse,
+    QueueSummarizeRequest,
+    QueueSummarizeResponse,
+    QueueTaskResponse,
     QueueHistoryResponse,
     QueueListResponse,
     QueueMoveResponse,
@@ -73,6 +80,12 @@ export function queueApi(client: CocClient) {
         unfreeze: (taskId: string) => call<QueueTaskMutationResponse>(() => q().unfreeze(taskId)),
         admit: (taskId: string) => call<QueueTaskMutationResponse>(() => q().admit(taskId)),
         unadmit: (taskId: string) => call<QueueTaskMutationResponse>(() => q().unadmit(taskId)),
+        getTask: (taskId: string) => call<QueueTaskResponse>(() => q().getTask(taskId)),
+        images: (taskId: string) => call<QueueImagesResponse>(() => q().images(taskId)),
+        resolvedPrompt: (taskId: string) => call<QueueResolvedPromptResponse>(() => q().resolvedPrompt(taskId)),
+        retry: (taskId: string, options?: { provider?: string }) => call<EnqueueTaskResponse>(() => q().retry(taskId, options)),
+        summarize: (request: QueueSummarizeRequest) => call<QueueSummarizeResponse>(() => q().summarize(request)),
+        cancel: (taskId: string, options?: { reason?: string }) => call<{ cancelled: boolean }>(() => q().cancel(taskId, options)),
     };
 }
 

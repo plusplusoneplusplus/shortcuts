@@ -16,6 +16,7 @@ import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { encodeRootPath } from '../../src/server/notes/notes-root-resolver';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
 import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { safeRm } from '../helpers/safe-rm';
 
 type Res = { status: number; body: string };
@@ -39,6 +40,7 @@ function httpRequest(url: string, method = 'GET', data?: unknown): Promise<Res> 
 
 /** Comment URLs run over CommentService (the REST comment routes are gone). */
 function request(url: string, method = 'GET', data?: unknown): Promise<Res> {
+    if (isQueueWireRequest(url, method)) {return queueRequest(url, url, { method, body: data === undefined ? undefined : JSON.stringify(data) }) as Promise<Res>;}
     return isCommentUrl(url)
         ? commentRequest(url, { method, body: data === undefined ? undefined : JSON.stringify(data) })
         : httpRequest(url, method, data);

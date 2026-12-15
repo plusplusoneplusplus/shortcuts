@@ -1719,7 +1719,7 @@ export function ChatListPane({
     }, [visibleHistoryRangeRows]);
 
     const handleCancel = async (taskId: string) => {
-        await cloneClient.queue.cancel(taskId);
+        await queueApi(cloneClient).cancel(taskId);
         fetchQueue();
     };
 
@@ -3791,7 +3791,7 @@ export function ChatListPane({
             chatCount={summarizeDialogIds.length}
             onClose={() => setSummarizeDialogOpen(false)}
             onConfirm={async (userPrompt) => {
-                const data = await cloneClient.queue.summarize({
+                const data = await queueApi(cloneClient).summarize({
                     processIds: summarizeDialogIds,
                     workspaceId,
                     userPrompt: userPrompt || undefined,

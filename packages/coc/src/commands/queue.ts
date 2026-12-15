@@ -141,6 +141,11 @@ export interface QueueStatusDependencies {
     env?: NodeJS.ProcessEnv;
 }
 
+/** The queue facade over the server's ChatService RPCs. */
+function queueFacadeFor(baseUrl: string) {
+    return createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl })));
+}
+
 export async function executeQueueSubmit(
     message: string | undefined,
     opts: QueueSubmitOptions,
@@ -179,7 +184,7 @@ export async function executeQueueList(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? { queue: createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl: serverUrl }))) as unknown as QueueListApiClient['queue'] };
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueListApiClient['queue'] };
         const tasks = await listQueueTasks(opts, client);
 
         if (resolveListOutputFormat(opts.output) === 'json') {
@@ -209,7 +214,7 @@ export async function executeQueueCancel(
         }
 
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueCancelApiClient['queue'] };
         const reason = trimOptional(opts.reason);
         await client.queue.cancel(id, reason === undefined ? undefined : { reason });
 
@@ -236,7 +241,7 @@ export async function executeQueueStatus(
         }
 
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: queueFacadeFor(serverUrl) as unknown as QueueStatusApiClient['queue'] };
         const response = await client.queue.getTask(id);
         const task = response.task;
 

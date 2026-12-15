@@ -62,7 +62,7 @@ describe('ThreadList PR state pill', () => {
     it('shows the last reported state, outlined, when the live read fails', async () => {
         getForOrigin.mockRejectedValue(new Error('offline'));
         render(<ThreadList items={[sandboxRow({ pullRequests: [{ name: 'r', url: url(9), state: 'open' }] })]} taskId={null} actions={{ onOpen: vi.fn() }} />);
-        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('title')).toContain('live status unavailable'));
+        await waitFor(() => expect(screen.getByTestId('projects-thread-pr').getAttribute('aria-label')).toContain('live status unavailable'));
         expect(pills()).toEqual(['Open:stored']);
         expect(groupLabels()).toEqual(['Ready for review · 1⌄']);
     });

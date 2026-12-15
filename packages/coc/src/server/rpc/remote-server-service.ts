@@ -5,12 +5,12 @@ import {
     RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerService, RemoteServerStatus, type RemoteServer,
     type RemoteServerHealth as RemoteServerHealthMessage,
 } from '@plusplusoneplusplus/coc-api';
-import type { RemoteServer as RemoteServerJson, RemoteServerHealth, RemoteServerKind as KindJson } from '@plusplusoneplusplus/coc-client';
-import { loopbackJson } from './loopback';
+import type { RemoteServerWithRuntime as RemoteServerJson, RemoteServerHealth, RemoteServerKind as KindJson } from '../servers/remote-server-types';
+import { RemoteServerActionError } from '../servers/remote-server-runtime-service';
+import type { RemoteServers } from '../servers/remote-servers';
 
 export interface RemoteServerServiceDeps {
-    /** This server's own REST base URL; every call goes through its /api/servers routes. */
-    getLocalBaseUrl: () => string;
+    remoteServers: RemoteServers;
 }
 
 const KIND: Record<KindJson, RemoteServerKind> = {
@@ -44,7 +44,7 @@ export function toRemoteServerHealth(h: RemoteServerHealth): RemoteServerHealthM
     });
 }
 
-/** The REST body for a kind and address: the address goes in url, tunnelId or host. */
+/** The create/test body for a kind and address: the address goes in url, tunnelId or host. */
 function input(kind: RemoteServerKind, label: string, address: string, localPort: number): Record<string, unknown> {
     switch (kind) {
         case RemoteServerKind.URL: return { kind: 'url', label, url: address };
@@ -54,82 +54,117 @@ function input(kind: RemoteServerKind, label: string, address: string, localPort
     }
 }
 
-const serverId = (id: string) => {
+const requireId = (id: string) => {
     if (!id) {throw new ConnectError('a server id is required', Code.InvalidArgument);}
-    return encodeURIComponent(id);
+    return id;
 };
 
+const notFound = (id: string) => new ConnectError(`server ${id} not found`, Code.NotFound);
+
+/** Validation errors from the runtime are InvalidArgument; RemoteServerActionError keeps its HTTP meaning. */
+function toConnectError(error: unknown, fallback = Code.InvalidArgument): ConnectError {
+    if (error instanceof ConnectError) {return error;}
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof RemoteServerActionError) {
+        const code = error.statusCode === 404 ? Code.NotFound
+            : error.statusCode === 409 ? Code.FailedPrecondition
+                : error.statusCode >= 500 ? Code.Unavailable : Code.InvalidArgument;
+        return new ConnectError(message, code);
+    }
+    return new ConnectError(message, fallback);
+}
+
+async function guard<T>(run: () => T | Promise<T>, fallback = Code.InvalidArgument): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        throw toConnectError(error, fallback);
+    }
+}
+
 export function createRemoteServerService(deps: RemoteServerServiceDeps): ServiceImpl<typeof RemoteServerService> {
-    const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
-    const list = () => call<RemoteServerJson[]>('/api/servers');
-    /** Connect and disconnect answer only the runtime state; the list has the whole record. */
-    const reread = async (id: string) => {
-        const found = (await list()).find(s => s.id === id);
-        if (!found) {throw new ConnectError(`server ${id} not found`, Code.NotFound);}
+    const { runtime, transfer, changed } = deps.remoteServers;
+    /** Connect, disconnect and reconnect answer only runtime state; the list has the whole record. */
+    const reread = (id: string) => {
+        const found = runtime.list().find(s => s.id === id);
+        if (!found) {throw notFound(id);}
         return toRemoteServer(found);
+    };
+    const action = async (id: string, run: () => unknown) => {
+        requireId(id);
+        const state = await guard(run);
+        if (!state) {throw notFound(id);}
+        changed(id, 'connection');
+        return { server: reread(id) };
     };
 
     return {
-        async listRemoteServers() {
-            return { servers: (await list()).map(toRemoteServer) };
+        listRemoteServers() {
+            return { servers: runtime.list().map(toRemoteServer) };
         },
 
         async addRemoteServer(req) {
-            const created = await call<RemoteServerJson>('/api/servers', 'POST', input(req.kind, req.label, req.address, req.localPort));
+            const created = await guard(() => runtime.create(input(req.kind, req.label, req.address, req.localPort)));
+            changed(created.id, 'added');
             return { server: toRemoteServer(created) };
         },
 
         async updateRemoteServer(req) {
             const patch = req.server;
             if (!patch) {throw new ConnectError('server is required', Code.InvalidArgument);}
+            const current = runtime.getServer(requireId(patch.id));
+            if (!current) {throw notFound(patch.id);}
             const body: Record<string, unknown> = {};
-            const current = (await list()).find(s => s.id === patch.id);
-            if (!current) {throw new ConnectError(`server ${patch.id} not found`, Code.NotFound);}
             for (const path of req.updateMask?.paths ?? []) {
                 if (path === 'label') {body.label = patch.label;}
                 else if (path === 'address') {Object.assign(body, { kind: current.kind, ...addressPatch(current.kind, patch.address) });}
                 else if (path === 'local_port') {body.localPort = patch.localPort;}
                 else {throw new ConnectError(`can't update ${path}`, Code.InvalidArgument);}
             }
-            const updated = await call<RemoteServerJson>(`/api/servers/${serverId(patch.id)}`, 'PATCH', body);
+            const updated = await guard(() => runtime.update(patch.id, body));
+            if (!updated) {throw notFound(patch.id);}
+            changed(patch.id, 'updated');
             return { server: toRemoteServer(updated) };
         },
 
-        async removeRemoteServer(req) {
-            await call(`/api/servers/${serverId(req.id)}`, 'DELETE');
+        removeRemoteServer(req) {
+            if (!runtime.remove(requireId(req.id))) {throw notFound(req.id);}
+            changed(req.id, 'removed');
             return {};
         },
 
         async testRemoteServer(req) {
-            const health = await call<RemoteServerHealth>('/api/servers/test', 'POST', input(req.kind, 'test', req.address, req.localPort));
+            const health = await guard(() => runtime.test(runtime.validateCreate(input(req.kind, 'test', req.address, req.localPort))));
             return {
                 online: health.status === 'online', version: health.version ?? '', serverName: health.serverName ?? '', error: health.error ?? '',
                 health: toRemoteServerHealth(health),
             };
         },
 
-        async connectRemoteServer(req) {
-            await call(`/api/servers/${serverId(req.id)}/connect`, 'POST');
-            return { server: await reread(req.id) };
-        },
-
-        async disconnectRemoteServer(req) {
-            await call(`/api/servers/${serverId(req.id)}/disconnect`, 'POST');
-            return { server: await reread(req.id) };
-        },
+        connectRemoteServer: (req) => action(req.id, () => runtime.connect(req.id)),
+        disconnectRemoteServer: (req) => action(req.id, () => runtime.disconnect(req.id)),
+        reconnectRemoteServer: (req) => action(req.id, () => runtime.reconnect(req.id)),
 
         async restartRemoteServer(req) {
-            const result = await call<{ message?: string }>(`/api/servers/${serverId(req.id)}/restart`, 'POST');
-            return { message: result?.message ?? '' };
-        },
-
-        async reconnectRemoteServer(req) {
-            await call(`/api/servers/${serverId(req.id)}/reconnect`, 'POST');
-            return { server: await reread(req.id) };
+            const outcome = await guard(() => runtime.restart(requireId(req.id)));
+            if (!outcome) {throw notFound(req.id);}
+            if (!outcome.result.ok) {
+                throw new ConnectError(`Failed to restart remote server "${outcome.server.label}": ${outcome.result.error ?? 'unknown error'}`, Code.Unavailable);
+            }
+            return { message: 'Server is restarting...' };
         },
 
         async getRemoteServerHealth(req) {
-            return { health: toRemoteServerHealth(await call<RemoteServerHealth>(`/api/servers/${serverId(req.id)}/health`)) };
+            const health = await runtime.healthById(requireId(req.id));
+            if (!health) {throw notFound(req.id);}
+            return { health: toRemoteServerHealth(health) };
+        },
+
+        async transferCommits(req) {
+            return transfer({
+                sourceServerId: req.sourceServerId, sourceRepoId: req.sourceRepoId, shas: req.shas,
+                targetServerId: req.targetServerId, targetRepoId: req.targetRepoId, stash: req.stash,
+            });
         },
     };
 }

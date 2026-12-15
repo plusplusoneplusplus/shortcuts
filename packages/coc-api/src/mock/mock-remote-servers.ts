@@ -1,6 +1,7 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { PatchSourceSchema, RunResponseSchema } from '../gen/coc/v1/git_pb';
 import {
     RemoteServerHealthSchema,
     RemoteServerKind,
@@ -114,6 +115,28 @@ export function createMockRemoteServerService(servers: RemoteServer[]): ServiceI
             const s = find(req.id);
             if (s.status !== RemoteServerStatus.ONLINE) {throw new ConnectError(`server ${req.id} is not online`, Code.FailedPrecondition);}
             return { message: `Restarting ${s.label}` };
+        },
+        /** Pretends every commit lands on the target; an offline server on either side fails. */
+        transferCommits: (req) => {
+            if (!req.sourceRepoId || !req.targetRepoId) {throw new ConnectError('source_repo_id and target_repo_id are required', Code.InvalidArgument);}
+            if (!req.shas.length) {throw new ConnectError('at least one sha is required', Code.InvalidArgument);}
+            if (!req.shas.every(sha => /^[a-fA-F0-9]{4,40}$/.test(sha.trim()))) {throw new ConnectError('shas must all be git commit hashes', Code.InvalidArgument);}
+            const endpoint = (id: string) => {
+                if (!id) {return { id: '', label: 'Current CoC' };}
+                const s = find(id);
+                if (s.status !== RemoteServerStatus.ONLINE) {throw new ConnectError(`Remote server "${s.label}" is not online`, Code.Unavailable);}
+                return { id: s.id, label: s.label };
+            };
+            const source = endpoint(req.sourceServerId);
+            const target = endpoint(req.targetServerId);
+            return {
+                result: create(RunResponseSchema, { success: true, sha: `mock${req.shas.at(-1)}`.slice(0, 40), appliedCount: req.shas.length, stashed: req.stash, targetBranch: 'main' }),
+                source: create(PatchSourceSchema, {
+                    serverId: source.id, serverLabel: source.label, repoId: req.sourceRepoId,
+                    commits: req.shas.map(sha => ({ sha, subject: `Commit ${sha.slice(0, 7)}` })),
+                }),
+                targetServerLabel: target.label,
+            };
         },
     };
 }
