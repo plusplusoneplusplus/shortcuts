@@ -52,7 +52,7 @@ fn day_name(digits: &str) -> Option<&'static str> {
 fn day_names(dow: &str) -> String {
     match dow {
         "1-5" => return "Weekdays".to_owned(),
-        "0,6" | "6,0" | "6,7" | "6-7" => return "Weekends".to_owned(),
+        "0,6" | "6,0" | "6,7" | "7,6" | "6-7" => return "Weekends".to_owned(),
         _ => {}
     }
     dow.split(',')
@@ -62,9 +62,10 @@ fn day_names(dow: &str) -> String {
                     return format!("{from}-{to}");
                 }
             }
+            // parseInt semantics (golden-tested); 0 and 7 are both Sunday.
             let index = js_parse_int(d);
-            if (0.0..7.0).contains(&index) && index.fract() == 0.0 {
-                DAYS[index as usize].to_owned()
+            if (0.0..=7.0).contains(&index) && index.fract() == 0.0 {
+                DAYS[index as usize % 7].to_owned()
             } else {
                 d.to_owned()
             }

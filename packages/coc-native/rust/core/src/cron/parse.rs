@@ -121,6 +121,15 @@ fn parse_field(field: &str, min: f64, max: f64) -> Result<u64, CronError> {
     Ok(mask)
 }
 
+/// Day-of-week 7 is Sunday, like 0 (standard cron).
+fn sunday_as_seven(mask: u64) -> u64 {
+    if mask & (1 << 7) != 0 {
+        mask | 1
+    } else {
+        mask
+    }
+}
+
 /// The TypeScript `parseCron`: five fields or an error.
 pub fn parse_cron(expr: &str) -> Result<CronFields, CronError> {
     let parts = split_fields(expr);
@@ -132,6 +141,6 @@ pub fn parse_cron(expr: &str) -> Result<CronFields, CronError> {
         hours: parse_field(parts[1], 0.0, 23.0)?,
         days_of_month: parse_field(parts[2], 1.0, 31.0)?,
         months: parse_field(parts[3], 1.0, 12.0)?,
-        days_of_week: parse_field(parts[4], 0.0, 6.0)?,
+        days_of_week: sunday_as_seven(parse_field(parts[4], 0.0, 6.0)?),
     })
 }

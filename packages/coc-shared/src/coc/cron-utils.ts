@@ -48,6 +48,12 @@ function parseField(field: string, min: number, max: number): Set<number> {
     return result;
 }
 
+/** Day-of-week 7 is Sunday, like 0 (standard cron). */
+function sundayAsSeven(days: CronFields['daysOfWeek']): CronFields['daysOfWeek'] {
+    if (days.has(7)) days.add(0);
+    return days;
+}
+
 export function parseCron(expr: string): CronFields {
     const parts = expr.trim().split(/\s+/);
     if (parts.length !== 5) {
@@ -58,7 +64,7 @@ export function parseCron(expr: string): CronFields {
         hours: parseField(parts[1], 0, 23),
         daysOfMonth: parseField(parts[2], 1, 31),
         months: parseField(parts[3], 1, 12),
-        daysOfWeek: parseField(parts[4], 0, 6),
+        daysOfWeek: sundayAsSeven(parseField(parts[4], 0, 6)),
     };
 }
 
