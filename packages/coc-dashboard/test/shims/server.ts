@@ -1,19 +1,15 @@
 import { vi } from 'vitest';
 
-// Server info and admin data go over ServerService
-// (api/server). Component tests fake them the REST-era way: as
-// `client.health.get` / `client.admin.getVersion|getDataStats|getStorageStatus|wipeData|restart`
-// on the client they hand in, or as fetches to `/api/health` and
-// `/api/admin/version`. Route `getServerInfo` / `adminApi` to those fakes; a
-// client with neither uses the real RPC client. Tests of api/server itself call
-// `vi.unmock` on this module.
+// Admin data operations go over ServerService (api/server). Component tests
+// fake them the REST-era way: as
+// `client.admin.getDataStats|getStorageStatus|wipeData|restart` on the client
+// they hand in. Route `adminApi` to those fakes; a client without them uses the
+// real RPC client. Tests of api/server itself call `vi.unmock` on this module.
 vi.mock('../../src/react/api/server', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../src/react/api/server')>();
     type Fn = (...args: unknown[]) => Promise<any>;
     type Fake = {
-        health?: { get?: Fn };
         admin?: Record<string, Fn | undefined>;
-        request?: Fn;
         options?: never;
     };
     const num = (...values: unknown[]): number => {
@@ -33,24 +29,6 @@ vi.mock('../../src/react/api/server', async (importOriginal) => {
     });
     return {
         ...actual,
-        getServerInfo: (async (client: Fake, options: { signal?: AbortSignal; fields?: 'all' | 'identity' } = {}) => {
-            const health = client.health?.get
-                ? await client.health.get({ signal: options.signal })
-                : client.request ? await client.request('/health', { signal: options.signal }) : undefined;
-            // Identity checks read only the identity: no extra version read.
-            const version = options.fields === 'identity' ? undefined : client.admin?.getVersion
-                ? await client.admin.getVersion(options).catch(() => undefined)
-                : client.request ? await client.request('/admin/version', options).catch(() => undefined) : undefined;
-            if (health === undefined && version === undefined) return actual.getServerInfo(client as never, options);
-            return {
-                serverIdentity: health?.serverIdentity,
-                dashboardBuild: health?.dashboardBuild,
-                processCount: num(health?.processCount),
-                uptime: typeof health?.uptime === 'number' ? health.uptime : undefined,
-                version: version?.version,
-                commit: version?.commit,
-            };
-        }) as typeof actual.getServerInfo,
         adminApi: ((client: Fake) => {
             const admin = client.admin;
             if (!admin) return actual.adminApi(client as never);

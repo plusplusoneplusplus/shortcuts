@@ -92,7 +92,7 @@ export interface FollowUpInputAreaProps {
     onRetryTask?: () => void;
     /** Disables the "Retry task" button while a retry is in flight. */
     retryingTask?: boolean;
-    /** Placeholder to show while disabled for a known non-expiry reason. */
+    /** Placeholder naming why the input is disabled (loading, expired, ...). */
     disabledPlaceholder?: string;
     suggestions: string[];
     followUpInput: string;
@@ -822,8 +822,9 @@ export function FollowUpInputArea({
         </span>
     );
 
-    const stackedPlaceholder = inputDisabled && !isActiveGeneration
-        ? (disabledPlaceholder ?? 'Session expired.')
+    // Disabled input names its reason; with none given it keeps the normal text.
+    const stackedPlaceholder = inputDisabled && !isActiveGeneration && disabledPlaceholder
+        ? disabledPlaceholder
         : 'Reply, or type / for commands';
 
     const hiddenFileInput = (

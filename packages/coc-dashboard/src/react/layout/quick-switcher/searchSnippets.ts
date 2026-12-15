@@ -56,3 +56,22 @@ export function onePerChat(results: readonly ProcessSearchResult[]): ProcessSear
     const seen = new Set<string>();
     return results.filter(r => (seen.has(r.processId) ? false : (seen.add(r.processId), true)));
 }
+
+/** Most characters kept before a snippet's first highlight, so one line still shows the match. */
+export const SNIPPET_LEAD = 24;
+
+/**
+ * Snippet runs trimmed so the first highlight sits near the start: earlier
+ * text is cut at a word boundary and replaced with "…". Runs with no
+ * highlight come back unchanged.
+ */
+export function leadToFirstHit(parts: ReadonlyArray<{ text: string; hit: boolean }>, lead = SNIPPET_LEAD): Array<{ text: string; hit: boolean }> {
+    const first = parts.findIndex(part => part.hit);
+    if (first < 0) return [...parts];
+    const before = parts.slice(0, first).map(part => part.text).join('');
+    if (before.length <= lead) return [...parts];
+    const cut = before.slice(before.length - lead);
+    const space = cut.indexOf(' ');
+    const kept = (space >= 0 && space < cut.length - 1 ? cut.slice(space + 1) : cut).replace(/^[\s…·]+/, '');
+    return [{ text: '…' + kept, hit: false }, ...parts.slice(first)];
+}

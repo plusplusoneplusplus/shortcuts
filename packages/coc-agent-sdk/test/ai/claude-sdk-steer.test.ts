@@ -84,7 +84,7 @@ describe('ClaudeSDKService steering', () => {
         await expect(svc.steerSession(SESSION, 'also check the tests')).resolves.toBe(true);
         await flush();
         expect(fake.recordedInput).toEqual([
-            { type: 'user', message: { role: 'user', content: 'start' }, parent_tool_use_id: null },
+            { type: 'user', message: { role: 'user', content: 'start' }, parent_tool_use_id: null, uuid: expect.any(String) },
             { type: 'user', message: { role: 'user', content: 'also check the tests' }, parent_tool_use_id: null, priority: 'next' },
         ]);
 

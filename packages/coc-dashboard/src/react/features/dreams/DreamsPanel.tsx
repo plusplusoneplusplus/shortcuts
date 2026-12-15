@@ -17,7 +17,7 @@ import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { notesFiles } from '../notes/notesFiles';
 import { workItemsApi } from '../../api/workItems';
-import { queueApi } from '../../api/queue';
+import { enqueueTask } from '../../queue/queueRpc';
 
 /** A dream card as AutomationService answers it; category and status are one of the known names. */
 type DreamCard = DreamCardMessage & { category: DreamCardCategory; status: DreamCardStatus };
@@ -464,7 +464,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
             if (actionKind === 'skill-hardening-task') {
                 const prompt = skillPrompt.trim();
                 if (!prompt) throw new Error('Skill-hardening prompt is required.');
-                const result = await queueApi(client).enqueue({
+                const result = await enqueueTask(client, {
                     type: 'chat',
                     priority: 'normal',
                     repoId: workspaceId,

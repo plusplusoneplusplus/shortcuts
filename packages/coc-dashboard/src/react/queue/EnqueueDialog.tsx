@@ -1,6 +1,6 @@
 /**
  * EnqueueDialog — form to enqueue a new AI task.
- * Posts to POST /api/queue with type 'follow-prompt' for both freeform and skill-based tasks.
+ * Enqueues (CreateChat task) with type 'follow-prompt' for both freeform and skill-based tasks.
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -45,7 +45,7 @@ import {
     validateSessionContextDrop,
 } from '../features/chat/sessionContextDrop';
 import { recordSkillUsage } from '../api/skillUsage';
-import { queueApi } from '../api/queue';
+import { enqueueTask } from '../queue/queueRpc';
 
 interface HookEntry {
     id: string;
@@ -466,7 +466,7 @@ export function EnqueueDialog() {
                     const taskNameFromFile = file.split(/[/\\]/).pop()?.replace(/\.[^.]+$/, '') ?? '';
                     const body = buildBody([file], taskNameFromFile);
                     try {
-                        await queueApi(getCocClientForWorkspace(workspaceId)).enqueue(body);
+                        await enqueueTask(getCocClientForWorkspace(workspaceId), body);
                         succeeded++;
                     } catch {
                         failed++;
@@ -481,7 +481,7 @@ export function EnqueueDialog() {
                 const body = buildBody(
                     contextFiles.length > 0 ? contextFiles : undefined,
                 );
-                const created = await queueApi(getCocClientForWorkspace(workspaceId)).enqueue(body);
+                const created = await enqueueTask(getCocClientForWorkspace(workspaceId), body);
                 if (queueState.dialogLaunchMode === 'floating-chat') {
                     const createdId = created?.task?.id;
                     if (createdId) {
