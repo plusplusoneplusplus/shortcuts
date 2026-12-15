@@ -1,13 +1,15 @@
 /**
  * ProjectSettingsDialog — the Projects look's Project settings window, like
- * the Claude app's: a left nav (General, Environment, Usage, Advanced) and one page
+ * the Claude app's: a left nav (General, Environment, Notifications, Usage,
+ * Advanced) and one page
  * per section. Each change saves on its own; nothing waits for a Save button
  * except the instructions, which save when the user presses Save.
  *
  * General: name and icon, project instructions (every chat in the project
  * reads them), default models for the orchestrator and for threads, the
  * usage-limit auto-retry override, Archive and Delete. Environment: the repos
- * and where chats run (the same controls as the Context tab). Usage: tokens,
+ * and where chats run (the same controls as the Context tab). Notifications:
+ * which events of the project notify you. Usage: tokens,
  * cost, threads and PRs (ProjectUsageSection). Advanced: ids
  * and paths for reference.
  */
@@ -15,7 +17,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type RepoGroupDetails } from '../../repos/repoGroupService';
+import { DEFAULT_PROJECT_NOTIFICATIONS, getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type RepoGroupDetails } from '../../repos/repoGroupService';
+import { ensureNotificationPermission } from './projectNotifications';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
@@ -29,11 +32,12 @@ import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
 import { ORCHESTRATOR_EFFORT_NOTE } from '../chat/orchestratorEffort';
 
-export type ProjectSettingsSection = 'general' | 'environment' | 'usage' | 'advanced';
+export type ProjectSettingsSection = 'general' | 'environment' | 'notifications' | 'usage' | 'advanced';
 
 const SECTIONS: Array<{ id: ProjectSettingsSection; label: string; icon: ReactNode }> = [
     { id: 'general', label: 'General', icon: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></> },
     { id: 'environment', label: 'Environment', icon: <path d="M4.5 12.5a3.5 3.5 0 1 1 .9-6.9A4 4 0 0 1 13 7a2.75 2.75 0 0 1-.5 5.5z" /> },
+    { id: 'notifications', label: 'Notifications', icon: <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14a1.5 1.5 0 0 0 3 0" /> },
     { id: 'usage', label: 'Usage', icon: <path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" /> },
     { id: 'advanced', label: 'Advanced', icon: <path d="M10 2.5a3 3 0 0 0-3.3 4L2.5 10.7v2.8h2.8l4.2-4.2a3 3 0 0 0 4-3.3l-1.8 1.8-2-.5-.5-2z" /> },
 ];
@@ -110,6 +114,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                             <SavedEnvironmentRow project={project} details={details} onDetails={setDetails} />
                         </div>
                     )}
+                    {details && section === 'notifications' && <NotificationsSection project={project} details={details} onDetails={setDetails} />}
                     {section === 'usage' && <ProjectUsageSection project={project} onClose={onClose} />}
                     {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} />}
                 </div>
@@ -373,6 +378,35 @@ function ModelRow({ label, sub, role, value, note, onChange }: {
                 </>
             )}
         </Row>
+    );
+}
+
+const NOTIFICATION_ROWS = [
+    { key: 'needsInput', label: 'A thread needs your input', sub: 'A question or decision card waiting for you, a failed turn, or a thread back from a reminder.' },
+    { key: 'projectChat', label: 'The project chat replies', sub: 'The project chat finished a turn.' },
+    { key: 'threads', label: 'A thread replies', sub: 'Any thread finished a turn.' },
+] as const;
+
+/** Which of the project's events notify you (when CoC is not in front). */
+function NotificationsSection({ project, details, onDetails }: { project: ShellProject; details: RepoGroupDetails; onDetails: (details: RepoGroupDetails) => void }) {
+    const { save, note } = useSaver(project, onDetails);
+    const current = { ...DEFAULT_PROJECT_NOTIFICATIONS, ...details.notifications };
+    return (
+        <div className="flex flex-col" data-testid="project-settings-notifications">
+            <h3 className="m-0 mb-1 text-[14px] font-semibold">Notifications</h3>
+            <p className={cn('m-0 mb-2', MUTED)}>Shown by the desktop app, or by this browser tab, while CoC is not in front.</p>
+            {NOTIFICATION_ROWS.map(row => (
+                <Row key={row.key} label={row.label} sub={row.sub} testId={`project-settings-notify-${row.key}`}>
+                    {note(row.key)}
+                    <input type="checkbox" role="switch" aria-label={row.label} checked={current[row.key]} data-testid={`project-settings-notify-${row.key}-switch`}
+                        onChange={e => {
+                            const on = e.target.checked;
+                            if (on) void ensureNotificationPermission();
+                            void save(row.key, { notifications: { ...current, [row.key]: on } });
+                        }} />
+                </Row>
+            ))}
+        </div>
     );
 }
 

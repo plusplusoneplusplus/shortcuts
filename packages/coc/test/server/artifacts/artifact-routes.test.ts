@@ -115,7 +115,7 @@ describe('artifact routes', () => {
 
         it('serves an image as decoded bytes with its MIME type', async () => {
             const image = store.createCanvas({ workspaceId: WS, title: 'Shot', type: 'image', mimeType: 'image/png', content: PNG.toString('base64') });
-            const response = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${image.id}/raw`);
+            const response = await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${image.id}`);
             expect(response.status).toBe(200);
             expect(response.headers['content-type']).toBe('image/png');
             expect(response.headers['x-content-type-options']).toBe('nosniff');
@@ -127,7 +127,7 @@ describe('artifact routes', () => {
             const page = store.createCanvas({ workspaceId: WS, title: 'Page', type: 'html', content: '<p>hi</p><script>1</script>' });
             const svg = store.createCanvas({ workspaceId: WS, title: 'Logo', type: 'code', language: 'svg', content: '<svg/>' });
             for (const [record, type] of [[page, 'text/html; charset=utf-8'], [svg, 'image/svg+xml; charset=utf-8']] as const) {
-                const response = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${record.id}/raw`);
+                const response = await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${record.id}`);
                 expect(response.status).toBe(200);
                 expect(response.headers['content-type']).toBe(type);
                 const csp = String(response.headers['content-security-policy']);
@@ -141,21 +141,21 @@ describe('artifact routes', () => {
         it('adds an attachment filename with ?download=1', async () => {
             const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: '# a' });
             const image = store.createCanvas({ workspaceId: WS, title: 'Shot', type: 'image', mimeType: 'image/png', content: PNG.toString('base64') });
-            const docResponse = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${doc.id}/raw?download=1`);
+            const docResponse = await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${doc.id}&download=1`);
             expect(docResponse.headers['content-disposition']).toBe(`attachment; filename="${doc.id}.md"`);
-            const imageResponse = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${image.id}/raw?download=1`);
+            const imageResponse = await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${image.id}&download=1`);
             expect(imageResponse.headers['content-disposition']).toBe(`attachment; filename="${image.id}.png"`);
-            expect((await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${doc.id}/raw`)).headers['content-disposition']).toBeUndefined();
+            expect((await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${doc.id}`)).headers['content-disposition']).toBeUndefined();
         });
 
         it('404s Canvas records and unknown ids, 400s invalid ids', async () => {
             const query = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{}' });
             for (const id of [query.id, 'missing-1234']) {
-                const response = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${id}/raw`);
+                const response = await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=${id}`);
                 expect(response.status).toBe(404);
                 expect(response.body.error).toBe('Artifact not found');
             }
-            expect((await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/BAD..ID/raw`)).status).toBe(400);
+            expect((await request(handler, 'GET', `/api/raw?root=artifact&id=${WS}&name=BAD..ID`)).status).toBe(400);
         });
     });
 

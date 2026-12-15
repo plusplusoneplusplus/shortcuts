@@ -75,12 +75,13 @@ describe('createPrStatusFetcher', () => {
     it('reads a merged GitHub PR with the server token and merge commit', async () => {
         getPullRequest.mockResolvedValue({
             status: 'merged', title: 'Add feature', mergedAt: new Date('2026-02-01T00:00:00Z'),
-            raw: { merge_commit_sha: 'abc123' },
+            raw: { merge_commit_sha: 'abc123', additions: 40, deletions: 6, changed_files: 3 },
         });
         const fetcher = createPrStatusFetcher({ dataDir: '/data' });
         const pr = parsePullRequestUrl('https://github.com/o/r/pull/5')!;
         await expect(fetcher(pr)).resolves.toEqual({
             status: 'merged', title: 'Add feature', url: pr.url, mergeCommit: 'abc123', mergedAt: '2026-02-01T00:00:00.000Z',
+            additions: 40, deletions: 6, changedFiles: 3,
         });
         expect(forgeMocks.github).toHaveBeenCalledWith({ token: 'gh-token', owner: 'o', repo: 'r' });
         expect(getPullRequest).toHaveBeenCalledWith('o/r', 5);

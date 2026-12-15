@@ -170,6 +170,14 @@ export function createMockFileService(
             const r = rootOf(req.root);
             const path = clean(req.path);
             if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (req.binary && req.root?.kind === RootKind.NOTES) {
+                // An attachment: stored under a fresh name in the root's attachment folder.
+                const ext = path.includes('.') ? path.slice(path.lastIndexOf('.')) : '';
+                const stored = `.attachments/${Math.random().toString(36).slice(2, 10)}${ext}`;
+                r.files[stored] = req.content;
+                touch(r, stored);
+                return { file: fileOf(r, stored) };
+            }
             if (exists(r, path)) {throw new ConnectError(`${path} already exists`, Code.AlreadyExists);}
             if (req.isDir) {
                 if (req.root?.kind === RootKind.REPO) {throw new ConnectError('folders can\'t be created in a repo root', Code.InvalidArgument);}

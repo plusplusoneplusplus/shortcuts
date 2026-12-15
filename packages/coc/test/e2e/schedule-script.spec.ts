@@ -76,19 +76,13 @@ test.describe('Schedule Script', () => {
         // Wait for the schedules tab to finish loading (empty state means loading=false)
         await expect(page.locator('[data-testid="user-schedules-dropzone"]')).toBeVisible({ timeout: 10_000 });
 
-        // Open the create form (exact match avoids "+ New Chat"). The default
-        // form is now the streamlined PromptScheduleForm; we need to switch to
-        // the advanced (CreateScheduleForm) view to access the action cards.
+        // Open the create form (exact match avoids "+ New Chat") and switch it to Script.
         await page.locator('#repo-detail-content').getByRole('button', { name: '+ New', exact: true }).click();
-        await page.click('[data-testid="switch-to-advanced"]');
-        await expect(page.locator('[data-testid="schedule-action-cards"]')).toBeVisible({ timeout: 10_000 });
-
-        // Explicitly select Script action.
-        await page.click('[data-testid="schedule-action-script"]');
+        await page.click('[data-testid="schedule-kind-script"]');
 
         // Fill name and command
-        await page.fill('[placeholder="Name (e.g., Daily Report)"]', 'Echo Test');
-        await page.fill('[data-testid="target-input"]', `node -e "process.stdout.write('hello')"`);
+        await page.fill('[data-testid="prompt-name-input"]', 'Echo Test');
+        await page.fill('[data-testid="prompt-instructions-input"]', `node -e "process.stdout.write('hello')"`);
 
         // Submit
         await page.getByRole('button', { name: 'Create' }).click();
@@ -252,19 +246,10 @@ test.describe('Schedule Script', () => {
         await navigateToSchedules(page, serverUrl, 'ws-sched-prompt');
         await expect(page.locator('[data-testid="user-schedules-dropzone"]')).toBeVisible({ timeout: 10_000 });
 
-        // Open create form. The default form is now PromptScheduleForm — switch
-        // to the advanced view so we can drive the existing action-cards flow.
+        // Open the create form; Prompt is the default kind.
         await page.locator('#repo-detail-content').getByRole('button', { name: '+ New', exact: true }).click();
-        await page.click('[data-testid="switch-to-advanced"]');
-        await expect(page.locator('[data-testid="schedule-action-cards"]')).toBeVisible({ timeout: 10_000 });
-
-        // Fill name and prompt (default type is prompt, no need to switch)
-        await page.fill('[placeholder="Name (e.g., Daily Report)"]', 'My Prompt Schedule');
-        // Leave targetType as default (prompt) and fill the prompt textarea
-        const promptInput = page.locator('[data-testid="target-input"], textarea[placeholder*="Prompt"]').first();
-        if (await promptInput.isVisible()) {
-            await promptInput.fill('Analyze the project status');
-        }
+        await page.fill('[data-testid="prompt-name-input"]', 'My Prompt Schedule');
+        await page.fill('[data-testid="prompt-instructions-input"]', 'Analyze the project status');
 
         // Submit
         await page.getByRole('button', { name: 'Create' }).click();

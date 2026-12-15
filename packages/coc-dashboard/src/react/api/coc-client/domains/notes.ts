@@ -1,24 +1,11 @@
 import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
-  UploadNoteImageResponse,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RequestAdapter } from '../types';
-import { encodePathSegment } from '../url';
-
-function workspaceNotesPath(workspaceId: string, suffix = ''): string {
-  return `/workspaces/${encodePathSegment(workspaceId)}/notes${suffix}`;
-}
 
 export class NotesClient {
   constructor(private readonly transport: RequestAdapter) {}
-
-  uploadImage(workspaceId: string, fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {
-    return this.transport.request<UploadNoteImageResponse>(workspaceNotesPath(workspaceId, '/image'), {
-      method: 'POST',
-      body: { fileName, data, ...(root ? { root } : {}) },
-    });
-  }
 
   createChat(workspaceId: string, request: CreateNoteChatRequest): Promise<CreateNoteChatResponse> {
     // The declared scope rides inside `noteChat` alongside the path so the

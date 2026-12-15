@@ -47,8 +47,8 @@ function hasPdfExtension(value: string): boolean {
 /**
  * Identify raw PDF URLs that Electron is allowed to open as child windows.
  *
- * Notes serves PDFs through same-origin `notes/image` and `notes/local-image`
- * endpoints whose `path` query identifies the file. Direct same-origin `.pdf`
+ * Notes serves PDFs through the same-origin `/api/raw` route (`root=notes` for
+ * attachments, `root=repo` for local paths) whose `path` query identifies the file. Direct same-origin `.pdf`
  * URLs are included as well. Other query values ending in `.pdf` are
  * intentionally ignored so unrelated popups are not opted into this policy.
  */
@@ -73,8 +73,9 @@ export function isSameOriginPdfChildUrl(targetUrl: string, appUrl: string): bool
         return true;
     }
 
+    const root = target.searchParams.get('root');
     const isNotesFileEndpoint =
-        /\/api\/workspaces\/[^/]+\/notes\/(?:image|local-image)\/?$/i.test(target.pathname);
+        /\/api\/raw\/?$/i.test(target.pathname) && (root === 'notes' || root === 'repo');
     const notesPaths = target.searchParams.getAll('path');
     return isNotesFileEndpoint && notesPaths.length === 1 && hasPdfExtension(notesPaths[0]);
 }

@@ -8,7 +8,7 @@ import type { Chat, ChatActivity, Message as Message$1, PartUpdate, WatchChatReq
 import { file_coc_v1_chat } from "./chat_pb";
 import type { WatchMessagesRequest, WatchMessagesResponse } from "./messaging_pb";
 import { file_coc_v1_messaging } from "./messaging_pb";
-import type { Project, WatchProjectsRequest } from "./project_pb";
+import type { Project, ProjectNotification, ProjectNotificationsRequest, WatchProjectsRequest } from "./project_pb";
 import { file_coc_v1_project } from "./project_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/event.proto.
  */
 export const file_coc_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24iiQIKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIABIpCgdjaGFuZ2VzGAYgASgLMhYuY29jLnYxLkNoYW5nZXNSZXF1ZXN0SABCCAoGdGFyZ2V0IiAKDkNoYW5nZXNSZXF1ZXN0Eg4KBnRvcGljcxgBIAMoCSIvCgdDaGFuZ2VkEg0KBXRvcGljGAEgASgJEhUKDXdvcmtzcGFjZV9pZHMYAiADKAki5wMKDVdhdGNoUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgJEhwKBGNoYXQYAiABKAsyDC5jb2MudjEuQ2hhdEgAEhkKD3JlbW92ZWRfY2hhdF9pZBgDIAEoCUgAEiIKB21lc3NhZ2UYBCABKAsyDy5jb2MudjEuTWVzc2FnZUgAEiIKBHBhcnQYBSABKAsyEi5jb2MudjEuUGFydFVwZGF0ZUgAEhwKEnJlbW92ZWRfbWVzc2FnZV9pZBgGIAEoCUgAEiIKB3Byb2plY3QYByABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgIIAEoCUgAEjIKCW1lc3NhZ2luZxgJIAEoCzIdLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2VIABIQCgZzeW5jZWQYCiABKAhIABITCgloZWFydGJlYXQYCyABKAhIABIqCgVlbmRlZBgMIAEoCzIZLmNvYy52MS5TdWJzY3JpcHRpb25FbmRlZEgAEigKCGFjdGl2aXR5GA0gASgLMhQuY29jLnYxLkNoYXRBY3Rpdml0eUgAEiIKB2NoYW5nZWQYDiABKAsyDy5jb2MudjEuQ2hhbmdlZEgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
+  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24ixwIKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIABIpCgdjaGFuZ2VzGAYgASgLMhYuY29jLnYxLkNoYW5nZXNSZXF1ZXN0SAASPAoNbm90aWZpY2F0aW9ucxgHIAEoCzIjLmNvYy52MS5Qcm9qZWN0Tm90aWZpY2F0aW9uc1JlcXVlc3RIAEIICgZ0YXJnZXQiIAoOQ2hhbmdlc1JlcXVlc3QSDgoGdG9waWNzGAEgAygJIi8KB0NoYW5nZWQSDQoFdG9waWMYASABKAkSFQoNd29ya3NwYWNlX2lkcxgCIAMoCSKcBAoNV2F0Y2hSZXNwb25zZRIXCg9zdWJzY3JpcHRpb25faWQYASABKAkSHAoEY2hhdBgCIAEoCzIMLmNvYy52MS5DaGF0SAASGQoPcmVtb3ZlZF9jaGF0X2lkGAMgASgJSAASIgoHbWVzc2FnZRgEIAEoCzIPLmNvYy52MS5NZXNzYWdlSAASIgoEcGFydBgFIAEoCzISLmNvYy52MS5QYXJ0VXBkYXRlSAASHAoScmVtb3ZlZF9tZXNzYWdlX2lkGAYgASgJSAASIgoHcHJvamVjdBgHIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAggASgJSAASMgoJbWVzc2FnaW5nGAkgASgLMh0uY29jLnYxLldhdGNoTWVzc2FnZXNSZXNwb25zZUgAEhAKBnN5bmNlZBgKIAEoCEgAEhMKCWhlYXJ0YmVhdBgLIAEoCEgAEioKBWVuZGVkGAwgASgLMhkuY29jLnYxLlN1YnNjcmlwdGlvbkVuZGVkSAASKAoIYWN0aXZpdHkYDSABKAsyFC5jb2MudjEuQ2hhdEFjdGl2aXR5SAASIgoHY2hhbmdlZBgOIAEoCzIPLmNvYy52MS5DaGFuZ2VkSAASMwoMbm90aWZpY2F0aW9uGA8gASgLMhsuY29jLnYxLlByb2plY3ROb3RpZmljYXRpb25IAEIHCgVldmVudCIyChFTdWJzY3JpcHRpb25FbmRlZBIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkyRgoMRXZlbnRTZXJ2aWNlEjYKBVdhdGNoEhQuY29jLnYxLldhdGNoUmVxdWVzdBoVLmNvYy52MS5XYXRjaFJlc3BvbnNlMAFiBnByb3RvMw", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
 
 /**
  * @generated from message coc.v1.WatchRequest
@@ -97,6 +97,15 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
      */
     value: ChangesRequest;
     case: "changes";
+  } | {
+    /**
+     * Project notifications (a chat needs the user, a turn finished),
+     * filtered by each project's notification switches.
+     *
+     * @generated from field: coc.v1.ProjectNotificationsRequest notifications = 7;
+     */
+    value: ProjectNotificationsRequest;
+    case: "notifications";
   } | { case: undefined; value?: undefined };
 };
 
@@ -281,6 +290,14 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
      */
     value: Changed;
     case: "changed";
+  } | {
+    /**
+     * A notifications subscription's notification.
+     *
+     * @generated from field: coc.v1.ProjectNotification notification = 15;
+     */
+    value: ProjectNotification;
+    case: "notification";
   } | { case: undefined; value?: undefined };
 };
 

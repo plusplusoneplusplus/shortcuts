@@ -48,7 +48,7 @@ function createConversationDOM(): HTMLDivElement {
                 <div aria-expanded="false">
                     <div class="hidden">Hidden tool content</div>
                 </div>
-                <img src="/api/workspaces/ws1/files/image?path=test.png" alt="test image">
+                <img src="/api/raw?root=repo&id=ws1&path=test.png" alt="test image">
                 <a href="/repos/ws1">Repo link</a>
             </div>
         </div>
@@ -155,7 +155,7 @@ describe('rewriteRelativeUrls', () => {
         rewriteRelativeUrls(container, 'http://localhost:4000');
 
         const img = container.querySelector('img');
-        expect(img?.getAttribute('src')).toBe('http://localhost:4000/api/workspaces/ws1/files/image?path=test.png');
+        expect(img?.getAttribute('src')).toBe('http://localhost:4000/api/raw?root=repo&id=ws1&path=test.png');
     });
 
     it('makes relative link URLs absolute', () => {

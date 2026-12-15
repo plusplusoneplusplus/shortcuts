@@ -47,6 +47,7 @@ describe('Connect RPC: FileService', () => {
         notesOps = {
             tree: unexpected('tree'), read: unexpected('read'), write: unexpected('write'), create: unexpected('create'),
             rename: unexpected('rename'), remove: unexpected('remove'), order: async () => {}, search: unexpected('search'),
+            saveAttachment: unexpected('saveAttachment'),
         };
         // Record each notes call, then run the per-test fake.
         const notes = Object.fromEntries((Object.keys(notesOps) as (keyof NotesFileOps)[]).map(name => [name, (...args: unknown[]) => {
@@ -134,6 +135,16 @@ describe('Connect RPC: FileService', () => {
                 ['order', 'ws1', 'Travel', ['Kyoto.md'], 'docs'],
                 ['remove', 'ws1', 'Travel', 'docs'],
             ]);
+        });
+
+        it('stores binary content as an attachment under a fresh name', async () => {
+            notesOps.saveAttachment = async () => ({ path: '.attachments/1234.png' });
+            const created = await client().createFile({ root: notes, path: 'shot.png', content: 'iVBO', binary: true });
+            expect(created.file).toMatchObject({ path: '.attachments/1234.png', name: '1234.png', isDir: false });
+            expect(notesCalls).toEqual([['saveAttachment', 'ws1', 'shot.png', Buffer.from('iVBO', 'base64'), 'docs']]);
+            await expect(client().createFile({ root: notes, path: 'x', isDir: true, binary: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            notesOps.saveAttachment = async () => { throw new NotesOpError('File type ".exe" is not allowed', 400); };
+            await expect(client().createFile({ root: notes, path: 'a.exe', content: 'AA==', binary: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
         it('maps a stale write to Aborted, a taken path to AlreadyExists and statuses to codes', async () => {

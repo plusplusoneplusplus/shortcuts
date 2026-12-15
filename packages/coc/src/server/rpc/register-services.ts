@@ -27,7 +27,7 @@ import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
-import { registerProjectService } from './project-service';
+import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
 import { registerRemoteServerService } from './remote-server-service';
@@ -83,7 +83,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         store: ctx.store,
         machineName: ctx.server.getName,
         changes: ctx.changes,
-        pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
+        pullRequests: deps.chatPullRequests ?? createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
         canvasExtensions: ctx.canvasExtensions,
         chatActions: deps.chatActions,
@@ -196,6 +196,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         watchChats: chatRpc.watchChats,
         watchMessages: messagingRpc.watchMessages,
         watchProjects: projectRpc.watchProjects,
+        ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),
     }));
 }

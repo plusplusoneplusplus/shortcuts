@@ -16,6 +16,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { loadNativeNotesFs, toNotesFsError } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
 import { SYSTEM_FOLDER_NAMES } from './notes-constants';
+import { NoteAttachmentError, saveNoteAttachment } from './notes-image-handler';
 import { NoteChatBindingStore } from './note-chat-binding-store';
 import { isRootResolveError, resolveNotesRoot } from './notes-root-resolver';
 import type { NotesSearchService } from './notes-search-service';
@@ -73,6 +74,8 @@ export interface NotesFileOps {
     remove(workspaceId: string, notePath: string, root?: string): Promise<void>;
     order(workspaceId: string, parentPath: string, order: string[], root?: string): Promise<void>;
     search(workspaceId: string, query: string, root?: string): Promise<{ results: NotesSearchHit[]; truncated: boolean }>;
+    /** Stores an image or PDF in the root's attachment folder under a fresh name; only `fileName`'s extension is used. */
+    saveAttachment(workspaceId: string, fileName: string, data: Buffer, root?: string): Promise<{ path: string }>;
 }
 
 export interface NotesFileOpsDeps {
@@ -206,6 +209,17 @@ export function createNotesFileOps(deps: NotesFileOpsDeps): NotesFileOps {
                 isDefaultRoot: resolved.isDefault,
                 systemFolderNames: SYSTEM_FOLDER_NAMES,
             }));
+        },
+
+        async saveAttachment(workspaceId, fileName, data, root) {
+            const ws = (await store.getWorkspaces()).find(w => w.id === workspaceId);
+            if (!ws) {throw new NotesOpError('Workspace not found', 404);}
+            try {
+                return await saveNoteAttachment(dataDir, ws, root || undefined, fileName, data);
+            } catch (err) {
+                if (err instanceof NoteAttachmentError) {throw new NotesOpError(err.message, err.statusCode);}
+                throw err;
+            }
         },
 
         async search(workspaceId, query, root) {

@@ -1,8 +1,7 @@
 /**
- * PromptScheduleForm — simplified prompt-first schedule creation.
- *
- * Designed for the most common case: recurring AI prompts.
- * Advanced automation (workflow/script/notes) stays in CreateScheduleForm.
+ * ScheduleForm — create or edit a schedule: a recurring AI prompt (the default)
+ * or a shell command (Script). Every host (Repo ▸ Schedules, the Scheduled slide,
+ * the Projects Scheduled page, schedule detail edit) uses this one form.
  */
 
 import { listProviderModels } from '../../api/providerModels';
@@ -25,12 +24,16 @@ import {
 } from './schedulePresets';
 import type { PromptSchedulePreset } from './schedulePresets';
 import { normalizePromptScheduleMode } from './scheduleTypes';
-import type { PromptScheduleMode } from './scheduleTypes';
+import type { PromptScheduleMode, Schedule } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 
-export interface PromptScheduleFormValues {
+export interface ScheduleFormValues {
     name?: string;
     target?: string;
+    /** `script` runs `target` as a shell command; anything else is a prompt. */
+    targetType?: 'prompt' | 'script';
+    /** Script params (e.g. `workingDirectory`); kept as-is on save. */
+    params?: Record<string, string>;
     cron?: string;
     model?: string;
     provider?: ConcreteChatProvider;
@@ -52,17 +55,34 @@ function defaultOutputFolder(workspaceId: string): string {
     return `~/.coc/repos/${workspaceId}/tasks`;
 }
 
+/** Form values for editing (or duplicating) an existing schedule. */
+export function scheduleFormValues(schedule: Partial<Schedule>): ScheduleFormValues {
+    return {
+        name: schedule.name,
+        target: schedule.target,
+        targetType: schedule.targetType === 'script' ? 'script' : 'prompt',
+        params: schedule.params ? { ...schedule.params } : undefined,
+        cron: schedule.cron ?? undefined,
+        model: schedule.model,
+        provider: schedule.provider,
+        chatMode: normalizePromptScheduleMode(schedule.mode, 'ask'),
+        outputFolder: schedule.outputFolder,
+        onFailure: schedule.onFailure,
+    };
+}
+
 /** Determine whether to show the controls-drawer on mount. */
-function hasNonDefaultOptions(vals: PromptScheduleFormValues | undefined, workspaceId: string): boolean {
+function hasNonDefaultOptions(vals: ScheduleFormValues | undefined, workspaceId: string): boolean {
     if (!vals) return false;
     return Boolean(
-        vals.model
+        vals.params?.workingDirectory
+        || vals.model
         || (vals.outputFolder && vals.outputFolder !== defaultOutputFolder(workspaceId))
         || (vals.onFailure && vals.onFailure !== 'notify'),
     );
 }
 
-export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvanced, mode: formMode = 'create', scheduleId, initialValues, storePicker = false, onDirtyChange }: {
+export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode = 'create', scheduleId, initialValues, storePicker = false, onDirtyChange }: {
     workspaceId: string;
     /**
      * Called after a successful create or edit. On create the newly-created
@@ -73,11 +93,9 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
      */
     onCreated: (created?: { id?: string; source?: 'user' | 'repo' }) => void;
     onCancel: () => void;
-    /** Switch to the full CreateScheduleForm for workflow/script/notes. */
-    onAdvanced?: () => void;
     mode?: 'create' | 'edit';
     scheduleId?: string;
-    initialValues?: PromptScheduleFormValues;
+    initialValues?: ScheduleFormValues;
     /**
      * When `true` (create mode only), render a "Store in: My / Repo" picker.
      * Choosing Repo creates the schedule in the user store and then moves it to
@@ -101,6 +119,9 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         ? inferPresetFromCron(initialValues.cron)
         : formMode === 'edit' ? { preset: 'manual' as const, hour: 9, minute: 0, dayOfWeek: '1' } : null;
 
+    const [kind, setKind] = useState<'prompt' | 'script'>(initialValues?.targetType === 'script' ? 'script' : 'prompt');
+    const isScript = kind === 'script';
+    const [workingDirectory, setWorkingDirectory] = useState(initialValues?.params?.workingDirectory ?? '');
     const [name, setName] = useState(initialValues?.name ?? '');
     const [instructions, setInstructions] = useState(initialValues?.target ?? '');
     const [chatMode, setChatMode] = useState<PromptScheduleMode>(normalizePromptScheduleMode(initialValues?.chatMode, 'ask'));
@@ -135,6 +156,8 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     // initializers above). The form is "dirty" when any current value diverges
     // from this — used to gate a "Discard changes?" prompt on navigate-away.
     const initial = {
+        kind: initialValues?.targetType === 'script' ? 'script' : 'prompt',
+        workingDirectory: initialValues?.params?.workingDirectory ?? '',
         name: initialValues?.name ?? '',
         instructions: initialValues?.target ?? '',
         chatMode: normalizePromptScheduleMode(initialValues?.chatMode, 'ask'),
@@ -154,7 +177,9 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     };
 
     const dirty =
-        name !== initial.name
+        kind !== initial.kind
+        || workingDirectory !== initial.workingDirectory
+        || name !== initial.name
         || instructions !== initial.instructions
         || chatMode !== initial.chatMode
         || model !== initial.model
@@ -218,11 +243,11 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         ? 'Custom schedule.'
         : describePromptSchedule(preset, hour, minute, dayOfWeek);
 
-    const modeSummary = `Mode: ${chatMode === 'ask' ? 'Ask' : 'Autopilot'}.`;
+    const modeSummary = isScript ? '' : `Mode: ${chatMode === 'ask' ? 'Ask' : 'Autopilot'}.`;
 
     const validate = (): string | null => {
         if (!name.trim()) return 'Give your routine a name.';
-        if (!instructions.trim()) return 'Write the prompt instructions.';
+        if (!instructions.trim()) return isScript ? 'Enter the command to run.' : 'Write the prompt instructions.';
         if (preset === 'custom') {
             const cronExpr = customTimingMode === 'interval'
                 ? `${customIntervalValue} * * * *`  // simplified check
@@ -269,16 +294,21 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         }
 
         try {
+            const params: Record<string, string> = isScript ? { ...initialValues?.params } : {};
+            if (isScript) {
+                if (workingDirectory.trim()) params.workingDirectory = workingDirectory.trim();
+                else delete params.workingDirectory;
+            }
             const payload = {
                 name: name.trim(),
                 target: instructions.trim(),
-                targetType: 'prompt' as const,
-                params: {} as Record<string, string>,
+                targetType: kind,
+                params,
                 onFailure,
-                outputFolder: outputFolder.trim() || undefined,
-                model: model.trim() || undefined,
-                provider: provider || undefined,
-                mode: chatMode,
+                outputFolder: isScript ? undefined : outputFolder.trim() || undefined,
+                model: isScript ? undefined : model.trim() || undefined,
+                provider: isScript ? undefined : provider || undefined,
+                mode: isScript ? undefined : chatMode,
             };
             if (formMode === 'edit' && scheduleId) {
                 // `cron: null` removes the timer; event and API triggers are kept.
@@ -343,22 +373,21 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                    {formMode === 'edit' ? 'Edit Prompt Routine' : 'New Prompt Routine'}
+                    {formMode === 'edit' ? 'Edit Routine' : 'New Routine'}
                 </div>
-                {onAdvanced && formMode === 'create' && (
-                    <button
-                        type="button"
-                        className="text-[10px] text-[#5b4bdb] hover:underline"
-                        onClick={onAdvanced}
-                        data-testid="switch-to-advanced"
-                    >
-                        Other automation →
-                    </button>
-                )}
+                <SegmentedControl
+                    label="Runs"
+                    value={kind}
+                    onChange={setKind}
+                    options={[
+                        { value: 'prompt', label: 'Prompt', testId: 'schedule-kind-prompt' },
+                        { value: 'script', label: 'Script', testId: 'schedule-kind-script' },
+                    ] as const}
+                />
             </div>
 
             {/* Starter templates (create only) */}
-            {formMode === 'create' && (
+            {formMode === 'create' && !isScript && (
                 <div className="flex flex-col gap-1.5" data-testid="automation-templates">
                     <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Start from a template</span>
                     <div className="flex flex-wrap gap-1.5">
@@ -409,8 +438,8 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
             {/* Instructions */}
             <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Instructions</span>
-                    <button
+                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{isScript ? 'Command' : 'Instructions'}</span>
+                    {!isScript && <button
                         type="button"
                         className="text-[10px] text-[#5b4bdb] hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
                         onClick={() => setRefineOpen(o => !o)}
@@ -420,18 +449,18 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                         data-testid="prompt-refine-btn"
                     >
                         Refine with AI ✨
-                    </button>
+                    </button>}
                 </div>
                 <textarea
                     className="text-xs px-2.5 py-2 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] resize-y min-h-[96px]"
-                    placeholder="Review open PRs and summarize any issues..."
+                    placeholder={isScript ? 'npm run nightly' : 'Review open PRs and summarize any issues...'}
                     value={instructions}
                     onChange={e => setInstructions(e.target.value)}
                     data-testid="prompt-instructions-input"
-                    rows={4}
+                    rows={isScript ? 2 : 4}
                 />
-                {/* Inline execution options below the editor */}
-                <div className="flex items-center gap-3 mt-1 flex-wrap">
+                {/* Inline execution options below the editor (prompts only) */}
+                {!isScript && <div className="flex items-center gap-3 mt-1 flex-wrap">
                     <SegmentedControl
                         label="Mode"
                         options={[
@@ -465,10 +494,10 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                             {models.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
                     </label>
-                </div>
+                </div>}
 
                 {/* AI refine flow — only available when there is text to refine */}
-                {refineOpen && instructions.trim() && (
+                {refineOpen && !isScript && instructions.trim() && (
                     <ScheduleInstructionsRefinePanel
                         currentInstructions={instructions}
                         refine={handleRefineInstructions}
@@ -605,13 +634,13 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 {optionsOpen && (
                     <div className="flex flex-col gap-2 pl-3 border-l-2 border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="prompt-options-panel">
                         <label className="flex flex-col gap-1">
-                            <span className="text-[10px] text-[#616161] dark:text-[#999]">Output folder</span>
+                            <span className="text-[10px] text-[#616161] dark:text-[#999]">{isScript ? 'Working directory' : 'Output folder'}</span>
                             <input
                                 className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
-                                placeholder={defaultOutputFolder(workspaceId)}
-                                value={outputFolder}
-                                onChange={e => setOutputFolder(e.target.value)}
-                                data-testid="prompt-output-folder"
+                                placeholder={isScript ? 'Repository root' : defaultOutputFolder(workspaceId)}
+                                value={isScript ? workingDirectory : outputFolder}
+                                onChange={e => (isScript ? setWorkingDirectory : setOutputFolder)(e.target.value)}
+                                data-testid={isScript ? 'schedule-working-directory' : 'prompt-output-folder'}
                             />
                         </label>
                         <label className="flex items-center gap-2 text-xs">

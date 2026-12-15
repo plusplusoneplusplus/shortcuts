@@ -213,30 +213,16 @@ describe('Schedule edit mode', () => {
         fireEvent.click(screen.getByTestId('edit-btn'));
 
         await waitFor(() => {
-            expect(screen.getByText('Edit Schedule')).toBeTruthy();
+            expect(screen.getByText('Edit Routine')).toBeTruthy();
         });
 
         // Name should be pre-populated
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
+        const nameInput = screen.getByTestId('prompt-name-input') as HTMLInputElement;
         expect(nameInput.value).toBe('Test Schedule');
 
-        // Custom interval mode should be detected from cron (0 */2 * * *)
-        expect(screen.getByTestId('custom-schedule-panel')).toBeTruthy();
-        const intervalBtn = screen.getByText('Interval');
-        expect(intervalBtn.className).toContain('bg-[#5b4bdb]');
-    });
-
-    it('edit form shows action cards instead of the old template picker', async () => {
-        await renderWithSchedules();
-
-        await waitFor(() => expect(screen.getByTestId('edit-btn')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('edit-btn'));
-
-        await waitFor(() => {
-            expect(screen.getByText('Edit Schedule')).toBeTruthy();
-        });
-        expect(screen.queryByTestId('template-picker')).toBeNull();
-        expect(screen.getByTestId('schedule-action-cards')).toBeTruthy();
+        // A script schedule opens in Script mode with its command filled.
+        expect(screen.getByTestId('schedule-kind-script').className).toContain('bg-[#5b4bdb]');
+        expect((screen.getByTestId('prompt-instructions-input') as HTMLTextAreaElement).value).toBe('npm run report');
     });
 
     it('Cancel returns to read-only detail view', async () => {
@@ -245,12 +231,12 @@ describe('Schedule edit mode', () => {
         await waitFor(() => expect(screen.getByTestId('edit-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('edit-btn'));
 
-        await waitFor(() => expect(screen.getByText('Edit Schedule')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('Edit Routine')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
         await waitFor(() => {
-            expect(screen.queryByText('Edit Schedule')).toBeNull();
+            expect(screen.queryByText('Edit Routine')).toBeNull();
             expect(screen.getByTestId('edit-btn')).toBeTruthy();
         });
     });
@@ -263,13 +249,12 @@ describe('Schedule edit mode', () => {
         await waitFor(() => expect(screen.getByTestId('edit-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('edit-btn'));
 
-        await waitFor(() => expect(screen.getByText('Edit Schedule')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('Edit Routine')).toBeTruthy());
 
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
+        const nameInput = screen.getByTestId('prompt-name-input') as HTMLInputElement;
         fireEvent.change(nameInput, { target: { value: 'Updated Schedule' } });
 
-        const saveBtn = screen.getByRole('button', { name: 'Save' });
-        fireEvent.click(saveBtn);
+        fireEvent.click(screen.getByTestId('prompt-submit-btn'));
 
         await waitFor(() => {
             expect(mockSchedulesClient.update).toHaveBeenCalled();
@@ -281,30 +266,6 @@ describe('Schedule edit mode', () => {
         expect(body.target).toBe('npm run report');
     });
 
-    it('edit form shows params in advanced options', async () => {
-        await renderWithSchedules();
-
-        await waitFor(() => expect(screen.getByTestId('edit-btn')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('edit-btn'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('template-params')).toBeTruthy();
-            expect(screen.getByTestId('param-label')).toBeTruthy();
-        });
-    });
-
-    it('cron expression that is not an interval shows cron mode in edit', async () => {
-        const cronSchedule = { ...MOCK_SCHEDULE, cron: '0 9 * * 1-5', cronDescription: 'Weekdays at 9am' };
-        await renderWithSchedules([cronSchedule]);
-
-        await waitFor(() => expect(screen.getByTestId('edit-btn')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('edit-btn'));
-
-        await waitFor(() => expect(screen.getByText('Edit Schedule')).toBeTruthy());
-
-        const weekdayPreset = screen.getByTestId('schedule-preset-weekdays-9');
-        expect(weekdayPreset.className).toContain('border-[#5b4bdb]');
-    });
 });
 
 // ============================================================================
@@ -324,47 +285,23 @@ describe('Schedule duplicate', () => {
         fireEvent.click(screen.getByTestId('duplicate-btn'));
 
         await waitFor(() => {
-            expect(screen.getByText('New Schedule')).toBeTruthy();
+            expect(screen.getByText('New Routine')).toBeTruthy();
         });
 
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
+        const nameInput = screen.getByTestId('prompt-name-input') as HTMLInputElement;
         expect(nameInput.value).toBe('Copy of Test Schedule');
     });
 
-    it('Duplicate pre-populates target and onFailure', async () => {
+    it('Duplicate pre-populates the command', async () => {
         await renderWithSchedules();
 
         await waitFor(() => expect(screen.getByTestId('duplicate-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('duplicate-btn'));
 
-        await waitFor(() => expect(screen.getByText('New Schedule')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('New Routine')).toBeTruthy());
 
-        const targetInput = screen.getByTestId('target-input') as HTMLInputElement;
+        const targetInput = screen.getByTestId('prompt-instructions-input') as HTMLTextAreaElement;
         expect(targetInput.value).toBe('npm run report');
-    });
-
-    it('Duplicate shows action cards (create mode)', async () => {
-        await renderWithSchedules();
-
-        await waitFor(() => expect(screen.getByTestId('duplicate-btn')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('duplicate-btn'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('schedule-action-cards')).toBeTruthy();
-        });
-    });
-
-    it('Duplicate pre-populates params', async () => {
-        await renderWithSchedules();
-
-        await waitFor(() => expect(screen.getByTestId('duplicate-btn')).toBeTruthy());
-        fireEvent.click(screen.getByTestId('duplicate-btn'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('template-params')).toBeTruthy();
-            const paramInput = screen.getByTestId('param-label') as HTMLInputElement;
-            expect(paramInput.value).toBe('weekly');
-        });
     });
 
     it('Duplicate submits through create, not update', async () => {
@@ -375,15 +312,17 @@ describe('Schedule duplicate', () => {
         await waitFor(() => expect(screen.getByTestId('duplicate-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('duplicate-btn'));
 
-        await waitFor(() => expect(screen.getByText('New Schedule')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('New Routine')).toBeTruthy());
 
-        const createBtn = screen.getByRole('button', { name: 'Create' });
-        fireEvent.click(createBtn);
+        fireEvent.click(screen.getByTestId('prompt-submit-btn'));
 
         await waitFor(() => {
             expect(mockSchedulesClient.create).toHaveBeenCalled();
         });
         expect(mockSchedulesClient.update).not.toHaveBeenCalled();
+        // The copy keeps the original's params.
+        const body = mockSchedulesClient.create.mock.calls[0].at(-1);
+        expect(body.params).toMatchObject({ label: 'weekly' });
     });
 });
 
@@ -448,7 +387,7 @@ describe('Schedule selection state', () => {
         // Click Edit on the first schedule
         fireEvent.click(screen.getByTestId('edit-btn'));
         await waitFor(() => {
-            expect(screen.getByText('Edit Schedule')).toBeTruthy();
+            expect(screen.getByText('Edit Routine')).toBeTruthy();
         });
 
         // Click second schedule row
@@ -456,7 +395,7 @@ describe('Schedule selection state', () => {
 
         // Edit form should be gone
         await waitFor(() => {
-            expect(screen.queryByText('Edit Schedule')).toBeNull();
+            expect(screen.queryByText('Edit Routine')).toBeNull();
         });
     });
 });

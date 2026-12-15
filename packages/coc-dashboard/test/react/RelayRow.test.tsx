@@ -4,7 +4,7 @@
  *
  * @vitest-environment jsdom
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import {
@@ -17,6 +17,7 @@ import {
     steeredThreadResults,
 } from '../../src/react/features/chat/conversation/relayMessages';
 import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
+import { RelayThreadProvider, type RelayThreadHost } from '../../src/react/features/chat/conversation/relayThreadContext';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { filterWhisperChunks } from '../../src/react/features/chat/conversation/tool-calls/toolGroupUtils';
 
@@ -40,7 +41,7 @@ describe('relay model', () => {
             result: JSON.stringify({ thread: 'queue_o', openLink: '#chat-references/s/w/queue_o', title: 'Orchestrator', orchestrator: true }),
         });
         expect(item).toEqual({ key: 't1', kind: 'sent', content: 'PR is merged.',
-            target: { orchestrator: true, title: 'Orchestrator', href: '#chat-references/s/w/queue_o' } });
+            target: { orchestrator: true, title: 'Orchestrator', href: '#chat-references/s/w/queue_o', chatId: 'queue_o' } });
     });
 
     it('names a new thread by its requested title, and reports failures', () => {
@@ -354,5 +355,71 @@ describe('a thread waiting on the user', () => {
         expect(screen.getByTestId('relay-row-waiting').textContent).toContain('Needs your answer');
         expect(screen.getByTestId('relay-item-text').textContent).toContain('Postgres or SQLite?');
         expect(screen.queryByTestId('relay-row-error')).toBeNull();
+    });
+});
+
+describe('thread chips', () => {
+    it('keeps the addressed thread id when a send failed, so the chip can still be named', () => {
+        const item = relayItemFromToolCall({ id: 'f', toolName: 'send_message', status: 'completed',
+            args: { thread: 'queue_remote', workspaceId: 'remote:box/ws', content: 'Limit two threads.' },
+            result: JSON.stringify({ error: 'Remote follow-up failed. HTTP 404' }) });
+        expect(item?.target).toEqual({ orchestrator: false, chatId: 'queue_remote' });
+    });
+
+    it('names an untitled thread from the project view, and opens it there without toggling the row', () => {
+        const opened: unknown[] = [];
+        const host: RelayThreadHost = {
+            titleFor: ({ chatId }) => (chatId === 'q1' ? 'Fix remote follow-ups' : undefined),
+            open: thread => { opened.push(thread); return true; },
+        };
+        render(
+            <RelayThreadProvider value={host}>
+                <RelayRow items={[
+                    { key: 'a', kind: 'sent', target: { orchestrator: false, chatId: 'q1' }, content: 'Go.' },
+                    { key: 'b', kind: 'sent', target: { orchestrator: false, chatId: 'q9' }, content: 'Go.' },
+                ]} />
+            </RelayThreadProvider>,
+        );
+        expect(screen.getAllByTestId('relay-thread-name').map(el => el.textContent)).toEqual(['Fix remote follow-ups', 'a thread']);
+        const summary = screen.getByTestId('relay-row-summary');
+        expect(summary.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(screen.getAllByTestId('relay-thread-chip')[0]);
+        expect(opened).toEqual([{ orchestrator: false, chatId: 'q1' }]);
+        expect(summary.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.keyDown(screen.getAllByTestId('relay-thread-chip')[1], { key: 'Enter' });
+        expect(opened).toHaveLength(2);
+    });
+
+    it('prefers the title the message carried', () => {
+        const titleFor = vi.fn(() => 'Listed title');
+        render(
+            <RelayThreadProvider value={{ titleFor, open: () => true }}>
+                <RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, title: 'Sent title', chatId: 'q1' } }]} />
+            </RelayThreadProvider>,
+        );
+        expect(screen.getByTestId('relay-thread-name').textContent).toBe('Sent title');
+        expect(titleFor).not.toHaveBeenCalled();
+    });
+
+    it('follows the link outside a project, or when the view cannot open the thread', () => {
+        window.location.hash = '';
+        render(<RelayRow items={[{ key: 'a', kind: 'result', target: { orchestrator: false, title: 'T', href: '#repos/w/chats/c' } }]} defaultOpen={false} />);
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/w/chats/c');
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+        cleanup();
+        window.location.hash = '';
+        render(
+            <RelayThreadProvider value={{ titleFor: () => undefined, open: () => false }}>
+                <RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, title: 'T', href: '#repos/w/chats/d' } }]} />
+            </RelayThreadProvider>,
+        );
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/w/chats/d');
+    });
+
+    it('is not a link when there is nothing to open', () => {
+        render(<RelayRow items={[{ key: 'a', kind: 'sent', target: { orchestrator: false, chatId: 'q1' } }]} />);
+        expect(screen.getByTestId('relay-thread-chip').getAttribute('role')).toBeNull();
     });
 });

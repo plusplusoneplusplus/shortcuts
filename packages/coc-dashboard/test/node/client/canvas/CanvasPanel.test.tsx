@@ -1550,7 +1550,7 @@ describe('CanvasPanel', () => {
 
             // Synchronous fallback: original proxy-URL HTML is written immediately.
             const htmlCall = setData.mock.calls.find(c => c[0] === 'text/html');
-            expect(htmlCall?.[1]).toContain('/api/workspaces/ws-1/files/image');
+            expect(htmlCall?.[1]).toContain('/api/raw?root=repo&amp;id=ws-1');
             expect(setData).toHaveBeenCalledWith('text/plain', 'diagram');
 
             // Async upgrade: clipboard.write receives inlined data-URI HTML.

@@ -264,21 +264,20 @@ export function createNotesStore(seed: NotesStoreSeed): NotesStore {
 // ── The Playwright route layer ───────────────────────────────────────────────
 
 /**
- * Install the mocked notes API on `page`. Intercepts the documented notes
- * routes from `store`, serves hermetic defaults for the auxiliary GETs the
+ * Install the mocked notes API on `page`. Serves notes FileService calls and
+ * attachment bytes from `store`, serves hermetic defaults for the auxiliary GETs the
  * Notes page fires (roots, git status, comments), and passes everything else on
  * `/notes/**` through to the real server.
  */
 export async function mockNotesApi(page: Page, store: NotesStore): Promise<void> {
     await mockNotesFileService(page, store);
+    await mockNotesRaw(page, store);
     await page.route('**/api/workspaces/*/notes/**', async (route) => {
         const request = route.request();
         const method = request.method();
         const parsed = new URL(request.url());
         const notesIdx = parsed.pathname.indexOf('/notes');
         const suffix = parsed.pathname.slice(notesIdx + '/notes'.length); // '/tree', '/content', ...
-        const query = Object.fromEntries(parsed.searchParams.entries());
-
         const respondJson = (status: number, body: unknown) =>
             route.fulfill({
                 status,
@@ -286,41 +285,32 @@ export async function mockNotesApi(page: Page, store: NotesStore): Promise<void>
                 body: JSON.stringify(body),
             });
 
-        let jsonBody: unknown = null;
-        try {
-            jsonBody = request.postData() ? request.postDataJSON() : null;
-        } catch {
-            jsonBody = null;
-        }
+        return handleAuxiliary(route, method, suffix, respondJson);
+    });
+}
 
-        const key = resolveRouteKey(method, suffix);
-        if (key === null) {
-            return handleAuxiliary(route, method, suffix, respondJson);
-        }
-
-        const delay = store.getDelay(key);
+/**
+ * Attachment bytes: `GET /api/raw?root=notes&...` serves the store's PDF bytes
+ * for any requested path so the embed resolves without a real file on disk
+ * (a tiny placeholder by default, which drives the iframe fallback; a real PDF
+ * drives pdf.js). Other roots go to the real server.
+ */
+async function mockNotesRaw(page: Page, store: NotesStore): Promise<void> {
+    await page.route('**/api/raw?*', async (route) => {
+        const request = route.request();
+        const parsed = new URL(request.url());
+        if (request.method() !== 'GET' || parsed.searchParams.get('root') !== 'notes') return route.continue();
+        const delay = store.getDelay('image-get');
         if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-
-        store.requests.push({ key, method, url: request.url(), query, body: jsonBody });
-
-        const fault = store.takeFault(key);
-        if (fault) return respondJson(fault.status, fault.body ?? {});
-
-        switch (key) {
-            case 'image-post':
-                // Deterministic path so specs can assert the inserted node's URL.
-                return respondJson(201, { path: MOCK_UPLOADED_PDF_PATH, rootId: 'default' });
-
-            case 'image-get':
-                // Serve the store's PDF bytes for any requested attachment path so
-                // the embed resolves without a real file on disk. Defaults to a
-                // tiny placeholder (iframe fallback); a real PDF drives pdf.js.
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/pdf',
-                    body: store.pdfBytes,
-                });
+        store.requests.push({
+            key: 'image-get', method: 'GET', url: request.url(),
+            query: Object.fromEntries(parsed.searchParams.entries()), body: null,
+        });
+        const fault = store.takeFault('image-get');
+        if (fault) {
+            return route.fulfill({ status: fault.status, contentType: 'application/json', body: JSON.stringify(fault.body ?? {}) });
         }
+        return route.fulfill({ status: 200, contentType: 'application/pdf', body: store.pdfBytes });
     });
 }
 
@@ -339,10 +329,18 @@ interface FileRequest {
     path?: string;
     isDir?: boolean;
     content?: string;
+    binary?: boolean;
     baseRevision?: string;
     file?: { path?: string; order?: string[] };
     updateMask?: string | { paths?: string[] };
     query?: string;
+}
+
+/** The `data:` MIME type of an uploaded attachment, from the name the client sent. */
+function attachmentMime(path: string): string {
+    const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+    if (ext === 'pdf') return 'application/pdf';
+    return `image/${ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext}`;
 }
 
 function maskOf(req: FileRequest): string[] {
@@ -381,7 +379,7 @@ async function mockNotesFileService(page: Page, store: NotesStore): Promise<void
         if ((req as { noteChats?: boolean }).noteChats === true || mask.includes('noteChat') || mask.includes('note_chat')) return route.continue();
         const key: NotesRouteKey | undefined = method === 'UpdateFile'
             ? (mask.includes('content') ? 'content-put' : mask.includes('path') ? 'path-patch' : 'order-put')
-            : FILE_METHOD_KEYS[method];
+            : method === 'CreateFile' && req.binary ? 'image-post' : FILE_METHOD_KEYS[method];
         if (!key) return route.continue();
 
         // The old REST request this call replaces.
@@ -395,7 +393,7 @@ async function mockNotesFileService(page: Page, store: NotesStore): Promise<void
             'path-delete': { query: { path }, body: null },
             'order-put': { query: {}, body: { parentPath: path, order: req.file?.order ?? [] } },
             'search': { query: { q: req.query ?? '' }, body: null },
-            'image-post': { query: {}, body: null },
+            'image-post': { query: {}, body: { data: `data:${attachmentMime(path)};base64,${req.content ?? ''}` } },
             'image-get': { query: {}, body: null },
         };
 
@@ -471,6 +469,9 @@ async function mockNotesFileService(page: Page, store: NotesStore): Promise<void
                 return json({});
             case 'order-put':
                 return json({ file: { path, name: baseNameOf(path), isDir: true, order: req.file?.order ?? [] } });
+            case 'image-post':
+                // Deterministic path so specs can assert the inserted node's URL.
+                return json({ file: { path: MOCK_UPLOADED_PDF_PATH, name: baseNameOf(MOCK_UPLOADED_PDF_PATH) } });
             case 'search': {
                 const results = store.searchResults.flatMap(r => r.matches
                     .filter(m => (textSearch ? m.line > 0 : m.line === 0))
@@ -481,13 +482,6 @@ async function mockNotesFileService(page: Page, store: NotesStore): Promise<void
                 return route.continue();
         }
     });
-}
-
-/** Map (method, `/notes` suffix) to a documented REST route key (images), or null. */
-function resolveRouteKey(method: string, suffix: string): NotesRouteKey | null {
-    if (suffix === '/image' && method === 'POST') return 'image-post';
-    if (suffix === '/image' && method === 'GET') return 'image-get';
-    return null;
 }
 
 /**

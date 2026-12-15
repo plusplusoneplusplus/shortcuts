@@ -19,8 +19,7 @@ import { schedulesApi } from '../../api/automations';
 import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
 import { chatHash, type ProjectKind } from './projectsModel';
-import { PromptScheduleForm } from '../schedules/PromptScheduleForm';
-import { CreateScheduleForm } from '../schedules/CreateScheduleForm';
+import { ScheduleForm } from '../schedules/ScheduleForm';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
@@ -124,7 +123,6 @@ export function NewSchedulePanel({ targets, onCreated, onCancel }: {
     onCancel: () => void;
 }) {
     const [workspaceId, setWorkspaceId] = useState(targets.length === 1 ? targets[0].workspaceId : '');
-    const [form, setForm] = useState<'prompt' | 'advanced'>('prompt');
     const target = targets.find(t => t.workspaceId === workspaceId) ?? null;
     const projects = targets.filter(t => t.kind === 'group');
     const repos = targets.filter(t => t.kind === 'repo');
@@ -137,7 +135,7 @@ export function NewSchedulePanel({ targets, onCreated, onCancel }: {
             <label className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span>Add to</span>
                 <select className={fieldClass} value={workspaceId} data-testid="projects-scheduled-new-target"
-                    onChange={e => { setWorkspaceId(e.target.value); setForm('prompt'); }}>
+                    onChange={e => setWorkspaceId(e.target.value)}>
                     <option value="" disabled>Choose a project or repo…</option>
                     {projects.length > 0 && <optgroup label="Projects">{projects.map(option)}</optgroup>}
                     {repos.length > 0 && <optgroup label="Repos">{repos.map(option)}</optgroup>}
@@ -148,12 +146,9 @@ export function NewSchedulePanel({ targets, onCreated, onCancel }: {
                     <button type="button" className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]" onClick={onCancel} data-testid="projects-scheduled-new-cancel">Cancel</button>
                 </div>
             )}
-            {/* Keyed by workspace: the forms' defaults (like the output folder) come from it. */}
-            {target && form === 'prompt' && (
-                <PromptScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} onAdvanced={() => setForm('advanced')} />
-            )}
-            {target && form === 'advanced' && (
-                <CreateScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} />
+            {/* Keyed by workspace: the form's defaults (like the output folder) come from it. */}
+            {target && (
+                <ScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} />
             )}
         </section>
     );

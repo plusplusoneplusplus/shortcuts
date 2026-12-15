@@ -18,6 +18,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
+import { RelayThreadProvider, type RelayThreadHost } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -81,6 +82,8 @@ import {
     panelThreadFromHash,
     prLabel,
     projectHash,
+    projectOwnChatHash,
+    turnIndexFromHash,
     timeAgo,
     remoteChatHash,
     type ShellChat,
@@ -1129,9 +1132,11 @@ export function OrchestratorPane({ project, menu }: { project: ShellProject; men
             </div>
         );
     } else if (orchestratorId) {
+        // An old chat link sent here keeps its `?turnIndex=`: jump to that turn.
         body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
-                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader />
+                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader
+                targetTurnIndex={turnIndexFromHash(window.location.hash)} />
         );
     } else {
         body = (
@@ -1193,18 +1198,25 @@ export interface ProjectViewProps {
     projectMenu?: ProjectHeaderMenu;
 }
 
-export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
+export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
+    // On a project's landing page the orchestrator is the open chat, so its
+    // Automation tab, artifacts and chat-scoped tabs show in the panel.
+    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
+    // A chat link to the project's own chat (old links, Search) opens the
+    // project page instead, which shows that chat under the project's header.
+    const ownChatLink = linkedTaskId !== null && linkedTaskId === orchestratorId;
+    const taskId = ownChatLink ? null : linkedTaskId;
+    useEffect(() => {
+        if (ownChatLink) window.location.replace(projectOwnChatHash(selection, window.location.hash));
+    }, [ownChatLink, selection]);
     // Projects always show Threads/Context; a plain chat or repo chat shows only
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
-    // On a project's landing page the orchestrator is the open chat, so its
-    // Automation tab, artifacts and chat-scoped tabs show in the panel.
-    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
     const panelChatId = taskId ?? (remoteChatId ? null : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
@@ -1227,7 +1239,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
     // A thread opened where the project chat normally is: say so, and offer the way back.
     const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
     const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
-    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject && remoteChatId ? groupProject.workspaceId : null, groupProject?.baseUrl);
+    // Relay chips in the project chat name and open sandbox threads too, so the listing follows the whole project.
+    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject ? groupProject.workspaceId : null, groupProject?.baseUrl);
     const centerThreadTitle = useMemo(() => {
         if (!showsThread) return null;
         if (taskId) {
@@ -1242,6 +1255,26 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
     const backToProjectChat = useCallback(() => {
         window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
     }, [selection]);
+    // A chat's thread in the side panel: the Threads tab's own lookup, or (tab not mounted) the listed chats and sandbox threads.
+    const panelThreadFor = (chatId: string): string | null => threadLookupRef.current?.(chatId)
+        ?? (findChatForTask(chats, chatId) ? chatId : null)
+        ?? projectThreadIdForChat(chatId, [], sandboxLinks ?? []);
+    /** Opens a chat in the side panel (the orchestrator: the project chat); false when it can't, so the link opens the chat itself. */
+    const openChatInPanel = (chatId: string): boolean => {
+        if (!hasThreads) return false;
+        if (orchestratorId && chatId === orchestratorId) {
+            window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
+            return true;
+        }
+        // The panel is hidden on narrow screens: the link opens the chat itself there.
+        if (!window.matchMedia?.('(min-width: 1024px)')?.matches) return false;
+        const threadId = panelThreadFor(chatId);
+        if (!threadId) return false;
+        setPanelOpen(true);
+        setThreadsRequest(n => n + 1);
+        window.location.hash = withPanelThread(window.location.hash, threadId);
+        return true;
+    };
     // "View thread" (and other chat links) in a project open the thread in the
     // Threads tab, where the project's threads live, instead of leaving the project.
     const onChatLinkClick = (event: ReactMouseEvent) => {
@@ -1250,21 +1283,28 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
         const href = anchor?.getAttribute('href') ?? null;
         if (!anchor || !href || !(href.startsWith('#chat-references/') || anchor.matches('[data-testid="relay-view-link"]'))) return;
         const chatId = linkedChatProcessId(href);
-        if (!chatId) return;
-        if (orchestratorId && chatId === orchestratorId) {
-            event.preventDefault();
-            window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
-            return;
-        }
-        // The panel is hidden on narrow screens: the link opens the chat itself there.
-        if (!window.matchMedia?.('(min-width: 1024px)')?.matches) return;
-        const threadId = threadLookupRef.current?.(chatId);
-        if (!threadId) return;
-        event.preventDefault();
-        setPanelOpen(true);
-        setThreadsRequest(n => n + 1);
-        window.location.hash = withPanelThread(window.location.hash, threadId);
+        if (chatId && openChatInPanel(chatId)) event.preventDefault();
     };
+    // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
+    // threads when the message didn't carry a title, and opened in the panel like a Threads row.
+    const relayThreadHost: RelayThreadHost | null = hasThreads ? {
+        titleFor: ({ chatId, href }) => {
+            const id = chatId ?? linkedChatProcessId(href);
+            if (!id) return undefined;
+            const found = findChatForTask(chats, id);
+            if (found) return (found.thread ?? found.chat).title;
+            for (const link of sandboxLinks ?? []) {
+                if (link.processId === id) return link.title;
+                const child = link.sandboxChats?.find(c => c.processId === id);
+                if (child) return sandboxChatTitle(child);
+            }
+            return undefined;
+        },
+        open: ({ chatId, href }) => {
+            const id = chatId ?? linkedChatProcessId(href);
+            return !!id && openChatInPanel(id);
+        },
+    } : null;
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
@@ -1272,6 +1312,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
+            <RelayThreadProvider value={relayThreadHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
@@ -1298,6 +1339,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                     </button>
                 )}
             </div>
+            </RelayThreadProvider>
             </UnifiedPanelHostProvider>
             {movingId && (
                 <Dialog open onClose={() => setMovingId(null)} title={scope.kind === 'global' ? 'Move this chat into a project' : 'Move this chat'} id="projects-move-dialog">

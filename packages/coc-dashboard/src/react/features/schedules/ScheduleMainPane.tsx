@@ -4,7 +4,7 @@
  * `schedulesInScheduledSlide` flag is ON.
  *
  * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It
- * reuses the existing schedule components — `PromptScheduleForm` for the create
+ * reuses the existing schedule components — `ScheduleForm` for the create
  * / edit form and `ScheduleDetail` for the read view + action bar — and drives
  * them through the schedules API (`api/automations`), so no schedule backend or
  * UI is rebuilt. The chat-list "Scheduled" slide is the list surface (the
@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useApp } from '../../contexts/AppContext';
 import { ScheduleDetail } from './ScheduleDetail';
-import { PromptScheduleForm } from './PromptScheduleForm';
+import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 
@@ -121,7 +121,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     // Live-refresh the sidebar list AND the open detail's run history on
     // schedule mutations (create / run start-finish / pause) broadcast over the
-    // WS. An open edit form keeps its own field state (PromptScheduleForm seeds
+    // WS. An open edit form keeps its own field state (ScheduleForm seeds
     // from props once via useState initializers), so refreshing the list /
     // history never clobbers unsaved edits.
     useEffect(() => {
@@ -246,7 +246,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
             >
                 <ScheduleMainPaneHeader title="New schedule" onClose={closeToSlide} />
                 <div className="px-4 py-3 max-w-3xl w-full">
-                    <PromptScheduleForm
+                    <ScheduleForm
                         workspaceId={workspaceId}
                         mode="create"
                         storePicker
@@ -307,7 +307,6 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         history={history}
                         editingId={editingId}
                         showDuplicate={false}
-                        disableNonPromptEdit={true}
                         onEditDirtyChange={setFormDirty}
                         onRunNow={handleRunNow}
                         onPauseResume={handlePauseResume}

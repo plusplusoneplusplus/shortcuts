@@ -13,7 +13,7 @@
 import { ConnectError } from '@connectrpc/connect';
 import { FileService, NotesConflict, createNotesFilesFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import type { CreateNoteNodeResponse, NoteChatBindingsResponse, NoteContentResponse, NoteFilePreviewResponse, NoteNodeType, NoteSearchResponse, NoteTreeResponse, NotesRootEntry, NotesRootsResponse, RenameNoteNodeResponse, ReorderNotesResponse, SaveNoteContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { CreateNoteNodeResponse, NoteChatBindingsResponse, NoteContentResponse, NoteFilePreviewResponse, NoteNodeType, NoteSearchResponse, NoteTreeResponse, NotesRootEntry, NotesRootsResponse, RenameNoteNodeResponse, ReorderNotesResponse, SaveNoteContentResponse, UploadNoteImageResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 
@@ -43,6 +43,9 @@ export function notesFiles(client: CocClient) {
         renameNode: (ws: string, oldPath: string, newPath: string, root?: string): Promise<RenameNoteNodeResponse> =>
             call(() => notes.renameNode(ws, oldPath, newPath, root)),
         deleteNode: (ws: string, path: string, root?: string): Promise<void> => call(() => notes.deleteNode(ws, path, root)),
+        /** Stores an image or PDF `data:` URL in the root's attachment folder (FileService.CreateFile, binary). */
+        uploadAttachment: (ws: string, dataUrl: string, root?: string): Promise<UploadNoteImageResponse> =>
+            call(() => notes.uploadAttachment(ws, dataUrl, root)),
         reorder: (ws: string, parentPath: string, order: string[], root?: string): Promise<ReorderNotesResponse> =>
             call(() => notes.reorder(ws, parentPath, order, root)),
         search: (ws: string, query: string, root?: string): Promise<NoteSearchResponse> => call(() => notes.search(ws, query, root)),

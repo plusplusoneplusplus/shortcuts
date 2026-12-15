@@ -11,10 +11,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
-vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
+vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
+    const { RelayRow } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/RelayRow')>('../../../../src/react/features/chat/conversation/RelayRow');
+    return {
     ChatDetail: (props: { taskId: string }) => (
         <div data-testid={`mock-chat-detail-${props.taskId}`}>
             {props.taskId === 'queue_o1' && <>
+                {/* A send to a sandbox thread whose result carried no title (it failed). */}
+                <RelayRow items={[{ key: 's', kind: 'sent', target: { orchestrator: false, chatId: 'queue_linked' }, content: 'Go.', error: 'HTTP 404' }]} />
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_linked">View thread</a>
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_unknown">View unknown</a>
                 <a data-testid="artifact-link" href="#chat-references/srv/sandbox-sb1/queue_linked/artifacts/a.md">Artifact</a>
@@ -24,7 +28,8 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
             )}
         </div>
     ),
-}));
+    };
+});
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
     getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' }),
@@ -84,7 +89,7 @@ describe('Projects look — "View thread" in the orchestrator', () => {
     it('opens a sandbox thread in the Threads tab and stays in the project', async () => {
         renderProject();
         const link = await screen.findByText('View thread');
-        await waitFor(() => expect(screen.getByText('Fix the export button')).toBeTruthy());
+        await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
         fireEvent.click(link);
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:'));
@@ -99,7 +104,7 @@ describe('Projects look — "View thread" in the orchestrator', () => {
 
     it('lets links the project has no thread for, and artifact links, navigate as before', async () => {
         renderProject();
-        await waitFor(() => expect(screen.getByText('Fix the export button')).toBeTruthy());
+        await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
         expect(clickTakenOver(screen.getByText('View unknown'))).toBe(false);
         expect(clickTakenOver(screen.getByTestId('artifact-link'))).toBe(false);
         expect(clickTakenOver(screen.getByText('View thread'))).toBe(true);
@@ -108,7 +113,7 @@ describe('Projects look — "View thread" in the orchestrator', () => {
     it('leaves narrow screens, where the panel is hidden, to the link itself', async () => {
         setWide(false);
         renderProject();
-        await waitFor(() => expect(screen.getByText('Fix the export button')).toBeTruthy());
+        await waitFor(() => expect(screen.getAllByText('Fix the export button').length).toBeGreaterThan(1));
         expect(clickTakenOver(screen.getByText('View thread'))).toBe(false);
     });
 
@@ -119,5 +124,14 @@ describe('Projects look — "View thread" in the orchestrator', () => {
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane')).toBeTruthy());
         fireEvent.click(screen.getAllByText('View orchestrator')[0]);
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+    });
+
+    it('names a "Sent to" chip from the project\'s threads and opens the thread on the right', async () => {
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('relay-thread-name').textContent).toBe('Fix the export button'));
+        fireEvent.click(screen.getByTestId('relay-thread-chip'));
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+        await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:'));
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
     });
 });

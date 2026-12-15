@@ -119,10 +119,12 @@ import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-proje
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
 import { createProjectUsageOps } from '../workspaces/project-usage';
+import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
+import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { SandboxService } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
@@ -276,6 +278,8 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
     chatMessages: ChatMessageOps;
+    /** PR badges for chats, shared by the chat list and project usage. */
+    chatPullRequests?: ChatPullRequests;
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
@@ -796,10 +800,36 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
+    // Project notifications (a chat needs the user, a turn finished), filtered by each project's switches.
+    const projectNotifier = createProjectNotifier({
+        resolveProject: workspaceId => {
+            const projectId = !workspaceId ? undefined
+                : isRepoGroupWorkspaceId(workspaceId) ? workspaceId
+                    : isSandboxWorkspaceId(workspaceId) ? (() => { const r = readSandboxRecordByWorkspace(store, workspaceId); return r?.local ? r.origin?.project : undefined; })()
+                        : undefined;
+            const file = projectId ? readRepoGroup(dataDir, projectId) : undefined;
+            return projectId && file ? { id: projectId, file } : undefined;
+        },
+        threadIdOf: async (projectId, workspaceId, chatId) => {
+            const link = (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
+                .find(l => l.serverId === LOCAL_SANDBOX_SERVER_ID && l.workspaceId === workspaceId);
+            return link ? (link.processId === chatId ? `sandbox:${link.id}` : `sandbox:${link.id}:${chatId}`) : undefined;
+        },
+        getProcess: id => store.getProcessInfo ? store.getProcessInfo(id) : store.getProcess(id),
+        log: line => process.stderr.write(`${line}\n`),
+    });
+    const previousNotifyProcessChange = store.onProcessChange;
+    store.onProcessChange = event => {
+        previousNotifyProcessChange?.(event);
+        if (event.type === 'process-updated' && event.process) projectNotifier.onProcessChanged(event.process);
+    };
     // Set-aside project threads come back (unread) when their reminder is due.
     opts.backgroundScheduler?.register(threadReminderJob({
         dataDir, store: store as unknown as Parameters<typeof threadReminderJob>[0]['store'],
-        onDue: projectId => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() }),
+        onDue: (projectId, threadIds) => {
+            getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() });
+            projectNotifier.onRemindersDue(projectId, threadIds);
+        },
     }));
     const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
@@ -1394,6 +1424,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,
+            onRemoteChat: (link, chat) => projectNotifier.onRemoteThreadChat({
+                projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
+                title: chat.title || chat.promptPreview || '',
+                // A restart-cut run that its host resumes is not a failure yet.
+                status: chat.status === 'failed' && chat.restartResumeAt ? 'running' : chat.status, endTime: chat.endTime,
+                asks: chat.pendingAskUserCount ?? 0, openDecisions: chat.openDecisionCount ?? 0, lastReplyPreview: chat.lastReplyPreview,
+            }),
             // Each finished run of a thread a chat started goes back to that chat,
             // several close together as one message (one reply).
             reportRun: threadRunReporter,
@@ -1427,9 +1464,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
         log: message => process.stderr.write(`${message}\n`),
     });
+    const chatPullRequests = createChatPullRequests({ store, dataDir });
     const projectUsage = createProjectUsageOps({
         dataDir,
         store,
+        pullRequests: chatPullRequests,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
@@ -1438,6 +1477,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             .map(link => ({
                 linkId: link.id, serverId: link.serverId, serverLabel: link.serverLabel, baseUrl: link.baseUrl, processId: link.processId,
                 title: link.title, workspaceId: link.workspaceId, pullRequests: link.pullRequests?.length ?? 0,
+                mergedPullRequests: link.pullRequests?.filter(pr => pr.state === 'merged').length ?? 0,
             })),
         remoteUsage: async (baseUrl, chatIds, days) => fromProjectUsageResponse(
             await createCocClient(ProjectService, createCocTransport({ baseUrl })).getProjectUsage({ chatIds, days }, { timeoutMs: 15_000 })),
@@ -1544,6 +1584,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         // One field per line; add new fields in alphabetical order.
         rpc: {
+            chatPullRequests,
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
@@ -1604,6 +1645,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 pause: projectPause,
                 usage: projectUsage,
+                notifier: projectNotifier,
                 activeRepos: activeWorkspaceTracker,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
