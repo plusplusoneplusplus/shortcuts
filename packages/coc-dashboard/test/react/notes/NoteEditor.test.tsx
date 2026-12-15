@@ -135,6 +135,7 @@ vi.mock('../../../src/react/shared/RalphLaunchDialog', () => ({
 }));
 
 import { NoteEditor } from '../../../src/react/features/notes/editor/NoteEditor';
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
@@ -1066,9 +1067,7 @@ describe('NoteEditor', () => {
 
             // Dispatch notes-changed event
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             await waitFor(() => {
@@ -1088,9 +1087,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Updated by AI', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => {
                 expect(mockSetContent).toHaveBeenCalledWith('<p># Updated by AI</p>', { emitUpdate: false });
@@ -1119,9 +1116,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Original', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => expect(mockLoadContent).toHaveBeenCalledWith('ws1', 'page.md', undefined));
             expect(mockSetContent).not.toHaveBeenCalled();
@@ -1147,9 +1142,7 @@ describe('NoteEditor', () => {
             mockLoadContent.mockResolvedValueOnce({ content: '# Updated by AI', path: 'page.md', mtime: 200 });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
             await waitFor(() => {
                 expect(mockSetContent).toHaveBeenCalledWith('<p># Updated by AI</p>', { emitUpdate: false });
@@ -1183,9 +1176,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws-other', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws-other'], ['page.md']);
             });
 
             // Should not reload
@@ -1204,9 +1195,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['other.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['other.md']);
             });
 
             expect(mockLoadContent).not.toHaveBeenCalled();
@@ -1227,9 +1216,7 @@ describe('NoteEditor', () => {
             mockSetContent.mockClear();
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             // Should not reload because there are unsaved edits
@@ -1259,9 +1246,7 @@ describe('NoteEditor', () => {
             fireEvent.change(textarea, { target: { value: '# User draft' } });
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             expect(mockLoadContent).not.toHaveBeenCalled();
@@ -1274,15 +1259,10 @@ describe('NoteEditor', () => {
         });
 
         it('does not listen when notePath is null', () => {
-            const addSpy = vi.spyOn(window, 'addEventListener');
-
             render(<NoteEditor workspaceId="ws1" notePath={null} io={mockIo} />);
 
-            const notesCalls = addSpy.mock.calls.filter(c => c[0] === 'notes-changed');
-            // The effect should not have added a listener (it returns early)
-            expect(notesCalls).toHaveLength(0);
-
-            addSpy.mockRestore();
+            // The effect should not have subscribed (it returns early)
+            expect(serverChangesFake.listeners.get('notes')?.size ?? 0).toBe(0);
         });
 
         it('skips auto-reload when notes-changed arrives shortly after save', async () => {
@@ -1310,9 +1290,7 @@ describe('NoteEditor', () => {
 
             // Fire the echo notes-changed event right after save (within 1s)
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('notes-changed', {
-                    detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-                }));
+                emitServerChange('notes', ['ws1'], ['page.md']);
             });
 
             // Should NOT reload — the event is an echo of our own save
@@ -1343,9 +1321,7 @@ describe('NoteEditor', () => {
 
         // What the server's file watcher broadcasts after any note write.
         function broadcastNotesChanged() {
-            window.dispatchEvent(new CustomEvent('notes-changed', {
-                detail: { wsId: 'ws1', changedPaths: ['page.md'] },
-            }));
+            emitServerChange('notes', ['ws1'], ['page.md']);
         }
 
         function sourceTextarea(view: string): HTMLTextAreaElement {

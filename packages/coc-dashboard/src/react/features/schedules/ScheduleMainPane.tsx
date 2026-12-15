@@ -18,6 +18,7 @@
  * Scheduled slide active.
  */
 
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useApp } from '../../contexts/AppContext';
@@ -124,11 +125,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     // WS. An open edit form keeps its own field state (ScheduleForm seeds
     // from props once via useState initializers), so refreshing the list /
     // history never clobbers unsaved edits.
-    useEffect(() => {
-        const handler = () => { fetchSchedules(); fetchHistory(); };
-        window.addEventListener('schedule-changed', handler);
-        return () => window.removeEventListener('schedule-changed', handler);
-    }, [fetchSchedules, fetchHistory]);
+    useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => { fetchSchedules(); fetchHistory(); }),
+        [workspaceId, fetchSchedules, fetchHistory]);
 
     // Reset any inline-edit state when the route target changes.
     useEffect(() => { setEditingId(null); }, [route.kind, selectedId]);

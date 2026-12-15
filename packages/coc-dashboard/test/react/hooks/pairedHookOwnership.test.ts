@@ -3,7 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => {
-    const makeClient = () => ({
+    const makeClient = (baseUrl: string) => ({
+        options: { baseUrl },
         preferences: { getRepo: vi.fn(), getGlobal: vi.fn(), patchRepo: vi.fn(), patchGlobal: vi.fn() },
         queue: { enqueue: vi.fn(), getTask: vi.fn() },
         pullRequests: {
@@ -16,8 +17,8 @@ const state = vi.hoisted(() => {
             update: vi.fn(), delete: vi.fn(), askAI: vi.fn(),
         },
     });
-    const local = makeClient();
-    const remote = makeClient();
+    const local = makeClient('');
+    const remote = makeClient('https://remote.example');
     return { local, remote, active: local, patch: vi.fn(), remove: vi.fn() };
 });
 
@@ -48,6 +49,7 @@ import { usePrChatBinding } from '../../../src/react/features/git/hooks/usePrCha
 import { usePullRequestChatBinding } from '../../../src/react/features/pull-requests/hooks/usePullRequestChatBinding';
 import { useDiffComments } from '../../../src/react/features/git/hooks/useDiffComments';
 import { useTaskComments } from '../../../src/react/tasks/hooks/useTaskComments';
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
 function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -277,14 +279,14 @@ describe('comment domain contracts and cancellation', () => {
         state.local.comments.create.mockReturnValueOnce(create.promise);
         state.remote.comments.listAll.mockResolvedValue([{ ...comment, id: 'remote' }]);
         const { result, rerender, unmount } = renderHook(() => useDiffComments('workspace', context));
-        const oldSocket = Socket.instances[0];
+        const subscribers = () => [...(serverChangesFake.listeners.get('comments') ?? [])].map(listener => listener.server);
+        expect(subscribers()).toEqual(['']);
         let pending!: Promise<unknown>;
         act(() => { pending = result.current.addComment(selection, 'text', 'review'); });
         state.active = state.remote;
         rerender();
         await waitFor(() => expect(result.current.comments[0]?.id).toBe('remote'));
-        expect(oldSocket.closed).toBe(true);
-        expect(Socket.instances.at(-1)?.url).toContain('remote.example');
+        expect(subscribers()).toEqual(['https://remote.example']);
         await act(async () => {
             read.resolve([comment]);
             create.resolve(comment);
@@ -292,33 +294,26 @@ describe('comment domain contracts and cancellation', () => {
         });
         expect(result.current.comments.map(item => item.id)).toEqual(['remote']);
         const calls = state.remote.comments.listAll.mock.calls.length;
-        act(() => oldSocket.emit('message', { type: 'diff-comment-updated', context }));
+        act(() => emitServerChange('comments', ['workspace'], [], ''));
         expect(state.remote.comments.listAll).toHaveBeenCalledTimes(calls);
         unmount();
-        expect(Socket.instances.every(socket => socket.closed)).toBe(true);
+        expect(subscribers()).toEqual([]);
     });
 
-    it('keeps diff context filtering and event matching separate from task file events', async () => {
+    it('keeps diff context filtering and refreshes on its workspace comment changes only', async () => {
         state.local.comments.listAll.mockResolvedValue(
             [comment, { ...comment, id: 'other', context: { ...context, filePath: 'other.ts' } }],
         );
         const { result } = renderHook(() => useDiffComments('workspace', context));
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.comments).toEqual([comment]);
-        const socket = Socket.instances[0];
-        act(() => socket.emit('open'));
-        expect(socket.sent).toEqual([]); // diff events are broadcast; no subscribe frame
-        act(() => {
-            socket.emit('message', 'not json');
-            socket.emit('message', { type: 'comment-resolved', filePath: context.filePath });
-            socket.emit('message', { type: 'diff-comment-updated', context: { ...context, newRef: 'other' } });
-        });
+        act(() => emitServerChange('comments', ['other-workspace']));
         expect(state.local.comments.listAll).toHaveBeenCalledTimes(1);
-        await act(async () => socket.emit('message', { type: 'diff-comment-updated', context }));
+        await act(async () => emitServerChange('comments', ['workspace']));
         expect(state.local.comments.listAll).toHaveBeenCalledTimes(2);
     });
 
-    it('task comments retain page-origin routing, task status updates, counts, and file event contracts', async () => {
+    it('task comments retain page-origin routing, task status updates, counts, and file change contracts', async () => {
         state.active = state.remote;
         state.local.comments.counts.mockResolvedValue({ 'task.md': 2 });
         state.local.comments.update.mockResolvedValue({ ...taskComment, status: 'resolved' });
@@ -329,12 +324,9 @@ describe('comment domain contracts and cancellation', () => {
         expect(state.remote.comments.list).not.toHaveBeenCalled();
         await act(async () => { await result.current.resolveComment('comment'); });
         expect(state.local.comments.update).toHaveBeenCalledWith('workspace', 'file', 'task.md', 'comment', { status: 'resolved' });
-        const socket = Socket.instances[0];
-        act(() => socket.emit('open'));
-        expect(JSON.parse(socket.sent[0])).toEqual({ type: 'subscribe-file', filePath: 'task.md' });
-        act(() => socket.emit('message', { type: 'diff-comment-updated', context }));
+        act(() => emitServerChange('comments', [], ['other.md']));
         expect(state.local.comments.list).toHaveBeenCalledTimes(1);
-        await act(async () => socket.emit('message', { type: 'comment-resolved', filePath: 'task.md' }));
+        await act(async () => emitServerChange('comments', [], ['task.md']));
         expect(state.local.comments.list).toHaveBeenCalledTimes(2);
         expect(state.local.comments.counts).toHaveBeenCalledTimes(2);
     });

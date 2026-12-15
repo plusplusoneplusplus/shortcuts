@@ -24,6 +24,10 @@ import { useApp } from '../../contexts/AppContext';
 import { createBrowserSocketRelay } from '../../shared/file-path/browser-control-relay';
 import { createDashboardDiscoverySocketRelay } from '../../shared/dashboard-discovery/socket-relay';
 import { getRemoteSocketState, setRemoteSocketState } from './remoteConnectionStatus';
+import { useQueue } from '../../contexts/QueueContext';
+import { useWorkItems } from '../../contexts/WorkItemContext';
+import { subscribeQueueChanges } from '../../queue/queueChanges';
+import { subscribeWorkItemChanges } from '../work-items/workItemChanges';
 
 /** Distinct baseUrls of currently-online remote clones (one socket per server). */
 function onlineRemoteBaseUrls(repos: Pick<RepoData, 'workspace'>[]): string[] {
@@ -109,6 +113,7 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
         }
     }, [key]);
 
+
     // Close every remote socket on unmount.
     useEffect(() => {
         const conns = connectionsRef.current;
@@ -126,9 +131,31 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
     }, []);
 }
 
+/** Keep QueueContext and WorkItemContext fresh from each online remote's change signals. */
+export function useRemoteQueueAndWorkItemChanges(): void {
+    const { repos, remoteGroupWorkspaces } = useRepos();
+    const key = onlineRemoteBaseUrls([...repos, ...(remoteGroupWorkspaces ?? []).map(workspace => ({ workspace }))]).join('|');
+    const { dispatch: queueDispatch } = useQueue();
+    const { state: workItemState, dispatch: workItemDispatch } = useWorkItems();
+    const workItemStateRef = useRef(workItemState);
+    workItemStateRef.current = workItemState;
+    useEffect(() => {
+        const stops = (key ? key.split('|') : []).flatMap(baseUrl => {
+            const client = getCocClientFor(baseUrl);
+            return [
+                subscribeQueueChanges(client, queueDispatch),
+                subscribeWorkItemChanges(client, workItemDispatch, workspaceId => [workspaceId],
+                    scope => (workItemStateRef.current.workItemsByRepo[scope] ?? []).map(item => item.id)),
+            ];
+        });
+        return () => { for (const stop of stops) stop(); };
+    }, [key, queueDispatch, workItemDispatch]);
+}
+
 /** Null-rendering bridge that wires remote-clone events into `onMessage`. */
 export function RemoteCloneEventBridge({ onMessage }: { onMessage: (msg: any, baseUrl?: string) => void }): null {
     const { state } = useApp();
     useRemoteCloneEvents(onMessage, state.selectedRepoId);
+    useRemoteQueueAndWorkItemChanges();
     return null;
 }

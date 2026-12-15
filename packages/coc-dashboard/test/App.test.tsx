@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act, waitFor, screen } from '@testing-library/react';
+import { emitServerChange } from './helpers/server-changes';
 
 // ── Captured hook callbacks ──────────────────────────────────────
 
@@ -64,6 +65,9 @@ vi.mock('../src/react/api/cocClient', () => ({
 
 const mockAppDispatch = vi.fn();
 let mockAppState: Record<string, any> = {};
+
+const mockQueueBootstrap = vi.fn().mockResolvedValue(undefined);
+vi.mock('../src/react/contexts/useQueueBootstrap', () => ({ useQueueBootstrap: () => mockQueueBootstrap }));
 
 vi.mock('../src/react/contexts/AppContext', () => ({
     AppProvider: ({ children }: any) => children,
@@ -521,49 +525,28 @@ describe('App WebSocket events dispatch to correct context slice', () => {
         expect(mockAppDispatch).toHaveBeenCalledWith({ type: 'PROCESS_REMOVED', processId: 'p-del' });
     });
 
-    it('queue-updated with repoId dispatches REPO_QUEUE_UPDATED to QueueContext', () => {
-        const onMessage = renderAndCapture();
-        const queue = { repoId: 'ws-abc', queued: [], running: [], history: [] };
-
-        act(() => onMessage({ type: 'queue-updated', queue }));
-
-        expect(mockQueueDispatch).toHaveBeenCalledWith({
-            type: 'REPO_QUEUE_UPDATED',
-            repoId: 'ws-abc',
-            queue,
-            source: '["",""]',
-        });
+    it('re-reads the all-repos queue on a queue change signal (per-repo re-reads: queueChanges.test)', async () => {
+        render(<App />);
+        await waitFor(() => expect(mockQueueBootstrap).toHaveBeenCalled());
+        const before = mockQueueBootstrap.mock.calls.length;
+        await act(async () => { emitServerChange('queue', [], [], ''); });
+        expect(mockQueueBootstrap.mock.calls.length).toBe(before + 1);
     });
 
-    it('retains remote queue provenance without replacing the page-origin aggregate or process index', () => {
+    it('ignores remote process events without replacing the page-origin process index', () => {
         const onMessage = renderAndCapture();
         const baseUrl = 'https://owner.example';
-        const queue = { repoId: 'same-id', queued: [], running: [{ id: 'remote-job' }] };
         act(() => {
-            onMessage({ type: 'queue-updated', queue }, baseUrl);
-            onMessage({ type: 'queue-updated', queue: { queued: [], running: [] } }, baseUrl);
             onMessage({ type: 'process-added', process: { id: 'same-process', workspaceId: 'same-id' } }, baseUrl);
             onMessage({ type: 'process-updated', process: { id: 'same-process', workspaceId: 'same-id', status: 'running' } }, baseUrl);
             onMessage({ type: 'process-removed', processId: 'same-process' }, baseUrl);
             onMessage({ type: 'processes-cleared' }, baseUrl);
         });
-        expect(mockQueueDispatch).toHaveBeenCalledTimes(1);
-        expect(mockQueueDispatch).toHaveBeenCalledWith({
-            type: 'REPO_QUEUE_UPDATED', repoId: 'same-id', queue, source: JSON.stringify([baseUrl, '']),
-        });
+        expect(mockQueueDispatch).not.toHaveBeenCalled();
         expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_ADDED' }));
         expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_UPDATED' }));
         expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_REMOVED' }));
         expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESSES_CLEARED' }));
-    });
-
-    it('queue-updated without repoId dispatches QUEUE_UPDATED to QueueContext', () => {
-        const onMessage = renderAndCapture();
-        const queue = { queued: [], running: [], history: [{ id: 'h1' }] };
-
-        act(() => onMessage({ type: 'queue-updated', queue }));
-
-        expect(mockQueueDispatch).toHaveBeenCalledWith({ type: 'QUEUE_UPDATED', queue });
     });
 
     it('legacy wiki messages dispatch nothing', () => {

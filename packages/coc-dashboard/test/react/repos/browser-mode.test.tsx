@@ -5,6 +5,7 @@ import { BrowserModePill } from '../../../src/react/features/chat/BrowserModePil
 import { getActiveMetaCommands, parseSlashCommands } from '../../../src/react/features/chat/slash-command-parser';
 import { getMetaSkillItems, mergeSkillsWithMeta } from '../../../src/react/features/chat/SlashCommandMenu';
 import { useBrowserToolEnabled } from '../../../src/react/features/chat/hooks/useBrowserMode';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 
 const mocks = vi.hoisted(() => ({
     desktop: false, enabled: false, baseUrl: undefined as string | undefined,
@@ -25,7 +26,7 @@ vi.mock('../../../src/react/repos/cloneRouting', async () => {
 vi.mock('../../../src/react/api/cocClient', async () => {
     const { llmToolsOptions } = await import('../../helpers/rpc-fetch');
     const client = { options: llmToolsOptions(ws => mocks.localGetConfig(ws)) };
-    return { getSpaCocClient: () => client };
+    return { getSpaCocClient: () => client, getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl } }) };
 });
 
 describe('browser mode composer', () => {
@@ -126,18 +127,16 @@ describe('browser mode composer', () => {
         mocks.baseUrl = 'https://owner.example.test';
         const { result } = renderHook(() => useBrowserToolEnabled('ws-browser', 'remote:server:ws-browser'));
         await waitFor(() => expect(result.current).toBe(true));
-        const notify = (type: string, baseUrl: string, messageType = 'config-changed') => act(() => {
-            window.dispatchEvent(new CustomEvent(type, { detail: { baseUrl, message: { type: messageType } } }));
-        });
-        notify('coc-remote-ws-message', 'https://other.example.test');
-        notify('coc-remote-ws-message', mocks.baseUrl, 'process-updated');
+        const owner = mocks.baseUrl;
+        act(() => { emitServerChange('config', [], [], 'https://other.example.test'); });
+        act(() => { emitServerChange('chats', [], [], owner); });
         expect(mocks.getConfig).toHaveBeenCalledTimes(1);
         mocks.getConfig.mockResolvedValue({ extensions: [], llmToolPolicy: { disabled: [] } });
-        notify('coc-remote-ws-message', mocks.baseUrl);
+        act(() => { emitServerChange('config', [], [], owner); });
         await waitFor(() => expect(result.current).toBe(false));
         expect(mocks.getConfig).toHaveBeenCalledTimes(2);
         mocks.getConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
-        notify('coc-remote-ws-connect', mocks.baseUrl);
+        act(() => { emitServerConnected(owner); });
         await waitFor(() => expect(result.current).toBe(true));
         expect(mocks.getConfig).toHaveBeenCalledTimes(3);
     });

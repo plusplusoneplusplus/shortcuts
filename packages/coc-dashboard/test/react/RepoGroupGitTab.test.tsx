@@ -8,6 +8,7 @@
  *
  * @vitest-environment jsdom
  */
+import { emitServerChange } from '../helpers/server-changes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -41,21 +42,12 @@ vi.mock('../../src/react/features/git/RepoGitTab', async () => {
     };
 });
 
-// Badge plumbing: one batch call plus targeted refreshes driven by `git-changed`.
+// Badge plumbing: one batch call plus targeted refreshes driven by the server's `git` change signal.
 const batchSpy = vi.fn();
 const singleSpy = vi.fn();
 vi.mock('../../src/react/repos/repositoryService', () => ({
     getWorkspaceGitInfoBatch: (...args: unknown[]) => batchSpy(...args),
     getWorkspaceGitInfo: (...args: unknown[]) => singleSpy(...args),
-}));
-
-// Capture the websocket subscriber so a test can push a `git-changed` frame.
-let wsListener: ((msg: unknown) => void) | undefined;
-vi.mock('../../src/react/hooks/useWebSocket', () => ({
-    useWebSocket: ({ onMessage }: { onMessage: (msg: unknown) => void }) => {
-        wsListener = onMessage;
-        return { status: 'open' };
-    },
 }));
 
 function gitInfo(overrides: Record<string, unknown> = {}) {
@@ -84,7 +76,6 @@ function selectMember(id: string) {
 }
 
 beforeEach(() => {
-    wsListener = undefined;
     panelMounts.length = 0;
     panelProps.length = 0;
     batchSpy.mockReset();
@@ -194,14 +185,14 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('repo-group-git-member-repo-b').textContent).toContain('↓3');
     });
 
-    it('refreshes just the changed member on a git-changed event', async () => {
+    it('refreshes just the changed member on a git change signal', async () => {
         batchSpy.mockResolvedValue({ 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() });
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         openMemberPicker();
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).toContain('↑1'));
 
         singleSpy.mockResolvedValue(gitInfo({ ahead: 0 }));
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'repo-a' }); });
+        await act(async () => { emitServerChange('git', ['repo-a']); });
 
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).not.toContain('↑1'));
         expect(singleSpy).toHaveBeenCalledTimes(1);
@@ -209,11 +200,11 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(batchSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('ignores git-changed for a workspace outside the group', async () => {
+    it('ignores git changes of a workspace outside the group', async () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a')]} />);
         await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
 
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'some-other-repo' }); });
+        await act(async () => { emitServerChange('git', ['some-other-repo']); });
 
         expect(singleSpy).not.toHaveBeenCalled();
     });
