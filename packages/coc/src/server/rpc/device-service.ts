@@ -29,7 +29,7 @@ export interface DeviceServiceDeps {
     /** Mint a connect token for this server's Dev Tunnel. Default: the `devtunnel` CLI this machine is signed in with. */
     mintTunnelAccess?: () => Promise<TunnelAccess>;
     /** Starts listening on this machine's Tailscale address and returns it (see tailnet-listener.ts). */
-    tailnet?: { ensureListening(): Promise<string> };
+    tailnet?: { ensureListening(): Promise<{ address: string; port: number }> };
     /** Runs the expiry sweep every minute, so a window's one-time key goes even when nobody calls. */
     scheduler?: { register(job: { id: string; when: { every: number }; enabled: () => boolean; run: () => Promise<void> | void }): unknown };
     /** How long a pairing window stays open, ms. Default 10 minutes. */
@@ -259,13 +259,13 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
                 }) };
             } else if (req.mode === PairingMode.TAILSCALE) {
                 if (!deps.tailnet) {throw new ConnectError('Tailscale pairing is not available on this server', Code.FailedPrecondition);}
-                let address: string;
+                let endpoint: { address: string; port: number };
                 try {
-                    address = await deps.tailnet.ensureListening();
+                    endpoint = await deps.tailnet.ensureListening();
                 } catch (err) {
                     throw new ConnectError(`${err instanceof Error ? err.message : String(err)}. Install Tailscale on this machine, sign in to the same tailnet as the phone, and try again.`, Code.FailedPrecondition);
                 }
-                connection = { case: 'tailscale', value: create(TailscalePairingSchema, { url: `http://${address.includes(':') ? `[${address}]` : address}:${deps.getPort()}` }) };
+                connection = { case: 'tailscale', value: create(TailscalePairingSchema, { url: `http://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}` }) };
             } else {
                 const access = await mintTunnelAccess();
                 connection = { case: 'tunnel', value: create(TunnelPairingSchema, { url: access.url, token: access.token, tokenExpiresAt: timestampFromDate(access.expiresAt) }) };
