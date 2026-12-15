@@ -47,7 +47,6 @@ export * from './files-compat';
 export * from './git-compat';
 export * from './mcp-compat';
 export * from './methods';
-export * from './notes-compat';
 export * from './pairing';
 export * from './project-order';
 export * from './pull-request-reviews';

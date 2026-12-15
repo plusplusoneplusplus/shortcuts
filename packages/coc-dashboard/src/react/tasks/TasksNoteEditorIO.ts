@@ -13,7 +13,7 @@
  */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
-import { notesFiles } from '../api/notesFiles';
+import { notesFiles } from '../features/notes/notesFiles';
 import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';

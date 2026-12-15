@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-vi.unmock('../../../src/react/api/notesGit');
-vi.unmock('../../../src/react/api/notesFiles');
+vi.unmock('../../../src/react/features/notes/notesGit');
+vi.unmock('../../../src/react/features/notes/notesFiles');
 vi.unmock('../../../src/react/api/settings');
 import { notesApi } from '../../../src/react/features/notes/notesApi';
 import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
