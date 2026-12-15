@@ -90,7 +90,7 @@ describe('commit WSL transport using Rust planning and processing', () => {
         expect((await providers[1].getFullDiff()).raw).toContain('+two');
     });
 
-    it('uses git-show semantics for routes with native truncation', async () => {
+    it('uses git-show (first-parent for merges) for routes with native truncation', async () => {
         vi.mocked(execFileAsync).mockResolvedValue({ stdout: raw, stderr: '' });
         const result = await loadCommitShowPatch('\\\\wsl$\\Ubuntu\\home\\repo', 'HEAD', 'café.txt', { contextLines: 99999, maxLines: 2 });
         expect(result.content).toEqual((await loadNativeGit().processGitPatch(raw.slice(0, -1), 2)).content);
@@ -98,7 +98,8 @@ describe('commit WSL transport using Rust planning and processing', () => {
         expect(args).toContain('show');
         expect(args).toContain('--format=');
         expect(args).toContain('-U99999');
-        expect(args).not.toContain('--diff-merges=first-parent');
+        expect(args).toContain('--diff-merges=first-parent');
+        expect(args).not.toContain('diff-tree');
     });
 
     it('routes metadata batches by distro and joins literal paths in Rust', async () => {

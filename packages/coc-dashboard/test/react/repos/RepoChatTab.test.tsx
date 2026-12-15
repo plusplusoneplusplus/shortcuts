@@ -16,6 +16,7 @@
  * - Barrel exports, RepoDetail wiring, TypeScript interfaces — TypeScript covers
  */
 
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
 import { noteRestoredRoute, resetRestoredRouteForTests } from '../../../src/react/layout/restoredRoute';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
@@ -1965,7 +1966,7 @@ describe('RepoChatTab: reactive title updates from AppContext', () => {
         const normalRead = mockFetchApi.getMockImplementation()!;
         mockFetchApi.mockImplementation((url: string, init?: any) => url.includes('/history')
             ? new Promise(resolve => { finish = resolve; }) : normalRead(url, init));
-        act(() => window.dispatchEvent(new CustomEvent('ralph-session-awaiting-input', { detail: { repoId: 'ws-1' } })));
+        act(() => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(finish).toBeTypeOf('function'));
         act(() => {
             queueRef.current!({ running: [], queued: [] });
@@ -3047,7 +3048,7 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
         });
         await act(async () => renderWithProviders(React.createElement(RepoChatTab, { workspaceId })));
         await waitFor(() => expect(finishInitial).toBeTypeOf('function'));
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} })));
+        await act(async () => emitServerConnected(''));
         expect(reads).toBe(2);
         await waitFor(() => expect(screen.getByTestId('task-missed-running')).toBeInTheDocument());
         await act(async () => finishInitial({ running: [], queued: [] }));
@@ -3063,11 +3064,11 @@ describe('RepoChatTab: automatic queue reconciliation', () => {
         mockRemoteQueue.mockClear();
         mockRemoteQueue.mockResolvedValue({ running: [makeRunningTask('remote-missed')], queued: [] });
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} }));
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'https://other.example' } }));
+            emitServerConnected('');
+            emitServerConnected('https://other.example');
         });
         expect(mockRemoteQueue).not.toHaveBeenCalled();
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'https://owner.example' } })));
+        await act(async () => emitServerConnected('https://owner.example'));
         expect(mockRemoteQueue).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('task-remote-missed')).toBeInTheDocument();
     });

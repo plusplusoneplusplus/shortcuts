@@ -6,10 +6,23 @@
  */
 
 import * as crypto from 'crypto';
-import type { CanvasCommentStatus, CanvasEditor, CanvasType, CanvasVersion, CanvasVersionMeta } from '@plusplusoneplusplus/coc-shared/coc';
+import type { CanvasCommentStatus, CanvasEditor, CanvasType } from '@plusplusoneplusplus/coc-shared/coc';
 
 // The record vocabulary the dashboard shares (coc-shared contracts).
-export type { CanvasCommentStatus, CanvasEditor, CanvasType, CanvasVersion, CanvasVersionMeta };
+export type { CanvasCommentStatus, CanvasEditor, CanvasType };
+
+/** One stored revision of a record, without its content. */
+export interface CanvasVersionMeta {
+    revision: number;
+    title: string;
+    editor: CanvasEditor;
+    updatedAt: string;
+}
+
+/** One stored revision of a record. */
+export interface CanvasVersion extends CanvasVersionMeta {
+    content: string;
+}
 
 export const CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw', 'html', 'image', 'kusto', 'copilot-extension'];
 

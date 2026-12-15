@@ -48,8 +48,9 @@ vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../../src/react/layout/StatusActions', () => ({
     StatusActions: () => <div data-testid="stub-status-actions" />,
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
+
 }));
 
 // The two leaf tabs. Each exposes a button that opens the shared detail the way

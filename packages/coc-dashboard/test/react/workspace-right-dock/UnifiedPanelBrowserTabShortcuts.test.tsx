@@ -34,7 +34,7 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         workspaces: { deleteTerminal: async () => undefined },
     }),
     lookupCloneBaseUrl: () => null,
@@ -76,6 +76,7 @@ import { moveTab } from '../../../src/react/features/repo-detail/unified-right-p
 import { BROWSER_TAB_HINT_DELAY_MS } from '../../../src/react/features/repo-detail/unified-right-panel/browserTabShortcuts';
 import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 

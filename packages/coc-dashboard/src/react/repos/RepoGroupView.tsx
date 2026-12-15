@@ -44,7 +44,6 @@ import { StatusActions } from '../layout/StatusActions';
 import { useReposOptional } from '../contexts/ReposContext';
 import { ToastContext } from '../contexts/ToastContext';
 import { resolveRepoGroupName, resolveRepoGroupDisplayName } from './repoGroupName';
-import type { RepoGroupMember } from './repoGroupService';
 import { RepoGroupGitTab } from './RepoGroupGitTab';
 import { RepoGroupSettingsTab } from './RepoGroupSettingsTab';
 import { WorkspaceSettingsProvider } from '../features/repo-settings/WorkspaceSettingsHost';
@@ -194,7 +193,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     // members straight away rather than on first Git-tab visit.
     const members = useRepoGroupMembers(workspaceId, groupBaseUrl,
         !aggregatedChats || !parseRemoteCloneKey(selectionId) || !!groupBaseUrl);
-    const splitGitAvailable = isMobile || members === undefined || members.some(member => !member.stale);
+    const splitGitAvailable = isMobile || members === undefined || members.some(member => !member.missing);
     const railGitStatus = useGroupRailGit({ client: queueClient, routingRef: selectionId, members, enabled: splitGitAvailable });
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const toast = useContext(ToastContext);
@@ -455,7 +454,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                                 row={memberRow}
                                                 serverLabel={chatServerLabel}
                                                 groupBaseUrl={groupBaseUrl}
-                                                rootPath={members?.find(member => member.workspaceId === memberChat.selection?.ownerWorkspaceId)?.rootPath}
+                                                rootPath={members?.find(member => member.id === memberChat.selection?.ownerWorkspaceId)?.rootPath}
                                                 unavailable={!groupOwnerAvailable || chatFeed.status === 'error' || chatFeed.model?.sources.find(source =>
                                                     source.workspaceId === memberChat.selection?.ownerWorkspaceId)?.available === false}
                                                 stale={chatFeed.model?.sources.find(source => source.workspaceId === memberChat.selection?.ownerWorkspaceId)?.stale}
@@ -515,7 +514,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                         repoGroup={{
                             id: workspaceId,
                             name: groupName,
-                            liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
+                            liveRepoCount: members?.filter(member => !member.missing).length ?? 0,
                             baseUrl: groupBaseUrl,
                             members,
                             preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,

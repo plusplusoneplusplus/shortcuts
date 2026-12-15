@@ -198,7 +198,7 @@ describe('dashboard discovery on real WebSocket connections', () => {
         const observed: string[] = [];
         b.on('message', data => observed.push(JSON.parse(String(data)).type));
         const broadcasts = vi.fn();
-        sockets.onBroadcast(broadcasts);
+        sockets.onProcessEvent(broadcasts);
         try {
             await Promise.all([a, b].map(socket => new Promise<void>(resolve => socket.once('open', resolve))));
             a.send(JSON.stringify({ type: 'dashboard-discovery-capability', workspaceId: 'owner', revision: 'r', focused: true }));

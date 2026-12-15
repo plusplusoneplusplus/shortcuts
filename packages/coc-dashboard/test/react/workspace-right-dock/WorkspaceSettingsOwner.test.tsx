@@ -173,16 +173,17 @@ describe('Settings concrete owner', () => {
         const groupId = 'group-example';
         const selectionId = `remote:server-a:${groupId}`;
         registerCloneBaseUrls([{ workspaceId: groupId, serverId: 'server-a', baseUrl: BASE }]);
-        network.mockImplementation(async url => new Response(JSON.stringify(String(url).endsWith(`/repo-groups/${groupId}`)
-            ? { id: groupId, name: 'Example', members: [{ workspaceId: 'member-a', name: 'Member', stale: false, readOnly: false }] }
-            : {}), { status: 200 }));
+        const example = { id: groupId, name: 'Example', repos: [{ id: 'member-a', name: 'Member' }] };
+        network.mockImplementation(async url => new Response(JSON.stringify(/ProjectService\/(GetProject|UpdateProject)$/.test(String(url))
+            ? { project: example }
+            : {}), { status: 200, headers: { 'content-type': 'application/json' } }));
         render(<WorkspaceSettingsApiProvider workspaceId={groupId} selectionId={selectionId}>
             <RepoGroupSettingsTab workspaceId={groupId} selectionId={selectionId} baseUrl={BASE} />
         </WorkspaceSettingsApiProvider>);
         const input = await screen.findByTestId('repo-group-member-description-member-a');
         fireEvent.change(input, { target: { value: 'Pending group description' } });
         fireEvent.blur(input);
-        await waitFor(() => expect(network.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+        await waitFor(() => expect(network.mock.calls.some(([url]) => String(url).endsWith('/rpc/coc.v1.ProjectService/UpdateProject'))).toBe(true));
         expect(network.mock.calls.every(([url]) => String(url).startsWith(BASE))).toBe(true);
         network.mockClear();
         act(() => { registerCloneBaseUrls([]); });

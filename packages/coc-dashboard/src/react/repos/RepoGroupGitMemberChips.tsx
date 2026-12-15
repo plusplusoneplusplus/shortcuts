@@ -15,7 +15,7 @@
  */
 
 import { cn } from '../ui/cn';
-import type { RepoGroupMember } from './repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 import { RepoGroupGitMemberPicker, RepoGroupMemberGitStatus, repoGroupMemberLabel } from './RepoGroupGitMemberPicker';
 
@@ -23,17 +23,17 @@ import { RepoGroupGitMemberPicker, RepoGroupMemberGitStatus, repoGroupMemberLabe
 export const MAX_CHIPS = 6;
 
 /** The members drawn as chips, in group order, always including `selectedId`. */
-export function repoGroupChipMembers(members: readonly RepoGroupMember[], selectedId: string | undefined): RepoGroupMember[] {
-    const healthy = members.filter(member => !member.stale);
+export function repoGroupChipMembers(members: readonly Repo[], selectedId: string | undefined): Repo[] {
+    const healthy = members.filter(member => !member.missing);
     if (healthy.length <= MAX_CHIPS) return healthy;
     const shown = healthy.slice(0, MAX_CHIPS - 1);
-    const selected = healthy.find(member => member.workspaceId === selectedId);
+    const selected = healthy.find(member => member.id === selectedId);
     if (selected && !shown.includes(selected)) shown[shown.length - 1] = selected;
     return shown;
 }
 
 export interface RepoGroupGitMemberChipsProps {
-    members: readonly RepoGroupMember[];
+    members: readonly Repo[];
     selectedId: string | undefined;
     onSelect: (memberId: string) => void;
     /** Pointer rested on a chip: a good moment to warm that repo. */
@@ -44,7 +44,7 @@ export interface RepoGroupGitMemberChipsProps {
 export function RepoGroupGitMemberChips({ members, selectedId, onSelect, onHover, gitInfo }: RepoGroupGitMemberChipsProps) {
     const chips = repoGroupChipMembers(members, selectedId);
     const hidden = members.length - chips.length;
-    const healthyIds = members.filter(member => !member.stale).map(member => member.workspaceId);
+    const healthyIds = members.filter(member => !member.missing).map(member => member.id);
     return (
         <div
             role="toolbar"
@@ -53,7 +53,7 @@ export function RepoGroupGitMemberChips({ members, selectedId, onSelect, onHover
             className="flex flex-shrink-0 flex-wrap items-center gap-1 border-b border-[#e5e5e5] px-2 py-1.5 dark:border-[#333]"
         >
             {chips.map(member => {
-                const memberId = member.workspaceId;
+                const memberId = member.id;
                 const active = memberId === selectedId;
                 const index = healthyIds.indexOf(memberId);
                 const branch = gitInfo[memberId]?.branch;

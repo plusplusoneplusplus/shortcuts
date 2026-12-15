@@ -146,6 +146,7 @@ vi.mock('../../../src/react/tasks/comments/ContextMenu', () => ({
 }));
 
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
+import { emitServerChange } from '../../helpers/server-changes';
 
 function makeTask(overrides: Record<string, any> = {}) {
     return {
@@ -340,9 +341,7 @@ describe('ChatListPane cron awareness', () => {
             ]);
 
             await act(async () => {
-                window.dispatchEvent(new CustomEvent('coc-ws-message', {
-                    detail: { type: 'cron-paused', cronId: 'cron-1', processId: 'proc-a', status: 'paused' },
-                }));
+                emitServerChange('crons', [], ['proc-a']);
                 // allow promise chain to flush
                 await Promise.resolve();
                 await Promise.resolve();

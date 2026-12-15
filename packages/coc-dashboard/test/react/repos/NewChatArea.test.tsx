@@ -1,3 +1,4 @@
+import { requestNewChatFocus } from '../../../src/react/features/chat/newChatFocus';
 import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 /**
@@ -3830,5 +3831,24 @@ describe.each(['all', 'sidebar'] as const)('working changes %s → initial compo
         expect(prompt).toContain('read the current file at path');
         expect(prompt).toContain('If unavailable, report it.');
         expect(mockEnqueueBaseUrls.at(-1)).toBe(remote ? 'https://working.example' : undefined);
+    });
+});
+
+
+describe('New chat focus on entry', () => {
+    it('moves focus from the sidebar link to the desktop composer', async () => {
+        render(<><a href="#new" data-testid="sidebar-new">New chat</a><NewChatArea /></>);
+        await waitFor(() => expect(screen.getByTestId('new-chat-input')).toHaveFocus());
+        screen.getByTestId('sidebar-new').focus();
+        act(() => requestNewChatFocus());
+        expect(screen.getByTestId('new-chat-input')).toHaveFocus();
+    });
+
+    it('does not focus the composer at phone width', () => {
+        vi.stubGlobal('innerWidth', 375);
+        render(<NewChatArea />);
+        act(() => requestNewChatFocus());
+        expect(screen.getByTestId('new-chat-input')).not.toHaveFocus();
+        vi.unstubAllGlobals();
     });
 });

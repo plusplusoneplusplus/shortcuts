@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode, type SetStateAction } from 'react';
+import { subscribeNotesChanged } from '../notesChanges';
 import type { NoteTreeNode } from '../notesApi';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { ContextMenu } from '../../../tasks/comments/ContextMenu';
@@ -421,7 +422,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
 
     // One-shot fetch of notes git status for the "tracked" meta pill.
     // Only fetched for the default managed root — repo-folder roots have no separate git tracking.
-    // Refreshed when the server emits `notes-changed` for this workspace.
+    // Refreshed when the server signals a notes change in this workspace.
     useEffect(() => {
         if (!isDefaultRoot) {
             setGitInitialized(false);
@@ -434,15 +435,10 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 .catch(() => { /* silently ignore — pill simply stays hidden */ });
         };
         fetchStatus();
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail as { wsId?: string } | undefined;
-            if (detail?.wsId !== workspaceId) return;
-            fetchStatus();
-        };
-        window.addEventListener('notes-changed', handler);
+        const unsubscribe = subscribeNotesChanged(workspaceId, fetchStatus);
         return () => {
             cancelled = true;
-            window.removeEventListener('notes-changed', handler);
+            unsubscribe();
         };
     }, [workspaceId, isDefaultRoot]);
 

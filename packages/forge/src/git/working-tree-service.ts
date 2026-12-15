@@ -106,7 +106,7 @@ async function runGit(repoRoot: string, args: string[], options: RunGitOptions =
  *
  * Only the WSL path spells them out — the native path knows them itself.
  */
-const STATUS_ARGS = ['status', '--porcelain', '--untracked-files=all'];
+const STATUS_ARGS = ['status', '--porcelain', '-z', '--untracked-files=all'];
 
 /** A status this slow is a hang the Git tab should not sit waiting on. */
 const STATUS_TIMEOUT_MS = 15_000;

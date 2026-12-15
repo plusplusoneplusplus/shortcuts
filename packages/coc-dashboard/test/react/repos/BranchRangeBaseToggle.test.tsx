@@ -63,7 +63,7 @@ describe('RepoGitTab wiring', () => {
     const source = readRepoGitTabSource();
 
     it('sends the selected base with the branch-range request', () => {
-        expect(source).toContain('getBranchRange(workspaceId, { refresh, base: mode })');
+        expect(source).toContain('compare({ repoId: workspaceId, refresh, base: compareBaseOf(mode) })');
     });
 
     it('refetches when the toggle changes the mode', () => {

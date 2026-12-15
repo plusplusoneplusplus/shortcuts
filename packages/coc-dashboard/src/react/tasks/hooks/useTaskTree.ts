@@ -8,6 +8,8 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { commentsApi } from '../../api/comments';
 import { tasksFiles } from '../tasksRpc';
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -365,7 +367,12 @@ export function useTaskTree(wsId: string): UseTaskTreeResult {
         refresh();
     }, [refresh]);
 
-    // Listen for tasks-changed events from WebSocket
+    // Task files changed on the owning server.
+    useServerChanges(wsId ? client : null, 'tasks', workspaceIds => {
+        if (changeConcerns(workspaceIds, wsId)) refresh();
+    }, refresh);
+
+    // Saves in this tab announce themselves.
     useEffect(() => {
         const handler = (e: Event) => {
             const detail = (e as CustomEvent).detail;

@@ -174,29 +174,19 @@ export function allRepoGroupChatRows(model: RepoGroupChatFeedModel): RepoGroupCh
 }
 
 /**
- * Whether a socket message from the group's owning server can change the list:
- * process lifecycle or queue changes for any source workspace, or removal of a
- * chat the list currently shows.
+ * Whether a change signal from the group's owning server can change the list:
+ * a chat or queue change in any source workspace, or a change of a chat the
+ * list shows (removals name the chat only). A signal naming nothing (empty
+ * lists) may concern anything.
  */
-export function isRepoGroupChatFeedMessage(
-    message: any,
+export function isRepoGroupChatFeedChange(
+    topic: string,
+    workspaceIds: readonly string[],
+    ids: readonly string[],
     sourceWorkspaceIds: ReadonlySet<string>,
     shownCanonicalIds: ReadonlySet<string>,
 ): boolean {
-    if (!message || typeof message.type !== 'string') return false;
-    switch (message.type) {
-        case 'process-added':
-        case 'process-updated': {
-            const workspaceId = message.process?.workspaceId;
-            return typeof workspaceId === 'string' && sourceWorkspaceIds.has(workspaceId);
-        }
-        case 'process-removed':
-            return typeof message.processId === 'string' && shownCanonicalIds.has(message.processId);
-        case 'queue-updated': {
-            const repoId = message.queue?.repoId;
-            return typeof repoId === 'string' && sourceWorkspaceIds.has(repoId);
-        }
-        default:
-            return false;
-    }
+    if (topic !== 'chats' && topic !== 'queue') return false;
+    if (workspaceIds.length === 0 || workspaceIds.some(id => sourceWorkspaceIds.has(id))) return true;
+    return topic === 'chats' && ids.some(id => shownCanonicalIds.has(id));
 }

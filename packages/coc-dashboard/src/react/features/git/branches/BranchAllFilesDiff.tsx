@@ -13,7 +13,8 @@ import { Spinner, TruncatedPath } from '../../../ui';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
-import { gitApi } from '../../../api/git';
+import { gitService } from '../gitService';
+import { compareBaseOf } from '../gitModels';
 
 export interface BranchRangeFile {
     path: string;
@@ -87,7 +88,7 @@ export function BranchAllFilesDiff({ workspaceId, files, onFileSelect, scrollToF
             [filePath]: { expanded: true, diff: null, loading: true, error: null },
         }));
 
-        gitApi(getCocClientForWorkspace(workspaceId)).getBranchRangeFileDiff(workspaceId, filePath, { base: baseMode })
+        gitService(getCocClientForWorkspace(workspaceId)).diff({ repoId: workspaceId, path: filePath, source: { case: 'compare', value: compareBaseOf(baseMode) } })
             .then(data => {
                 setFileStates(prev => ({
                     ...prev,

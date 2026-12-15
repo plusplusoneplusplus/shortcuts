@@ -1,3 +1,4 @@
+import { requestNewChatFocus } from '../chat/newChatFocus';
 /**
  * ProjectsShell — the "New look: Projects" dashboard shell (`features.projectsShell`),
  * laid out like the Claude app.
@@ -386,7 +387,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                         style={macTitleBar ? { paddingLeft: '80px' } : undefined}>
                         <NavMenuButton menu={navMenu} />
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
-                        <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} data-testid="projects-mobile-new-thread"
+                        <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-mobile-new-thread"
                             className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
                             New chat
                         </a>
@@ -423,7 +424,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 }}
                 onDelete={target => setDeleteFor(target)}
                 onAppearanceSaved={refreshProjects}
-                renderEnvironment={target => <ContextTab scope={{ kind: 'project', project: target }} taskId={null} choices={[]} />}
+                renderEnvironment={target => <ContextTab scope={{ kind: 'project', project: target }} taskId={null} choices={[]}
+                    onOpenFileInPanel={() => { setSettingsFor(null); window.location.hash = projectHash(target.selectionId); }} />}
             />
             <DeleteProjectDialog
                 project={deleteFor}

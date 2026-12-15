@@ -14,6 +14,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
@@ -23,10 +24,11 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
-import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
+import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
@@ -68,6 +70,7 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
+import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -139,12 +142,13 @@ export interface ProjectPauseState {
 export const PAUSED_THREAD_SUBTITLE = 'Paused · continues when you resume the project';
 
 function useGroupMembers(project: ShellProject | null, refreshKey: unknown = null) {
-    const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
-    const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
+    const [members, setMembers] = useState<Repo[] | null>(null);
+    /** Where new chats run ('' = this computer); undefined until loaded. */
+    const [runServerId, setRunServerId] = useState<string | undefined>(undefined);
     const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
     const [threadsState, setThreadsState] = useState<ProjectThreadsState>({});
-    const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
-    const [models, setModels] = useState<ProjectModels | undefined>(undefined);
+    const [sandboxSetup, setSandboxSetup] = useState<Project['sandboxSetup'] | undefined>(undefined);
+    const [models, setModels] = useState<{ orchestrator?: ResolvedComposerAiSelection; threads?: ResolvedComposerAiSelection } | undefined>(undefined);
     const [instructions, setInstructions] = useState<string | undefined>(undefined);
     const [paused, setPaused] = useState<ProjectPauseState | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -171,7 +175,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setMembers(null);
         setModels(undefined);
         setInstructions(undefined);
-        setRunOn(undefined);
+        setRunServerId(undefined);
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
@@ -186,14 +190,14 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         getRepoGroup(groupId, baseUrl)
             .then(details => {
                 if (!live) return;
-                setMembers(details.members);
-                setRunOn(details.runOn);
-                setOrchestratorId(details.orchestratorProcessId ?? null);
+                setMembers(details.repos);
+                setRunServerId(details.runServerId);
+                setOrchestratorId(details.projectChatId || null);
                 setSandboxSetup(details.sandboxSetup);
-                setModels(details.models);
-                setInstructions(details.instructions);
+                setModels({ orchestrator: aiSelectionFromModelChoice(details.projectChatModel), threads: aiSelectionFromModelChoice(details.threadModel) });
+                setInstructions(details.instructions || undefined);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
-                setPaused(details.pausedAt ? { at: details.pausedAt, chatIds: details.pausedChatIds ?? [] } : null);
+                setPaused(details.pausedAt ? { at: isoTime(details.pausedAt)!, chatIds: details.pausedChatIds } : null);
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
                 if (!details.adoptedAt) {
@@ -216,7 +220,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
         updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runServerId, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -275,9 +279,9 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
     );
 }
 
-export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
+export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[]; onOpenFileInPanel?: () => void }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
+    const { members, runServerId, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
 
     if (!project) {
@@ -295,7 +299,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
-            {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
+            {project.kind === 'group' && <ProjectFilesPanel key={project.selectionId} project={project} instructions={instructions} canEdit={canEdit}
+                chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} />}
             {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
@@ -310,16 +315,16 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
                 </button>
             )}
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
-            {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
-            {canEdit && project.kind === 'group' && runOn && members && members.length > 0 && (
-                <SandboxSetupEditor project={project} members={members} runOn={runOn} setup={sandboxSetup} onChanged={reload} />
+            {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runServerId={runServerId ?? ''} onChanged={reload} />}
+            {canEdit && project.kind === 'group' && runServerId && members && members.length > 0 && (
+                <SandboxSetupEditor project={project} members={members} runServerId={runServerId} setup={sandboxSetup} onChanged={reload} />
             )}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && project.kind === 'repo' && (
                 <AttachDialog
                     open={attachOpen}
                     project={project}
-                    members={members?.map(m => m.workspaceId) ?? []}
+                    members={members?.map(m => m.id) ?? []}
                     onClose={() => setAttachOpen(false)}
                     onAttached={selectionId => {
                         setAttachOpen(false);
@@ -502,8 +507,9 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
             items.push(...sandboxChildThreads(link, project).map(item => pausedItem(item, item.processId)));
         }
     }
-    const marks = options.threads?.threadMarks ?? {};
-    const adoptedAt = group ? options.threads?.adoptedAt : undefined;
+    const saved = options.threads?.threadMarks ?? {};
+    const marks = Object.fromEntries(Object.entries(saved).map(([id, mark]) => [id, projectThreadMark(mark)!]));
+    const adoptedAt = group ? isoTime(options.threads?.adoptedAt) : undefined;
     return items.map(item => {
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
@@ -617,7 +623,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
-    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
+    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
     // PR bindings change when a thread starts, finishes or changes stage, not on every
     // activity tick: keyed on ids and states, so a streaming chat doesn't re-list them
     // (one ListPullRequestChats per repo) on every chat list refresh.
@@ -798,8 +804,9 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Tabs restored from before the project's own folder left the panel: keep
     // only its shared files (files/), which chats may link to.
     useEffect(() => {
-        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, workspaceId, path => /^\/?files\//.test(path));}
-    }, [project?.kind, workspaceId]);
+        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, project.selectionId,
+            path => /^\/?files\//.test(path) || path.startsWith(WORKSPACE_PREVIEW_PREFIX));}
+    }, [project?.kind, project?.selectionId, workspaceId]);
     // Wide enough for Threads, Context and a few resource tabs side by side.
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
@@ -843,7 +850,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
                 repoGroup={project?.kind === 'group' ? {
                     id: workspaceId,
                     name: project.name,
-                    liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
+                    liveRepoCount: members?.filter(member => !member.missing).length ?? 0,
                     members: members ?? undefined,
                     ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
                     preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,
@@ -978,7 +985,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? REPO_HOME_ROWS : 6);
     // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
-    const { runOn, models } = useGroupMembers(localGroup);
+    const { runServerId, models } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
     // The chat list: a project's few recent chats, or all of a repo's (searchable).
     const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
@@ -1030,8 +1037,8 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     ) : null;
     // A repo with chats lists them where the empty-chat hero would be, down to the composer.
     const repoList = isRepo && chatList !== null;
-    return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+    const hero = (
+        <div className="flex min-h-full flex-col justify-end">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
                 {project?.kind === 'group' && <ProjectIcon icon={project.icon} color={project.color} size="lg" />}
                 {/* Phones name the project in the top bar: the heading stays for screen readers only. */}
@@ -1051,15 +1058,20 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                 {!repoList && chatList}
                 {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
+            {repoList && <div className="flex justify-center px-5 pb-3">{chatList}</div>}
+        </div>
+    );
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
-                {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
-                        serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
+                {localGroup && runServerId
+                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId}
+                        serverLabel={runServerId === LOCAL_SANDBOX_SERVER_ID
                             ? 'this computer'
-                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                            : remote.chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}
-                        {...(repoList ? { hero: () => <div className="flex justify-center px-5 pb-3">{chatList}</div> } : {})} />}
+                        hero={() => hero} />}
             </div>
         </div>
     );

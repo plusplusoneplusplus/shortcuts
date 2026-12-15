@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { emitServerChange } from '../../helpers/server-changes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import * as fs from 'fs';
@@ -128,10 +129,7 @@ describe('queue serializer -> feed -> hook search refresh', () => {
         store.getDatabase().prepare('UPDATE processes SET last_event_at = ? WHERE id = ?')
             .run(new Date(start + 20 * 60_000).toISOString(), 'chat-5');
         act(() => {
-            const message = { type: 'process-updated', process: { id: 'chat-5', workspaceId: 'b' } };
-            window.dispatchEvent(new CustomEvent(baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message', {
-                detail: baseUrl ? { baseUrl, message } : message,
-            }));
+            emitServerChange('chats', ['b'], ['chat-5'], baseUrl ?? '');
         });
         await waitFor(() => expect(api.getRepoGroupChats).toHaveBeenCalledTimes(5));
         await waitFor(() => expect(rows()[0].canonicalId).toBe('chat-5'));

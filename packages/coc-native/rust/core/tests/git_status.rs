@@ -302,7 +302,49 @@ fn a_path_that_is_not_a_repository_fails_with_the_ui_error_text() {
     let error = status_entries(dir.path(), &GitCommandOptions::default())
         .expect_err("a non-repository should fail");
     assert!(
-        error.to_string().starts_with("git status --porcelain --untracked-files=all failed: "),
+        error.to_string().starts_with("git status --porcelain -z --untracked-files=all failed: "),
         "{error}"
     );
+}
+
+// ── -z output ───────────────────────────────────────────────────────────────
+
+#[test]
+fn parses_nul_separated_records_with_raw_paths() {
+    let entries = parse_porcelain("?? new file.txt\0 M 日本語.md\0");
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert_eq!(entries[0].path, "new file.txt");
+    assert_eq!(entries[0].stage, ChangeStage::Untracked);
+    assert_eq!(entries[1].path, "日本語.md");
+    assert_eq!(entries[1].status, ChangeStatus::Modified);
+}
+
+#[test]
+fn a_nul_separated_rename_takes_its_original_path_from_the_next_record() {
+    let entries = parse_porcelain("R  new name.ts\0old name.ts\0 M other.ts\0");
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert_eq!(entries[0].status, ChangeStatus::Renamed);
+    assert_eq!(entries[0].path, "new name.ts");
+    assert_eq!(entries[0].original_path.as_deref(), Some("old name.ts"));
+    assert_eq!(entries[1].path, "other.ts");
+    assert_eq!(entries[1].original_path, None);
+}
+
+#[test]
+fn a_real_repo_reports_spaced_non_ascii_and_renamed_paths_unquoted() {
+    let repo = repo_with_commit();
+    let path = repo.path();
+    git(path, &["config", "core.quotePath", "true"]);
+    std::fs::write(path.join("new file.txt"), "new\n").expect("write");
+    std::fs::write(path.join("日本語.md"), "jp\n").expect("write");
+    git(path, &["mv", "README.md", "READ ME.md"]);
+
+    let entries =
+        status_entries(path, &GitCommandOptions::default()).expect("status should succeed");
+    let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
+    assert!(paths.contains(&"new file.txt"), "{paths:?}");
+    assert!(paths.contains(&"日本語.md"), "{paths:?}");
+    let renamed = entries.iter().find(|entry| entry.path == "READ ME.md").expect("rename");
+    assert_eq!(renamed.status, ChangeStatus::Renamed);
+    assert_eq!(renamed.original_path.as_deref(), Some("README.md"));
 }

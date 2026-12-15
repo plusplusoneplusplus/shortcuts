@@ -26,23 +26,28 @@ vi.mock('../../../src/react/features/repo-detail/explorer/explorerApi', () => ({
         searchFiles: (...args: unknown[]) => searchFiles(...args),
     },
 }));
-vi.mock('../../../src/react/repos/cloneRegistry', () => ({
+vi.mock('../../../src/react/repos/cloneRegistry', async () => {
+    const { recordsClient } = await import('../../helpers/canvas-rpc');
+    return {
     subscribeCloneBaseUrl: () => () => {},
     lookupCloneBaseUrl: () => null,
     resolveCloneRoute: (...args: unknown[]) => resolveRoute(...args),
     getCocClientForWorkspace: (...args: unknown[]) => {
         clientFor(...args);
-        return {
-            canvases: {
-                list: (...args: unknown[]) => listCanvases(...args),
-                create: (...args: unknown[]) => createCanvas(...args),
-                listCopilotExtensions: (...args: unknown[]) => listExtensions(...args),
-                openCopilotExtensionByKey: (...args: unknown[]) => openExtension(...args),
-            },
+        // Records go over FileService (ListFiles / CreateFile on the chat's artifacts root).
+        // Extensions are listed over ExtensionService and opened with RunCanvas open_extension.
+        return recordsClient({
+            listFiles: (req: unknown) => listCanvases(req),
+            createFile: (req: unknown) => createCanvas(req),
+            runCanvas: (req: unknown) => openExtension(req),
+        }, {
             workspaces: { gitInfo: (...args: unknown[]) => gitInfo(...args) },
-        };
+        }, {
+            'ExtensionService/ListExtensions': async (req: unknown) => ({ extensions: await listExtensions(req) }),
+        });
     },
-}));
+    };
+});
 
 import { UnifiedPanelOpenMenu, anchoredOpenMenuPosition } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
 import {
@@ -199,13 +204,14 @@ describe('actions', () => {
     });
 
     it('creates a blank chat-linked canvas and opens it', async () => {
-        createCanvas.mockResolvedValue({ id: 'c-new', title: 'Untitled canvas' });
+        // The server answers a Markdown artifact, which opens as an artifact page.
+        createCanvas.mockResolvedValue({ id: 'c-new', title: 'Untitled artifact', type: 'markdown' });
         const { onOpenResource, onClose } = renderMenu();
         fireEvent.click(screen.getByTestId('unified-panel-open-canvas'));
         await waitFor(() => expect(onOpenResource).toHaveBeenCalled());
-        expect(createCanvas).toHaveBeenCalledWith(WS, expect.objectContaining({ type: 'markdown', processId: 'chat-1' }));
+        expect(createCanvas).toHaveBeenCalledWith(expect.objectContaining({ root: expect.objectContaining({ id: WS, name: 'chat-1' }), format: 'markdown' }));
         expect(onOpenResource.mock.calls[0][0]).toMatchObject({
-            kind: 'browser', browserUrl: 'coc://canvas/c-new', browserChatId: 'chat-1', chatId: 'chat-1', ownerWorkspaceId: WS,
+            kind: 'browser', browserUrl: 'coc://artifact/c-new', browserChatId: 'chat-1', chatId: 'chat-1', ownerWorkspaceId: WS,
         });
         expect(onClose).toHaveBeenCalled();
     });
@@ -219,10 +225,10 @@ describe('actions', () => {
     });
 
     it('offers the canvases already linked to the chat', async () => {
-        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Design notes' }]);
+        listCanvases.mockResolvedValue([{ id: 'c1', title: 'Design notes', type: 'kusto' }]);
         const { onOpenResource, onClose } = renderMenu();
         await waitFor(() => expect(screen.getByTestId('unified-panel-open-menu-canvas-c1')).toBeTruthy());
-        expect(listCanvases).toHaveBeenCalledWith(WS, { processId: 'chat-1' });
+        expect(listCanvases).toHaveBeenCalledWith(expect.objectContaining({ root: expect.objectContaining({ id: WS, name: 'chat-1' }) }));
         fireEvent.click(screen.getByTestId('unified-panel-open-menu-canvas-c1'));
         expect(onOpenResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'browser', browserUrl: 'coc://canvas/c1' }));
         expect(onClose).toHaveBeenCalled();
@@ -745,13 +751,14 @@ describe('icon contrast', () => {
 });
 
 describe('Extensions flyout', () => {
-    const logTail = { extensionKey: 'ws-1:coc-log-tail', name: 'coc-log-tail', description: 'Live CoC logs' };
-    const board = { extensionKey: 'ws-1:board', name: 'board' };
+    const logTail = { id: 'canvas-extension:ws-1:coc-log-tail', kind: 'EXTENSION_KIND_CANVAS_EXTENSION', name: 'coc-log-tail', description: 'Live CoC logs' };
+    const board = { id: 'canvas-extension:ws-1:board', kind: 'EXTENSION_KIND_CANVAS_EXTENSION', name: 'board' };
+    const opens = (extensionKey: string) => ({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'chat-1' }, openExtension: { extensionKey } });
     const flyout = () => screen.queryByTestId('unified-panel-open-menu-extensions-flyout');
 
     it('is absent when nothing is discovered or listing fails', async () => {
         renderMenu();
-        await waitFor(() => expect(listExtensions).toHaveBeenCalledWith(WS));
+        await waitFor(() => expect(listExtensions).toHaveBeenCalledWith({ kinds: ['EXTENSION_KIND_CANVAS_EXTENSION'], repoId: WS }));
         expect(screen.queryByTestId('unified-panel-open-extensions')).toBeNull();
         cleanup();
         listExtensions.mockRejectedValue(new Error('no route'));
@@ -807,13 +814,12 @@ describe('Extensions flyout', () => {
 
     it('opens the picked extension as a chat canvas and closes', async () => {
         listExtensions.mockResolvedValue([logTail, board]);
-        openExtension.mockResolvedValue({ success: true, canvasId: 'rec-1', instanceId: 'i-1', title: 'CoC logs',
-            extensionKey: logTail.extensionKey, embed: 'canvas://rec-1' });
+        openExtension.mockResolvedValue({ id: 'rec-1', workspaceId: WS, title: 'CoC logs', type: 'copilot-extension' });
         const { onOpenResource, onClose } = renderMenu();
         fireEvent.click(await screen.findByTestId('unified-panel-open-extensions'));
         fireEvent.click(screen.getByTestId('unified-panel-open-menu-extension-ws-1:coc-log-tail'));
         await waitFor(() => expect(onOpenResource).toHaveBeenCalled());
-        expect(openExtension).toHaveBeenCalledWith(WS, { processId: 'chat-1', extensionKey: logTail.extensionKey });
+        expect(openExtension).toHaveBeenCalledWith(opens('ws-1:coc-log-tail'));
         expect(onOpenResource.mock.calls[0][0]).toMatchObject({
             kind: 'browser', browserUrl: 'coc://canvas/rec-1', browserChatId: 'chat-1', chatId: 'chat-1', ownerWorkspaceId: WS, label: 'CoC logs',
         });
@@ -822,8 +828,7 @@ describe('Extensions flyout', () => {
 
     it('works from the keyboard: ArrowRight enters, arrows move, ArrowLeft and Escape step back', async () => {
         listExtensions.mockResolvedValue([logTail, board]);
-        openExtension.mockResolvedValue({ success: true, canvasId: 'rec-2', instanceId: 'i-2', title: 'Board',
-            extensionKey: board.extensionKey, embed: 'canvas://rec-2' });
+        openExtension.mockResolvedValue({ id: 'rec-2', workspaceId: WS, title: 'Board', type: 'copilot-extension' });
         const { onOpenResource, onClose } = renderMenu();
         await screen.findByTestId('unified-panel-open-extensions');
         const input = screen.getByTestId('unified-panel-open-menu-search');
@@ -840,7 +845,7 @@ describe('Extensions flyout', () => {
         fireEvent.keyDown(input, { key: 'ArrowRight' });
         fireEvent.keyDown(input, { key: 'ArrowDown' });
         fireEvent.keyDown(input, { key: 'Enter' });
-        await waitFor(() => expect(openExtension).toHaveBeenCalledWith(WS, { processId: 'chat-1', extensionKey: board.extensionKey }));
+        await waitFor(() => expect(openExtension).toHaveBeenCalledWith(opens('ws-1:board')));
         await waitFor(() => expect(onOpenResource).toHaveBeenCalledWith(expect.objectContaining({ browserUrl: 'coc://canvas/rec-2' })));
     });
 

@@ -8,6 +8,7 @@
  *
  * @vitest-environment jsdom
  */
+import { emitServerChange } from '../helpers/server-changes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -41,21 +42,12 @@ vi.mock('../../src/react/features/git/RepoGitTab', async () => {
     };
 });
 
-// Badge plumbing: one batch call plus targeted refreshes driven by `git-changed`.
+// Badge plumbing: one batch call plus targeted refreshes driven by the server's `git` change signal.
 const batchSpy = vi.fn();
 const singleSpy = vi.fn();
 vi.mock('../../src/react/repos/repositoryService', () => ({
     getWorkspaceGitInfoBatch: (...args: unknown[]) => batchSpy(...args),
     getWorkspaceGitInfo: (...args: unknown[]) => singleSpy(...args),
-}));
-
-// Capture the websocket subscriber so a test can push a `git-changed` frame.
-let wsListener: ((msg: unknown) => void) | undefined;
-vi.mock('../../src/react/hooks/useWebSocket', () => ({
-    useWebSocket: ({ onMessage }: { onMessage: (msg: unknown) => void }) => {
-        wsListener = onMessage;
-        return { status: 'open' };
-    },
 }));
 
 function gitInfo(overrides: Record<string, unknown> = {}) {
@@ -66,12 +58,12 @@ import {
     RepoGroupGitTab,
     resolveRepoGroupGitMember,
 } from '../../src/react/repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 const GROUP_ID = 'group-frontend';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, ...overrides } as RepoGroupMember;
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, ...overrides } as Repo;
 }
 
 function openMemberPicker() {
@@ -84,7 +76,6 @@ function selectMember(id: string) {
 }
 
 beforeEach(() => {
-    wsListener = undefined;
     panelMounts.length = 0;
     panelProps.length = 0;
     batchSpy.mockReset();
@@ -106,8 +97,8 @@ describe('resolveRepoGroupGitMember', () => {
 
     it('skips stale members entirely', () => {
         const members = [
-            member('a', { stale: true, staleReason: 'workspace-removed' }),
-            member('b', { stale: true, staleReason: 'path-missing' }),
+            member('a', { missing: true, missingReason: 'workspace-removed' }),
+            member('b', { missing: true, missingReason: 'path-missing' }),
             member('c'),
         ];
         expect(resolveRepoGroupGitMember(members, null)).toBe('c');
@@ -117,7 +108,7 @@ describe('resolveRepoGroupGitMember', () => {
     it('returns undefined when the group has no usable member', () => {
         expect(resolveRepoGroupGitMember([], null)).toBeUndefined();
         expect(resolveRepoGroupGitMember(undefined, 'a')).toBeUndefined();
-        expect(resolveRepoGroupGitMember([member('a', { stale: true, staleReason: 'path-missing' })], null))
+        expect(resolveRepoGroupGitMember([member('a', { missing: true, missingReason: 'path-missing' })], null))
             .toBeUndefined();
     });
 });
@@ -140,7 +131,7 @@ describe('RepoGroupGitTab', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -194,14 +185,14 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('repo-group-git-member-repo-b').textContent).toContain('↓3');
     });
 
-    it('refreshes just the changed member on a git-changed event', async () => {
+    it('refreshes just the changed member on a git change signal', async () => {
         batchSpy.mockResolvedValue({ 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() });
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         openMemberPicker();
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).toContain('↑1'));
 
         singleSpy.mockResolvedValue(gitInfo({ ahead: 0 }));
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'repo-a' }); });
+        await act(async () => { emitServerChange('git', ['repo-a']); });
 
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).not.toContain('↑1'));
         expect(singleSpy).toHaveBeenCalledTimes(1);
@@ -209,11 +200,11 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(batchSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('ignores git-changed for a workspace outside the group', async () => {
+    it('ignores git changes of a workspace outside the group', async () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a')]} />);
         await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
 
-        await act(async () => { wsListener?.({ type: 'git-changed', workspaceId: 'some-other-repo' }); });
+        await act(async () => { emitServerChange('git', ['some-other-repo']); });
 
         expect(singleSpy).not.toHaveBeenCalled();
     });
@@ -224,8 +215,8 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
                 workspaceId={GROUP_ID}
                 members={[
                     member('repo-a'),
-                    member('gone', { stale: true, staleReason: 'workspace-removed' }),
-                    member('moved', { stale: true, staleReason: 'path-missing' }),
+                    member('gone', { missing: true, missingReason: 'workspace-removed' }),
+                    member('moved', { missing: true, missingReason: 'path-missing' }),
                 ]}
             />
         );
@@ -253,7 +244,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 
@@ -264,7 +255,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -390,7 +381,7 @@ describe('RepoGroupGitTab panel isolation across members (AC-03)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 

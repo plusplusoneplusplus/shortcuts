@@ -7,9 +7,9 @@ import { useFileMentionRepos } from '../../../../src/react/features/chat/hooks/u
 import type { RepoGroupMember } from '../../../../src/react/repos/repoGroupService';
 
 const members: RepoGroupMember[] = [
-    { workspaceId: 'ws-a', stale: false, name: 'alpha' },
-    { workspaceId: 'ws-b', stale: false, name: 'beta' },
-    { workspaceId: 'ws-gone', stale: true, staleReason: 'workspace-removed' },
+    { id: 'ws-a', missing: false, name: 'alpha' },
+    { id: 'ws-b', missing: false, name: 'beta' },
+    { id: 'ws-gone', missing: true, missingReason: 'workspace-removed' },
 ];
 
 describe('useFileMentionRepos', () => {
@@ -23,7 +23,7 @@ describe('useFileMentionRepos', () => {
 
     it('falls back to the workspace id when a member has no name', () => {
         const { result } = renderHook(() => useFileMentionRepos('group-demo', [
-            { workspaceId: 'ws-a', stale: false },
+            { id: 'ws-a', missing: false },
         ]));
         expect(result.current).toEqual([{ workspaceId: 'ws-a', name: 'ws-a' }]);
     });

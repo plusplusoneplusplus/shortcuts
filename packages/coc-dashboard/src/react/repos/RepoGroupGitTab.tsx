@@ -45,12 +45,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { RepoGitTab } from '../features/git/RepoGitTab';
 import { RepoGroupGitMemberChips } from './RepoGroupGitMemberChips';
 import { useCocClient } from './cloneRouting';
 import { prefetchRepoGitData } from '../features/git/repoGitTab/gitDataCacheEntries';
 import { setGitPageLabel, setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
-import { pullAllRepoGroup, type RepoGroupMember, type RepoGroupPullResult } from './repoGroupService';
+import { pullAllRepoGroup, type RepoGroupPullResult } from './repoGroupService';
 import { RepoGroupPullAllResults } from './RepoGroupPullAllResults';
 import { routingRefForPanelOwner } from '../features/repo-detail/unified-right-panel/unifiedPanelOwnerRouting';
 import { useRepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
@@ -93,7 +94,7 @@ export interface RepoGroupGitTabProps {
     /** Qualified UI route and preference key; defaults to workspaceId locally. */
     selectionId?: string;
     /** Members as resolved by `GET /api/repo-groups/:id`; `undefined` = loading. */
-    members: readonly RepoGroupMember[] | undefined;
+    members: readonly Repo[] | undefined;
     /**
      * Split-workspace wiring, forwarded verbatim to the hosted `RepoGitTab` so a
      * group's git list can live inside `SplitWorkspacePanel` exactly like a
@@ -146,7 +147,7 @@ export function RepoGroupGitTab({
     const gitPageOpen = explicitAddress !== null;
 
     const healthyIds = useMemo(
-        () => healthyRepoGroupMembers(members ?? []).map(member => member.workspaceId),
+        () => healthyRepoGroupMembers(members ?? []).map(member => member.id),
         [members],
     );
     const membersLoaded = members !== undefined;
@@ -214,7 +215,7 @@ export function RepoGroupGitTab({
     }, [workspaceId, explicitMemberId, explicitView]);
 
     // The Git page tab names the repo it shows ("Git · shortcuts").
-    const selectedName = members?.find(member => member.workspaceId === selectedId)?.name || null;
+    const selectedName = members?.find(member => member.id === selectedId)?.name || null;
     const pageAddressKey = explicitAddress ? JSON.stringify(explicitAddress) : null;
     useEffect(() => {
         if (!rightPanel || !pageAddressKey || !selectedName) return;

@@ -1,16 +1,16 @@
 /**
  * The old git REST routes (`/api/workspaces/:id/git/*`, `commit-chat-bindings`,
  * `worktrees`) as test-only routes that answer through an in-process
- * GitService, in the old wire's statuses and shapes (via coc-api's
- * `createGitFacade`).
+ * GitService, in the old wire's statuses and shapes (via the test-only
+ * `createGitFacade` in git-rest-facade.ts).
  *
  * The REST git routes are gone; this keeps the git suites' scenarios running
  * end to end over the RPC.
  */
 
 import { createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
-import { CompareBase, GitRunError, GitService, createGitFacade } from '@plusplusoneplusplus/coc-api';
-import type { GitRangeBase } from '@plusplusoneplusplus/coc-shared/coc';
+import { CompareBase, GitService } from '@plusplusoneplusplus/coc-api';
+import { GitRunError, createGitFacade, type GitRangeBase } from './git-rest-facade';
 import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
 import { registerGitService, type GitServiceDeps } from '../../../src/server/rpc/git-service';

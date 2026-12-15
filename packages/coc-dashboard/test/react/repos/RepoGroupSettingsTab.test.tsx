@@ -18,11 +18,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const mockGetRepoGroup = vi.fn();
 const mockUpdateRepoGroup = vi.fn();
 
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
-    updateRepoGroup: (...args: unknown[]) => mockUpdateRepoGroup(...args),
-    REPO_GROUP_DESCRIPTION_MAX_LENGTH: 280,
-}));
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) =>
+    (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a), update: (...a: unknown[]) => mockUpdateRepoGroup(...a) }));
 
 import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettingsTab';
 import { WorkspaceSettingsProvider, WorkspaceSettingsSlot } from '../../../src/react/features/repo-settings/WorkspaceSettingsHost';

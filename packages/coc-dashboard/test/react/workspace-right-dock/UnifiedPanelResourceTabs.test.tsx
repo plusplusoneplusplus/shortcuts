@@ -88,7 +88,7 @@ vi.mock('../../../src/react/tasks/WorkspaceFileNoteEditorIO', () => ({
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
     lookupCloneBaseUrl: () => null,
-    getCocClientForWorkspace: () => ({ canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) } }),
+    getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite
 // is about panel behaviour, not language support.
@@ -148,6 +148,7 @@ import {
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const CHAT = 'chat-1';

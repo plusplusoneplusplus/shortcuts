@@ -50,8 +50,8 @@ vi.mock('../../../src/react/features/git/RepoGitTab', () => ({
 }));
 
 const members = [
-    { workspaceId: 'repo-a', name: 'A', rootPath: 'repo-a', readOnly: false, stale: false },
-    { workspaceId: 'repo-b', name: 'B', rootPath: 'repo-b', readOnly: false, stale: false },
+    { id: 'repo-a', name: 'A', rootPath: 'repo-a', readOnly: false, missing: false },
+    { id: 'repo-b', name: 'B', rootPath: 'repo-b', readOnly: false, missing: false },
 ];
 
 function GroupPanel({ availableMembers = members }: { availableMembers?: typeof members }) {
@@ -155,7 +155,7 @@ describe('repo group desktop Git panel', () => {
     });
 
     it('switches the hosted Git panel from the Git tab\'s Switch repository submenu', () => {
-        const withStale = [...members, { workspaceId: 'repo-gone', name: 'Gone', rootPath: 'repo-gone', readOnly: false, stale: true, staleReason: 'path-missing' as const }];
+        const withStale = [...members, { id: 'repo-gone', name: 'Gone', rootPath: 'repo-gone', readOnly: false, missing: true, missingReason: 'path-missing' as const }];
         render(<><GroupPanel availableMembers={withStale} /><SwitchStrip availableMembers={withStale} /></>);
         clickCommit();
         expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-a/abc1234');

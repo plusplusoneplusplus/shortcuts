@@ -28,18 +28,8 @@ vi.mock('../../src/react/features/git/diff/diffSource', () => ({
     getGitReviewClient: (ws: string, target: string | null | undefined) => mockGetGitReviewClient(ws, target),
 }));
 
+import { emitServerChange } from '../helpers/server-changes';
 import { WorkingTreeAllComments } from '../../src/react/features/git/working-tree/WorkingTreeAllComments';
-
-type WsListener = (event: any) => void;
-class MockWebSocket {
-    static instances: MockWebSocket[] = [];
-    private listeners: Record<string, WsListener[]> = {};
-    constructor(public url: string) { MockWebSocket.instances.push(this); }
-    addEventListener(type: string, handler: WsListener) { (this.listeners[type] ??= []).push(handler); }
-    send() { /* not used */ }
-    close() { /* not used */ }
-    emit(data: unknown) { for (const h of this.listeners.message ?? []) h({ data: JSON.stringify(data) }); }
-}
 
 function comment(id: string, filePath: string, overrides: Record<string, any> = {}) {
     return {
@@ -56,8 +46,6 @@ let writeText: ReturnType<typeof vi.fn>;
 beforeEach(() => {
     mockListDiffComments.mockReset();
     mockGetGitReviewClient.mockClear();
-    MockWebSocket.instances = [];
-    vi.stubGlobal('WebSocket', MockWebSocket);
     writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 });
@@ -161,12 +149,7 @@ describe('WorkingTreeAllComments', () => {
         await renderView();
         expect(screen.getAllByTestId('comment-file-group')).toHaveLength(1);
 
-        await act(async () => {
-            MockWebSocket.instances[0].emit({
-                type: 'diff-comment-updated', action: 'added', workspaceId: 'ws1', storageKey: 'k',
-                comment: comment('u2', 'src/new.ts'),
-            });
-        });
+        await act(async () => { emitServerChange('comments', ['ws1']); });
 
         await waitFor(() => expect(screen.getAllByTestId('comment-file-group')).toHaveLength(2));
     });

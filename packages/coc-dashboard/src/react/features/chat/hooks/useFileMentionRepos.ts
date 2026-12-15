@@ -11,13 +11,13 @@
  */
 
 import { useMemo } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
 import type { FileMentionRepo } from './useFileMentionSearch';
 
 export function useFileMentionRepos(
     workspaceId: string | undefined,
-    members: RepoGroupMember[] | undefined,
+    members: Repo[] | undefined,
 ): FileMentionRepo[] {
     return useMemo(() => {
         if (!workspaceId) return [];
@@ -25,8 +25,8 @@ export function useFileMentionRepos(
             // Stale members point at a removed workspace or a missing path;
             // searching them would only produce errors, not rows.
             return (members ?? [])
-                .filter(m => !m.stale)
-                .map(m => ({ workspaceId: m.workspaceId, name: m.name ?? m.workspaceId }));
+                .filter(m => !m.missing)
+                .map(m => ({ workspaceId: m.id, name: m.name || m.id }));
         }
         return [{ workspaceId, name: workspaceId }];
     }, [workspaceId, members]);
