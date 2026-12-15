@@ -345,13 +345,18 @@ fn commit_planning_matches_root_and_first_parent_without_switching_branches() {
         assert_eq!(result.content.raw, expected.trim_end_matches(['\r', '\n']));
         assert_eq!((result.summary.additions, result.summary.deletions), (1, 1));
     }
-    for commit in [&initial, &head, &merge] {
+    for commit in [&initial, &head] {
         let result = revision_patch(root, "show", commit, None, None, None, None).unwrap();
         let expected = git(root, &["show", "--format=", "--patch", "-M", "-C", commit]);
         assert_eq!(result.content.raw, expected.trim_end_matches(['\r', '\n']));
     }
-    // git-show route semantics remain distinct: this merge's combined patch is empty.
+    // A clean merge's combined patch is empty, but the commit's file list is
+    // first-parent, so the show route diffs merges against the first parent.
     assert!(git(root, &["show", "--format=", "--patch", &merge]).is_empty());
+    let merged = revision_patch(root, "show", &merge, None, None, None, None).unwrap();
+    let expected = git(root, &["diff", "-M", "-C", &initial, &merge]);
+    assert_eq!(merged.content.raw, expected.trim_end_matches(['\r', '\n']));
+    assert_eq!((merged.summary.additions, merged.summary.deletions), (1, 1));
     let args = commit_patch_args("--output=oops", Some("[ab].txt"), Some(0));
     assert!(args.contains(&"--literal-pathspecs".into()));
     assert!(args.contains(&"-U0".into()));
