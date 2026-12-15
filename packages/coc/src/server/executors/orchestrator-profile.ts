@@ -11,7 +11,7 @@
  * - CoC tools that act on the outside world are dropped from the tool bundle.
  *
  * What stays: reading and searching code, web search, artifacts,
- * `send_message` (threads),
+ * `send_message` (threads, or another project's chat with `project`), `list_projects`,
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`,
  * `scheduleWakeup`, `update_project_instructions` (its own project's
  * standing rules) and `add_project_repo` (adds a registered repo to its own
@@ -46,6 +46,8 @@ export const ORCHESTRATOR_GUIDANCE = [
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
         'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',
+    'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +
+        'Chats of other projects are reachable only that way.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',

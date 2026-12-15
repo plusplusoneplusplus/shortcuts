@@ -23,7 +23,7 @@ import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessage
 
 export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
     return async (input) => {
-        const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments } = input;
+        const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments, relayRequestId } = input;
         let proc = await store.getProcess(processId);
         if (!proc && isQueueProcessId(processId)) {
             proc = await store.getProcess(toTaskId(processId));
@@ -61,6 +61,7 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
             ...(relayFrom ? { relayFrom } : {}),
+            ...(relayRequestId ? { relayRequestId } : {}),
             ...(uploads?.sdkAttachments.length ? {
                 attachments: uploads.sdkAttachments,
                 imageTempDir: uploads.imageTempDir,

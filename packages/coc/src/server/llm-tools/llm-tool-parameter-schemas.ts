@@ -126,6 +126,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             effortTier: { type: 'string' },
             priority: { type: 'string' },
             attachments: { type: 'array', items: { type: 'string' } },
+            project: { type: 'string' },
         },
         required: ['content'],
     },
@@ -145,6 +146,10 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
     },
     list_remote_servers: {
+        type: 'object',
+        properties: {},
+    },
+    list_projects: {
         type: 'object',
         properties: {},
     },

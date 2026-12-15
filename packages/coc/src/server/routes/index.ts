@@ -719,6 +719,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getRemoteResultsEnabled: () => false,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
+        projectMessages: {
+            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade),
+            register: job => { delegatedJobs.register(job); },
+            abandon: (workspaceId, jobId, reason) => {
+                delegatedJobs.recordResult(workspaceId, jobId, {
+                    terminalEventId: `project-message:${jobId}:not-sent`, outcome: 'failed',
+                    summary: 'The message was not delivered.', reason, links: [],
+                }, { state: 'failed', reason: 'Never delivered; nothing to return.' });
+            },
+        },
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
         projectRunOn: projectId => readRepoGroup(dataDir, projectId)?.runOn?.serverId,
         projectInstructions: {
