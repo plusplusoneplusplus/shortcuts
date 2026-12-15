@@ -16,6 +16,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { ProcessMessageDeliveryService, type FollowUpMessageInput } from '../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
@@ -114,6 +115,64 @@ describe('reply finished, background task still running', () => {
         } finally {
             backgroundTasksRegistry.clear(id);
             finish();
+        }
+    });
+
+    it('logs why an idle steer is refused and leaves the message queued', async () => {
+        const logged = vi.spyOn(getLogger(), 'info');
+        const service = new ProcessMessageDeliveryService({ store, bridge: {
+            enqueue: vi.fn(), findTaskByProcessId: () => task,
+            steerProcess: (pid, message, steeringId) => executor.steerProcess(pid, message, steeringId),
+        } as unknown as QueueExecutorBridge });
+        await service.deliver((await store.getProcess(id))!, input('and add a title', 'enqueue'));
+        sdkMocks.mockSteerSession.mockResolvedValue(false);
+
+        options.onBackgroundTasksChanged({ backgroundAgents: [], backgroundShells: shells, backgroundTotalActive: 1,
+            backgroundWaitingForDrain: true, agentIdle: true });
+        await tick();
+
+        try {
+            expect(logged.mock.calls.map(call => String(call[1]))).toEqual(expect.arrayContaining([
+                expect.stringMatching(/Idle steer refused for proc-idle .*the running turn did not accept the steer/),
+            ]));
+            expect((await store.getProcess(id))!.pendingMessages).toHaveLength(1);
+        } finally {
+            logged.mockRestore();
+            backgroundTasksRegistry.clear(id);
+            finish();
+        }
+    });
+
+    it('does not ask again once the turn has ended', async () => {
+        const service = new ProcessMessageDeliveryService({ store, bridge: {
+            enqueue: vi.fn(), findTaskByProcessId: () => task,
+            steerProcess: (pid, message, steeringId) => executor.steerProcess(pid, message, steeringId),
+        } as unknown as QueueExecutorBridge });
+        await service.deliver((await store.getProcess(id))!, input('and add a title', 'enqueue'));
+        sdkMocks.mockSteerSession.mockResolvedValue(false);
+        const steered = vi.spyOn(executor, 'steerProcess');
+
+        options.onBackgroundTasksChanged({ backgroundAgents: [], backgroundShells: shells, backgroundTotalActive: 1,
+            backgroundWaitingForDrain: true, agentIdle: true });
+        await tick();
+        expect(steered).toHaveBeenCalledTimes(1);
+
+        finish();
+        await tick();
+        // A next turn is running by the time the old timer fires.
+        await store.updateProcess(id, { status: 'running' });
+        // A message queued for the next turn must not be steered by the old timer.
+        await store.appendPendingMessage(id, { id: 'later', content: 'for the next turn', createdAt: new Date().toISOString() } as any);
+        // The registry still says idle, as it can when a next turn's tasks arrive.
+        backgroundTasksRegistry.record(id, { backgroundAgents: [], backgroundShells: shells, backgroundTotalActive: 1,
+            backgroundWaitingForDrain: true, agentIdle: true });
+        sdkMocks.mockSteerSession.mockResolvedValue(true);
+        await new Promise(resolve => setTimeout(resolve, 700));
+
+        try {
+            expect(steered).toHaveBeenCalledTimes(1);
+        } finally {
+            backgroundTasksRegistry.clear(id);
         }
     });
 
