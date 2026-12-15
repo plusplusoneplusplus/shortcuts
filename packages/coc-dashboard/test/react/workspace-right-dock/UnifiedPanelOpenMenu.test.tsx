@@ -44,7 +44,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     },
 }));
 
-import { UnifiedPanelOpenMenu } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
+import { UnifiedPanelOpenMenu, anchoredOpenMenuPosition } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelOpenMenu';
 import {
     chatChangesSourceId,
     clearUnifiedChatChanges,
@@ -71,6 +71,7 @@ function renderMenu(props: Partial<React.ComponentProps<typeof UnifiedPanelOpenM
             targets={props.targets}
             settingsAvailable={props.settingsAvailable}
             gitAvailable={props.gitAvailable}
+            anchor={props.anchor}
             {...handlers}
         />,
     );
@@ -861,5 +862,52 @@ describe('Extensions flyout', () => {
             .toContain('coc-log-tail'));
         expect(flyout()).toBeTruthy();
         expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
+describe('anchoring under the "+"', () => {
+    const viewport = { width: 1200, height: 800 };
+    const plus = { left: 540, right: 572, top: 20, bottom: 52 };
+
+    it('drops down left-aligned under the trigger', () => {
+        expect(anchoredOpenMenuPosition(plus, { width: 320, height: 400 }, viewport))
+            .toEqual({ left: 540, top: 56, maxHeight: 800 - 52 - 4 - 8 });
+    });
+
+    it('shifts left to stay inside the right edge', () => {
+        const nearRight = { left: 1100, right: 1132, top: 20, bottom: 52 };
+        expect(anchoredOpenMenuPosition(nearRight, { width: 320, height: 200 }, viewport).left).toBe(1200 - 320 - 8);
+    });
+
+    it('never starts past the left margin and narrows to a tiny viewport', () => {
+        const tiny = { width: 300, height: 800 };
+        expect(anchoredOpenMenuPosition({ left: -10, right: 20, top: 0, bottom: 30 }, { width: 320, height: 100 }, tiny).left).toBe(8);
+    });
+
+    it('flips above the trigger when there is more room there', () => {
+        const low = { left: 100, right: 132, top: 700, bottom: 732 };
+        const pos = anchoredOpenMenuPosition(low, { width: 320, height: 300 }, viewport);
+        expect(pos.top).toBe(700 - 4 - 300);
+        expect(pos.maxHeight).toBe(700 - 4 - 8);
+    });
+
+    it('positions the popover as fixed under the given anchor element', () => {
+        const anchor = document.createElement('button');
+        document.body.appendChild(anchor);
+        anchor.getBoundingClientRect = () => ({ left: 540, right: 572, top: 20, bottom: 52, width: 32, height: 32, x: 540, y: 20, toJSON: () => ({}) });
+        renderMenu({ anchor });
+        const popover = screen.getByTestId('unified-panel-open-menu-popover');
+        expect(popover.dataset.anchored).toBe('true');
+        expect(popover.className).toContain('fixed');
+        expect(popover.style.left).toBe('540px');
+        expect(popover.style.top).toBe('56px');
+        anchor.remove();
+    });
+
+    it('keeps the old top-right spot without an anchor', () => {
+        renderMenu();
+        const popover = screen.getByTestId('unified-panel-open-menu-popover');
+        expect(popover.dataset.anchored).toBeUndefined();
+        expect(popover.className).toContain('right-1');
     });
 });

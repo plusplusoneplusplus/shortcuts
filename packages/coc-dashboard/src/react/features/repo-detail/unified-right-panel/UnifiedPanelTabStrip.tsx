@@ -37,7 +37,7 @@
  * panel.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../../ui/cn';
 import { POINTER_CONTEXT_DRAG_MIME, type PointerContextDragPayload } from '../../chat/sessionContextDrag';
@@ -314,7 +314,7 @@ export interface UnifiedPanelTabStripProps {
      */
     contextDragPayload?: (tab: UnifiedPanelTab) => PointerContextDragPayload | null;
     /** The trailing "+" — opens the searchable resource menu (AC-03). */
-    onOpenMenu?: () => void;
+    onOpenMenu?: (event?: ReactMouseEvent<HTMLElement>) => void;
     /**
      * The file-tree toggle, parked beside the "+" whenever the panel's own
      * toolbar row is not rendered (a non-file tab, or no tabs at all) so the
