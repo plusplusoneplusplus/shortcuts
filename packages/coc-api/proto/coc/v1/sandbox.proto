@@ -48,6 +48,9 @@ enum SandboxState {
   SANDBOX_STATE_FAILED = 3;
   // Its checkout is removed to save space; the branch is kept.
   SANDBOX_STATE_PARKED = 4;
+  // Deleted for good (a new message may bring it back from its branch). Sent
+  // for a project thread's sandbox only; sandbox listings leave removed ones out.
+  SANDBOX_STATE_REMOVED = 5;
 }
 
 message SandboxChat {

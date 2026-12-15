@@ -100,6 +100,13 @@ interface StoredLink extends RemoteProjectChat {
     reportRetry?: { key: string; attempts: number };
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
     reportReadRetry?: { key: string; attempts: number };
+    /**
+     * When this server first saw the thread's sandbox gone from its host (deleted,
+     * not closed). Hosts list only sandboxes that still exist, so the chat's own
+     * resolve mark goes with it: the thread counts as resolved from then on,
+     * until the sandbox comes back (a new message revives it).
+     */
+    removedAt?: string;
 }
 
 /**
@@ -416,8 +423,9 @@ export class RemoteProjectChats {
                     live = undefined;
                 }
             }
-            for (const link of serverLinks) {
-                const sandbox = live?.get(link.sandboxId);
+            for (const stored of serverLinks) {
+                const sandbox = live?.get(stored.sandboxId);
+                const link = live ? this.trackRemoval(stored, sandbox) : stored;
                 const chat = sandbox?.chats?.find(c => c.processId === link.processId);
                 out.push({
                     ...publicLink(link, host?.label),
@@ -577,7 +585,10 @@ export class RemoteProjectChats {
         const live = await listing;
         if (!live) return; // Offline or failing: try again next pass.
         const sandbox = live.get(link.sandboxId);
-        if (!sandbox || sandbox.status === 'removed') return this.stopWatching(link, 'The sandbox was removed.');
+        if (!sandbox || sandbox.status === 'removed') {
+            this.trackRemoval(link, sandbox);
+            return this.stopWatching(link, 'The sandbox was removed.');
+        }
         const chat = sandbox.chats?.find(c => c.processId === link.processId);
         if (!chat) return;
         if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
@@ -735,6 +746,32 @@ export class RemoteProjectChats {
         }
     }
 
+    /**
+     * Keep a started thread's removal on its link, from a host listing that
+     * answered: a sandbox missing from it (or listed as removed) was deleted.
+     * Stamps `removedAt` once, so repeat listings keep the first time and links
+     * made before this existed get one on their next listing; clears it when the
+     * sandbox is back. Closed (parked) sandboxes are still listed and untouched.
+     */
+    private trackRemoval(link: StoredLink, sandbox: SandboxInfo | undefined): StoredLink {
+        const gone = !sandbox || sandbox.status === 'removed';
+        if (gone ? link.state !== 'started' || link.removedAt : !link.removedAt) return link;
+        // Re-read: the link may have been forgotten or changed meanwhile.
+        const current = this.links.get(link.projectId, link.id);
+        if (!current) return link;
+        let next: StoredLink;
+        if (gone) {
+            if (current.state !== 'started' || current.removedAt) return current;
+            next = { ...current, sandboxStatus: 'removed', removedAt: this.now().toISOString() };
+        } else {
+            if (!current.removedAt) return current;
+            const { removedAt: _removedAt, ...rest } = current;
+            next = { ...rest, sandboxStatus: sandbox!.status };
+        }
+        this.links.put(link.projectId, link.id, next);
+        return next;
+    }
+
     private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {
         const { pending: _pending, ...rest } = link;
         this.links.put(link.projectId, link.id, { ...rest, ...update, updatedAt: this.now().toISOString() });
@@ -840,8 +877,9 @@ function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: S
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
     const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
-        reportReadRetry: _readRetry, ...rest } = link;
-    return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
+        reportReadRetry: _readRetry, removedAt, ...rest } = link;
+    // A deleted sandbox's thread is resolved from its removal (its chat's own mark is gone with the sandbox).
+    return { ...rest, ...(removedAt ? { sandboxStatus: 'removed' as const, resolvedAt: removedAt } : {}), ...(serverLabel ? { serverLabel } : {}) };
 }
 
 /** A thread whose results still go back to the chat that started it. */
