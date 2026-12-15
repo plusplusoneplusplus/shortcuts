@@ -5,7 +5,6 @@ import {
   CocClient,
   EventsClient,
   NotesClient,
-  ProcessesClient,
   WorkspacesClient,
   type CocEventSource,
   type CocRequestOptions,
@@ -89,7 +88,6 @@ describe('CocClient integration wiring', () => {
     });
 
     expect(client.notes).toBeInstanceOf(NotesClient);
-    expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -104,13 +102,11 @@ describe('CocClient integration wiring', () => {
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
       client.notes,
-      client.processes,
     ];
 
     for (const domain of httpDomains) {
       expect(readPrivateProperty<RequestAdapter>(domain, 'transport')).toBe(transport);
     }
-    expect(readPrivateProperty<unknown>(client.processes, 'options')).toBe(client.options);
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
@@ -295,7 +291,6 @@ function typeCheckPublicSurface(): string {
   const source = `
     import {
       CocClient,
-      ProcessesClient,
       WorkspacesClient,
       EventsClient,
       ProcessWebSocketConnection,
@@ -336,7 +331,6 @@ function typeCheckPublicSurface(): string {
 
     const constructors = [
       CocClient,
-      ProcessesClient,
       WorkspacesClient,
       EventsClient,
       ProcessWebSocketConnection,

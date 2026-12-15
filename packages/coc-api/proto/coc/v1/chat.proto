@@ -209,6 +209,10 @@ message Chat {
   // `sandbox-<id>/<repo name>`. Always set on GetChat (list answers may leave
   // it empty); empty for chats that run in no single checkout.
   repeated string work_repo_ids = 36;
+  // A Notes chat's note: the file its next turns read and edit. Written with
+  // UpdateChat mask "note" (path relative to the notes root; a per-section
+  // chat stays inside its section).
+  ChatNote note = 37;
 }
 
 message AutoCompact {
@@ -737,6 +741,12 @@ message CreateChatResponse {
   Message message = 2;
 }
 
+message ChatNote {
+  string path = 1;
+  // Defaults to the file name without .md.
+  string title = 2;
+}
+
 message UpdateChatRequest {
   // id plus the fields to change: title, pinned (pinning also unarchives),
   // unread (false = read now), state (only DONE to resolve, IDLE to reopen),
@@ -755,7 +765,8 @@ message UpdateChatRequest {
   // Also: metadata (merges keys; null removes), auto_compact,
   // auto_compact.paused (false resumes a paused auto-compact), restart_resume
   // (unset cancels a pending resume), usage_limit (unset cancels the pending
-  // usage-limit retry) and pad (replaces rows and note; see pad_revision).
+  // usage-limit retry), pad (replaces rows and note; see pad_revision) and
+  // note (retargets a Notes chat at another note).
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
   // With mask "pad": the revision the edit started from. A stale one fails
@@ -848,11 +859,22 @@ message SendMessageRequest {
   ChatMode mode = 7;
   // Skills to use for this message (slash commands of kind SKILL), by name.
   repeated string skills = 8;
+  // The desktop composer's extra send fields (chat style, images as data
+  // URLs, pasted context, browser demo, optimistic id...), merged under the
+  // typed fields above.
+  google.protobuf.Struct options = 9;
+  // The chat's workspace, when the client knows it (skips a lookup).
+  string workspace_id = 10;
+  // Answer with delivery only: message and chat stay unset.
+  bool delivery_only = 11;
 }
 
 message SendMessageResponse {
   Message message = 1;
   Chat chat = 2;
+  // What happened to the message: delivery ("steered" or "queued") and, for a
+  // steered message, where it joined the running turn.
+  google.protobuf.Struct delivery = 3;
 }
 
 message AnswerQuestionRequest {

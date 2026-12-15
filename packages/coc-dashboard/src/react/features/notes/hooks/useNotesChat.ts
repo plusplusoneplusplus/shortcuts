@@ -5,6 +5,7 @@ import { notesFiles } from '../../../api/notesFiles';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { isCommitChatLensEnabled } from '../../../utils/config';
 import { isQueueProcessId, toQueueProcessId } from '../../../utils/queue-process-id';
+import { chatMessages } from '../../../api/chatMessages';
 
 const INHERITED_LENS_CHAT_MODE = {
     inherited: true,
@@ -465,7 +466,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
         // the process ID, exactly as ChatDetail resolves it.
         const processId = isQueueProcessId(activeTaskId) ? activeTaskId : toQueueProcessId(activeTaskId);
         try {
-            await cloneClient.notes.setChatNote(processId, {
+            await chatMessages(cloneClient).setChatNote(processId, {
                 notePath: nextNotePath,
                 noteTitle: title,
             });

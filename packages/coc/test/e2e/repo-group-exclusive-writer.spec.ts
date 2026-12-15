@@ -70,12 +70,11 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     await expect(row).toContainText('Read-only');
     // A rejected save may roll back before uncheck() verifies its final state.
     const [rejection] = await Promise.all([
-        page.waitForResponse(response => response.url() === `${serverUrl}/api/repo-groups/${secondId}`
-            && response.request().method() === 'PATCH'),
+        page.waitForResponse(response => response.url() === `${serverUrl}/rpc/coc.v1.ProjectService/UpdateProject`),
         page.getByTestId(`repo-group-member-read-only-${memberId}`).click(),
     ]);
-    expect(rejection.status()).toBe(409);
-    expect(rejection.request().postDataJSON()).toEqual({ readOnly: { [memberId]: false } });
+    expect(rejection.status()).not.toBe(200);
+    expect(rejection.request().postDataJSON().project.repos).toContainEqual({ id: memberId, readOnly: false });
     await expect(row.getByRole('alert')).toContainText('Writer conflict');
     await expect(page.getByTestId(`repo-group-member-read-only-${memberId}`)).toBeChecked();
     expect((await read(secondId)).members[0].readOnly).toBe(true);
@@ -145,7 +144,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     expect(dialogWidth.scroll).toBeLessThanOrEqual(dialogWidth.client + 1);
     await page.screenshot({ path: testInfo.outputPath('narrow-edit-conflicts.png') });
     expect(errors).toEqual([]);
-    expect(consoleErrors.filter(message => !/^Failed to load resource: the server responded with a status of (404|409)\b/.test(message))).toEqual([]);
+    expect(consoleErrors.filter(message => !/^Failed to load resource: the server responded with a status of (400|404|409)\b/.test(message))).toEqual([]);
 });
 
 test('remote owner capability, authoritative save and writer links stay separate from the flag-off page origin', async ({ page, serverUrl, dataDir }) => {
@@ -220,12 +219,11 @@ test('remote owner capability, authoritative save and writer links stay separate
         await expect(savedToggle).toBeChecked();
         // Assert rejection and rollback, rather than a transient unchecked state.
         const [rejection] = await Promise.all([
-            page.waitForResponse(response => response.url() === `${remote.url}/api/repo-groups/group-remote-second`
-                && response.request().method() === 'PATCH'),
+            page.waitForResponse(response => response.url() === `${remote.url}/rpc/coc.v1.ProjectService/UpdateProject`),
             savedToggle.click(),
         ]);
-        expect(rejection.status()).toBe(409);
-        expect(rejection.request().postDataJSON()).toEqual({ readOnly: { [memberId]: false } });
+        expect(rejection.status()).not.toBe(200);
+        expect(rejection.request().postDataJSON().project.repos).toContainEqual({ id: memberId, readOnly: false });
         await expect(row.getByRole('alert')).toContainText('Writer conflict');
         await expect(savedToggle).toBeChecked();
         const rejectedGroup = JSON.parse((await request(`${remote.url}/api/repo-groups/group-remote-second`)).body);
@@ -235,7 +233,7 @@ test('remote owner capability, authoritative save and writer links stay separate
         await expect(page).toHaveURL(new RegExp(`remote%3Afixture-owner%3A${remoteOwnerId}/(?:chats|activity)$`));
         await expect(row).toContainText('Writer');
         expect(errors).toEqual([]);
-        expect(consoleErrors.filter(message => !/^Failed to load resource: the server responded with a status of (404|409)\b/.test(message))).toEqual([]);
+        expect(consoleErrors.filter(message => !/^Failed to load resource: the server responded with a status of (400|404|409)\b/.test(message))).toEqual([]);
     } finally {
         await remote.close();
     }

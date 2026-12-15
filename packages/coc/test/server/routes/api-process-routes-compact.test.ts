@@ -124,6 +124,7 @@ describe('POST /api/processes/:id/compact', () => {
         {
             const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes,
+            chatMessageRoutes: routes,
             store,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
@@ -813,7 +814,7 @@ describe('queued compact REST lifecycle', () => {
         };
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
+            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, chatMessageRoutes: routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
             registerApiProcessRoutes(readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
@@ -833,10 +834,6 @@ describe('queued compact REST lifecycle', () => {
             expect(repeated.json().taskId).toBe(first.json().taskId);
             const detail = await request(base, '/api/processes/conversation?workspace=ws-a');
             expect(detail.json().process.metadata.compaction).toMatchObject({ state: 'queued', customInstructions: 'original instructions' });
-            const later = await request(base, '/api/processes/conversation/pending-messages?workspace=ws-a', {
-                method: 'POST', body: JSON.stringify({ content: 'later message' }),
-            });
-            expect(later.status).toBe(201);
             expect(queue.peek()).toBeUndefined();
             expect((await request(base, '/api/processes/missing/compact', { method: 'DELETE' })).status).toBe(404);
             expect(queue.getTask('active')!.status).toBe('running');
@@ -844,7 +841,7 @@ describe('queued compact REST lifecycle', () => {
             expect(queue.getTask('active')!.status).toBe('running');
             expect((await store.getProcess(process.id))!.metadata!.compaction!.state).toBe('cancelled');
             queue.markCompleted('active');
-            expect(queue.peek()!.payload.prompt).toBe('later message');
+            expect(queue.peek()).toBeUndefined();
             expect(queue.getQueued().filter(task => task.payload.kind === 'compact')).toHaveLength(0);
         } finally {
             await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

@@ -160,6 +160,7 @@ describe('rewind then follow-up: the resumed session is the post-rewind one', ()
         const routes: Route[] = [];
         registerApiProcessRoutes({
             routes,
+            chatMessageRoutes: routes,
             store,
             bridge,
             dataDir: '/tmp/test-coc',

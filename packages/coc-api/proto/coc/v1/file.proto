@@ -77,6 +77,12 @@ enum RootKind {
   // (at most 1 MiB) under the server's data folder or a registered repo
   // (PERMISSION_DENIED elsewhere).
   ROOT_KIND_SERVER = 5;
+  // Every live member repo of a project, for SearchFiles only; id is the
+  // project id. Results carry repo_id / repo_name, and the response a
+  // ProjectSearchSummary. Name search: default 50, at most 200, merged by
+  // rank. Text search: default and at most 500 lines, shared fairly across
+  // members. A member that fails is reported, not an error.
+  ROOT_KIND_PROJECT = 6;
 }
 
 message Root {
@@ -278,11 +284,52 @@ message FileSearchResult {
   // Repo text matches: set on each line of a match that crosses line breaks
   // (a multi-line regex); every piece shares the id, unique within the path.
   optional int32 group = 8;
+  // Project roots: the member repo the path belongs to, and its name.
+  string repo_id = 9;
+  string repo_name = 10;
 }
 
 message SearchFilesResponse {
   repeated FileSearchResult results = 1;
   bool truncated = 2;
+  // Project roots: how each member fared.
+  ProjectSearchSummary project = 3;
+}
+
+message ProjectSearchSummary {
+  // "complete", "partial" (some members did not answer), "failed" (no live
+  // member answered) or "no-searchable-members".
+  string status = 1;
+  int32 member_count = 2;
+  int32 searchable_member_count = 3;
+  int32 searched_member_count = 4;
+  int32 unavailable_member_count = 5;
+  int32 failed_member_count = 6;
+  // Text search: members with matches (or cut by a cap), in member order.
+  repeated ProjectSearchMember members = 7;
+  // Text search: members that could not be searched, in member order.
+  repeated ProjectSearchFailure failures = 8;
+  // Text search: matches returned across members, and the cap applied.
+  int32 total_matches = 9;
+  int32 limit = 10;
+}
+
+message ProjectSearchMember {
+  string repo_id = 1;
+  string repo_name = 2;
+  // Matches the member found before the shared cap was applied.
+  int32 total_matches = 3;
+  bool truncated = 4;
+}
+
+message ProjectSearchFailure {
+  string repo_id = 1;
+  // Absent when the repo itself is gone.
+  optional string repo_name = 2;
+  // "stale" (removed or folder missing), "unavailable" (not a usable Git
+  // repo for this search) or "error".
+  string reason = 3;
+  string message = 4;
 }
 
 message RootInfo {

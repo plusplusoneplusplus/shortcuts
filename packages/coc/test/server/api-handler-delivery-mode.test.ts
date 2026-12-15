@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore, createCompletedProcessWithSession } from './helpers/mock-process-store';
@@ -72,7 +72,7 @@ describe('POST /api/processes/:id/message — deliveryMode', () => {
         };
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);

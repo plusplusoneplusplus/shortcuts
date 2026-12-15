@@ -1,8 +1,6 @@
 import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
-  SetProcessNoteRequest,
-  SetProcessNoteResponse,
   UploadNoteImageResponse,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RequestAdapter } from '../types';
@@ -67,17 +65,5 @@ export class NotesClient {
         ...(request.effortTier ? { config: { effortTier: request.effortTier } } : {}),
       },
     });
-  }
-
-  /**
-   * Retarget an existing Notes chat at a different note. Rewrites the process's
-   * `notePath` / `noteTitle` metadata so the chat's *next* turn reads and diffs
-   * the note it moved to, rather than the note it was created against.
-   */
-  setChatNote(processId: string, request: SetProcessNoteRequest): Promise<SetProcessNoteResponse> {
-    return this.transport.request<SetProcessNoteResponse>(
-      `/processes/${encodePathSegment(processId)}/note`,
-      { method: 'POST', body: { ...request } },
-    );
   }
 }

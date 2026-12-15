@@ -1,6 +1,7 @@
 /**
  * Tests for repo-group content search:
- * - GET /api/repo-groups/:id/search/content over real temporary Git repos
+ * - FileService SearchFiles on a project root (the old GET /api/repo-groups/:id/search/content
+ *   wire, answered over the RPC) over real temporary Git repos
  * - fair apportionment of the group-wide match cap
  * - partial success, stale membership, cancellation and input validation
  */
@@ -11,7 +12,11 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
+import { registerFileService } from '../../src/server/rpc/file-service';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
+import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import {
     apportionMatchQuota,
     searchRepoGroupContent,
@@ -19,9 +24,7 @@ import {
     REPO_GROUP_CONTENT_SEARCH_MAX_RESULTS,
 } from '../../src/server/workspaces/repo-group-content-search';
 import { TrackedContentSearchUnavailableError } from '../../src/server/repos/tree-service';
-import { createRequestHandler } from '../../src/server/router';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
-import type { Route } from '../../src/server/types';
 import type { ContentMatch } from '../../src/server/repos/types';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -37,6 +40,8 @@ const GIT = (() => {
 })();
 
 function request(url: string): Promise<{ status: number; body: string }> {
+    // Project content search is FileService on a project root now; the old URL is answered over it.
+    if (isProjectSearchWireRequest(url)) {return projectSearchRequest(url);}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -349,9 +354,14 @@ suiteIfGit('GET /api/repo-groups/:id/search/content', () => {
         }
         repoTreeService = new RepoTreeService(dataDir, { fileListCacheTtlMs: 60_000 }, store);
 
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, { repoTreeService });
-        server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
+        const handleRpc = createRpcHandler(router => registerFileService(router, {
+            getLocalBaseUrl: () => baseUrl,
+            notes: {} as never,
+            repos: { tree: repoTreeService, isDeleteEnabled: () => true },
+            projectFiles: createProjectFileOps({ dataDir }),
+            projectSearch: createProjectSearchOps({ dataDir, store, tree: repoTreeService }),
+        }));
+        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 

@@ -274,6 +274,8 @@ export interface RpcRouteDeps {
     chatActivity: ChatActivityWatch;
     chatAutomations: ChatAutomationDeps;
     chatGroups: TaskGroupService;
+    /** Private table of the follow-up message and note retarget handlers (rpc/chat-service.ts). */
+    chatMessageRoutes: Route[];
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
@@ -649,7 +651,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         : undefined;
     // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
     const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
+    // The follow-up message and note retarget handlers ChatService runs in process.
+    const chatMessageRoutes: Route[] = [];
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); }, chatMessageRoutes);
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
@@ -999,7 +1003,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
-        repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({
             bridge,
             store,
@@ -1519,6 +1522,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             messagingRoutes,
+            chatMessageRoutes,
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,

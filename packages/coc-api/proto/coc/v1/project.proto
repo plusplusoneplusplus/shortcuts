@@ -41,6 +41,12 @@ service ProjectService {
   // ReportActiveRepo records which repo a dashboard client has open, so the
   // server refreshes that repo's git state in the background.
   rpc ReportActiveRepo(ReportActiveRepoRequest) returns (ReportActiveRepoResponse);
+  // ListRepoAccess says which repos other projects already write (the
+  // exclusive-writer setting), for the project dialog's read-only defaults.
+  // Advisory: CreateProject and UpdateProject check again when they save.
+  // With project_id, that project's members are listed too, and it doesn't
+  // count as sharing them. NOT_FOUND for an unknown project.
+  rpc ListRepoAccess(ListRepoAccessRequest) returns (ListRepoAccessResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // WatchProjects streams the project list: every project first, then
@@ -125,6 +131,37 @@ message Project {
   // reorder come first, by name. Counts archived projects too, so values can
   // skip numbers.
   int32 sort_order = 17;
+  // When the project was first shown in the Projects look: chats that
+  // finished before it count as resolved threads. UpdateProject with
+  // "adopted_at" in the mask stamps it once (the value sent is ignored).
+  google.protobuf.Timestamp adopted_at = 18;
+  // Per-thread Resolve / Reopen, keyed by thread (chat) id. UpdateProject
+  // with "thread_marks" merges the given marks; the server stamps marked_at.
+  map<string, ThreadMark> thread_marks = 19;
+  // How each repo's fresh sandbox is prepared, keyed by repo id.
+  // UpdateProject with "sandbox_setup" merges the given entries; an entry
+  // with no command and no copy patterns removes that repo's setup.
+  map<string, RepoSandboxSetup> sandbox_setup = 20;
+  // Keep member repos' chats in their repos instead of the project.
+  bool member_chats_in_repos = 21;
+  // Project files (relative to its files folder) named in every chat's context.
+  repeated string pinned_files = 22;
+}
+
+// A thread's Resolve / Reopen mark.
+message ThreadMark {
+  bool resolved = 1;
+  // Later activity in a resolved thread opens it again.
+  google.protobuf.Timestamp marked_at = 2;
+}
+
+// How one repo's fresh sandbox is prepared.
+message RepoSandboxSetup {
+  // Run in the sandbox before the first turn.
+  string command = 1;
+  // Git-ignored files or folders to copy from the project's own folder,
+  // for example ".env*". Local sandboxes only.
+  repeated string copy = 2;
 }
 
 // A repo or folder attached to a project.
@@ -135,9 +172,14 @@ message Repo {
   string root_path = 3;
   // Remote URL, for example https://github.com/owner/repo; empty for a plain folder.
   string remote_url = 4;
-  // This project's note about the repo.
-  string description = 5;
-  bool read_only = 6;
+  // This project's note about the repo. In UpdateProject (repos), unset
+  // keeps the saved note and "" clears it.
+  optional string description = 5;
+  // Agent tools may read but not write the repo's folder. In UpdateProject
+  // and CreateProject (repos), unset keeps the saved flag, or for a new
+  // member lets the server choose (read-only when another project already
+  // writes the same folder and the exclusive-writer setting is on).
+  optional bool read_only = 6;
   // True when the folder no longer exists on the server.
   bool missing = 7;
   // Only when ListReposRequest.git is set.
@@ -162,6 +204,9 @@ message Repo {
   // in the user's project order (ReorderProjects). Unset on repo rows.
   optional bool project_pinned = 17;
   optional int32 project_sort_order = 18;
+  // Why a project repo is missing: "workspace-removed" (no longer registered)
+  // or "path-missing" (its folder is gone). Empty otherwise.
+  string missing_reason = 19;
 }
 
 message RepoWsl {
@@ -214,6 +259,12 @@ message CreateProjectRequest {
   repeated string repo_ids = 2;
   string icon = 3;
   string color = 4;
+  // Per-repo note and read-only flag, by repo id (id plus description and
+  // read_only; unset read_only lets the server choose). Each id must be in
+  // repo_ids.
+  repeated Repo repos = 5;
+  // Where new chats run, as Project.environment_id.
+  string environment_id = 6;
 }
 
 message CreateProjectResponse {
@@ -224,7 +275,9 @@ message UpdateProjectRequest {
   // id plus the fields to change.
   Project project = 1;
   // Fields of project to write, for example "name" or "pinned". repos takes
-  // the full list of repo ids in project.repos.
+  // the full list of repo ids in project.repos, with each repo's description
+  // and read_only applied when set. adopted_at, thread_marks and
+  // sandbox_setup work as their field comments say.
   google.protobuf.FieldMask update_mask = 2;
 }
 
@@ -647,4 +700,34 @@ message UpdateChatListResponse {
   // After "pin_order": the chats it restamped, then every pinned group,
   // newest pin first.
   repeated PinnedItem pinned = 2;
+}
+
+message ListRepoAccessRequest {
+  string project_id = 1;
+}
+
+message ListRepoAccessResponse {
+  // False when the exclusive-writer setting is off; repos is then empty.
+  bool enabled = 1;
+  repeated RepoAccess repos = 2;
+}
+
+message RepoAccess {
+  string repo_id = 1;
+  // Another project's membership shares this folder.
+  bool shared = 2;
+  // The folder couldn't be resolved, so sharing is assumed.
+  bool unresolved = 3;
+  // Projects that already write this folder.
+  repeated RepoWriter writers = 4;
+}
+
+message RepoWriter {
+  // The member repo that writes the folder (may differ from repo_id when
+  // two registrations share a folder).
+  string repo_id = 1;
+  string project_id = 2;
+  string project_name = 3;
+  // "writer-exists" or "unresolved-membership".
+  string reason = 4;
 }

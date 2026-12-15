@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -151,7 +151,7 @@ describe('git patch apply API integration', () => {
             ],
         });
         const routes: Route[] = [];
-        registerApiRoutes(
+        registerApiTestRoutes(
             routes,
             store,
             undefined,

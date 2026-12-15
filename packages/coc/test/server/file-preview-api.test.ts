@@ -3,6 +3,7 @@
  * that returns file content for hover tooltips and full-content dialogs.
  */
 
+import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as crypto from 'crypto';
 import * as http from 'http';
@@ -24,6 +25,7 @@ function request(
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    if (isRepoGroupWireRequest(url, options.method)) {return repoGroupRequest(url, options) as never;}
     // The preview routes are gone: run the old wire over FileService.
     if (isFilePreviewUrl(url)) {return filePreviewRequest(url).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
