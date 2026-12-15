@@ -11,7 +11,7 @@ import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
-import { serverFiles } from '../../api/files';
+import { serverFiles } from '../repo-detail/explorer/repoFiles';
 import { pinProjectFile, uploadProjectFile } from './projectFilesService';
 
 /** Last path segment of a folder path, on either separator. */

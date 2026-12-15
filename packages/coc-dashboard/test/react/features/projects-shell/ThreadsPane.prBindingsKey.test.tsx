@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
@@ -14,7 +14,7 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' }),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
-const sandboxChats = vi.hoisted(() => ({ current: null as RemoteProjectChat[] | null }));
+const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
     ...(await importOriginal<object>()),
     useRemoteProjectChats: () => ({ chats: sandboxChats.current, error: null, reload: vi.fn() }),

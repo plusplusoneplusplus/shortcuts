@@ -61,7 +61,7 @@ import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import type { RepoData } from '../repos/repoGrouping';
 import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
-import { repoGitApi } from '../api/repoGit';
+import { getRepoGit } from '../repos/repoGitRead';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
@@ -479,7 +479,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger).then((data: any) => {
                 if (abortController.signal.aborted) return;
-                const results = data?.results || {};
+                const results = data || {};
                 setRepos(prev => prev.map(r => (
                     // Remote rows are resolved by the per-server batch; leave them untouched.
                     isRemoteWorkspace(r.workspace) ? r : {
@@ -522,7 +522,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     // Targeted git-info refresh for a single workspace (triggered by WebSocket)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
-            ? repoGitApi(getCocClientFor(baseUrl)).gitInfo(wsId)
+            ? getRepoGit(getCocClientFor(baseUrl), wsId)
             : getWorkspaceGitInfo(wsId);
         request
             .catch(() => null)

@@ -1,12 +1,15 @@
 import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConvertDreamCardRequest, DreamCard, DreamCardCategory, DreamCardStatus, DreamConversionArtifactType, DreamRunResponse, PerRepoPreferences, WorkItemPriority, WorkItemType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { AutomationRunStatus, AutomationService, type AutomationRun, type DreamCard as DreamCardMessage, type DreamCardSchema, type DreamSourceRange } from '@plusplusoneplusplus/coc-api';
+import type { ConvertDreamCardRequest, DreamCardCategory, DreamCardStatus, DreamConversionArtifactType, PerRepoPreferences, WorkItemPriority, WorkItemType } from '@plusplusoneplusplus/coc-shared/coc';
 import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
-import { dreamsApi } from '../../api/dreams';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
@@ -15,6 +18,21 @@ import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-pa
 import { notesFiles } from '../notes/notesFiles';
 import { workItemsApi } from '../../api/workItems';
 import { enqueueTask } from '../../queue/queueRpc';
+
+/** A dream card as AutomationService answers it; category and status are one of the known names. */
+type DreamCard = DreamCardMessage & { category: DreamCardCategory; status: DreamCardStatus };
+
+/** AutomationService on the server that owns the workspace (its clone, for a remote one). */
+function dreamsRpc(workspaceId: string) {
+    return createRpcClient(AutomationService, rpcTargetOf(getCocClientForWorkspace(workspaceId)));
+}
+
+/** Moves a card to a new review status (UpdateDreamCard, mask `status`). */
+async function reviewCard(card: MessageInitShape<typeof DreamCardSchema>): Promise<void> {
+    await dreamsRpc(card.repoId ?? '').updateDreamCard({ card, updateMask: { paths: ['status'] } });
+}
+
+const isoOf = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : undefined);
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
 type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
@@ -141,16 +159,21 @@ function truncateText(text: string, maxLength: number): string {
 
 function formatSourceRanges(card: DreamCard): string {
     return card.sourceRanges
-        .map(range => `- ${range.processId} turns ${range.startTurnIndex}-${range.endTurnIndex}`)
+        .map(range => `- ${range.chatId} turns ${range.startTurnIndex}-${range.endTurnIndex}`)
         .join('\n');
 }
 
-function queueTaskActivityHash(task: DreamRunResponse['task']): string {
-    const processId = typeof task.processId === 'string' && task.processId
-        ? task.processId
-        : toQueueProcessId(task.id);
+function queueTaskActivityHash(run: AutomationRun): string {
+    const processId = run.chatId || toQueueProcessId(run.taskId || run.id);
     return '#process/' + encodeURIComponent(processId);
 }
+
+const RUN_STATUS_LABELS: Partial<Record<AutomationRunStatus, string>> = {
+    [AutomationRunStatus.RUNNING]: 'running',
+    [AutomationRunStatus.SUCCEEDED]: 'succeeded',
+    [AutomationRunStatus.FAILED]: 'failed',
+    [AutomationRunStatus.MISSED]: 'missed',
+};
 
 function pluralize(count: number, singular: string, plural = `${singular}s`): string {
     return `${count} ${count === 1 ? singular : plural}`;
@@ -162,7 +185,7 @@ function formatTurnRange(startTurnIndex: number, endTurnIndex: number): string {
         : `turns ${startTurnIndex}-${endTurnIndex}`;
 }
 
-function sourceRangeLabel(range: DreamCard['sourceRanges'][number], index: number): string {
+function sourceRangeLabel(range: DreamSourceRange, index: number): string {
     return `Open source ${index + 1}: ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`;
 }
 
@@ -170,7 +193,7 @@ function sourceSummary(card: DreamCard): string {
     if (card.sourceRanges.length === 0) {
         return 'No source ranges are attached to this card.';
     }
-    const conversationCount = new Set(card.sourceRanges.map(range => range.processId)).size;
+    const conversationCount = new Set(card.sourceRanges.map(range => range.chatId)).size;
     return `Evidence from ${pluralize(card.sourceRanges.length, 'source range')} across ${pluralize(conversationCount, 'conversation')}.`;
 }
 
@@ -234,7 +257,7 @@ function renderWorkItemUpdateAppendix(card: DreamCard): string {
         '',
         `Expected impact: ${card.expectedImpact}`,
         '',
-        `Source ranges: ${card.sourceRanges.map(range => `${range.processId}:${range.startTurnIndex}-${range.endTurnIndex}`).join(', ')}`,
+        `Source ranges: ${card.sourceRanges.map(range => `${range.chatId}:${range.startTurnIndex}-${range.endTurnIndex}`).join(', ')}`,
     ].join('\n');
 }
 
@@ -454,7 +477,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                         context: {
                             skills: ['skill-hardening'],
                             dreamCardId: card.id,
-                            sourceRanges: card.sourceRanges,
+                            sourceRanges: card.sourceRanges.map(range => ({ processId: range.chatId, startTurnIndex: range.startTurnIndex, endTurnIndex: range.endTurnIndex })),
                         },
                     },
                 });
@@ -683,7 +706,7 @@ function DreamCardView({
     const canConvert = card.status === 'visible' || card.status === 'approved';
     const canSupersede = card.status === 'visible' || card.status === 'candidate';
     const isBusy = busyAction?.startsWith(`${card.id}:`) ?? false;
-    const updatedAt = formatDate(card.updatedAt);
+    const updatedAt = formatDate(isoOf(card.updatedAt));
     const openPanelResource = usePanelWorkspaceResourceOpener(workspaceId);
     const noteArtifact = card.conversion?.artifactType === 'note' ? card.conversion.artifactId : null;
 
@@ -758,7 +781,7 @@ function DreamCardView({
                         {card.dedupRationale && <p><strong>Dedup rationale:</strong> {card.dedupRationale}</p>}
                         {card.conversion && (
                             <p>
-                                <strong>Conversion recorded:</strong> {CONVERSION_LABELS[card.conversion.artifactType]} {card.conversion.artifactId}
+                                <strong>Conversion recorded:</strong> {CONVERSION_LABELS[card.conversion.artifactType as DreamConversionArtifactType]} {card.conversion.artifactId}
                                 {noteArtifact ? openPanelResource && (
                                     <>
                                         {' '}
@@ -786,10 +809,10 @@ function DreamCardView({
                         ) : (
                             card.sourceRanges.map((range, index) => (
                                 <a
-                                    key={`${range.processId}:${range.startTurnIndex}:${range.endTurnIndex}`}
+                                    key={`${range.chatId}:${range.startTurnIndex}:${range.endTurnIndex}`}
                                     className="rounded border border-[#d0d7de] px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#eeecfc] dark:border-[#3c3c3c] dark:text-[#79c0ff] dark:hover:bg-[#8577f5]/20"
-                                    href={sourceHash(workspaceId, range.processId)}
-                                    title={`${range.processId} ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`}
+                                    href={sourceHash(workspaceId, range.chatId)}
+                                    title={`${range.chatId} ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`}
                                     data-testid="dream-source-link"
                                 >
                                     {sourceRangeLabel(range, index)}
@@ -848,7 +871,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
     const [cardsLoading, setCardsLoading] = useState(false);
     const [cardsError, setCardsError] = useState<string | null>(null);
     const [runningNow, setRunningNow] = useState(false);
-    const [lastRun, setLastRun] = useState<DreamRunResponse | null>(null);
+    const [lastRun, setLastRun] = useState<AutomationRun | null>(null);
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [convertCard, setConvertCard] = useState<DreamCard | null>(null);
     const [nextActionCard, setNextActionCard] = useState<DreamCard | null>(null);
@@ -895,7 +918,11 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const nextCards = await runDreamsRequest(
-                () => dreamsApi(getCocClientForWorkspace(workspaceId)).listCards(workspaceId, filterOptions(activeFilter)),
+                async () => {
+                    const options = filterOptions(activeFilter);
+                    const res = await dreamsRpc(workspaceId).listDreamCards({ repoId: workspaceId, includeHidden: options.includeHidden === true, statuses: options.statuses ?? [] });
+                    return res.cards as DreamCard[];
+                },
                 'Failed to load dream cards',
             );
             setCards(nextCards);
@@ -932,7 +959,14 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const result = await runDreamsRequest(
-                () => dreamsApi(getCocClientForWorkspace(workspaceId)).runNow(workspaceId),
+                async () => {
+                    // The repo's dreams automation; running it queues a dream task.
+                    const rpc = dreamsRpc(workspaceId);
+                    const { automationId } = await rpc.listDreamCards({ repoId: workspaceId, statuses: ['visible'] });
+                    const { run } = await rpc.runAutomation({ id: automationId });
+                    if (!run) {throw new Error('The server did not start a dream run');}
+                    return run;
+                },
                 'Failed to run dreams',
             );
             setLastRun(result);
@@ -946,7 +980,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
     async function performCardAction(
         card: DreamCard,
         action: 'approve' | 'dismiss' | 'supersede' | 'convert',
-        request: () => Promise<DreamCard>,
+        request: () => Promise<void>,
     ) {
         setBusyAction(`${card.id}:${action}`);
         setCardsError(null);
@@ -965,7 +999,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         const rationale = window.prompt('Why should this dream be superseded?');
         if (!rationale?.trim()) return;
         void performCardAction(card, 'supersede', () =>
-            dreamsApi(getCocClientForWorkspace(workspaceId)).markSuperseded(workspaceId, card.id, { dedupRationale: rationale.trim() }),
+            reviewCard({ id: card.id, repoId: workspaceId, status: 'superseded', dedupRationale: rationale.trim() }),
         ).catch(() => undefined);
     }
 
@@ -1044,14 +1078,14 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
             {lastRun && (
                 <div className="border-b border-[#d0d7de] bg-[#fff8e1] px-4 py-3 dark:border-[#3c3c3c] dark:bg-amber-950/20" data-testid="dreams-run-summary">
                     <div className="grid gap-2 md:grid-cols-4">
-                        <SummaryMetric label="Task" value={lastRun.task.displayName ?? lastRun.task.id} />
-                        <SummaryMetric label="Status" value={String(lastRun.task.status ?? 'queued')} />
-                        <SummaryMetric label="Trigger" value={String(lastRun.task.payload?.trigger ?? 'manual')} />
+                        <SummaryMetric label="Task" value={lastRun.taskId || lastRun.id} />
+                        <SummaryMetric label="Status" value={RUN_STATUS_LABELS[lastRun.status] ?? 'queued'} />
+                        <SummaryMetric label="Trigger" value={lastRun.trigger || 'manual'} />
                         <div className="rounded-md border border-[#e0e0e0] bg-white px-3 py-2 text-sm dark:border-[#3c3c3c] dark:bg-[#252526]">
                             <div className="text-[11px] uppercase tracking-wide text-[#848484]">Activity</div>
                             <a
                                 className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
-                                href={queueTaskActivityHash(lastRun.task)}
+                                href={queueTaskActivityHash(lastRun)}
                             >
                                 Open task
                             </a>
@@ -1105,12 +1139,12 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                                 onApprove={approvedCard => void performCardAction(
                                     approvedCard,
                                     'approve',
-                                    () => dreamsApi(getCocClientForWorkspace(workspaceId)).approve(workspaceId, approvedCard.id),
+                                    () => reviewCard({ id: approvedCard.id, repoId: workspaceId, status: 'approved' }),
                                 ).catch(() => undefined)}
                                  onDismiss={dismissedCard => void performCardAction(
                                      dismissedCard,
                                      'dismiss',
-                                     () => dreamsApi(getCocClientForWorkspace(workspaceId)).dismiss(workspaceId, dismissedCard.id, { dedupRationale: 'Dismissed from Dreams review.' }),
+                                     () => reviewCard({ id: dismissedCard.id, repoId: workspaceId, status: 'dismissed', dedupRationale: 'Dismissed from Dreams review.' }),
                                  ).catch(() => undefined)}
                                  onConvert={setConvertCard}
                                  onTakeNextAction={setNextActionCard}
@@ -1129,7 +1163,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             convertCard,
                             'convert',
-                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, convertCard.id, request),
+                            () => reviewCard({ id: convertCard.id, repoId: workspaceId, status: 'converted', conversion: { artifactType: request.artifactType, artifactId: request.artifactId, artifactUrl: request.artifactUrl ?? '' } }),
                         );
                         setConvertCard(null);
                     }}
@@ -1146,7 +1180,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             nextActionCard,
                             'convert',
-                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, nextActionCard.id, request),
+                            () => reviewCard({ id: nextActionCard.id, repoId: workspaceId, status: 'converted', conversion: { artifactType: request.artifactType, artifactId: request.artifactId, artifactUrl: request.artifactUrl ?? '' } }),
                         );
                     }}
                 />

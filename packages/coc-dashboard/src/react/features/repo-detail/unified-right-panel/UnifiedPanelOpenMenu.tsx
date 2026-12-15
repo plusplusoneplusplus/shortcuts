@@ -71,7 +71,7 @@ import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './Unifie
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
-import { repoGitApi } from '../../../api/repoGit';
+import { getRepoGit } from '../../../repos/repoGitRead';
 import { canvasesApi, extensionCanvasesApi } from '../../../api/canvases';
 
 /** Results requested and rendered per query, matching QuickOpen. */
@@ -212,7 +212,7 @@ export function UnifiedPanelOpenMenu({
                 if (!cancelled) setWebLookup({ key: webKey, urls: null, error: 'The owning remote server is unavailable.' });
                 return;
             }
-            const info = await repoGitApi(getCocClientForWorkspace(owner)).gitInfo(target);
+            const info = await getRepoGit(getCocClientForWorkspace(owner), target);
             if (cancelled) return;
             const current = resolveCloneRoute(owner);
             if (current.kind !== route.kind
