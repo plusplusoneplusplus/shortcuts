@@ -9,7 +9,7 @@
  */
 
 import type { ConfigSourceKey, ConfigFieldSource, AdminConfigWithSource } from '../config';
-import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     loadConfigFile,
     writeConfigFile,

@@ -10,7 +10,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { formatRelativeTime } from '../../utils/format';
 import { GitAutoPullControl, type AutoPullSetting } from './GitAutoPullControl';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 interface GitPanelHeaderProps {
     /** Optional repo-group member selector, placed before the branch pill. */

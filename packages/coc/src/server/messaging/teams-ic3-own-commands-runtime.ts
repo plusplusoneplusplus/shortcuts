@@ -12,7 +12,7 @@ import { onTaskTerminal } from './chat-target';
 import { findRequestAnswer, findRequestTurn, isTerminalStatus, RELAY_ANSWER_TEXT } from './relay-answer';
 import { sendTeamsIc3OwnCommandReply, type TeamsIc3OwnCommandSource } from './teams-ic3-own-command-reply';
 import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
-import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
+import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Route } from '../types';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import { sendJSON } from '../core/api-handler';

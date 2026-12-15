@@ -20,10 +20,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import type {
-    ExplorerRepoGroupSearchResult,
-    ExplorerSearchResult,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerRepoGroupSearchResult, ExplorerSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../../ui/cn';
 import { searchRepoGroupFiles } from '../../../repos/repoGroupService';
 import { useRepoGroupMembers } from '../../../repos/useRepoGroupMembers';

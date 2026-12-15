@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace } from '@plusplusoneplusplus/coc-client';
+import type { DashboardDiscoveryRuntime, DashboardVisibleWorkspace } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createListWorkspacesTool } from '../../../src/server/llm-tools/list-workspaces-tool';
 import { buildSendToConversationAddon } from '../../../src/server/executors/prompt-builder';

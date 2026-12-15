@@ -5,7 +5,7 @@
  * sidebar pins, unpins, archives and deletes apply before the next refetch.
  */
 
-import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-client';
+import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { getChatSelectionId } from './chatRowHelpers';
 import { isChatTask, taskMatchesFilter } from './task-type-filter';
 

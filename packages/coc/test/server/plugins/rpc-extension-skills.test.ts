@@ -6,7 +6,7 @@ import { Code, createClient, createRouterTransport } from '@connectrpc/connect';
 import {
     ExtensionKind, ExtensionService, ExtensionSetting, InstallAction, SkillFolderStatus, SkillOrigin,
 } from '@plusplusoneplusplus/coc-api';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createExtensionService } from '../../../src/server/rpc/extension-service';
 import { createSkillOps } from '../../../src/server/skills/skill-ops';
 import { skillCache } from '../../../src/server/skills/skill-handler';

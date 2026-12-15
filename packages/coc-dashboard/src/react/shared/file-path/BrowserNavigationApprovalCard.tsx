@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { BrowserNavigationAnswer } from '@plusplusoneplusplus/coc-client';
+import type { BrowserNavigationAnswer } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import {

@@ -16,7 +16,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
 import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';

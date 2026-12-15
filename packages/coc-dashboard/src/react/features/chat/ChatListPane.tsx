@@ -18,7 +18,7 @@ import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { BotManagementBadge } from './BotManagementBadge';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { useContainerWidth } from './hooks/useContainerWidth';
-import type { BotControlPresentation, QueueRepoGate } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation, QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueFreezeDurationHours } from './chat-list-context-menu';
 import { ScheduledSlideSchedules } from '../schedules/ScheduledSlideSchedules';
 import { getDraft } from './hooks/useDraftStore';
@@ -69,8 +69,8 @@ import {
     buildMoveToFolderLabel,
     shouldShowFolderFilter,
 } from './chat-folder-assignment';
-import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-client';
-import type { ChatFolderColor } from '@plusplusoneplusplus/coc-client';
+import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { repoChatList } from '../../api/repoChatList';
 import {
     buildChatFolderRows,
@@ -92,7 +92,7 @@ import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
 import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
-import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
 import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';

@@ -15,7 +15,7 @@ import {
     type PullRequest,
     type Reviewer,
 } from '../../../../src/react/features/pull-requests/pr-utils';
-import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('formatTimestamp', () => {
     it('returns a non-empty string for a valid ISO date', () => {

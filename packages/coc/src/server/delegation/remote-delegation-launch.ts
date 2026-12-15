@@ -3,7 +3,7 @@ import { toQueueProcessId, type CreateTaskInput } from '@plusplusoneplusplus/for
 import type { RemoteDelegationDispatch, RemoteDelegationFindChild } from './remote-delegation-admission';
 import { launchRalphSession } from '../ralph/ralph-launch-service';
 import { type ChatProvider } from '../tasks/task-types';
-import { getRalphContext } from '@plusplusoneplusplus/coc-client';
+import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { prepareTaskForEnqueue } from '../routes/queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '../routes/queue-shared';
 

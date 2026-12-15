@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../api/cocClient';
 import { chatListApi } from '../api/chatList';
 import { chatGroupsApi } from '../api/chatGroups';

@@ -6,7 +6,7 @@
  * reused here to read the prefill seed.
  */
 
-import type { CanvasSummary, KustoCanvasState } from '@plusplusoneplusplus/coc-client';
+import type { CanvasSummary, KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseKustoContent } from './KustoView';
 
 /** Cluster/database prefill copied from the workspace's most recent Kusto canvas. */

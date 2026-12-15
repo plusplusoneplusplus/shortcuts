@@ -36,7 +36,7 @@ import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import type { ChatToolBundle } from './chat-tool-builder';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
-import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 

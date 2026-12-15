@@ -6,7 +6,7 @@ import { getGitReviewClient } from '../../features/git/diff/diffSource';
 import { BranchRangeOverview } from '../../features/git/branches/BranchRangeOverview';
 import type { BranchRangeInfo } from '../../features/git/branches/BranchChanges';
 import type { BranchRangeFile } from '../../features/git/branches/BranchAllFilesDiff';
-import type { GitBranchRangeResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitBranchRangeResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitApi } from '../../api/git';
 
 export interface BranchRangeReviewContentProps {

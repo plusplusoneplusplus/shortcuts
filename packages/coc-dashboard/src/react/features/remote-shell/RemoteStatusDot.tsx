@@ -5,7 +5,7 @@
  * `<server>: Connected` (or Connecting…, Reconnecting…, Offline).
  */
 
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { connectionDotLabel, useRemoteConnection, type RemoteConnectionDot } from './remoteConnectionStatus';
 
 const DOT_CLASS: Record<RemoteConnectionDot, string> = {

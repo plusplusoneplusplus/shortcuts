@@ -12,12 +12,7 @@ import {
     describeFeatureDefault,
     resolveFeatureBadge,
 } from '../../src/react/admin/FeatureSettingsCard';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    FEATURE_CARD_GROUPS,
-    getFeatureCardSettings,
-    type AdminSettingDefinition,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, FEATURE_CARD_GROUPS, getFeatureCardSettings, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

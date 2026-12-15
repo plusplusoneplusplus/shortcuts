@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { providerQuotaApi } from '../api/providerQuota';
 import {

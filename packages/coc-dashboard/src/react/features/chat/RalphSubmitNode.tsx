@@ -13,7 +13,7 @@
 import type React from 'react';
 import { cn } from '../../ui/cn';
 import { formatDuration } from '../../utils/format';
-import type { RalphSubmitRecord, RalphSubmitStatus } from '@plusplusoneplusplus/coc-client';
+import type { RalphSubmitRecord, RalphSubmitStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface RalphSubmitNodeProps {
     submit: RalphSubmitRecord;

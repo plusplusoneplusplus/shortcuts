@@ -11,7 +11,7 @@ import '../../language-servers/fileIdentityMock';
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 
 const treeSpy = vi.fn();
 const searchFilesSpy = vi.fn();

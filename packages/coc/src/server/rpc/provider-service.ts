@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier, type Model, type Provider, type ProviderQuota } from '@plusplusoneplusplus/coc-api';
-import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
+import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import {
     buildAgentProvidersResponse,

@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-client';
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 
 const get = vi.fn();
 const update = vi.fn();

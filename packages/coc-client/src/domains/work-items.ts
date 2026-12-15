@@ -35,7 +35,7 @@ import type {
   WorkItemPlanVersionComparison,
   WorkItemTreeFilter,
   WorkItemTreeResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocRequestOptions } from '../types';
 
 /**

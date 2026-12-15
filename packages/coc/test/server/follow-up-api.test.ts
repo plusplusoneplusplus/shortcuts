@@ -19,10 +19,7 @@ import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { setServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
 import { createWorkspaceDirectory } from '../../src/server/servers/workspace-directory';

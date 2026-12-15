@@ -1,12 +1,7 @@
 import * as http from 'http';
 import * as url from 'url';
 import { detectRemoteUrl, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import {
-    type WorkItemSyncDisabledReason,
-    type WorkItemSyncProvider as WorkItemSyncProviderName,
-    type WorkItemSyncProviderStatus,
-    type WorkItemSyncStatusResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { type WorkItemSyncDisabledReason, type WorkItemSyncProvider as WorkItemSyncProviderName, type WorkItemSyncProviderStatus, type WorkItemSyncStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Route } from '../types';
 import { sendJSON, parseBody } from '../core/api-handler';
 import { APIError, badRequest, handleAPIError, notFound } from '../errors';

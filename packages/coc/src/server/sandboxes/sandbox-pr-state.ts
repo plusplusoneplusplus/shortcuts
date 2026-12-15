@@ -3,7 +3,7 @@
  * Azure DevOps sign-ins, for `SandboxService.refreshPullRequestStates`.
  */
 
-import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { createPrStatusFetcher, parsePullRequestUrl, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
 
 /** How often open sandbox PRs are re-read. */

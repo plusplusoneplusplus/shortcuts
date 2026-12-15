@@ -12,7 +12,7 @@ import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPad, PadEditor } from '../pad/pad-store';
 
 // ============================================================================

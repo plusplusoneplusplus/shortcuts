@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { DecisionResponse } from '@plusplusoneplusplus/coc-client';
+import type { DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createSystemOneTool } from '../../../src/server/llm-tools/system-one-tool';
 import { DecisionBackendError } from '../../../src/server/decisions/decision-backend';
 import type { LedgerEntry } from '../../../src/server/executors/tool-call-ledger';

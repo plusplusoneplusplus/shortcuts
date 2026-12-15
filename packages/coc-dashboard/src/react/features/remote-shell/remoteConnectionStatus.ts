@@ -16,7 +16,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type RemoteConnectionDot = 'connected' | 'connecting' | 'reconnecting' | 'offline';
 

@@ -1,4 +1,4 @@
-import type { OpenTaskFileRequest } from '../contracts';
+import type { OpenTaskFileRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 

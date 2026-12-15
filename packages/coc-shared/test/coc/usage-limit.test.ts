@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt } from '../src/usage-limit';
-import type { ProviderQuotaResult, ProviderQuotaType } from '../src/contracts/admin';
+import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt } from '../../src/coc/usage-limit';
+import type { ProviderQuotaResult, ProviderQuotaType } from '../../src/coc/contracts/admin';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 

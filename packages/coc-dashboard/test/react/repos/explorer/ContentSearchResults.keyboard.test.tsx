@@ -11,7 +11,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 
 import {
     ContentSearchResults,

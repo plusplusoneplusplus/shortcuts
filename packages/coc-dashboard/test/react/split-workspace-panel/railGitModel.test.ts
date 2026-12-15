@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     describeGroupMember,
     groupBranchTile,

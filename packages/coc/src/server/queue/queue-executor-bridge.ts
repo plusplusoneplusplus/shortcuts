@@ -1,4 +1,4 @@
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
 import {
     isChatPayload,
@@ -7,7 +7,7 @@ import {
     resolveChatProvider,
     resolveChatProviderOrDefault,
 } from '../tasks/task-types';
-import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
 import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils';
 import { processToQueuedTask } from '../shared/process-history-mapper';
 import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
@@ -38,7 +38,7 @@ import { getRalphTaskKind } from '../ralph/task-kind';
 import { isAutoProviderRoutingRequested, type AutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import { createFixedQueueRuntimeConfig } from './queue-runtime-config';
 import type { QueueRuntimeConfig } from './queue-runtime-config';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { buildAskUserResumeTaskInput } from '../processes/resume-pending-ask-user-answers';

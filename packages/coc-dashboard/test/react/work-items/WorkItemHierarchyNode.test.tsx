@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { WorkItemTreeNode } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemTreeNode } from '@plusplusoneplusplus/coc-shared/coc';
 import { WorkItemGitHubMirrorBadge } from '../../../src/react/features/work-items/WorkItemGitHubMirrorBadge';
 import { WorkItemHierarchyNode } from '../../../src/react/features/work-items/WorkItemHierarchyNode';
 

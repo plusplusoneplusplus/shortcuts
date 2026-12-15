@@ -18,7 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import { buildChatStyleBlock, setChatStylePromptOverridesProvider, shouldInjectChatStyle } from '../../src/server/executors/chat-style-prompt';
 import { buildChatModeDisplayBlock } from '../../src/server/executors/chat-mode-directive';

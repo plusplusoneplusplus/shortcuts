@@ -24,12 +24,7 @@
 
 import type { AIProcess, ConversationTurn, GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import {
-    AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES,
-    type AutoCompactOutcome,
-    type AutoCompactSettingsRequest,
-    type ProcessAutoCompactState,
-} from '@plusplusoneplusplus/coc-client';
+import { AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES, type AutoCompactOutcome, type AutoCompactSettingsRequest, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { compactProcess, type CompactionQueueBridge } from './compact-process';
 import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';

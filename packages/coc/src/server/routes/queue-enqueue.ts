@@ -31,7 +31,7 @@ import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-b
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 

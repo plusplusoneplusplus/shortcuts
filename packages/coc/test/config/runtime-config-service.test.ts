@@ -12,7 +12,7 @@ import yaml from 'js-yaml';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { RuntimeConfigSnapshot } from '../../src/config/runtime-config-service';
 import { DEFAULT_CONFIG } from '../../src/config';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildRuntimeDashboardConfig } from '../../src/server/config/runtime-config-handler';
 
 describe('RuntimeConfigService', () => {

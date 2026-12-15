@@ -22,7 +22,7 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { AddSandboxRepoRequest, ApplySandboxRequest, ParkSandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { AddSandboxRepoRequest, ApplySandboxRequest, ParkSandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { readJsonBody } from '../../../src/server/shared/router';
 import { sendJSON, sendError } from '../../../src/server/core/api-handler';

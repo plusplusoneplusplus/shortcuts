@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { forwardRef, useImperativeHandle } from 'react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiffComment } from '../../../../../src/comments/diff-comment-types';
 import type { DiffSource } from '../../../../../src/react/features/git/diff/diffSource';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';

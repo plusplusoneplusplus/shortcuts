@@ -41,7 +41,7 @@ import { ChatPreferencesProvider, ChatPrefsSync } from '../../contexts/ChatPrefe
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useProcessSearch } from '../../processes/hooks/useProcessSearch';
 import { adaptSearchResults } from '../../utils/search-adapter';
-import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-shared/coc';
 import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
 import { chatListApi, type ChatListApi } from '../../api/chatList';

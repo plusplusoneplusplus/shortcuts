@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     _resetRemoteSelectionForTests,
     clearPersistedRemoteSelection,

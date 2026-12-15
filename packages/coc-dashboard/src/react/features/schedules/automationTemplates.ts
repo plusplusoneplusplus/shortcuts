@@ -1,4 +1,4 @@
-import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import type { PromptSchedulePreset } from './schedulePresets';
 
 /** A starter for the New automation form: name, instructions and triggers. */

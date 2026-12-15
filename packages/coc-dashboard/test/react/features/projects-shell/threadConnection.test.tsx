@@ -10,7 +10,7 @@ import { ThreadList, groupThreads, type ThreadItem } from '../../../../src/react
 import { isStalledByOfflineHost, threadHostState } from '../../../../src/react/features/projects-shell/threadConnection';
 import { sandboxHost } from '../../../../src/react/features/projects-shell/ProjectView';
 import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses, setRemoteSocketState } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 
 const arm = { serverId: 'arm', baseUrl: 'http://arm:4000' };
 const item = (id: string, state: ThreadItem['state'], host?: ThreadItem['host']): ThreadItem =>

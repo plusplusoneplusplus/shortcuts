@@ -18,7 +18,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatTimeUntil, describeLastRun, describeLastRunDetail } from './autoPullStatusView';
 
 export interface AutoPullSetting {

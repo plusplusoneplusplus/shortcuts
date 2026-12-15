@@ -7,7 +7,7 @@
  * one module means the two surfaces share a single source of truth instead of
  * duplicating the brand artwork.
  */
-import type { AdminConcreteAgentProvider } from '@plusplusoneplusplus/coc-client';
+import type { AdminConcreteAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type Provider = AdminConcreteAgentProvider;
 

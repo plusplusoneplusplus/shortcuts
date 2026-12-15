@@ -14,7 +14,7 @@
  * and the workspace record respectively.
  */
 import { useEffect, useState } from 'react';
-import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { fetchRuntimeConfig } from '../api/runtimeConfig';
 
 export interface WorktreeLaunchState {

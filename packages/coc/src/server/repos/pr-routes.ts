@@ -16,7 +16,7 @@ import {
     RecentOpenedPullRequestStore,
     validateRecentOpenedPullRequestInput,
 } from './recent-opened-pr-store';
-import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';

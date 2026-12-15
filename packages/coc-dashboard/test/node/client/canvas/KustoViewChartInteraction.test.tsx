@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup, fireEvent, act } from '@testing-library/react';
-import type { KustoCanvasState, KustoCellValue } from '@plusplusoneplusplus/coc-client';
+import type { KustoCanvasState, KustoCellValue } from '@plusplusoneplusplus/coc-shared/coc';
 import * as Recharts from 'recharts';
 
 const mocks = vi.hoisted(() => ({ run: vi.fn(), save: vi.fn(), sendMessage: vi.fn() }));

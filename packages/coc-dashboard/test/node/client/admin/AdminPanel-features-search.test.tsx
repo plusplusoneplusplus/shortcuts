@@ -114,10 +114,7 @@ beforeEach(() => {
 import { AdminPanel } from '../../../../src/react/admin/AdminPanel';
 import { getCocClientFor } from '../../../../src/react/api/cocClient';
 import { resolveFeatureBadge } from '../../../../src/react/admin/FeatureSettingsCard';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    getFeatureSettingTab,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, getFeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

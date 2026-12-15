@@ -11,20 +11,7 @@ import { cn } from '../../ui/cn';
 import { formatRelativeTime } from '../../utils/format';
 import { MarkdownView } from '../../shared/MarkdownView';
 import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
-import type {
-    CleanupWorktreeResponse,
-    ParsedProgressSection,
-    RalphContinueRequest,
-    RalphFinalCheckRecord,
-    RalphResumeAiDefaults,
-    RalphResumeRequest,
-    RalphLoopRecord,
-    RalphSessionFile,
-    RalphSessionRecord,
-    RalphSubmitRecord,
-    RalphTerminalReason,
-    WorktreeMetadata,
-} from '@plusplusoneplusplus/coc-client';
+import type { CleanupWorktreeResponse, ParsedProgressSection, RalphContinueRequest, RalphFinalCheckRecord, RalphResumeAiDefaults, RalphResumeRequest, RalphLoopRecord, RalphSessionFile, RalphSessionRecord, RalphSubmitRecord, RalphTerminalReason, WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphWorkflowNode } from './RalphWorkflowNode';
 import { RalphFinalCheckNode } from './RalphFinalCheckNode';
 import { RalphSubmitNode } from './RalphSubmitNode';

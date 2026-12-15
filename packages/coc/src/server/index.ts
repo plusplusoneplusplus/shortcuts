@@ -357,7 +357,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // store + queue bridge live) after the queue infra is created; the late-bound
     // getter passed to createQueueInfrastructure reads this once routes register.
     let sendMessageCapability: import('./llm-tools/send-to-conversation-tool').SendMessageFn | undefined;
-    let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-client').BrowserControlRuntime | undefined) | undefined;
+    let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
     // Forward declaration — the in-process Ralph launch behind

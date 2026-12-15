@@ -34,13 +34,7 @@ import {
     RalphWorkflowPane,
     type RalphSessionView,
 } from '../../../src/react/features/chat/RalphWorkflowPane';
-import type {
-    ParsedProgressSection,
-    RalphFinalCheckRecord,
-    RalphIterationRecord,
-    RalphLoopRecord,
-    RalphSessionRecord,
-} from '@plusplusoneplusplus/coc-client';
+import type { ParsedProgressSection, RalphFinalCheckRecord, RalphIterationRecord, RalphLoopRecord, RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 // Default feature flags: RALPH_MULTI_LOOP off so existing tests are unaffected.
 vi.mock('../../../src/react/featureFlags', () => ({

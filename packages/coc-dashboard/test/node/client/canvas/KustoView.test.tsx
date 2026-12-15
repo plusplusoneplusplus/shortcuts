@@ -21,7 +21,7 @@ vi.mock('../../../../src/react/api/cocClient', () => {
 });
 
 import { KustoView, parseKustoContent, buildKustoAskAiMessage, isRunShortcut } from '../../../../src/react/features/canvas/KustoView';
-import type { KustoCanvasState } from '@plusplusoneplusplus/coc-client';
+import type { KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
 
 function makeCanvas(state: Partial<KustoCanvasState>, overrides: Record<string, unknown> = {}) {
     const full: KustoCanvasState = {

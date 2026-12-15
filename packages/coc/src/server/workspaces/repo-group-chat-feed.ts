@@ -17,17 +17,10 @@ import { createHash } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getProcessInfo, toQueueProcessId, type ProcessHead } from '@plusplusoneplusplus/forge';
-import type {
-    RepoGroupChatArchivedFilter,
-    RepoGroupChatCounts,
-    RepoGroupChatFeedQuery,
-    RepoGroupChatFeedResponse,
-    RepoGroupChatSource,
-    RepoGroupChatStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatArchivedFilter, RepoGroupChatCounts, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse, RepoGroupChatSource, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process-history-item';
 import type { RepoGroupMember } from './repo-group-workspace';
-import { getTaskDef } from '@plusplusoneplusplus/coc-client';
+import { getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const REPO_GROUP_CHAT_STATUSES: readonly RepoGroupChatStatus[] = ['running', 'queued', 'completed', 'failed', 'cancelled'];
 const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'] as const;

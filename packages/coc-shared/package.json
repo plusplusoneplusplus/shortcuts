@@ -56,6 +56,9 @@
       ],
       "chat/visible-prompt-text": [
         "dist/chat/visible-prompt-text.d.ts"
+      ],
+      "coc": [
+        "dist/coc/index.d.ts"
       ]
     }
   },
@@ -131,6 +134,10 @@
     "./chat/visible-prompt-text": {
       "types": "./dist/chat/visible-prompt-text.d.ts",
       "default": "./dist/chat/visible-prompt-text.js"
+    },
+    "./coc": {
+      "types": "./dist/coc/index.d.ts",
+      "default": "./dist/coc/index.js"
     }
   },
   "files": [
@@ -147,7 +154,8 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@plusplusoneplusplus/coc-core": "^0.1.0"
+    "@plusplusoneplusplus/coc-core": "^0.1.0",
+    "tldts": "^7.4.19"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

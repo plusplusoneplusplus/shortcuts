@@ -14,14 +14,7 @@ import {
     type QueueSubmitDependencies,
     type WorkspaceRow,
 } from '../../src/commands/queue';
-import type {
-    EnqueueTaskRequest,
-    EnqueueTaskResponse,
-    QueueHistoryResponse,
-    QueueListResponse,
-    QueueTaskResponse,
-    QueueTaskSummary,
-} from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueTaskResponse, QueueTaskSummary } from '@plusplusoneplusplus/coc-shared/coc';
 
 function memoryWritable() {
     let output = '';

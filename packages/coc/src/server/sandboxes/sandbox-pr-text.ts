@@ -6,7 +6,7 @@
  * branch's commit subjects, then to the sandbox title.
  */
 
-import type { SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
 import { invokeOneShotAI, type OneShotAIResult } from '../core/one-shot-ai';
 
 /** Max diff characters sent to the model; commits and the file list are always sent. */

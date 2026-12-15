@@ -4,7 +4,7 @@
  * from command handlers.
  */
 
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { WipeDataCommandOptions } from './wipe-data';
 import type { ServeCommandOptions } from '../server/types';
 

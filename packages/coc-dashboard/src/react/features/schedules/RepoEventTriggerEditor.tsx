@@ -1,16 +1,5 @@
 import { useState } from 'react';
-import {
-    REPO_EVENT_ACTIONS,
-    REPO_EVENT_FILTER_FIELDS,
-    REPO_EVENT_FILTER_OPS,
-    MAX_REPO_EVENT_TRIGGERS,
-    MAX_REPO_EVENT_FILTERS,
-    parseRepoEventTriggers,
-    type RepoEventFilterField,
-    type RepoEventFilterOp,
-    type RepoEventKind,
-    type RepoEventTrigger,
-} from '@plusplusoneplusplus/coc-client';
+import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MAX_REPO_EVENT_TRIGGERS, MAX_REPO_EVENT_FILTERS, parseRepoEventTriggers, type RepoEventFilterField, type RepoEventFilterOp, type RepoEventKind, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
 
 /** Editor labels for event kinds; the chip text comes from describeRepoEventTrigger. */

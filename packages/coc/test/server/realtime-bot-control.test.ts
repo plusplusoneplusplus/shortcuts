@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { GitOpsStore, RepoQueueRegistry, SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-client';
+import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
 import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } from '../../src/server/streaming/websocket';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';

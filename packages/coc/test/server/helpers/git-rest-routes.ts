@@ -10,7 +10,7 @@
 
 import { createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
 import { CompareBase, GitRunError, GitService, createGitFacade } from '@plusplusoneplusplus/coc-api';
-import type { GitRangeBase } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBase } from '@plusplusoneplusplus/coc-shared/coc';
 import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
 import { registerGitService, type GitServiceDeps } from '../../../src/server/rpc/git-service';

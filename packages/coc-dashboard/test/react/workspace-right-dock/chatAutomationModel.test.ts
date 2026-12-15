@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildChatAutomation,
     buildWorkspaceWatchers,

@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { copyImageToClipboard } from '../../utils/format';

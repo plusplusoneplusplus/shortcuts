@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentProviderQuotaIndicator as AgentProviderQuotaIndicator } from '../../../src/react/shared/AgentProviderQuotaIndicator';
 

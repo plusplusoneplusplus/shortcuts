@@ -7,14 +7,7 @@
  * streaming, and tools.
  */
 
-import type {
-    ChoiceDecisionQuestion,
-    DecisionBackendName,
-    DecisionErrorCode,
-    DecisionResponse,
-    NoulDecisionQuestion,
-    ScoreDecisionQuestion,
-} from '@plusplusoneplusplus/coc-client';
+import type { ChoiceDecisionQuestion, DecisionBackendName, DecisionErrorCode, DecisionResponse, NoulDecisionQuestion, ScoreDecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type ValidatedDecisionQuestion =
     | (NoulDecisionQuestion & { id: string })

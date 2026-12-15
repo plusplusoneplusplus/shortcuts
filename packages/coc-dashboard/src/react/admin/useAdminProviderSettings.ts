@@ -8,12 +8,7 @@
  * validation, and API calls live here.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-    AdminAutoProviderRoutingConfig,
-    AdminDefaultProvider,
-    AgentProvidersQuotaResponse,
-    ProviderInstallStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { AdminAutoProviderRoutingConfig, AdminDefaultProvider, AgentProvidersQuotaResponse, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
 import { providerQuotaApi } from '../api/providerQuota';

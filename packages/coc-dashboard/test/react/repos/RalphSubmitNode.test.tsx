@@ -10,7 +10,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { RalphSubmitNode } from '../../../src/react/features/chat/RalphSubmitNode';
-import type { RalphSubmitRecord } from '@plusplusoneplusplus/coc-client';
+import type { RalphSubmitRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 function makeSubmit(overrides: Partial<RalphSubmitRecord> = {}): RalphSubmitRecord {
     return {

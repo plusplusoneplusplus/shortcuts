@@ -19,7 +19,7 @@ import type { FileChange } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { createGitRangeContextDragPayload, writePointerContextDragData } from '../../chat/sessionContextDrag';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitApi } from '../../../api/git';
 
 export interface BranchRangeInfo {

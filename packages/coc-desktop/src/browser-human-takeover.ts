@@ -1,4 +1,4 @@
-import type { BrowserTakeoverState } from '@plusplusoneplusplus/coc-client';
+import type { BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** One in-memory conversation turn; pending operations stay outside the engine queues. */
 export class BrowserHumanTakeover {

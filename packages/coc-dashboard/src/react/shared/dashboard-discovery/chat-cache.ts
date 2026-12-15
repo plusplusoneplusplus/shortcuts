@@ -1,4 +1,4 @@
-import type { DashboardChatSearchResult, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatSearchResult, DashboardWorkspaceTarget } from '@plusplusoneplusplus/coc-shared/coc';
 
 type Conversations = DashboardChatSearchResult['conversations'];
 const prefix = 'coc-dashboard-chat-cache:';

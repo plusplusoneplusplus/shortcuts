@@ -3,7 +3,7 @@
  * for drag-reordering the Pinned section.
  */
 import { describe, it, expect } from 'vitest';
-import type { PinOrderEntry } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     PINNED_REORDER_MIME,
     PINNED_REORDER_DRAG_KIND,

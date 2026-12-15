@@ -14,7 +14,7 @@ import { useScriptTemplates, type ScriptTemplate } from '../features/templates/h
 import { getSpaCocClient } from '../api/cocClient';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import { queueApi } from '../api/queue';
 

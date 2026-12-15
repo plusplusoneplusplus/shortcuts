@@ -9,7 +9,7 @@
  * for execution tracking.
  */
 
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Status & Source Enums

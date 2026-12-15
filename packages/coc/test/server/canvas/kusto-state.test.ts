@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_KUSTO_ROWS } from '@plusplusoneplusplus/coc-client';
+import { MAX_KUSTO_ROWS } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     createEmptyKustoState,
     parseKustoState,

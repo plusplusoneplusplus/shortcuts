@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '../src';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '../../src/coc';
 import {
   getFiniteQuotaTypes,
   getMostConstrainedProviderQuota,
@@ -7,7 +7,7 @@ import {
   getQuotaUsedPercent,
   getTightestFiniteQuotaType,
   getUnlimitedQuotaTypes,
-} from '../src';
+} from '../../src/coc';
 
 function quotaType(overrides: Partial<ProviderQuotaType> & { type: string }): ProviderQuotaType {
   return {

@@ -1,4 +1,4 @@
-import type { BrowserNavigationAnswer, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-client';
+import type { BrowserNavigationAnswer, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** A held agent navigation waiting for the user's answer in its conversation's chat. */
 export interface BrowserNavigationPromptEntry extends BrowserNavigationPrompt {

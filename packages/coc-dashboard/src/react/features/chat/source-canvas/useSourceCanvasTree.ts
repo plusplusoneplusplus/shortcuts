@@ -21,7 +21,7 @@
  * in-flight child fetch whose root has since changed.
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerTreeEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';

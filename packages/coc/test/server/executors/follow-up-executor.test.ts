@@ -28,7 +28,7 @@ import {
     prependChatModeDirective,
 } from '../../../src/server/executors/chat-mode-directive';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, buildChatStyleContext, setChatStylePromptOverridesProvider } from '../../../src/server/executors/chat-style-prompt';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
@@ -36,15 +36,12 @@ import { compactProcess } from '../../../src/server/processes/compact-process';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { normalizeChatModeOrDefault } from '../../../src/server/tasks/task-types';
-import {
-    STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
-    STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '@plusplusoneplusplus/coc-client';
+import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Mocks

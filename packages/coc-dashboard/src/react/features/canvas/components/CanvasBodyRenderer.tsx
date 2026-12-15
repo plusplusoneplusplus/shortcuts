@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-shared/coc';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from '../../../shared/file-path/browser-bridge';

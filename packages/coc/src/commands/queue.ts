@@ -1,12 +1,4 @@
-import type {
-    EnqueueTaskRequest,
-    EnqueueTaskResponse,
-    QueueHistoryResponse,
-    QueueListResponse,
-    QueueTaskSummary,
-    QueueTaskResponse,
-    QueueStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueTaskSummary, QueueTaskResponse, QueueStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import * as path from 'path';
 import { ChatService, createCocClient, createCocTransport, createQueueFacade, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

@@ -6,7 +6,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition';
 import { cn } from '../../ui';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getTightestFiniteQuotaType } from '../../shared/quotaUtils';
 
 export type QueuePauseOptions = { durationHours?: number; until?: number | string };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProcessGroupPin } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPin } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     getGroupPinKey,
     mergePinnedEntries,

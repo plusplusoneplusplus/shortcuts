@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { isChecklistToolName } from './checklist';
-import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -36,7 +36,7 @@ import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/to
 import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
 import { RelayRow } from './RelayRow';
 import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayItem } from './relayMessages';

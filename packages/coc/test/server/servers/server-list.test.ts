@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { create, toJson } from '@bufbuild/protobuf';
 import { capacityMessage, GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { createServerList, summarizeSandboxStatus } from '../../../src/server/servers/server-list';

@@ -38,7 +38,7 @@ import {
     normalizeChatModeOrDefault,
     resolveChatProvider,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatProvider } from '../tasks/task-types';
 import {
     ProcessMessageDeliveryService, emitDeliveryEvents,

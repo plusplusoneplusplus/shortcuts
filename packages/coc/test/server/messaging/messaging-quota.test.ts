@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatQuotaReply, readQuotaReply } from '../../../src/server/messaging/messaging-commands';
 import { quotaResultToProviderQuotaTypes } from '../../../src/server/agent-providers/quota-cache';
 

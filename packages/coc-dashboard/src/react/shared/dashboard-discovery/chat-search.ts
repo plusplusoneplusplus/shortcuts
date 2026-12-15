@@ -1,5 +1,5 @@
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
 import { getServerInfo } from '../../api/server';
 import { getDashboardTopology } from './topology';

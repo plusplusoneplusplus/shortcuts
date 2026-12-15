@@ -1,8 +1,4 @@
-import type {
-    WorkItemSyncConflictDetails,
-    WorkItemSyncConflictField,
-    WorkItemSyncConflictFieldDetail,
-} from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncConflictDetails, WorkItemSyncConflictField, WorkItemSyncConflictFieldDetail } from '@plusplusoneplusplus/coc-shared/coc';
 import type { WorkItem } from './types';
 import { parseGitHubWorkItemIssue } from './work-item-sync-github-issue';
 import { mapGitHubStateToWorkItemStatus } from './work-item-sync-github-mapping';
@@ -14,8 +10,8 @@ import {
     parseAzureBoardsTags,
 } from './work-item-sync-azure-boards-mapping';
 
-export { WORK_ITEM_SYNC_CONFLICT_CODE } from '@plusplusoneplusplus/coc-client';
-export type { WorkItemSyncConflictResolution } from '@plusplusoneplusplus/coc-client';
+export { WORK_ITEM_SYNC_CONFLICT_CODE } from '@plusplusoneplusplus/coc-shared/coc';
+export type { WorkItemSyncConflictResolution } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Provider-owned field values for a work item, normalized to display strings (or

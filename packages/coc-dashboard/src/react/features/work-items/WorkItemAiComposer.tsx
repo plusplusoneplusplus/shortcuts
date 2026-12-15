@@ -20,11 +20,7 @@ import { Button, cn, Spinner } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { isWorkItemsHierarchyEnabled } from '../../utils/config';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
-import type {
-    WorkItemAiGenerationResponse,
-    WorkItemAiDraftResult,
-    WorkItemType,
-} from '@plusplusoneplusplus/coc-client';
+import type { WorkItemAiGenerationResponse, WorkItemAiDraftResult, WorkItemType } from '@plusplusoneplusplus/coc-shared/coc';
 import { workItemsApi } from '../../api/workItems';
 
 // ─── Types ───────────────────────────────────────────────────────────────────

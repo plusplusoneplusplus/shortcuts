@@ -5,7 +5,7 @@
  * attributed label or the hover's hash link opens that commit.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { IMarkdownString } from 'monaco-editor';
 import {
     FILE_BLAME_OPEN_COMMIT_COMMAND,

@@ -9,7 +9,7 @@ import { useApp } from '../contexts/AppContext';
 import { useGlobalToast } from '../contexts/ToastContext';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
-import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
 import { tasksFiles } from '../api/tasksFiles';

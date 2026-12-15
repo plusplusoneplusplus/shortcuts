@@ -5,7 +5,7 @@
  * These live apart from the request hook so the presentational overlay can take
  * a controls object without importing the hook that imports the overlay.
  */
-import type { ExplorerContentSearchOptions } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentSearchOptions } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseGlobList, type ContentSearchModes } from '../explorer/types';
 
 /** Everything the user can set before pressing Enter. */

@@ -1,5 +1,5 @@
-import { getMostConstrainedProviderQuota } from '@plusplusoneplusplus/coc-client';
-import type { AgentProviderId } from '@plusplusoneplusplus/coc-client';
+import { getMostConstrainedProviderQuota } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AgentProvidersQuotaCache } from './quota-cache';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';

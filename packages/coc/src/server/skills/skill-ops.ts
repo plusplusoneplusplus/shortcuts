@@ -21,7 +21,7 @@ import {
     ExtensionKind, ExtensionSchema, ExtensionSetting, InstallAction, InstallResultSchema, SkillFolderStatus, SkillOrigin,
     type Extension, type InstallResult,
 } from '@plusplusoneplusplus/coc-api';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';

@@ -15,12 +15,7 @@ import {
     insertFolderAtTop,
     removeFolderFromList,
 } from '../../../src/react/features/chat/chat-folder-mutations';
-import {
-    MAX_CHAT_FOLDER_NAME_LENGTH,
-    clampChatFolderNameInput,
-    normalizeChatFolderColor,
-    normalizeChatFolderName,
-} from '@plusplusoneplusplus/coc-client';
+import { MAX_CHAT_FOLDER_NAME_LENGTH, clampChatFolderNameInput, normalizeChatFolderColor, normalizeChatFolderName } from '@plusplusoneplusplus/coc-shared/coc';
 
 function folder(id: string, overrides: Record<string, any> = {}): any {
     return {

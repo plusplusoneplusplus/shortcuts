@@ -3,7 +3,7 @@
  */
 
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isRalphTask } from '@plusplusoneplusplus/coc-client';
+import { isRalphTask } from '@plusplusoneplusplus/coc-shared/coc';
 
 // Re-exported so ChatListPane reads the server task rules through this one
 // module (one SPA -> server import instead of two).

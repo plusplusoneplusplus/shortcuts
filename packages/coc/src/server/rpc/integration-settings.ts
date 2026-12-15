@@ -5,7 +5,7 @@
 
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import type { SettingService } from '@plusplusoneplusplus/coc-api';
-import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { addBrowserApprovedSite, readBrowserApprovedSites, removeBrowserApprovedSite } from '../llm-tools/browser-navigation-approval';
 import { readProvidersConfig, writeProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 

@@ -26,7 +26,7 @@ import { buildWorkItemHash, buildWorkItemSessionHash, buildWorkItemCommitHash } 
 import { isWorkItemsHierarchyEnabled, isWorkItemsAiAuthoringEnabled } from '../../utils/config';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { WorkItemAiComposer } from './WorkItemAiComposer';
-import type { WorkItemSyncProvider, WorkItemTrackerKind } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncProvider, WorkItemTrackerKind } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
 import {
     WORK_ITEM_TRACKER_TABS,

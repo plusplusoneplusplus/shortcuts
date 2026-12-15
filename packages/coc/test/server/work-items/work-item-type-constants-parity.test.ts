@@ -10,10 +10,7 @@ import {
     ALLOWED_PARENT_TYPES as SERVER_ALLOWED_PARENT_TYPES,
     ALLOWED_CHILD_TYPES as SERVER_ALLOWED_CHILD_TYPES,
 } from '../../../src/server/work-items/types';
-import {
-    ALLOWED_PARENT_TYPES,
-    ALLOWED_CHILD_TYPES,
-} from '@plusplusoneplusplus/coc-client';
+import { ALLOWED_PARENT_TYPES, ALLOWED_CHILD_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('work item type constants parity (coc-client vs server)', () => {
     it('ALLOWED_PARENT_TYPES in coc-client matches the server definition', () => {

@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-client';
+import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
 
 const list = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', () => ({

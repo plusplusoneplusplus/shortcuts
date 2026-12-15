@@ -10,7 +10,7 @@
 
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { DownloadRecord, DownloadAction } from './browser-downloads';
-import type { BrowserCommandRequest, BrowserCommandResult } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommandRequest, BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserControlActivityEvent, BrowserNavigationCheckEvent } from './browser-control-command';
 import type { BrowserSiteInfoResult } from './browser-view-policy';
 import type { ExtensionCanvasGuestState } from './extension-canvas-host';
@@ -285,9 +285,9 @@ const browser = {
         framesSupported: true,
         richPasteSupported: true,
         humanTakeoverSupported: true,
-        takeover: (identity: import('@plusplusoneplusplus/coc-client').BrowserTakeoverState, action: 'take' | 'return' | 'stop', note?: string): Promise<void> => ipcRenderer.invoke(BROWSER_CONTROL_TAKEOVER_CHANNEL, identity, action, note),
+        takeover: (identity: import('@plusplusoneplusplus/coc-shared/coc').BrowserTakeoverState, action: 'take' | 'return' | 'stop', note?: string): Promise<void> => ipcRenderer.invoke(BROWSER_CONTROL_TAKEOVER_CHANNEL, identity, action, note),
         setTakeoverPolicy: (routingRef: string, enabled: boolean): Promise<void> => ipcRenderer.invoke(BROWSER_CONTROL_TAKEOVER_CHANNEL, { routingRef }, 'policy', enabled),
-        onTakeover: (callback: (state: import('@plusplusoneplusplus/coc-client').BrowserTakeoverState) => void) => subscribe(BROWSER_CONTROL_TAKEOVER_STATE_CHANNEL, callback),
+        onTakeover: (callback: (state: import('@plusplusoneplusplus/coc-shared/coc').BrowserTakeoverState) => void) => subscribe(BROWSER_CONTROL_TAKEOVER_STATE_CHANNEL, callback),
         bindScope: (workspaceId: string | null, sessionKey: string | null): Promise<{ ownerId: number }> =>
             ipcRenderer.invoke(BROWSER_CONTROL_SCOPE_CHANNEL, workspaceId, sessionKey),
         /** Keep a background workspace scope controllable while another one is selected; `null` drops it. */

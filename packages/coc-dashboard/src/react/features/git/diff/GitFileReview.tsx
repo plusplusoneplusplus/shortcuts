@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GitFileChange } from '@plusplusoneplusplus/coc-client';
+import type { GitFileChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { FileDiffPanel, type FileDiffPanelProps, type ReviewContentSearchTarget } from './FileDiffPanel';
 import { ReviewFiles, type ReviewFileRenderContext } from './ReviewFiles';
 export { NAV_DEFAULT_WIDTH, NAV_MIN_WIDTH, NAV_MAX_WIDTH, NAV_CONTENT_MIN, NAV_KEY_STEP, NAV_WIDTH_STORAGE_KEY } from './ReviewFiles';

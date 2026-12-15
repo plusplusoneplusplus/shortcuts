@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { Router } from '../../../src/react/layout/Router';
 import { resolveDashboardRoute, type RouteContext } from '../../../src/react/layout/dashboardRoutes';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';

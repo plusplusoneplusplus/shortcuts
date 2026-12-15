@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { AdminRow } from './adminControls';
-import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserSitesApi } from '../api/integrations';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 

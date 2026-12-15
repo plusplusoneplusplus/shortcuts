@@ -4,7 +4,7 @@
  * entry to a RepoItem; `repo-event-diff` turns pages into events.
  */
 
-import type { RepoEventKind } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventKind } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoItem } from './repo-event-diff';
 
 export type RepoSource =

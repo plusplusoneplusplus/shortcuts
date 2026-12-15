@@ -13,7 +13,7 @@
 
 import { chatReads } from '../../api/chatReads';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';

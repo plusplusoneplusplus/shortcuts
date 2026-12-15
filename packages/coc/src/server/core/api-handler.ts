@@ -29,7 +29,7 @@ import { registerBrowseHelperRoute } from '../workspaces/server-fs';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Bridge interface for executing follow-up messages on existing AI sessions.

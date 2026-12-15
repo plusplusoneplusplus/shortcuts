@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { CocClient, GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { RailOutgoingCommits } from '../../../src/react/features/repo-detail/RailOutgoingCommits';
 import { RailHoverPreview } from '../../../src/react/features/repo-detail/RailHoverPreview';
 import { TOOLTIP_SHOW_DELAY_MS, TOOLTIP_HIDE_DELAY_MS } from '../../../src/react/features/git/commits/useCommitListGestures';

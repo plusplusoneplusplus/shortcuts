@@ -10,7 +10,7 @@
  * (e.g. a 409 for a dirty worktree), with the message left in `errors[id]`.
  */
 import { useCallback, useState } from 'react';
-import type { CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-client';
+import type { CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../repos/cloneRouting';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { gitApi } from '../api/git';

@@ -1,4 +1,4 @@
-import type { WorkItemSyncProvider, WorkItemTrackerKind, WorkItemTreeFilter } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncProvider, WorkItemTrackerKind, WorkItemTreeFilter } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type WorkItemTrackerViewKind = 'local' | 'remote';
 export type WorkItemRemoteProviderFilter = 'all' | WorkItemSyncProvider;

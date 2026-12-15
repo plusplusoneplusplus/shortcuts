@@ -28,7 +28,7 @@ import {
     type RepoGroupMember,
 } from './repoGroupService';
 import { getRepositoryApiErrorMessage } from './repositoryService';
-import type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 import { useRepoGroupAccess } from './useRepoGroupAccess';
 import { getRepoGroupWriterConflicts } from './repoGroupAccess';
 import { RepoGroupAccessStatus } from './RepoGroupAccessStatus';

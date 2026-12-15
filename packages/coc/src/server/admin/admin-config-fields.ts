@@ -6,13 +6,8 @@
  * entry in admin-setting-definitions.ts instead.
  */
 
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    applyAdminSettingValue,
-    validateAdminSettingValue,
-    type AdminConfigFieldRuntime,
-} from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, applyAdminSettingValue, validateAdminSettingValue, type AdminConfigFieldRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type { AdminConfigFieldRuntime };
 

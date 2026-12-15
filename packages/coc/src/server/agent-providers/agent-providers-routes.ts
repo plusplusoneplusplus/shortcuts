@@ -16,7 +16,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import type {
     CopilotSDKService,
@@ -28,7 +28,7 @@ import type {
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
 
 export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {

@@ -25,7 +25,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useMobileWorkspacePane } from '../repo-detail/mobileWorkspacePane';

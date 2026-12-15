@@ -7,26 +7,7 @@
  * a test hands in has no `tasks` fake for the call.
  */
 
-import type {
-  ArchiveTaskRequest,
-  ArchiveTaskResponse,
-  CreateTaskRequest,
-  CreateTaskResponse,
-  DeleteTaskRequest,
-  MoveTaskRequest,
-  MoveTaskResponse,
-  TaskContentResponse,
-  TaskFolder,
-  TaskSettings,
-  TaskSettingsUpdate,
-  TaskTreeOptions,
-  UndoArchiveResponse,
-  UndoArchiveStatusResponse,
-  UpdateTaskRequest,
-  UpdateTaskResponse,
-  WriteTaskContentRequest,
-  WriteTaskContentResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { ArchiveTaskRequest, ArchiveTaskResponse, CreateTaskRequest, CreateTaskResponse, DeleteTaskRequest, MoveTaskRequest, MoveTaskResponse, TaskContentResponse, TaskFolder, TaskSettings, TaskSettingsUpdate, TaskTreeOptions, UndoArchiveResponse, UndoArchiveStatusResponse, UpdateTaskRequest, UpdateTaskResponse, WriteTaskContentRequest, WriteTaskContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 
 function workspacePath(workspaceId: string, suffix: string): string {

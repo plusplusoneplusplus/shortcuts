@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-client';
+import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';

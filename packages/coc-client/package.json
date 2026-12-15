@@ -20,7 +20,7 @@
     "test:contract": "vitest run test/contract"
   },
   "dependencies": {
-    "tldts": "^7.4.19"
+    "@plusplusoneplusplus/coc-shared": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

@@ -7,7 +7,7 @@
  * PUT. A stale save reloads the pad and keeps the user's draft open in the editor.
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-client';
+import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { copyToClipboard } from '../../../utils/format';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import type { ChatPadSaveResult } from './useChatPad';

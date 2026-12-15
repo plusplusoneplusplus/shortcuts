@@ -5,7 +5,7 @@
  */
 
 import type { AIProcess, ProcessFilter, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process-history-item';
 import { projectProcessIndexBotControl } from './bot-control-read-model';
 import { projectQueueJobModes } from '../shared/queue-job-mode';

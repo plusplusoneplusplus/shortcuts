@@ -5,4 +5,4 @@
  * The patterns live in coc-client so the server's usage-limit auto-retry
  * agrees with this highlight.
  */
-export { isUsageLimitError as isQuotaFailure } from '@plusplusoneplusplus/coc-client';
+export { isUsageLimitError as isQuotaFailure } from '@plusplusoneplusplus/coc-shared/coc';

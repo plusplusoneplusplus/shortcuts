@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
-import { ALLOWED_PARENT_TYPES } from '@plusplusoneplusplus/coc-client';
+import { ALLOWED_PARENT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { resolveWorkItemOriginId } from './workItemOriginScope';

@@ -159,7 +159,7 @@ vi.mock('../../../src/react/ui/RenameDialog', () => ({
 }));
 
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
-import { MAX_CHAT_FOLDER_NAME_LENGTH } from '@plusplusoneplusplus/coc-client';
+import { MAX_CHAT_FOLDER_NAME_LENGTH } from '@plusplusoneplusplus/coc-shared/coc';
 
 function makeChat(overrides: Record<string, any> = {}) {
     return {

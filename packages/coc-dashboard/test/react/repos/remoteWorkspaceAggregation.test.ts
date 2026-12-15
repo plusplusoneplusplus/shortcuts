@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RemoteServer, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServer, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -91,7 +91,7 @@ import {
     remoteQueueStatusFromRepo,
     tagRemoteWorkspaces,
 } from '../../../src/react/repos/remoteWorkspaceAggregation';
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     _resetRemoteWorkspaceCache,
     loadRemoteWorkspaceCache,

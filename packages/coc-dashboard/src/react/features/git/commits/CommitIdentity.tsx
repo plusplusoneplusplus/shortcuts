@@ -1,4 +1,4 @@
-import type { GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** SHA stays visible while the subject truncates in both Git and rail rows. */
 export function CommitIdentity({ commit, unpushed = false }: {

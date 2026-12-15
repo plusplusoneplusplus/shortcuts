@@ -3,7 +3,7 @@ import type {
   AdminImportPreviewResponse,
   AdminImportResponse,
   AdminTokenResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocRequestOptions, NormalizedCocClientOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl } from '../url';
 

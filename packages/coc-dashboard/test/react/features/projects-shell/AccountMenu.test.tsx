@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { AccountMenuView, buildUsageRows, usageErrorDetail, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');

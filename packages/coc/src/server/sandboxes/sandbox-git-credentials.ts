@@ -13,7 +13,7 @@
  */
 
 import type { AccountContext } from '@plusplusoneplusplus/coc-git-providers';
-import type { SandboxHostAuth } from '@plusplusoneplusplus/coc-client';
+import type { SandboxHostAuth } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitCredentialSource } from '@plusplusoneplusplus/coc-sandboxes';
 import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { gitAuthHeader } from '../accounts/git-credentials';

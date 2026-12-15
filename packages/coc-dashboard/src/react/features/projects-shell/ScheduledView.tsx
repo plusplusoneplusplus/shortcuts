@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
 import type { ArtifactSource } from './ArtifactsView';

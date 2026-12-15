@@ -16,7 +16,7 @@ import { RALPH_DEFAULT_MAX_ITERATIONS } from '../preferences-handler';
 import type { GitWorktreeService } from '../worktree/worktree-service';
 
 import type { SessionCategory } from '@plusplusoneplusplus/forge';
-import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface ExecuteWorkItemOptions {
     /** Model override for the AI task. */

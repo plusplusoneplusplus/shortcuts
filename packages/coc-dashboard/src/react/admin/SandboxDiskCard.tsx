@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SandboxCapabilities, SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import type { SandboxCapabilities, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { sandboxesApi } from '../api/sandboxes';

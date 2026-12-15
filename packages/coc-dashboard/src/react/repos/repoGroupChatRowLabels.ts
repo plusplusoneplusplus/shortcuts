@@ -3,7 +3,7 @@
  * list (canvas option B): the plain repo prefix shown before member chat titles,
  * the Pinned section, and the per-row unread rule.
  */
-import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
 
 /** Prefixes longer than this are shortened when the short form stays unique. */

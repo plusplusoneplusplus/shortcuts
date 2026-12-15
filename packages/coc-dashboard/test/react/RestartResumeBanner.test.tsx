@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { readPendingRestartResume, type RestartResumeState } from '@plusplusoneplusplus/coc-client';
+import { readPendingRestartResume, type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { RestartResumeBanner } from '../../src/react/features/chat/RestartResumeBanner';
 
 const state: RestartResumeState = {

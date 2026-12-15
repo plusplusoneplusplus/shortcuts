@@ -9,7 +9,7 @@ import {
     ChatBotControlSchema, ChatListDetailSchema, ChatRalphInfoSchema, ChatTaskGroupSchema,
     type ChatListDetail,
 } from '@plusplusoneplusplus/coc-api';
-import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessHistoryItem } from '../shared/process-history-item';
 import type { PinnedChatEntry } from '../processes/repo-chat-history-ops';
 

@@ -13,18 +13,8 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createRalphFacade } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    RalphContinueRequest,
-    RalphContinueResponse,
-    RalphInputSubmitRequest,
-    RalphNewLoopResponse,
-    RalphResumeRequest,
-    RalphResumeResponse,
-    RalphSessionResponse,
-    RalphStopResponse,
-    RalphSubmitPrResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { RalphContinueRequest, RalphContinueResponse, RalphInputSubmitRequest, RalphNewLoopResponse, RalphResumeRequest, RalphResumeResponse, RalphSessionResponse, RalphStopResponse, RalphSubmitPrResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

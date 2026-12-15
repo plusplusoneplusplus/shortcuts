@@ -7,7 +7,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AgentSelectorChip } from '../../../../src/react/features/chat/AgentSelectorChip';
 import { FloatingDialog } from '../../../../src/react/ui/FloatingDialog';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 const COPILOT: AgentProviderStatus = {
     id: 'copilot',

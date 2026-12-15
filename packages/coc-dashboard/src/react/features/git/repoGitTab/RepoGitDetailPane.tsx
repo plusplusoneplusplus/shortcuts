@@ -24,7 +24,7 @@ import { WorkingTreeAllComments } from '../working-tree/WorkingTreeAllComments';
 import { WorkingTreeAllFilesDiff } from '../working-tree/WorkingTreeAllFilesDiff';
 import { WorkingChangesSummary } from '../working-tree/WorkingChangesSummary';
 import type { BranchRangeInfo } from '../branches/BranchChanges';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { HunkTarget, RightPanelView, WorkingTreeStage } from './types';
 
 export interface RepoGitDetailPaneProps {

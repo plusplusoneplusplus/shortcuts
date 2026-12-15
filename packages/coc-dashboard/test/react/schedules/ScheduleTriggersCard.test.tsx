@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { Schedule } from '@plusplusoneplusplus/coc-client';
+import type { Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 
 const schedulesApi = {
     events: vi.fn(),

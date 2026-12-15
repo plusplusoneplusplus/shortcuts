@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({

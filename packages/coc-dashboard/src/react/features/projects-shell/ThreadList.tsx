@@ -14,7 +14,7 @@ import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type Thre
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
-import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 
