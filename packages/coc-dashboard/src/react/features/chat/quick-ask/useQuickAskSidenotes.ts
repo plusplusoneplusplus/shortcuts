@@ -3,8 +3,7 @@
  *
  * Holds the merged list of persisted (`ready`) side-notes plus transient
  * optimistic items (`asking`/`error`), and exposes create/retry/delete. The
- * hook is a no-op (stable empty state, no network) when the admin
- * `features.quickAskSidenotes` flag is off or when process/workspace are
+ * hook is a no-op (stable empty state, no network) when process/workspace are
  * unknown, so it is always safe to call unconditionally.
  *
  * Every call goes to the workspace's OWN server (ChatService side-note RPCs).
@@ -15,7 +14,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuickAskSidenotesEnabled } from '../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { quickAskApi } from '../../../api/quickAsk';
@@ -94,7 +92,7 @@ export function useQuickAskSidenotes(
     const owner = useWorkspaceOwner(workspaceId);
     const client = useCocClient(workspaceId);
     const api = useCallback(() => quickAskApi(workspaceId!, owner ? client : undefined), [owner, client, workspaceId]);
-    const enabled = useQuickAskSidenotesEnabled() && !!processId && !!workspaceId;
+    const enabled = !!processId && !!workspaceId;
     const [items, setItems] = useState<ClientSideNote[]>([]);
     const hydratedFor = useRef<string | null>(null);
     // Always-current snapshot so callbacks can read the latest items without

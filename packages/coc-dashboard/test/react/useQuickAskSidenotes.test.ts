@@ -3,9 +3,6 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 
-vi.mock('../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => true,
-}));
 // The hook routes every call through the clone registry so a remote clone's
 // side-notes are written on ITS server, not the local data dir.
 vi.mock('../../src/react/repos/cloneRegistry', async original => ({

@@ -7,14 +7,12 @@ import { useEffect, useState } from 'react';
 import {
     DASHBOARD_CONFIG_UPDATED_EVENT,
     isBrowserFavoritesEnabled,
-    isBrowserTabShortcutsEnabled,
     isChatScopedBrowserTabsEnabled,
     isFileBlameEnabled,
     isFileHistoryEnabled,
 } from '../../../utils/config';
 
 export interface PanelFeatureFlags {
-    browserTabShortcutsEnabled: boolean;
     chatScopedBrowserTabs: boolean;
     browserFavoritesEnabled: boolean;
     fileHistoryEnabled: boolean;
@@ -23,7 +21,6 @@ export interface PanelFeatureFlags {
 
 function readPanelFeatureFlags(): PanelFeatureFlags {
     return {
-        browserTabShortcutsEnabled: isBrowserTabShortcutsEnabled(),
         chatScopedBrowserTabs: isChatScopedBrowserTabsEnabled(),
         browserFavoritesEnabled: isBrowserFavoritesEnabled(),
         fileHistoryEnabled: isFileHistoryEnabled(),

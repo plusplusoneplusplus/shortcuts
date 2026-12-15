@@ -34,7 +34,6 @@ export function useMobileScopePicker(model: Model) {
     };
 
     const renderPinToggle = (ref: { kind: 'repo' | 'group'; key: string }, label: string) => {
-        if (!model.pinnedScopesEnabled) return null;
         const pinned = model.isPinned(ref);
         return (
             <button

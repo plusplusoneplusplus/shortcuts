@@ -120,13 +120,6 @@ describe('QuickAskTurnLayer — ↩ Reply', () => {
         expect(screen.queryByTestId('quick-reply-popover')).toBeNull();
     });
 
-    it('hides Ask AI when side-notes are off but keeps Reply', async () => {
-        render(<Harness onReply={vi.fn()} askEnabled={false} />);
-        await raisePill();
-        expect(screen.getByTestId('quick-reply-pill')).toBeInTheDocument();
-        expect(screen.queryByTestId('quick-ask-pill')).toBeNull();
-    });
-
     it('shows the mic only when voice dictation is enabled', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: false });
         const { unmount } = render(<Harness onReply={vi.fn()} />);

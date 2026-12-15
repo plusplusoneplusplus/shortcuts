@@ -21,34 +21,11 @@ import {
     isSourceCanvasResolveError,
     resolveSourceCanvasTarget,
 } from '../features/chat/source-canvas/resolve';
-import { filePreviews } from '../api/filePreviews';
+import { PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
+import { fetchFilePreview } from './file-viewer/fetchFilePreview';
+import { base64Of } from '../features/chat/source-canvas/previewResponse';
 
-interface FilePreviewResponse {
-    type?: 'file';
-    path: string;
-    fileName: string;
-    lines: string[];
-    totalLines: number;
-    truncated: boolean;
-    language: string;
-}
-
-interface ImagePreviewResponse {
-    type: 'image';
-    path: string;
-    fileName: string;
-    mimeType: string;
-    content: string;
-    size: number;
-}
-
-interface ImageTooLargeResponse {
-    type: 'image-too-large';
-    fileName: string;
-    size: number;
-}
-
-type PreviewResponseData = FilePreviewResponse | ImagePreviewResponse | ImageTooLargeResponse;
+type PreviewResponseData = FilePreview;
 
 interface CacheEntry {
     data: PreviewResponseData | null;
@@ -121,8 +98,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
 
         setLoading(true);
         try {
-            const data = await filePreviews(getCocClientForWorkspace(resolved.wsId))
-                .previewWorkspaceFile(resolved.wsId, resolved.path) as PreviewResponseData;
+            const data = await fetchFilePreview(getCocClientForWorkspace(resolved.wsId), resolved.wsId, resolved.path);
             // Evict oldest if at capacity
             if (cache.size >= MAX_CACHE_ENTRIES) {
                 const oldest = cache.keys().next().value;
@@ -182,10 +158,10 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
 
     // Apply hljs highlighting for markdown preview
     useEffect(() => {
-        if (!preview || preview.type === 'image' || preview.type === 'image-too-large') return;
+        if (!preview || preview.kind === PreviewKind.IMAGE || preview.kind === PreviewKind.IMAGE_TOO_LARGE) return;
         if (!contentRef.current) return;
-        const filePreview = preview as FilePreviewResponse;
-        if (!isMarkdownFile(filePreview.fileName, filePreview.language)) return;
+        const filePreview = preview;
+        if (!isMarkdownFile(filePreview.name, filePreview.language)) return;
         const hljs = (window as any).hljs;
         if (hljs) {
             contentRef.current.querySelectorAll('pre code').forEach((block: Element) => {
@@ -200,8 +176,8 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
         if (!preview) return null;
 
         // Image preview
-        if (preview.type === 'image') {
-            const img = preview as ImagePreviewResponse;
+        if (preview.kind === PreviewKind.IMAGE) {
+            const img = preview;
             return (
                 <div className="file-preview-image-container">
                     {imgError ? (
@@ -211,30 +187,30 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                     ) : (
                         <img
                             className="file-preview-image"
-                            src={`data:${img.mimeType};base64,${img.content}`}
-                            alt={img.fileName}
+                            src={`data:${img.mimeType};base64,${base64Of(img.data)}`}
+                            alt={img.name}
                             onError={() => setImgError(true)}
                             data-testid="preview-image"
                         />
                     )}
                     <div className="file-preview-image-footer">
-                        <span>📄 {img.fileName}</span>
-                        <span className="text-[10px] text-[#848484]">{formatFileSize(img.size)}</span>
+                        <span>📄 {img.name}</span>
+                        <span className="text-[10px] text-[#848484]">{formatFileSize(Number(img.size))}</span>
                     </div>
                 </div>
             );
         }
 
         // Image too large
-        if (preview.type === 'image-too-large') {
-            const data = preview as ImageTooLargeResponse;
+        if (preview.kind === PreviewKind.IMAGE_TOO_LARGE) {
+            const data = preview;
             return (
                 <div className="file-preview-image-container">
                     <div className="file-preview-image-error" data-testid="image-too-large">
-                        📄 {data.fileName}
+                        📄 {data.name}
                         <br />
                         <span className="text-[10px] text-[#848484]">
-                            Image too large to preview ({formatFileSize(data.size)})
+                            Image too large to preview ({formatFileSize(Number(data.size))})
                         </span>
                     </div>
                 </div>
@@ -242,9 +218,9 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
         }
 
         // File preview (text/markdown)
-        const filePreview = preview as FilePreviewResponse;
+        const filePreview = preview;
 
-        if (isMarkdownFile(filePreview.fileName, filePreview.language)) {
+        if (isMarkdownFile(filePreview.name, filePreview.language)) {
             const mdContent = filePreview.lines.join('\n');
             const target = resolveTarget();
             const html = renderMarkdown(mdContent, {
@@ -260,7 +236,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
             );
         }
 
-        const hljsLang = getLanguageFromFileName(filePreview.fileName);
+        const hljsLang = getLanguageFromFileName(filePreview.name);
         const useHighlighting = hljsLang && hljsLang !== 'markdown' && filePreview.lines.length <= MAX_HIGHLIGHT_LINES;
         const highlightedLines = useHighlighting ? highlightBlock(filePreview.lines, hljsLang) : null;
 
@@ -296,7 +272,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
         );
     };
 
-    const isImageResponse = preview?.type === 'image' || preview?.type === 'image-too-large';
+    const isImageResponse = preview?.kind === PreviewKind.IMAGE || preview?.kind === PreviewKind.IMAGE_TOO_LARGE;
     const filePreview = (!isImageResponse && preview) ? preview as FilePreviewResponse : null;
 
     return (
@@ -327,7 +303,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                     {preview && !loading && !isImageResponse && (
                         <>
                             <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">{filePreview!.fileName}</span>
+                                <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">{filePreview!.name}</span>
                                 <span className="text-[10px] text-[#848484]">
                                     {filePreview!.lines.length} lines{filePreview!.truncated ? ` (${filePreview!.totalLines} total)` : ''}
                                 </span>

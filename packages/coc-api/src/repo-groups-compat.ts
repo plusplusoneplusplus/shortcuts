@@ -155,7 +155,7 @@ export function repoGroupDetailsJson(p: Project): RepoGroupDetailsJson {
         id: p.id,
         name: p.name,
         members: p.repos.map(memberJson),
-        ...(p.environmentId ? { runOn: { serverId: p.environmentId } } : {}),
+        ...(p.runServerId ? { runOn: { serverId: p.runServerId } } : {}),
         ...(p.projectChatId ? { orchestratorProcessId: p.projectChatId } : {}),
         ...(p.adoptedAt ? { adoptedAt: iso(p.adoptedAt) } : {}),
         ...(marks.length ? { threadMarks: Object.fromEntries(marks.map(([id, m]) => [id, { resolved: m.resolved, at: iso(m.markedAt) ?? '', ...(m.remindAt ? { remindAt: iso(m.remindAt) } : {}) }])) } : {}),
@@ -214,7 +214,7 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
             paths.push('repos');
             project.repos = patchedRepos(ids, updates.descriptions, updates.readOnly);
         }
-        if (updates.runOn !== undefined) { paths.push('environment_id'); project.environmentId = updates.runOn?.serverId ?? ''; }
+        if (updates.runOn !== undefined) { paths.push('run_server_id'); project.runServerId = updates.runOn?.serverId ?? ''; }
         if (updates.sandboxSetup !== undefined) {
             paths.push('sandbox_setup');
             project.sandboxSetup = Object.fromEntries(Object.entries(updates.sandboxSetup).map(([id, s]) =>
@@ -247,7 +247,7 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
                 name: request.name,
                 repoIds: request.members,
                 repos: patchedRepos(request.members, request.descriptions, request.readOnly).filter(r => r.description !== undefined || r.readOnly !== undefined),
-                environmentId: request.runOn?.serverId ?? '',
+                runServerId: request.runOn?.serverId ?? '',
             });
             const details = repoGroupDetailsJson(project!);
             const { repos } = await rpc.listRepos({ ids: [project!.id], all: true });

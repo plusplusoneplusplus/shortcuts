@@ -24,7 +24,7 @@ function env(over: MessageInitShape<typeof SavedEnvironmentSchema> = {}): SavedE
 }
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-const calls = (method: string) => mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith(`/coc.v1.EnvironmentService/${method}`));
+const calls = (method: string) => mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith(`/coc.v1.ProjectService/${method}`));
 const bodyOf = (method: string, i = 0) => {
     const body = (calls(method)[i][1] as RequestInit).body;
     return JSON.parse(typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array));
@@ -65,7 +65,7 @@ describe('EnvironmentsCard', () => {
     it('lists environments with what they hold and who uses them', async () => {
         render(<EnvironmentsCard />);
         await waitFor(() => expect(screen.getAllByTestId('environment-row')).toHaveLength(1));
-        expect(calls('ListSavedEnvironments')[0][0]).toBe('https://m.test/rpc/coc.v1.EnvironmentService/ListSavedEnvironments');
+        expect(calls('ListSavedEnvironments')[0][0]).toBe('https://m.test/rpc/coc.v1.ProjectService/ListSavedEnvironments');
         expect(screen.getByText('1 repo · 1 variable · 1 secret · used by 1 project')).toBeInTheDocument();
     });
 

@@ -38,8 +38,7 @@ import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-ite
 import { commandsFor } from '../commands';
 import { ExtensionService } from '../gen/coc/v1/extension_pb';
 import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
-import { EnvironmentService } from '../gen/coc/v1/environment_pb';
-import { createMockEnvironmentService, defaultMockEnvironments } from './mock-environments';
+import { createMockEnvironments, defaultMockEnvironments } from './mock-environments';
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
@@ -402,6 +401,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
+        ...createMockEnvironments(defaultMockEnvironments()),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
@@ -409,26 +409,26 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
             if (unknownRepo) {throw new ConnectError(`repos names ${unknownRepo.id}, which is not in repo_ids`, Code.InvalidArgument);}
-            if (req.environmentId && !store.data.environments.some(e => e.id === req.environmentId)) {
-                throw new ConnectError(`unknown environment ${req.environmentId}`, Code.InvalidArgument);
+            if (req.runServerId && !store.data.runServerIds.includes(req.runServerId)) {
+                throw new ConnectError(`unknown server ${req.runServerId}`, Code.InvalidArgument);
             }
             const repos = mockCreateProjectRepos(req.repoIds, req.repos, store.data.repos);
-            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, environmentId: req.environmentId, updatedAt: timestampFromDate(new Date()) });
+            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, runServerId: req.runServerId, updatedAt: timestampFromDate(new Date()) });
             store.data.projects.push(created);
             return { project: changedProject(created) };
         },
         updateProject: (req) => {
             if (!req.project) {throw new ConnectError('project is required', Code.InvalidArgument);}
             const target = store.project(req.project.id);
-            if (req.updateMask?.paths.includes('environment_id') && !store.data.environments.some(e => e.id === req.project!.environmentId)) {
-                throw new ConnectError(`unknown environment ${req.project.environmentId}`, Code.InvalidArgument);
+            if (req.updateMask?.paths.includes('run_server_id') && !store.data.runServerIds.includes(req.project.runServerId)) {
+                throw new ConnectError(`unknown server ${req.project.runServerId}`, Code.InvalidArgument);
             }
             const wasPinned = target.pinned;
             const before = clone(ProjectSchema, target);
             const paths = req.updateMask?.paths ?? [];
             if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
             const handled = applyMockProjectGroupMask(target, before, req.project, paths, store.data.repos);
-            applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p) && p !== 'sort_order') }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId', 'savedEnvironmentId']);
+            applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p) && p !== 'sort_order') }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'runServerId', 'savedEnvironmentId']);
             if (target.pinned !== wasPinned) {
                 // A pin or unpin lands the project on top of its new section.
                 projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
@@ -491,7 +491,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             delete repos[req.id];
             return {};
         },
-        listEnvironments: () => ({ environments: store.data.environments }),
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);
@@ -1180,7 +1179,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const settings = createMockSettingService(defaultMockSettingDefinitions(), () => store.data.repos.map(r => r.id));
     const extensions = createMockExtensionService(defaultMockExtensions(), skills);
-    const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
     // Change signals for the `changes` Watch target, from the store's own events.
     const changes = new ServerChangeFeed();
@@ -1206,7 +1204,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
         router.service(CommentService, comments);
         router.service(DocumentService, documents);
-        router.service(EnvironmentService, environments);
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
         router.service(FileService, files);
@@ -1226,7 +1223,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ChatService,
         CommentService,
         DocumentService,
-        EnvironmentService,
         EventService,
         ExtensionService,
         FileService,

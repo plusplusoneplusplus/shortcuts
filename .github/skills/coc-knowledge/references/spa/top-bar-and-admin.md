@@ -176,10 +176,8 @@ sections are reached with `selectOption('settings:appearance')`.
 
 ### Admin machine target
 
-With `features.adminMachineSwitch` (default on; an explicit false opts out) in
-the desktop shell, `AdminDialog` wraps `AdminPanel` in
-`AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). The flag is read once per open from
-the connected server. A machine `<select>` (status dot + name, aria-label "Machine to
+In the desktop shell, `AdminDialog` wraps `AdminPanel` in
+`AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). A machine `<select>` (status dot + name, aria-label "Machine to
 configure") in the Admin top bar lists the connected server first, then the connected
 server's registry (`servers.list()`, never the target's). Options show the name,
 credential-free connection hints for duplicate labels, and status text only for a
@@ -307,6 +305,6 @@ owning server. Changing owner clears the displayed snapshot, and an unresolved r
 shows its own error without falling through to page-origin quota. It links to
 `#admin/agents`; that Admin page follows the Admin machine target. An optional
 `railContainer` adds a collapsed-rail trigger sharing the same hook and dropdown
-(see [shell.md](shell.md), `features.railStatusActions`).
+(see [shell.md](shell.md)).
 
 The Teams and WhatsApp connection cards (`TeamsConnectionCard`, `WhatsAppConnectionCard`, `TeamsIc3StatusCard`) reach their server through `messagingFetch(target)` (`api/messagingConnections.ts`): it keeps the old `/messaging/{teams,whatsapp}/*` fetch shape and answers from MessagingService's connection RPCs (Get/UpdateMessagingConnection, StartMessagingSignIn, connection attempts, WhatsApp groups, channel binding). There are no `/api/messaging/*` HTTP routes.

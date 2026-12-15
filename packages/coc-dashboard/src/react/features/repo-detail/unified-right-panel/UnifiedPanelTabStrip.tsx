@@ -279,7 +279,7 @@ export interface UnifiedPanelTabStripProps {
     /** Put `id` before `beforeId`, or at the end of the permitted ordering. */
     onMove: (id: string, beforeId: string | null) => void;
     /**
-     * Ctrl/Cmd+1–9 numbering of the rendered web tabs (`features.browserTabShortcuts`);
+     * Ctrl/Cmd+1–9 numbering of the rendered web tabs;
      * `hintsVisible` shows the badges while the panel's platform modifier is held.
      */
     browserShortcuts?: { mac: boolean; hintsVisible: boolean } | null;
