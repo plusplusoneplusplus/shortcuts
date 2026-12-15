@@ -326,7 +326,8 @@ hidden. It is laid out like the Claude app and is UI only:
   or a backoff retry (no known end) stays Failed. The server sends it as
   `usageLimitRetryAt` on chat summaries/details and on sandbox chats/threads; clients never
   re-derive it, and an old server without the field shows Failed. The state is `limited`
-  ("Waiting", amber, "Retries at 9:07 AM" in the viewer's time zone) in the Inbox, Threads
+  ("Waiting", amber, "Retries at 9:07 AM" in the viewer's time zone, with day/date if not
+  today via `formatUsageLimitRetryTime`, shared with the retry banner) in the Inbox, Threads
   list, project card, Cmd+K and badge, and is not counted as needing attention. In the chat
   only `UsageLimitRetryBanner` shows (with Restart on <provider> in its `actions` slot): the
   usage-limit error reply, the partial-response notice and the red Task failed box are hidden

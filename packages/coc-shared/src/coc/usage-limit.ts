@@ -55,6 +55,14 @@ export function usageLimitWaitAt(
     return Number.isFinite(Date.parse(retry.firesAt)) ? retry.firesAt : undefined;
 }
 
+/** Retry clock in the viewer's time zone, including the day unless it is today. */
+export function formatUsageLimitRetryTime(firesAt: number, now: number): string {
+    const date = new Date(firesAt);
+    return new Date(now).toDateString() === date.toDateString()
+        ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 const USAGE_LIMIT_PATTERNS: readonly RegExp[] = [
     // Codex: "You've hit your usage limit. Upgrade to Pro … or try again in 2 days."
     /hit your usage limit/i,

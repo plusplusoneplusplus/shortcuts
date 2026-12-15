@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
-import { RunLocationKind, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
-import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
+import { RunLocationKind, SandboxChatSchema, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { sandboxChatJson, sandboxChatMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 describe('sandbox thread messages', () => {
+    it('carries the limit provider and retry time across a connected server, tolerating an older host', () => {
+        const chat = { processId: 'p', status: 'failed', usageLimitRetryAt: '2026-12-21T09:07:00.000Z', usageLimitProvider: 'claude' };
+        expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(chat))))).toEqual(chat);
+        expect(sandboxChatJson(sandboxChatMessage({ processId: 'p', status: 'failed' })).usageLimitProvider).toBeUndefined();
+    });
     const thread = {
         id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',
         state: 'started' as const, processId: 'p1', createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:00.000Z',

@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -336,9 +336,9 @@ export function usageLimitWaiting(retryAt: string | undefined): boolean {
     return !!retryAt && Number.isFinite(Date.parse(retryAt));
 }
 
-/** "Retries at 9:07 AM", in the viewer's own time zone. */
-export function usageLimitRetryLine(retryAt: string): string {
-    return `Retries at ${new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+/** Retry time, with the day for limits that do not end today. */
+export function usageLimitRetryLine(retryAt: string, now = Date.now()): string {
+    return `Retries at ${formatUsageLimitRetryTime(Date.parse(retryAt), now)}`;
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {

@@ -81,6 +81,8 @@ message SandboxChat {
   int32 open_decisions = 15;
   // Its latest run stopped on a usage limit and CoC retries it then.
   google.protobuf.Timestamp usage_limit_retry_at = 16;
+  // Provider whose limit stopped this run.
+  string usage_limit_provider = 17;
 }
 
 // An artifact a sandbox chat saved.

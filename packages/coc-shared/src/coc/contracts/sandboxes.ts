@@ -228,6 +228,8 @@ export interface SandboxChat {
     restartResumeAt?: string;
     /** Its latest run stopped on a usage limit and CoC retries it at this time (ISO); see `usageLimitWaitAt`. */
     usageLimitRetryAt?: string;
+    /** Provider whose limit stopped this run, supplied with usageLimitRetryAt. */
+    usageLimitProvider?: string;
     /** Artifacts the chat saved (write_artifact), newest first. */
     artifacts?: SandboxChatArtifact[];
 }

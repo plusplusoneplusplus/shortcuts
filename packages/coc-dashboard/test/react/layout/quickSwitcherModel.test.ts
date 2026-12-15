@@ -40,7 +40,7 @@ describe('buildQuickSwitcherItems', () => {
             { id: 'f', workspaceId: 'ws-1', status: 'failed' },
         ]);
         const w = items.find(i => i.key === 'chat:w');
-        expect(w?.detail).toMatch(/^Waiting · Retries at \d{1,2}:07/);
+        expect(w?.detail).toMatch(/^Waiting · Retries at .*:07/);
         expect(w?.attention).toBeUndefined();
         expect(items.find(i => i.key === 'chat:f')?.attention).toBe('Failed');
     });

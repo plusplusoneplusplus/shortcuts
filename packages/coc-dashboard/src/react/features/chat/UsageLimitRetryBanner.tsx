@@ -5,7 +5,7 @@
  * Cancel. Sending a message yourself also cancels the wait (server side).
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, type UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 import type { ChatProvider } from '../../utils/providerSelection';
 import { getProviderLabel } from './ProviderBadge';
@@ -31,14 +31,6 @@ export function formatWait(ms: number): string {
     return parts.join(' ');
 }
 
-function formatFireTime(firesAt: number, now: number): string {
-    const date = new Date(firesAt);
-    const sameDay = new Date(now).toDateString() === date.toDateString();
-    return sameDay
-        ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
 export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.now, actions }: UsageLimitRetryBannerProps) {
     const [, setTick] = useState(0);
     const [busy, setBusy] = useState<'retry' | 'cancel' | null>(null);
@@ -53,7 +45,7 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
     const current = now();
     const provider = getProviderLabel(state.provider as ChatProvider);
     const when = Number.isFinite(firesAt)
-        ? `at ${formatFireTime(firesAt, current)} (in ${formatWait(firesAt - current)})`
+        ? `at ${formatUsageLimitRetryTime(firesAt, current)} (in ${formatWait(firesAt - current)})`
         : 'when the limit resets';
     const detail = state.resetSource === 'backoff'
         ? `${provider} didn't say when the limit resets, so CoC will check again.`

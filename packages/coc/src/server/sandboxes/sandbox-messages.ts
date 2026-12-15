@@ -87,6 +87,7 @@ export function sandboxChatMessage(c: SandboxChat): SandboxChatMessage {
         parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
         endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
         liveStatus: c.liveStatus ?? '', resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt), usageLimitRetryAt: time(c.usageLimitRetryAt),
+        usageLimitProvider: c.usageLimitProvider ?? '',
         artifacts: (c.artifacts ?? []).map(artifactMessage),
     });
 }
@@ -271,6 +272,7 @@ export function sandboxChatJson(c: SandboxChatMessage): SandboxChat {
         ...(c.openDecisions ? { openDecisionCount: c.openDecisions } : {}),
         ...opt('lastReplyPreview', c.lastReplyPreview), ...opt('liveStatus', c.liveStatus),
         ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)), ...opt('usageLimitRetryAt', iso(c.usageLimitRetryAt)),
+        ...opt('usageLimitProvider', c.usageLimitProvider),
         ...artifactsJson(c.artifacts),
     };
 }

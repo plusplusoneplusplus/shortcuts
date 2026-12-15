@@ -119,8 +119,10 @@ export interface ThreadRunReport {
     link: RemoteProjectChat;
     /** The same run always has the same key. */
     key: string;
-    /** `waiting`: the run is still going but asks the user a question (ask_user). */
+    /** `waiting`: asks the user a question, or waits for a usage-limit retry. */
     outcome: 'completed' | 'failed' | 'cancelled' | 'waiting';
+    /** A display-only wait notice, not the run's final result. */
+    usageLimitRetry?: { firesAt: string; provider?: string };
     /** The run's final reply, else its latest reply preview or start error. */
     summary: string;
     reason?: string;
@@ -677,8 +679,18 @@ export class RemoteProjectChats {
                 serverIdentity: host.serverIdentity,
             }, sandbox);
         }
-        // A restart or a usage limit cut this run off and its host retries it: not the run's outcome yet.
-        if (chat.status === 'failed' && (chat.restartResumeAt || chat.usageLimitRetryAt)) return 'running';
+        if (chat.status === 'failed' && chat.usageLimitRetryAt) {
+            await this.deliverRun(link, {
+                key: `limit:${chat.endTime ?? chat.activityAt ?? chat.usageLimitRetryAt}`,
+                outcome: 'waiting',
+                summary: '',
+                usageLimitRetry: { firesAt: chat.usageLimitRetryAt, provider: chat.usageLimitProvider },
+                serverIdentity: host.serverIdentity,
+            }, sandbox);
+            return 'running';
+        }
+        // A restart cut this run off and its host retries it: not the run's outcome yet.
+        if (chat.status === 'failed' && chat.restartResumeAt) return 'running';
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
         if (key === link.reportKey) return;
@@ -706,7 +718,7 @@ export class RemoteProjectChats {
 
     private async deliverRun(
         link: StoredLink,
-        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity'>,
+        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry'>,
         sandbox?: SandboxInfo,
     ): Promise<void> {
         if (run.key === link.reportKey) return;

@@ -28,6 +28,7 @@ describe('sandbox chat lifecycle status', () => {
         const retry = { provider: 'codex', failedAt: '2026-12-14T01:00:00.000Z', firesAt: '2026-12-14T09:07:00.000Z', resetsAt: '2026-12-14T09:06:00.000Z', attempt: 1, wakeupId: 'w' };
         const waiting = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat', usageLimitRetry: retry }, startTime: new Date() } as AIProcess);
         expect(waiting.usageLimitRetryAt).toBe(retry.firesAt);
+        expect(waiting.usageLimitProvider).toBe('codex');
         const noEnd = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat', usageLimitRetry: { ...retry, resetsAt: undefined } }, startTime: new Date() } as AIProcess);
         expect(noEnd.usageLimitRetryAt).toBeUndefined();
         const cancelled = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat' }, startTime: new Date() } as AIProcess);

@@ -36,6 +36,17 @@ describe('UsageLimitRetryBanner', () => {
         expect(banner.textContent).toContain("didn't say when the limit resets");
     });
 
+    it('includes the same date as the status line for a weekly limit', async () => {
+        const { usageLimitRetryLine } = await import('../../src/react/features/projects-shell/projectsModel');
+        const retry = new Date(2026, 11, 18, 9, 7);
+        const now = new Date(2026, 11, 11, 8).getTime();
+        render(<UsageLimitRetryBanner state={{ ...state, firesAt: retry.toISOString() }}
+            onRetryNow={vi.fn()} onCancel={vi.fn()} now={() => now} />);
+        const formatted = retry.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        expect(screen.getByTestId('usage-limit-retry-banner').textContent).toContain(`at ${formatted}`);
+        expect(usageLimitRetryLine(retry.toISOString(), now)).toBe(`Retries at ${formatted}`);
+    });
+
     it('calls Retry now and Cancel, and shows a failure', async () => {
         const onRetryNow = vi.fn(async () => ({ ok: true }));
         const onCancel = vi.fn(async () => { throw new Error('No pending usage-limit retry'); });

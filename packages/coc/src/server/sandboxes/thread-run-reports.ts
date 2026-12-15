@@ -18,8 +18,8 @@
  *   held results post together once the wait ends: into the retry turn, or into
  *   the turn the user starts by writing or switching provider. Held results
  *   live only in memory: after a restart the report pass offers them again.
- * - A cancelled run, or a parent the user stopped, gets a display-only notice
- *   instead: it never wakes or resumes the parent.
+ * - A thread waiting out a usage limit, a cancelled run, or a parent the user
+ *   stopped gets a display-only notice: it never wakes or resumes the parent.
  * - The receipt is a hash of the exact parent, thread and run, so a retry
  *   after a crash or restart finds the earlier delivery instead of adding one.
  * - Links are built here from the thread's owning server identity; nothing in
@@ -44,6 +44,7 @@ export { threadRunSummary } from './thread-final-reply';
 
 const MAX_SUMMARY = 8_000;
 const MAX_NOTICE_SUMMARY = 1_000;
+const LIMIT_PROVIDER_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude', copilot: 'Copilot' };
 
 export function threadRunReceipt(report: ThreadRunReport): string {
     const { link } = report;
@@ -210,8 +211,17 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
     const posted = new Set<string>();
 
     const notice = async (report: ThreadRunReport, result: ThreadResultReport, receiptId: string): Promise<ThreadRunReportOutcome> => {
+        const retry = report.usageLimitRetry;
+        const provider = retry?.provider;
+        const label = provider ? (LIMIT_PROVIDER_LABELS[provider] ?? provider) : '';
+        // Persist an explicit UTC date, never the hosting machine's local clock.
+        const chatLink = result.links.find(link => link.startsWith('#'));
+        const content = retry ? [
+            `Thread ${JSON.stringify(result.title)} hit its ${label ? `${label} ` : ''}usage limit and retries on ${new Date(retry.firesAt).toUTCString()}.`,
+            ...(chatLink ? [`[Open the thread](${chatLink})`] : []),
+        ].join('\n\n') : threadResultNotice(result);
         const state = await deps.delivery.deliverNoticeOnce(report.projectId, report.parentProcessId, `${receiptId}-notice`,
-            threadResultNotice(result));
+            content);
         return state === 'delivered' ? { state: 'reported' } : { state: 'wait', reason: 'The chat is busy; the notice waits until it is idle.' };
     };
 
@@ -267,7 +277,7 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
         const result = buildThreadResult(report);
         const receiptId = threadRunReceipt(report);
         try {
-            if (report.outcome === 'cancelled') return await notice(report, result, receiptId);
+            if (report.usageLimitRetry || report.outcome === 'cancelled') return await notice(report, result, receiptId);
             const settings = deps.batching?.();
             if (posted.delete(receiptId) || (settings?.enabled && alreadyDelivered(parent, receiptId))) return { state: 'reported' };
             // A stopped parent is never resumed by a result: show it instead.

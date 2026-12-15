@@ -197,6 +197,48 @@ describe('thread run reports', () => {
         expect(parent.conversationTurns?.[0].content).toContain('Pull request (app): https://github.com/acme/app/pull/12');
     });
 
+    it.each(['codex', 'claude', 'copilot'])('posts one display-only %s limit notice per wait, also after a restart', async provider => {
+        const waiting = run({
+            outcome: 'waiting', key: 'limit:2026-12-14T01:00:00Z',
+            usageLimitRetry: { provider, firesAt: '2026-12-21T09:07:00Z' },
+        });
+        await report(waiting);
+        await report(waiting);
+        report = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) });
+        await report(waiting);
+        let parent = (await store.getProcess(ORCHESTRATOR))!;
+        expect(parent.conversationTurns).toHaveLength(1);
+        expect(parent.conversationTurns?.[0]).toMatchObject({ role: 'assistant', displayOnly: true });
+        expect(parent.conversationTurns?.[0].content).toContain(
+            `Thread "Fix login" hit its ${provider[0].toUpperCase() + provider.slice(1)} usage limit and retries on Mon, 21 Dec 2026 09:07:00 GMT.`);
+        expect(parent.conversationTurns?.[0].content).toContain('#chat-references/remote-identity/sandbox-sb1/queue_thread');
+        expect(queue.getAll()).toHaveLength(0);
+        expect(parent.pendingMessages ?? []).toHaveLength(0);
+        expect(bridge.steerProcess).not.toHaveBeenCalled();
+        expect(bridge.executeFollowUp).not.toHaveBeenCalled();
+
+        await report({ ...waiting, key: 'limit:2026-12-21T09:08:00Z' });
+        parent = (await store.getProcess(ORCHESTRATOR))!;
+        expect(parent.conversationTurns).toHaveLength(2);
+        expect(queue.getAll()).toHaveLength(0);
+        // The notice never consumes the real result.
+        await report(run());
+        await report(run());
+        expect(queue.getAll()).toHaveLength(1);
+        expect(queue.getAll()[0].payload.prompt).toContain(THREAD_RESULT_PREFIX);
+    });
+
+    it('defers a limit notice while the parent runs, then displays it without starting a turn', async () => {
+        const waiting = run({ outcome: 'waiting', key: 'limit:x', usageLimitRetry: { provider: 'codex', firesAt: '2026-12-21T09:07:00Z' } });
+        await store.updateProcess(ORCHESTRATOR, { status: 'running' });
+        expect(await report(waiting)).toMatchObject({ state: 'wait' });
+        expect((await store.getProcess(ORCHESTRATOR))?.conversationTurns ?? []).toHaveLength(0);
+        await store.updateProcess(ORCHESTRATOR, { status: 'failed' });
+        expect(await report(waiting)).toEqual({ state: 'reported' });
+        expect((await store.getProcess(ORCHESTRATOR))?.conversationTurns).toHaveLength(1);
+        expect(queue.getAll()).toHaveLength(0);
+    });
+
     it('waits while a notice would land in a running chat', async () => {
         await store.updateProcess(ORCHESTRATOR, { status: 'running' });
         expect(await report(run({ outcome: 'cancelled' }))).toMatchObject({ state: 'wait' });
