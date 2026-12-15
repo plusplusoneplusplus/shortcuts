@@ -179,12 +179,21 @@ function calls(turn: ChecklistTurn): ChecklistToolCall[] {
     return order.map(key => latest.get(key)!);
 }
 
-/** The latest checklist across the transcript, or null when the AI never kept one. */
+/**
+ * The latest checklist across the transcript, or null when the AI never kept
+ * one. A finished list belongs to the reply that made it: once a later reply
+ * starts, it no longer counts unless that reply writes its own. An unfinished
+ * list stays current.
+ */
 export function latestChecklist(turns: readonly ChecklistTurn[]): Checklist | null {
     let list: Checklist | null = null;
     const tasks: Task[] = [];
     for (const turn of turns) {
         if (turn.role !== 'assistant') continue;
+        if (list && list.steps.every(step => step.status === 'done')) {
+            list = null;
+            tasks.length = 0;
+        }
         for (const call of calls(turn)) {
             const snapshot = checklistFromCall(call);
             if (snapshot) { list = snapshot; continue; }

@@ -559,6 +559,30 @@ describe('OpenCodeSDKService', () => {
             expect(chunks).toEqual(['Hello ', 'World!', '']);
         });
 
+        it('separates text parts of one reply streamed around a tool call', async () => {
+            const client = createMockClient();
+            const text = (id: string, delta: string) => ({
+                type: 'message.part.updated',
+                properties: { part: { type: 'text', id, sessionID: 'new-session-1', messageID: 'msg-1', text: 'x' }, delta },
+            });
+            client.session.prompt.mockResolvedValue({
+                data: { info: { id: 'msg-1', sessionID: 'new-session-1', role: 'assistant' }, parts: [] },
+            });
+            client.event.subscribe.mockResolvedValue({ stream: (async function* () {
+                yield text('p1', "I'll start");
+                yield text('p1', ' here.');
+                yield text('p2', 'No install');
+                yield text('p2', ' is running.');
+            })() });
+            stubSDKWithClient(client);
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'Hello', onStreamingChunk: (chunk) => chunks.push(chunk) });
+
+            expect(chunks.join('')).toBe("I'll start here.\n\nNo install is running.");
+            expect(result.response).toBe("I'll start here.\n\nNo install is running.");
+        });
+
         it('emits tool events from tool-invocation parts', async () => {
             const client = createMockClient();
             client.session.prompt.mockResolvedValue({

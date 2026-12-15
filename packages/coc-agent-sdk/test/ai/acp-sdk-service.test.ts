@@ -76,6 +76,13 @@ describe('AcpSDKService.sendMessage', () => {
         expect(chunks).toEqual(['Echo: ', 'hello', '']);
     });
 
+    it('separates notes written around a tool call without splitting a note', async () => {
+        const chunks: string[] = [];
+        const result = await service().sendMessage({ prompt: 'NOTES', onStreamingChunk: c => chunks.push(c) });
+        expect(chunks.join('')).toBe('First note.\n\nSecond note.');
+        expect(result.response).toBe('First note.\n\nSecond note.');
+    });
+
     it('passes model and effort to the agent through the spec args', async () => {
         const result = await service().sendMessage({ prompt: 'INFO', model: 'gpt-x', reasoningEffort: 'high' });
         expect(JSON.parse(result.response!).argv).toEqual(['--model', 'gpt-x', '--effort', 'high']);

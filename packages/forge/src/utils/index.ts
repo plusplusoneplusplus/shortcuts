@@ -74,4 +74,4 @@ export { compareVersions } from './version-compare';
 
 // Message preview cleaner
 export { computeMessagePreview, computeReplyPreview } from './message-preview';
-export { finalReplyText } from './final-reply';
+export { finalReplyText, latestNoteText } from './final-reply';
