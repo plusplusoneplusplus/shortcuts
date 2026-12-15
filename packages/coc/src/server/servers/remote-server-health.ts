@@ -37,7 +37,7 @@ export interface RemoteRestartResult {
 }
 
 /**
- * Ask a remote coc server to restart itself with AdminService.RestartServer.
+ * Ask a remote coc server to restart itself with ServerService.RestartServer.
  * The remote replies `200` *before* `process.exit`,
  * so a `2xx` here means the restart was accepted. Reaches the remote the same way
  * {@link checkRemoteServerHealth} does — a direct `fetch` against the resolved base
@@ -51,7 +51,7 @@ export async function requestRemoteServerRestart(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const res = await fetch(`${baseUrl}/rpc/coc.v1.AdminService/RestartServer`, {
+        const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/RestartServer`, {
             method: 'POST',
             headers: RPC_JSON_HEADERS,
             body: '{}',

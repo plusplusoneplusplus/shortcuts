@@ -1,11 +1,11 @@
 /**
  * Server info (ServerService.GetServer) and admin data operations
- * (AdminService), aimed at the same server, and through the same fetch, as
+ * (Server.data_stats, WipeData, RestartServer), aimed at the same server, and through the same fetch, as
  * the clone-aware `CocClient` the caller holds.
  */
 
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { AdminService, ServerService, type DataStats } from '@plusplusoneplusplus/coc-api';
+import { ServerService, type DataStats } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
@@ -95,11 +95,12 @@ export interface AdminApi {
 }
 
 export function adminApi(client: ClientLike): AdminApi {
-    const rpc = () => createRpcClient(AdminService, targetOf(client));
+    const rpc = () => createRpcClient(ServerService, targetOf(client));
     return {
         async getDataStats(options = {}) {
-            const res = await rpc().getDataStats({}, { signal: options.signal });
-            return { ...counts(res.stats), backend: res.backend, ...(res.dbPath ? { dbPath: res.dbPath } : {}) };
+            const { server } = await rpc().getServer({ readMask: { paths: ['data_stats'] } }, { signal: options.signal });
+            const res = server?.dataStats;
+            return { ...counts(res?.stats), backend: res?.backend ?? '', ...(res?.dbPath ? { dbPath: res.dbPath } : {}) };
         },
         async wipeData() {
             return counts((await rpc().wipeData({})).deleted);

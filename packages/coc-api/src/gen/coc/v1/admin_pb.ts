@@ -2,8 +2,8 @@
 // @generated from file coc/v1/admin.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/admin.proto.
  */
 export const file_coc_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvYWRtaW4ucHJvdG8SBmNvYy52MSK2AQoITG9nRW50cnkSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoFbGV2ZWwYAiABKA4yEC5jb2MudjEuTG9nTGV2ZWwSEQoJY29tcG9uZW50GAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSDwoHbWVzc2FnZRgFIAEoCRInCgZmaWVsZHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IksKEFdhdGNoTG9nc1JlcXVlc3QSIwoJbWluX2xldmVsGAEgASgOMhAuY29jLnYxLkxvZ0xldmVsEhIKCnNlc3Npb25faWQYAiABKAkiNgoRV2F0Y2hMb2dzUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLmNvYy52MS5Mb2dFbnRyeSIWChRSZXN0YXJ0U2VydmVyUmVxdWVzdCIXChVSZXN0YXJ0U2VydmVyUmVzcG9uc2UiFQoTR2V0RGF0YVN0YXRzUmVxdWVzdCK+AQoJRGF0YVN0YXRzEhEKCXByb2Nlc3NlcxgBIAEoAxISCgp3b3Jrc3BhY2VzGAIgASgDEg4KBnF1ZXVlcxgDIAEoAxIRCglzY2hlZHVsZXMYBCABKAMSDwoHZ2l0X29wcxgFIAEoAxIYChByZXBvX3ByZWZlcmVuY2VzGAYgASgDEhMKC3ByZWZlcmVuY2VzGAcgASgIEhcKD3ByZXNlcnZlZF9maWxlcxgIIAMoCRIOCgZlcnJvcnMYCSADKAkiWgoUR2V0RGF0YVN0YXRzUmVzcG9uc2USIAoFc3RhdHMYASABKAsyES5jb2MudjEuRGF0YVN0YXRzEg8KB2JhY2tlbmQYAiABKAkSDwoHZGJfcGF0aBgDIAEoCSIRCg9XaXBlRGF0YVJlcXVlc3QiNgoQV2lwZURhdGFSZXNwb25zZRIiCgdkZWxldGVkGAEgASgLMhEuY29jLnYxLkRhdGFTdGF0cyqhAQoITG9nTGV2ZWwSGQoVTE9HX0xFVkVMX1VOU1BFQ0lGSUVEEAASEwoPTE9HX0xFVkVMX1RSQUNFEAESEwoPTE9HX0xFVkVMX0RFQlVHEAISEgoOTE9HX0xFVkVMX0lORk8QAxISCg5MT0dfTEVWRUxfV0FSThAEEhMKD0xPR19MRVZFTF9FUlJPUhAFEhMKD0xPR19MRVZFTF9GQVRBTBAGMqoCCgxBZG1pblNlcnZpY2USQgoJV2F0Y2hMb2dzEhguY29jLnYxLldhdGNoTG9nc1JlcXVlc3QaGS5jb2MudjEuV2F0Y2hMb2dzUmVzcG9uc2UwARJMCg1SZXN0YXJ0U2VydmVyEhwuY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXF1ZXN0Gh0uY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXNwb25zZRJJCgxHZXREYXRhU3RhdHMSGy5jb2MudjEuR2V0RGF0YVN0YXRzUmVxdWVzdBocLmNvYy52MS5HZXREYXRhU3RhdHNSZXNwb25zZRI9CghXaXBlRGF0YRIXLmNvYy52MS5XaXBlRGF0YVJlcXVlc3QaGC5jb2MudjEuV2lwZURhdGFSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChJjb2MvdjEvYWRtaW4ucHJvdG8SBmNvYy52MSK2AQoITG9nRW50cnkSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoFbGV2ZWwYAiABKA4yEC5jb2MudjEuTG9nTGV2ZWwSEQoJY29tcG9uZW50GAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSDwoHbWVzc2FnZRgFIAEoCRInCgZmaWVsZHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IksKEFdhdGNoTG9nc1JlcXVlc3QSIwoJbWluX2xldmVsGAEgASgOMhAuY29jLnYxLkxvZ0xldmVsEhIKCnNlc3Npb25faWQYAiABKAkiNgoRV2F0Y2hMb2dzUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLmNvYy52MS5Mb2dFbnRyeSIWChRSZXN0YXJ0U2VydmVyUmVxdWVzdCIXChVSZXN0YXJ0U2VydmVyUmVzcG9uc2UivgEKCURhdGFTdGF0cxIRCglwcm9jZXNzZXMYASABKAMSEgoKd29ya3NwYWNlcxgCIAEoAxIOCgZxdWV1ZXMYAyABKAMSEQoJc2NoZWR1bGVzGAQgASgDEg8KB2dpdF9vcHMYBSABKAMSGAoQcmVwb19wcmVmZXJlbmNlcxgGIAEoAxITCgtwcmVmZXJlbmNlcxgHIAEoCBIXCg9wcmVzZXJ2ZWRfZmlsZXMYCCADKAkSDgoGZXJyb3JzGAkgAygJIhEKD1dpcGVEYXRhUmVxdWVzdCI2ChBXaXBlRGF0YVJlc3BvbnNlEiIKB2RlbGV0ZWQYASABKAsyES5jb2MudjEuRGF0YVN0YXRzKqEBCghMb2dMZXZlbBIZChVMT0dfTEVWRUxfVU5TUEVDSUZJRUQQABITCg9MT0dfTEVWRUxfVFJBQ0UQARITCg9MT0dfTEVWRUxfREVCVUcQAhISCg5MT0dfTEVWRUxfSU5GTxADEhIKDkxPR19MRVZFTF9XQVJOEAQSEwoPTE9HX0xFVkVMX0VSUk9SEAUSEwoPTE9HX0xFVkVMX0ZBVEFMEAZiBnByb3RvMw", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.LogEntry
@@ -130,19 +130,6 @@ export const RestartServerResponseSchema: GenMessage<RestartServerResponse> = /*
   messageDesc(file_coc_v1_admin, 4);
 
 /**
- * @generated from message coc.v1.GetDataStatsRequest
- */
-export type GetDataStatsRequest = Message<"coc.v1.GetDataStatsRequest"> & {
-};
-
-/**
- * Describes the message coc.v1.GetDataStatsRequest.
- * Use `create(GetDataStatsRequestSchema)` to create a new message.
- */
-export const GetDataStatsRequestSchema: GenMessage<GetDataStatsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 5);
-
-/**
  * @generated from message coc.v1.DataStats
  */
 export type DataStats = Message<"coc.v1.DataStats"> & {
@@ -199,40 +186,7 @@ export type DataStats = Message<"coc.v1.DataStats"> & {
  * Use `create(DataStatsSchema)` to create a new message.
  */
 export const DataStatsSchema: GenMessage<DataStats> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 6);
-
-/**
- * @generated from message coc.v1.GetDataStatsResponse
- */
-export type GetDataStatsResponse = Message<"coc.v1.GetDataStatsResponse"> & {
-  /**
-   * What WipeData would delete now.
-   *
-   * @generated from field: coc.v1.DataStats stats = 1;
-   */
-  stats?: DataStats | undefined;
-
-  /**
-   * Storage backend, for example "sqlite".
-   *
-   * @generated from field: string backend = 2;
-   */
-  backend: string;
-
-  /**
-   * Path of the database file, when it exists.
-   *
-   * @generated from field: string db_path = 3;
-   */
-  dbPath: string;
-};
-
-/**
- * Describes the message coc.v1.GetDataStatsResponse.
- * Use `create(GetDataStatsResponseSchema)` to create a new message.
- */
-export const GetDataStatsResponseSchema: GenMessage<GetDataStatsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 7);
+  messageDesc(file_coc_v1_admin, 5);
 
 /**
  * @generated from message coc.v1.WipeDataRequest
@@ -245,7 +199,7 @@ export type WipeDataRequest = Message<"coc.v1.WipeDataRequest"> & {
  * Use `create(WipeDataRequestSchema)` to create a new message.
  */
 export const WipeDataRequestSchema: GenMessage<WipeDataRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 8);
+  messageDesc(file_coc_v1_admin, 6);
 
 /**
  * @generated from message coc.v1.WipeDataResponse
@@ -264,7 +218,7 @@ export type WipeDataResponse = Message<"coc.v1.WipeDataResponse"> & {
  * Use `create(WipeDataResponseSchema)` to create a new message.
  */
 export const WipeDataResponseSchema: GenMessage<WipeDataResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 9);
+  messageDesc(file_coc_v1_admin, 7);
 
 /**
  * @generated from enum coc.v1.LogLevel
@@ -311,58 +265,4 @@ export enum LogLevel {
  */
 export const LogLevelSchema: GenEnum<LogLevel> = /*@__PURE__*/
   enumDesc(file_coc_v1_admin, 0);
-
-/**
- * AdminService covers this server's own administration: its log and
- * restarting it. Settings are on SettingService.
- *
- * @generated from service coc.v1.AdminService
- */
-export const AdminService: GenService<{
-  /**
-   * WatchLogs streams the log live: first the recent entries (oldest first,
-   * up to 200), then each new entry as it is written, and an empty message
-   * every 15 seconds so a client can tell the stream is alive.
-   *
-   * @generated from rpc coc.v1.AdminService.WatchLogs
-   */
-  watchLogs: {
-    methodKind: "server_streaming";
-    input: typeof WatchLogsRequestSchema;
-    output: typeof WatchLogsResponseSchema;
-  },
-  /**
-   * RestartServer restarts this CoC process; the call answers before it goes.
-   *
-   * @generated from rpc coc.v1.AdminService.RestartServer
-   */
-  restartServer: {
-    methodKind: "unary";
-    input: typeof RestartServerRequestSchema;
-    output: typeof RestartServerResponseSchema;
-  },
-  /**
-   * GetDataStats sizes the server's runtime data: what WipeData would delete,
-   * and the storage backend it lives in.
-   *
-   * @generated from rpc coc.v1.AdminService.GetDataStats
-   */
-  getDataStats: {
-    methodKind: "unary";
-    input: typeof GetDataStatsRequestSchema;
-    output: typeof GetDataStatsResponseSchema;
-  },
-  /**
-   * WipeData deletes all runtime data (chats, workspaces, queues, schedules,
-   * git ops, preferences). Config files are kept.
-   *
-   * @generated from rpc coc.v1.AdminService.WipeData
-   */
-  wipeData: {
-    methodKind: "unary";
-    input: typeof WipeDataRequestSchema;
-    output: typeof WipeDataResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_coc_v1_admin, 0);
 
