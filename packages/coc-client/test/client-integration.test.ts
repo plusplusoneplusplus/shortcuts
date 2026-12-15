@@ -68,7 +68,7 @@ describe('CocClient integration wiring', () => {
     });
 
     await client.request('/health');
-    await client.workspaces.list();
+    await client.request('/workspaces');
 
     expect(mock.requests.map(request => request.path)).toEqual([
       '/custom-api/health',
@@ -116,7 +116,7 @@ describe('CocClient integration wiring', () => {
 
     await client.request('/health');
     await client.notes.listChatBindings('repo-a');
-    await client.workspaces.list();
+    await client.request('/workspaces');
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([

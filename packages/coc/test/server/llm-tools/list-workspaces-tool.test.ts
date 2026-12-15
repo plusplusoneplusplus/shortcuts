@@ -19,6 +19,7 @@ import {
     type WorkspaceDirectoryEntry,
     type WorkspaceDirectoryOptions,
 } from '../../../src/server/servers/workspace-directory';
+import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
 
 type Ws = { id: string; name?: string; virtual?: boolean; rootPath?: string };
 
@@ -56,6 +57,7 @@ function makeDirectory(opts: Partial<WorkspaceDirectoryOptions> & { store: Proce
     return createWorkspaceDirectory({
         lastKnownCache: createCache<WorkspaceDirectoryEntry[]>({ namespace: 'test-last-known', immutable: true }),
         ...opts,
+        ...(opts.fetchImpl ? { fetchImpl: listReposOverRest(opts.fetchImpl) } : {}),
     });
 }
 

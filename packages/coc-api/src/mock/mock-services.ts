@@ -54,6 +54,7 @@ import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mo
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
+import { createMockRepos } from './mock-repos';
 import { createMockChatList } from './mock-chat-list';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
@@ -396,6 +397,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const project: ServiceImpl<typeof ProjectService> = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
+        ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
             const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(bySortOrder);
@@ -447,7 +449,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const picked = req.ids.length ? req.ids.flatMap(id => all.filter(r => r.id === id)) : all;
             // Mock git summary: every repo is a clean checkout of main.
             const git = (r: Repo) => create(RepoGitSchema, { isGitRepo: true, branch: 'main', upstream: 'origin/main', remoteUrl: r.remoteUrl });
-            return { repos: req.git ? picked.map(r => ({ ...clone(RepoSchema, r), git: git(r) })) : picked };
+            // `all`: every mock repo is a git checkout with a copyable path.
+            const full = (r: Repo) => req.all ? { ...clone(RepoSchema, r), isGitRepo: true, copyPath: r.copyPath || r.rootPath } : r;
+            return { repos: picked.map(full).map(r => req.git ? { ...clone(RepoSchema, r), git: git(r) } : r) };
         },
         createRepo: (req) => {
             const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
@@ -456,7 +460,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const known = store.data.repos.find(r => r.rootPath === rootPath);
             if (known) {return { repo: known };}
             const name = req.name.trim() || rootPath.slice(Math.max(rootPath.lastIndexOf('/'), rootPath.lastIndexOf('\\')) + 1) || rootPath;
-            const repo = create(RepoSchema, { id: store.id('repo'), name, rootPath });
+            if (req.id && store.data.repos.some(r => r.id === req.id)) {throw new ConnectError(`repo ${req.id} already exists`, Code.AlreadyExists);}
+            const repo = create(RepoSchema, { id: req.id || store.id('repo'), name, rootPath, color: req.color, remoteUrl: req.remoteUrl });
             store.data.repos.push(repo);
             repos[repo.id] = blankMockRepo(name, rootPath);
             return { repo };

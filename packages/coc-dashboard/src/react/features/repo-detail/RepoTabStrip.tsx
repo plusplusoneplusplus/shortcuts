@@ -33,6 +33,7 @@ import {
 } from './repoTabModel';
 import { useRepoTabSelection } from './useRepoTabSelection';
 import { useRepoTabOrdering } from './useRepoTabOrdering';
+import { workspacesApi } from '../../api/workspaces';
 
 // Re-export the navigation-model surface consumed by RepoDetail, TopBar, and the
 // tab-strip test suites, now sourced from the extracted kernel modules.
@@ -225,7 +226,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
 
     const handleRemove = async (repoId: string) => {
         if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
-        await getSpaCocClient().workspaces.delete(repoId);
+        await workspacesApi(getSpaCocClient()).delete(repoId);
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
         location.hash = '';
         onRefresh();

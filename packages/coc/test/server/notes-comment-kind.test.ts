@@ -18,6 +18,7 @@ import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-ur
 import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { safeRm } from '../helpers/safe-rm';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 type Res = { status: number; body: string };
@@ -41,6 +42,7 @@ function httpRequest(url: string, method = 'GET', data?: unknown): Promise<Res> 
 
 /** Comment URLs run over CommentService (the REST comment routes are gone). */
 function request(url: string, method = 'GET', data?: unknown): Promise<Res> {
+    if (isWorkspaceWireRequest(url, method)) {return workspaceRequest(url, { method, body: data });}
     const body = data === undefined ? undefined : JSON.stringify(data);
     if (isQueueWireRequest(url, method)) {return queueRequest(url, url, { method, body }) as Promise<Res>;}
     if (isCommentUrl(url)) {return commentRequest(url, { method, body });}

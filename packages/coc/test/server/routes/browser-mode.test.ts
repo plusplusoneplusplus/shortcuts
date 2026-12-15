@@ -5,7 +5,6 @@ import * as path from 'path';
 import { GitOpsStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
-import { registerApiWorkspaceRoutes } from '../../../src/server/routes/api-workspace-routes';
 import { prepareTaskForEnqueue } from '../../../src/server/routes/queue-enqueue';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { Route } from '../../../src/server/types';
@@ -34,7 +33,6 @@ describe('browser mode live config and durable owner-scoped activation', () => {
                 canvasEnabled: false, kustoEnabled: false, chatStyleSelectorEnabled: false,
                 chatProviderSwitchingEnabled: false, defaultChatStyle: 'default' }) };
         registerApiProcessRoutes(ctx);
-        registerApiWorkspaceRoutes(ctx);
         registerLlmToolsRpcRoutes(routes, { store, dataDir: dir, getLiveFeatureFlags: ctx.getLiveFeatureFlags });
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

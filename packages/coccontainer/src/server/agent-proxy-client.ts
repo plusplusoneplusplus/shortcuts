@@ -48,17 +48,18 @@ export class AgentProxyClient {
      * Buffered proxy — used by aggregation. Uses the WebSocket channel for
      * inbound agents, falls back to a plain HTTP GET/fetch otherwise.
      */
-    async proxy(agent: Agent, method: string, apiPath: string): Promise<ProxyResult> {
+    async proxy(agent: Agent, method: string, apiPath: string, body?: string): Promise<ProxyResult> {
         const inboundId = this.inboundId(agent);
+        const headers: Record<string, string> = body !== undefined ? { 'content-type': 'application/json' } : {};
         if (inboundId && this.agentManager.hasAgent(inboundId)) {
-            return this.agentManager.proxyRequest(inboundId, method, apiPath);
+            return this.agentManager.proxyRequest(inboundId, method, apiPath, headers, body);
         }
         const effectiveAddr = this.resolveEffectiveAddress(agent.id, agent.address);
-        const resp = await fetch(`${effectiveAddr}${apiPath}`);
-        const body = await resp.text();
-        const headers: Record<string, string> = {};
-        resp.headers.forEach((v, k) => { headers[k] = v; });
-        return { status: resp.status, body, headers };
+        const resp = await fetch(`${effectiveAddr}${apiPath}`, body !== undefined ? { method, headers, body } : { method });
+        const text = await resp.text();
+        const respHeaders: Record<string, string> = {};
+        resp.headers.forEach((v, k) => { respHeaders[k] = v; });
+        return { status: resp.status, body: text, headers: respHeaders };
     }
 
     /**

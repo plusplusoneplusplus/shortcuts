@@ -21,6 +21,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { skillCache } from '../../src/server/skills/skill-handler';
 import { isSkillUrl, skillRequest } from './helpers/skill-rpc-routes';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
@@ -37,6 +38,7 @@ function request(
     url: string,
     options: { method?: string; body?: string } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     // Skill routes moved to ExtensionService; run the old wire over the RPC.
     if (isSkillUrl(url, options.method)) {return skillRequest(url, options).then(r => ({ ...r }));}
     return new Promise((resolve, reject) => {

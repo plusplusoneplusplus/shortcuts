@@ -18,6 +18,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -27,6 +28,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     // The queue read/control routes are gone: run the old wire over ChatService.
     if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
@@ -943,7 +945,8 @@ describe('Per-Repo Queue Integration', () => {
             const taskRes = await request(`${baseUrl}/api/queue/${taskId}`);
             expect(taskRes.status).toBe(200);
             const task = JSON.parse(taskRes.body).task;
-            expect(task.payload?.workingDirectory).toBe(rootPath);
+            // CreateRepo stores the resolved absolute path (a drive letter on Windows).
+            expect(task.payload?.workingDirectory).toBe(path.resolve(rootPath));
 
             // Verify the task is in the correct per-repo queue (use registered workspaceId)
             const statsRes = await request(`${baseUrl}/api/queue/stats?repoId=${workspaceId}`);

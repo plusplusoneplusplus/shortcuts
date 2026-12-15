@@ -40,6 +40,7 @@ import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
+import { workspacesApi } from '../api/workspaces';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status.
@@ -324,7 +325,7 @@ async function loadOnlineSource(
     const baseUrl = server.effectiveUrl;
     try {
         const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
-        const rawWorkspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
+        const rawWorkspaces = normalizeWorkspacesResponse(await workspacesApi(remoteClient).list() as WorkspacesResponse);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
