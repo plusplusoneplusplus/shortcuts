@@ -1,7 +1,7 @@
 /**
  * The old `/api/workspaces/:ws/ralph-sessions/*`, `/api/ralph-launch` and
  * `/api/processes/:id/{ralph-start,ralph-start/approval,promote-to-ralph}`
- * wire, served in tests by the Ralph ops that ChatService's Ralph RPCs use now. The REST routes are
+ * wire, served in tests by the Ralph ops that AutomationService's Ralph sessions use now. The REST routes are
  * gone; this keeps the Ralph suites' HTTP scenarios running against the same
  * logic: a RalphOpError answers with its status and `{ error }`.
  */
@@ -88,7 +88,7 @@ export function registerRalphMaxIterationsRoutes(routes: Route[], ctx: Parameter
 }
 
 // ---------------------------------------------------------------------------
-// Ralph launch / start / approval / promote (ChatService.StartRalph now).
+// Ralph launch / start / approval / promote (AutomationService.CreateAutomation ralph now).
 // ---------------------------------------------------------------------------
 
 function postById(routes: Route[], pattern: RegExp, run: (id: string, body: any) => Promise<unknown>): void {

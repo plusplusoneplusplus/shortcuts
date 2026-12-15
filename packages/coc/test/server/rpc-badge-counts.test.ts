@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readBadgeCounts } from '../../src/server/rpc/chat-list-service';
-import { countRalphAwaitingInput } from '../../src/server/rpc/ralph-rpc';
+import { countRalphAwaitingInput } from '../../src/server/rpc/ralph-automations';
 import { RalphSessionStore } from '../../src/server/ralph/ralph-session-store';
 import type { ChatListOps } from '../../src/server/processes/chat-list-ops';
 

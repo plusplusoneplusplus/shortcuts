@@ -28,7 +28,7 @@ import { createWorkspaceDirectory as createRealWorkspaceDirectory, type Workspac
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
-// Remote Ralph launches go over ChatService.StartRalph and chat reads over
+// Remote Ralph launches go over AutomationService.CreateAutomation and chat reads over
 // ChatService; these fakes model the old REST wire, so those calls reach them
 // translated (see helpers).
 const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
@@ -2366,7 +2366,7 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
     });
 });
 
-describe('remote Ralph launch over ChatService.StartRalph', () => {
+describe('remote Ralph launch over AutomationService.CreateAutomation ralph', () => {
     const args = { content: 'Interview the goal', mode: 'ralph' as const, entryPoint: 'grill' as const,
         workspaceId: 'remote:srv-rpc:physical-target', provider: 'codex' as const };
     function remote(fetchImpl: typeof fetch) {
@@ -2379,16 +2379,16 @@ describe('remote Ralph launch over ChatService.StartRalph', () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             const body = JSON.parse(String(init?.body ?? '{}'));
-            if (url.endsWith('/rpc/coc.v1.ChatService/StartRalph')) {
-                return new Response(JSON.stringify(body.capabilities ? { capabilities: { version: 1, grilling: true, approvedStart: true } }
-                    : { chatId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling', repoId: 'physical-target' }));
+            if (url.endsWith('/rpc/coc.v1.AutomationService/CreateAutomation')) {
+                return new Response(JSON.stringify({ ralph: body.ralph?.capabilities ? { capabilities: { version: 1, grilling: true, approvedStart: true } }
+                    : { chatId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling', repoId: 'physical-target' } }));
             }
             throw new Error(`Unexpected request: ${url}`);
         });
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = asSuccess(await tool.handler(args, invocationStub));
         expect(result).toMatchObject({ processId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling' });
-        const rpcBodies = fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/StartRalph')).map(([, init]) => JSON.parse(String(init!.body)));
+        const rpcBodies = fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/CreateAutomation')).map(([, init]) => JSON.parse(String(init!.body)).ralph);
         expect(rpcBodies[0]).toEqual({ capabilities: {} });
         expect(rpcBodies[1].launch).toMatchObject({ goalSpec: 'Interview the goal', entryPoint: 'grill', repoId: 'physical-target', ai: { provider: 'codex' } });
         expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
@@ -2406,12 +2406,12 @@ describe('remote Ralph launch over ChatService.StartRalph', () => {
         expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
     });
 
-    it('does not fall back when StartRalph itself answers 404 (a Connect error)', async () => {
+    it('does not fall back when CreateAutomation itself answers 404 (a Connect error)', async () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             const body = JSON.parse(String(init?.body ?? '{}'));
-            if (url.endsWith('/StartRalph') && body.capabilities) return new Response(JSON.stringify({ capabilities: { version: 1, grilling: true } }));
-            if (url.endsWith('/StartRalph')) return new Response(JSON.stringify({ code: 'not_found', message: 'nope' }), { status: 404 });
+            if (url.endsWith('/CreateAutomation') && body.ralph?.capabilities) return new Response(JSON.stringify({ ralph: { capabilities: { version: 1, grilling: true } } }));
+            if (url.endsWith('/CreateAutomation')) return new Response(JSON.stringify({ code: 'not_found', message: 'nope' }), { status: 404 });
             throw new Error(`Unexpected request: ${url}`);
         });
         const { tool } = remote(fetchImpl as any);

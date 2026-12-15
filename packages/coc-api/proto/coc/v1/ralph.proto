@@ -5,8 +5,10 @@ package coc.v1;
 import "google/protobuf/struct.proto";
 
 // Ralph sessions: a goal loop run as a chain of chat iterations in one repo,
-// with its journal (session.json + progress.md). Served by ChatService
-// (GetRalphSession, ListRalphSessions, RunRalphAction).
+// with its journal (session.json + progress.md). A session is an Automation
+// (Automation.ralph): ListAutomations ralph lists a repo's sessions,
+// GetAutomation reads one with its journal, RunAutomation's ralph actions
+// continue / resume / answer / stop it, CreateAutomation ralph starts one.
 
 message RalphSession {
   string id = 1;
@@ -22,13 +24,13 @@ message RalphSession {
   bool has_in_flight_task = 8;
   // The whole journal record (session.json: iterations, loops, final checks,
   // submits, worktree, pending input, human inputs), as stored.
-  // GetRalphSession only.
+  // GetAutomation only.
   google.protobuf.Struct record = 9;
-  // progress.md parsed per iteration. GetRalphSession only.
+  // progress.md parsed per iteration. GetAutomation only.
   repeated RalphProgressSection sections = 10;
-  // Raw files of the session folder. GetRalphSession only.
+  // Raw files of the session folder. GetAutomation only.
   repeated RalphSessionFile files = 11;
-  // The AI the last iteration ran with, to prefill Resume. GetRalphSession only.
+  // The AI the last iteration ran with, to prefill Resume. GetAutomation only.
   RalphAiSelection resume_defaults = 12;
 }
 
@@ -51,26 +53,6 @@ message RalphAiSelection {
   string reasoning_effort = 3;
   string effort_tier = 4;
   bool auto_provider_routing = 5;
-}
-
-message GetRalphSessionRequest {
-  string repo_id = 1;
-  string session_id = 2;
-}
-
-message GetRalphSessionResponse {
-  RalphSession session = 1;
-}
-
-message ListRalphSessionsRequest {
-  string repo_id = 1;
-  // Only sessions waiting for the user's answer (phase awaiting-input).
-  bool awaiting_input_only = 2;
-}
-
-message ListRalphSessionsResponse {
-  // Summary fields only (no record, sections, files or resume defaults).
-  repeated RalphSession sessions = 1;
 }
 
 // Extend a session that hit its cap or stopped without a signal.
@@ -116,21 +98,8 @@ message RalphSetMaxIterations {
   int32 max_iterations = 1;
 }
 
-message RunRalphActionRequest {
-  string repo_id = 1;
-  string session_id = 2;
-  oneof action {
-    RalphContinue continue = 3;
-    RalphNewLoop new_loop = 4;
-    RalphResume resume = 5;
-    RalphInput input = 6;
-    RalphStop stop = 7;
-    RalphSubmitPr submit_pr = 8;
-    RalphSetMaxIterations set_max_iterations = 9;
-  }
-}
-
-message RunRalphActionResponse {
+// What a Ralph action on RunAutomation did.
+message RalphActionResult {
   // The queued task for the next iteration or the PR submit; empty for stop
   // and set_max_iterations.
   string task_id = 1;
@@ -145,7 +114,7 @@ message RunRalphActionResponse {
 }
 
 // ---------------------------------------------------------------------------
-// StartRalph: create, start, approve or promote a Ralph session.
+// Starting: create, start, approve or promote a Ralph session.
 // ---------------------------------------------------------------------------
 
 // A new Ralph session (was POST /api/ralph-launch). entry_point "grill" opens
@@ -217,7 +186,8 @@ message RalphPromote {
 // /api/ralph-launch/capabilities).
 message RalphCapabilitiesCheck {}
 
-message StartRalphRequest {
+// How to start a Ralph session (CreateAutomation ralph).
+message RalphStart {
   oneof kind {
     RalphLaunch launch = 1;
     RalphInterviewStart interview = 2;
@@ -235,7 +205,8 @@ message RalphCapabilities {
   int32 version = 3;
 }
 
-message StartRalphResponse {
+// What CreateAutomation ralph started.
+message RalphStartResult {
   // The chat that runs (or interviews for) the session.
   string chat_id = 1;
   string session_id = 2;

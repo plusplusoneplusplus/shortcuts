@@ -830,15 +830,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const pauseMarkerId = req.addPauseMarker ? store.id('marker') : '';
             return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats() }), pauseMarkerId, cleared: 0, failed: 0 };
         },
-        // The mock keeps no Ralph sessions: every repo lists none.
-        getRalphSession: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
-        listRalphSessions: () => ({ sessions: [] }),
-        runRalphAction: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
-        // Ralph is off on the mock: capabilities say so, every start is refused.
-        startRalph: (req) => {
-            if (req.kind.case === 'capabilities') return { capabilities: { grilling: false, approvedStart: false, version: 1 } };
-            throw new ConnectError('Ralph is disabled on the mock server', Code.FailedPrecondition);
-        },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };
@@ -1023,10 +1014,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const nextAt = (a: Automation) => a.state === AutomationState.ACTIVE && a.triggers.some(t => t.kind.case === 'cron')
         ? timestampFromDate(new Date(Date.now() + 3_600_000)) : undefined;
     const automation: ServiceImpl<typeof AutomationService> = {
-        listAutomations: (req) => ({ automations: store.data.automations.filter(a =>
+        // The mock keeps no Ralph sessions: every repo lists none, and Ralph is off.
+        listAutomations: (req) => (req.ralph ? { automations: [] } : { automations: store.data.automations.filter(a =>
             req.projectId ? inProject(a, req.projectId, req.projectOnly) : req.repoId ? a.repoId === req.repoId : true) }),
         getAutomation: (req) => ({ automation: automationOf(req.id), ...mockEventStatus(req.includeEvents) }),
         createAutomation: (req) => {
+            if (req.ralph) {
+                if (req.ralph.kind.case === 'capabilities') {return { ralph: { capabilities: { grilling: false, approvedStart: false, version: 1 } } };}
+                throw new ConnectError('Ralph is disabled on the mock server', Code.FailedPrecondition);
+            }
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
             if (req.refinePrompt) {
