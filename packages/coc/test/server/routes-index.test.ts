@@ -611,7 +611,7 @@ describe('registerAllRoutes', () => {
     it('populates the routes array with a large set of routes', () => {
         const routes: Route[] = [];
         registerAllRoutes(routes, makeOpts());
-        // REST shrinks as areas move to RPC; still a solid set of routes
+        // Most REST routes moved to RPC; the rest still register (over 10)
         expect(routes.length).toBeGreaterThan(10);
     });
 

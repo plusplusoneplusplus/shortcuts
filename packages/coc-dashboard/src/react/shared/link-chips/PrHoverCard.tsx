@@ -2,7 +2,9 @@
  * The pull request hover card, shared by every PR link in the dashboard: PR
  * links in rendered chat markdown, thread row PR chips, and standalone PR
  * chips. It shows the PR's state and title, `owner/repo #12`, the author, age,
- * diff size and file count, and, while the PR is open, its CI state.
+ * diff size and file count, and, while the PR is open, its status: CI checks,
+ * reviews, and mergeability (conflicts, branch rules / policies, auto-merge).
+ * GitHub and Azure DevOps PRs show the same lines.
  *
  * {@link PrCardContent} is the card body. {@link HoverCard} wraps a trigger
  * element (a link) and opens a card beside it after a short hover or on
@@ -12,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatRelativeTime } from '../../utils/format';
 import { PR_CHIP_STATE_LABELS, type PrChipState } from './linkChipModel';
+import type { PrStatusLine, PrStatusTone } from './prStatusModel';
 
 export const HOVER_OPEN_MS = 300;
 export const HOVER_CLOSE_MS = 150;
@@ -62,6 +65,23 @@ const CI_DOT: Record<CiTone, string> = {
     pass: 'bg-[#1a7f37] dark:bg-[#3fb950]',
 };
 
+const STATUS_TEXT: Record<PrStatusTone, string> = { ...CI_TONE, neutral: 'text-[#6e6e6e] dark:text-[#a0a0a0]' };
+const STATUS_DOT: Record<PrStatusTone, string> = {
+    fail: CI_DOT.fail,
+    running: 'bg-[#d4a72c] dark:bg-[#d29922]',
+    pass: CI_DOT.pass,
+    neutral: 'bg-[#b0b0b0] dark:bg-[#6a6a6a]',
+};
+
+function StatusRow({ line, testId }: { line: PrStatusLine; testId: string }) {
+    return (
+        <div className={`flex min-w-0 items-center gap-1.5 text-[12.5px] ${STATUS_TEXT[line.tone]}`} data-testid={testId} data-tone={line.tone}>
+            <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${STATUS_DOT[line.tone]}`} />
+            <span className="truncate">{line.text}</span>
+        </div>
+    );
+}
+
 // ── Card body ────────────────────────────────────────────────────────────────
 
 /** What a PR hover card shows. Every field but `repoLabel` is optional, so a card can show what is known. */
@@ -78,6 +98,10 @@ export interface PrCardInfo {
     deletions?: number;
     changedFiles?: number;
     ci?: { text: string; tone: CiTone } | null;
+    /** Review state, while the PR is open ("Approved by …", "Changes requested …"). */
+    review?: PrStatusLine | null;
+    /** Mergeability and auto-merge / auto-complete, while the PR is open. */
+    merge?: PrStatusLine | null;
     /** A short line shown instead of details, such as "Loading…". */
     message?: string;
 }
@@ -87,7 +111,7 @@ function Dot() {
 }
 
 export function PrCardContent({ info }: { info: PrCardInfo }) {
-    const { title, state, author, createdAt, additions, deletions, changedFiles, ci } = info;
+    const { title, state, author, createdAt, additions, deletions, changedFiles, ci, review, merge } = info;
     const meta: React.ReactNode[] = [];
     if (author) {
         meta.push(
@@ -143,6 +167,12 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                     {diff}
                 </div>
             )}
+            {(review || merge) && (
+                <div className="mt-1.5 flex flex-col gap-0.5" data-testid="pr-card-status">
+                    {review && <StatusRow line={review} testId="pr-card-review" />}
+                    {merge && <StatusRow line={merge} testId="pr-card-merge" />}
+                </div>
+            )}
             {info.stateNote && state && <div className="mt-1 text-[11.5px] text-[#8a8a8a]">State {info.stateNote}.</div>}
         </div>
     );
@@ -190,10 +220,11 @@ export function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }
  * Wraps a trigger (a link) and shows `card()` beside it after a short hover or
  * on focus. The card is built only while open, so its data loads lazily.
  */
-export function HoverCard({ card, children, className }: {
+export function HoverCard({ card, children, className, testId = 'pr-hover-trigger' }: {
     card: () => React.ReactNode;
     children: React.ReactNode;
     className?: string;
+    testId?: string;
 }) {
     const triggerRef = useRef<HTMLSpanElement>(null);
     const [placement, setPlacement] = useState<CardPlacement | null>(null);
@@ -232,7 +263,7 @@ export function HoverCard({ card, children, className }: {
         <span
             ref={triggerRef}
             className={className ?? 'inline-flex min-w-0 max-w-full'}
-            data-testid="pr-hover-trigger"
+            data-testid={testId}
             onMouseEnter={scheduleOpen}
             onMouseLeave={scheduleClose}
             onFocus={scheduleOpen}

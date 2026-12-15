@@ -49,6 +49,59 @@ describe('RunLocationIcon', () => {
             vi.useRealTimers();
         }
     });
+
+    it('keeps the card open while the pointer is over it, so its text can be selected', () => {
+        vi.useFakeTimers();
+        try {
+            render(<RunLocationIcon location={{ kind: 'remote-sandbox', machine: 'ubuntu-arm', branch: 'coc/b' }} />);
+            const trigger = screen.getByTestId('run-location-icon-hover');
+            fireEvent.mouseEnter(trigger);
+            act(() => { vi.advanceTimersByTime(300); });
+            const card = screen.getByTestId('run-location-tip');
+            expect(card).toHaveClass('select-text');
+            // Leaving the icon for the card does not close it.
+            fireEvent.mouseLeave(trigger);
+            fireEvent.mouseEnter(card.parentElement!);
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByTestId('run-location-tip')).toBeInTheDocument();
+            // Leaving the card closes it.
+            fireEvent.mouseLeave(card.parentElement!);
+            act(() => { vi.advanceTimersByTime(200); });
+            expect(screen.queryByTestId('run-location-tip')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('copies the sandbox branch name', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        vi.useFakeTimers();
+        try {
+            render(<RunLocationIcon location={{ kind: 'local-sandbox', machine: 'MBP', branch: 'coc/fix-thing-9c2c' }} />);
+            fireEvent.mouseEnter(screen.getByTestId('run-location-icon-hover'));
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-branch')).toHaveTextContent('coc/fix-thing-9c2c');
+            await act(async () => { fireEvent.click(screen.getByTestId('run-location-copy-branch')); });
+            expect(writeText).toHaveBeenCalledWith('coc/fix-thing-9c2c');
+            expect(screen.getByTestId('run-location-copy-branch')).toHaveAttribute('aria-label', 'Copied branch name');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('has no copy button without a branch', () => {
+        vi.useFakeTimers();
+        try {
+            render(<RunLocationIcon location={{ kind: 'local', machine: 'MBP' }} />);
+            fireEvent.mouseEnter(screen.getByTestId('run-location-icon-hover'));
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.getByTestId('run-location-tip')).toHaveTextContent('In the project folder');
+            expect(screen.queryByTestId('run-location-copy-branch')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('ThreadList rows', () => {

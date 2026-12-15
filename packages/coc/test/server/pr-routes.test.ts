@@ -45,6 +45,7 @@ vi.mock('@plusplusoneplusplus/coc-git-providers', async function (importOriginal
 vi.mock('../../src/server/repos/tree-service', function () { return ({
     RepoTreeService: vi.fn().mockImplementation(function () { return ({
         resolveRepo: vi.fn(),
+        resolveRepoRecord: vi.fn(),
     }); }),
 }); });
 
@@ -294,6 +295,11 @@ beforeEach(async () => {
 
     (RepoTreeService as ReturnType<typeof vi.fn>).mockImplementation(function () { return ({
         resolveRepo: mockResolveRepo = vi.fn().mockResolvedValue(mockRepoInfo),
+        // Pull request state scopes read the registered record only; follow resolveRepo's answer.
+        resolveRepoRecord: vi.fn(async (id: string) => {
+            const repo = await mockResolveRepo(id);
+            return repo ? { id: repo.id, localPath: repo.localPath, ...(repo.remoteUrl ? { remoteUrl: repo.remoteUrl } : {}) } : undefined;
+        }),
     }); });
     (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(mockSvc);
 

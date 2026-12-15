@@ -34,7 +34,7 @@
  * the same handler its click does. See `useTaskKeyboardTriage`.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
 import { useVisualViewport } from '../../hooks/ui/useVisualViewport';
 import { useMyWorkTasks } from './useMyWorkTasks';
 import {

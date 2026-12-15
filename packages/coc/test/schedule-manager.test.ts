@@ -86,7 +86,7 @@ function createDeferredQueueManager() {
 // ============================================================================
 
 describe('validateCronExpression', () => {
-    // Field semantics are pinned to coc-client's parser by coc-native's golden tests.
+    // Field semantics are pinned to coc-shared's parser by coc-native's golden tests.
     it('accepts five-field expressions', () => {
         for (const expr of ['* * * * *', '30 9 15 6 1', '0,30 9,17 * * *', '0 9-17 * * *', '*/15 * * * *', '0 0-12/3 * * *']) {
             expect(() => validateCronExpression(expr)).not.toThrow();

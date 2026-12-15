@@ -169,3 +169,27 @@ describe('taskWorkspaceId', () => {
         expect(taskWorkspaceId(chats, null, 'group-a')).toBe('group-a');
     });
 });
+
+describe('useProjectChats behind the Admin dialog', () => {
+    beforeEach(() => {
+        summaries.mockReset();
+        summaries.mockResolvedValue({ summaries: own, total: own.length });
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        window.location.hash = '';
+        vi.useRealTimers();
+    });
+
+    it('skips refresh ticks while Admin is open and resumes after it closes', async () => {
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        window.location.hash = '#admin';
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 3); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        window.location.hash = '#repos/group-a/project';
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+    });
+});

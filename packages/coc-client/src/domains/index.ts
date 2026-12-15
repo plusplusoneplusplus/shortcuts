@@ -1,13 +1,6 @@
 export { AdminClient } from './admin';
-export type { CommentsApi } from './comments';
-export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { NotesClient } from './notes';
 export { SchedulesClient } from './schedules';
 export { TasksClient } from './tasks';
-export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';
 export { WorkspacesClient } from './workspaces';
-export type {
-    MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,
-    MyWorkTimeline, MyWorkTimelineEntry, MyWorkTimelineLink,
-} from './my-work';
 export type { FlaggedBinary, MergeOutcome, ReconcileReport, ResolutionStrategy, ResolvedFile, SyncResolutionReport, SyncStatus } from './sync';

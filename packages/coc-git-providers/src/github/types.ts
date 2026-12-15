@@ -63,6 +63,8 @@ export interface GitHubReview {
     state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
     submitted_at: string | null;
     html_url: string;
+    /** The review's own text; empty for reviews that only carry line comments. */
+    body?: string | null;
 }
 
 export interface GitHubComment {

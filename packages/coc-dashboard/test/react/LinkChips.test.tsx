@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({
     processGet: vi.fn(),
     prGet: vi.fn(),
+    prChecks: vi.fn(),
+    prReviewers: vi.fn(),
     bindings: vi.fn(),
     repos: [] as unknown[],
 }));
@@ -18,7 +20,10 @@ vi.mock('../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...(await importOriginal<object>()),
     getCocClientForWorkspace: () => ({
         processes: { get: mock.processGet },
-        pullRequests: { getForOrigin: mock.prGet, listChatBindingsForOrigin: mock.bindings },
+        pullRequests: {
+            getForOrigin: mock.prGet, listChatBindingsForOrigin: mock.bindings,
+            getChecksForOrigin: mock.prChecks, getReviewersForOrigin: mock.prReviewers,
+        },
     }),
 }));
 
@@ -48,6 +53,8 @@ beforeEach(() => {
     clearLinkChipCache();
     mock.processGet.mockReset();
     mock.prGet.mockReset();
+    mock.prChecks.mockReset().mockResolvedValue({ checks: [] });
+    mock.prReviewers.mockReset().mockResolvedValue({ reviewers: [] });
     mock.bindings.mockReset();
     mock.repos = [{ workspace: { id: 'ws-1' }, gitInfo: { remoteUrl: 'https://github.com/acme/app.git' } }];
 });
@@ -101,6 +108,42 @@ describe('useLinkChips', () => {
         expect(card).toHaveTextContent('+24');
         expect(card).toHaveTextContent('2 files');
         expect(card).toHaveTextContent('Merged');
+    });
+
+    it('shows an open Azure DevOps PR\'s checks, reviews and merge state on hover', async () => {
+        mock.repos = [{ workspace: { id: 'ws-ado' }, gitInfo: { remoteUrl: 'https://dev.azure.com/org/proj/_git/app' } }];
+        mock.prGet.mockResolvedValue({
+            ...prDetail('open'),
+            mergeability: { state: 'blocked' },
+            autoMerge: { enabled: true, state: 'armed' },
+        });
+        mock.prChecks.mockResolvedValue({ checks: [{ id: '1', name: 'build', status: 'failure', source: 'pr-status' }] });
+        mock.prReviewers.mockResolvedValue({ reviewers: [
+            { identity: { id: 'a', displayName: 'Ana' }, vote: 'approved', isRequired: false },
+            { identity: { id: 'b', displayName: 'Bo' }, vote: 'no-vote', isRequired: true },
+        ] });
+        const url = 'https://dev.azure.com/org/proj/_git/app/pullrequest/77';
+        render(<Host html={`<p><a href="${url}">${url}</a></p>`} />);
+        const link = screen.getByText('app #77').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('open'));
+        fireEvent.mouseEnter(link);
+        const card = await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(card).toHaveTextContent('proj/app #77');
+        await waitFor(() => expect(screen.getByTestId('pr-card-ci').textContent).toBe('1 check failing'));
+        expect(screen.getByTestId('pr-card-review').textContent).toBe('Waiting on required reviewer Bo');
+        expect(screen.getByTestId('pr-card-merge').textContent).toBe('Blocked by branch policies · Auto-complete on');
+        expect(mock.prReviewers).toHaveBeenCalledWith(expect.any(String), '77', { workspaceId: 'ws-ado' });
+    });
+
+    it('shows no status lines for a merged PR', async () => {
+        mock.prGet.mockResolvedValue({ ...prDetail('merged'), mergeability: { state: 'mergeable' } });
+        render(<Host html={'<p><a href="https://github.com/acme/app/pull/9">PR 9</a></p>'} />);
+        const link = screen.getByText('PR 9').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('merged'));
+        fireEvent.mouseEnter(link);
+        await screen.findByTestId('link-chip-pr-card', {}, { timeout: 2000 });
+        expect(screen.queryByTestId('pr-card-status')).toBeNull();
+        expect(mock.prChecks).not.toHaveBeenCalled();
     });
 
     it('strikes through a closed PR', async () => {

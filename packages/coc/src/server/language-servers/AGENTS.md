@@ -11,7 +11,7 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - `config-ops.ts`, `repository.ts` — config read/write, install and retry, served as ExtensionService `GetLanguageServers`/`UpdateLanguageServers`/`InstallLanguageServer`/`RetryLanguageServer` (`rpc/language-server-extensions.ts`). Config is `language-servers.json` under `getRepoDataPath`.
 - `search-paths.ts` — validates workspace `searchPaths` and builds the effective environment (`buildLanguageServerEnv`).
 - `uri-mapping.ts`, `ws-bridge.ts`, `external-sources.ts` — browser `coc-file://` mapping, `/ws/language-server`, and `coc-lsp-external://` grants.
-- SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. coc-client: `client.languageServers`.
+- SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. RPC: ExtensionService language server methods.
 
 ## Rules
 
@@ -35,7 +35,7 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - Browser URI is `coc-file://<workspaceId>/<relative>`. `toServerUri` rejects another scheme, another workspace, and path escape. External targets become `coc-lsp-external://<capability>/<basename>` only for definition-family results that name a readable regular file. The browser sends the opaque id, never a path. Re-canonicalize before read. NUL means binary. Diagnostics for out-of-workspace `file:` URIs are dropped.
 - Socket messages are `lsp-attach`, `lsp-attach-workspace`, `lsp-detach`, `lsp-request`, `lsp-cancel`, `lsp-notify`, `lsp-restart`, `lsp-external-source`, `lsp-external-semantic-tokens`, `ping`, and the matching server replies. Attaching a document starts its session. `lsp-attached` is sent before handshake. Restart is coalesced per session and keeps the attachment.
 - Browser clients key by concrete clone route, workspace, and editing session. An unresolved remote route is `remote-route-unavailable` and never opens on the page origin. An explicitly local clone behind the agent proxy is `container-unsupported`.
-- Contract changes in coc-client require `npm run build` in `packages/coc-client` before `packages/coc` typechecks.
+- Contract changes in coc-shared require `npm run build` in `packages/coc-shared` before `packages/coc` typechecks.
 
 ## Tests
 
