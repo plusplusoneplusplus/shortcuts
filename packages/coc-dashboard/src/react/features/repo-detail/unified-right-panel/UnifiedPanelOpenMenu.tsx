@@ -42,7 +42,6 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../../ui/cn';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -72,7 +71,9 @@ import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
-import { canvasesApi, extensionCanvasesApi } from '../../canvas/canvasRecords';
+import {
+    canvasIdOf, canvasTypeOf, createCanvas as createRecord, extensionCanvasesApi, listCanvases,
+} from '../../canvas/canvasRecords';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -275,10 +276,10 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         let cancelled = false;
-        canvasesApi(getCocClientForWorkspace(workspaceId)).list(workspaceId, { processId: chatId })
-            .then((summaries: CanvasSummary[]) => {
+        listCanvases(getCocClientForWorkspace(workspaceId), workspaceId, chatId)
+            .then(files => {
                 if (cancelled) return;
-                setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title, type: summary.type })));
+                setCanvases(files.map(file => ({ id: canvasIdOf(file), title: file.name, type: canvasTypeOf(file) })));
             })
             .catch(() => {
                 if (!cancelled) setCanvases([]);
@@ -380,13 +381,13 @@ export function UnifiedPanelOpenMenu({
         setCreating(true);
         setCreateError(null);
         try {
-            const created = await canvasesApi(getCocClientForWorkspace(workspaceId)).create(workspaceId, {
-                type: 'markdown',
-                title: 'Untitled artifact',
+            const created = await createRecord(getCocClientForWorkspace(workspaceId), workspaceId, {
+                format: 'markdown',
+                name: 'Untitled artifact',
                 content: '',
-                processId: chatId,
+                chatId,
             });
-            onOpenResource(canvasOpenInput({ id: created.id, title: created.title, type: created.type }, {
+            onOpenResource(canvasOpenInput({ id: canvasIdOf(created), title: created.name, type: canvasTypeOf(created) }, {
                 ...ownerContext,
                 // A canvas belongs to the chat's workspace, not to whichever
                 // repo the terminal happens to point at.

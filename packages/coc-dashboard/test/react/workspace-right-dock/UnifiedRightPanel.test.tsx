@@ -75,7 +75,7 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => ({
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
         workspaces: { gitInfo: async () => ({ remoteUrl: 'https://github.com/example/repo.git' }) },
     }),
     resolveCloneRoute: () => ({ kind: 'local' }),
@@ -119,6 +119,7 @@ import {
     openWorkspaceDock,
     workspaceDockOpenStorageKey,
 } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 
 const WS = 'ws-1';

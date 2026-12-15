@@ -24,9 +24,10 @@ import {
     previewMarkdownFor,
     saveStatusLabel,
 } from '../../../../src/react/features/canvas/canvas-panel-model';
+import { recordDoc } from '../../../helpers/canvas-rpc';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
-    return {
+    return recordDoc({
         id: 'doc-abc123',
         workspaceId: 'ws-1',
         title: 'My Plan',
@@ -37,7 +38,7 @@ function makeCanvas(overrides: Record<string, unknown> = {}) {
         lastEditor: 'ai',
         content: '# Plan body',
         ...overrides,
-    } as any;
+    } as any);
 }
 
 describe('canvas-panel-model', () => {
@@ -95,18 +96,18 @@ describe('canvas-panel-model', () => {
 
     describe('isSvgCodeCanvas', () => {
         it('accepts an explicitly svg-tagged code canvas', () => {
-            expect(isSvgCodeCanvas({ type: 'code', language: ' SVG ', content: 'anything' } as any)).toBe(true);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'code', language: ' SVG ', content: 'anything' } as any))).toBe(true);
         });
 
         it('sniffs an untagged or xml-tagged code canvas from its leading <svg>', () => {
-            expect(isSvgCodeCanvas({ type: 'code', language: undefined, content: '\n  <svg viewBox="0 0 1 1"/>' } as any)).toBe(true);
-            expect(isSvgCodeCanvas({ type: 'code', language: 'xml', content: '<svg/>' } as any)).toBe(true);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'code', language: undefined, content: '\n  <svg viewBox="0 0 1 1"/>' } as any))).toBe(true);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'code', language: 'xml', content: '<svg/>' } as any))).toBe(true);
         });
 
         it('rejects non-code canvases and other languages', () => {
-            expect(isSvgCodeCanvas({ type: 'markdown', language: 'svg', content: '<svg/>' } as any)).toBe(false);
-            expect(isSvgCodeCanvas({ type: 'code', language: 'typescript', content: '<svg/>' } as any)).toBe(false);
-            expect(isSvgCodeCanvas({ type: 'code', language: undefined, content: 'const a = 1;' } as any)).toBe(false);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'markdown', language: 'svg', content: '<svg/>' } as any))).toBe(false);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'code', language: 'typescript', content: '<svg/>' } as any))).toBe(false);
+            expect(isSvgCodeCanvas(recordDoc({ id: 'x', type: 'code', language: undefined, content: 'const a = 1;' } as any))).toBe(false);
         });
     });
 
@@ -137,7 +138,7 @@ describe('canvas-panel-model', () => {
 
     describe('notesPathFor', () => {
         it('writes under canvases/ with the suffix stripped', () => {
-            expect(notesPathFor({ id: 'doc-abc123' } as any)).toBe('canvases/doc.md');
+            expect(notesPathFor(recordDoc({ id: 'doc-abc123' }))).toBe('canvases/doc.md');
         });
     });
 

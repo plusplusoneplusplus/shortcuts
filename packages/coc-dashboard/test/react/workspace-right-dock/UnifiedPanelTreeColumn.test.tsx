@@ -64,7 +64,7 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
-    getCocClientForWorkspace: () => ({ canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) } }),
+    getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite
@@ -84,6 +84,7 @@ import {
     writeUnifiedTreeState,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 

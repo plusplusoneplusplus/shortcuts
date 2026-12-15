@@ -3,10 +3,10 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { FileSchema } from '@plusplusoneplusplus/coc-api';
 
-// Artifact and canvas records go over FileService artifacts roots, but component tests fake
-// them as `client.canvases.<op>` / `client.artifacts.<op>` (get, save, list,
-// listVersions, run, ...) on the client they hand in. Route
-// `canvasesApi(client)` / `listArtifactFiles(client, ...)` to those fakes, and
+// Artifact lists and extension canvases go over FileService / ExtensionService /
+// ChatService, but some component tests fake them as `client.artifacts.list` and
+// `client.canvases.<op>` on the client they hand in. Route
+// `listArtifactFiles(client, ...)` to that fake, and
 // `extensionCanvasesApi(client)` to `client.canvases.listCopilotExtensions` /
 // `openCopilotExtensionByKey` / `runCopilotExtensionCommand` (an unfaked
 // extension command is unhandled, so `/text` is sent as a message). Tests of
@@ -34,7 +34,6 @@ vi.mock('../../src/react/features/canvas/canvasRecords', async (importOriginal) 
         };
     return {
         ...actual,
-        canvasesApi: routed('canvases', actual.canvasesApi as never) as unknown as typeof actual.canvasesApi,
         // REST-era `client.artifacts.list(ws, { processId })` fakes answer summaries
         // ({ id, title, kind, language, updatedAt, processId }); hand them on as
         // proto artifact files.
