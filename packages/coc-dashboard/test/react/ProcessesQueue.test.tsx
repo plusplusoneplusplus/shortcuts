@@ -771,6 +771,7 @@ describe('ChatDetail follow-up input', () => {
         expect((screen.getByRole('button', { name: /Send|Steer/ }) as HTMLButtonElement).disabled).toBe(true);
         const expiredInput = screen.getByTestId('activity-chat-input');
         expect(expiredInput.getAttribute('contenteditable')).toBe('false');
+        expect(expiredInput.getAttribute('data-placeholder')).toBe('Session expired.');
     });
 });
 

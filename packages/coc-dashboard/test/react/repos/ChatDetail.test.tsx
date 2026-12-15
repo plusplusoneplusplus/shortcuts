@@ -1633,6 +1633,15 @@ describe('ChatDetail', () => {
             });
         });
 
+        it('says the chat is loading in the composer, not that the session expired', async () => {
+            fetchMock.mockImplementation(() => new Promise(() => {})); // never resolves
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Loading conversation...');
+            });
+            expect(screen.getByTestId('activity-chat-input').getAttribute('contenteditable')).toBe('false');
+        });
+
         it('shows conversation turns after load completes', async () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);

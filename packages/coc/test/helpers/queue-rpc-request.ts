@@ -14,7 +14,8 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, createCocClient, createCocTransport, createQueueFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createQueueFacade } from './queue-facade';
 import { QueueOpError, type QueueOps } from '../../src/server/queue/queue-ops';
 
 export interface QueueWireResponse {

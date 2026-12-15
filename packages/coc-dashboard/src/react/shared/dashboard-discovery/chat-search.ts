@@ -1,7 +1,8 @@
+import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
-import { getServerInfo } from '../../api/server';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
 import { chatReads } from '../../api/chatReads';
@@ -45,9 +46,9 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await getServerInfo(client, { signal, fields: 'identity' });
+        const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
         current();
-        if (health.serverIdentity !== target.serverIdentity) throw unavailable();
+        if (server?.identity !== target.serverIdentity) throw unavailable();
     };
     const conversations: DashboardChatSearchResult['conversations'] = [];
     const ids = new Set<string>();
