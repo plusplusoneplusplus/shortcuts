@@ -1,6 +1,6 @@
 /**
  * Live parity between the server's native cron functions and the TypeScript
- * they replaced, which coc-client still ships for the browser.
+ * they replaced, which coc-shared still ships for the browser.
  *
  * coc-native's `rust/core/tests/cron.rs` pins a fixed golden corpus; this
  * draws random expressions and instants and switches `process.env.TZ`
@@ -35,7 +35,7 @@ afterAll(() => {
     else process.env.TZ = savedTz;
 });
 
-describe('native cron parity with coc-client cron-utils', () => {
+describe('native cron parity with coc-shared cron-utils', () => {
     it.each(ZONES)('nextCronTime matches in %s', zone => {
         process.env.TZ = zone;
         const random = seeded(zone.length * 7919);

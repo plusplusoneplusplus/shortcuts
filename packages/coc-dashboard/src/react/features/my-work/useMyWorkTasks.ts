@@ -12,7 +12,7 @@
  * change back and surfaces an inline error above the still-visible list.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MyWorkTask, MyWorkTaskPatch, MyWorkTasks } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask, MyWorkTaskPatch, MyWorkTasks } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { myWorkApi } from '../../api/myWork';
 

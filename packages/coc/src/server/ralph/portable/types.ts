@@ -62,9 +62,9 @@ export interface RalphIterationRecord {
 
 /**
  * Portable mirror of the CoC-server `WorktreeMetadata` contract (which lives in
- * `@plusplusoneplusplus/coc-client`). Duplicated here so the dependency-free
+ * `@plusplusoneplusplus/coc-shared/coc`). Duplicated here so the dependency-free
  * portable Ralph record can carry the worktree that backs a session without
- * importing the client package. Structurally compatible: the
+ * importing coc-shared. Structurally compatible: the
  * server assigns its `WorktreeMetadata` straight into this field.
  */
 export interface RalphWorktreeMetadata {

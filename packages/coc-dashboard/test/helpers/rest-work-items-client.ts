@@ -7,7 +7,8 @@
  * tested in test/react/api/workItems.test.ts.
  */
 
-import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter, type WorkItemConcreteWorkspaceOptions, type WorkItemOriginScopeOptions, type WorkItemsApi } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { type WorkItemConcreteWorkspaceOptions, type WorkItemOriginScopeOptions, type WorkItemsApi } from '@plusplusoneplusplus/coc-shared/coc';
 import { type CreateWorkItemFromChatRequest, type CreateWorkItemRequest, type ConvertWorkItemTrackerResponse, type ApplyWorkItemAiDraftRequest, type ApplyWorkItemAiDraftResponse, type ExecuteWorkItemRequest, type ExecuteWorkItemResponse, type ImportFromAzureBoardsRequest, type ImportFromGitHubRequest, type ImproveWorkItemAiDraftRequest, type NewWorkItemAiDraftRequest, type RequestWorkItemChangesRequest, type RequestWorkItemChangesResponse, type ResolveWorkItemCommentsRequest, type SubmitWorkItemPullRequestRequest, type SubmitWorkItemPullRequestResponse, type StartWorkItemAiReviewRequest, type StartWorkItemAiReviewResponse, type WorkItemSyncProvider, type WorkItemSyncStatusResponse, type UpdateWorkItemRequest, type WorkItem, type WorkItemChatBinding, type WorkItemChatBindingListResponse, type WorkItemChatFreshResponse, type WorkItemAiGenerationResponse, type WorkItemFilter, type WorkItemGroupedResponse, type WorkItemListResponse, type WorkItemPlanRefineRequest, type WorkItemPlanRefineResponse, type WorkItemPlanResponse, type WorkItemPlanRestoreRequest, type WorkItemPlanRestoreResponse, type WorkItemPlanUpdateResponse, type WorkItemPlanVersion, type WorkItemPlanVersionComparison, type WorkItemTreeFilter, type WorkItemTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 function path(workspaceId: string, suffix = ''): string {
