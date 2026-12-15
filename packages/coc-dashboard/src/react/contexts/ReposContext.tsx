@@ -374,6 +374,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             registerLocalWorkspaceIds(workspaces.map((ws: any) => ws?.id).filter((id: unknown): id is string => typeof id === 'string'));
 
             // Per-workspace: Plans count came with the list; derive process stats from global data
+            // A refresh keeps the git info it already has while the new one loads,
+            // so the Git tab and branch chip do not vanish and come back.
+            const previousGit = new Map(reposRef.current.map(repo => [repo.workspace.id, repo.gitInfo]));
             const enriched: RepoData[] = visibleWorkspaces.map((ws: any) => {
                 // Derive process stats by filtering global summaries
                 const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
@@ -386,7 +389,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
                 return {
                     workspace: ws,
-                    gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
+                    gitInfo: previousGit.get(ws.id) ?? { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
                     gitInfoLoading: true,
                     stats,
                     taskCount: planCounts[ws.id] ?? 0,

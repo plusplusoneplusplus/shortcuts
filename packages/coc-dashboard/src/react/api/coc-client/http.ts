@@ -1,3 +1,4 @@
+import { trackWrite } from '../rpcReadDedupe';
 import { createApiError, CocNetworkError } from './errors';
 import type { CocClientOptions, CocRequestOptions, CocRequestPriority, NormalizedCocClientOptions } from './types';
 import { buildApiUrl, normalizeApiBasePath, normalizeBaseUrl } from './url';
@@ -138,7 +139,14 @@ export class HttpTransport {
     return new Response(NULL_BODY_STATUSES.has(read.status) ? null : read.body, { status: read.status, statusText: read.statusText, headers: read.headers });
   }
 
-  private async send(path: string, requestOptions: CocRequestOptions): Promise<Response> {
+  private send(path: string, requestOptions: CocRequestOptions): Promise<Response> {
+    const method = (requestOptions.method ?? (requestOptions.body !== undefined || requestOptions.rawBody !== undefined ? 'POST' : 'GET')).toUpperCase();
+    const sent = this.sendNow(path, requestOptions);
+    // A REST write may change what a just-answered read returned.
+    return method === 'GET' || method === 'HEAD' ? sent : trackWrite(sent);
+  }
+
+  private async sendNow(path: string, requestOptions: CocRequestOptions): Promise<Response> {
     const url = buildApiUrl(this.options.baseUrl, this.options.apiBasePath, path, requestOptions.query);
     const headers = mergeHeaders(this.options.defaultHeaders, requestOptions.headers);
     const method = requestOptions.method ?? (requestOptions.body !== undefined || requestOptions.rawBody !== undefined ? 'POST' : 'GET');

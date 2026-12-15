@@ -12,6 +12,7 @@ import { CHANGE_TOPICS, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { rpcTargetOf as targetOf } from './rpc';
 import { watchPageEvents } from './pageWatch';
+import { invalidateRpcReads } from './rpcReadDedupe';
 
 export type { ChangeTopic };
 
@@ -34,6 +35,8 @@ interface Feed {
     listeners: Set<Listener>;
     connectListeners: Set<() => void>;
     live: boolean;
+    /** The stream has been listening before: a later `synced` is a reconnect. */
+    everSynced?: boolean;
     unsupported: boolean;
     stop?: () => void;
 }
@@ -71,6 +74,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                     () => {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
+                        invalidateRpcReads();
                         for (const listener of [...feed.connectListeners]) listener();
                         for (const topic of CHANGE_TOPICS) {
                             for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
@@ -82,10 +86,14 @@ function run(key: string, client: CocClient, feed: Feed): void {
                     if (event.case === 'synced') {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
+                        // The first connect follows reads made seconds ago; a reconnect follows unsignalled changes.
+                        if (feed.everSynced) invalidateRpcReads();
+                        feed.everSynced = true;
                         for (const listener of [...feed.connectListeners]) listener();
                     } else if (event.case === 'changed') {
                         const topic = event.value.topic as ChangeTopic;
                         const change = { workspaceIds: event.value.workspaceIds, ids: event.value.ids };
+                        invalidateRpcReads();
                         for (const listener of [...feed.listeners]) listener(topic, change);
                     } else if (event.case === 'ended') {
                         if (UNSUPPORTED.has(event.value.code)) feed.unsupported = true;
