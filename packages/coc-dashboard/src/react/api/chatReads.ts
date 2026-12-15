@@ -16,6 +16,7 @@ import type {
     CocClient,
     CocRequestOptions,
     ConversationTurnsPage,
+    PinnedTurnsResponse,
     ProcessDetailResponse,
     ProcessGetOptions,
     ProcessListQuery,
@@ -48,6 +49,8 @@ export function chatReads(client: CocClient) {
             call(() => reads.get(id, query ?? {}, { signal: options?.signal })),
         listTurns: (id: string, query?: ProcessTurnsQuery, options?: CallOptions): Promise<ConversationTurnsPage> =>
             call(() => reads.listTurns(id, query ?? {}, { signal: options?.signal })),
+        pinnedTurns: (id: string, query?: { workspace?: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> =>
+            call(() => reads.pinnedTurns(id, query ?? {}, { signal: options?.signal })),
         list: (query?: ProcessListQuery): Promise<ProcessListResponse> =>
             call(() => reads.list({ ...query, status: query?.status as string | string[] | undefined })),
         summaries: (query?: ProcessListQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSummariesResponse> =>

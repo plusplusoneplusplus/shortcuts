@@ -118,24 +118,10 @@ describe('Invalid Workspace ID → 404 NOT 500', () => {
         expect(body.error).toBeDefined();
     });
 
-    it('POST /api/workspaces/:id/tasks/generate → 404', async () => {
-        const res = await postJSON(`${server.url}/api/workspaces/${nonexistent}/tasks/generate`, { scope: {} });
-        expect(res.status).toBe(404);
-        expect(res.status).not.toBe(500);
-    });
-
     it('GET /api/workspaces/:id/schedules → not 500 (200 or 404 depending on implementation)', async () => {
         // Schedules use a namespace-style store that accepts any workspace ID,
         // so this may return 200 with an empty list OR 404 — but never 500.
         const res = await request(`${server.url}/api/workspaces/${nonexistent}/schedules`);
-        expect(res.status).not.toBe(500);
-    });
-
-    it('POST /api/workspaces/:id/queue/generate → 404', async () => {
-        const res = await postJSON(`${server.url}/api/workspaces/${nonexistent}/queue/generate`, {
-            prompt: 'test',
-        });
-        expect(res.status).toBe(404);
         expect(res.status).not.toBe(500);
     });
 

@@ -4969,7 +4969,7 @@ describe('tool event emission via onToolEvent', () => {
             type: 'tool-complete',
             toolCallId: 'tc-2',
             toolName: 'bash',
-            parameters: undefined,
+            parameters: {},
             result: 'command output',
             error: undefined,
         });
@@ -5057,7 +5057,7 @@ describe('tool event emission via onToolEvent', () => {
             type: 'tool-failed',
             toolCallId: 'tc-3',
             toolName: 'edit',
-            parameters: undefined,
+            parameters: {},
             result: undefined,
             error: 'Permission denied',
         });

@@ -61,6 +61,17 @@ export function registerChatReadTestRoutes(routes: Route[], deps: ChatReadOpsDep
 
     read.push(createRoute({
         method: 'GET',
+        pattern: /^\/api\/processes\/([^/]+)\/turns\/pinned$/,
+        handler: async ({ req, res, match }) => {
+            const q = parseQueryParams(req.url || '/');
+            const pinned = await reads.pinnedTurns(decodeURIComponent(match[1]), q.workspaceId);
+            if (!pinned) {return void handleAPIError(res, notFound('Process'));}
+            return { turns: pinned.turns };
+        },
+    }));
+
+    read.push(createRoute({
+        method: 'GET',
         pattern: /^\/api\/processes\/([^/]+)\/turns$/,
         handler: async ({ req, res, match }) => {
             const query = new URL(req.url || '/', 'http://localhost').searchParams;

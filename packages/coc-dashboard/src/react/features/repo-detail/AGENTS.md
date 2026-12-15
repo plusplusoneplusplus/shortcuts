@@ -12,7 +12,7 @@ Top bar and the per-repo detail view. Classic tab order. Workspace accepts `acti
 
 ## Clone routing
 
-Queue reads go through `useWorkspaceQueueSeed`, `useCocClient(sourceSelectionId)`, and `api/workspaceReads.ts`. Cache keys include server and API owner. Reconnect reads supersede pending ones. Task selection is `selectedTaskIdByRepo[sourceSelectionId]`. Remote selections never mirror into bare workspace keys. Unresolved remote owners skip local probes. `/chat/launch-terminal` stays on page-origin `fetchApi`. Remote queue events cannot replace page-origin queue state. Work-item reviews pass the concrete selection as `attachmentDestinationId`. Diff payloads keep the plain workspace id.
+Queue reads go through `useWorkspaceQueueSeed`, `useCocClient(sourceSelectionId)`, and `api/workspaceReads.ts`. Cache keys include server and API owner. Reconnect reads supersede pending ones. Task selection is `selectedTaskIdByRepo[sourceSelectionId]`. Remote selections never mirror into bare workspace keys. Unresolved remote owners skip local probes. ChatService.LaunchTerminal (Launch CLI) stays on the page-origin server. Remote queue events cannot replace page-origin queue state. Work-item reviews pass the concrete selection as `attachmentDestinationId`. Diff payloads keep the plain workspace id.
 
 ## Dock
 

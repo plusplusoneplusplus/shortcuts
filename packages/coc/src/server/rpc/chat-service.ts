@@ -1,4 +1,5 @@
 import type { ChatActivityWatch } from './chat-activity';
+import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
@@ -39,6 +40,8 @@ import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
+import type { SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
+import { sideNoteHandlers } from './side-notes';
 
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 export interface ChatServiceDeps {
@@ -80,6 +83,10 @@ export interface ChatServiceDeps {
     turnActions?: TurnActions;
     /** Live activity streams (WatchChat with `activity`); Unimplemented without it. */
     activity?: ChatActivityWatch;
+    /** Fresh CLI sessions in a terminal (LaunchTerminal); Unimplemented without it. */
+    chatTerminal?: LaunchChatTerminal;
+    /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
+    sideNotes?: SideNoteOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -749,6 +756,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
+        ...sideNoteHandlers(deps.sideNotes),
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
             if (req.allWorkspaces) {return needFullReads().listIndex(req);}
@@ -975,7 +983,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async listMessages(req) {
-            if (req.view === MessageView.FULL) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
+            if (req.view === MessageView.FULL || req.pinnedOnly) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
@@ -989,6 +997,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
+        },
+
+        async launchTerminal(req) {
+            if (!deps.chatTerminal) {throw new ConnectError('LaunchTerminal is not available on this server', Code.Unimplemented);}
+            const result = await deps.chatTerminal({ workingDirectory: req.workingDirectory || undefined }).catch((error: unknown) => {
+                throw new ConnectError(error instanceof Error ? error.message : 'Failed to launch chat terminal', Code.Internal);
+            });
+            return { ...result, terminal: result.terminal ?? '', reason: result.reason ?? '' };
         },
 
         async getAttachment(req) {

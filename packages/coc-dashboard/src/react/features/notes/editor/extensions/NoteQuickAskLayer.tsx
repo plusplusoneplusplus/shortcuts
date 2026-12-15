@@ -7,9 +7,9 @@
  * loops already consume. This layer reuses that loop wholesale: it watches for
  * selections inside `containerRef` (the WYSIWYG editor scroll container),
  * raises the shared {@link QuickAskPill} (or Cmd/Ctrl+J), expands into
- * {@link QuickAskInput} for an optional custom question, then POSTs the
+ * {@link QuickAskInput} for an optional custom question, then sends the
  * selection ± a surrounding window of note text to the stateless
- * `POST /api/quick-ask/answer` endpoint (no processId) and shows the answer in
+ * ChatService QuickAsk RPC (no processId) and shows the answer in
  * the shared {@link QuickAskSidenotePopover}.
  *
  * Grounding (AC-02): the window is the ±context captured by
@@ -38,7 +38,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
-import { requestForWorkspace } from '../../../../repos/cloneRegistry';
+import { quickAskApi } from '../../../../api/quickAsk';
 import { useCloneBaseUrl } from '../../../../repos/cloneRouting';
 import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskPill } from '../../../chat/quick-ask/QuickAskPill';
@@ -131,20 +131,14 @@ export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQui
     ) => {
         if (!workspaceId) {return;}
         const request = beginRequest(noteId, turnIndex);
-        const path = `/api/quick-ask/answer?workspace=${encodeURIComponent(workspaceId)}`;
-        requestForWorkspace<{ answer?: string; model?: string }>(workspaceId, path, {
-            method: 'POST',
-            signal: request.signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                selectedText: sel.selectedText,
-                contextBefore: sel.contextBefore,
-                contextAfter: sel.contextAfter,
-                question,
-                ...(history.length ? { history } : {}),
-            }),
-        })
-            .then(data => {
+        quickAskApi(workspaceId).answer({
+            selectedText: sel.selectedText,
+            contextBefore: sel.contextBefore,
+            contextAfter: sel.contextAfter,
+            question,
+            ...(history.length ? { history } : {}),
+        }, { signal: request.signal })
+            .then((data: { answer?: string; model?: string }) => {
                 if (!request.isCurrent()) return;
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
                 if (!answer) {throw new Error('Malformed response');}
