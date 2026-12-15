@@ -177,6 +177,23 @@ describe('RelayRow', () => {
         expect(screen.getByTestId('relay-item').textContent).toContain('Yes, open it now.');
     });
 
+    it('lets a long thread title shrink with an ellipsis instead of being clipped to "Sent to …"', () => {
+        render(<RelayRow items={[items[1]]} />);
+        const chip = screen.getByTestId('relay-thread-chip');
+        // The chip shrinks inside a flex label; an atomic inline chip in a truncating span vanished whole.
+        expect(chip.className).toContain('min-w-0');
+        expect(chip.parentElement!.className).toContain('inline-flex');
+        expect(chip.parentElement!.parentElement!.className).toContain('flex');
+    });
+
+    it('sets each opened message apart in its own bordered block', () => {
+        render(<RelayRow items={[items[0], items[2]]} defaultOpen />);
+        for (const item of screen.getAllByTestId('relay-item')) {
+            expect(item.className).toContain('border');
+            expect(item.className).toContain('rounded-lg');
+        }
+    });
+
     it('keeps a lone message\'s failure visible when opened', () => {
         render(<RelayRow items={[{ ...items[0], error: 'No slot' }]} defaultOpen />);
         expect(screen.getByTestId('relay-item-label').textContent).toBe('No slot');

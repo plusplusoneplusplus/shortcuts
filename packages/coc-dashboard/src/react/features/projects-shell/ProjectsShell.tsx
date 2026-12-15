@@ -11,7 +11,7 @@
  * looks.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
@@ -29,7 +29,7 @@ import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
-import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
+import { deleteProject, renameProject, reorderProjects, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
@@ -40,10 +40,14 @@ import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './Ar
 import { useProjectChats } from './useProjectChats';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
+import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
+    NO_PROJECT_OVERRIDES,
+    applyProjectOverrides,
     buildProjectSections,
+    effectivePinned,
     findProject,
     isGlobalSelection,
     isMarkedResolved,
@@ -52,9 +56,11 @@ import {
     pinKey,
     projectHash,
     readPinned,
+    reorderedSortOrders,
     splitProjects,
     togglePinned,
     writePinned,
+    type ProjectOverrides,
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
@@ -107,7 +113,14 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         () => remoteWorkspaces.map(ws => `${(ws as any).remote?.serverId}:${(ws as any).remote?.connection}`).sort().join('|'),
         [remoteWorkspaces],
     );
-    const sections = useMemo(() => buildProjectSections(state.workspaces, remoteWorkspaces), [state.workspaces, remoteWorkspaces]);
+    const [menuError, setMenuError] = useState<string | null>(null);
+    // Pins and drags shown before the server confirms them; fresh project data replaces them.
+    const [overrides, setOverrides] = useState<ProjectOverrides>(NO_PROJECT_OVERRIDES);
+    useEffect(() => { setOverrides(NO_PROJECT_OVERRIDES); }, [state.workspaces, remoteWorkspaces]);
+    const sections = useMemo(
+        () => applyProjectOverrides(buildProjectSections(state.workspaces, remoteWorkspaces), overrides),
+        [state.workspaces, remoteWorkspaces, overrides],
+    );
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
@@ -118,9 +131,50 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
-    const [pinned, setPinned] = useState<string[]>(() => readPinned());
+    // Chat pins (and project pins on servers too old to keep them) stay in this browser.
+    const [localPinned, setPinned] = useState<string[]>(() => readPinned());
+    const { pinned, toMigrate } = useMemo(
+        () => effectivePinned(localPinned, projectSections.flatMap(s => s.projects)),
+        [localPinned, projectSections],
+    );
+    const refreshProjectsRef = useRef<() => void>(() => {});
+    const pinOnServer = useCallback((project: ShellProject, next: boolean) => {
+        setOverrides(prev => ({
+            pinned: { ...prev.pinned, [project.selectionId]: next },
+            // The server puts it on top of its new section.
+            sortOrder: { ...prev.sortOrder, [project.selectionId]: -1 },
+        }));
+        setMenuError(null);
+        setProjectPinned(project.workspaceId, next, project.baseUrl)
+            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, next ? 'Could not pin the project.' : 'Could not unpin the project.')))
+            .finally(refreshProjectsRef.current);
+    }, []);
+    // Project pins this browser kept before servers did: move them to the server once.
+    useEffect(() => {
+        if (toMigrate.length === 0) {return;}
+        const keys = new Set(toMigrate.map(p => pinKey({ kind: 'project', selectionId: p.selectionId })));
+        setPinned(prev => { const next = prev.filter(k => !keys.has(k)); writePinned(next); return next; });
+        for (const project of toMigrate) {pinOnServer(project, true);}
+    }, [toMigrate, pinOnServer]);
     const togglePin = useCallback((key: string) => {
+        const project = projectSections.flatMap(s => s.projects).find(p => pinKey({ kind: 'project', selectionId: p.selectionId }) === key);
+        if (project && project.pinned !== undefined) {
+            pinOnServer(project, !project.pinned);
+            return;
+        }
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
+    }, [projectSections, pinOnServer]);
+    /** A drag in the sidebar: save the list's new order on its server. */
+    const onReorderProjects = useCallback((projects: ShellProject[], newOrder: string[]) => {
+        const byId = new Map(projects.map(p => [p.selectionId, p]));
+        const moved = newOrder.map(id => byId.get(id)).filter((p): p is ShellProject => !!p);
+        const baseUrl = moved[0]?.baseUrl;
+        if (moved.length === 0 || moved.some(p => p.baseUrl !== baseUrl)) {return;}
+        setOverrides(prev => ({ pinned: prev.pinned, sortOrder: { ...prev.sortOrder, ...reorderedSortOrders(moved, newOrder) } }));
+        setMenuError(null);
+        reorderProjects(moved.map(p => p.workspaceId), baseUrl)
+            .catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not save the project order.')))
+            .finally(refreshProjectsRef.current);
     }, []);
     const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
     // Projects with chats running or queued: their sidebar rows say "Running".
@@ -138,8 +192,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
     const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean; focus?: 'instructions' } | null>(null);
     const [deleteFor, setDeleteFor] = useState<ShellProject | null>(null);
-    const [menuError, setMenuError] = useState<string | null>(null);
     const refreshProjects = useCallback(() => { void fetchRepos(); }, [fetchRepos]);
+    refreshProjectsRef.current = refreshProjects;
     const archive = useCallback(async (project: ShellProject, archived: boolean) => {
         await setProjectArchived(project.workspaceId, archived, project.baseUrl);
         refreshProjects();
@@ -210,6 +264,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} />;
+    } else if (route.kind === 'chat-reference') {
+        // A chat link from another chat: find the chat, then open it like the classic look does.
+        main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
     } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
@@ -242,6 +299,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             pinned={pinned}
             runningProjects={running}
             onTogglePin={togglePin}
+            onReorderProjects={onReorderProjects}
             onNewProject={() => setNewProjectOpen(true)}
             archived={archivedProjects}
             onProjectAction={onProjectAction}

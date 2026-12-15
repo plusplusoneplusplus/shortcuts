@@ -18,7 +18,7 @@
  *   DELETE /api/sandboxes/:id?purge=true  also delete its chats and their data (nothing links to them any more)
  *
  * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
- * Chats are started with the normal `POST /api/queue` using the sandbox's
+ * Chats are started with the normal ChatService.CreateChat (`task`) using the sandbox's
  * `workspaceId` once its status is `ready`.
  */
 

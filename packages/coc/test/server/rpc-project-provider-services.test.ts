@@ -147,6 +147,46 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect((await projects.listProjects({ pageSize: 1, pageToken: page1.nextPageToken })).projects.map(p => p.id)).toEqual([b.id]);
     });
 
+    it('saves the user order with ReorderProjects; pins land on top of Pinned; new projects come first', async () => {
+        const projects = client(ProjectService);
+        deps.onProjectsReordered = vi.fn();
+        const make = async (name: string) => (await projects.createProject({ name })).project!.id;
+        const a = await make('Alpha');
+        const b = await make('Beta');
+        const c = await make('Gamma');
+        const ids = async () => (await projects.listProjects({})).projects.map(p => p.id);
+        // Nothing saved: by name.
+        expect(await ids()).toEqual([a, b, c]);
+
+        const res = await projects.reorderProjects({ projectIds: [c, a, b] });
+        expect(res.projects.map(p => [p.id, p.sortOrder])).toEqual([[c, 0], [a, 1], [b, 2]]);
+        expect(await ids()).toEqual([c, a, b]);
+        expect(deps.onProjectsReordered).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'project-order.json'), 'utf-8')).order).toEqual([c, a, b]);
+
+        // Moving a subset keeps the others in place; unknown ids are skipped.
+        await projects.reorderProjects({ projectIds: [b, 'group-gone', c] });
+        expect(await ids()).toEqual([b, a, c]);
+
+        // Pinning puts the project on top of Pinned; reordering doesn't unpin it.
+        await projects.updateProject({ project: { id: c, pinned: true }, updateMask: { paths: ['pinned'] } });
+        await projects.updateProject({ project: { id: a, pinned: true }, updateMask: { paths: ['pinned'] } });
+        expect(await ids()).toEqual([a, c, b]);
+        // A list mixing sections swaps their places, but pinned projects still list first.
+        await projects.reorderProjects({ projectIds: [b, a] });
+        expect((await projects.listProjects({})).projects.map(p => [p.id, p.pinned])).toEqual([[c, true], [a, true], [b, false]]);
+        expect((await projects.getProject({ id: c })).project!.sortOrder).toBe(0);
+        await projects.reorderProjects({ projectIds: [a, c] });
+
+        // A new project goes first among the unpinned.
+        const d = await make('Delta');
+        expect(await ids()).toEqual([a, c, d, b]);
+        expect((await projects.listProjects({})).projects.map(p => p.sortOrder)).toEqual([0, 1, 2, 3]);
+
+        const err = await projects.reorderProjects({ projectIds: [a, a] }).catch(e => e);
+        expect(ConnectError.from(err).code).toBe(Code.InvalidArgument);
+    });
+
     it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
         const projects = client(ProjectService);
         await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });

@@ -16,6 +16,8 @@ pub struct ProcessFilter {
     /// `Some([])` must retain SQL's empty-IN behavior.
     pub statuses: Option<Vec<String>>,
     pub process_type: Option<String>,
+    /// Only these processes. `Some([])` matches none, like `statuses`.
+    pub ids: Option<Vec<String>>,
     pub since: Option<String>,
     pub until: Option<String>,
     pub limit: Option<i64>,
@@ -62,6 +64,10 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
     if let Some(process_type) = &filter.process_type {
         conditions.push("type = ?".to_owned());
         values.push(Value::Text(process_type.clone()));
+    }
+    if let Some(ids) = &filter.ids {
+        conditions.push(format!("id IN ({})", vec!["?"; ids.len()].join(", ")));
+        values.extend(ids.iter().cloned().map(Value::Text));
     }
     let time_column = if activity_time { "last_event_at" } else { "start_time" };
     if let Some(since) = &filter.since {

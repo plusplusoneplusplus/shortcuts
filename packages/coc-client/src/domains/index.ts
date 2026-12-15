@@ -4,7 +4,6 @@ export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, Comme
 export { ExplorerClient } from './explorer';
 export { NotesClient } from './notes';
 export { ProcessesClient } from './processes';
-export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
 export { TasksClient } from './tasks';
 export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';

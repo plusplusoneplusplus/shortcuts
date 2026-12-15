@@ -50,6 +50,7 @@ export * from './my-work-compat';
 export * from './my-work-timeline';
 export * from './notes-compat';
 export * from './pairing';
+export * from './project-order';
 export * from './prompts-compat';
 export * from './provider-quota-compat';
 export * from './queue-compat';

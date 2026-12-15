@@ -46,6 +46,7 @@ import {
     validateSessionContextDrop,
 } from '../features/chat/sessionContextDrop';
 import { recordSkillUsage } from '../api/skillUsage';
+import { queueApi } from '../api/queue';
 
 interface HookEntry {
     id: string;
@@ -467,7 +468,7 @@ export function EnqueueDialog() {
                     const taskNameFromFile = file.split(/[/\\]/).pop()?.replace(/\.[^.]+$/, '') ?? '';
                     const body = buildBody([file], taskNameFromFile);
                     try {
-                        await getCocClientForWorkspace(workspaceId).queue.enqueue(body);
+                        await queueApi(getCocClientForWorkspace(workspaceId)).enqueue(body);
                         succeeded++;
                     } catch {
                         failed++;
@@ -482,7 +483,7 @@ export function EnqueueDialog() {
                 const body = buildBody(
                     contextFiles.length > 0 ? contextFiles : undefined,
                 );
-                const created = await getCocClientForWorkspace(workspaceId).queue.enqueue(body);
+                const created = await queueApi(getCocClientForWorkspace(workspaceId)).enqueue(body);
                 if (queueState.dialogLaunchMode === 'floating-chat') {
                     const createdId = created?.task?.id;
                     if (createdId) {

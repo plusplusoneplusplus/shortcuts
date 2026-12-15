@@ -38,6 +38,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJo
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
 import { canvasesApi } from '../../api/canvases';
 import { chatSettings } from '../../api/chatSettings';
+import { queueApi } from '../../api/queue';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -397,7 +398,7 @@ export function ImplementPlanLaunchDialog({
                 }
                 : undefined;
 
-            const result = await targetClient.queue.enqueue({
+            const result = await queueApi(targetClient).enqueue({
                 type: 'chat',
                 priority: 'normal',
                 payload: {

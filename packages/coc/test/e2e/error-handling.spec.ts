@@ -104,13 +104,13 @@ test.describe('Error Handling (008)', () => {
             await gotoWorkspace(page, serverUrl, 'ws-err-enqueue', 'tasks');
             await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
 
-            // Mock only the enqueue endpoint to return error (avoid breaking /api/models)
-            await page.route('**/api/queue', (route, req) => {
-                if (req.method() === 'POST') {
+            // Fail only the enqueue (ChatService.CreateChat with a task)
+            await page.route('**/rpc/coc.v1.ChatService/CreateChat', (route, req) => {
+                if ((req.postDataJSON() as { task?: unknown }).task) {
                     return route.fulfill({
                         status: 500,
                         contentType: 'application/json',
-                        body: JSON.stringify({ error: 'Queue service unavailable' }),
+                        body: JSON.stringify({ code: 'internal', message: 'Queue service unavailable' }),
                     });
                 }
                 return route.continue();
@@ -138,7 +138,7 @@ test.describe('Error Handling (008)', () => {
             // Submit via primary footer button (label 'Enqueue' for Run Skill mode)
             await overlay.locator('button:has-text("Enqueue")').click();
 
-            // The 500 from /api/queue should propagate as an error indication —
+            // The failed enqueue should propagate as an error indication —
             // either via toast or via dialog status. We accept either signal so
             // the test stays resilient to UI-detail changes.
             const errorToast = page.locator('.toast-error');

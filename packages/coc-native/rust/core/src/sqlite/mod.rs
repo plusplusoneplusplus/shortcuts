@@ -323,6 +323,24 @@ impl Database {
         self.transaction_with(callback)?
     }
 
+    /// Run reads that want one snapshot without waiting behind another
+    /// thread's writer. With the writer free (or held by this thread) the
+    /// callback runs in a transaction on it. While another thread holds it
+    /// (a streaming upsert, say) the callback runs without a transaction and
+    /// each read goes to the read pool on its own snapshot: a few rows may be
+    /// a moment apart, rather than the Node main thread blocking until that
+    /// writer commits.
+    pub fn read_transaction<T>(&self, callback: impl FnOnce() -> Result<T>) -> Result<T> {
+        if self.inner.readers.is_none() {
+            return self.transaction(callback);
+        }
+        match self.inner.writer.try_lock() {
+            // Re-entrant: the transaction takes the guard this thread holds.
+            Some(_guard) => self.transaction(callback),
+            None => callback(),
+        }
+    }
+
     /// Run a callback whose own error type must cross a language boundary.
     ///
     /// SQLite failures remain the outer result; a callback failure is returned
