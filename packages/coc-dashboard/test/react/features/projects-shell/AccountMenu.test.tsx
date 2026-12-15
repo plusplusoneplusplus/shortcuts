@@ -38,7 +38,6 @@ function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = 
         onSelectTheme: vi.fn(),
         onOpenSettings: vi.fn(),
         onNavigate: vi.fn(),
-        onClassicLook: vi.fn(),
         ...overrides,
     };
     render(<AccountMenuView {...props} />);
@@ -147,7 +146,7 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 
-    it('wires settings, theme and classic look, with no Tools section', () => {
+    it('wires settings and theme, with no Tools section or classic look row', () => {
         const props = renderMenu();
         const open = () => fireEvent.click(screen.getByTestId('projects-account-toggle'));
 
@@ -174,8 +173,9 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-dev-tools')).toBeNull();
         expect(screen.getByTestId('projects-account-menu').textContent).not.toMatch(/Tools/);
 
-        fireEvent.click(screen.getByTestId('projects-classic-look'));
-        expect(props.onClassicLook).toHaveBeenCalledOnce();
+        // Switching back to the classic look is the "New look: Projects" Admin setting.
+        expect(screen.queryByTestId('projects-classic-look')).toBeNull();
+        expect(screen.getByTestId('projects-account-menu').textContent).not.toMatch(/classic look/i);
     });
 
     it('closes on Escape and on a click outside', () => {

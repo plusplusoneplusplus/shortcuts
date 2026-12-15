@@ -11,7 +11,7 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
+import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
 import { registerAdminService } from './admin-service';
 import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
@@ -93,6 +93,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
         messageRoutes: deps.chatMessageRoutes,
+        projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,
@@ -148,6 +149,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
         notesMirror: deps.notesMirror,
+        projectActivity: deps.projectActivity,
         ...deps.gitWrites,
     });
 
@@ -195,5 +197,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         watchChats: chatRpc.watchChats,
         watchMessages: messagingRpc.watchMessages,
         watchProjects: projectRpc.watchProjects,
+        ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),
     }));
 }

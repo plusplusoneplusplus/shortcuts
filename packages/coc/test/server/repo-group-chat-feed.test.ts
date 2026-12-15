@@ -22,11 +22,13 @@ import {
     type RepoGroupChatFeedDeps,
 } from '../../src/server/workspaces/repo-group-chat-feed';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
-import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatService, GitService, createCocClient, createCocTransport, createProjectActivityFacade, type ProjectChatFeedQueryJson } from '@plusplusoneplusplus/coc-api';
 import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
-import { projectRpcListener } from './helpers/project-rpc-server';
-import { createRequestHandler } from '../../src/server/router';
-import type { Route } from '../../src/server/types';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerProjectService } from '../../src/server/rpc/project-service';
+import { registerChatService } from '../../src/server/rpc/chat-service';
+import { createProjectActivityOps } from '../../src/server/workspaces/project-activity-ops';
 import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
 import { allRepoGroupChatRows, appendRepoGroupChatFeedPage, buildRepoGroupChatFeedModel } from '../../../coc-dashboard/src/react/repos/repoGroupChatFeed';
 import { serializeTaskSummary } from '../../src/server/routes/queue-shared';
@@ -570,17 +572,22 @@ describe('GET /api/repo-groups/:id/chats', () => {
             await store.registerWorkspace({ id, name: id, rootPath });
         }
         readQueueCalls.length = 0;
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, {
+        const projectActivity = createProjectActivityOps({
+            store,
+            dataDir,
             readQueue: async (workspaceId) => {
                 readQueueCalls.push(workspaceId);
                 return { running: [], queued: [] };
             },
         });
-        const rest = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
-        const rpc = projectRpcListener({ dataDir, store });
-        // Group create/edit are ProjectService; the chat feed stays a route.
-        server = http.createServer((req, res) => (req.url?.startsWith('/rpc/') ? rpc(req, res) : rest(req, res)));
+        // Group create/edit are ProjectService; the chat feed is ChatService.ListChats project_feed.
+        const rpc = createRpcHandler(router => {
+            registerProjectService(router, { dataDir, store });
+            registerChatService(router, { dataDir, store, getLocalBaseUrl: () => baseUrl, projectActivity, searchWarmupMs: -1 });
+        });
+        server = http.createServer((req, res) => {
+            if (!rpc(req, res)) { res.writeHead(404); res.end(); }
+        });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -591,7 +598,29 @@ describe('GET /api/repo-groups/:id/chats', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
+    /** The old `GET /api/repo-groups/:id/chats` answer, read over ChatService. */
+    async function feed(url: string) {
+        const parsed = new URL(url, 'http://x');
+        const id = decodeURIComponent(parsed.pathname.split('/')[3]!);
+        const q = parsed.searchParams;
+        const query: ProjectChatFeedQueryJson = {
+            ...(q.has('limit') ? { limit: Number(q.get('limit')) } : {}),
+            ...(q.get('cursor') ? { cursor: q.get('cursor')! } : {}),
+            ...(q.get('statuses') ? { statuses: q.get('statuses')!.split(',') as never } : {}),
+        };
+        const transport = createCocTransport({ baseUrl });
+        const facade = createProjectActivityFacade({ chats: createCocClient(ChatService, transport), git: createCocClient(GitService, transport) });
+        try {
+            return { status: 200, body: await facade.chats(id, query) as any };
+        } catch (err) {
+            if (!(err instanceof ConnectError)) {throw err;}
+            const status = err.code === Code.NotFound ? 404 : err.code === Code.InvalidArgument ? 400 : err.code === Code.FailedPrecondition ? 409 : 500;
+            return { status, body: { error: err.rawMessage, ...(status === 409 ? { code: 'STALE_CURSOR' } : {}) } as any };
+        }
+    }
+
     async function call(method: string, url: string, body?: unknown) {
+        if (method === 'GET' && /^\/api\/repo-groups\/[^/]+\/chats/.test(url)) {return feed(url);}
         if (isRepoGroupWireRequest(`${baseUrl}${url}`, method)) {
             const wired = await repoGroupRequest(`${baseUrl}${url}`, { method, body });
             return { status: wired.status, body: wired.body ? JSON.parse(wired.body) : undefined };

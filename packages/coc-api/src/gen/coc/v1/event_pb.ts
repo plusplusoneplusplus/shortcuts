@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/event.proto.
  */
 export const file_coc_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24i3gEKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIAEIICgZ0YXJnZXQiwwMKDVdhdGNoUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgJEhwKBGNoYXQYAiABKAsyDC5jb2MudjEuQ2hhdEgAEhkKD3JlbW92ZWRfY2hhdF9pZBgDIAEoCUgAEiIKB21lc3NhZ2UYBCABKAsyDy5jb2MudjEuTWVzc2FnZUgAEiIKBHBhcnQYBSABKAsyEi5jb2MudjEuUGFydFVwZGF0ZUgAEhwKEnJlbW92ZWRfbWVzc2FnZV9pZBgGIAEoCUgAEiIKB3Byb2plY3QYByABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgIIAEoCUgAEjIKCW1lc3NhZ2luZxgJIAEoCzIdLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2VIABIQCgZzeW5jZWQYCiABKAhIABITCgloZWFydGJlYXQYCyABKAhIABIqCgVlbmRlZBgMIAEoCzIZLmNvYy52MS5TdWJzY3JpcHRpb25FbmRlZEgAEigKCGFjdGl2aXR5GA0gASgLMhQuY29jLnYxLkNoYXRBY3Rpdml0eUgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
+  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24iiQIKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIABIpCgdjaGFuZ2VzGAYgASgLMhYuY29jLnYxLkNoYW5nZXNSZXF1ZXN0SABCCAoGdGFyZ2V0IiAKDkNoYW5nZXNSZXF1ZXN0Eg4KBnRvcGljcxgBIAMoCSIvCgdDaGFuZ2VkEg0KBXRvcGljGAEgASgJEhUKDXdvcmtzcGFjZV9pZHMYAiADKAki5wMKDVdhdGNoUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgJEhwKBGNoYXQYAiABKAsyDC5jb2MudjEuQ2hhdEgAEhkKD3JlbW92ZWRfY2hhdF9pZBgDIAEoCUgAEiIKB21lc3NhZ2UYBCABKAsyDy5jb2MudjEuTWVzc2FnZUgAEiIKBHBhcnQYBSABKAsyEi5jb2MudjEuUGFydFVwZGF0ZUgAEhwKEnJlbW92ZWRfbWVzc2FnZV9pZBgGIAEoCUgAEiIKB3Byb2plY3QYByABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgIIAEoCUgAEjIKCW1lc3NhZ2luZxgJIAEoCzIdLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2VIABIQCgZzeW5jZWQYCiABKAhIABITCgloZWFydGJlYXQYCyABKAhIABIqCgVlbmRlZBgMIAEoCzIZLmNvYy52MS5TdWJzY3JpcHRpb25FbmRlZEgAEigKCGFjdGl2aXR5GA0gASgLMhQuY29jLnYxLkNoYXRBY3Rpdml0eUgAEiIKB2NoYW5nZWQYDiABKAsyDy5jb2MudjEuQ2hhbmdlZEgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
 
 /**
  * @generated from message coc.v1.WatchRequest
@@ -83,6 +83,15 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
      */
     value: WatchMessagesRequest;
     case: "messages";
+  } | {
+    /**
+     * Change signals only: no data, just which lists changed. Clients
+     * re-read their own lists on them instead of polling.
+     *
+     * @generated from field: coc.v1.ChangesRequest changes = 6;
+     */
+    value: ChangesRequest;
+    case: "changes";
   } | { case: undefined; value?: undefined };
 };
 
@@ -92,6 +101,56 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
  */
 export const SubscriptionSchema: GenMessage<Subscription> = /*@__PURE__*/
   messageDesc(file_coc_v1_event, 1);
+
+/**
+ * @generated from message coc.v1.ChangesRequest
+ */
+export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
+  /**
+   * Topics to signal: "chats" (any chat added, changed or removed),
+   * "projects" (the project list or a project's fields) and "sandboxes"
+   * (sandboxes or their threads, here or on a remote server this one relays
+   * for). Empty = all.
+   *
+   * @generated from field: repeated string topics = 1;
+   */
+  topics: string[];
+};
+
+/**
+ * Describes the message coc.v1.ChangesRequest.
+ * Use `create(ChangesRequestSchema)` to create a new message.
+ */
+export const ChangesRequestSchema: GenMessage<ChangesRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_event, 2);
+
+/**
+ * One topic changed. Sent at most once per second per topic; a client
+ * re-reads what it shows for that topic.
+ *
+ * @generated from message coc.v1.Changed
+ */
+export type Changed = Message<"coc.v1.Changed"> & {
+  /**
+   * @generated from field: string topic = 1;
+   */
+  topic: string;
+
+  /**
+   * The workspaces (repo or project ids) whose items changed since the last
+   * signal of this topic. Empty when some change named none: re-read all.
+   *
+   * @generated from field: repeated string workspace_ids = 2;
+   */
+  workspaceIds: string[];
+};
+
+/**
+ * Describes the message coc.v1.Changed.
+ * Use `create(ChangedSchema)` to create a new message.
+ */
+export const ChangedSchema: GenMessage<Changed> = /*@__PURE__*/
+  messageDesc(file_coc_v1_event, 3);
 
 /**
  * @generated from message coc.v1.WatchResponse
@@ -175,7 +234,8 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
     case: "messaging";
   } | {
     /**
-     * Sent once per chats or projects subscription after its first full set.
+     * Sent once per chats, projects or changes subscription after its first
+     * full set (for changes: once it is listening).
      *
      * @generated from field: bool synced = 10;
      */
@@ -207,6 +267,14 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
      */
     value: ChatActivity;
     case: "activity";
+  } | {
+    /**
+     * A changes subscription's signal. The subscription first sends synced.
+     *
+     * @generated from field: coc.v1.Changed changed = 14;
+     */
+    value: Changed;
+    case: "changed";
   } | { case: undefined; value?: undefined };
 };
 
@@ -215,7 +283,7 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
  * Use `create(WatchResponseSchema)` to create a new message.
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 2);
+  messageDesc(file_coc_v1_event, 4);
 
 /**
  * @generated from message coc.v1.SubscriptionEnded
@@ -240,7 +308,7 @@ export type SubscriptionEnded = Message<"coc.v1.SubscriptionEnded"> & {
  * Use `create(SubscriptionEndedSchema)` to create a new message.
  */
 export const SubscriptionEndedSchema: GenMessage<SubscriptionEnded> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 3);
+  messageDesc(file_coc_v1_event, 5);
 
 /**
  * EventService is the one live-update stream. A client opens Watch with the

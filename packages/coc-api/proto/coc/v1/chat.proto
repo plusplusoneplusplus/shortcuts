@@ -615,6 +615,83 @@ message ListChatsRequest {
   // With all_workspaces: only chats started at or after / before these times.
   google.protobuf.Timestamp since = 19;
   google.protobuf.Timestamp until = 20;
+  // With project_id: the project's aggregated feed (its own chats and every
+  // member repo's), answered in ListChatsResponse.project_feed instead of
+  // chats. page_size is the page limit (default 50, at most 200) and
+  // page_token the previous page's next_page_token; a token from another
+  // membership or filter set fails with FAILED_PRECONDITION (reload from the
+  // first page).
+  ProjectFeedQuery project_feed = 21;
+}
+
+// Filters of a project feed; each applies to every source alike.
+message ProjectFeedQuery {
+  // Only these owners (repo ids; the project id selects its own chats).
+  repeated string owners = 1;
+  // running, queued, completed, failed, cancelled; empty = all.
+  repeated string statuses = 2;
+  // exclude (default), only or include.
+  string archived = 3;
+  // Only chats of this raw process type.
+  string type = 4;
+  // Body-text search across every eligible owner conversation.
+  string query = 5;
+}
+
+// One page of a project's aggregated chats. Rows keep their owner's native
+// shape (queue task summary or chat history item, camelCase JSON). Without a
+// query, running and queued are returned in full on the first page only.
+message ProjectChatFeed {
+  // Changes whenever the project's source set changes.
+  string membership_key = 1;
+  repeated ProjectChatSource sources = 2;
+  repeated ProjectChatRow running = 3;
+  repeated ProjectChatRow queued = 4;
+  repeated ProjectChatRow history = 5;
+  // Plain-text search excerpts.
+  repeated ProjectChatSnippet snippets = 6;
+  ProjectChatCounts counts = 7;
+  bool has_more = 8;
+}
+
+// One repo or the project itself, whose chats feed the project list.
+message ProjectChatSource {
+  string repo_id = 1;
+  // group or member.
+  string role = 2;
+  string name = 3;
+  bool stale = 4;
+  // workspace-removed or path-missing.
+  string stale_reason = 5;
+  // False when it could not be read; its rows and counts are missing.
+  bool available = 6;
+  string error = 7;
+}
+
+message ProjectChatRow {
+  string owner_id = 1;
+  // Set only for rows read from an owner's queue.
+  string queue_task_id = 2;
+  google.protobuf.Struct item = 3;
+}
+
+message ProjectChatSnippet {
+  string owner_id = 1;
+  string chat_id = 2;
+  string text = 3;
+}
+
+// Exact counts over every matching chat, not only the page.
+message ProjectChatCounts {
+  int32 total = 1;
+  int32 running = 2;
+  int32 queued = 3;
+  int32 history = 4;
+  // Unread chats across available sources; unset when the store can't count.
+  optional int32 unread = 5;
+  map<string, int32> by_owner = 6;
+  // Some source was unavailable, so counts are lower bounds.
+  bool partial = 7;
 }
 
 message SearchChatsRequest {
@@ -668,6 +745,8 @@ message ListChatsResponse {
   string next_page_token = 2;
   // With all_workspaces: chats matching the filter before paging.
   int32 total = 3;
+  // With ListChatsRequest.project_feed.
+  ProjectChatFeed project_feed = 4;
 }
 
 message GetChatRequest {

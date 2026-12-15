@@ -5,9 +5,10 @@
  * name (version in its tooltip), a connection dot and a ring for the tightest provider
  * quota. Clicking the row opens a menu
  * upward with one compact row per provider (details in tooltips), Settings
- * beside an icon theme switch, and "Back to classic look". It brings back the
+ * beside an icon theme switch. It brings back the
  * status cluster (quota, theme, connection) the classic look's dock shows. Admin
- * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar.
+ * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar, and
+ * switching back to the classic look is the "New look: Projects" setting there.
  *
  * `AccountMenuView` is pure (props only) so it can be tested without the app's
  * providers; `AccountMenu` wires it to them.
@@ -117,11 +118,10 @@ export interface AccountMenuViewProps {
     onOpenSettings: () => void;
     /** Go to a hash route (usage details). */
     onNavigate: (hash: string) => void;
-    onClassicLook: () => void;
 }
 
 export function AccountMenuView(props: AccountMenuViewProps) {
-    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onClassicLook } = props;
+    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate } = props;
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
@@ -222,10 +222,6 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                             ))}
                         </span>
                     </div>
-                    <div className={SEP} />
-                    <button type="button" role="menuitem" className={cn(ITEM_BASE, 'text-[#5b4bdb] dark:text-[#8577f5]')} data-testid="projects-classic-look" onClick={act(onClassicLook)}>
-                        <span aria-hidden="true" className="w-4 text-center">{'↺\uFE0E'}</span>Back to classic look
-                    </button>
                 </div>
             )}
             <button type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
@@ -247,7 +243,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
 }
 
 /** The footer wired to the app: machine, version, connection, quota, theme. */
-export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings: () => void; onClassicLook: () => void }) {
+export function AccountMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
     const { state } = useApp();
     const { theme, selectTheme } = useTheme();
     const { quotaData, loading } = useAgentProvidersQuota();
@@ -273,7 +269,6 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
             onSelectTheme={selectTheme}
             onOpenSettings={onOpenSettings}
             onNavigate={hash => { window.location.hash = hash; }}
-            onClassicLook={onClassicLook}
         />
     );
 }
