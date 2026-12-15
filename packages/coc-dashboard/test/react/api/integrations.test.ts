@@ -22,50 +22,56 @@ function fake(answer: (call: Call) => { status?: number; body: unknown }) {
 
 const RPC = 'https://m.test/rpc/coc.v1.SettingService';
 
+const WS = { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: 'repo/a' };
+const SERVER = { kind: 'SETTING_SCOPE_KIND_SERVER' };
+
 describe('repoInstructionsApi', () => {
-    it('reads every mode, null when unset, and writes or deletes one mode by mask', async () => {
-        const { client, calls } = fake(call => ({ body: { instructions: call.url.endsWith('/GetRepoInstructions') ? { base: 'Be brief.' } : { ask: 'Ask first.' } } }));
+    it('reads every mode as WORKSPACE settings, null when unset, and writes or deletes one mode', async () => {
+        const { client, calls } = fake(() => ({ body: { values: { 'instructions.base': 'Be brief.' } } }));
         const api = repoInstructionsApi(client);
         expect(await api.get('repo/a')).toEqual({ base: 'Be brief.', ask: null, autopilot: null });
-        expect(calls[0]).toEqual({ url: `${RPC}/GetRepoInstructions`, body: { repoId: 'repo/a' } });
-        expect(await api.save('repo/a', 'ask', 'Ask first.')).toEqual({ base: null, ask: 'Ask first.', autopilot: null });
-        expect(calls[1].body).toEqual({ repoId: 'repo/a', instructions: { ask: 'Ask first.' }, updateMask: 'ask' });
+        expect(calls[0]).toEqual({ url: `${RPC}/GetSettings`, body: { scope: WS, keys: ['instructions.base', 'instructions.ask', 'instructions.autopilot'] } });
+        await api.save('repo/a', 'ask', 'Ask first.');
+        expect(calls[1]).toEqual({ url: `${RPC}/UpdateSettings`, body: { scope: WS, values: { 'instructions.ask': 'Ask first.' } } });
         await api.remove('repo/a', 'base');
-        expect(calls[2].body).toEqual({ repoId: 'repo/a', instructions: {}, updateMask: 'base' });
+        expect(calls[2].body).toEqual({ scope: WS, removeKeys: ['instructions.base'] });
     });
 });
 
 describe('integrationCredentialsApi', () => {
-    it('reads credentials and saves one field by mask', async () => {
-        const { client, calls } = fake(() => ({ body: { credentials: { adoOrgUrl: 'https://dev.azure.com/org', hasTavilyApiKey: true } } }));
+    it('reads credentials as SERVER settings and saves one key', async () => {
+        const { client, calls } = fake(() => ({ body: { values: { 'integrations.adoOrgUrl': 'https://dev.azure.com/org', 'integrations.hasTavilyApiKey': true } } }));
         const api = integrationCredentialsApi(client);
         expect(await api.get()).toEqual({ adoOrgUrl: 'https://dev.azure.com/org', hasTavilyApiKey: true });
+        expect(calls[0].body).toEqual({ scope: SERVER, keys: ['integrations.adoOrgUrl', 'integrations.hasTavilyApiKey'] });
         await api.saveAdoOrgUrl('https://dev.azure.com/org');
-        expect(calls[1]).toEqual({ url: `${RPC}/UpdateIntegrationCredentials`, body: { updateMask: 'adoOrgUrl', adoOrgUrl: 'https://dev.azure.com/org' } });
+        expect(calls[1]).toEqual({ url: `${RPC}/UpdateSettings`, body: { scope: SERVER, values: { 'integrations.adoOrgUrl': 'https://dev.azure.com/org' } } });
         await api.saveTavilyApiKey('tvly-key');
-        expect(calls[2].body).toEqual({ updateMask: 'tavilyApiKey', tavilyApiKey: 'tvly-key' });
+        expect(calls[2].body).toEqual({ scope: SERVER, values: { 'integrations.tavilyApiKey': 'tvly-key' } });
     });
 });
 
 describe('browserSitesApi', () => {
-    it('lists, adds and removes sites; a site that is not listed answers null', async () => {
-        const { client } = fake(call => {
-            if (call.url.endsWith('/ListBrowserApprovedSites')) {return { body: { sites: ['example.com'] } };}
-            if (call.url.endsWith('/CreateBrowserApprovedSite')) {return { body: { site: 'google.com', added: true, sites: ['example.com', 'google.com'] } };}
-            return call.body.site === 'gone.com'
-                ? { status: 404, body: { code: 'not_found', message: 'not listed' } }
-                : { body: { sites: [] } };
+    it('lists, adds and removes sites through the browser.approvedSites setting; a site that is not listed answers null', async () => {
+        let sites = ['example.com'];
+        const { client, calls } = fake(call => {
+            if (call.url.endsWith('/UpdateSettings')) {sites = call.body.values['browser.approvedSites'];}
+            return { body: { values: { 'browser.approvedSites': sites } } };
         });
         const api = browserSitesApi(client);
         expect(await api.list()).toEqual(['example.com']);
         expect(await api.add('https://mail.google.com')).toEqual({ site: 'google.com', added: true, sites: ['example.com', 'google.com'] });
-        expect(await api.remove('example.com')).toEqual([]);
+        expect(calls[2].body).toEqual({ scope: SERVER, values: { 'browser.approvedSites': ['example.com', 'google.com'] } });
+        expect(await api.add('https://google.com/x')).toEqual({ site: 'google.com', added: false, sites: ['example.com', 'google.com'] });
+        expect(await api.remove('example.com')).toEqual(['google.com']);
         expect(await api.remove('gone.com')).toBeNull();
     });
 
-    it('throws other errors with the server message', async () => {
-        const { client } = fake(() => ({ status: 400, body: { code: 'invalid_argument', message: 'Enter a valid URL.' } }));
-        await expect(browserSitesApi(client).add('ftp://x')).rejects.toMatchObject({ rawMessage: 'Enter a valid URL.' });
+    it('rejects an invalid URL before calling the server and throws server errors with their message', async () => {
+        const { client, calls } = fake(() => ({ status: 400, body: { code: 'invalid_argument', message: 'Enter a valid URL.' } }));
+        await expect(browserSitesApi(client).add('ftp://x')).rejects.toThrow(/valid http/);
+        expect(calls).toEqual([]);
+        await expect(browserSitesApi(client).add('https://example.com')).rejects.toMatchObject({ rawMessage: 'Enter a valid URL.' });
     });
 });
 
