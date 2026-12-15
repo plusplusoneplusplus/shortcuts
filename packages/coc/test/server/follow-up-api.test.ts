@@ -14,7 +14,8 @@ import { Writable } from 'stream';
 import pino from 'pino';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -100,7 +101,7 @@ describe('POST /api/processes/:id/message', () => {
         setServerLogger(pino({ level: 'info' }, new Writable({ write: (_chunk, _encoding, callback) => callback() })));
 
         const routes: Route[] = [];
-        registerApiRoutes(
+        registerApiTestRoutes(
             routes,
             store,
             mockBridge,
@@ -397,7 +398,7 @@ describe('POST /api/processes/:id/message', () => {
                 if (workspaceId === 'sandbox-broken') {throw Object.assign(new Error('no free slot'), { status: 429 });}
             });
             const prepRoutes: Route[] = [];
-            registerApiRoutes(prepRoutes, store, createMockBridge(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prepare);
+            registerApiTestRoutes(prepRoutes, store, createMockBridge(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prepare);
             registerChatReadTestRoutes(prepRoutes, { store: store, bridge: createMockBridge() });
             const prepServer = http.createServer(createRequestHandler({ routes: prepRoutes, spaHtml: generateDashboardHtml(), store }));
             await new Promise<void>(resolve => prepServer.listen(0, 'localhost', () => resolve()));
@@ -420,7 +421,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithFind as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'parent-task-1', type: 'chat', status: 'completed' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithFind);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithFind);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFind });
             const freshSpaHtml = generateDashboardHtml();
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: freshSpaHtml, store });
@@ -672,7 +673,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithFind as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'parent-mode-1', type: 'chat', status: 'completed' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithFind);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithFind);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFind });
             const freshSpaHtml = generateDashboardHtml();
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: freshSpaHtml, store });
@@ -1128,7 +1129,7 @@ describe('POST /api/processes/:id/message', () => {
 
         beforeEach(async () => {
             const routes: Route[] = [];
-            registerApiRoutes(routes, store, undefined);
+            registerApiTestRoutes(routes, store, undefined);
             registerChatReadTestRoutes(routes, { store: store });
             const spaHtml = generateDashboardHtml();
             const handler = createRequestHandler({ routes, spaHtml, store });
@@ -2167,7 +2168,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithRunning as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'task-running-1', type: 'chat', status: 'running' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
@@ -2211,7 +2212,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithQueued as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'task-queued-1', type: 'chat', status: 'queued' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithQueued);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithQueued);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithQueued });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
@@ -2300,7 +2301,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithRunning as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'task-running-mode', type: 'chat', status: 'running' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
@@ -2341,7 +2342,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithFailedSteer as any).steerProcess = vi.fn().mockResolvedValue(false);
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithFailedSteer);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithFailedSteer);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFailedSteer });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
@@ -2383,7 +2384,7 @@ describe('POST /api/processes/:id/message', () => {
             (bridgeWithRunning as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'task-multi-pend', type: 'chat', status: 'running' });
 
             const freshRoutes: Route[] = [];
-            registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
             registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);

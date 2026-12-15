@@ -129,3 +129,37 @@ export async function routeChatActivity(page: Page, match: ChatMatch, events: { 
         await route.fulfill({ status: 200, contentType: 'application/connect+json', body: chatActivityBody(events, false) });
     });
 }
+
+/** Where the dashboard sends a chat message (ChatService.SendMessage, the composer's body as `options`). */
+export const SEND_MESSAGE_PATH = '/rpc/coc.v1.ChatService/SendMessage';
+
+/** The SendMessage request a route carries: chat id, text, workspace and the composer's extra fields. */
+export interface SentMessage { chatId: string; text: string; workspaceId: string; options: Record<string, unknown> }
+
+export function sentMessage(route: Route): SentMessage {
+    const body = route.request().postDataJSON() as Partial<SentMessage>;
+    return { chatId: body.chatId ?? '', text: body.text ?? '', workspaceId: body.workspaceId ?? '', options: body.options ?? {} };
+}
+
+/** Fakes SendMessage for one chat: `handle` answers it (or continues it); other chats go through. */
+export async function routeSendMessage(page: Page, chatId: string, handle: (route: Route, sent: SentMessage) => Promise<void> | void): Promise<void> {
+    await page.route(url => url.pathname === SEND_MESSAGE_PATH, async route => {
+        const sent = sentMessage(route);
+        if (sent.chatId !== chatId) {return route.fallback();}
+        await handle(route, sent);
+    });
+}
+
+/**
+ * A Connect error answer. `httpStatus` is the status the old REST route sent
+ * (e.g. 410 for an ended session), which the dashboard still reads.
+ */
+export function connectError(code: string, message: string, httpStatus?: number, errorCode?: string) {
+    const status = code === 'internal' || code === 'unknown' ? 500 : code === 'unavailable' ? 503 : code === 'not_found' ? 404 : 400;
+    return {
+        status,
+        contentType: 'application/json',
+        headers: { ...(httpStatus ? { 'coc-http-status': String(httpStatus) } : {}), ...(errorCode ? { 'coc-error-code': errorCode } : {}) },
+        body: JSON.stringify({ code, message }),
+    };
+}

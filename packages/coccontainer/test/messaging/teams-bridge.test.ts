@@ -1278,7 +1278,7 @@ describe('TeamsBridge', () => {
                         }),
                     });
                 }
-                if (opts?.method === 'POST' && url.includes('/api/processes/proc-strip/message')) {
+                if (opts?.method === 'POST' && url.includes('/rpc/coc.v1.ChatService/SendMessage')) {
                     if (opts.body) followUpBody.push(opts.body);
                     return Promise.resolve({ ok: true, json: async () => ({}) });
                 }

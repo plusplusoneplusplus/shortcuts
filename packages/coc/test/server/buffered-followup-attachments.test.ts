@@ -19,7 +19,8 @@ import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockBridge, createMockSDKService } from '../helpers/mock-sdk-service';
@@ -99,7 +100,7 @@ describe('Buffered follow-up attachments — POST /api/processes/:id/message', (
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, bridge);
+        registerApiTestRoutes(routes, store, bridge);
         const handler = createRequestHandler({ routes, spaHtml: generateDashboardHtml(), store });
         server = http.createServer(handler);
         await new Promise<void>((resolve, reject) => {

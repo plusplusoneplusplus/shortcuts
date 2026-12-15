@@ -11,7 +11,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
 
@@ -90,7 +91,7 @@ describe('pasteExternalized metadata in follow-up API', () => {
 
         const mockBridge = createMockBridge();
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, mockBridge);
+        registerApiTestRoutes(routes, store, mockBridge);
 
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });

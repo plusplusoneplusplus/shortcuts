@@ -9,6 +9,7 @@ import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../../helpers/queue-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 import { chatReadsRequest, isChatReadUrl } from '../../helpers/chat-reads-rpc-request';
+import { chatMessageRequest, isChatMessageWireRequest } from '../../helpers/chat-message-rpc-request';
 
 /** Make an HTTP request and return { status, body }. */
 export function request(
@@ -21,6 +22,8 @@ export function request(
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options);}
     // So are the chat read routes (GET /api/processes[/:id[/turns]], summaries, search).
     if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as Promise<{ status: number; body: string }>;}
+    // So is sending a message (ChatService.SendMessage).
+    if (isChatMessageWireRequest(url, options.method)) {return chatMessageRequest(url, options) as Promise<{ status: number; body: string }>;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

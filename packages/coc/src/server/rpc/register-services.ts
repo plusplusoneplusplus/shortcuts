@@ -87,6 +87,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatSettings: deps.chatSettings,
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
+        messageRoutes: deps.chatMessageRoutes,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,

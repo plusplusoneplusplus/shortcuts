@@ -27,7 +27,7 @@
  *   - Shift+Tab cycles through Ask/Autopilot modes
  */
 
-import { patchChatProcess, routeChatTurns } from './fixtures/chat-rpc';
+import { SEND_MESSAGE_PATH, connectError, patchChatProcess, routeChatTurns, routeSendMessage } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -196,12 +196,11 @@ test.describe('Mode Selector', () => {
                 'true',
             );
 
-            const messagePath = `/api/processes/queue_${task.id}/message`;
-            await page.route(url => url.pathname === messagePath, async (route) => {
+            await routeSendMessage(page, `queue_${task.id}`, async (route) => {
                 await route.fulfill({
                     status: 200,
                     contentType: 'application/json',
-                    body: JSON.stringify({ ok: true }),
+                    body: JSON.stringify({ delivery: { delivery: 'queued' } }),
                 });
             });
 
@@ -213,13 +212,13 @@ test.describe('Mode Selector', () => {
             });
 
             const followUpRequest = page.waitForRequest(request =>
-                request.method() === 'POST' && new URL(request.url()).pathname === messagePath);
+                request.method() === 'POST' && new URL(request.url()).pathname === SEND_MESSAGE_PATH);
             await page.fill('[data-testid="activity-chat-input"]', 'Follow-up in ask mode');
             await page.press('[data-testid="activity-chat-input"]', 'Enter');
 
             const sentRequest = await followUpRequest;
-            expect(sentRequest.postDataJSON().mode).toBe('ask');
-            expect(new URL(sentRequest.url()).searchParams.get('workspace')).toBe(wsId);
+            expect(sentRequest.postDataJSON().options.mode).toBe('ask');
+            expect(sentRequest.postDataJSON().workspaceId).toBe(wsId);
         } finally {
             cleanup();
         }
@@ -386,13 +385,7 @@ test.describe('Retry Button', () => {
             await waitForConversation(page, 2);
 
             // Intercept POST /message to return 500
-            await page.route(url => url.pathname === `/api/processes/queue_${task.id}/message`, (route) => {
-                route.fulfill({
-                    status: 500,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: 'Server error' }),
-                });
-            });
+            await routeSendMessage(page, `queue_${task.id}`, (route) => route.fulfill(connectError('internal', 'Server error', 500)));
 
             await page.fill('[data-testid="activity-chat-input"]', 'Will fail');
             await page.press('[data-testid="activity-chat-input"]', 'Enter');
@@ -417,17 +410,10 @@ test.describe('Retry Button', () => {
 
             // First intercept: fail
             const sentMessages: { content: string; workspace: string | null }[] = [];
-            await page.route(url => url.pathname === `/api/processes/queue_${task.id}/message`, async (route) => {
-                sentMessages.push({
-                    content: route.request().postDataJSON().content,
-                    workspace: new URL(route.request().url()).searchParams.get('workspace'),
-                });
+            await routeSendMessage(page, `queue_${task.id}`, async (route, sent) => {
+                sentMessages.push({ content: sent.text, workspace: sent.workspaceId || null });
                 if (sentMessages.length === 1) {
-                    await route.fulfill({
-                        status: 500,
-                        contentType: 'application/json',
-                        body: JSON.stringify({ error: 'Server error' }),
-                    });
+                    await route.fulfill(connectError('internal', 'Server error', 500));
                 } else {
                     // Second attempt (retry): succeed — let it through to the server
                     mockAI.mockSendMessage.mockResolvedValueOnce({
