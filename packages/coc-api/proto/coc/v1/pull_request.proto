@@ -19,7 +19,9 @@ service PullRequestService {
   rpc ListPullRequestChecks(ListPullRequestChecksRequest) returns (ListPullRequestChecksResponse);
   // ListReviewers is the people asked to review and their votes; refresh skips the server's cache.
   rpc ListReviewers(ListReviewersRequest) returns (ListReviewersResponse);
-  // ListReviewThreads is the pull request's comment threads, general and on lines.
+  // ListReviewThreads is the pull request's comment threads, general and on
+  // lines, plus (GitHub) review bodies and conversation comments, oldest
+  // first. ReviewThread.kind and can_reply / can_resolve say which take replies.
   rpc ListReviewThreads(ListReviewThreadsRequest) returns (ListReviewThreadsResponse);
   // GetPullRequestDiff is the unified diff of the whole pull request, or of
   // one file; with `sides`, that file's two full texts instead.
@@ -310,6 +312,25 @@ message ReviewThread {
   // The provider's own state: active, resolved, closed or unknown.
   string status = 8;
   google.protobuf.Timestamp created_at = 9;
+  ReviewThreadKind kind = 10;
+  // Whether ReplyToReviewThread and ResolveReviewThread take this thread;
+  // both answer FailedPrecondition when they are false.
+  bool can_reply = 11;
+  bool can_resolve = 12;
+}
+
+enum ReviewThreadKind {
+  // Treat as DISCUSSION.
+  REVIEW_THREAD_KIND_UNSPECIFIED = 0;
+  // A comment thread people reply to and resolve: GitHub line comments, every
+  // Azure DevOps text thread (general or on lines).
+  REVIEW_THREAD_KIND_DISCUSSION = 1;
+  // A submitted review's own text (GitHub); no path, no replies.
+  REVIEW_THREAD_KIND_REVIEW_SUMMARY = 2;
+  // A general pull request comment in the conversation (GitHub); no path, no replies.
+  REVIEW_THREAD_KIND_COMMENT = 3;
+  // An event the provider wrote itself, such as an Azure DevOps vote or policy note.
+  REVIEW_THREAD_KIND_SYSTEM = 4;
 }
 
 message ListReviewThreadsRequest {

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import {
-    AutoMergeState, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestService, PullRequestState, ReviewEvent, ReviewVote,
+    AutoMergeState, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestService, PullRequestState, ReviewEvent, ReviewThreadKind, ReviewVote,
     createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -157,6 +157,11 @@ describe('Connect RPC: PullRequestService', () => {
         answers.createReviewThread = { id: 41, status: 'active', comments: [{ id: 41, body: 'hi', author: { id: 1, login: 'me' } }], threadContext: { filePath: 'src/a.ts', line: 3, side: 'right' } };
         const { thread } = await client().createReviewThread({ repoId: 'ws1', number: 3, body: 'hi', position: { path: 'src/a.ts', endLine: 3 } });
         expect([thread?.id, thread?.path, thread?.startLine, thread?.comments[0]?.author?.login]).toEqual(['41', 'src/a.ts', 3, 'me']);
+        expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
+        answers.threads = { threads: [{ id: 'review-9', kind: 'review-summary', canReply: false, canResolve: false, comments: [{ id: 'review-9', body: 'Split this' }] }] };
+        const [summary] = (await client().listReviewThreads({ repoId: 'ws1', number: 3 })).threads;
+        expect([summary?.id, summary?.kind, summary?.canReply, summary?.canResolve]).toEqual(['review-9', ReviewThreadKind.REVIEW_SUMMARY, false, false]);
+        actionCalls.pop();
         answers.replyToThread = { id: 42, body: 'ok', createdAt: new Date('2026-12-01T00:00:00Z') };
         const { comment } = await client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: 'ok' });
         expect([comment?.id, comment?.body, comment?.createdAt?.seconds]).toEqual(['42', 'ok', BigInt(Date.parse('2026-12-01T00:00:00Z') / 1000)]);

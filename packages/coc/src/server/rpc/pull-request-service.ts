@@ -3,7 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
-    PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadSchema, ReviewVote,
+    PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
     checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
@@ -57,6 +57,7 @@ interface ThreadJson {
     id: string | number; status?: string; createdAt?: string | Date;
     comments?: { id: string | number; author?: IdentityJson; body?: string; createdAt?: string | Date; url?: string }[];
     threadContext?: { filePath?: string; line?: number; startLine?: number; endLine?: number; side?: string };
+    kind?: string; canReply?: boolean; canResolve?: boolean;
 }
 
 const iso = (value: unknown) => {
@@ -162,6 +163,11 @@ const position = (p: ApiReviewCommentPosition): ReviewCommentPosition => ({
     filePath: p.path.replace(/^\/+/, ''), endLine: p.endLine, startLine: p.startLine || p.endLine, side: p.onOldSide ? 'left' : 'right',
 });
 
+const THREAD_KIND: Record<string, ReviewThreadKind> = {
+    'discussion': ReviewThreadKind.DISCUSSION, 'review-summary': ReviewThreadKind.REVIEW_SUMMARY,
+    'comment': ReviewThreadKind.COMMENT, 'system': ReviewThreadKind.SYSTEM,
+};
+
 export function toThread(t: ThreadJson): ReviewThread {
     const ctx = t.threadContext ?? {};
     const start = ctx.startLine ?? ctx.line ?? 0;
@@ -175,6 +181,9 @@ export function toThread(t: ThreadJson): ReviewThread {
         status: t.status ?? '',
         createdAt: ts(t.createdAt),
         comments: (t.comments ?? []).map(toComment),
+        kind: THREAD_KIND[t.kind ?? 'discussion'] ?? ReviewThreadKind.DISCUSSION,
+        canReply: t.canReply ?? true,
+        canResolve: t.canResolve ?? true,
     });
 }
 

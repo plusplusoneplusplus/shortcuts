@@ -38,6 +38,15 @@ const adapter = (svc: Svc, userId: string | (() => Promise<undefined>) = 'me') =
 beforeEach(() => setLogger(nullLogger));
 
 describe('AdoPullRequestsAdapter review writes', () => {
+    it('getThreads marks ADO system threads (votes, policy notes) as taking no replies', async () => {
+        const svc = { ...makeService(), getThreads: vi.fn().mockResolvedValue([
+            { id: 1, status: 1, comments: [{ id: 1, content: 'Please rename', commentType: 1 }] },
+            { id: 2, status: 1, comments: [{ id: 1, content: 'Me voted 10', commentType: 3 }] },
+        ]) };
+        const threads = await adapter(svc as unknown as Svc).getThreads('repo', 42);
+        expect(threads.map(t => [t.id, t.kind, t.canReply, t.canResolve])).toEqual([[1, 'discussion', true, true], [2, 'system', false, false]]);
+    });
+
     it('submitReview posts line comments, the body and the approve vote', async () => {
         const svc = makeService();
         const result = await adapter(svc).submitReview('repo', 42, {

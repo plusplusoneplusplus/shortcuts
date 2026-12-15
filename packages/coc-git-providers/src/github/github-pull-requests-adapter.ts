@@ -319,6 +319,40 @@ function mapGitHubThreadContext(c: GitHubComment): CommentThread['threadContext'
     };
 }
 
+function mapGitHubReviewSummary(r: GitHubReview): CommentThread {
+    const createdAt = r.submitted_at ? new Date(r.submitted_at) : new Date(0);
+    return {
+        id: `review-${r.id}`,
+        comments: [{ id: `review-${r.id}`, author: mapGitHubUser(r.user), body: r.body ?? '', createdAt, url: r.html_url }],
+        status: 'active',
+        createdAt,
+        kind: 'review-summary',
+        canReply: false,
+        canResolve: false,
+    };
+}
+
+function mapGitHubConversationComment(c: GitHubComment): CommentThread {
+    const comment = mapGitHubComment(c);
+    return {
+        id: `comment-${c.id}`,
+        comments: [{ ...comment, id: `comment-${c.id}` }],
+        status: 'active',
+        createdAt: comment.createdAt,
+        kind: 'comment',
+        canReply: false,
+        canResolve: false,
+    };
+}
+
+/** A line comment thread's id is its first comment's numeric id; review bodies and conversation comments have none. */
+function discussionId(threadId: string, what: string): number {
+    if (!/^\d+$/.test(threadId)) {
+        throw new PullRequestPreconditionError(`GitHub can't ${what} this comment: only line comment threads have replies and a resolved state`);
+    }
+    return Number(threadId);
+}
+
 interface GraphqlThreadsPage {
     repository?: { pullRequest?: { reviewThreads?: {
         pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
@@ -485,20 +519,25 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         return mapGitHubPullRequest(data as unknown as GitHubPullRequest, this.owner, this.repo);
     }
 
+    /**
+     * Line comment threads (replies grouped under their first comment), plus
+     * the pull request's conversation: review bodies (`review-<id>`) and
+     * general comments (`comment-<id>`), which GitHub can't reply to in a
+     * thread or resolve. Oldest first.
+     */
     async getThreads(_repositoryId: string, pullRequestId: number | string): Promise<CommentThread[]> {
-        const comments: GitHubComment[] = [];
-        for (let page = 1; ; page++) {
-            const { data } = await this.octokit.pulls.listReviewComments({
-                owner: this.owner,
-                repo: this.repo,
-                pull_number: Number(pullRequestId),
-                per_page: 100,
-                page,
-            });
-            comments.push(...data as unknown as GitHubComment[]);
-            if ((data as unknown[]).length < 100) break;
-        }
-        const resolved = await this.readResolvedThreads(Number(pullRequestId)).catch(() => undefined);
+        const pullNumber = Number(pullRequestId);
+        // One after another, so the requests go out in a fixed order.
+        const comments = await this.readAllPages<GitHubComment>(page => this.octokit.pulls.listReviewComments({
+            owner: this.owner, repo: this.repo, pull_number: pullNumber, per_page: 100, page,
+        }));
+        const reviews = await this.readAllPages<GitHubReview>(page => this.octokit.pulls.listReviews({
+            owner: this.owner, repo: this.repo, pull_number: pullNumber, per_page: 100, page,
+        })).catch(() => [] as GitHubReview[]);
+        const issueComments = await this.readAllPages<GitHubComment>(page => this.octokit.issues.listComments({
+            owner: this.owner, repo: this.repo, issue_number: pullNumber, per_page: 100, page,
+        })).catch(() => [] as GitHubComment[]);
+        const resolved = await this.readResolvedThreads(pullNumber).catch(() => undefined);
 
         // Review comments are flat; replies point at the thread's first comment.
         const threads = new Map<number, CommentThread>();
@@ -515,9 +554,27 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
                 status: resolved?.get(rootId) ? 'resolved' : 'active',
                 createdAt: new Date(c.created_at),
                 threadContext: mapGitHubThreadContext(c),
+                kind: 'discussion',
+                canReply: true,
+                canResolve: true,
             });
         }
-        return [...threads.values()];
+        const conversation: CommentThread[] = [
+            ...reviews.filter(r => r.body?.trim() && r.state !== 'PENDING').map(mapGitHubReviewSummary),
+            ...issueComments.map(mapGitHubConversationComment),
+        ];
+        return [...threads.values(), ...conversation].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    }
+
+    private async readAllPages<T>(read: (page: number) => Promise<{ data: unknown }>): Promise<T[]> {
+        const out: T[] = [];
+        for (let page = 1; page <= 50; page++) {
+            const { data } = await read(page);
+            const items = (data ?? []) as T[];
+            out.push(...items);
+            if (items.length < 100) break;
+        }
+        return out;
     }
 
     /** Whether each review thread is resolved, keyed by its first comment's id (GraphQL only). */
@@ -559,13 +616,8 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
             body,
         });
 
-        const comment = mapGitHubComment(data as unknown as GitHubComment);
-        return {
-            id: comment.id,
-            comments: [comment],
-            status: 'active',
-            createdAt: comment.createdAt,
-        };
+        // A general comment is a conversation comment: no replies, no resolved state.
+        return mapGitHubConversationComment(data as unknown as GitHubComment);
     }
 
     async getReviewers(_repositoryId: string, pullRequestId: number | string, signal?: AbortSignal): Promise<Reviewer[]> {
@@ -774,19 +826,23 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
             status: 'active',
             createdAt: new Date(data.created_at),
             threadContext: mapGitHubThreadContext(data),
+            kind: 'discussion',
+            canReply: true,
+            canResolve: true,
         };
     }
 
     async replyToThread(_repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment> {
         const { data } = await this.octokit.request<GitHubComment>(
             'POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies',
-            { owner: this.owner, repo: this.repo, pull_number: Number(pullRequestId), comment_id: Number(threadId), body },
+            { owner: this.owner, repo: this.repo, pull_number: Number(pullRequestId), comment_id: discussionId(threadId, 'reply to'), body },
         );
         return mapGitHubComment(data);
     }
 
     async setThreadResolved(_repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void> {
-        const thread = (await this.listGraphqlThreads(Number(pullRequestId))).find(t => String(t.rootId) === threadId);
+        const rootId = discussionId(threadId, resolved ? 'resolve' : 'reopen');
+        const thread = (await this.listGraphqlThreads(Number(pullRequestId))).find(t => t.rootId === rootId);
         if (!thread) {
             throw Object.assign(new Error(`Review thread ${threadId} not found`), { status: 404 });
         }

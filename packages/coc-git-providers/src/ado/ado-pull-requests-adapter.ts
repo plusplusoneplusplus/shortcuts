@@ -333,12 +333,19 @@ function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
         2: 'resolved',
         4: 'closed',
     };
+    // CommentType 3 = system: votes, policy and push notes ADO writes itself.
+    const comments = t.comments ?? [];
+    const system = comments.length > 0 && comments.every(c => (c as { commentType?: unknown }).commentType === 3
+        || (c as { commentType?: unknown }).commentType === 'system');
     return {
         id: t.id ?? 0,
-        comments: (t.comments ?? []).map((c: Parameters<typeof mapAdoComment>[0]) => mapAdoComment(c)),
+        comments: comments.map((c: Parameters<typeof mapAdoComment>[0]) => mapAdoComment(c)),
         status: statusMap[t.status ?? 0] ?? 'unknown',
         createdAt: t.publishedDate ? new Date(t.publishedDate) : new Date(0),
         threadContext: mapAdoThreadContext(t),
+        kind: system ? 'system' : 'discussion',
+        canReply: !system,
+        canResolve: !system,
     };
 }
 

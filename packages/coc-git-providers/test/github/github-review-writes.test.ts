@@ -13,8 +13,9 @@ function make(overrides: Partial<Record<string, unknown>> = {}) {
         pulls: {
             get: vi.fn().mockResolvedValue({ data: { head: { sha: 'headsha', ref: 'feat', repo: { full_name: 'o/r' } } } }),
             listReviewComments: vi.fn().mockResolvedValue({ data: [] }),
+            listReviews: vi.fn().mockResolvedValue({ data: [] }),
         },
-        issues: { createComment: vi.fn() },
+        issues: { createComment: vi.fn(), listComments: vi.fn().mockResolvedValue({ data: [] }) },
         request: vi.fn(),
         graphql: vi.fn(),
         ...overrides,
@@ -59,7 +60,8 @@ describe('GitHub review writes', () => {
         expect(vi.mocked(octokit.request).mock.calls[0][1]).toMatchObject({ commit_id: 'headsha', path: 'src/a.ts', line: 3, side: 'RIGHT', body: 'hi' });
         expect(thread.id).toBe(9);
         vi.mocked(octokit.issues.createComment).mockResolvedValue({ data: comment(10, { path: null }) } as never);
-        await adapter.createReviewThread('r', 7, { body: 'general' });
+        const general = await adapter.createReviewThread('r', 7, { body: 'general' });
+        expect([general.id, general.kind, general.canReply]).toEqual(['comment-10', 'comment', false]);
         expect(octokit.issues.createComment).toHaveBeenCalledWith({ owner: 'o', repo: 'r', issue_number: 7, body: 'general' });
     });
 
@@ -80,6 +82,27 @@ describe('GitHub review writes', () => {
         } } } } as never);
         const threads = await adapter.getThreads('r', 7);
         expect(threads.map(t => [t.id, t.status, t.comments.length])).toEqual([[1, 'resolved', 2], [3, 'active', 1]]);
+        expect(threads.every(t => t.kind === 'discussion' && t.canReply && t.canResolve)).toBe(true);
+    });
+
+    it('lists review bodies and conversation comments as threads that take no replies, oldest first', async () => {
+        const { octokit, adapter } = make();
+        vi.mocked(octokit.pulls.listReviewComments).mockResolvedValue({ data: [comment(1, { created_at: '2024-01-02T00:00:00Z' })] } as never);
+        vi.mocked(octokit.pulls.listReviews).mockResolvedValue({ data: [
+            { id: 70, user: { id: 2, login: 'bob' }, state: 'CHANGES_REQUESTED', body: 'Please split this', submitted_at: '2024-01-03T00:00:00Z', html_url: 'https://r/70' },
+            { id: 71, user: { id: 2, login: 'bob' }, state: 'APPROVED', body: '', submitted_at: '2024-01-04T00:00:00Z', html_url: 'https://r/71' },
+        ] } as never);
+        vi.mocked(octokit.issues.listComments).mockResolvedValue({ data: [comment(80, { path: null, created_at: '2024-01-01T00:00:00Z', body: 'General note' })] } as never);
+        const threads = await adapter.getThreads('r', 7);
+        expect(threads.map(t => [t.id, t.kind, t.canReply, t.canResolve, t.comments[0].body])).toEqual([
+            ['comment-80', 'comment', false, false, 'General note'],
+            [1, 'discussion', true, true, 'c1'],
+            ['review-70', 'review-summary', false, false, 'Please split this'],
+        ]);
+        expect(threads[0].threadContext).toBeUndefined();
+        await expect(adapter.replyToThread('r', 7, 'review-70', 'x')).rejects.toBeInstanceOf(PullRequestPreconditionError);
+        await expect(adapter.setThreadResolved('r', 7, 'comment-80', true)).rejects.toBeInstanceOf(PullRequestPreconditionError);
+        expect(octokit.request).not.toHaveBeenCalled();
     });
 
     it('resolves and reopens a thread by its root comment id', async () => {
