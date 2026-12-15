@@ -102,7 +102,7 @@ describe('Settings concrete owner', () => {
         setActiveCloneForRouting('remote:server-b:ws-shared');
         const { client } = createWorkspaceSettingsClient(WS);
         await repoInstructionsApi(client).save(WS, 'base', 'Local draft');
-        expect(network.mock.calls[0][0]).toBe('/rpc/coc.v1.SettingService/UpdateRepoInstructions');
+        expect(network.mock.calls[0][0]).toBe('/rpc/coc.v1.SettingService/UpdateSettings');
     });
 
     it('refuses unresolved or replaced remote routes without sending anything locally or to a different endpoint', async () => {

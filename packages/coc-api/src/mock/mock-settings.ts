@@ -3,7 +3,7 @@ import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '../gen/coc/v1/setting_pb';
 import { createMockAccounts } from './mock-accounts';
-import { createMockIntegrations } from './mock-integrations';
+import { createMockIntegrations, type MockSettingKeys } from './mock-integrations';
 
 const value = (json: JsonValue) => fromJson(ValueSchema, json);
 
@@ -102,40 +102,72 @@ export function createMockSettingService(definitions: MockSettingDefinition[], r
         revision,
     });
 
+    const accounts = createMockAccounts();
+    const typedSets: MockSettingKeys[] = [accounts.keys, createMockIntegrations(repoIds)];
+    const typedFor = (scope: SettingScope | undefined, key: string) => typedSets.find(t => t.has(scope, key));
+    const checkScope = (scope: SettingScope | undefined) => {
+        if (scope?.kind !== SettingScopeKind.SERVER && !scope?.id) {throw new ConnectError('scope.id is required', Code.InvalidArgument);}
+        return scope;
+    };
+    const readTyped = (scope: SettingScope | undefined, keys: string[]) =>
+        toValues(keys.map(k => [k, typedFor(scope, k)!.read(checkScope(scope), k)]));
+
+    const readStored = (scope: SettingScope | undefined, keys: string[]) => {
+        if (scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(keys);}
+        const obj = prefs.get(prefsKey(scope)) ?? {};
+        return { values: toValues(keys.length ? keys.map(k => [k, obj[k]]) : Object.entries(obj)), defaults: {}, sources: {}, revision: 0n };
+    };
+
     return {
-        ...createMockAccounts(),
-        ...createMockIntegrations(repoIds),
+        ...accounts.rpcs,
         getSettings: (req) => {
-            if (req.scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(req.keys);}
-            const obj = prefs.get(prefsKey(req.scope)) ?? {};
-            return { values: toValues(req.keys.length ? req.keys.map(k => [k, obj[k]]) : Object.entries(obj)), defaults: {}, sources: {}, revision: 0n };
+            const typed = req.keys.filter(k => typedFor(req.scope, k));
+            const stored = req.keys.filter(k => !typedFor(req.scope, k));
+            const answer = readStored(req.scope, stored);
+            if (typed.length === 0) {return answer;}
+            return { ...answer, values: { ...(stored.length ? answer.values : {}), ...readTyped(req.scope, typed) } };
         },
         updateSettings: (req) => {
-            const entries = Object.entries(req.values).map(([k, v]) => [k, toJson(ValueSchema, v)] as [string, JsonValue]);
-            if (entries.length === 0 && req.removeKeys.length === 0) {throw new ConnectError('no settings given', Code.InvalidArgument);}
-            if (req.scope?.kind === SettingScopeKind.SERVER) {
-                const writes: [string, JsonValue][] = [...entries, ...req.removeKeys.map(k => [k, null] as [string, JsonValue])];
-                const errors = writes.flatMap(([k, v]) => {
-                    const d = byKey.get(k);
-                    if (!d) {return [`${k} is not an editable setting`];}
-                    const err = check(d, v);
-                    return err ? [err] : [];
-                });
-                if (errors.length) {throw new ConnectError(errors.join('; '), Code.InvalidArgument);}
-                for (const [k, v] of writes) {
-                    const d = byKey.get(k)!;
-                    setAtPath(config, k, v === null ? toJson(ValueSchema, d.defaultValue) : v);
-                    if (v === null) {fileKeys.delete(k);} else {fileKeys.add(k);}
-                }
-                revision += 1n;
-                return { ...serverAnswer([]), restartRequired: writes.some(([k]) => byKey.get(k)!.restartRequired === true) };
-            }
-            const key = prefsKey(req.scope);
-            const obj: JsonObject = { ...(prefs.get(key) ?? {}) };
-            for (const [k, v] of entries) {obj[k] = v;}
-            for (const k of req.removeKeys) {delete obj[k];}
-            prefs.set(key, obj);
-            return { values: toValues(Object.entries(obj)), defaults: {}, sources: {}, revision: 0n, restartRequired: false };
+            const all = Object.entries(req.values).map(([k, v]) => [k, toJson(ValueSchema, v)] as [string, JsonValue]);
+            if (all.length === 0 && req.removeKeys.length === 0) {throw new ConnectError('no settings given', Code.InvalidArgument);}
+            const typed: [string, JsonValue | undefined][] = [
+                ...all.filter(([k]) => typedFor(req.scope, k)),
+                ...req.removeKeys.filter(k => typedFor(req.scope, k)).map(k => [k, undefined] as [string, undefined]),
+            ];
+            for (const [k, v] of typed) {typedFor(req.scope, k)!.write(checkScope(req.scope), k, v);}
+            const entries = all.filter(([k]) => !typedFor(req.scope, k));
+            const removeKeys = req.removeKeys.filter(k => !typedFor(req.scope, k));
+            const answer = entries.length || removeKeys.length || typed.length === 0
+                ? updateStored(req.scope, entries, removeKeys)
+                : { ...readStored(req.scope, []), restartRequired: false };
+            return { ...answer, values: { ...answer.values, ...readTyped(req.scope, [...new Set(typed.map(([k]) => k))]) } };
         },
     };
+
+    function updateStored(scope: SettingScope | undefined, entries: [string, JsonValue][], removeKeys: string[]) {
+        const req = { scope, removeKeys };
+        if (req.scope?.kind === SettingScopeKind.SERVER) {
+            const writes: [string, JsonValue][] = [...entries, ...req.removeKeys.map(k => [k, null] as [string, JsonValue])];
+            const errors = writes.flatMap(([k, v]) => {
+                const d = byKey.get(k);
+                if (!d) {return [`${k} is not an editable setting`];}
+                const err = check(d, v);
+                return err ? [err] : [];
+            });
+            if (errors.length) {throw new ConnectError(errors.join('; '), Code.InvalidArgument);}
+            for (const [k, v] of writes) {
+                const d = byKey.get(k)!;
+                setAtPath(config, k, v === null ? toJson(ValueSchema, d.defaultValue) : v);
+                if (v === null) {fileKeys.delete(k);} else {fileKeys.add(k);}
+            }
+            revision += 1n;
+            return { ...serverAnswer([]), restartRequired: writes.some(([k]) => byKey.get(k)!.restartRequired === true) };
+        }
+        const key = prefsKey(req.scope);
+        const obj: JsonObject = { ...(prefs.get(key) ?? {}) };
+        for (const [k, v] of entries) {obj[k] = v;}
+        for (const k of req.removeKeys) {delete obj[k];}
+        prefs.set(key, obj);
+        return { values: toValues(Object.entries(obj)), defaults: {}, sources: {}, revision: 0n, restartRequired: false };
+    }
 }

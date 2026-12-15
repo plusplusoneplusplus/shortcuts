@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/account.proto.
  */
 export const file_coc_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvYWNjb3VudC5wcm90bxIGY29jLnYxIvkBCgdBY2NvdW50EgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEg0KBWxvZ2luGAQgASgJEhQKDGRpc3BsYXlfbmFtZRgFIAEoCRISCgphdmF0YXJfdXJsGAYgASgJEiUKBnNvdXJjZRgHIAEoDjIVLmNvYy52MS5BY2NvdW50U291cmNlEg4KBnRlbmFudBgIIAEoCRIOCgZzY29wZXMYCSADKAkSFQoNbmVlZHNfc2lnbl9pbhgKIAEoCBISCgppc19kZWZhdWx0GAsgASgIIi0KC0FjY291bnRSdWxlEg8KB3BhdHRlcm4YASABKAkSDQoFbG9naW4YAiABKAkiZgoOQWNjb3VudEJpbmRpbmcSKgoFc2NvcGUYASABKA4yGy5jb2MudjEuQWNjb3VudEJpbmRpbmdTY29wZRILCgNrZXkYAiABKAkSDAoEaG9zdBgDIAEoCRINCgVsb2dpbhgEIAEoCSJmCg9BenVyZUNsaUFjY291bnQSCwoDdXBuGAEgASgJEg4KBnRlbmFudBgCIAEoCRIUCgxzdWJzY3JpcHRpb24YAyABKAkSDQoFbGFiZWwYBCABKAkSEQoJaXNfYWN0aXZlGAUgASgIIvEBCg1BY2NvdW50U2lnbkluEgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEikKBXN0YXRlGAQgASgOMhouY29jLnYxLkFjY291bnRTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBSABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgDEiAKB2FjY291bnQYCCABKAsyDy5jb2MudjEuQWNjb3VudBINCgVlcnJvchgJIAEoCSJCChRBY2NvdW50SW1wb3J0RmFpbHVyZRIMCgRob3N0GAEgASgJEg0KBWxvZ2luGAIgASgJEg0KBWVycm9yGAMgASgJIjgKE0xpc3RBY2NvdW50c1JlcXVlc3QSDgoGdmVyaWZ5GAEgASgIEhEKCWF6dXJlX2NsaRgCIAEoCCLtAQoUTGlzdEFjY291bnRzUmVzcG9uc2USIQoIYWNjb3VudHMYASADKAsyDy5jb2MudjEuQWNjb3VudBIiCgVydWxlcxgCIAMoCzITLmNvYy52MS5BY2NvdW50UnVsZRIoCghiaW5kaW5ncxgDIAMoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIWCg5naXRodWJfc2lnbl9pbhgEIAEoCBIzChJhenVyZV9jbGlfYWNjb3VudHMYBSADKAsyFy5jb2MudjEuQXp1cmVDbGlBY2NvdW50EhcKD2F6dXJlX2NsaV9lcnJvchgGIAEoCSKQBAoUQ3JlYXRlQWNjb3VudFJlcXVlc3QSQAoMZ2l0aHViX3Rva2VuGAEgASgLMiguY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkdpdEh1YlRva2VuSAASOgoJYXp1cmVfY2xpGAIgASgLMiUuY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkF6dXJlQ2xpSAASQwoOZ2l0aHViX3NpZ25faW4YAyABKAsyKS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuR2l0SHViU2lnbkluSAASSAoRYXp1cmVfY2xpX3NpZ25faW4YBCABKAsyKy5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuQXp1cmVDbGlTaWduSW5IABJJChFnaXRodWJfY2xpX2ltcG9ydBgFIAEoCzIsLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdC5HaXRIdWJDbGlJbXBvcnRIABoqCgtHaXRIdWJUb2tlbhINCgV0b2tlbhgBIAEoCRIMCgRob3N0GAIgASgJGicKCEF6dXJlQ2xpEgsKA3VwbhgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkaHAoMR2l0SHViU2lnbkluEgwKBGhvc3QYASABKAkaEAoOQXp1cmVDbGlTaWduSW4aEQoPR2l0SHViQ2xpSW1wb3J0QggKBnNvdXJjZSKyAQoVQ3JlYXRlQWNjb3VudFJlc3BvbnNlEiAKB2FjY291bnQYASABKAsyDy5jb2MudjEuQWNjb3VudBImCgdzaWduX2luGAIgASgLMhUuY29jLnYxLkFjY291bnRTaWduSW4SIQoIaW1wb3J0ZWQYAyADKAsyDy5jb2MudjEuQWNjb3VudBIsCgZmYWlsZWQYBCADKAsyHC5jb2MudjEuQWNjb3VudEltcG9ydEZhaWx1cmUiJQoXR2V0QWNjb3VudFNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiQgoYR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEiYKB3NpZ25faW4YASABKAsyFS5jb2MudjEuQWNjb3VudFNpZ25JbiIoChpEZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBIKCgJpZBgBIAEoCSIdChtEZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2UisQEKFVVwZGF0ZUFjY291bnRzUmVxdWVzdBIvCgt1cGRhdGVfbWFzaxgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSIgoFcnVsZXMYAiADKAsyEy5jb2MudjEuQWNjb3VudFJ1bGUSJwoHYmluZGluZxgDIAEoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIaChJkZWZhdWx0X2FjY291bnRfaWQYBCABKAkioQEKFlVwZGF0ZUFjY291bnRzUmVzcG9uc2USIQoIYWNjb3VudHMYASADKAsyDy5jb2MudjEuQWNjb3VudBIiCgVydWxlcxgCIAMoCzITLmNvYy52MS5BY2NvdW50UnVsZRIoCghiaW5kaW5ncxgDIAMoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIWCg5naXRodWJfc2lnbl9pbhgEIAEoCCIiChREZWxldGVBY2NvdW50UmVxdWVzdBIKCgJpZBgBIAEoCSIXChVEZWxldGVBY2NvdW50UmVzcG9uc2UqagoPQWNjb3VudFByb3ZpZGVyEiAKHEFDQ09VTlRfUFJPVklERVJfVU5TUEVDSUZJRUQQABIbChdBQ0NPVU5UX1BST1ZJREVSX0dJVEhVQhABEhgKFEFDQ09VTlRfUFJPVklERVJfQURPEAIqmgEKDUFjY291bnRTb3VyY2USHgoaQUNDT1VOVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIYChRBQ0NPVU5UX1NPVVJDRV9PQVVUSBABEhYKEkFDQ09VTlRfU09VUkNFX1BBVBACEhkKFUFDQ09VTlRfU09VUkNFX0dIX0NMSRADEhwKGEFDQ09VTlRfU09VUkNFX0FaVVJFX0NMSRAEKn8KE0FjY291bnRCaW5kaW5nU2NvcGUSJQohQUNDT1VOVF9CSU5ESU5HX1NDT1BFX1VOU1BFQ0lGSUVEEAASHgoaQUNDT1VOVF9CSU5ESU5HX1NDT1BFX1JFUE8QARIhCh1BQ0NPVU5UX0JJTkRJTkdfU0NPUEVfUFJPSkVDVBACKsQBChJBY2NvdW50U2lnbkluU3RhdGUSJQohQUNDT1VOVF9TSUdOX0lOX1NUQVRFX1VOU1BFQ0lGSUVEEAASIgoeQUNDT1VOVF9TSUdOX0lOX1NUQVRFX1NUQVJUSU5HEAESIQodQUNDT1VOVF9TSUdOX0lOX1NUQVRFX1dBSVRJTkcQAhIeChpBQ0NPVU5UX1NJR05fSU5fU1RBVEVfRE9ORRADEiAKHEFDQ09VTlRfU0lHTl9JTl9TVEFURV9GQUlMRUQQBGIGcHJvdG8z", [file_google_protobuf_field_mask]);
+  fileDesc("ChRjb2MvdjEvYWNjb3VudC5wcm90bxIGY29jLnYxIvkBCgdBY2NvdW50EgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEg0KBWxvZ2luGAQgASgJEhQKDGRpc3BsYXlfbmFtZRgFIAEoCRISCgphdmF0YXJfdXJsGAYgASgJEiUKBnNvdXJjZRgHIAEoDjIVLmNvYy52MS5BY2NvdW50U291cmNlEg4KBnRlbmFudBgIIAEoCRIOCgZzY29wZXMYCSADKAkSFQoNbmVlZHNfc2lnbl9pbhgKIAEoCBISCgppc19kZWZhdWx0GAsgASgIIi0KC0FjY291bnRSdWxlEg8KB3BhdHRlcm4YASABKAkSDQoFbG9naW4YAiABKAkiZgoOQWNjb3VudEJpbmRpbmcSKgoFc2NvcGUYASABKA4yGy5jb2MudjEuQWNjb3VudEJpbmRpbmdTY29wZRILCgNrZXkYAiABKAkSDAoEaG9zdBgDIAEoCRINCgVsb2dpbhgEIAEoCSJmCg9BenVyZUNsaUFjY291bnQSCwoDdXBuGAEgASgJEg4KBnRlbmFudBgCIAEoCRIUCgxzdWJzY3JpcHRpb24YAyABKAkSDQoFbGFiZWwYBCABKAkSEQoJaXNfYWN0aXZlGAUgASgIIvEBCg1BY2NvdW50U2lnbkluEgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEikKBXN0YXRlGAQgASgOMhouY29jLnYxLkFjY291bnRTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBSABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgDEiAKB2FjY291bnQYCCABKAsyDy5jb2MudjEuQWNjb3VudBINCgVlcnJvchgJIAEoCSJCChRBY2NvdW50SW1wb3J0RmFpbHVyZRIMCgRob3N0GAEgASgJEg0KBWxvZ2luGAIgASgJEg0KBWVycm9yGAMgASgJIjgKE0xpc3RBY2NvdW50c1JlcXVlc3QSDgoGdmVyaWZ5GAEgASgIEhEKCWF6dXJlX2NsaRgCIAEoCCLtAQoUTGlzdEFjY291bnRzUmVzcG9uc2USIQoIYWNjb3VudHMYASADKAsyDy5jb2MudjEuQWNjb3VudBIiCgVydWxlcxgCIAMoCzITLmNvYy52MS5BY2NvdW50UnVsZRIoCghiaW5kaW5ncxgDIAMoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIWCg5naXRodWJfc2lnbl9pbhgEIAEoCBIzChJhenVyZV9jbGlfYWNjb3VudHMYBSADKAsyFy5jb2MudjEuQXp1cmVDbGlBY2NvdW50EhcKD2F6dXJlX2NsaV9lcnJvchgGIAEoCSKQBAoUQ3JlYXRlQWNjb3VudFJlcXVlc3QSQAoMZ2l0aHViX3Rva2VuGAEgASgLMiguY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkdpdEh1YlRva2VuSAASOgoJYXp1cmVfY2xpGAIgASgLMiUuY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkF6dXJlQ2xpSAASQwoOZ2l0aHViX3NpZ25faW4YAyABKAsyKS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuR2l0SHViU2lnbkluSAASSAoRYXp1cmVfY2xpX3NpZ25faW4YBCABKAsyKy5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuQXp1cmVDbGlTaWduSW5IABJJChFnaXRodWJfY2xpX2ltcG9ydBgFIAEoCzIsLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdC5HaXRIdWJDbGlJbXBvcnRIABoqCgtHaXRIdWJUb2tlbhINCgV0b2tlbhgBIAEoCRIMCgRob3N0GAIgASgJGicKCEF6dXJlQ2xpEgsKA3VwbhgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkaHAoMR2l0SHViU2lnbkluEgwKBGhvc3QYASABKAkaEAoOQXp1cmVDbGlTaWduSW4aEQoPR2l0SHViQ2xpSW1wb3J0QggKBnNvdXJjZSKyAQoVQ3JlYXRlQWNjb3VudFJlc3BvbnNlEiAKB2FjY291bnQYASABKAsyDy5jb2MudjEuQWNjb3VudBImCgdzaWduX2luGAIgASgLMhUuY29jLnYxLkFjY291bnRTaWduSW4SIQoIaW1wb3J0ZWQYAyADKAsyDy5jb2MudjEuQWNjb3VudBIsCgZmYWlsZWQYBCADKAsyHC5jb2MudjEuQWNjb3VudEltcG9ydEZhaWx1cmUiJQoXR2V0QWNjb3VudFNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiQgoYR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEiYKB3NpZ25faW4YASABKAsyFS5jb2MudjEuQWNjb3VudFNpZ25JbiIoChpEZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBIKCgJpZBgBIAEoCSIdChtEZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2UiaQoUVXBkYXRlQWNjb3VudFJlcXVlc3QSIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVBY2NvdW50UmVzcG9uc2USIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50IiIKFERlbGV0ZUFjY291bnRSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZUFjY291bnRSZXNwb25zZSpqCg9BY2NvdW50UHJvdmlkZXISIAocQUNDT1VOVF9QUk9WSURFUl9VTlNQRUNJRklFRBAAEhsKF0FDQ09VTlRfUFJPVklERVJfR0lUSFVCEAESGAoUQUNDT1VOVF9QUk9WSURFUl9BRE8QAiqaAQoNQWNjb3VudFNvdXJjZRIeChpBQ0NPVU5UX1NPVVJDRV9VTlNQRUNJRklFRBAAEhgKFEFDQ09VTlRfU09VUkNFX09BVVRIEAESFgoSQUNDT1VOVF9TT1VSQ0VfUEFUEAISGQoVQUNDT1VOVF9TT1VSQ0VfR0hfQ0xJEAMSHAoYQUNDT1VOVF9TT1VSQ0VfQVpVUkVfQ0xJEAQqfwoTQWNjb3VudEJpbmRpbmdTY29wZRIlCiFBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfVU5TUEVDSUZJRUQQABIeChpBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfUkVQTxABEiEKHUFDQ09VTlRfQklORElOR19TQ09QRV9QUk9KRUNUEAIqxAEKEkFjY291bnRTaWduSW5TdGF0ZRIlCiFBQ0NPVU5UX1NJR05fSU5fU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5BQ0NPVU5UX1NJR05fSU5fU1RBVEVfU1RBUlRJTkcQARIhCh1BQ0NPVU5UX1NJR05fSU5fU1RBVEVfV0FJVElORxACEh4KGkFDQ09VTlRfU0lHTl9JTl9TVEFURV9ET05FEAMSIAocQUNDT1VOVF9TSUdOX0lOX1NUQVRFX0ZBSUxFRBAEYgZwcm90bzM", [file_google_protobuf_field_mask]);
 
 /**
  * @generated from message coc.v1.Account
@@ -89,7 +89,7 @@ export const AccountSchema: GenMessage<Account> = /*@__PURE__*/
 
 /**
  * Repos whose remote URL matches `pattern` (a glob such as "github.com/acme/*")
- * use the account `login`.
+ * use the account `login`. Written as the SERVER setting "accounts.rules".
  *
  * @generated from message coc.v1.AccountRule
  */
@@ -113,7 +113,8 @@ export const AccountRuleSchema: GenMessage<AccountRule> = /*@__PURE__*/
   messageDesc(file_coc_v1_account, 1);
 
 /**
- * One repo or project uses the account `login` on `host`.
+ * One repo or project uses the account `login` on `host`. Written as the
+ * WORKSPACE or PROJECT setting "accounts.bindings.<host>".
  *
  * @generated from message coc.v1.AccountBinding
  */
@@ -136,8 +137,6 @@ export type AccountBinding = Message<"coc.v1.AccountBinding"> & {
   host: string;
 
   /**
-   * Empty clears the binding (UpdateAccounts).
-   *
    * @generated from field: string login = 4;
    */
   login: string;
@@ -600,70 +599,44 @@ export const DeleteAccountSignInResponseSchema: GenMessage<DeleteAccountSignInRe
   messageDesc(file_coc_v1_account, 13);
 
 /**
- * @generated from message coc.v1.UpdateAccountsRequest
+ * @generated from message coc.v1.UpdateAccountRequest
  */
-export type UpdateAccountsRequest = Message<"coc.v1.UpdateAccountsRequest"> & {
+export type UpdateAccountRequest = Message<"coc.v1.UpdateAccountRequest"> & {
   /**
-   * "rules": replace all rules. "binding": set or clear one binding.
-   * "default_account_id": make that account its host's default.
+   * @generated from field: coc.v1.Account account = 1;
+   */
+  account?: Account | undefined;
+
+  /**
+   * "is_default".
    *
-   * @generated from field: google.protobuf.FieldMask update_mask = 1;
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
    */
   updateMask?: FieldMask | undefined;
-
-  /**
-   * @generated from field: repeated coc.v1.AccountRule rules = 2;
-   */
-  rules: AccountRule[];
-
-  /**
-   * @generated from field: coc.v1.AccountBinding binding = 3;
-   */
-  binding?: AccountBinding | undefined;
-
-  /**
-   * @generated from field: string default_account_id = 4;
-   */
-  defaultAccountId: string;
 };
 
 /**
- * Describes the message coc.v1.UpdateAccountsRequest.
- * Use `create(UpdateAccountsRequestSchema)` to create a new message.
+ * Describes the message coc.v1.UpdateAccountRequest.
+ * Use `create(UpdateAccountRequestSchema)` to create a new message.
  */
-export const UpdateAccountsRequestSchema: GenMessage<UpdateAccountsRequest> = /*@__PURE__*/
+export const UpdateAccountRequestSchema: GenMessage<UpdateAccountRequest> = /*@__PURE__*/
   messageDesc(file_coc_v1_account, 14);
 
 /**
- * @generated from message coc.v1.UpdateAccountsResponse
+ * @generated from message coc.v1.UpdateAccountResponse
  */
-export type UpdateAccountsResponse = Message<"coc.v1.UpdateAccountsResponse"> & {
+export type UpdateAccountResponse = Message<"coc.v1.UpdateAccountResponse"> & {
   /**
-   * @generated from field: repeated coc.v1.Account accounts = 1;
+   * @generated from field: coc.v1.Account account = 1;
    */
-  accounts: Account[];
-
-  /**
-   * @generated from field: repeated coc.v1.AccountRule rules = 2;
-   */
-  rules: AccountRule[];
-
-  /**
-   * @generated from field: repeated coc.v1.AccountBinding bindings = 3;
-   */
-  bindings: AccountBinding[];
-
-  /**
-   * @generated from field: bool github_sign_in = 4;
-   */
-  githubSignIn: boolean;
+  account?: Account | undefined;
 };
 
 /**
- * Describes the message coc.v1.UpdateAccountsResponse.
- * Use `create(UpdateAccountsResponseSchema)` to create a new message.
+ * Describes the message coc.v1.UpdateAccountResponse.
+ * Use `create(UpdateAccountResponseSchema)` to create a new message.
  */
-export const UpdateAccountsResponseSchema: GenMessage<UpdateAccountsResponse> = /*@__PURE__*/
+export const UpdateAccountResponseSchema: GenMessage<UpdateAccountResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_account, 15);
 
 /**
