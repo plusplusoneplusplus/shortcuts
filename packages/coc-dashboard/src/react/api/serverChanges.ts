@@ -8,7 +8,7 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import type { ChangeTopic } from '@plusplusoneplusplus/coc-api';
+import { CHANGE_TOPICS, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { rpcTargetOf as targetOf } from './rpc';
 import { watchPageEvents } from './pageWatch';
@@ -66,7 +66,13 @@ function run(key: string, client: CocClient, feed: Feed): void {
         const signal = attempt.signal;
         void (async () => {
             try {
-                const stream = watchPageEvents(targetOf(client), { case: 'changes', value: { topics: [] } }, signal, () => { feed.live = false; });
+                const stream = watchPageEvents(targetOf(client), { case: 'changes', value: { topics: [] } }, signal,
+                    () => { feed.live = false; },
+                    () => {
+                        for (const topic of CHANGE_TOPICS) {
+                            for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
+                        }
+                    });
                 for await (const res of stream) {
                     if (stopped || signal.aborted) return;
                     const event = res.event;

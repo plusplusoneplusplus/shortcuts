@@ -70,6 +70,9 @@ existing refresh path active instead of throwing. Chat switches do not restart l
 Membership changes open the replacement before closing the old request; each target
 switches on its first new event or the new heartbeat. Retained readers see no
 disconnect or extra `synced`. A failed replacement leaves the old request alive.
+On the replacement's suppressed `synced`, an internal resync callback invalidates
+change-driven lists and rescans the explorer: the old server subscription may have
+buffered/coalesced deltas already included in the replacement's initial version.
 Notification tags are stable across handoff duplicates.
 
 After 30 seconds hidden, a page drops chat/list subscriptions except notifications

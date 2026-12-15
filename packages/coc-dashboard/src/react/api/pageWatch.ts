@@ -8,6 +8,7 @@ interface Reader {
     queue: Event[];
     wake?: () => void;
     disconnect?: (error: unknown) => void;
+    resync?: () => void;
 }
 interface Slot {
     id: string;
@@ -128,7 +129,12 @@ class PageWatch {
                     const event = response.event;
                     // A handoff is not a disconnect/reconnect for retained readers.
                     if (event.case === 'synced') {
-                        if (attempt.seamless.has(current) && current.synced) continue;
+                        if (attempt.seamless.has(current) && current.synced) {
+                            // The old server subscription may have buffered deltas
+                            // that its replacement's initial version already includes.
+                            for (const reader of current.readers) reader.resync?.();
+                            continue;
+                        }
                         current.synced = true;
                     }
                     if (attempt.seamless.has(current) && event.case === 'heartbeat') continue;
@@ -172,6 +178,7 @@ export async function* watchPageEvents(
     subscription: MessageInitShape<typeof SubscriptionSchema>['target'],
     signal: AbortSignal,
     disconnect?: (error: unknown) => void,
+    resync?: () => void,
 ): AsyncGenerator<{ event: Event }> {
     if (signal.aborted) return;
     const lane = subscription?.case === 'chat' ? 'chat' : 'lists';
@@ -202,7 +209,7 @@ export async function* watchPageEvents(
         slot = { id, target: message.target, readers: new Set() };
         server.slots.set(key, slot);
     }
-    const reader: Reader = { queue: [], disconnect };
+    const reader: Reader = { queue: [], disconnect, resync };
     slot.readers.add(reader);
     let disposed = false;
     const dispose = () => {

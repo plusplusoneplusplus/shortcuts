@@ -79,7 +79,8 @@ class Channel {
             let unavailable = false;
             try {
                 const stream = watchPageEvents(rpcTargetOf(this.client), { case: 'files', value: { repoId: this.workspaceId } }, abort.signal,
-                    () => this.setLive(false));
+                    () => this.setLive(false),
+                    () => { if (this.everLive) this.emit({ kind: 'changed', dirs: [], rescan: true }); });
                 for await (const res of stream) {
                     if (abort.signal.aborted) return;
                     const event = res.event;

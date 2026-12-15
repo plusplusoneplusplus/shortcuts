@@ -2,7 +2,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/serverChanges');
 import type { CocClient } from '../../../src/react/api/coc-client';
-import { subscribeServerChanges, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
+import { subscribeServerChanges, subscribeServerConnected, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
+import { watchPageEvents } from '../../../src/react/api/pageWatch';
+import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
 /** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */
 function streamResponse(messages: unknown[], end: unknown = {}, hold?: Promise<void>): Response {
@@ -32,6 +34,54 @@ function clientAt(baseUrl: string, fetchMock: ReturnType<typeof vi.fn>): CocClie
 afterEach(() => { resetServerChanges(); vi.useRealTimers(); });
 
 describe('subscribeServerChanges', () => {
+    it('re-reads state whose coalesced change was still buffered when a handoff closes the old stream', async () => {
+        vi.useFakeTimers();
+        const streams: FakeWatchStream[] = [];
+        const fetchMock = vi.fn(async (_url, init) => {
+            const stream = fakeWatchStream(init);
+            streams.push(stream);
+            return stream.response;
+        });
+        const projects = ['first'];
+        const snapshots: string[][] = [];
+        const refresh = vi.fn(() => snapshots.push([...projects]));
+        const client = clientAt('https://handoff.test', fetchMock);
+        const stopRepos = subscribeServerChanges(client, 'repos', refresh);
+        const connected = vi.fn();
+        const stopConnected = subscribeServerConnected(client, connected);
+        const abortFiles = new AbortController();
+        let filesDone: Promise<void> | undefined;
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            streams[0].push({ heartbeat: true });
+            streams[0].push({ subscriptionId: 'changes', synced: true });
+            streams[0].push({ subscriptionId: 'changes', changed: { topic: 'repos', ids: ['first'] } });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(snapshots).toEqual([['first']]);
+            // The server saved this project, but its old subscription has not
+            // emitted its throttled change before the new subscription starts.
+            projects.push('third');
+            filesDone = (async () => {
+                for await (const _event of watchPageEvents({ apiBase: 'https://handoff.test/api', fetch: fetchMock },
+                    { case: 'files', value: { repoId: 'ws' } }, abortFiles.signal)) { /* hold */ }
+            })();
+            await vi.advanceTimersByTimeAsync(0);
+            streams[1].push({ heartbeat: true });
+            streams[1].push({ subscriptionId: 'changes', synced: true });
+            streams[1].push({ subscriptionId: 'files', synced: true });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(snapshots).toEqual([['first'], ['first', 'third']]);
+            expect(refresh).toHaveBeenLastCalledWith([], []);
+            expect(connected).toHaveBeenCalledTimes(1);
+            expect(serverChangesLive(client)).toBe(true);
+        } finally {
+            stopRepos();
+            stopConnected();
+            abortFiles.abort();
+            await filesDone;
+        }
+    });
+
     it('opens one changes stream per server and calls listeners of the changed topic', async () => {
         let release!: () => void;
         const hold = new Promise<void>(r => { release = r; });

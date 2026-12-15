@@ -13,12 +13,13 @@ function listen(subscription: Parameters<typeof watchPageEvents>[1], apiBase = '
     controllers.push(abort);
     const events: unknown[] = [];
     const disconnect = vi.fn();
+    const resync = vi.fn();
     const done = (async () => {
-        for await (const response of watchPageEvents({ ...target(), apiBase }, subscription, abort.signal, disconnect)) {
+        for await (const response of watchPageEvents({ ...target(), apiBase }, subscription, abort.signal, disconnect, resync)) {
             events.push(response.event);
         }
     })();
-    return { abort, events, disconnect, done };
+    return { abort, events, disconnect, resync, done };
 }
 beforeEach(() => {
     vi.useFakeTimers();
@@ -226,6 +227,24 @@ describe('page-local Watch owner', () => {
         expect(changes.disconnect).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(3000);
         expect(streams).toHaveLength(2);
+    });
+
+    it('requests state resync on a retained synced subscription without publishing another synced', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.resync).not.toHaveBeenCalled();
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        expect(changes.resync).not.toHaveBeenCalled();
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.resync).toHaveBeenCalledTimes(1);
+        expect(changes.events.filter((e: any) => e.case === 'synced')).toHaveLength(1);
+        expect(changes.disconnect).not.toHaveBeenCalled();
     });
 
     it('switches chat subscriptions without reopening the lists transport', async () => {
