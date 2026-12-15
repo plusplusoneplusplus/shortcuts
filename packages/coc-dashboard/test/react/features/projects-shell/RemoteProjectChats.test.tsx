@@ -13,6 +13,7 @@ import {
     SandboxState, SandboxThreadState, type SandboxThread, type SandboxThreadSchema,
 } from '@plusplusoneplusplus/coc-api';
 import { resetSandboxRpc, sandboxRpc, sandboxThread, ts } from '../../../helpers/sandbox-rpc';
+import { projectRpcFake, resetProjectRpc } from '../../../helpers/project-rpc';
 
 const serversList = vi.fn();
 const request = vi.fn();
@@ -26,8 +27,11 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({ request }),
     getSpaCocClientErrorMessage: (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback),
 }));
-vi.mock('../../../../src/react/api/rpc', async (importOriginal) =>
-    (await import('../../../helpers/sandbox-rpc')).withSandboxRpc(await importOriginal()));
+vi.mock('../../../../src/react/api/rpc', async (importOriginal) => {
+    const { withSandboxRpc } = await import('../../../helpers/sandbox-rpc');
+    const { withProjectRpc } = await import('../../../helpers/project-rpc');
+    return withProjectRpc(withSandboxRpc(await importOriginal()));
+});
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useContext } = await import('react');
     const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
@@ -114,51 +118,51 @@ describe('remoteChatNote / remoteChatLabel', () => {
 });
 
 describe('RunOnPicker', () => {
-    beforeEach(() => { serversList.mockReset(); request.mockReset(); });
+    beforeEach(() => { serversList.mockReset(); request.mockReset(); resetProjectRpc(); });
 
     it('lists this computer and remote servers, and saves the choice', async () => {
         serversList.mockResolvedValue([{ id: 'srv', label: 'Build box', status: 'online' }, { id: 'old', label: 'Old', status: 'offline' }]);
         request.mockResolvedValue({ id: 'group-a', name: 'A', members: [] });
         const onChanged = vi.fn();
-        render(<RunOnPicker project={project} runOn={undefined} onChanged={onChanged} />);
+        render(<RunOnPicker project={project} runServerId='' onChanged={onChanged} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
         expect([...select.options].map(o => o.textContent)).toEqual(['This computer, in sandboxes', 'This computer, in the project folders', 'Build box', 'Old (offline)']);
         expect(select.value).toBe('');
         fireEvent.change(select, { target: { value: 'srv' } });
         await waitFor(() => expect(onChanged).toHaveBeenCalled());
-        expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: { serverId: 'srv' } } });
+        expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: 'srv' }, updateMask: { paths: ['run_server_id'] } }, undefined);
     });
 
     it('clears the choice and keeps an unknown server visible', async () => {
         serversList.mockResolvedValue([]);
         request.mockResolvedValue({});
-        render(<RunOnPicker project={project} runOn={{ serverId: 'gone' }} onChanged={() => {}} />);
+        render(<RunOnPicker project={project} runServerId='gone' onChanged={() => {}} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
         expect(select.value).toBe('gone');
         expect([...select.options].map(o => o.textContent)).toContain('gone (not connected)');
         fireEvent.change(select, { target: { value: '' } });
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: null } }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: '' }, updateMask: { paths: ['run_server_id'] } }, undefined));
     });
 });
 
 describe('RunOnPicker with local sandboxes', () => {
-    beforeEach(() => { serversList.mockReset(); request.mockReset(); });
+    beforeEach(() => { serversList.mockReset(); request.mockReset(); resetProjectRpc(); });
 
     it('shows and saves this computer in sandboxes', async () => {
         serversList.mockResolvedValue([]);
         request.mockResolvedValue({});
-        render(<RunOnPicker project={project} runOn={undefined} onChanged={() => {}} />);
+        render(<RunOnPicker project={project} runServerId='' onChanged={() => {}} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
         fireEvent.change(select, { target: { value: 'local' } });
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: { serverId: 'local' } } }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', runServerId: 'local' }, updateMask: { paths: ['run_server_id'] } }, undefined));
     });
 
     it('does not mark local as an unknown server', async () => {
         serversList.mockResolvedValue([]);
-        render(<RunOnPicker project={project} runOn={{ serverId: 'local' }} onChanged={() => {}} />);
+        render(<RunOnPicker project={project} runServerId='local' onChanged={() => {}} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
         expect(select.value).toBe('local');
@@ -168,7 +172,7 @@ describe('RunOnPicker with local sandboxes', () => {
 });
 
 describe('RemoteComposer', () => {
-    beforeEach(() => { request.mockReset(); resetSandboxRpc(); window.location.hash = ''; });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
 
     it.each([375, 1280])('focuses the sandbox composer only above phone width (%ipx)', width => {
         vi.stubGlobal('innerWidth', width);
@@ -220,7 +224,7 @@ describe('RemoteChatRows', () => {
 });
 
 describe('RemoteChatPane', () => {
-    beforeEach(() => { request.mockReset(); resetSandboxRpc(); window.location.hash = ''; });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
 
     it.each(['local', 'srv'])('keeps a restart on %s inside the owning project', async serverId => {
         listed(chat({ serverId, ...(serverId === 'local' ? { baseUrl: '' } : {}) }));
@@ -362,7 +366,7 @@ describe('RemoteChatPane', () => {
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
         fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a/threads', { method: 'POST', body: { threadId: 'sandbox:rc1', resolved: true } }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', threadMarks: { 'sandbox:rc1': { resolved: true } } }, updateMask: { paths: ['thread_marks'] } }, undefined));
         expect(sandboxRpc.getSandbox).toHaveBeenCalledWith({ id: 'sb1', closeCheck: true }, REMOTE);
         expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.PARKED }, updateMask: { paths: ['state'] }, stopChats: false }, REMOTE);
         expect(screen.queryByTestId('sandbox-close-details')).toBeNull();
@@ -398,7 +402,7 @@ describe('RemoteChatPane', () => {
         fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
         fireEvent.click(await screen.findByTestId('sandbox-close-confirm'));
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.PARKED }, updateMask: { paths: ['state'] }, stopChats: true }, REMOTE));
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a/threads', { method: 'POST', body: { threadId: 'sandbox:rc1', resolved: true } }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', threadMarks: { 'sandbox:rc1': { resolved: true } } }, updateMask: { paths: ['thread_marks'] } }, undefined));
     });
 
     it('falls back to the listing on hosts without the close check', async () => {
@@ -443,7 +447,7 @@ describe('RemoteChatPane', () => {
 });
 
 describe('RemoteChatPane in the thread panel header', () => {
-    beforeEach(() => { request.mockReset(); resetSandboxRpc(); window.location.hash = ''; });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
     afterEach(() => { vi.unstubAllGlobals(); });
 
     /** The panel header row with its actions slot, `width` px wide. */
@@ -513,7 +517,7 @@ describe('summarizePullRequests / summarizeApply', () => {
 });
 
 describe('SandboxActions result line', () => {
-    beforeEach(() => { request.mockReset(); resetSandboxRpc(); window.location.hash = ''; });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
 
     afterEach(() => { vi.useRealTimers(); });
 
@@ -541,40 +545,36 @@ describe('applyOutcome', () => {
 
 describe('SandboxSetupEditor', () => {
     const members = [
-        { workspaceId: 'ws-app', name: 'app', stale: false },
-        { workspaceId: 'ws-docs', name: 'docs', stale: false },
+        { id: 'ws-app', name: 'app', missing: false },
+        { id: 'ws-docs', name: 'docs', missing: false },
     ];
-    beforeEach(() => { request.mockReset(); });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); });
 
     it('saves a setup command and copy list for one repo', async () => {
         request.mockResolvedValue({});
         const onChanged = vi.fn();
-        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'local' }} setup={undefined} onChanged={onChanged} />);
+        render(<SandboxSetupEditor project={project} members={members} runServerId='local' setup={undefined} onChanged={onChanged} />);
         expect(screen.queryByTestId('projects-sandbox-setup-save')).toBeNull();
         fireEvent.change(screen.getByLabelText('Setup command for app'), { target: { value: ' npm ci ' } });
         fireEvent.change(screen.getByLabelText('Files to copy for app'), { target: { value: '.env*, local-cache  .env*' } });
         fireEvent.click(screen.getByTestId('projects-sandbox-setup-save'));
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', {
-            method: 'PATCH', body: { sandboxSetup: { 'ws-app': { command: 'npm ci', copy: ['.env*', 'local-cache'] } } },
-        }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', sandboxSetup: { 'ws-app': { command: 'npm ci', copy: ['.env*', 'local-cache'] } } }, updateMask: { paths: ['sandbox_setup'] } }, undefined));
         await waitFor(() => expect(onChanged).toHaveBeenCalled());
     });
 
     it('clears a repo setup when both fields are emptied', async () => {
         request.mockResolvedValue({});
-        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'local' }}
+        render(<SandboxSetupEditor project={project} members={members} runServerId='local'
             setup={{ 'ws-docs': { command: 'make' } }} onChanged={() => {}} />);
         const input = screen.getByLabelText('Setup command for docs') as HTMLInputElement;
         expect(input.value).toBe('make');
         fireEvent.change(input, { target: { value: '' } });
         fireEvent.click(screen.getByTestId('projects-sandbox-setup-save'));
-        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', {
-            method: 'PATCH', body: { sandboxSetup: { 'ws-docs': null } },
-        }));
+        await waitFor(() => expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-a', sandboxSetup: { 'ws-docs': {} } }, updateMask: { paths: ['sandbox_setup'] } }, undefined));
     });
 
     it('offers no copy list for a remote server', () => {
-        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'srv' }} setup={undefined} onChanged={() => {}} />);
+        render(<SandboxSetupEditor project={project} members={members} runServerId='srv' setup={undefined} onChanged={() => {}} />);
         expect(screen.getAllByTestId('projects-sandbox-setup-command')).toHaveLength(2);
         expect(screen.queryByTestId('projects-sandbox-setup-copy')).toBeNull();
         expect(screen.getByTestId('projects-sandbox-setup')).toHaveTextContent('not copied to a remote server');
@@ -587,7 +587,7 @@ describe('SandboxSetupEditor', () => {
 });
 
 describe('RemoteChatPane setup failures', () => {
-    beforeEach(() => { request.mockReset(); resetSandboxRpc(); window.location.hash = ''; });
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
 
     it('warns when a repo setup command failed, with its output', async () => {
         listed(chat({ serverId: 'local', serverLabel: 'This computer', baseUrl: '', setupFailures: [{ repo: 'app', output: 'npm ERR! boom' }] }));

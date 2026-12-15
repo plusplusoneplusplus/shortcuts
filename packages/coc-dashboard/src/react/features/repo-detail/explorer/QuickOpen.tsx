@@ -274,8 +274,8 @@ export function QuickOpen({
             return [{ workspaceId: scope.workspaceId, routingRef: scope.routingRef }];
         }
         return (groupMembers ?? [])
-            .filter(member => !member.stale)
-            .map(member => ({ workspaceId: member.workspaceId, repoName: member.name ?? member.workspaceId }));
+            .filter(member => !member.missing)
+            .map(member => ({ workspaceId: member.id, repoName: member.name || member.id }));
     }, [scopeKey, groupMembers]);
     const symbols = useWorkspaceSymbols({
         open: open && symbolsMode,

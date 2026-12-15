@@ -432,7 +432,7 @@ describe('NewChatArea #repo mentions', () => {
     });
 
     it('marks a stale member in the list', () => {
-        mockGroupMembers.value = [member('alpha', { stale: true })];
+        mockGroupMembers.value = [member('alpha', { missing: true })];
         render(<NewChatArea workspaceId="group-demo" />);
         type('#');
         expect(screen.getByTestId('repo-mention-stale')).toBeTruthy();

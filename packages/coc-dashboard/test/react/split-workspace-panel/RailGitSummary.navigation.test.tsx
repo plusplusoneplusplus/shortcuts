@@ -100,8 +100,8 @@ function Harness({ group, remote }: { group: boolean; remote: boolean }) {
             detail={<div>Chat detail</div>}
             railGit={group
                 ? <GroupRailGit selectionId={routingRef} routingRef={routingRef} client={client} scopeLabel="Group" members={[
-                    { workspaceId: 'repo-first', name: 'First', stale: false, readOnly: false },
-                    { workspaceId: 'repo-member', name: 'Member', stale: false, readOnly: false },
+                    { id: 'repo-first', name: 'First', missing: false, readOnly: false },
+                    { id: 'repo-member', name: 'Member', missing: false, readOnly: false },
                 ]} />
                 : <RepoRailGit workspaceId={scope} routingRef={routingRef} client={client} scopeLabel="Repo" onRevealGitView={panel.revealView} />} />
         <div data-testid="right-panel" data-open={String(panel.detailOpen)}>

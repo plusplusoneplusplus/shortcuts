@@ -6,17 +6,17 @@ import type { RepoGroupMember } from '../../../src/react/repos/repoGroupService'
 import type { RepoGroupMemberGitInfo } from '../../../src/react/repos/useRepoGroupMemberGitInfo';
 
 const members: RepoGroupMember[] = [
-    { workspaceId: 'nccl', name: 'nccl', rootPath: '/repos/nccl', stale: false, readOnly: false },
-    { workspaceId: 'nixl', name: 'nixl', rootPath: '/repos/nixl', stale: false, readOnly: false },
-    { workspaceId: 'vllm', name: 'vllm', rootPath: '/repos/vllm', stale: false, readOnly: false },
-    { workspaceId: 'tensorrt', name: 'TensorRT-LLM', rootPath: '/repos/tensorrt', stale: false, readOnly: false },
-    { workspaceId: 'sglang', name: 'sglang', rootPath: '/repos/sglang', stale: false, readOnly: false },
+    { id: 'nccl', name: 'nccl', rootPath: '/repos/nccl', missing: false, readOnly: false },
+    { id: 'nixl', name: 'nixl', rootPath: '/repos/nixl', missing: false, readOnly: false },
+    { id: 'vllm', name: 'vllm', rootPath: '/repos/vllm', missing: false, readOnly: false },
+    { id: 'tensorrt', name: 'TensorRT-LLM', rootPath: '/repos/tensorrt', missing: false, readOnly: false },
+    { id: 'sglang', name: 'sglang', rootPath: '/repos/sglang', missing: false, readOnly: false },
     {
-        workspaceId: 'removed',
+        id: 'removed',
         name: 'onnxruntime',
         rootPath: '/repos/onnxruntime',
-        stale: true,
-        staleReason: 'workspace-removed',
+        missing: true,
+        missingReason: 'workspace-removed',
         readOnly: false,
     },
 ];

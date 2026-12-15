@@ -300,7 +300,7 @@ import { InitialChatComposer } from '../../../../src/react/features/chat/NewChat
 import { splitFilePathPills } from '../../../../src/react/shared/richTextPills';
 
 function member(name: string, extra: Record<string, any> = {}) {
-    return { workspaceId: `ws-${name}`, stale: false, name, ...extra };
+    return { id: `ws-${name}`, missing: false, name, ...extra };
 }
 
 const GROUP = [member('alpha'), member('beta')];

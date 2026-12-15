@@ -12,7 +12,7 @@ const getRepoGroup = vi.fn();
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/chat/NewChatArea', () => ({

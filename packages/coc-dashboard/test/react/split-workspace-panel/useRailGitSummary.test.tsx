@@ -7,9 +7,9 @@ import { useGroupRailGit, useRepoRailGit } from '../../../src/react/features/rep
 
 const info = { isGitRepo: true, branch: 'feature', detached: false, dirty: true, ahead: 2, behind: 1, upstream: 'origin/feature', remoteUrl: '', error: false };
 const members = [
-    { workspaceId: 'ws-one', name: 'One', stale: false, readOnly: false },
-    { workspaceId: 'ws-two', name: 'Two', stale: false, readOnly: false },
-    { workspaceId: 'ws-removed', stale: true, readOnly: false },
+    { id: 'ws-one', name: 'One', missing: false, readOnly: false },
+    { id: 'ws-two', name: 'Two', missing: false, readOnly: false },
+    { id: 'ws-removed', missing: true, readOnly: false },
 ];
 
 function owner(baseUrl?: string) {

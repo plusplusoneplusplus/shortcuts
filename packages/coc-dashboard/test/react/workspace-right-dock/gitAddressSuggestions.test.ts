@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { RepoGroupMember } from '../../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import {
     clearGitAddressData, formatGitAddressForDisplay, getGitAddressData, gitAddressSuggestions,
     gitMemberDisplayRef, resolveGitAddressText, resolveGitMemberRef, setGitAddressData, type GitAddressData,
 } from '../../../src/react/features/repo-detail/unified-right-panel/gitAddressSuggestions';
 
-const member = (workspaceId: string, name?: string, extra: Partial<RepoGroupMember> = {}): RepoGroupMember => ({
-    workspaceId, stale: false, ...(name ? { name, rootPath: `repos/${name}` } : {}), ...extra,
+const member = (workspaceId: string, name?: string, extra: Partial<Repo> = {}): Repo => ({
+    id: workspaceId, missing: false, ...(name ? { name, rootPath: `repos/${name}` } : {}), ...extra,
 });
 const members = [
     member('ws-1', 'shortcuts'),
     member('ws-2', 'tiptap-kit'),
     member('ws-3', 'docs'),
     member('ws-4', 'Docs'),
-    member('ws-5', 'gone', { stale: true, staleReason: 'path-missing' }),
+    member('ws-5', 'gone', { missing: true, missingReason: 'path-missing' }),
     member('ws-6'),
 ];
 const data: GitAddressData = {
