@@ -8,6 +8,7 @@ import {
 } from '../gen/coc/v1/messaging_pb';
 import { TextRangeSchema } from '../gen/coc/v1/common_pb';
 import { snippetAround } from '../search';
+import { createMockMessagingConnections } from './mock-messaging-connections';
 
 const ME = 'user-me';
 const MINUTE = 60_000;
@@ -190,6 +191,7 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
     const newest = (a: ChatMessage, b: ChatMessage) =>
         (b.sentAt ? timestampDate(b.sentAt).getTime() : 0) - (a.sentAt ? timestampDate(a.sentAt).getTime() : 0);
     return {
+        ...createMockMessagingConnections(),
         getMessagingStatus: () => ({
             state: MessagingState.READY,
             account: { provider: MessagingProvider.TEAMS, userId: ME, displayName: 'Mock User' },

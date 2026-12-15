@@ -1,6 +1,7 @@
 // One export per line, each group in alphabetical order, so parallel PRs
 // adding modules insert at different places and don't conflict.
 // Generated protobuf modules (buf generate).
+export * from './gen/coc/v1/account_pb';
 export * from './gen/coc/v1/admin_pb';
 export * from './gen/coc/v1/automation_pb';
 export * from './gen/coc/v1/chat_pb';

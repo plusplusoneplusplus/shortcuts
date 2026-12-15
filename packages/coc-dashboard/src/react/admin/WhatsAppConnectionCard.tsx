@@ -3,6 +3,7 @@ import { Dialog } from '../ui/Dialog';
 import { SettingsCard } from './SettingsCard';
 import { WhatsAppPairingContent, WhatsAppStatusIndicator, type WhatsAppConnectionState } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
+import { messagingFetch } from '../api/messagingConnections';
 
 interface WhatsAppStatus {
     enabled: boolean;
@@ -21,7 +22,7 @@ interface WhatsAppGroup {
 }
 
 async function request<T>(admin: AdminServerAccess, path: string, body?: object): Promise<T> {
-    const response = await admin.fetch(`${admin.rawApiBase}/messaging/whatsapp${path}`, body === undefined
+    const response = await messagingFetch({ apiBase: admin.rawApiBase, fetch: admin.fetch })(`${admin.rawApiBase}/messaging/whatsapp${path}`, body === undefined
         ? undefined
         : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) {

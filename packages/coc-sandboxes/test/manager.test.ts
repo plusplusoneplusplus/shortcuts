@@ -333,6 +333,61 @@ describe('SandboxManager status and sign-ins', () => {
         expect(status.cachedRepos[0].lastFetchAt).toBeTruthy();
         expect((await manager.status(false)).state).toBe('hosting-off');
     });
+
+    it('clones an Azure DevOps _optimized URL by its plain _git URL, with the sign-in header', async () => {
+        const remote = makeRemote(tmp);
+        const optimized = 'https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore';
+        const plain = 'https://msazure.visualstudio.com/DefaultCollection/One/_git/Storage-XStore';
+        const records = new Map<string, SandboxInfo>();
+        const calls: Array<{ args: string[]; env?: Record<string, string> }> = [];
+        const headerUrls: Array<string | undefined> = [];
+        const manager = new SandboxManager({
+            dataDir: path.join(tmp, 'data'),
+            records: { get: id => records.get(id), put: r => { records.set(r.id, r); }, list: () => [...records.values()] },
+            activity: { isBusy: async () => false, lastActivity: async () => 0 },
+            maxSandboxes: () => 1,
+            git: async (args, cwd, opts) => {
+                calls.push({ args, env: opts?.env });
+                return execFileSync('git', ['-C', cwd, ...args.map(a => (a === plain ? remote : a))], { encoding: 'utf-8' });
+            },
+            credentials: {
+                headerFor: async (host, url) => { headerUrls.push(url); return host === 'msazure.visualstudio.com' ? 'Authorization: Bearer az' : undefined; },
+                check: async host => ({ host, ok: true, how: 'az' }),
+            },
+        });
+        const sandbox = await manager.acquire({ repos: [{ url: optimized }] });
+        await manager.waitForPrepared(sandbox.id);
+        const record = records.get(sandbox.id);
+        expect(record?.status).toBe('ready');
+        const clone = calls.find(call => call.args[0] === 'clone');
+        expect(clone?.args).toContain(plain);
+        expect(clone?.args.join(' ')).not.toContain('_optimized');
+        expect(clone?.env?.GIT_CONFIG_VALUE_0).toBe('Authorization: Bearer az');
+        expect(headerUrls.every(url => url === plain)).toBe(true);
+        expect(clonePath(manager.sandboxesDir, optimized)).toBe(clonePath(manager.sandboxesDir, plain));
+    });
+});
+
+describe('clonePath', () => {
+    let tmp: string;
+    beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-path-')); });
+    afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+    it('uses a short <name>-<hash>.git slug right under repos', () => {
+        const url = 'https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore';
+        const clone = clonePath(tmp, url);
+        expect(path.dirname(clone)).toBe(path.join(tmp, 'repos'));
+        expect(path.basename(clone)).toMatch(/^storage-xstore-[0-9a-f]{8}\.git$/);
+        expect(clonePath(tmp, 'https://msazure.visualstudio.com/DefaultCollection/One/_git/Storage-XStore')).toBe(clone);
+        expect(clonePath(tmp, 'https://dev.azure.com/other/One/_git/Storage-XStore')).not.toBe(clone);
+    });
+
+    it('keeps using a clone made at the old <host>/<path>.git place', () => {
+        const legacy = path.join(tmp, 'repos', 'git.example.test', 'acme', 'app.git');
+        fs.mkdirSync(legacy, { recursive: true });
+        fs.writeFileSync(path.join(legacy, 'HEAD'), 'ref: refs/heads/main\n');
+        expect(clonePath(tmp, URL_APP)).toBe(legacy);
+    });
 });
 
 describe('refs', () => {

@@ -71,7 +71,7 @@ describe('Connect RPC: MessagingService channels', () => {
             createGraph: () => graph,
         });
         const channels = runtime;
-        const handleRpc = createRpcHandler(router => registerMessagingService(router, {} as MessagingServiceDeps, { channels }));
+        const handleRpc = createRpcHandler(router => registerMessagingService(router, {} as MessagingServiceDeps, undefined, { channels }));
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

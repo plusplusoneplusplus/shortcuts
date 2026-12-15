@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import {
     backfillSandboxPullRequests,
@@ -113,7 +114,7 @@ describe('sandbox auto-release', () => {
         expect(closed.status).toBe('parked');
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         expect(closed.chats?.[0].resolvedAt).toBeDefined();
-        const clone = path.join(service.sandboxesDir, 'repos', 'github.com', 'acme', 'app.git');
+        const clone = clonePath(service.sandboxesDir, URL_APP);
         expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('add a.txt');
     });
 

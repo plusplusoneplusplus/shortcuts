@@ -252,7 +252,10 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             need(req.path, 'path');
             const rel = mockRepoPath(r.rootPath, req.path);
             if (!rel) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+            // A compare diff is the path's change on the branch: the newest unpushed commit that touched it.
+            const branchSha = () => r.commits.slice(0, r.ahead).find(c => c.files.some(f => f.path === rel))?.commit.sha ?? '';
             const key = req.source.case === 'commitSha' ? `${req.source.value}:${rel}`
+                : req.source.case === 'compare' ? `${branchSha()}:${rel}`
                 : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${rel}`;
             return { diff: r.diffs[key] ?? '' };
         },
