@@ -10,7 +10,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    FileSchema, FileService, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
+    FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
     type File, type FileSearchResultSchema, type Root,
 } from '@plusplusoneplusplus/coc-api';
 import { loopbackJson } from './loopback';
@@ -25,6 +25,7 @@ import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/no
 import type { TreeNode } from '../notes/notes-tree';
 import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
 import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
+import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
 
 export interface FileServiceDeps {
     /** This server's own REST base URL. */
@@ -39,6 +40,48 @@ export interface FileServiceDeps {
     projectFiles: ProjectFileOps;
     /** Named notes roots (ListRoots / CreateRoot / DeleteRoot); without it they are Unimplemented. */
     notesRoots?: NotesRootOps;
+    /** PreviewFile / ResolveFile; without it they are Unimplemented. */
+    previews?: FilePreviewOps;
+}
+
+const PREVIEW_CODES: Record<FilePreviewError['status'], Code> = {
+    400: Code.InvalidArgument,
+    403: Code.PermissionDenied,
+    404: Code.NotFound,
+    413: Code.InvalidArgument,
+    415: Code.InvalidArgument,
+    500: Code.Internal,
+};
+
+async function previewCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof FilePreviewError) {throw new ConnectError(err.message, PREVIEW_CODES[err.status]);}
+        throw err;
+    }
+}
+
+/** A preview as PreviewFileResponse fields. */
+export function toPreviewFile(preview: FilePreview) {
+    const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId };
+    switch (preview.type) {
+        case 'directory':
+            return {
+                ...base, kind: PreviewKind.DIRECTORY, name: preview.dirName,
+                entries: preview.entries.map(e => ({ name: e.name, isDir: e.isDirectory })),
+                totalEntries: preview.totalEntries, truncated: preview.truncated,
+            };
+        case 'image':
+            return { ...base, kind: PreviewKind.IMAGE, name: preview.fileName, mimeType: preview.mimeType, data: new Uint8Array(preview.content), size: BigInt(preview.size) };
+        case 'image-too-large':
+            return { ...base, kind: PreviewKind.IMAGE_TOO_LARGE, name: preview.fileName, size: BigInt(preview.size) };
+        case 'file':
+            return {
+                ...base, kind: PreviewKind.FILE, name: preview.fileName, lines: preview.lines, totalLines: preview.totalLines,
+                truncated: preview.truncated, language: preview.language, mtimeMs: preview.mtime, content: preview.content,
+            };
+    }
 }
 
 const NOTES_ROOT_CODES: Record<NotesRootError['kind'], Code> = {
@@ -442,6 +485,11 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         }
     }
 
+    const previewsOf = (): FilePreviewOps => {
+        if (!deps.previews) {throw new ConnectError('file previews are not served here', Code.Unimplemented);}
+        return deps.previews;
+    };
+
     const notesRootsFor = (kind: RootKind): NotesRootOps => {
         if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.Unimplemented);}
         if (!deps.notesRoots) {throw new ConnectError('notes roots are not served here', Code.Unimplemented);}
@@ -503,6 +551,18 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.searchFiles(req, ctx);}
             return opsFor(req.root, req.showIgnored).search({ ...req, query: required(req.query, 'query') });
+        },
+        async previewFile(req) {
+            const previews = previewsOf();
+            return previewCall(async () => toPreviewFile(await previews.preview(required(req.repoId, 'repo_id'), required(req.path, 'path'), req.lines)));
+        },
+        async resolveFile(req) {
+            const previews = previewsOf();
+            const repoId = required(req.repoId, 'repo_id');
+            const path = required(req.path, 'path');
+            if (req.html) {return { path: await previewCall(() => previews.resolveHtml(repoId, path)) };}
+            const res = await previewCall(() => previews.resolve(repoId, path));
+            return { isDir: res.type === 'directory', path: res.path, resolvedRepoId: res.resolvedWorkspaceId, name: res.fileName, size: BigInt(res.size) };
         },
         async listRoots(req) {
             const roots = notesRootsFor(req.kind);

@@ -81,6 +81,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
+import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
@@ -294,6 +295,7 @@ export interface RpcRouteDeps {
     comments: CommentOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
+    filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
@@ -1558,6 +1560,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatAutomations,
             comments: commentOps,
             notesRoots: createNotesRootOps(store, dataDir),
+            filePreviews: createFilePreviewOps(store, dataDir),
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,

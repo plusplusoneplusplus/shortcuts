@@ -48,6 +48,7 @@ export * from './methods';
 export * from './my-work-compat';
 export * from './my-work-timeline';
 export * from './notes-compat';
+export * from './file-preview-compat';
 export * from './pairing';
 export * from './prompts-compat';
 export * from './provider-quota-compat';
