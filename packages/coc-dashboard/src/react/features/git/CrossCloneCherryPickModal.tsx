@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CocApiError } from '../../api/coc-client';
-import { type GitInfoResponse, type GitPatchApplyResponse, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { type GitPatchApplyResponse, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../repos/repoGitRead';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { listWorkspaces, getWorkspaceGitInfoBatch, listRemoteWorkspaceTargetSources } from '../../repos/repositoryService';
 import { Dialog } from '../../ui/Dialog';
@@ -38,7 +39,7 @@ export function CrossCloneCherryPickModal({
     onApplied,
 }: CrossCloneCherryPickModalProps) {
     const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
-    const [gitInfoResults, setGitInfoResults] = useState<Record<string, GitInfoResponse | null>>({});
+    const [gitInfoResults, setGitInfoResults] = useState<Record<string, RepoGit | null>>({});
     const [remoteTargetSources, setRemoteTargetSources] = useState<CrossCloneCherryPickWorkspaceSource[]>([]);
     const [remoteLoadWarnings, setRemoteLoadWarnings] = useState<string[]>([]);
     const [loadingTargets, setLoadingTargets] = useState(false);
@@ -68,7 +69,7 @@ export function CrossCloneCherryPickModal({
                 const [response, remoteTargetResult] = await Promise.all([
                     workspaceList.length > 0
                         ? getWorkspaceGitInfoBatch(workspaceList.map(workspace => workspace.id))
-                        : Promise.resolve({ results: {} }),
+                        : Promise.resolve({}),
                     listRemoteWorkspaceTargetSources().catch(error => ({
                         sources: [],
                         warnings: [getSpaCocClientErrorMessage(error, 'Failed to load remote CoC workspaces')],
@@ -76,7 +77,7 @@ export function CrossCloneCherryPickModal({
                 ]);
                 if (cancelled) return;
                 setWorkspaces(workspaceList);
-                setGitInfoResults(response.results ?? {});
+                setGitInfoResults(response);
                 setRemoteTargetSources(remoteTargetResult.sources.map(source => ({
                     server: {
                         id: source.server.id,
@@ -320,7 +321,7 @@ export function CrossCloneCherryPickModal({
                                                     </span>
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
-                                                    Branch: {target.gitInfo?.branch ?? 'unknown'} · {getWorkspaceDisplayPath(target.workspace)}
+                                                    Branch: {target.gitInfo?.branch || 'unknown'} · {getWorkspaceDisplayPath(target.workspace)}
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
                                                     Remote: {target.normalizedRemoteUrl || 'No remote detected'}
@@ -343,7 +344,7 @@ export function CrossCloneCherryPickModal({
                         <div className="grid gap-1 text-xs text-[#616161] dark:text-[#999]">
                             <div>Server: {selectedTarget.server.label}</div>
                             <div>Workspace: {selectedTarget.workspace.name || selectedTarget.workspace.id}</div>
-                            <div>Branch: {selectedTarget.gitInfo?.branch ?? 'unknown'}</div>
+                            <div>Branch: {selectedTarget.gitInfo?.branch || 'unknown'}</div>
                             <div>Dirty state: {dirtyStateLabel(selectedTarget.gitInfo).toLowerCase()}</div>
                             <div>Remote status: {remoteStatusLabel(selectedTarget.remoteStatus)}</div>
                         </div>
@@ -393,12 +394,12 @@ function getWorkspaceDisplayPath(workspace: WorkspaceInfo): string {
     return String(workspace.alias || workspace.path || workspace.rootPath || workspace.id);
 }
 
-function dirtyStateLabel(gitInfo: GitInfoResponse | null): string {
+function dirtyStateLabel(gitInfo: RepoGit | null): string {
     if (!gitInfo) return 'Unknown';
     return gitInfo.dirty ? 'Dirty' : 'Clean';
 }
 
-function dirtyStateClass(gitInfo: GitInfoResponse | null): string {
+function dirtyStateClass(gitInfo: RepoGit | null): string {
     if (!gitInfo) return 'text-[11px] text-[#616161] dark:text-[#999]';
     return gitInfo.dirty
         ? 'text-[11px] text-[#b26a00] dark:text-[#ffb74d]'

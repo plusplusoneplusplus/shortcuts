@@ -9,7 +9,8 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { Client } from '@connectrpc/connect';
-import { FileService, RootKind, createCocClient, createCocTransport, type ProjectSearchSummary, type RepoContentMatch, type RepoContentSearchOptions } from '@plusplusoneplusplus/coc-api';
+import { FileService, RootKind, createCocClient, createCocTransport, type ProjectSearchSummary } from '@plusplusoneplusplus/coc-api';
+import type { RepoContentMatch, RepoContentSearchOptions } from './repo-files-facade';
 
 const NAMES = /^\/api\/repo-groups\/([^/]+)\/search$/;
 const CONTENT = /^\/api\/repo-groups\/([^/]+)\/search\/content$/;

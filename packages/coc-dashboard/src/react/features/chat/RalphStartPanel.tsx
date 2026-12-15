@@ -42,7 +42,7 @@ import { useRalphSessionView } from './useRalphSessionView';
 import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphStart, startRalphFromInterview, type RalphLaunchBody } from '../../api/ralphStart';
-import { serverFilesAt } from '../../api/files';
+import { serverFilesAt } from '../repo-detail/explorer/repoFiles';
 
 /**
  * Pointer persisted onto the **source** chat's process metadata

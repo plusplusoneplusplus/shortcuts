@@ -30,21 +30,25 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' }),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
-vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
+vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => {
+    const { sandboxThread, ts } = await import('../../../helpers/sandbox-rpc');
+    const chats = [sandboxThread({
+        id: 'link1', projectId: 'group-p', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-sb1',
+        title: 'Fix the export button', chatId: 'queue_linked',
+        createdAt: ts('2026-12-14T00:00:00Z'), updatedAt: ts('2026-12-14T00:00:00Z'),
+    })];
+    return {
     ...(await importOriginal<object>()),
     useRemoteProjectChats: () => ({
-        chats: [{
-            id: 'link1', projectId: 'group-p', serverId: 'local', sandboxId: 'sb1', workspaceId: 'sandbox-sb1',
-            title: 'Fix the export button', state: 'started', processId: 'queue_linked',
-            createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:00:00Z',
-        }],
+        chats,
         error: null,
         reload: vi.fn(),
     }),
     RemoteChatPane: (props: { linkId: string; processId?: string | null }) => (
         <div data-testid="mock-remote-chat-pane">{props.linkId}:{props.processId ?? ''}</div>
     ),
-}));
+    };
+});
 vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', () => ({
     useArtifacts: () => [],
     ArtifactStrip: () => null,

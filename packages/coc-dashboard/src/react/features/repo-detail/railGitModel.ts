@@ -6,7 +6,8 @@
  * merge/rebase conflicts). Group scope uses one `git-info` per member and never
  * names a group branch. Unknown data never renders as clean or 0/0.
  */
-import type { GitInfoResponse, GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../repos/repoGitRead';
 
 export type RailGitTone = 'clean' | 'changed' | 'conflict' | 'muted';
 
@@ -38,7 +39,7 @@ export interface RailGitRead<T> {
 }
 
 export interface RepoRailGitInput {
-    info: RailGitRead<GitInfoResponse>;
+    info: RailGitRead<RepoGit>;
     tree: RailGitRead<RailWorkingTreeSummary>;
 }
 
@@ -48,7 +49,7 @@ export interface GroupRailGitMember {
     /** Registry reports the member missing/unreadable. */
     stale: boolean;
     /** Undefined: no read yet; null: the owner had no data for this member. */
-    info: GitInfoResponse | null | undefined;
+    info: RepoGit | null | undefined;
 }
 
 export interface GroupRailGitInput {
@@ -104,16 +105,14 @@ export function repoChangesTile({ tree }: RepoRailGitInput): RailGitTile {
 }
 
 /** Upstream comparison for one repo's git-info; undefined fields stay unknown. */
-export function syncState(info: GitInfoResponse | null | undefined):
+export function syncState(info: RepoGit | null | undefined):
     | { kind: 'unknown' }
     | { kind: 'detached' }
     | { kind: 'no-upstream' }
     | { kind: 'compared'; upstream: string; ahead: number; behind: number } {
     if (!info || !info.isGitRepo) return { kind: 'unknown' };
     if (info.detached) return { kind: 'detached' };
-    // Servers that do not report the upstream cannot vouch for their counts.
-    if (info.upstream === undefined) return { kind: 'unknown' };
-    if (info.upstream === null) return { kind: 'no-upstream' };
+    if (!info.upstream) return { kind: 'no-upstream' };
     return { kind: 'compared', upstream: info.upstream, ahead: info.ahead ?? 0, behind: info.behind ?? 0 };
 }
 

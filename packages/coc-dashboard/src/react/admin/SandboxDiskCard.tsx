@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { SandboxCapabilities, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxCapabilities } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxService, type GetSandboxCapacityResponse } from '@plusplusoneplusplus/coc-api';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
-import { sandboxesApi } from '../api/sandboxes';
+import { createRpcClient } from '../api/rpc';
 
 const GB = 1024 ** 3;
 
@@ -19,7 +20,7 @@ export function formatGb(bytes: number): string {
 export function SandboxDiskCard() {
     const server = useAdminServer();
     const [caps, setCaps] = useState<SandboxCapabilities | null>(null);
-    const [status, setStatus] = useState<SandboxManagerStatus | null>(null);
+    const [status, setStatus] = useState<GetSandboxCapacityResponse | null>(null);
     const [error, setError] = useState(false);
     const [refresh, setRefresh] = useState(0);
     useEffect(() => {
@@ -27,12 +28,13 @@ export function SandboxDiskCard() {
         setError(false);
         void (async () => {
             try {
-                const next = await sandboxesApi({ apiBase: server.apiBase, fetch: (url, init) => server.fetch(url, { ...init, signal: controller.signal }) }).status();
+                const next = await createRpcClient(SandboxService, { apiBase: server.apiBase, fetch: (url, init) => server.fetch(url, { ...init, signal: controller.signal }) })
+                    .getSandboxCapacity({});
                 if (controller.signal.aborted) {return;}
                 setCaps({
-                    enabled: next.enabled, maxSandboxes: next.capacity.max, activeSandboxes: next.capacity.active,
-                    maxPerRepo: next.perRepo.default, location: next.disk.location,
-                    ...(next.disk.freeBytes !== undefined ? { freeBytes: next.disk.freeBytes } : {}), minFreeBytes: next.disk.minFreeBytes,
+                    enabled: next.enabled, maxSandboxes: next.max, activeSandboxes: next.active,
+                    maxPerRepo: next.maxPerRepo, location: next.location,
+                    ...(next.freeBytes ? { freeBytes: Number(next.freeBytes) } : {}), minFreeBytes: Number(next.minFreeBytes),
                 });
                 setStatus(next);
             } catch {
@@ -64,11 +66,11 @@ export function SandboxDiskCard() {
                     </p>
                     {status && <>
                         <p className="ar-hint" data-testid="sandbox-cache">
-                            Clone cache: {formatGb(status.disk.cacheBytes)} for {status.cachedRepos.length} {status.cachedRepos.length === 1 ? 'repo' : 'repos'}. Parked sandboxes: {status.capacity.parked}.
+                            Clone cache: {formatGb(Number(status.cacheBytes))} for {status.cachedRepos.length} {status.cachedRepos.length === 1 ? 'repo' : 'repos'}. Parked sandboxes: {status.parked}.
                         </p>
-                        {status.auth.length > 0 && (
+                        {status.signIns.length > 0 && (
                             <p className="ar-hint" data-testid="sandbox-auth">
-                                Sign-ins: {status.auth.map(entry => `${entry.host} ${entry.ok ? 'ok' : 'not signed in'}${entry.how && entry.how !== 'git' ? ` (${entry.how})` : ''}`).join(', ')}
+                                Sign-ins: {status.signIns.map(entry => `${entry.host} ${entry.ok ? 'ok' : 'not signed in'}${entry.how && entry.how !== 'git' ? ` (${entry.how})` : ''}`).join(', ')}
                             </p>
                         )}
                     </>}

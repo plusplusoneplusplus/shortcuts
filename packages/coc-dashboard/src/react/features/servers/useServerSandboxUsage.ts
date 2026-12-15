@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { sandboxesApi } from '../../api/sandboxes';
+import { SandboxCapacityState, SandboxService, type GetSandboxCapacityResponse } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
 
 const POLL_INTERVAL_MS = 30_000;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -17,7 +17,7 @@ export interface SandboxUsageSource {
 
 /** One server's sandbox usage: the status it answered, or that it could not answer. */
 export type SandboxUsage =
-    | { state: 'loaded'; status: SandboxManagerStatus }
+    | { state: 'loaded'; status: GetSandboxCapacityResponse }
     | { state: 'error' };
 
 /** Totals across servers that answered, for the summary strip. */
@@ -34,27 +34,27 @@ export function sumSandboxUsage(usage: Record<string, SandboxUsage>): SandboxUsa
     let servers = 0;
     for (const entry of Object.values(usage)) {
         if (entry.state !== 'loaded') { continue; }
-        active += entry.status.capacity.active;
-        max += entry.status.capacity.max;
+        active += entry.status.active;
+        max += entry.status.max;
         servers += 1;
     }
     return { active, max, servers };
 }
 
 /** True when a new sandbox would be refused now, or every slot is taken. */
-export function isSandboxFull(status: SandboxManagerStatus): boolean {
-    return status.state === 'full' || (status.capacity.max > 0 && status.capacity.active >= status.capacity.max);
+export function isSandboxFull(status: GetSandboxCapacityResponse): boolean {
+    return status.state === SandboxCapacityState.FULL || (status.max > 0 && status.active >= status.max);
 }
 
-async function readStatus(source: SandboxUsageSource): Promise<SandboxManagerStatus> {
+async function readStatus(source: SandboxUsageSource): Promise<GetSandboxCapacityResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     const baseFetch = source.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
     try {
-        return await sandboxesApi({
+        return await createRpcClient(SandboxService, {
             apiBase: source.apiBase,
             fetch: (url, init) => baseFetch(url, { ...init, signal: controller.signal }),
-        }).status();
+        }).getSandboxCapacity({});
     } finally {
         clearTimeout(timer);
     }

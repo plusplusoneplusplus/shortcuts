@@ -11,12 +11,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from './repoGitRead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { getWorkspaceGitInfo, getWorkspaceGitInfoBatch } from './repositoryService';
 
 /** Badge data per member workspace id; a missing entry means "not loaded yet". */
-export type RepoGroupMemberGitInfo = Record<string, GitInfoResponse | null>;
+export type RepoGroupMemberGitInfo = Record<string, RepoGit | null>;
 
 export function useRepoGroupMemberGitInfo(memberIds: readonly string[]): RepoGroupMemberGitInfo {
     const [info, setInfo] = useState<RepoGroupMemberGitInfo>({});
@@ -37,7 +37,7 @@ export function useRepoGroupMemberGitInfo(memberIds: readonly string[]): RepoGro
         const abort = new AbortController();
         getWorkspaceGitInfoBatch(ids, abort.signal, 'initial-topology-load')
             .then(data => {
-                if (!cancelled) setInfo(data?.results ?? {});
+                if (!cancelled) setInfo(data ?? {});
             })
             .catch(() => {
                 // A failed batch just leaves the rows badge-less; the picker

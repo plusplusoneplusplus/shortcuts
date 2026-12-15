@@ -478,7 +478,7 @@ describe('collapsed rail Git summary · repo group', () => {
             'ws-3': info({ detached: true }),
             'ws-4': info({ isGitRepo: false }),
             'ws-5': null,
-            'ws-6': info({ upstream: undefined }),
+            'ws-6': info({ upstream: null }),
             'ws-7': info(),
         } });
         render(panel(<GroupRailGit selectionId="group-product" routingRef="group-product" client={client} members={groupMembers} scopeLabel="Local / Group" />, 'group-product'));
@@ -506,11 +506,11 @@ describe('collapsed rail Git summary · repo group', () => {
         expect(rows[2]).toHaveTextContent('No upstream');
         expect(rows[3]).toHaveTextContent('Detached HEAD');
         expect(rows[3]).toHaveTextContent('No upstream comparison');
-        expect(rows[6]).toHaveTextContent('Sync unknown');
+        expect(rows[6]).toHaveTextContent('No upstream');
         if (preview === 'sync') {
             expect(within(rows[1]).queryByTestId('rail-outgoing')).toBeNull();
             expect(client.git.listCommits).not.toHaveBeenCalledWith('ws-1', expect.anything());
-            expect(within(rows[6]).getByRole('status')).toHaveTextContent('Outgoing commits unavailable');
+            expect(rows[6]).toHaveTextContent('No upstream; outgoing commits cannot be compared.');
             expect(await within(rows[0]).findAllByRole('button', { name: /^Open commit/ })).toHaveLength(3);
         }
         for (const index of [4, 5, 8]) {
