@@ -49,7 +49,7 @@ describe('search_conversations title lookup', () => {
         });
         expect(store.getProcessSummaries).toHaveBeenCalledTimes(2);
         expect(store.getProcessSummaries).toHaveBeenLastCalledWith({
-            workspaceId: 'workspace-a', type: 'chat', since: new Date('2026-10-01'), until: new Date('2026-10-16'),
+            workspaceId: 'workspace-a', type: 'chat', archived: false, since: new Date('2026-10-01'), until: new Date('2026-10-16'),
             limit: 200, offset: 200,
         });
     });
@@ -60,6 +60,13 @@ describe('search_conversations title lookup', () => {
             entry('archived', { archived: true }), entry('internal', { type: 'dream-analyzer' }), entry('current'),
         ]);
         expect(await search({ title: 'plan' })).toMatchObject({ total: 1, results: [{ processId: 'same-id', workspaceId: 'workspace-a' }] });
+    });
+
+    it('includes archived chats when include_archived is set', async () => {
+        const { search, store } = setup([entry('live'), entry('archived', { archived: true })]);
+        expect(await search({ title: 'plan', include_archived: true })).toMatchObject({ total: 2 });
+        expect(store.getProcessSummaries).toHaveBeenLastCalledWith(expect.not.objectContaining({ archived: false }));
+        expect(LLM_TOOL_PARAMETER_SCHEMAS.search_conversations).toMatchObject({ properties: { include_archived: { type: 'boolean' } } });
     });
 
     it('uses prompt preview for untitled chats and raw workspace identity if its label is missing', async () => {

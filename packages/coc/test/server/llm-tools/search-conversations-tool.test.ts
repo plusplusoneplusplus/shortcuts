@@ -89,6 +89,7 @@ describe('createSearchConversationsTool', () => {
                 limit: { type: 'number', description: expect.any(String) },
                 offset: { type: 'number', description: expect.any(String) },
                 summarize: { type: 'boolean', description: expect.any(String) },
+                include_archived: { type: 'boolean', description: expect.any(String) },
             },
             required: [],
         });

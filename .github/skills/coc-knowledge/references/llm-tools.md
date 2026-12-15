@@ -142,6 +142,9 @@ call. All of these calls are hidden in the reply.
 or invoking `workspaceId`, and cannot combine with `query`. It scans chat summaries
 in 200-row pages before matching-result pagination, excludes archived/current chats,
 and returns server/workspace labels plus `ambiguous` across all matches.
+All three local modes (recent, keyword, title) skip archived chats unless
+`include_archived: true`, which also returns project threads archived by the
+[resolved-thread archiver](#resolved-thread-archiver); recent rows mark them `archived: true`.
 Custom titles take precedence over generated titles and prompt previews. Ambiguous
 results instruct the Sentinel to ask which chat to attach. Remote clone keys use
 `WorkspaceDirectory.getRemoteChatSummaries` and the selected registered server's
@@ -901,6 +904,22 @@ with `startedBy`) and the project's sandbox links and their child chats. Open
 threads come back in full; resolved ones (Threads tab rule: cancelled, or
 done/failed with no activity since the thread mark or the project's `adoptedAt`)
 as `resolvedCount`, listed with `include_resolved` and paged by `offset`/`limit`.
+It reads only unarchived chats (`archived: false`) and reports `archivedCount` from two
+index-only counts (all minus unarchived), so archived threads cost nothing per call.
+
+### Resolved-thread archiver
+
+The resolved-thread archiver (`workspaces/resolved-thread-archiver.ts`) archives —
+never deletes — project chats resolved longer than `chat.resolvedThreadArchive.days`
+(default 30), measured from the Resolve mark or, without one, the last activity. It runs
+one minute after start and then daily (`project-threads:archive-resolved:*` scheduler
+jobs), reading pages of 100 unarchived terminal chats with activity before the cutoff and
+archiving each page before the next. It keeps open threads, running/queued chats and
+chats in the queue, the orchestrator, pinned, bot-controlled and waiting-on-user chats (open questions or decisions),
+and any chat with a `pull_request_chat_bindings` row (PR state is not stored, so any bound
+PR counts as open). Sandbox threads are swept separately by the sandbox idle sweep.
+
+### Owner scripts and tool guidance
 
 Canvas `host.runScript` uses the `runOwnerScript` chain (`MultiRepoQueueRouter` →
 owning `CLITaskExecutor` bridge → `ExecutorRegistry` → `ChatBaseExecutor`): any chat owner in

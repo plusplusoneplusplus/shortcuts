@@ -68,6 +68,7 @@ describe('Config', () => {
                 threadResultBatching: { enabled: true, windowSeconds: 30, maxWaitSeconds: 180 },
                 usageLimitAutoRetry: true,
                 restartAutoResume: true,
+                resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
@@ -1045,6 +1046,9 @@ timeout: 300
                 '    maxWaitSeconds: 60',
                 '  usageLimitAutoRetry: false',
                 '  restartAutoResume: false',
+                '  resolvedThreadArchive:',
+                '    enabled: false',
+                '    days: 14',
                 '  globalSystemPrompt: Always be concise.',
                 'serve:',
                 '  port: 9000',
@@ -1520,6 +1524,10 @@ timeout: 300
                       "count": 4,
                       "enabled": false,
                     },
+                    "resolvedThreadArchive": {
+                      "days": 30,
+                      "enabled": false,
+                    },
                     "restartAutoResume": false,
                     "threadResultBatching": {
                       "enabled": false,
@@ -1787,6 +1795,8 @@ timeout: 300
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
+                  "chat.resolvedThreadArchive.days": "default",
+                  "chat.resolvedThreadArchive.enabled": "default",
                   "chat.restartAutoResume": "file",
                   "chat.threadResultBatching.enabled": "file",
                   "chat.threadResultBatching.maxWaitSeconds": "file",
