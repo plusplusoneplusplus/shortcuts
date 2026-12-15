@@ -47,7 +47,7 @@ import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPro
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 import type { SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
-import { sideNoteHandlers } from './side-notes';
+import { sideNoteMessages } from './side-notes';
 
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
@@ -89,7 +89,7 @@ export interface ChatServiceDeps {
     chatGroups?: ChatGroupSource;
     /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
     promptSuggestions?: PromptSuggestionOps;
-    /** Pin, archive, rewind and question answers; UpdateMessage, DeleteMessage, AnswerQuestion, RetryLastTurn and EditMessage are Unimplemented without it. */
+    /** Pin, archive, rewind and question answers; UpdateMessage, DeleteMessage and AnswerQuestion are Unimplemented without it. */
     turnActions?: TurnActions;
     /** Live activity streams (WatchChat with `activity`); Unimplemented without it. */
     activity?: ChatActivityWatch;
@@ -464,6 +464,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
     /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
     const recentSends = new Map<string, { message?: Message; chat?: Chat; delivery?: JsonObject }>();
+    const sideNotes = sideNoteMessages(deps.sideNotes);
 
     /**
      * The summaries a chat list can show. Where the store lists heads, chats
@@ -826,7 +827,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> & ChatWatches = {
-        ...sideNoteHandlers(deps.sideNotes),
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
             if (req.projectFeed) {
@@ -1066,6 +1066,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async listMessages(req) {
+            if (req.sideNotesOnly) {return { messages: await sideNotes.list(req.workspaceId, req.chatId), nextPageToken: '' };}
             if (req.view === MessageView.FULL || req.pinnedOnly) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
@@ -1102,6 +1103,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async sendMessage(req) {
+            if (req.sideNote) {return { message: await sideNotes.send(req) };}
             const key = req.idempotencyKey ? `${req.chatId}\u0000${req.idempotencyKey}` : '';
             const previous = key ? recentSends.get(key) : undefined;
             if (previous) {return previous;}
@@ -1204,6 +1206,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async deleteMessage(req) {
             if (!req.chatId || !req.messageId) {throw new ConnectError('chat_id and message_id are required', Code.InvalidArgument);}
+            // A side note (needs the workspace): nothing leaves the conversation.
+            if (req.workspaceId && deps.sideNotes && turnIndexOf(req.messageId) === undefined
+                && await sideNotes.delete(req.workspaceId, req.chatId, req.messageId)) {
+                return { text: '', images: [], messagesRemoved: 0 };
+            }
             const { process } = await load(req.chatId);
             const queued = process.pendingMessages?.find(m => m.id === req.messageId);
             if (queued) {
