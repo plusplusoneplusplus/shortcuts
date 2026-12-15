@@ -42,7 +42,7 @@ function socket(baseUrl?: string) {
 function serve(handler: (url: URL, init?: RequestInit) => unknown = () => page()) {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input), 'http://localhost:4000');
-        return json(url.pathname.endsWith('/health') ? { serverIdentity: 'destination' } : await handler(url, init));
+        return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } } : await handler(url, init));
     });
     vi.stubGlobal('fetch', fetcher);
     return fetcher;
@@ -94,7 +94,7 @@ describe('dashboard title-search producer', () => {
         publishDashboardTopology('owner', workspaces);
         vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
             const url = new URL(String(input));
-            return json(url.pathname.endsWith('/health') ? { serverIdentity: url.port === '6000' ? 'other' : 'destination' }
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: url.port === '6000' ? 'other' : 'destination' } }
                 : page([entry('same-chat', `Needle ${url.port}`, { workspaceId: url.port === '8000' ? 'different' : 'same' })]));
         }));
         const selectors = [query(), query({ target: { serverIdentity: 'other', workspaceId: 'same' } }),
@@ -192,7 +192,7 @@ describe('dashboard title-search producer', () => {
         publishDashboardTopology('owner', [owner, ...rows()]);
         serve();
         await searchDashboardChats(query(), new AbortController().signal);
-        vi.stubGlobal('fetch', vi.fn(async () => json({ serverIdentity: 'replacement' })));
+        vi.stubGlobal('fetch', vi.fn(async () => json({ server: { identity: 'replacement' } })));
         await expect(searchDashboardChats(query(), new AbortController().signal)).rejects.toThrow('unavailable');
     });
 
@@ -237,7 +237,7 @@ describe('dashboard title-search producer', () => {
         });
         publishDashboardTopology('owner', [owner, ...rows('devtunnel', 7000)]);
         await expect(server.searchChats('owner', query())).resolves.toMatchObject({ target: query().target, total: 1 });
-        expect(fetcher.mock.lastCall![0]).toBe('http://localhost:7000/api/health');
+        expect(fetcher.mock.lastCall![0]).toBe('http://localhost:7000/rpc/coc.v1.ServerService/GetServer');
         publishDashboardTopology('owner', [owner, ...rows('devtunnel', 7000, 'destination', true)]);
         _resetDashboardChatCacheMemory();
         await expect(server.searchChats('owner', query())).resolves.toMatchObject({
@@ -260,9 +260,9 @@ describe('dashboard title-search producer', () => {
             verification: 'verified', total: 1, conversations: [{ processId: 'chat', title: 'Needle chat' }],
         } });
         expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
-            'http://localhost:5000/api/health',
+            'http://localhost:5000/rpc/coc.v1.ServerService/GetServer',
             'http://localhost:5000/api/processes/summaries?workspace=same&type=chat&archived=false&limit=200&offset=0',
-            'http://localhost:5000/api/health',
+            'http://localhost:5000/rpc/coc.v1.ServerService/GetServer',
         ]);
         expect(fetcher.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(true);
         expect(JSON.stringify(target.replies())).not.toMatch(/localhost|baseUrl|cloneKey|promptPreview/);
@@ -303,7 +303,7 @@ describe('dashboard title-search producer', () => {
         publishDashboardTopology('owner', [owner, ...rows(), ...rows('devtunnel', 6000, 'other')]);
         const fetcher = vi.fn(async (input: RequestInfo | URL) => {
             const url = new URL(String(input));
-            return json(url.pathname.endsWith('/health') ? { serverIdentity: url.port === '5000' ? 'destination' : 'other' }
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: url.port === '5000' ? 'destination' : 'other' } }
                 : page([entry('same-chat', `Needle ${url.port}`)]));
         });
         vi.stubGlobal('fetch', fetcher);
@@ -329,7 +329,7 @@ describe('dashboard title-search producer', () => {
             ...rows('devtunnel', 6000, 'other')]);
         const fetcher = vi.fn(async (input: RequestInfo | URL) => {
             const url = new URL(String(input));
-            return json(url.pathname.endsWith('/health') ? { serverIdentity: 'other' } : page());
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'other' } } : page());
         });
         vi.stubGlobal('fetch', fetcher);
         const wrongOwner = socket();
@@ -346,7 +346,7 @@ describe('dashboard title-search producer', () => {
         publishDashboardTopology(buildRemoteCloneKey(kind, 'same'), [localWorkspace, ...rows(kind)], 'origin');
         const fetcher = vi.fn(async (input: RequestInfo | URL) => {
             const url = new URL(String(input), 'http://localhost:4000');
-            return json(url.pathname.endsWith('/health') ? { serverIdentity: 'origin' }
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'origin' } }
                 : page([entry('same-chat', 'Origin needle')]));
         });
         vi.stubGlobal('fetch', fetcher);
@@ -358,7 +358,7 @@ describe('dashboard title-search producer', () => {
             conversations: [{ processId: 'same-chat', title: 'Origin needle' }],
         }));
         expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
-            '/api/health', '/api/processes/summaries?workspace=same&type=chat&archived=false&limit=200&offset=0', '/api/health',
+            '/rpc/coc.v1.ServerService/GetServer', '/api/processes/summaries?workspace=same&type=chat&archived=false&limit=200&offset=0', '/rpc/coc.v1.ServerService/GetServer',
         ]);
     });
 
@@ -377,7 +377,7 @@ describe('dashboard title-search producer', () => {
         target.request(query({ target: { serverIdentity: 'origin', workspaceId: 'same' } }));
         publishDashboardTopology(selected, workspaces);
         expect(signal.aborted).toBe(true);
-        release(json({ serverIdentity: 'origin' }));
+        release(json({ server: { identity: 'origin' } }));
         await new Promise(resolve => setTimeout(resolve, 0));
         expect(target.replies()).toEqual([]);
         expect(fetcher).toHaveBeenCalledTimes(1);
@@ -412,7 +412,7 @@ describe('dashboard title-search producer', () => {
 
     it.each([undefined, '', 'replacement'])('rejects unidentified or replaced live health identity %s', async identity => {
         publishDashboardTopology('owner', [owner, ...rows()]);
-        const fetcher = vi.fn(async () => json({ serverIdentity: identity }));
+        const fetcher = vi.fn(async () => json({ server: { identity: identity } }));
         vi.stubGlobal('fetch', fetcher);
         const target = socket();
         target.request();
@@ -423,8 +423,8 @@ describe('dashboard title-search producer', () => {
     it('rechecks identity after summaries and rejects a replacement during the final page', async () => {
         publishDashboardTopology('owner', [owner, ...rows()]);
         let health = 0;
-        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => json(String(input).endsWith('/health')
-            ? { serverIdentity: ++health === 1 ? 'destination' : 'replacement' } : page())));
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => json(String(input).endsWith('/GetServer')
+            ? { server: { identity: ++health === 1 ? 'destination' : 'replacement' } } : page())));
         const target = socket();
         target.request();
         await vi.waitFor(() => expect(target.replies()).toEqual([{ id: 'read', ok: false }]));
@@ -497,7 +497,7 @@ describe('dashboard title-search producer', () => {
             if (action === 'scope') publishDashboardTopology('same', [owner, ...rows()]);
             if (action === 'remove') publishDashboardTopology('owner', [owner]);
             expect(signal?.aborted).toBe(true);
-            release(json({ serverIdentity: 'destination' }));
+            release(json({ server: { identity: 'destination' } }));
             await new Promise(resolve => setTimeout(resolve, 0));
             expect(target.replies()).toEqual([]);
             expect(fetcher).toHaveBeenCalledTimes(1);
@@ -546,6 +546,6 @@ describe('dashboard title-search producer', () => {
         target.relay.onOpen();
         target.request();
         await vi.waitFor(() => expect(target.replies()).toHaveLength(2));
-        expect(fetcher.mock.lastCall![0]).toBe('http://localhost:7000/api/health');
+        expect(fetcher.mock.lastCall![0]).toBe('http://localhost:7000/rpc/coc.v1.ServerService/GetServer');
     });
 });

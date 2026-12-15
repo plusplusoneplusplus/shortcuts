@@ -81,7 +81,9 @@ import { DataOperationsPanel } from './DataOperationsPanel';
 import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
-import { adminApi, getServerInfo } from '../api/server';
+import { adminApi } from '../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
@@ -385,8 +387,8 @@ export function AdminPanel() {
         loadStats();
         loadConfig();
         loadPreferences();
-        getServerInfo(adminServer.client)
-            .then(info => { if (info.version) setVersionInfo({ version: info.version, commit: info.commit ?? '' }); })
+        createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({})
+            .then(({ server }) => { if (server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
             .catch(() => { });
     }, [adminServer, loadStats, loadConfig, loadPreferences]);
 

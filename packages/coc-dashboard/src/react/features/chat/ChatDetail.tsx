@@ -146,7 +146,7 @@ import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
-import { queueApi } from '../../api/queue';
+import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
@@ -994,7 +994,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const {
         isCancelling, isPending, isTerminal,
-        nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
+        nonRetryableFollowUpError, inputDisabled, disabledPlaceholder, noSessionForFollowUp,
     } = deriveFollowUpAvailability({
         effectiveStatus, processDetails, task, loading, sessionExpired,
         stoppedChatResumeUnavailableError: getStoppedChatResumeUnavailableMessage(processDetails)
@@ -1605,7 +1605,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         ? followUpTierPayload.reasoningEffort as EffortLevel | null
         : effortOverride);
 
+    // Sending while scrolled up (or after a turnIndex jump) goes to the newest
+    // message and stays pinned there as the reply grows.
+    const jumpToNewest = useCallback(() => {
+        bottomPin.pin();
+        setIsScrolledUp(false);
+        const el = conversationContainerRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [bottomPin]);
+
     const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
+        onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
         taskId,
@@ -2047,7 +2057,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Fetch full task data for pending tasks (metadata + payload)
     useEffect(() => {
         if (!taskId || !isPending) { setFullTask(null); return; }
-        queueApi(client).getTask(bareTaskId)
+        readQueueTask(client, bareTaskId)
             .then((data: any) => setFullTask(data?.task || null))
             .catch(() => setFullTask(null));
     }, [client, taskId, isPending, queueState.refreshVersion, bareTaskId]);
@@ -2181,7 +2191,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
 
@@ -2360,7 +2370,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     // Fall through to queue fetch with bare taskId
                 }
 
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (!active) return;
                 const refreshedTask = queueData?.task ?? null;
 
@@ -2677,7 +2687,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (retryingTask) return;
         setRetryingTask(true);
         try {
-            const res = await queueApi(client).retry(bareTaskId, provider ? { provider } : undefined);
+            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
             const newId = res?.task?.id;
             if (newId) {
                 openChatProcess(toQueueProcessId(String(newId)));
@@ -3133,7 +3143,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     nonRetryableError={nonRetryableFollowUpError}
                     onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
                     retryingTask={retryingTask}
-                    disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
+                    disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}
                     followUpInput={followUpInput}
                     setFollowUpInput={setFollowUpInput}

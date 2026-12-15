@@ -30,7 +30,8 @@ import {
 import { CocClient } from '../api/coc-client';
 import { type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage, toLegacyFetchInit } from '../api/cocClient';
-import { getServerInfo } from '../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { isDesktopShell } from '../hooks/ui/useDesktopShell';
 import { Spinner } from '../ui';
 import {
@@ -178,6 +179,12 @@ export interface ScopedFetchHooks {
     onNetworkError(): void;
 }
 
+/** Connect RPCs all POST; their reads are the Get/List/Watch/Search methods. */
+function isRpcRead(input: RequestInfo | URL): boolean {
+    const url = input instanceof Request ? input.url : String(input);
+    return /\/rpc\/[\w.]+\/(?:Get|List|Watch|Search)[A-Za-z]*$/.test(url.split('?')[0]);
+}
+
 /**
  * `fetch` tied to one Admin selection: aborted with it, so a delayed answer
  * from a previous machine rejects instead of reaching the new view.
@@ -186,7 +193,7 @@ export function createScopedFetch(hooks: ScopedFetchHooks): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (hooks.signal.aborted) throw abortError();
         const method = (init?.method ?? 'GET').toUpperCase();
-        const mutation = method !== 'GET' && method !== 'HEAD';
+        const mutation = method !== 'GET' && method !== 'HEAD' && !isRpcRead(input);
         if (mutation) {
             const blocked = hooks.blockedReason();
             if (blocked) throw new Error(blocked);
@@ -433,9 +440,9 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         const probe = remoteAccess(endpoint, label, probeHooks);
         let serversEnabled = false;
         try {
-            const health = await getServerInfo(probe.client);
+            const { server: health } = await createRpcClient(ServerService, rpcTargetOf(probe.client)).getServer({});
             if (!isCurrent()) return;
-            if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
+            if (server.serverIdentity && health?.identity !== server.serverIdentity) {
                 fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
                 return;
             }
@@ -544,9 +551,9 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
                 return;
             }
             try {
-                const health = await getServerInfo(current.access.client);
+                const { server: health } = await createRpcClient(ServerService, rpcTargetOf(current.access.client)).getServer({});
                 if (sessionRef.current.id !== current.id) return;
-                if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
+                if (server.serverIdentity && health?.identity !== server.serverIdentity) {
                     setDegraded('The endpoint now answers as a different server. Choose the machine again.');
                     return;
                 }

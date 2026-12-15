@@ -21,6 +21,11 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
         wakeups: { list: wakeupList },
         crons: { list: cronList },
     }),
+    getCocClientFor: () => ({
+        schedules: { list, create },
+        wakeups: { list: wakeupList },
+        crons: { list: cronList },
+    }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 

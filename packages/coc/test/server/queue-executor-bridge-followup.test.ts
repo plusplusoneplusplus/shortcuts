@@ -5,7 +5,7 @@
  * - Delegates to executeFollowUp() with correct arguments
  * - Success and failure return shapes
  * - Admitted images survive settlement; non-image attachments are cleaned
- * - Cancellation guard: reverts original process to 'completed'
+ * - Cancellation guard: a follow-up cancelled before it starts leaves the chat 'cancelled'
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -363,7 +363,7 @@ describe('execute() short-circuit for chat-followup tasks', () => {
     });
 
     // 7 -----------------------------------------------------------------------
-    it('should revert original process to completed when follow-up task is cancelled', async () => {
+    it('marks the chat stopped, not completed, when a follow-up is cancelled before it starts', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
         // Simulate api-handler having set the process to 'running' before enqueueing
@@ -374,7 +374,7 @@ describe('execute() short-circuit for chat-followup tasks', () => {
         executor.cancel(task.id);
         const result = await executor.execute(task);
 
-        expect(store.updateProcess).toHaveBeenCalledWith('proc-1', expect.objectContaining({ status: 'completed' }));
+        expect(store.updateProcess).toHaveBeenCalledWith('proc-1', expect.objectContaining({ status: 'cancelled' }));
         expect(result.success).toBe(false);
         expect(result.error).toBeInstanceOf(Error);
         expect((result.error as Error).message).toBe('Task cancelled');

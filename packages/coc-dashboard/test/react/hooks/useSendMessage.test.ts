@@ -377,6 +377,29 @@ describe('useSendMessage', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('reports a message that goes out, so the chat jumps to its newest message', async () => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+        const onMessageSent = vi.fn();
+        const opts = makeOptions({ onMessageSent });
+        opts.followUpInputRef.current = 'hello';
+        const { result } = renderHook(() => useSendMessage(opts));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(onMessageSent).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalled();
+    });
+
+    it('does not report a send that never goes out', async () => {
+        const onMessageSent = vi.fn();
+        for (const overrides of [{ inputDisabled: true }, { processId: null }, {}]) {
+            const opts = makeOptions({ ...overrides, onMessageSent });
+            opts.followUpInputRef.current = 'inputDisabled' in overrides || 'processId' in overrides ? 'hello' : '   ';
+            const { result, unmount } = renderHook(() => useSendMessage(opts));
+            await act(async () => { await result.current.sendFollowUp(); });
+            unmount();
+        }
+        expect(onMessageSent).not.toHaveBeenCalled();
+    });
+
     it('returns early without fetch when processId is null', async () => {
         const opts = makeOptions({ processId: null });
         opts.followUpInputRef.current = 'hello';
