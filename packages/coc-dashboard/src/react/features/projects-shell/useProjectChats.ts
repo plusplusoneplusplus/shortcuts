@@ -16,6 +16,8 @@ export const PROJECT_CHATS_LIMIT = 200;
 export const PROJECT_CHATS_REFRESH_MS = 5000;
 /** Safety re-read while the server signals chat changes. */
 export const PROJECT_CHATS_SIGNALLED_REFRESH_MS = 60_000;
+/** Least time between two signalled re-reads; a signal sooner waits for it (a streaming chat signals every second). */
+export const PROJECT_CHATS_SIGNAL_GAP_MS = 2_000;
 const NO_CHATS: ShellChat[] = [];
 
 export interface ProjectChatsState {
@@ -93,8 +95,14 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             else load();
         };
         load();
-        const unsubscribe = subscribeServerChanges(client, 'chats', () => {
-            if (!backgroundRefreshPaused()) reload.current();
+        let trailing: number | undefined;
+        const unsubscribe = subscribeServerChanges(client, 'chats', workspaceIds => {
+            if (workspaceIds.length > 0 && !workspaceIds.includes(workspaceId)) return;
+            if (backgroundRefreshPaused() || trailing !== undefined) return;
+            trailing = window.setTimeout(() => {
+                trailing = undefined;
+                reload.current();
+            }, Math.max(0, loadedAt + PROJECT_CHATS_SIGNAL_GAP_MS - Date.now()));
         });
         const timer = window.setInterval(() => {
             if (pending || backgroundRefreshPaused()) return;
@@ -104,6 +112,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
         return () => {
             controller.abort();
             unsubscribe();
+            window.clearTimeout(trailing);
             window.clearInterval(timer);
         };
     }, [selectionId, workspaceId]);

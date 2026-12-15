@@ -49,6 +49,9 @@ message ChangesRequest {
 // re-reads what it shows for that topic.
 message Changed {
   string topic = 1;
+  // The workspaces (repo or project ids) whose items changed since the last
+  // signal of this topic. Empty when some change named none: re-read all.
+  repeated string workspace_ids = 2;
 }
 
 message WatchResponse {

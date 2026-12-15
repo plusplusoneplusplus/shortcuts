@@ -12,7 +12,7 @@ vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
 }));
 
 import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
-import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS, PROJECT_CHATS_SIGNALLED_REFRESH_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
+import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS, PROJECT_CHATS_SIGNALLED_REFRESH_MS, PROJECT_CHATS_SIGNAL_GAP_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
 import { taskWorkspaceId, buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const own = [
@@ -215,12 +215,22 @@ describe('useProjectChats with server change signals', () => {
         expect(summaries).toHaveBeenCalledTimes(1);
         await act(async () => { emitServerChange('chats'); await vi.advanceTimersByTimeAsync(0); });
         expect(summaries).toHaveBeenCalledTimes(2);
-        // A projects signal is not this list's business.
-        await act(async () => { emitServerChange('projects'); await vi.advanceTimersByTimeAsync(0); });
+        // Another workspace's chats are not this list's business.
+        await act(async () => { emitServerChange('chats', ['group-b']); await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS); });
         expect(summaries).toHaveBeenCalledTimes(2);
+        // Its own workspace is; a burst right after a read waits for the gap and reads once.
+        await act(async () => {
+            emitServerChange('chats', ['group-a']);
+            emitServerChange('chats', ['group-a', 'group-b']);
+            await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS);
+        });
+        expect(summaries).toHaveBeenCalledTimes(3);
+        // A projects signal is not this list's business.
+        await act(async () => { emitServerChange('projects'); await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNAL_GAP_MS); });
+        expect(summaries).toHaveBeenCalledTimes(3);
         // The slow safety refresh still runs.
         await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNALLED_REFRESH_MS); });
-        expect(summaries).toHaveBeenCalledTimes(3);
+        expect(summaries).toHaveBeenCalledTimes(4);
     });
 
     it('keeps polling on the short interval while signals are not live', async () => {

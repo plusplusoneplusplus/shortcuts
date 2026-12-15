@@ -1207,8 +1207,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
     // Change signals for the `changes` Watch target, from the store's own events.
     const changes = new ServerChangeFeed();
     store.subscribe(e => {
-        if (e.chat || e.removedChatId) {changes.notify('chats', 'projects');}
-        else if (e.project || e.removedProjectId) {changes.notify('projects');}
+        if (e.chat) {changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'chats', 'projects');}
+        else if (e.removedChatId) {changes.notify('chats', 'projects');}
+        else if (e.project) {changes.notifyIn(e.project.id, 'projects');}
+        else if (e.removedProjectId) {changes.notify('projects');}
     });
     const events = createEventService({
         heartbeatMs,

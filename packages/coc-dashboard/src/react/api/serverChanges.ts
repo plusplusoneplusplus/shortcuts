@@ -13,7 +13,7 @@ import { createRpcClient } from './rpc';
 
 export type ChangeTopic = 'chats' | 'projects';
 
-type Listener = (topic: ChangeTopic) => void;
+type Listener = (topic: ChangeTopic, workspaceIds: string[]) => void;
 
 /** First reconnect delay; doubles up to {@link MAX_RETRY_MS}. */
 export const CHANGES_RETRY_MS = 3_000;
@@ -64,7 +64,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         retryMs = CHANGES_RETRY_MS;
                     } else if (event.case === 'changed') {
                         const topic = event.value.topic as ChangeTopic;
-                        for (const listener of [...feed.listeners]) listener(topic);
+                        for (const listener of [...feed.listeners]) listener(topic, event.value.workspaceIds);
                     } else if (event.case === 'ended') {
                         if (UNSUPPORTED.has(event.value.code)) feed.unsupported = true;
                         break;
@@ -81,10 +81,11 @@ function run(key: string, client: CocClient, feed: Feed): void {
 }
 
 /**
- * Call `listener` when `topic` changes on the client's server. The first
- * listener opens the server's stream, the last one closes it.
+ * Call `listener` when `topic` changes on the client's server, with the
+ * workspaces that changed (empty = unknown, treat as any). The first listener
+ * opens the server's stream, the last one closes it.
  */
-export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, listener: () => void): () => void {
+export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, listener: (workspaceIds: string[]) => void): () => void {
     const key = targetOf(client).apiBase;
     let feed = feeds.get(key);
     if (!feed) {
@@ -92,7 +93,7 @@ export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, li
         feeds.set(key, feed);
         run(key, client, feed);
     }
-    const own: Listener = changed => { if (changed === topic) listener(); };
+    const own: Listener = (changed, workspaceIds) => { if (changed === topic) listener(workspaceIds); };
     const current = feed;
     current.listeners.add(own);
     return () => {

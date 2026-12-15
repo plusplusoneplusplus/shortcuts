@@ -44,6 +44,7 @@ describe('watchChanges', () => {
         feed.notify('chats', 'projects');
         const events = await take(gen, 2);
         expect(events.map(e => e.event.case === 'changed' ? e.event.value.topic : '')).toEqual(['chats', 'projects']);
+        expect(events.map(e => e.event.case === 'changed' ? e.event.value.workspaceIds : null)).toEqual([[], []]);
         controller.abort();
         expect((await gen.next()).done).toBe(true);
     });
@@ -55,7 +56,7 @@ describe('watchChanges', () => {
         const gen = watchChanges(feed, { topics: ['chats'] }, controller.signal, 1_000);
         await take(gen, 1);
         feed.notify('chats');
-        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats' } } });
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
         const next = gen.next();
         feed.notify('chats');
         feed.notify('chats');
@@ -65,7 +66,22 @@ describe('watchChanges', () => {
         await vi.advanceTimersByTimeAsync(999);
         expect(got).toBeUndefined();
         await vi.advanceTimersByTimeAsync(1);
-        expect(got).toEqual({ event: { case: 'changed', value: { topic: 'chats' } } });
+        expect(got).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
+        controller.abort();
+    });
+
+    it('names the workspaces that changed since the last signal, or none once a change named none', async () => {
+        const feed = new ServerChangeFeed();
+        const controller = new AbortController();
+        const gen = watchChanges(feed, { topics: ['chats'] }, controller.signal, 0);
+        await take(gen, 1);
+        feed.notifyIn('ws-a', 'chats');
+        feed.notifyIn('ws-b', 'chats');
+        feed.notifyIn('ws-a', 'chats');
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: ['ws-a', 'ws-b'] } } });
+        feed.notifyIn('ws-a', 'chats');
+        feed.notify('chats');
+        expect((await gen.next()).value).toEqual({ event: { case: 'changed', value: { topic: 'chats', workspaceIds: [] } } });
         controller.abort();
     });
 

@@ -16,8 +16,12 @@ export const CHANGE_TOPICS: readonly ChangeTopic[] = ['chats', 'projects'];
 export interface ChangeFeed {
     /** Bumped on every change of the topic. */
     version(topic: ChangeTopic): number;
-    /** Signal a change of the topics. */
+    /** Signal a change of the topics, in no particular workspace. */
     notify(...topics: ChangeTopic[]): void;
+    /** Signal a change of the topics in one workspace (repo or project id). */
+    notifyIn(workspaceId: string | undefined, ...topics: ChangeTopic[]): void;
+    /** Hear every signal as it happens, with its workspace (undefined = any). Returns an unsubscribe function. */
+    listen(listener: (topic: ChangeTopic, workspaceId: string | undefined) => void): () => void;
     /**
      * Resolves true once the topic's version passes `since` (at once if it
      * already has), false after `timeoutMs` or on abort.
@@ -28,14 +32,25 @@ export interface ChangeFeed {
 export class ServerChangeFeed implements ChangeFeed {
     private readonly versions = new Map<ChangeTopic, number>();
     private readonly waiters = new Map<ChangeTopic, Set<() => void>>();
+    private readonly listeners = new Set<(topic: ChangeTopic, workspaceId: string | undefined) => void>();
 
     version(topic: ChangeTopic): number {
         return this.versions.get(topic) ?? 0;
     }
 
+    listen(listener: (topic: ChangeTopic, workspaceId: string | undefined) => void): () => void {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    }
+
     notify(...topics: ChangeTopic[]): void {
+        this.notifyIn(undefined, ...topics);
+    }
+
+    notifyIn(workspaceId: string | undefined, ...topics: ChangeTopic[]): void {
         for (const topic of topics) {
             this.versions.set(topic, this.version(topic) + 1);
+            for (const listener of [...this.listeners]) listener(topic, workspaceId);
             const waiting = this.waiters.get(topic);
             if (!waiting) continue;
             this.waiters.delete(topic);
@@ -77,7 +92,9 @@ type ChangesEvent = { event: { case: 'synced'; value: true } | { case: 'changed'
 /**
  * The EventService `changes` target over a feed: synced once listening, then
  * one `changed` per topic that moved, each topic at most once per
- * `minIntervalMs`. Unknown topic names are ignored; none = every topic.
+ * `minIntervalMs`, naming the workspaces that changed since the last one
+ * (none when a change named no workspace). Unknown topic names are ignored;
+ * none = every topic.
  */
 export async function* watchChanges(
     feed: ChangeFeed,
@@ -89,27 +106,40 @@ export async function* watchChanges(
     const topics = req.topics.length === 0 ? [...CHANGE_TOPICS] : [...new Set(asked)];
     if (topics.length === 0) return;
     const seen = new Map(topics.map(t => [t, feed.version(t)]));
-    yield { event: { case: 'synced', value: true } };
-    while (!signal.aborted) {
-        const round = new AbortController();
-        const stop = () => round.abort();
-        signal.addEventListener('abort', stop, { once: true });
-        try {
-            await Promise.race(topics.map(t => feed.wait(t, seen.get(t) ?? 0, round.signal, 60_000)));
-        } finally {
-            round.abort();
-            signal.removeEventListener('abort', stop);
+    // Per topic: the workspaces changed since the last signal, or null once any change named none.
+    const scopes = new Map<ChangeTopic, Set<string> | null>();
+    const unlisten = feed.listen((topic, workspaceId) => {
+        if (!topics.includes(topic)) return;
+        const scope = scopes.has(topic) ? scopes.get(topic)! : new Set<string>();
+        scopes.set(topic, workspaceId === undefined || scope === null ? null : scope.add(workspaceId));
+    });
+    try {
+        yield { event: { case: 'synced', value: true } };
+        while (!signal.aborted) {
+            const round = new AbortController();
+            const stop = () => round.abort();
+            signal.addEventListener('abort', stop, { once: true });
+            try {
+                await Promise.race(topics.map(t => feed.wait(t, seen.get(t) ?? 0, round.signal, 60_000)));
+            } finally {
+                round.abort();
+                signal.removeEventListener('abort', stop);
+            }
+            if (signal.aborted) return;
+            let sent = false;
+            for (const topic of topics) {
+                const version = feed.version(topic);
+                if (version === seen.get(topic)) continue;
+                seen.set(topic, version);
+                const scope = scopes.get(topic);
+                scopes.delete(topic);
+                sent = true;
+                yield { event: { case: 'changed', value: { topic, workspaceIds: scope ? [...scope] : [] } } };
+            }
+            if (sent) await delay(minIntervalMs, signal);
         }
-        if (signal.aborted) return;
-        let sent = false;
-        for (const topic of topics) {
-            const version = feed.version(topic);
-            if (version === seen.get(topic)) continue;
-            seen.set(topic, version);
-            sent = true;
-            yield { event: { case: 'changed', value: { topic } } };
-        }
-        if (sent) await delay(minIntervalMs, signal);
+    } finally {
+        unlisten();
     }
 }
 
