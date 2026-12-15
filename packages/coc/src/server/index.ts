@@ -990,7 +990,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir,
         changes: changeFeed,
         store,
-        getLocalBaseUrl: () => localBaseUrl,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
             version: readCocVersion(),

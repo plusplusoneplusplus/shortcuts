@@ -42,7 +42,6 @@ import { createProjectSearchOps } from '../workspaces/project-search-ops';
 export interface RpcServerContext {
     dataDir: string;
     store: ChatServiceDeps['store'];
-    getLocalBaseUrl: () => string;
     /** Values for ServerService.GetServer. */
     server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
     /** Values for DeviceService pairing. */
@@ -83,7 +82,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         dataDir: ctx.dataDir,
         store: ctx.store,
         machineName: ctx.server.getName,
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
         changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
@@ -93,7 +91,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatSettings: deps.chatSettings,
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
-        messageRoutes: deps.chatMessageRoutes,
+        messages: deps.chatMessages,
         projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
@@ -131,7 +129,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerFileService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
         noteChats: deps.noteChats,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
@@ -154,7 +151,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
 

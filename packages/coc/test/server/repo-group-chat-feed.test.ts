@@ -583,7 +583,7 @@ describe('GET /api/repo-groups/:id/chats', () => {
         // Group create/edit are ProjectService; the chat feed is ChatService.ListChats project_feed.
         const rpc = createRpcHandler(router => {
             registerProjectService(router, { dataDir, store });
-            registerChatService(router, { dataDir, store, getLocalBaseUrl: () => baseUrl, projectActivity, searchWarmupMs: -1 });
+            registerChatService(router, { dataDir, store, projectActivity, searchWarmupMs: -1 });
         });
         server = http.createServer((req, res) => {
             if (!rpc(req, res)) { res.writeHead(404); res.end(); }

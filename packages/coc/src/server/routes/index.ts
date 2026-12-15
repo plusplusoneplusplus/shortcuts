@@ -135,7 +135,7 @@ import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
-import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
+import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
@@ -151,9 +151,11 @@ import { RestartResumeService } from '../agent-providers/restart-resume';
 import { resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
-import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
-import { registerWhatsAppMessagingRoutes } from '../messaging/whatsapp-messaging-handler';
+import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
+import type { MessagingConnectionOps } from '../rpc/messaging-connections';
+import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
 import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-manager';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
@@ -270,8 +272,8 @@ export interface RpcRouteDeps {
     chatActivity: ChatActivityWatch;
     chatAutomations: ChatAutomationDeps;
     chatGroups: TaskGroupService;
-    /** Private table of the follow-up message and note retarget handlers (rpc/chat-service.ts). */
-    chatMessageRoutes: Route[];
+    /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
+    chatMessages: ChatMessageOps;
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
@@ -283,8 +285,8 @@ export interface RpcRouteDeps {
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
-    /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
-    messagingRoutes: Route[];
+    /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
+    messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
@@ -646,9 +648,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         : undefined;
     // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
     const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
-    // The follow-up message and note retarget handlers ChatService runs in process.
-    const chatMessageRoutes: Route[] = [];
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); }, chatMessageRoutes);
+    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
+    // The follow-up message and note retarget ops ChatService calls.
+    const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
@@ -849,11 +852,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
     };
 
-    // MCP sign-in handlers (feature-flagged via mcpOauth.enabled): a private
-    // table ExtensionService runs in process (rpc/mcp-auth.ts), never on HTTP.
-    const mcpAuthRoutes: Route[] | undefined = opts.mcpOauthManager ? [] : undefined;
-    if (opts.mcpOauthManager && mcpAuthRoutes) {
-        registerMcpOauthRoutes(mcpAuthRoutes, {
+    // MCP sign-in ops (feature-flagged via mcpOauth.enabled), called by
+    // ExtensionService (rpc/mcp-auth.ts).
+    let mcpAuthOps: McpOauthOps | undefined;
+    if (opts.mcpOauthManager) {
+        mcpAuthOps = createMcpOauthOps({
             dataDir,
             startTeamsOAuth: (serverUrl, context) => teamsMessagingManager.startOAuth(serverUrl, context),
             cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
@@ -1032,10 +1035,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
     const questionRelay = new AskUserQuestionRelayHub({ store });
     opts.setAskUserQuestionRelay?.(questionRelay);
-    // Teams/WhatsApp connection handlers: a private table MessagingService runs
-    // in process (rpc/messaging-connections.ts), never on the HTTP router.
-    const messagingRoutes: Route[] = [];
-    const teamsMessagingManager = registerTeamsMessagingRoutes(messagingRoutes, {
+    // Teams/WhatsApp connection ops MessagingService calls (rpc/messaging-connections.ts).
+    const { manager: teamsMessagingManager, ops: teamsMessagingOps } = createTeamsMessaging({
         isOwnMirrorMessage: (message, teamId, accountKey, isSelf) => isOwnDesktopMessagingPost({
             connector: 'teams', chatKey: `${teamId}\0${message.channelId}`,
             threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
@@ -1088,7 +1089,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remotes: workspaceDirectory,
     });
     const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
-        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, routes: messagingRoutes, decisionService,
+        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
         launch: createTeamsIc3OwnCommandLaunch({
             bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
             getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
@@ -1106,7 +1107,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             }, dataDir, () => config.config),
         });
         const runtime = createTeamsReactionRuntime({
-            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService, routes: messagingRoutes,
+            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService,
             onResult: async (job, source, signal) => {
                 signal.throwIfAborted();
                 const result = await resolveTeamsReactionOutcome(store, job, signal);
@@ -1118,12 +1119,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         let disposal: Promise<void> | undefined;
         return {
+            getStatus: () => runtime.getStatus(),
             dispose() {
                 return disposal ??= runtime.dispose().finally(() => execution.dispose());
             },
         };
     })();
-    const whatsappMessagingManager = registerWhatsAppMessagingRoutes(messagingRoutes, { dataDir });
+    const { manager: whatsappMessagingManager, ops: whatsappMessagingOps } = createWhatsAppMessaging({ dataDir });
     const whatsappBindings = new WhatsAppBindings(dataDir, { store, queue: queueFacade });
     let whatsappBindingRestore: Promise<void> | undefined;
     const ensureWhatsAppBindingsReady = () => whatsappBindingRestore ??= whatsappBindings.restore(store).catch(error => {
@@ -1492,8 +1494,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
-            messagingRoutes,
-            chatMessageRoutes,
+            messagingConnections: {
+                teams: teamsMessagingOps,
+                whatsapp: whatsappMessagingOps,
+                teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
+                teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
+            },
+            chatMessages,
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
@@ -1538,7 +1545,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
             }),
-            extensions: { dataDir, mcpAuthRoutes, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 activeRepos: activeWorkspaceTracker,

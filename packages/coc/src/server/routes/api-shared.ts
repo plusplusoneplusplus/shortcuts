@@ -18,8 +18,6 @@ import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-track
 
 export interface ApiRouteContext {
     routes: Route[];
-    /** Private table for the handlers ChatService runs in process (send message, note retarget). */
-    chatMessageRoutes?: Route[];
     store: ProcessStore;
     bridge?: QueueExecutorBridge;
     dataDir?: string;

@@ -85,7 +85,7 @@ describe('Connect RPC: FileService TASKS root', () => {
     beforeEach(async () => {
         ops = fakeOps();
         const handleRpc = createRpcHandler(router => {
-            registerFileService(router, { getLocalBaseUrl: () => 'http://127.0.0.1:1', tasks: ops });
+            registerFileService(router, { tasks: ops });
             registerSettingService(router, {
                 dataDir: '/nonexistent', tasks: ops,
                 runtimeConfig: { getSnapshot: () => { throw new Error('unused'); }, updateConfig: async () => { throw new Error('unused'); }, defaults: {} } as never,

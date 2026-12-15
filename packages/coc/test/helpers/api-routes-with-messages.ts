@@ -1,15 +1,16 @@
 /**
  * `registerApiRoutes` for router-level suites that still post the old
- * `/api/processes/:id/message` and `/note` wire. Production keeps those
- * handlers in a private table that only ChatService runs (SendMessage,
- * UpdateChat mask "note"); here they land on the suite's own route list so
- * the handler logic stays covered unchanged.
+ * `/api/processes/:id/message` and `/note` wire. Production calls those ops
+ * (processes/chat-message-ops.ts) only from ChatService (SendMessage,
+ * UpdateChat mask "note"); here they are also served on the suite's own route
+ * list so the op logic stays covered unchanged.
  */
 
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerChatMessageTestRoutes } from '../server/helpers/chat-message-routes';
 
 export function registerApiTestRoutes(...args: Parameters<typeof registerApiRoutes>): void {
-    const full = [...args] as Parameters<typeof registerApiRoutes>;
-    if (full[13] === undefined) {full[13] = full[0];}
-    registerApiRoutes(...full);
+    registerApiRoutes(...args);
+    const [routes, store, bridge, dataDir, , , , getLiveFeatureFlags, , , , , prepareChatWorkspace] = args;
+    registerChatMessageTestRoutes(routes, { store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
 }

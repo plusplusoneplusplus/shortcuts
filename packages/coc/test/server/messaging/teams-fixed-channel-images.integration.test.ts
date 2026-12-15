@@ -6,7 +6,7 @@ import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forg
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { incomingImageTaskPayload } from '../../../src/server/messaging/incoming-images';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
@@ -45,7 +45,7 @@ describe('fixed Teams Sentinel image admission', () => {
         vi.spyOn(manager, 'setMessageHandler').mockImplementation(callback => { handle = msg => callback(msg, () => {}); });
         send = vi.fn().mockResolvedValue('outbound');
         vi.spyOn(manager, 'sendMessage').mockImplementation(send);
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir: dir, store, manager, relayQueue: queue.createAggregateQueueFacade(),
             getAnswerRelayEnabled: () => true,
             enqueueChat: vi.fn(), executeFollowUp: vi.fn(), enqueueRelayChat: vi.fn(),

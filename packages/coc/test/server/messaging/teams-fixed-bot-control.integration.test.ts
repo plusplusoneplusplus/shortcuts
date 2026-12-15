@@ -6,7 +6,7 @@ import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forg
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
@@ -44,7 +44,7 @@ describe('fixed Teams Sentinel bot control', () => {
         vi.spyOn(manager, 'sendMessage').mockResolvedValue('outbound');
         vi.spyOn(manager, 'setMessageHandler').mockImplementation(callback => { handle = msg => callback(msg, () => {}); });
         controlEnabled = true;
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir: dir, store, manager, relayQueue: queue.createAggregateQueueFacade(),
             getAnswerRelayEnabled: () => true, getBotManagedConversationsEnabled: () => controlEnabled,
             enqueueChat: vi.fn(), executeFollowUp: vi.fn(), enqueueRelayChat: vi.fn(),

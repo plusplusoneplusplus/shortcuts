@@ -1,11 +1,10 @@
-import * as http from 'node:http';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
-import { registerMcpOauthRoutes } from '../../../src/server/mcp-oauth/mcp-oauth-routes';
+import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
-import type { Route } from '../../../src/server/types';
+import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 
 const fixture = vi.hoisted(() => ({
     serverUrl: 'https://resource.example/tenants/11111111-1111-4111-8111-111111111111/mcp',
@@ -29,10 +28,7 @@ vi.mock('@plusplusoneplusplus/coc-mcp-oauth', async original => ({
     clearMcpServerAuth: fixture.legacyClear,
 }));
 
-const servers: http.Server[] = [];
-afterEach(async () => {
-    await Promise.all(servers.splice(0).map(server => new Promise<void>((resolve, reject) =>
-        server.close(error => error ? reject(error) : resolve()))));
+afterEach(() => {
     vi.clearAllMocks();
 });
 
@@ -43,30 +39,17 @@ async function setup() {
     });
     const cancelTeamsOAuth = vi.fn();
     const isTeamsOAuthPending = vi.fn(() => false);
-    const routes: Route[] = [];
-    registerMcpOauthRoutes(routes, {
+    const ops = createMcpOauthOps({
         manager, dataDir: path.join(os.tmpdir(), 'teams-native-routes-fixture'),
         startTeamsOAuth, cancelTeamsOAuth, isTeamsOAuthPending,
         resolveWorkspaceRoot: async id => id === 'workspace-fixture' ? os.tmpdir() : undefined,
     });
-    const server = http.createServer((req, res) => {
-        const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-        const route = routes.find(candidate => candidate.method === req.method && candidate.pattern.test(pathname));
-        if (!route) { res.writeHead(404).end(); return; }
-        Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!))
-            .catch(() => res.writeHead(500).end());
-    });
-    servers.push(server);
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('Expected TCP address');
-    const post = (endpoint: string, body?: object) => fetch(`http://127.0.0.1:${address.port}${endpoint}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
-    });
-    return { manager, startTeamsOAuth, cancelTeamsOAuth, isTeamsOAuthPending, post, port: address.port };
+    const post = (endpoint: string, body?: Record<string, unknown>) => callMcpOauthOp(ops, 'POST', endpoint, body);
+    const remove = (endpoint: string) => callMcpOauthOp(ops, 'DELETE', endpoint);
+    return { manager, startTeamsOAuth, cancelTeamsOAuth, isTeamsOAuthPending, post, remove };
 }
 
-describe('Teams native authentication through MCP routes', () => {
+describe('Teams native authentication through MCP sign-in ops', () => {
     it('keeps messaging completion server-owned and never requests an MCP token', async () => {
         const f = await setup();
         f.manager.addPending({ requestId: 'messaging', serverName: 'Teams messaging', serverUrl: 'teams-messaging' });
@@ -135,7 +118,7 @@ describe('Teams native authentication through MCP routes', () => {
     it('cancels the native handle when removing a pending request', async () => {
         const f = await setup();
         f.manager.addPending({ requestId: 'pending-native', serverName: 'Microsoft Teams', serverUrl: fixture.serverUrl });
-        const response = await fetch(`http://127.0.0.1:${f.port}/api/mcp-oauth/pending/pending-native`, { method: 'DELETE' });
+        const response = await f.remove('/api/mcp-oauth/pending/pending-native');
         expect(response.status).toBe(200);
         expect(f.cancelTeamsOAuth).toHaveBeenCalledWith('pending-native');
         expect(f.manager.getPending('pending-native')).toBeUndefined();
@@ -151,7 +134,7 @@ describe('Teams native authentication through MCP routes', () => {
         const query = '?workspaceId=workspace-fixture&processId=chat-fixture';
         const completing = f.post(`${path}/complete-and-retry${query}`);
         await vi.waitFor(() => expect(completeToken).toBeTypeOf('function'));
-        const dismissed = await fetch(`http://127.0.0.1:${f.port}${path}${query}`, { method: 'DELETE' });
+        const dismissed = await f.remove(`${path}${query}`);
         expect(dismissed.status).toBe(200);
         completeToken('fixture-token');
         expect((await completing).status).toBe(404);
