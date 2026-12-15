@@ -38,6 +38,7 @@ import { createMockEnvironmentService, defaultMockEnvironments } from './mock-en
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
+import { createMockContainerMethods } from './mock-container';
 import { createMockDelegationMethods } from './mock-delegation';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
@@ -370,6 +371,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
+        ...createMockContainerMethods(),
         ...createMockDelegationMethods(),
     };
 

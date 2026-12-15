@@ -91,7 +91,7 @@ import { RemoteServerStore } from './servers/remote-server-store';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { ContainerLinkClient } from './container-link/container-client';
-import { registerContainerLinkRoutes } from './container-link/container-link-routes';
+import { createContainerLinkOps } from './container-link/container-link-ops';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
 import { onRepoPreferencesChanged } from './preferences/repository';
@@ -975,7 +975,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let containerLinkUrl: string | undefined = options.containerUrl ?? savedLinkConfig?.containerUrl;
     let containerLinkAgentName: string | undefined = options.containerAgentName ?? savedLinkConfig?.agentName;
 
-    registerContainerLinkRoutes(routes, {
+    const containerLinkOps = createContainerLinkOps({
         getContainerLink: () => containerLink,
         getContainerUrl: () => containerLinkUrl,
         getAgentName: () => containerLinkAgentName,
@@ -1055,6 +1055,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
             dashboardBuild: getDashboardBuildId,
             chatCount: () => store.getProcessCount(),
+            containerLink: containerLinkOps,
+            containerSessions: rpcDeps.containerSessions,
         },
         devices: {
             getPort: () => Number(new URL(localBaseUrl).port) || port,

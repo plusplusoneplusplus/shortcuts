@@ -2,8 +2,8 @@
 // @generated from file coc/v1/server.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp, Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,457 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiIgogR2V0RGVsZWdhdGlvbkNhcGFiaWxpdGllc1JlcXVlc3QidgohR2V0RGVsZWdhdGlvbkNhcGFiaWxpdGllc1Jlc3BvbnNlEg8KB3ZlcnNpb24YASABKAUSDwoHcmVzdWx0cxgCIAEoCBIWCg5zZW5kZXJfcG9sbGluZxgDIAEoCBIXCg9zZXJ2ZXJfaWRlbnRpdHkYBCABKAkiQQoWQWRtaXREZWxlZ2F0aW9uUmVxdWVzdBISCgpjbGFpbV9qc29uGAEgASgJEhMKC2ludGVudF9qc29uGAIgASgJIi8KF0FkbWl0RGVsZWdhdGlvblJlc3BvbnNlEhQKDHJlY2VpcHRfanNvbhgBIAEoCSIxChtHZXREZWxlZ2F0aW9uUmVjZWlwdFJlcXVlc3QSEgoKY2xhaW1fanNvbhgBIAEoCSI0ChxHZXREZWxlZ2F0aW9uUmVjZWlwdFJlc3BvbnNlEhQKDHJlY2VpcHRfanNvbhgBIAEoCSISChBHZXRTZXJ2ZXJSZXF1ZXN0IjMKEUdldFNlcnZlclJlc3BvbnNlEh4KBnNlcnZlchgBIAEoCzIOLmNvYy52MS5TZXJ2ZXIimAIKBlNlcnZlchIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSEAoIaWRlbnRpdHkYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYXBpX3ZlcnNpb24YBSABKAUSHgoWdXNhZ2VfbGltaXRfYXV0b19yZXRyeRgGIAEoCBIQCghkYXRhX2RpchgHIAEoCRIYChBjb25maWdfZmlsZV9wYXRoGAggASgJEg8KB21ldGhvZHMYCSADKAkSFwoPZGFzaGJvYXJkX2J1aWxkGAogASgJEhIKCmNoYXRfY291bnQYCyABKAMSDgoGY29tbWl0GAwgASgJIm4KElRva2VuQ29zdEJyZWFrZG93bhIRCglpbnB1dF91c2QYASABKAESGAoQY2FjaGVkX2lucHV0X3VzZBgCIAEoARIXCg9jYWNoZV93cml0ZV91c2QYAyABKAESEgoKb3V0cHV0X3VzZBgEIAEoASKOBAoKVG9rZW5Vc2FnZRIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSFAoMdG90YWxfdG9rZW5zGAUgASgDEhIKCnR1cm5fY291bnQYBiABKAUSEQoEY29zdBgHIAEoAUgAiAEBEhwKD2FjdHVhbF91c2RfY29zdBgIIAEoAUgBiAEBEh8KEmVzdGltYXRlZF91c2RfY29zdBgJIAEoAUgCiAEBEh8KEmRpc3BsYXllZF91c2RfY29zdBgKIAEoAUgDiAEBEiEKGWRpc3BsYXllZF91c2RfY29zdF9zb3VyY2UYCyABKAkSMgoOY29zdF9icmVha2Rvd24YDCABKAsyGi5jb2MudjEuVG9rZW5Db3N0QnJlYWtkb3duEhYKDnByaWNpbmdfc291cmNlGA0gASgJEhsKE3ByaWNpbmdfdW5hdmFpbGFibGUYDiABKAgSGAoLZHVyYXRpb25fbXMYDyABKANIBIgBAUIHCgVfY29zdEISChBfYWN0dWFsX3VzZF9jb3N0QhUKE19lc3RpbWF0ZWRfdXNkX2Nvc3RCFQoTX2Rpc3BsYXllZF91c2RfY29zdEIOCgxfZHVyYXRpb25fbXMivgEKD0RhaWx5VG9rZW5Vc2FnZRIMCgRkYXRlGAEgASgJEjYKCGJ5X21vZGVsGAIgAygLMiQuY29jLnYxLkRhaWx5VG9rZW5Vc2FnZS5CeU1vZGVsRW50cnkSIQoFdG90YWwYAyABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZRpCCgxCeU1vZGVsRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLlRva2VuVXNhZ2U6AjgBIjcKFEdldFRva2VuVXNhZ2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEQoJdGltZV96b25lGAIgASgJIpMBChVHZXRUb2tlblVzYWdlUmVzcG9uc2USJQoEZGF5cxgBIAMoCzIXLmNvYy52MS5EYWlseVRva2VuVXNhZ2USDgoGbW9kZWxzGAIgAygJEjAKDGdlbmVyYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJIrcBCgxEaXN0cmlidXRpb24SEAoDcDUwGAEgASgBSACIAQESEAoDcDkwGAIgASgBSAGIAQESEAoDcDk5GAMgASgBSAKIAQESEQoEbWVhbhgEIAEoAUgDiAEBEhAKA21pbhgFIAEoAUgEiAEBEhAKA21heBgGIAEoAUgFiAEBEgkKAW4YByABKAVCBgoEX3A1MEIGCgRfcDkwQgYKBF9wOTlCBwoFX21lYW5CBgoEX21pbkIGCgRfbWF4IrYCChRUdXJuUGVyZm9ybWFuY2VHcm91cBIyCgNrZXkYASADKAsyJS5jb2MudjEuVHVyblBlcmZvcm1hbmNlR3JvdXAuS2V5RW50cnkSEgoKdHVybl9jb3VudBgCIAEoBRIlCgd0dGZ0X21zGAMgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhIsCg50cHNfZ2VuZXJhdGlvbhgEIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SJgoIdHBzX3dhbGwYBSABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEhUKDW91dHB1dF90b2tlbnMYBiABKAMaQgoIS2V5RW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ASJlChlHZXRUdXJuUGVyZm9ybWFuY2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEAoIZ3JvdXBfYnkYAiADKAkSFwoPZmlyc3RfdHVybl9vbmx5GAMgASgIEg8KB2NoYXRfaWQYBCABKAkiogIKGkdldFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlEiwKBmdyb3VwcxgBIAMoCzIcLmNvYy52MS5UdXJuUGVyZm9ybWFuY2VHcm91cBIQCghncm91cF9ieRgCIAMoCRIRCgRkYXlzGAMgASgFSACIAQESFAoMdG90YWxfZXZlbnRzGAQgASgFEh4KFmV4Y2x1ZGVkX25vbl9jb21wbGV0ZWQYBSABKAUSHwoXZXhjbHVkZWRfbm9fZmlyc3RfdG9rZW4YBiABKAUSHwoXZXhjbHVkZWRfbm9fdG9rZW5fdXNhZ2UYByABKAUSMAoMZ2VuZXJhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIHCgVfZGF5czKlBAoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZRJMCg1HZXRUb2tlblVzYWdlEhwuY29jLnYxLkdldFRva2VuVXNhZ2VSZXF1ZXN0Gh0uY29jLnYxLkdldFRva2VuVXNhZ2VSZXNwb25zZRJbChJHZXRUdXJuUGVyZm9ybWFuY2USIS5jb2MudjEuR2V0VHVyblBlcmZvcm1hbmNlUmVxdWVzdBoiLmNvYy52MS5HZXRUdXJuUGVyZm9ybWFuY2VSZXNwb25zZRJwChlHZXREZWxlZ2F0aW9uQ2FwYWJpbGl0aWVzEiguY29jLnYxLkdldERlbGVnYXRpb25DYXBhYmlsaXRpZXNSZXF1ZXN0GikuY29jLnYxLkdldERlbGVnYXRpb25DYXBhYmlsaXRpZXNSZXNwb25zZRJSCg9BZG1pdERlbGVnYXRpb24SHi5jb2MudjEuQWRtaXREZWxlZ2F0aW9uUmVxdWVzdBofLmNvYy52MS5BZG1pdERlbGVnYXRpb25SZXNwb25zZRJhChRHZXREZWxlZ2F0aW9uUmVjZWlwdBIjLmNvYy52MS5HZXREZWxlZ2F0aW9uUmVjZWlwdFJlcXVlc3QaJC5jb2MudjEuR2V0RGVsZWdhdGlvblJlY2VpcHRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEieQoNQ29udGFpbmVyTGluaxIrCgZzdGF0dXMYASABKA4yGy5jb2MudjEuQ29udGFpbmVyTGlua1N0YXR1cxIVCg1jb250YWluZXJfdXJsGAIgASgJEhAKCGFnZW50X2lkGAMgASgJEhIKCmFnZW50X25hbWUYBCABKAkiGQoXR2V0Q29udGFpbmVyTGlua1JlcXVlc3QiPwoYR2V0Q29udGFpbmVyTGlua1Jlc3BvbnNlEiMKBGxpbmsYASABKAsyFS5jb2MudjEuQ29udGFpbmVyTGluayJHChpVcGRhdGVDb250YWluZXJMaW5rUmVxdWVzdBIVCg1jb250YWluZXJfdXJsGAEgASgJEhIKCmFnZW50X25hbWUYAiABKAkiQgobVXBkYXRlQ29udGFpbmVyTGlua1Jlc3BvbnNlEiMKBGxpbmsYASABKAsyFS5jb2MudjEuQ29udGFpbmVyTGluayJZChBDb250YWluZXJSb3V0aW5nEhAKCGFnZW50X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSEgoKY29uZmlkZW5jZRgDIAEoARIOCgZyZWFzb24YBCABKAkisAEKFENvbnRhaW5lclNlc3Npb25UdXJuEg0KBWluZGV4GAEgASgFEgwKBHJvbGUYAiABKAkSDwoHY29udGVudBgDIAEoCRIpCgdyb3V0aW5nGAQgASgLMhguY29jLnYxLkNvbnRhaW5lclJvdXRpbmcSDwoHY2hhdF9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLvAQoQQ29udGFpbmVyU2Vzc2lvbhIKCgJpZBgBIAEoCRIOCgZjbG9zZWQYAiABKAgSMgoQcm91dGluZ19vdmVycmlkZRgDIAEoCzIYLmNvYy52MS5Db250YWluZXJSb3V0aW5nEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKBXR1cm5zGAYgAygLMhwuY29jLnYxLkNvbnRhaW5lclNlc3Npb25UdXJuIkEKHExpc3RDb250YWluZXJTZXNzaW9uc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEg4KBm9mZnNldBgCIAEoBSJLCh1MaXN0Q29udGFpbmVyU2Vzc2lvbnNSZXNwb25zZRIqCghzZXNzaW9ucxgBIAMoCzIYLmNvYy52MS5Db250YWluZXJTZXNzaW9uIh8KHUNyZWF0ZUNvbnRhaW5lclNlc3Npb25SZXF1ZXN0IksKHkNyZWF0ZUNvbnRhaW5lclNlc3Npb25SZXNwb25zZRIpCgdzZXNzaW9uGAEgASgLMhguY29jLnYxLkNvbnRhaW5lclNlc3Npb24iKAoaR2V0Q29udGFpbmVyU2Vzc2lvblJlcXVlc3QSCgoCaWQYASABKAkiSAobR2V0Q29udGFpbmVyU2Vzc2lvblJlc3BvbnNlEikKB3Nlc3Npb24YASABKAsyGC5jb2MudjEuQ29udGFpbmVyU2Vzc2lvbiJBCiJTZW5kQ29udGFpbmVyU2Vzc2lvbk1lc3NhZ2VSZXF1ZXN0EgoKAmlkGAEgASgJEg8KB2NvbnRlbnQYAiABKAkiUQojU2VuZENvbnRhaW5lclNlc3Npb25NZXNzYWdlUmVzcG9uc2USKgoEdHVybhgBIAEoCzIcLmNvYy52MS5Db250YWluZXJTZXNzaW9uVHVybiJfCh1VcGRhdGVDb250YWluZXJTZXNzaW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIyChByb3V0aW5nX292ZXJyaWRlGAIgASgLMhguY29jLnYxLkNvbnRhaW5lclJvdXRpbmciSwoeVXBkYXRlQ29udGFpbmVyU2Vzc2lvblJlc3BvbnNlEikKB3Nlc3Npb24YASABKAsyGC5jb2MudjEuQ29udGFpbmVyU2Vzc2lvbiIrCh1EZWxldGVDb250YWluZXJTZXNzaW9uUmVxdWVzdBIKCgJpZBgBIAEoCSIgCh5EZWxldGVDb250YWluZXJTZXNzaW9uUmVzcG9uc2UiIgogR2V0RGVsZWdhdGlvbkNhcGFiaWxpdGllc1JlcXVlc3QidgohR2V0RGVsZWdhdGlvbkNhcGFiaWxpdGllc1Jlc3BvbnNlEg8KB3ZlcnNpb24YASABKAUSDwoHcmVzdWx0cxgCIAEoCBIWCg5zZW5kZXJfcG9sbGluZxgDIAEoCBIXCg9zZXJ2ZXJfaWRlbnRpdHkYBCABKAkiQQoWQWRtaXREZWxlZ2F0aW9uUmVxdWVzdBISCgpjbGFpbV9qc29uGAEgASgJEhMKC2ludGVudF9qc29uGAIgASgJIi8KF0FkbWl0RGVsZWdhdGlvblJlc3BvbnNlEhQKDHJlY2VpcHRfanNvbhgBIAEoCSIxChtHZXREZWxlZ2F0aW9uUmVjZWlwdFJlcXVlc3QSEgoKY2xhaW1fanNvbhgBIAEoCSI0ChxHZXREZWxlZ2F0aW9uUmVjZWlwdFJlc3BvbnNlEhQKDHJlY2VpcHRfanNvbhgBIAEoCSISChBHZXRTZXJ2ZXJSZXF1ZXN0IjMKEUdldFNlcnZlclJlc3BvbnNlEh4KBnNlcnZlchgBIAEoCzIOLmNvYy52MS5TZXJ2ZXIimAIKBlNlcnZlchIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSEAoIaWRlbnRpdHkYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYXBpX3ZlcnNpb24YBSABKAUSHgoWdXNhZ2VfbGltaXRfYXV0b19yZXRyeRgGIAEoCBIQCghkYXRhX2RpchgHIAEoCRIYChBjb25maWdfZmlsZV9wYXRoGAggASgJEg8KB21ldGhvZHMYCSADKAkSFwoPZGFzaGJvYXJkX2J1aWxkGAogASgJEhIKCmNoYXRfY291bnQYCyABKAMSDgoGY29tbWl0GAwgASgJIm4KElRva2VuQ29zdEJyZWFrZG93bhIRCglpbnB1dF91c2QYASABKAESGAoQY2FjaGVkX2lucHV0X3VzZBgCIAEoARIXCg9jYWNoZV93cml0ZV91c2QYAyABKAESEgoKb3V0cHV0X3VzZBgEIAEoASKOBAoKVG9rZW5Vc2FnZRIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSFAoMdG90YWxfdG9rZW5zGAUgASgDEhIKCnR1cm5fY291bnQYBiABKAUSEQoEY29zdBgHIAEoAUgAiAEBEhwKD2FjdHVhbF91c2RfY29zdBgIIAEoAUgBiAEBEh8KEmVzdGltYXRlZF91c2RfY29zdBgJIAEoAUgCiAEBEh8KEmRpc3BsYXllZF91c2RfY29zdBgKIAEoAUgDiAEBEiEKGWRpc3BsYXllZF91c2RfY29zdF9zb3VyY2UYCyABKAkSMgoOY29zdF9icmVha2Rvd24YDCABKAsyGi5jb2MudjEuVG9rZW5Db3N0QnJlYWtkb3duEhYKDnByaWNpbmdfc291cmNlGA0gASgJEhsKE3ByaWNpbmdfdW5hdmFpbGFibGUYDiABKAgSGAoLZHVyYXRpb25fbXMYDyABKANIBIgBAUIHCgVfY29zdEISChBfYWN0dWFsX3VzZF9jb3N0QhUKE19lc3RpbWF0ZWRfdXNkX2Nvc3RCFQoTX2Rpc3BsYXllZF91c2RfY29zdEIOCgxfZHVyYXRpb25fbXMivgEKD0RhaWx5VG9rZW5Vc2FnZRIMCgRkYXRlGAEgASgJEjYKCGJ5X21vZGVsGAIgAygLMiQuY29jLnYxLkRhaWx5VG9rZW5Vc2FnZS5CeU1vZGVsRW50cnkSIQoFdG90YWwYAyABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZRpCCgxCeU1vZGVsRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLlRva2VuVXNhZ2U6AjgBIjcKFEdldFRva2VuVXNhZ2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEQoJdGltZV96b25lGAIgASgJIpMBChVHZXRUb2tlblVzYWdlUmVzcG9uc2USJQoEZGF5cxgBIAMoCzIXLmNvYy52MS5EYWlseVRva2VuVXNhZ2USDgoGbW9kZWxzGAIgAygJEjAKDGdlbmVyYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJIrcBCgxEaXN0cmlidXRpb24SEAoDcDUwGAEgASgBSACIAQESEAoDcDkwGAIgASgBSAGIAQESEAoDcDk5GAMgASgBSAKIAQESEQoEbWVhbhgEIAEoAUgDiAEBEhAKA21pbhgFIAEoAUgEiAEBEhAKA21heBgGIAEoAUgFiAEBEgkKAW4YByABKAVCBgoEX3A1MEIGCgRfcDkwQgYKBF9wOTlCBwoFX21lYW5CBgoEX21pbkIGCgRfbWF4IrYCChRUdXJuUGVyZm9ybWFuY2VHcm91cBIyCgNrZXkYASADKAsyJS5jb2MudjEuVHVyblBlcmZvcm1hbmNlR3JvdXAuS2V5RW50cnkSEgoKdHVybl9jb3VudBgCIAEoBRIlCgd0dGZ0X21zGAMgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhIsCg50cHNfZ2VuZXJhdGlvbhgEIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SJgoIdHBzX3dhbGwYBSABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEhUKDW91dHB1dF90b2tlbnMYBiABKAMaQgoIS2V5RW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ASJlChlHZXRUdXJuUGVyZm9ybWFuY2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEAoIZ3JvdXBfYnkYAiADKAkSFwoPZmlyc3RfdHVybl9vbmx5GAMgASgIEg8KB2NoYXRfaWQYBCABKAkiogIKGkdldFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlEiwKBmdyb3VwcxgBIAMoCzIcLmNvYy52MS5UdXJuUGVyZm9ybWFuY2VHcm91cBIQCghncm91cF9ieRgCIAMoCRIRCgRkYXlzGAMgASgFSACIAQESFAoMdG90YWxfZXZlbnRzGAQgASgFEh4KFmV4Y2x1ZGVkX25vbl9jb21wbGV0ZWQYBSABKAUSHwoXZXhjbHVkZWRfbm9fZmlyc3RfdG9rZW4YBiABKAUSHwoXZXhjbHVkZWRfbm9fdG9rZW5fdXNhZ2UYByABKAUSMAoMZ2VuZXJhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIHCgVfZGF5cyrVAQoTQ29udGFpbmVyTGlua1N0YXR1cxIlCiFDT05UQUlORVJfTElOS19TVEFUVVNfVU5TUEVDSUZJRUQQABImCiJDT05UQUlORVJfTElOS19TVEFUVVNfRElTQ09OTkVDVEVEEAESJAogQ09OVEFJTkVSX0xJTktfU1RBVFVTX0NPTk5FQ1RJTkcQAhIjCh9DT05UQUlORVJfTElOS19TVEFUVVNfQ09OTkVDVEVEEAMSJAogQ09OVEFJTkVSX0xJTktfU1RBVFVTX1JFR0lTVEVSRUQQBDLVCgoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZRJMCg1HZXRUb2tlblVzYWdlEhwuY29jLnYxLkdldFRva2VuVXNhZ2VSZXF1ZXN0Gh0uY29jLnYxLkdldFRva2VuVXNhZ2VSZXNwb25zZRJbChJHZXRUdXJuUGVyZm9ybWFuY2USIS5jb2MudjEuR2V0VHVyblBlcmZvcm1hbmNlUmVxdWVzdBoiLmNvYy52MS5HZXRUdXJuUGVyZm9ybWFuY2VSZXNwb25zZRJwChlHZXREZWxlZ2F0aW9uQ2FwYWJpbGl0aWVzEiguY29jLnYxLkdldERlbGVnYXRpb25DYXBhYmlsaXRpZXNSZXF1ZXN0GikuY29jLnYxLkdldERlbGVnYXRpb25DYXBhYmlsaXRpZXNSZXNwb25zZRJSCg9BZG1pdERlbGVnYXRpb24SHi5jb2MudjEuQWRtaXREZWxlZ2F0aW9uUmVxdWVzdBofLmNvYy52MS5BZG1pdERlbGVnYXRpb25SZXNwb25zZRJhChRHZXREZWxlZ2F0aW9uUmVjZWlwdBIjLmNvYy52MS5HZXREZWxlZ2F0aW9uUmVjZWlwdFJlcXVlc3QaJC5jb2MudjEuR2V0RGVsZWdhdGlvblJlY2VpcHRSZXNwb25zZRJVChBHZXRDb250YWluZXJMaW5rEh8uY29jLnYxLkdldENvbnRhaW5lckxpbmtSZXF1ZXN0GiAuY29jLnYxLkdldENvbnRhaW5lckxpbmtSZXNwb25zZRJeChNVcGRhdGVDb250YWluZXJMaW5rEiIuY29jLnYxLlVwZGF0ZUNvbnRhaW5lckxpbmtSZXF1ZXN0GiMuY29jLnYxLlVwZGF0ZUNvbnRhaW5lckxpbmtSZXNwb25zZRJkChVMaXN0Q29udGFpbmVyU2Vzc2lvbnMSJC5jb2MudjEuTGlzdENvbnRhaW5lclNlc3Npb25zUmVxdWVzdBolLmNvYy52MS5MaXN0Q29udGFpbmVyU2Vzc2lvbnNSZXNwb25zZRJnChZDcmVhdGVDb250YWluZXJTZXNzaW9uEiUuY29jLnYxLkNyZWF0ZUNvbnRhaW5lclNlc3Npb25SZXF1ZXN0GiYuY29jLnYxLkNyZWF0ZUNvbnRhaW5lclNlc3Npb25SZXNwb25zZRJeChNHZXRDb250YWluZXJTZXNzaW9uEiIuY29jLnYxLkdldENvbnRhaW5lclNlc3Npb25SZXF1ZXN0GiMuY29jLnYxLkdldENvbnRhaW5lclNlc3Npb25SZXNwb25zZRJ2ChtTZW5kQ29udGFpbmVyU2Vzc2lvbk1lc3NhZ2USKi5jb2MudjEuU2VuZENvbnRhaW5lclNlc3Npb25NZXNzYWdlUmVxdWVzdBorLmNvYy52MS5TZW5kQ29udGFpbmVyU2Vzc2lvbk1lc3NhZ2VSZXNwb25zZRJnChZVcGRhdGVDb250YWluZXJTZXNzaW9uEiUuY29jLnYxLlVwZGF0ZUNvbnRhaW5lclNlc3Npb25SZXF1ZXN0GiYuY29jLnYxLlVwZGF0ZUNvbnRhaW5lclNlc3Npb25SZXNwb25zZRJnChZEZWxldGVDb250YWluZXJTZXNzaW9uEiUuY29jLnYxLkRlbGV0ZUNvbnRhaW5lclNlc3Npb25SZXF1ZXN0GiYuY29jLnYxLkRlbGV0ZUNvbnRhaW5lclNlc3Npb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message coc.v1.ContainerLink
+ */
+export type ContainerLink = Message<"coc.v1.ContainerLink"> & {
+  /**
+   * @generated from field: coc.v1.ContainerLinkStatus status = 1;
+   */
+  status: ContainerLinkStatus;
+
+  /**
+   * Empty when not linked.
+   *
+   * @generated from field: string container_url = 2;
+   */
+  containerUrl: string;
+
+  /**
+   * The agent id the container assigned to this server.
+   *
+   * @generated from field: string agent_id = 3;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string agent_name = 4;
+   */
+  agentName: string;
+};
+
+/**
+ * Describes the message coc.v1.ContainerLink.
+ * Use `create(ContainerLinkSchema)` to create a new message.
+ */
+export const ContainerLinkSchema: GenMessage<ContainerLink> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 0);
+
+/**
+ * @generated from message coc.v1.GetContainerLinkRequest
+ */
+export type GetContainerLinkRequest = Message<"coc.v1.GetContainerLinkRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.GetContainerLinkRequest.
+ * Use `create(GetContainerLinkRequestSchema)` to create a new message.
+ */
+export const GetContainerLinkRequestSchema: GenMessage<GetContainerLinkRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 1);
+
+/**
+ * @generated from message coc.v1.GetContainerLinkResponse
+ */
+export type GetContainerLinkResponse = Message<"coc.v1.GetContainerLinkResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerLink link = 1;
+   */
+  link?: ContainerLink | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetContainerLinkResponse.
+ * Use `create(GetContainerLinkResponseSchema)` to create a new message.
+ */
+export const GetContainerLinkResponseSchema: GenMessage<GetContainerLinkResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 2);
+
+/**
+ * @generated from message coc.v1.UpdateContainerLinkRequest
+ */
+export type UpdateContainerLinkRequest = Message<"coc.v1.UpdateContainerLinkRequest"> & {
+  /**
+   * Empty disconnects.
+   *
+   * @generated from field: string container_url = 1;
+   */
+  containerUrl: string;
+
+  /**
+   * Kept as is when empty.
+   *
+   * @generated from field: string agent_name = 2;
+   */
+  agentName: string;
+};
+
+/**
+ * Describes the message coc.v1.UpdateContainerLinkRequest.
+ * Use `create(UpdateContainerLinkRequestSchema)` to create a new message.
+ */
+export const UpdateContainerLinkRequestSchema: GenMessage<UpdateContainerLinkRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 3);
+
+/**
+ * @generated from message coc.v1.UpdateContainerLinkResponse
+ */
+export type UpdateContainerLinkResponse = Message<"coc.v1.UpdateContainerLinkResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerLink link = 1;
+   */
+  link?: ContainerLink | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateContainerLinkResponse.
+ * Use `create(UpdateContainerLinkResponseSchema)` to create a new message.
+ */
+export const UpdateContainerLinkResponseSchema: GenMessage<UpdateContainerLinkResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 4);
+
+/**
+ * Where a container session sends a message: an agent and one of its repos.
+ *
+ * @generated from message coc.v1.ContainerRouting
+ */
+export type ContainerRouting = Message<"coc.v1.ContainerRouting"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+
+  /**
+   * 0 to 1; 1 for a manual override.
+   *
+   * @generated from field: double confidence = 3;
+   */
+  confidence: number;
+
+  /**
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message coc.v1.ContainerRouting.
+ * Use `create(ContainerRoutingSchema)` to create a new message.
+ */
+export const ContainerRoutingSchema: GenMessage<ContainerRouting> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 5);
+
+/**
+ * @generated from message coc.v1.ContainerSessionTurn
+ */
+export type ContainerSessionTurn = Message<"coc.v1.ContainerSessionTurn"> & {
+  /**
+   * @generated from field: int32 index = 1;
+   */
+  index: number;
+
+  /**
+   * "user" or "assistant".
+   *
+   * @generated from field: string role = 2;
+   */
+  role: string;
+
+  /**
+   * @generated from field: string content = 3;
+   */
+  content: string;
+
+  /**
+   * @generated from field: coc.v1.ContainerRouting routing = 4;
+   */
+  routing?: ContainerRouting | undefined;
+
+  /**
+   * The chat on the agent the message went to.
+   *
+   * @generated from field: string chat_id = 5;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ContainerSessionTurn.
+ * Use `create(ContainerSessionTurnSchema)` to create a new message.
+ */
+export const ContainerSessionTurnSchema: GenMessage<ContainerSessionTurn> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 6);
+
+/**
+ * @generated from message coc.v1.ContainerSession
+ */
+export type ContainerSession = Message<"coc.v1.ContainerSession"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: bool closed = 2;
+   */
+  closed: boolean;
+
+  /**
+   * Set when routing is pinned to one agent and repo.
+   *
+   * @generated from field: coc.v1.ContainerRouting routing_override = 3;
+   */
+  routingOverride?: ContainerRouting | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 5;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: repeated coc.v1.ContainerSessionTurn turns = 6;
+   */
+  turns: ContainerSessionTurn[];
+};
+
+/**
+ * Describes the message coc.v1.ContainerSession.
+ * Use `create(ContainerSessionSchema)` to create a new message.
+ */
+export const ContainerSessionSchema: GenMessage<ContainerSession> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 7);
+
+/**
+ * @generated from message coc.v1.ListContainerSessionsRequest
+ */
+export type ListContainerSessionsRequest = Message<"coc.v1.ListContainerSessionsRequest"> & {
+  /**
+   * Default 50.
+   *
+   * @generated from field: int32 page_size = 1;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: int32 offset = 2;
+   */
+  offset: number;
+};
+
+/**
+ * Describes the message coc.v1.ListContainerSessionsRequest.
+ * Use `create(ListContainerSessionsRequestSchema)` to create a new message.
+ */
+export const ListContainerSessionsRequestSchema: GenMessage<ListContainerSessionsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 8);
+
+/**
+ * @generated from message coc.v1.ListContainerSessionsResponse
+ */
+export type ListContainerSessionsResponse = Message<"coc.v1.ListContainerSessionsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContainerSession sessions = 1;
+   */
+  sessions: ContainerSession[];
+};
+
+/**
+ * Describes the message coc.v1.ListContainerSessionsResponse.
+ * Use `create(ListContainerSessionsResponseSchema)` to create a new message.
+ */
+export const ListContainerSessionsResponseSchema: GenMessage<ListContainerSessionsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 9);
+
+/**
+ * @generated from message coc.v1.CreateContainerSessionRequest
+ */
+export type CreateContainerSessionRequest = Message<"coc.v1.CreateContainerSessionRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.CreateContainerSessionRequest.
+ * Use `create(CreateContainerSessionRequestSchema)` to create a new message.
+ */
+export const CreateContainerSessionRequestSchema: GenMessage<CreateContainerSessionRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 10);
+
+/**
+ * @generated from message coc.v1.CreateContainerSessionResponse
+ */
+export type CreateContainerSessionResponse = Message<"coc.v1.CreateContainerSessionResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerSession session = 1;
+   */
+  session?: ContainerSession | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateContainerSessionResponse.
+ * Use `create(CreateContainerSessionResponseSchema)` to create a new message.
+ */
+export const CreateContainerSessionResponseSchema: GenMessage<CreateContainerSessionResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 11);
+
+/**
+ * @generated from message coc.v1.GetContainerSessionRequest
+ */
+export type GetContainerSessionRequest = Message<"coc.v1.GetContainerSessionRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.GetContainerSessionRequest.
+ * Use `create(GetContainerSessionRequestSchema)` to create a new message.
+ */
+export const GetContainerSessionRequestSchema: GenMessage<GetContainerSessionRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 12);
+
+/**
+ * @generated from message coc.v1.GetContainerSessionResponse
+ */
+export type GetContainerSessionResponse = Message<"coc.v1.GetContainerSessionResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerSession session = 1;
+   */
+  session?: ContainerSession | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetContainerSessionResponse.
+ * Use `create(GetContainerSessionResponseSchema)` to create a new message.
+ */
+export const GetContainerSessionResponseSchema: GenMessage<GetContainerSessionResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 13);
+
+/**
+ * @generated from message coc.v1.SendContainerSessionMessageRequest
+ */
+export type SendContainerSessionMessageRequest = Message<"coc.v1.SendContainerSessionMessageRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string content = 2;
+   */
+  content: string;
+};
+
+/**
+ * Describes the message coc.v1.SendContainerSessionMessageRequest.
+ * Use `create(SendContainerSessionMessageRequestSchema)` to create a new message.
+ */
+export const SendContainerSessionMessageRequestSchema: GenMessage<SendContainerSessionMessageRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 14);
+
+/**
+ * @generated from message coc.v1.SendContainerSessionMessageResponse
+ */
+export type SendContainerSessionMessageResponse = Message<"coc.v1.SendContainerSessionMessageResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerSessionTurn turn = 1;
+   */
+  turn?: ContainerSessionTurn | undefined;
+};
+
+/**
+ * Describes the message coc.v1.SendContainerSessionMessageResponse.
+ * Use `create(SendContainerSessionMessageResponseSchema)` to create a new message.
+ */
+export const SendContainerSessionMessageResponseSchema: GenMessage<SendContainerSessionMessageResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 15);
+
+/**
+ * @generated from message coc.v1.UpdateContainerSessionRequest
+ */
+export type UpdateContainerSessionRequest = Message<"coc.v1.UpdateContainerSessionRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Unset clears the override.
+   *
+   * @generated from field: coc.v1.ContainerRouting routing_override = 2;
+   */
+  routingOverride?: ContainerRouting | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateContainerSessionRequest.
+ * Use `create(UpdateContainerSessionRequestSchema)` to create a new message.
+ */
+export const UpdateContainerSessionRequestSchema: GenMessage<UpdateContainerSessionRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 16);
+
+/**
+ * @generated from message coc.v1.UpdateContainerSessionResponse
+ */
+export type UpdateContainerSessionResponse = Message<"coc.v1.UpdateContainerSessionResponse"> & {
+  /**
+   * @generated from field: coc.v1.ContainerSession session = 1;
+   */
+  session?: ContainerSession | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateContainerSessionResponse.
+ * Use `create(UpdateContainerSessionResponseSchema)` to create a new message.
+ */
+export const UpdateContainerSessionResponseSchema: GenMessage<UpdateContainerSessionResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 17);
+
+/**
+ * @generated from message coc.v1.DeleteContainerSessionRequest
+ */
+export type DeleteContainerSessionRequest = Message<"coc.v1.DeleteContainerSessionRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteContainerSessionRequest.
+ * Use `create(DeleteContainerSessionRequestSchema)` to create a new message.
+ */
+export const DeleteContainerSessionRequestSchema: GenMessage<DeleteContainerSessionRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 18);
+
+/**
+ * @generated from message coc.v1.DeleteContainerSessionResponse
+ */
+export type DeleteContainerSessionResponse = Message<"coc.v1.DeleteContainerSessionResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteContainerSessionResponse.
+ * Use `create(DeleteContainerSessionResponseSchema)` to create a new message.
+ */
+export const DeleteContainerSessionResponseSchema: GenMessage<DeleteContainerSessionResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 19);
 
 /**
  * @generated from message coc.v1.GetDelegationCapabilitiesRequest
@@ -25,7 +475,7 @@ export type GetDelegationCapabilitiesRequest = Message<"coc.v1.GetDelegationCapa
  * Use `create(GetDelegationCapabilitiesRequestSchema)` to create a new message.
  */
 export const GetDelegationCapabilitiesRequestSchema: GenMessage<GetDelegationCapabilitiesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 0);
+  messageDesc(file_coc_v1_server, 20);
 
 /**
  * @generated from message coc.v1.GetDelegationCapabilitiesResponse
@@ -61,7 +511,7 @@ export type GetDelegationCapabilitiesResponse = Message<"coc.v1.GetDelegationCap
  * Use `create(GetDelegationCapabilitiesResponseSchema)` to create a new message.
  */
 export const GetDelegationCapabilitiesResponseSchema: GenMessage<GetDelegationCapabilitiesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 1);
+  messageDesc(file_coc_v1_server, 21);
 
 /**
  * Delegation payloads are carried as the JSON the delegation protocol signs and
@@ -90,7 +540,7 @@ export type AdmitDelegationRequest = Message<"coc.v1.AdmitDelegationRequest"> & 
  * Use `create(AdmitDelegationRequestSchema)` to create a new message.
  */
 export const AdmitDelegationRequestSchema: GenMessage<AdmitDelegationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 2);
+  messageDesc(file_coc_v1_server, 22);
 
 /**
  * @generated from message coc.v1.AdmitDelegationResponse
@@ -107,7 +557,7 @@ export type AdmitDelegationResponse = Message<"coc.v1.AdmitDelegationResponse"> 
  * Use `create(AdmitDelegationResponseSchema)` to create a new message.
  */
 export const AdmitDelegationResponseSchema: GenMessage<AdmitDelegationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 3);
+  messageDesc(file_coc_v1_server, 23);
 
 /**
  * @generated from message coc.v1.GetDelegationReceiptRequest
@@ -124,7 +574,7 @@ export type GetDelegationReceiptRequest = Message<"coc.v1.GetDelegationReceiptRe
  * Use `create(GetDelegationReceiptRequestSchema)` to create a new message.
  */
 export const GetDelegationReceiptRequestSchema: GenMessage<GetDelegationReceiptRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 4);
+  messageDesc(file_coc_v1_server, 24);
 
 /**
  * @generated from message coc.v1.GetDelegationReceiptResponse
@@ -141,7 +591,7 @@ export type GetDelegationReceiptResponse = Message<"coc.v1.GetDelegationReceiptR
  * Use `create(GetDelegationReceiptResponseSchema)` to create a new message.
  */
 export const GetDelegationReceiptResponseSchema: GenMessage<GetDelegationReceiptResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 5);
+  messageDesc(file_coc_v1_server, 25);
 
 /**
  * @generated from message coc.v1.GetServerRequest
@@ -154,7 +604,7 @@ export type GetServerRequest = Message<"coc.v1.GetServerRequest"> & {
  * Use `create(GetServerRequestSchema)` to create a new message.
  */
 export const GetServerRequestSchema: GenMessage<GetServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 6);
+  messageDesc(file_coc_v1_server, 26);
 
 /**
  * @generated from message coc.v1.GetServerResponse
@@ -171,7 +621,7 @@ export type GetServerResponse = Message<"coc.v1.GetServerResponse"> & {
  * Use `create(GetServerResponseSchema)` to create a new message.
  */
 export const GetServerResponseSchema: GenMessage<GetServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 7);
+  messageDesc(file_coc_v1_server, 27);
 
 /**
  * @generated from message coc.v1.Server
@@ -272,7 +722,7 @@ export type Server = Message<"coc.v1.Server"> & {
  * Use `create(ServerSchema)` to create a new message.
  */
 export const ServerSchema: GenMessage<Server> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 8);
+  messageDesc(file_coc_v1_server, 28);
 
 /**
  * @generated from message coc.v1.TokenCostBreakdown
@@ -304,7 +754,7 @@ export type TokenCostBreakdown = Message<"coc.v1.TokenCostBreakdown"> & {
  * Use `create(TokenCostBreakdownSchema)` to create a new message.
  */
 export const TokenCostBreakdownSchema: GenMessage<TokenCostBreakdown> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 9);
+  messageDesc(file_coc_v1_server, 29);
 
 /**
  * @generated from message coc.v1.TokenUsage
@@ -403,7 +853,7 @@ export type TokenUsage = Message<"coc.v1.TokenUsage"> & {
  * Use `create(TokenUsageSchema)` to create a new message.
  */
 export const TokenUsageSchema: GenMessage<TokenUsage> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 10);
+  messageDesc(file_coc_v1_server, 30);
 
 /**
  * @generated from message coc.v1.DailyTokenUsage
@@ -432,7 +882,7 @@ export type DailyTokenUsage = Message<"coc.v1.DailyTokenUsage"> & {
  * Use `create(DailyTokenUsageSchema)` to create a new message.
  */
 export const DailyTokenUsageSchema: GenMessage<DailyTokenUsage> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 11);
+  messageDesc(file_coc_v1_server, 31);
 
 /**
  * @generated from message coc.v1.GetTokenUsageRequest
@@ -458,7 +908,7 @@ export type GetTokenUsageRequest = Message<"coc.v1.GetTokenUsageRequest"> & {
  * Use `create(GetTokenUsageRequestSchema)` to create a new message.
  */
 export const GetTokenUsageRequestSchema: GenMessage<GetTokenUsageRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 12);
+  messageDesc(file_coc_v1_server, 32);
 
 /**
  * @generated from message coc.v1.GetTokenUsageResponse
@@ -496,7 +946,7 @@ export type GetTokenUsageResponse = Message<"coc.v1.GetTokenUsageResponse"> & {
  * Use `create(GetTokenUsageResponseSchema)` to create a new message.
  */
 export const GetTokenUsageResponseSchema: GenMessage<GetTokenUsageResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 13);
+  messageDesc(file_coc_v1_server, 33);
 
 /**
  * Distribution of one metric; the optional fields are unset when n is 0.
@@ -545,7 +995,7 @@ export type Distribution = Message<"coc.v1.Distribution"> & {
  * Use `create(DistributionSchema)` to create a new message.
  */
 export const DistributionSchema: GenMessage<Distribution> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 14);
+  messageDesc(file_coc_v1_server, 34);
 
 /**
  * @generated from message coc.v1.TurnPerformanceGroup
@@ -589,7 +1039,7 @@ export type TurnPerformanceGroup = Message<"coc.v1.TurnPerformanceGroup"> & {
  * Use `create(TurnPerformanceGroupSchema)` to create a new message.
  */
 export const TurnPerformanceGroupSchema: GenMessage<TurnPerformanceGroup> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 15);
+  messageDesc(file_coc_v1_server, 35);
 
 /**
  * @generated from message coc.v1.GetTurnPerformanceRequest
@@ -630,7 +1080,7 @@ export type GetTurnPerformanceRequest = Message<"coc.v1.GetTurnPerformanceReques
  * Use `create(GetTurnPerformanceRequestSchema)` to create a new message.
  */
 export const GetTurnPerformanceRequestSchema: GenMessage<GetTurnPerformanceRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 16);
+  messageDesc(file_coc_v1_server, 36);
 
 /**
  * @generated from message coc.v1.GetTurnPerformanceResponse
@@ -690,7 +1140,45 @@ export type GetTurnPerformanceResponse = Message<"coc.v1.GetTurnPerformanceRespo
  * Use `create(GetTurnPerformanceResponseSchema)` to create a new message.
  */
 export const GetTurnPerformanceResponseSchema: GenMessage<GetTurnPerformanceResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 17);
+  messageDesc(file_coc_v1_server, 37);
+
+/**
+ * @generated from enum coc.v1.ContainerLinkStatus
+ */
+export enum ContainerLinkStatus {
+  /**
+   * @generated from enum value: CONTAINER_LINK_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CONTAINER_LINK_STATUS_DISCONNECTED = 1;
+   */
+  DISCONNECTED = 1,
+
+  /**
+   * @generated from enum value: CONTAINER_LINK_STATUS_CONNECTING = 2;
+   */
+  CONNECTING = 2,
+
+  /**
+   * @generated from enum value: CONTAINER_LINK_STATUS_CONNECTED = 3;
+   */
+  CONNECTED = 3,
+
+  /**
+   * Connected and given an agent id.
+   *
+   * @generated from enum value: CONTAINER_LINK_STATUS_REGISTERED = 4;
+   */
+  REGISTERED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.ContainerLinkStatus.
+ */
+export const ContainerLinkStatusSchema: GenEnum<ContainerLinkStatus> = /*@__PURE__*/
+  enumDesc(file_coc_v1_server, 0);
 
 /**
  * ServerService describes the CoC server a client is talking to.
@@ -762,6 +1250,83 @@ export const ServerService: GenService<{
     methodKind: "unary";
     input: typeof GetDelegationReceiptRequestSchema;
     output: typeof GetDelegationReceiptResponseSchema;
+  },
+  /**
+   * GetContainerLink is this server's link to a CoC container, if any.
+   *
+   * @generated from rpc coc.v1.ServerService.GetContainerLink
+   */
+  getContainerLink: {
+    methodKind: "unary";
+    input: typeof GetContainerLinkRequestSchema;
+    output: typeof GetContainerLinkResponseSchema;
+  },
+  /**
+   * UpdateContainerLink connects to a container URL, or disconnects with an empty one.
+   *
+   * @generated from rpc coc.v1.ServerService.UpdateContainerLink
+   */
+  updateContainerLink: {
+    methodKind: "unary";
+    input: typeof UpdateContainerLinkRequestSchema;
+    output: typeof UpdateContainerLinkResponseSchema;
+  },
+  /**
+   * Container sessions (containerDefaultAgent.enabled): meta chats that route
+   * each message to the agent and repo that fit it. Unavailable while off.
+   *
+   * @generated from rpc coc.v1.ServerService.ListContainerSessions
+   */
+  listContainerSessions: {
+    methodKind: "unary";
+    input: typeof ListContainerSessionsRequestSchema;
+    output: typeof ListContainerSessionsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ServerService.CreateContainerSession
+   */
+  createContainerSession: {
+    methodKind: "unary";
+    input: typeof CreateContainerSessionRequestSchema;
+    output: typeof CreateContainerSessionResponseSchema;
+  },
+  /**
+   * GetContainerSession is one session with its turns.
+   *
+   * @generated from rpc coc.v1.ServerService.GetContainerSession
+   */
+  getContainerSession: {
+    methodKind: "unary";
+    input: typeof GetContainerSessionRequestSchema;
+    output: typeof GetContainerSessionResponseSchema;
+  },
+  /**
+   * SendContainerSessionMessage routes a message and forwards it to the chosen agent.
+   *
+   * @generated from rpc coc.v1.ServerService.SendContainerSessionMessage
+   */
+  sendContainerSessionMessage: {
+    methodKind: "unary";
+    input: typeof SendContainerSessionMessageRequestSchema;
+    output: typeof SendContainerSessionMessageResponseSchema;
+  },
+  /**
+   * UpdateContainerSession sets or clears the routing override.
+   *
+   * @generated from rpc coc.v1.ServerService.UpdateContainerSession
+   */
+  updateContainerSession: {
+    methodKind: "unary";
+    input: typeof UpdateContainerSessionRequestSchema;
+    output: typeof UpdateContainerSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ServerService.DeleteContainerSession
+   */
+  deleteContainerSession: {
+    methodKind: "unary";
+    input: typeof DeleteContainerSessionRequestSchema;
+    output: typeof DeleteContainerSessionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_server, 0);
