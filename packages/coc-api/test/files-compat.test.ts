@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { FileSchema, FileService, createCocClient, createCocTransport, createProjectFilesFacade, createRepoFilesFacade, repoTreeOf } from '../src';
+import { FileSchema, FileService, createCocClient, createCocTransport, createProjectFilesFacade, createRepoFilesFacade, createServerFilesFacade, repoTreeOf } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
 
 describe('files compat facades', () => {
@@ -36,6 +36,31 @@ describe('files compat facades', () => {
         await repo.writeBlob('repo-shortcuts', 'README.md', 'hello');
         expect((await repo.readBlob('repo-shortcuts', 'README.md')).content).toBe('hello');
         await expect(repo.deleteEntry('repo-shortcuts', 'README.md')).resolves.toEqual({ success: true });
+    });
+
+    it('replaces search spans, reveals and confirms file spelling in a repo', async () => {
+        const repo = createRepoFilesFacade(rpc());
+        await repo.writeBlob('repo-shortcuts', 'packages/coc-api/README.md', 'const needle = 1;\n');
+        const replaced = await repo.replaceContent('repo-shortcuts', 'needle', 'pin', [
+            { path: 'packages/coc-api/README.md', targets: [{ line: 1, text: 'const needle = 1;', startColumn: 6, endColumn: 12 }] },
+            { path: 'notes/missing.txt', targets: [{ line: 1, text: 'needle', startColumn: 0, endColumn: 6 }] },
+        ]);
+        expect(replaced.replacedMatches).toBe(1);
+        expect(replaced.skipped.map(s => [s.path, s.reason])).toEqual([['notes/missing.txt', 'missing']]);
+        expect((await repo.readBlob('repo-shortcuts', 'packages/coc-api/README.md')).content).toBe('const pin = 1;\n');
+        await expect(repo.reveal('repo-shortcuts', 'packages/coc-api/README.md')).resolves.toBeUndefined();
+        await expect(repo.fileIdentity('repo-shortcuts', 'PACKAGES/coc-api/readme.md')).resolves.toEqual({ path: 'packages/coc-api/README.md' });
+    });
+
+    it('browses the server folder picker in the old shape and refuses untrusted reads', async () => {
+        const files = createServerFilesFacade(rpc());
+        const home = await files.browseFolders('~');
+        expect(home.path).toBe('/home/mock');
+        expect(home.entries.map(e => [e.name, e.type])).toContainEqual(['code', 'directory']);
+        const code = await files.browseFolders('/home/mock/code');
+        expect(code.parent).toBe('/home/mock');
+        expect(code.entries.find(e => e.name === 'api')?.isGitRepo).toBe(true);
+        await expect(files.readTrustedBlob('/etc/passwd')).rejects.toThrow(/outside trusted/);
     });
 
     it('lists, writes, pins, moves and deletes project files', async () => {

@@ -67,7 +67,6 @@ import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import { registerRepoRoutes } from '../repos/repo-routes';
 import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
@@ -656,7 +655,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
-    registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),

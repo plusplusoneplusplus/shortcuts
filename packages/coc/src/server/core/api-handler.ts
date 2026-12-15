@@ -25,7 +25,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
-import { registerApiFsRoutes } from '../routes/api-fs-routes';
+import { registerBrowseHelperRoute } from '../workspaces/server-fs';
 import { registerNoteChatBindingRoutes } from '../notes/note-chat-bindings-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
@@ -294,7 +294,7 @@ export function registerApiRoutes(
 
         const tracker = ctx.activeWorkspaceTracker!;
         startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
-        registerApiFsRoutes(routes, { dataDir: dataDir ?? undefined, workspaceProvider: store });
+        registerBrowseHelperRoute(routes);
         registerApiProcessRoutes(ctx);
         registerNoteChatBindingRoutes(ctx);
     } finally {
