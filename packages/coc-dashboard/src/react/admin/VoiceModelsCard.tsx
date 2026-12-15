@@ -8,46 +8,34 @@
  * automatically, so setup is a single click.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ServerService, type Voice } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { createRpcClient } from '../api/rpc';
 import { SettingsCard } from './SettingsCard';
 import { AdminRow } from './adminControls';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
-import {
-    deleteVoiceModel,
-    downloadVoiceModel,
-    getVoice,
-    installVoiceEngine,
-    type VoiceDownloadState,
-    type VoiceInstallProgress,
-    type VoiceModelState,
-    type VoiceModelsState,
-} from '../api/voice';
 
 const POLL_MS = 1000;
-
-export type VoiceModelDownload = VoiceDownloadState;
-export type VoiceModelEntry = VoiceModelState;
-export type VoiceInstallState = VoiceInstallProgress;
-export type VoiceModelsResponse = Omit<VoiceModelsState, 'live' | 'download'> & Partial<Pick<VoiceModelsState, 'live' | 'download'>>;
 
 export function formatModelSize(mb: number): string {
     return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
 }
 
 /** Percent done (0–100) of a download, or undefined when the total is unknown. */
-export function downloadPercent(download: VoiceModelDownload, fallbackMB?: number): number | undefined {
-    const total = download.totalBytes ?? (fallbackMB ? fallbackMB * 1024 * 1024 : undefined);
+export function downloadPercent(download: { receivedBytes: bigint | number; totalBytes?: bigint | number }, fallbackMB?: number): number | undefined {
+    const total = Number(download.totalBytes) || (fallbackMB ? fallbackMB * 1024 * 1024 : 0);
     if (!total) return undefined;
-    return Math.max(0, Math.min(100, Math.floor((download.receivedBytes / total) * 100)));
+    return Math.max(0, Math.min(100, Math.floor((Number(download.receivedBytes) / total) * 100)));
 }
 
 /**
  * Which model to select automatically after downloads finish: the first newly
  * downloaded model, but only while the selected model is not on disk.
  */
-export function pickAutoSelect(data: VoiceModelsResponse, requested: ReadonlySet<string>): string | undefined {
-    const selected = data.models.find(m => m.id === data.selected);
+export function pickAutoSelect(data: { model: string; models: readonly { id: string; downloaded: boolean }[] }, requested: ReadonlySet<string>): string | undefined {
+    const selected = data.models.find(m => m.id === data.model);
     if (selected?.downloaded) return undefined;
     return data.models.find(m => requested.has(m.id) && m.downloaded)?.id;
 }
@@ -58,7 +46,8 @@ interface VoiceModelsCardProps {
 
 export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const adminServer = useAdminServer();
-    const [data, setData] = useState<VoiceModelsResponse | null>(null);
+    const rpc = useCallback(() => createRpcClient(ServerService, adminServer), [adminServer]);
+    const [data, setData] = useState<Voice | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const mounted = useRef(false);
@@ -70,7 +59,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         try {
             await updateServerConfig({ 'voice.model': model }, adminServer.client);
             if (!mounted.current) return;
-            setData(prev => (prev ? { ...prev, selected: model } : prev));
+            setData(prev => (prev ? { ...prev, model } : prev));
             addToast(`Voice dictation now uses ${model}`, 'success');
         } catch (err) {
             addToast(getSpaCocClientErrorMessage(err, 'Could not select the model'), 'error');
@@ -79,7 +68,8 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         }
     }, [adminServer, addToast]);
 
-    const apply = useCallback((next: VoiceModelsResponse) => {
+    const apply = useCallback((next: Voice | undefined) => {
+        if (!next) return;
         setData(next);
         setError(null);
         for (const m of next.models) {
@@ -96,12 +86,12 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
 
     const load = useCallback(async () => {
         try {
-            const next = await getVoice(adminServer);
+            const next = (await rpc().getServer({ readMask: { paths: ['voice'] } })).server?.voice;
             if (mounted.current) apply(next);
         } catch (err) {
             if (mounted.current) setError(`Could not load voice models: ${(err as Error).message}`);
         }
-    }, [adminServer, apply]);
+    }, [rpc, apply]);
 
     useEffect(() => {
         mounted.current = true;
@@ -123,10 +113,11 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const install = async () => {
         setBusy('install');
         try {
-            const next = await installVoiceEngine(adminServer);
-            if (next && mounted.current) apply(next);
-            else if (!next) await load();
+            const next = (await rpc().installVoice({})).voice;
+            if (mounted.current) apply(next);
         } catch (err) {
+            // An install already running: show its progress.
+            if (err instanceof ConnectError && err.code === Code.AlreadyExists) { await load(); return; }
             if (mounted.current) setError(`Could not start the install: ${(err as Error).message}`);
         } finally {
             if (mounted.current) setBusy(null);
@@ -142,7 +133,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         setBusy(model);
         requested.current.add(model);
         try {
-            const next = await downloadVoiceModel(model, adminServer);
+            const next = (await rpc().installVoice({ model })).voice;
             if (mounted.current) apply(next);
         } catch (err) {
             requested.current.delete(model);
@@ -155,7 +146,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const remove = async (model: string) => {
         setBusy(model);
         try {
-            const next = await deleteVoiceModel(model, adminServer);
+            const next = (await rpc().deleteVoiceModel({ model })).voice;
             if (mounted.current) apply(next);
         } catch (err) {
             if (mounted.current) setError(`Could not delete ${model}: ${(err as Error).message}`);
@@ -195,8 +186,8 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                             {installing && data.install && (
                                 <span className="ar-muted" role="status" data-testid="voice-install-status">
                                     {data.install.step}
-                                    {data.install.receivedBytes !== undefined && (() => {
-                                        const pct = downloadPercent({ receivedBytes: data.install!.receivedBytes!, totalBytes: data.install!.totalBytes });
+                                    {data.install.receivedBytes > 0n && (() => {
+                                        const pct = downloadPercent(data.install!);
                                         return pct !== undefined ? ` ${pct}%` : '';
                                     })()}
                                 </span>
@@ -209,7 +200,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                     <p className="ar-muted">
                         {data.installer === 'zip' && <>Install downloads the official whisper.cpp build for Windows into the CoC data folder. </>}
                         {data.installer === 'brew' && <>Install runs <code className="ar-mono">brew install whisper-cpp</code>. It needs Homebrew; to install Homebrew, run <code className="ar-mono">{data.homebrewInstallCommand}</code> in Terminal. </>}
-                        {(data.installer ?? 'none') === 'none' && <>Install whisper.cpp with your package manager (for example <code className="ar-mono">brew install whisper-cpp</code>), or set voice.whisperPath in the CoC config. </>}
+                        {(data.installer || 'none') === 'none' && <>Install whisper.cpp with your package manager (for example <code className="ar-mono">brew install whisper-cpp</code>), or set voice.whisperPath in the CoC config. </>}
                     </p>
                     <button
                         type="button"
@@ -229,9 +220,9 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             )}
             {data === null && !error && <p role="status" className="ar-muted">Loading speech models...</p>}
             {data?.models.map(m => {
-                const inUse = data.selected === m.id;
-                const pct = m.download ? downloadPercent(m.download, m.sizeMB) : undefined;
-                const size = formatModelSize(m.sizeBytes ? m.sizeBytes / (1024 * 1024) : m.sizeMB);
+                const inUse = data.model === m.id;
+                const pct = m.download ? downloadPercent(m.download, m.sizeMb) : undefined;
+                const size = formatModelSize(m.sizeBytes ? Number(m.sizeBytes) / (1024 * 1024) : m.sizeMb);
                 return (
                     <AdminRow
                         key={m.id}
@@ -252,7 +243,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                         data-testid={`voice-model-progress-${m.id}`}
                                     />
                                     <span className="ar-muted" style={{ marginLeft: 8 }}>
-                                        {pct !== undefined ? `${pct}%` : formatModelSize(m.download.receivedBytes / (1024 * 1024))}
+                                        {pct !== undefined ? `${pct}%` : formatModelSize(Number(m.download.receivedBytes) / (1024 * 1024))}
                                     </span>
                                 </span>
                             )}

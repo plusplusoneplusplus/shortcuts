@@ -67,10 +67,6 @@ export interface ScheduleRunRecord {
   stderr?: string;
 }
 
-export interface ScheduleMutationResponse {
-  schedule: Schedule;
-}
-
 export interface CreateScheduleRequest {
   name: string;
   target: string;
@@ -106,21 +102,6 @@ export interface UpdateScheduleRequest {
   chatPolicy?: ScheduleChatPolicy;
 }
 
-/** POST /schedules/:id/fire body. Sent with `Authorization: Bearer <token>`. */
-export interface FireScheduleRequest {
-  text?: string;
-}
-
-export type FireScheduleResponse =
-  | { status: 'started'; runId: string; processId: string | null }
-  | { status: 'queued'; position: number };
-
-export interface CreateScheduleApiTokenResponse {
-  /** Shown once; only its hash is stored. */
-  token: string;
-  schedule: Schedule;
-}
-
 /** Why a repo event matched a schedule's event kind but started no run. */
 export type RepoEventSkipReason = 'filtered' | 'duplicate' | 'loop-guard' | 'cap' | 'queue-full';
 
@@ -149,24 +130,4 @@ export interface ScheduleEventsResponse {
   source: RepoEventSourceStatus;
   /** Newest first, kept 7 days. */
   skips: RepoEventSkip[];
-}
-
-export interface MoveScheduleRequest {
-  destination: ScheduleSource;
-}
-
-export interface RefineScheduleInstructionsRequest {
-  /** The current free-text instructions to refine. */
-  instructions: string;
-  /** Optional guidance describing how the AI should improve the instructions. */
-  hint?: string;
-  /** Optional model override; defaults to the active provider's model. */
-  model?: string;
-}
-
-export interface RefineScheduleInstructionsResponse {
-  /** The refined instructions. */
-  refined: string;
-  /** The raw AI response before fence stripping. */
-  raw?: string;
 }

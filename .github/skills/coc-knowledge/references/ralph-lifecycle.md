@@ -78,7 +78,7 @@ An explicit `effortTier` also suppresses recovered model/effort. SPA confirmatio
 
 ### Resume Stuck Executing Sessions
 
-`ChatService.RunRalphAction` (`resume`)
+`AutomationService.RunAutomation` (`resume`)
 (`routes/ralph-resume-routes.ts`) handles sessions stuck in `phase=executing` with no
 in-flight task — typically the last iteration's task failed or was cancelled, or the server
 crashed mid-loop.
@@ -103,7 +103,7 @@ session holds no queue slot or live provider session and waits indefinitely acro
 restarts. Journal-only recovery does not create a pending request because the question
 payload must come from the response block.
 
-`ChatService.RunRalphAction` (`input`)
+`AutomationService.RunAutomation` (`input`)
 (`routes/ralph-input-routes.ts`) accepts index-aligned `answers[]`, an optional `note`, and
 the shared optional AI controls. It returns 409 unless the session is awaiting input,
 including duplicate submissions. A successful submit appends `## Human input` to
@@ -115,7 +115,7 @@ input. If enqueue fails after the answer is saved, `/resume` carries the saved a
 into its fresh iteration prompt.
 `coc-client` exposes `submitRalphInput()`.
 
-`ChatService.RunRalphAction` (`stop`) accepts only an
+`AutomationService.RunAutomation` (`stop`) accepts only an
 awaiting-input session. It clears the pending request and completes the session with
 `terminalReason='USER_STOPPED'`, then broadcasts `ralph-session-complete` with reason
 `user-stopped`. The session remains eligible for Submit PR. `coc-client` exposes
@@ -125,7 +125,7 @@ awaiting-input session. It clears the pending request and completes the session 
 agent context, question controls, a recommendation-fill action, an optional note, Submit,
 and Stop session. The session row carries a waiting marker. Repo attention reads the
 persisted count of `phase='awaiting-input'` sessions via
-`ChatService.ListRalphSessions` (`awaiting_input_only`); the server broadcasts
+`AutomationService.ListAutomations` `ralph` (`awaiting_input_only`); the server broadcasts
 `ralph-session-changed` on session-record writes, so local and remote clone badges
 refresh on pause, answer, or Stop. `ReposContext` keeps that count separate from
 process unseen counts and combines them only for badge presentation; initial load
@@ -135,7 +135,7 @@ it to `executing`, and stopping sets it to `complete`.
 
 ### Continue a Completed Session
 
-`ChatService.RunRalphAction` (`continue`)
+`AutomationService.RunAutomation` (`continue`)
 (`routes/ralph-continue-routes.ts`) extends a completed session (`terminalReason`
 `CAP_REACHED` or `NO_SIGNAL`) by `additionalIterations` and enqueues iteration
 `currentIteration + 1` on the same `sessionId`. `coc-client` exposes
@@ -143,7 +143,7 @@ it to `executing`, and stopping sets it to `complete`.
 
 ### Submit Session Commits as a PR
 
-`ChatService.RunRalphAction` (`submit_pr`)
+`AutomationService.RunAutomation` (`submit_pr`)
 (`routes/ralph-submit-routes.ts`) publishes a completed session's commits as a GitHub pull
 request by enqueuing an autopilot submit job attached to the session (same attached-job
 pattern as final-check). No request body. Allowed for ANY `phase === 'complete'` session

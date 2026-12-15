@@ -1,12 +1,13 @@
 /**
  * Uploads a note attachment the way the dashboard does: FileService.CreateFile
- * with binary content on a NOTES root (through coc-api's notes facade), and
+ * with binary content on a NOTES root (through the test copy of the dashboard's notes files client), and
  * answers with an HTTP-like status and JSON body (`{ path }` on success,
  * `{ error }` otherwise) so suites can assert on either.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, createCocClient, createCocTransport, createNotesFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createNotesFilesFacade } from './notes-files-facade';
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,

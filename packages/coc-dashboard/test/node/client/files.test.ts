@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.unmock('../../../src/react/api/files');
 
-import { projectFiles, repoFiles } from '../../../src/react/api/files';
+import { repoFiles, serverFiles } from '../../../src/react/api/files';
 
 /** A client whose fetch answers FileService calls (Connect JSON) from `answers`, keyed by method name. */
 function clientWith(answers: Record<string, { status?: number; body: unknown }>) {
@@ -47,12 +47,9 @@ describe('api/files over FileService', () => {
         await expect(repoFiles(client).deleteEntry('ws', 'a')).rejects.toMatchObject({ status: 404, message: 'no DeleteFile' });
     });
 
-    it('pins a project file and answers the pins', async () => {
-        const { client, calls } = clientWith({
-            UpdateFile: { body: { file: { path: 'a.md', name: 'a.md', pinned: true } } },
-            ListFiles: { body: { files: [{ path: 'a.md', name: 'a.md', pinned: true }, { path: 'b.md', name: 'b.md' }] } },
-        });
-        expect(await projectFiles(client).pin('group-1', 'a.md', true)).toEqual({ pinnedFiles: ['a.md'] });
-        expect(calls[0].body).toEqual({ root: { kind: 'ROOT_KIND_PROJECT_FILES', id: 'group-1' }, path: 'a.md', file: { pinned: true }, updateMask: 'pinned' });
+    it('reads the server own files on a SERVER root, as proto answers', async () => {
+        const { client, calls } = clientWith({ GetFile: { body: { content: 'aGk=', binary: true, mimeType: 'image/png' } } });
+        expect(await serverFiles(client).readFile('/repo/a.png')).toMatchObject({ content: 'aGk=', binary: true, mimeType: 'image/png' });
+        expect(calls[0]).toEqual({ url: 'http://owner.test/rpc/coc.v1.FileService/GetFile', body: { root: { kind: 'ROOT_KIND_SERVER' }, path: '/repo/a.png' } });
     });
 });

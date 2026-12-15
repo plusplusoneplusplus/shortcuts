@@ -30,7 +30,7 @@ import { TasksMillerLayout } from './TasksMillerLayout';
 import { TasksFileDialogs } from './TasksFileDialogs';
 import { TasksFolderDialogs } from './TasksFolderDialogs';
 import { TasksAiDialogs } from './TasksAiDialogs';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from './tasksRpc';
 
 interface TasksPanelProps {
     wsId: string;

@@ -7,6 +7,7 @@
  * deterministic analogue of dragging a file out of Finder/Explorer.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -50,13 +51,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
-        preferences: {
-            getLlmToolsConfig: vi.fn().mockResolvedValue({
-                tools: [],
-                disabledLlmTools: [],
-                conversationRetrievalAvailable: true,
-            }),
-        },
+        options: llmToolsOptions(async () => ({ conversationRetrievalAvailable: true })),
     }),
 }));
 

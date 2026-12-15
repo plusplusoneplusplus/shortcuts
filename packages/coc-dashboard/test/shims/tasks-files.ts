@@ -1,14 +1,14 @@
 import { vi } from 'vitest';
 
 // Task files go over FileService (TASKS root) and SettingService
-// (api/tasksFiles). Component tests fake them either as `client.tasks.<op>`
+// (tasks/tasksRpc). Component tests fake them either as `client.tasks.<op>`
 // (or `client.preferences.getTaskSettings`/`updateTaskSettings`) on the client
 // they hand in, or as fetches to the old `/api/workspaces/:id/tasks*` routes;
 // route `tasksFiles(client)` to the first, else to a test-only REST client
-// (test/helpers/rest-tasks-client.ts). Tests of api/tasksFiles itself call
+// (test/helpers/rest-tasks-client.ts). Tests of tasks/tasksRpc itself call
 // `vi.unmock` on this module.
-vi.mock('../../src/react/api/tasksFiles', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/react/api/tasksFiles')>();
+vi.mock('../../src/react/tasks/tasksRpc', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/react/tasks/tasksRpc')>();
     const { restTasksFor } = await import('../helpers/rest-tasks-client');
     const preferenceAliases: Record<string, string> = { getSettings: 'getTaskSettings', updateSettings: 'updateTaskSettings' };
     return {

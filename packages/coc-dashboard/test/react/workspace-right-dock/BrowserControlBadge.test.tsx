@@ -1,3 +1,4 @@
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserControlBadge } from '../../../src/react/shared/file-path/BrowserControlBadge';
@@ -22,17 +23,17 @@ vi.mock('../../../src/react/repos/cloneRouting', () => ({
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => client, getCocClientFor: () => remoteClient,
 }));
-const client = { chatRpc: { stopChat: (req: { id: string }) => mocks.cancel(req.id) }, preferences: { getLlmToolsConfig: mocks.getConfig } };
-const remoteClient = { chatRpc: { stopChat: (req: { id: string }) => mocks.remoteCancel(req.id) }, preferences: { getLlmToolsConfig: mocks.remoteGetConfig } };
+const client = { chatRpc: { stopChat: (req: { id: string }) => mocks.cancel(req.id) }, options: llmToolsOptions(ws => mocks.getConfig(ws)) };
+const remoteClient = { chatRpc: { stopChat: (req: { id: string }) => mocks.remoteCancel(req.id) }, options: llmToolsOptions(ws => mocks.remoteGetConfig(ws)) };
 
 beforeEach(() => {
     mocks.enabled = true;
     mocks.desktop = true;
     mocks.baseUrl = undefined;
     mocks.cancel.mockReset().mockResolvedValue(undefined);
-    mocks.getConfig.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+    mocks.getConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
     mocks.remoteCancel.mockReset().mockResolvedValue(undefined);
-    mocks.remoteGetConfig.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+    mocks.remoteGetConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
     _clearConfigCache();
 });
 afterEach(() => {
@@ -68,7 +69,7 @@ describe('AI controlling badge', () => {
         startBrowserControlActivity({ workspaceId: 'workspace-a', processId: 'process-a', tabId: 'remote|tab-a', sourceBaseUrl });
         render(<BrowserControlBadge workspaceId="workspace-a" tabId="remote|tab-a" routingRef="remote-owner" />);
         await screen.findByText('AI controlling');
-        mocks.remoteGetConfig.mockResolvedValue({ tools: [], disabledLlmTools: [] });
+        mocks.remoteGetConfig.mockResolvedValue({ extensions: [], llmToolPolicy: { disabled: [] } });
         const update = (baseUrl: string) => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
             detail: { baseUrl, message: { type: 'config-changed' } },
         }));
@@ -125,7 +126,7 @@ describe('AI controlling badge', () => {
     it.each(['feature', 'repo', 'desktop'])('hides when the %s gate is disabled', async gate => {
         if (gate === 'feature') mocks.enabled = false;
         if (gate === 'desktop') mocks.desktop = false;
-        if (gate === 'repo') mocks.getConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
+        if (gate === 'repo') mocks.getConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
         start();
         mount();
         await act(async () => {});
@@ -146,7 +147,7 @@ describe('AI controlling badge', () => {
             window.dispatchEvent(new Event('coc-dashboard-config-updated'));
         });
         await screen.findByText('AI controlling');
-        mocks.getConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
+        mocks.getConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
         await act(async () => invalidateConfig(configCacheKey.llmToolsConfig('workspace-a')));
         expect(screen.queryByText('AI controlling')).toBeNull();
     });

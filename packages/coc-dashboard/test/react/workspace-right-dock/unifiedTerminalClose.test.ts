@@ -9,19 +9,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deleteTerminal = vi.fn(async (_ws: string, _id: string) => undefined);
+// ServerService.DeleteTerminal through the client's fetch, answered by `deleteTerminal`.
 const getCocClientForWorkspace = vi.fn((_ws: string | null | undefined) => ({
-    workspaces: { deleteTerminal },
+    options: { fetch: rpcFetch({ 'ServerService/DeleteTerminal': req => deleteTerminal(req.repoId, req.id) }) },
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: (ws: string | null | undefined) => getCocClientForWorkspace(ws),
     lookupCloneBaseUrl: () => null,
 }));
 
-import { CocApiError } from '../../../src/react/api/coc-client';
+import { rpcError, rpcFetch } from '../../helpers/rpc-fetch';
 
-/** The client's own error shape — status is what the 404 tolerance keys on. */
-function apiError(message: string, status: number): CocApiError {
-    return new CocApiError({ message, status, statusText: message, url: '/terminals' });
+/** A Connect error from the server — NotFound is what the tolerance keys on. */
+function apiError(message: string, status: number): Error {
+    return rpcError(status === 404 ? 'not_found' : 'internal', message);
 }
 import {
     liveTerminalSessionIds,

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserSocketRelay } from '../../../src/react/shared/file-path/browser-control-relay';
 import { registerCloneBaseUrls } from '../../../src/react/repos/cloneRegistry';
@@ -13,12 +14,12 @@ import { getBrowserNavigationPrompts } from '../../../src/react/shared/file-path
 import { browserWebviewEntries, removeBrowserWebview } from '../../../src/react/features/repo-detail/unified-right-panel/browserWebviewLayerStore';
 const clients = vi.hoisted(() => ({
     cancel: vi.fn(async () => {}), remoteCancel: vi.fn(async () => {}),
-    config: vi.fn(async (_workspace?: string) => ({ tools: [{ name: 'browser' }], disabledLlmTools: [] as string[] })),
-    remoteConfig: vi.fn(async (_workspace?: string) => ({ tools: [{ name: 'browser' }], disabledLlmTools: [] as string[] })),
+    config: vi.fn(async (_workspace?: string) => ({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] as string[] } })),
+    remoteConfig: vi.fn(async (_workspace?: string) => ({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] as string[] } })),
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.cancel(req.id) }, preferences: { getLlmToolsConfig: clients.config } }),
-    getCocClientFor: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.remoteCancel(req.id) }, preferences: { getLlmToolsConfig: clients.remoteConfig } }),
+    getSpaCocClient: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.cancel(req.id) }, options: llmToolsOptions(ws => clients.config(ws)) }),
+    getCocClientFor: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.remoteCancel(req.id) }, options: llmToolsOptions(ws => clients.remoteConfig(ws)) }),
 }));
 
 afterEach(() => {
@@ -31,8 +32,8 @@ afterEach(() => {
         clearBrowserControlActivities(workspace, 'http://127.0.0.1:4500');
     }
     _resetRuntimeConfig();
-    clients.config.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
-    clients.remoteConfig.mockReset().mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+    clients.config.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
+    clients.remoteConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
     vi.restoreAllMocks();
 });
 
@@ -67,6 +68,8 @@ function harness(baseUrl?: string, modern = false) {
 }
 const request = { id: 'r', workspaceId: 'w', processId: 'p', command: { action: 'tabs' } };
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+// Lets an ExtensionService call through the fake fetch settle.
+const settle = async () => { for (let i = 0; i < 5; i++) {await new Promise(r => setTimeout(r, 0));} };
 
 describe('SPA browser socket relay', () => {
     it('keeps an in-flight command and its turn when the selection repeats the bound scope', async () => {
@@ -235,19 +238,19 @@ describe('SPA browser socket relay', () => {
         const local = harness(undefined, true);
         const visibility = new Map<string, boolean>();
         local.control.setVisible!.mockImplementation((visible: boolean, ref: string) => { visibility.set(ref, visible); });
-        await local.relay.update('w'); local.relay.onOpen(); await tick();
+        await local.relay.update('w'); local.relay.onOpen(); await settle();
         expect(visibility.get('w')).toBe(true);
         const remote = createBrowserSocketRelay({ send: vi.fn(() => true) }, baseUrl);
-        await remote.update('w'); remote.onOpen(); await tick();
+        await remote.update('w'); remote.onOpen(); await settle();
         expect(visibility.get('w')).toBe(true);
         expect(local.control.setVisible).not.toHaveBeenCalledWith(false);
-        clients.remoteConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
-        await remote.update(cloneRef); await tick();
+        clients.remoteConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
+        await remote.update(cloneRef); await settle();
         expect(visibility.get(cloneRef)).toBe(false);
         expect(visibility.get('w')).toBe(true);
         applyRuntimeConfigPatch({ browserControlEnabled: false });
-        clients.remoteConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
-        remote.onMessage({ type: 'config-changed' }); await tick();
+        clients.remoteConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
+        remote.onMessage({ type: 'config-changed' }); await settle();
         expect(visibility.get('w')).toBe(false);
         expect(visibility.get(cloneRef)).toBe(true);
         local.control.finish!.mockClear();
@@ -266,18 +269,18 @@ describe('SPA browser socket relay', () => {
         await h.relay.update('remote:server:w'); h.relay.onOpen();
         h.reveal({ workspaceId: 'other', processId: 'other-process', viewId: 'owned', routingRef: 'remote:server:other',
             turnId: 'incoming', url: 'https://fixture.test/' });
-        await h.relay.update(null); await tick();
+        await h.relay.update(null); await settle();
         clients.remoteConfig.mockClear();
-        clients.remoteConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
-        h.relay.onMessage({ type: 'config-changed' }); await tick();
+        clients.remoteConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
+        h.relay.onMessage({ type: 'config-changed' }); await settle();
         expect(clients.remoteConfig).toHaveBeenCalledExactlyOnceWith('other');
         expect(h.control.setVisible).toHaveBeenLastCalledWith(false, 'remote:server:other');
-        let resolve!: (config: { tools: { name: string }[]; disabledLlmTools: string[] }) => void;
+        let resolve!: (config: { extensions: { name: string }[]; llmToolPolicy: { disabled: string[] } }) => void;
         clients.remoteConfig.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
         h.relay.onMessage({ type: 'config-changed' });
         h.relay.onClose();
         h.control.setVisible!.mockClear();
-        resolve({ tools: [{ name: 'browser' }], disabledLlmTools: [] }); await tick();
+        resolve({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } }); await settle();
         expect(h.control.setVisible).not.toHaveBeenCalled();
         expect(clients.config).not.toHaveBeenCalled();
         h.relay.dispose();

@@ -229,6 +229,11 @@ router promotion and recovery. Other triggers/reviews keep ordinary priority.
 Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes require
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
+The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
+prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
+retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that
+opens to the full prompt, and the native search index holds only that label. Only this
+marker counts; identical typed text stays a user bubble.
 
 ### send_message and cancel_thread
 
@@ -383,7 +388,7 @@ Create-mode `workspaceId` accepts a local ID, a remote clone key `remote:<server
 or a repo name matched case-insensitively over the workspace directory (exact name first, then
 `name@server` against the server display name). An ambiguous name errors with every candidate
 `id (server)`; no match errors and points at `list_workspaces`. A remote target is started on
-that server's own `POST /api/queue` (Ralph: `ChatService.StartRalph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
+that server's own `POST /api/queue` (Ralph: `AutomationService.CreateAutomation` `ralph` `launch`, which accepts `title`; old servers get `POST /api/ralph-launch` on a plain 404) at its
 effective URL via `WorkspaceDirectory.startRemoteChat`. Health reads bracket admission,
 pin installation identity separately from the registry alias, and reject changed endpoints
 or owners. Admission errors expose `dispatchState`: `not-started` before POST, `rejected`
@@ -391,7 +396,7 @@ for definitive 4xx rejection, or `uncertain` after timeouts, lost/invalid replie
 or post-admission ownership changes. Uncertain admission requires reconciliation without
 duplicate dispatch. Public POST errors include safe HTTP status, not private transport details.
 Native grilling first verifies version-1
-StartRalph `capabilities`; unsupported targets fail before admission, and uncertain POST
+CreateAutomation `ralph.capabilities`; unsupported targets fail before admission, and uncertain POST
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).

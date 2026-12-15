@@ -1,15 +1,12 @@
 /**
  * The REST Explorer client's file calls (`client.explorer.tree`, `listFiles`,
  * `searchFiles`, `searchContent`, `readBlob`, `writeBlob`, `deleteEntry` in
- * coc-client) and the project files calls (`/api/repo-groups/:id/files*`)
- * plus search replace, reveal and file identity, and the server's own file
- * system (folder picker, trusted reads), over FileService, keeping the REST answers: nested tree entries, path match
- * indices as UTF-16 offsets, one content match per hit, ISO times. Lets the
+ * coc-client) plus search replace, reveal and file identity, over FileService, keeping the REST answers: nested tree entries,
+ * path match indices as UTF-16 offsets, one content match per hit. Lets the
  * dashboard move onto the RPC without changing its shapes. Browser-safe.
  */
 import type { Client } from '@connectrpc/connect';
-import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { FileView, RootKind, type File, type FileService, type ProjectSearchSummary } from './gen/coc/v1/file_pb';
+import { FileView, RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
 
 export interface RepoTreeEntry {
     name: string;
@@ -42,14 +39,6 @@ export interface RepoContentSearchOptions {
     include?: string[];
     exclude?: string[];
     limit?: number;
-}
-
-export interface ProjectFileRecord {
-    path: string;
-    name: string;
-    type: 'file' | 'folder';
-    size?: number;
-    modifiedAt: string;
 }
 
 type Signal = { signal?: AbortSignal };
@@ -198,197 +187,3 @@ export interface ReplaceTargetJson { line: number; text: string; startColumn: nu
 export interface ReplaceFileJson { path: string; targets: ReplaceTargetJson[] }
 export interface ReplaceOptionsJson { caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean; preserveCase?: boolean }
 export interface ReplaceSkipJson { path: string; reason: 'stale' | 'missing' | 'unreadable'; message: string }
-
-/** A folder listing in the old `GET /api/fs/browse` shape. */
-export interface BrowseFoldersJson {
-    path: string;
-    parent: string | null;
-    entries: { name: string; type: 'directory'; isGitRepo: boolean }[];
-    drives?: string[];
-    browseRoots?: { label: string; path: string }[];
-}
-
-/**
- * The server's own file system (ROOT_KIND_SERVER) in the old shapes: the repo
- * folder picker (`GET /api/fs/browse`) and trusted read-only reads
- * (`GET /api/fs/blob`).
- */
-export function createServerFilesFacade(rpc: Client<typeof FileService>) {
-    const root = { kind: RootKind.SERVER };
-    return {
-        async browseFolders(path: string, options: { showHidden?: boolean } & Signal = {}): Promise<BrowseFoldersJson> {
-            const res = await rpc.listFiles({ root, path, showHidden: options.showHidden === true }, { signal: options.signal });
-            return {
-                path: res.rootPath,
-                parent: res.parent || null,
-                entries: res.files.map(f => ({ name: f.name, type: 'directory' as const, isGitRepo: f.isGitRepo })),
-                ...(res.drives.length ? { drives: res.drives } : {}),
-                ...(res.browseRoots.length ? { browseRoots: res.browseRoots.map(r => ({ label: r.label, path: r.path })) } : {}),
-            };
-        },
-
-        async readTrustedBlob(path: string, options: Signal = {}) {
-            const res = await rpc.getFile({ root, path }, { signal: options.signal });
-            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType };
-        },
-    };
-}
-
-const projectRecord = (f: File): ProjectFileRecord => ({
-    path: f.path,
-    name: f.name,
-    type: f.isDir ? 'folder' : 'file',
-    ...(f.isDir ? {} : { size: Number(f.size) }),
-    modifiedAt: f.updatedAt ? timestampDate(f.updatedAt).toISOString() : '',
-});
-
-export type ProjectSearchStatus = 'complete' | 'partial' | 'failed' | 'no-searchable-members';
-
-export interface ProjectSearchCountsJson {
-    status: ProjectSearchStatus;
-    memberCount: number;
-    searchableMemberCount: number;
-    searchedMemberCount: number;
-    unavailableMemberCount: number;
-    failedMemberCount: number;
-}
-
-/** A project file-name search in the old `GET /api/repo-groups/:id/search` shape. */
-export interface ProjectNameSearchJson extends ProjectSearchCountsJson {
-    results: { workspaceId: string; repoName: string; path: string; score: number; indices: number[] }[];
-}
-
-/** A project text search in the old `GET /api/repo-groups/:id/search/content` shape. */
-export interface ProjectContentSearchJson extends ProjectSearchCountsJson {
-    members: { workspaceId: string; repoName: string; matches: RepoContentMatch[]; totalMatches: number; truncated: boolean }[];
-    failures: { workspaceId: string; repoName?: string; reason: 'stale' | 'unavailable' | 'error'; message: string }[];
-    truncated: boolean;
-    totalMatches: number;
-    limit: number;
-}
-
-function countsOf(p: ProjectSearchSummary | undefined): ProjectSearchCountsJson {
-    return {
-        status: (p?.status || 'no-searchable-members') as ProjectSearchStatus,
-        memberCount: p?.memberCount ?? 0,
-        searchableMemberCount: p?.searchableMemberCount ?? 0,
-        searchedMemberCount: p?.searchedMemberCount ?? 0,
-        unavailableMemberCount: p?.unavailableMemberCount ?? 0,
-        failedMemberCount: p?.failedMemberCount ?? 0,
-    };
-}
-
-/**
- * Search across every live member repo of a project (FileService on a
- * ROOT_KIND_PROJECT root), answering the old repo-group search shapes.
- * Call it on the project's owning server: a member repo id in the answer is
- * identity only.
- */
-export function createProjectSearchFacade(rpc: Client<typeof FileService>) {
-    const root = (projectId: string) => ({ kind: RootKind.PROJECT, id: projectId, name: '' });
-    return {
-        async searchFiles(projectId: string, query: string, options: { limit?: number; showIgnored?: boolean } & Signal = {}): Promise<ProjectNameSearchJson> {
-            const res = await rpc.searchFiles(
-                { root: root(projectId), query, limit: options.limit ?? 0, showIgnored: options.showIgnored ?? false },
-                { signal: options.signal },
-            );
-            return {
-                ...countsOf(res.project),
-                results: res.results.map(r => ({
-                    workspaceId: r.repoId,
-                    repoName: r.repoName,
-                    path: r.path,
-                    score: r.score,
-                    indices: r.highlights.flatMap(h => {
-                        const out: number[] = [];
-                        for (let cp = h.start; cp < h.start + h.length; cp++) {out.push(utf16Offset(r.path, cp));}
-                        return out;
-                    }),
-                })),
-            };
-        },
-
-        async searchContent(projectId: string, query: string, options: Omit<RepoContentSearchOptions, 'path'> & Signal = {}): Promise<ProjectContentSearchJson> {
-            const res = await rpc.searchFiles({
-                root: root(projectId), query, content: true,
-                caseSensitive: options.caseSensitive ?? false, wholeWord: options.wholeWord ?? false, regex: options.regex ?? false,
-                trackedOnly: options.fileScope === 'tracked', includeUntracked: options.includeUntracked ?? false,
-                include: options.include ?? [], exclude: options.exclude ?? [], limit: options.limit ?? 0,
-            }, { signal: options.signal });
-            const byMember = new Map<string, RepoContentMatch[]>();
-            for (const r of res.results) {
-                const list = byMember.get(r.repoId) ?? [];
-                for (const h of r.highlights) {
-                    list.push({
-                        path: r.path, line: r.line, text: r.text,
-                        startColumn: utf16Offset(r.text, h.start), endColumn: utf16Offset(r.text, h.start + h.length),
-                        ...(r.group !== undefined ? { group: r.group } : {}),
-                        before: [...r.before], after: [...r.after],
-                    });
-                }
-                byMember.set(r.repoId, list);
-            }
-            const p = res.project;
-            return {
-                ...countsOf(p),
-                members: (p?.members ?? []).map(m => ({
-                    workspaceId: m.repoId, repoName: m.repoName, matches: byMember.get(m.repoId) ?? [], totalMatches: m.totalMatches, truncated: m.truncated,
-                })),
-                failures: (p?.failures ?? []).map(f => ({
-                    workspaceId: f.repoId, ...(f.repoName !== undefined ? { repoName: f.repoName } : {}),
-                    reason: f.reason as 'stale' | 'unavailable' | 'error', message: f.message,
-                })),
-                truncated: res.truncated,
-                totalMatches: p?.totalMatches ?? 0,
-                limit: p?.limit ?? 0,
-            };
-        },
-    };
-}
-
-export function createProjectFilesFacade(rpc: Client<typeof FileService>) {
-    const root = (projectId: string) => ({ kind: RootKind.PROJECT_FILES, id: projectId });
-    const pins = async (projectId: string) =>
-        (await rpc.listFiles({ root: root(projectId), recursive: true })).files.filter(f => f.pinned).map(f => f.path);
-
-    return {
-        /** One folder: entries, pins (every pin in the project), the folder on the server and its storage. */
-        async list(projectId: string, folder = '') {
-            const [here, pinnedFiles] = await Promise.all([rpc.listFiles({ root: root(projectId), path: folder }), pins(projectId)]);
-            return {
-                root: here.rootPath,
-                path: folder,
-                entries: here.files.map(projectRecord),
-                pinnedFiles,
-                storage: {
-                    usedBytes: Number(here.storage?.usedBytes ?? 0n),
-                    ...(here.storage?.freeBytes !== undefined ? { freeBytes: Number(here.storage.freeBytes) } : {}),
-                },
-            };
-        },
-        /** Writes a file (new or replaced) from base64 bytes. */
-        async write(projectId: string, path: string, contentBase64: string) {
-            const exists = await rpc.getFile({ root: root(projectId), path }).then(() => true, () => false);
-            const res = exists
-                ? await rpc.updateFile({ root: root(projectId), path, content: contentBase64, binary: true, updateMask: { paths: ['content'] } })
-                : await rpc.createFile({ root: root(projectId), path, content: contentBase64, binary: true });
-            return { entry: projectRecord(res.file!) };
-        },
-        async createFolder(projectId: string, path: string) {
-            const res = await rpc.createFile({ root: root(projectId), path, isDir: true });
-            return { entry: projectRecord(res.file!) };
-        },
-        async move(projectId: string, from: string, to: string) {
-            await rpc.updateFile({ root: root(projectId), path: from, file: { path: to }, updateMask: { paths: ['path'] } });
-            return { from, to, pinnedFiles: await pins(projectId) };
-        },
-        async pin(projectId: string, path: string, pinned: boolean) {
-            await rpc.updateFile({ root: root(projectId), path, file: { pinned }, updateMask: { paths: ['pinned'] } });
-            return { pinnedFiles: await pins(projectId) };
-        },
-        async remove(projectId: string, path: string) {
-            await rpc.deleteFile({ root: root(projectId), path });
-            return { removed: path, pinnedFiles: await pins(projectId) };
-        },
-    };
-}

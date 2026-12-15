@@ -1,3 +1,4 @@
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 /**
  * Tests for NewChatArea — the empty-state chat component on the Activity tab.
@@ -154,7 +155,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => {
     const makeClient = (baseUrl?: string) => ({
-        options: { baseUrl: baseUrl ?? '', apiBasePath: '/api' },
+        options: { ...llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)), baseUrl: baseUrl ?? '' },
         git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), }, comments: { listAll: async () => [] },
         health: { get: async () => (await mockFetch(`${baseUrl ?? ''}/api/health`)).json() },
         request: async (path: string) => (await mockFetch(`${baseUrl ?? ''}/api${path}`)).json(),
@@ -173,7 +174,6 @@ vi.mock('../../../src/react/api/cocClient', () => {
                 return Promise.resolve(mockRepoPrefs.value);
             },
             patchRepo: mockPatchRepo,
-            getLlmToolsConfig: mockGetLlmToolsConfig,
         },
         skills: { listAllWorkspace: vi.fn().mockResolvedValue({ merged: [] }) },
         agentProviders: { list: vi.fn().mockResolvedValue(mockAgentProvidersResponse), getReasoningEfforts: vi.fn().mockResolvedValue({ reasoningEfforts: {} }),
@@ -433,8 +433,8 @@ beforeEach(() => {
         { id: 'claude', label: 'Claude', enabled: false, available: false, reason: 'Claude Code not installed' },
     ];
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // Stub fetch for non-queue uses (e.g. useOnboardingPreferences → patchGlobalPreferences)
@@ -1521,8 +1521,8 @@ describe('NewChatArea', () => {
         it('shows a clear error when conversation retrieval is disabled', async () => {
             mockSessionContextAttachmentsEnabled.value = true;
             mockGetLlmToolsConfig.mockResolvedValueOnce({
-                tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-                disabledLlmTools: ['get_conversation'],
+                extensions: [{ name: 'get_conversation' }],
+                llmToolPolicy: { disabled: ['get_conversation'] },
                 conversationRetrievalAvailable: true,
             });
             render(<NewChatArea workspaceId="ws-1" />);
@@ -2643,7 +2643,7 @@ describe('NewChatArea', () => {
             act(() => pushNewChatSeedContext([fileSelection('ws-pending-owner')], 'remote:b:ws-pending-owner'));
             view.rerender(<NewChatArea workspaceId="ws-pending-owner" sourceSelectionId="remote:b:ws-pending-owner" />);
             await screen.findByTestId('attached-file-selection-context-chip');
-            await act(async () => resolveConfig({ conversationRetrievalAvailable: true, tools: [{ name: 'get_conversation', enabledByDefault: true }], disabledLlmTools: [] }));
+            await act(async () => resolveConfig({ conversationRetrievalAvailable: true, extensions: [{ name: 'get_conversation' }], llmToolPolicy: { disabled: [] } }));
             expect(screen.queryByTestId('attached-session-context-chip')).toBeNull();
             act(() => pushNewChatSeedContext([makeSessionPayload({ sourceWorkspaceId: 'ws-pending-owner' })], 'remote:b:ws-pending-owner'));
             await screen.findByTestId('attached-session-context-chip');
