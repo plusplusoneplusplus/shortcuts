@@ -283,7 +283,11 @@ hidden. It is laid out like the Claude app and is UI only:
   own chips, `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
-  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
+  the chat's artifacts (`processId`) in a menu with kind icons that opens one in
+  the panel; a sandbox thread's artifacts come with its listing
+  (`SandboxChat.artifacts` / `RemoteProjectChat.artifacts`, from the sandbox
+  workspace's `CanvasStore`) and open through the sandbox's server
+  (`ThreadArtifact.source`, a `WorkspaceOwnerContext` around `CanvasPanel`); a thread
   opened in the panel shows its artifacts (not its PRs) as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
