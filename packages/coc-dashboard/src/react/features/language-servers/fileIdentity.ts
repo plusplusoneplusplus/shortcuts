@@ -1,4 +1,4 @@
-import { repoFiles } from '../../api/files';
+import { repoFiles } from '../repo-detail/explorer/repoFiles';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from '../../repos/cloneRegistry';
 
 export interface FileOwner {

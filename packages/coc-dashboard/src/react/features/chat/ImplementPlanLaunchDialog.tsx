@@ -40,7 +40,7 @@ import { canvasesApi } from '../../api/canvases';
 import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { queueApi } from '../../api/queue';
-import { serverFiles } from '../../api/files';
+import { serverFiles } from '../repo-detail/explorer/repoFiles';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
