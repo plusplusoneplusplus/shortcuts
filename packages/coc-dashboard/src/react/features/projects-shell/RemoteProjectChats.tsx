@@ -27,6 +27,7 @@ import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
     applySandboxThread,
     forgetSandboxThread,
+    forgetSandboxThreadRead,
     listSandboxThreads,
     sandboxRpc,
     startSandboxThread,
@@ -45,6 +46,12 @@ import { createPortal } from 'react-dom';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
+/**
+ * Least gap between reads a change signal starts. Short, so a thread the
+ * orchestrator just started shows (preparing) at once; a streaming sandbox
+ * chat signals often, so its re-reads are still spaced out.
+ */
+export const REMOTE_CHATS_SIGNAL_GAP_MS = 2_000;
 /** Safety re-read while the owning server signals sandbox changes. */
 export const REMOTE_CHATS_SIGNALLED_REFRESH_MS = 60_000;
 
@@ -122,16 +129,20 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) feed.reload();
     };
     window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
-    // The owning server signals sandbox changes (its own and its remotes'): read
-    // again then, at most once per refresh interval, and only rarely otherwise.
+    // The owning server signals sandbox changes (its own and its remotes', and
+    // each thread it starts or finishes): read again then, at most once per
+    // signal gap, and only rarely otherwise.
     const client = getCocClientFor(baseUrl);
     let trailing: number | undefined;
     const unsubscribe = subscribeServerChanges(client, 'sandboxes', () => {
-        if (backgroundRefreshPaused() || trailing !== undefined) return;
+        if (backgroundRefreshPaused()) return;
+        // A listing read before the change is stale: the next read asks the server.
+        forgetSandboxThreadRead(projectId, baseUrl);
+        if (trailing !== undefined) return;
         trailing = window.setTimeout(() => {
             trailing = undefined;
             if (live) feed.reload();
-        }, Math.max(0, loadedAt + REMOTE_CHATS_REFRESH_MS - Date.now()));
+        }, Math.max(0, loadedAt + REMOTE_CHATS_SIGNAL_GAP_MS - Date.now()));
     });
     load();
     const timer = window.setInterval(() => {

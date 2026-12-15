@@ -160,6 +160,12 @@ export interface RemoteProjectChatsOptions {
     endReportPass?: (runningParents: ReadonlySet<string>) => Promise<void>;
     /** Each listing of a remote thread's chat (notifications diff them); local sandboxes are left out. */
     onRemoteChat?: (link: Pick<RemoteProjectChat, 'projectId' | 'id' | 'serverId'>, chat: SandboxChat) => void;
+    /**
+     * A project's thread links changed (a thread was started, moved on, or was
+     * forgotten). The server signals dashboards so a new thread shows at once,
+     * still preparing, instead of when its chat starts.
+     */
+    onLinksChanged?: (projectId: string) => void;
     fetchImpl?: typeof fetch;
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -248,6 +254,20 @@ export class RemoteProjectChats {
             enabled: () => this.hasWatched(),
             run: () => this.report(),
         });
+    }
+
+    /** Store a link and tell dashboards the project's threads changed. */
+    private putLink(projectId: string, id: string, link: StoredLink): void {
+        this.links.put(projectId, id, link);
+        this.linksChanged(projectId);
+    }
+
+    private linksChanged(projectId: string): void {
+        try {
+            this.options.onLinksChanged?.(projectId);
+        } catch {
+            // A signal is best effort: dashboards still re-read on their safety poll.
+        }
     }
 
     /**
@@ -411,7 +431,7 @@ export class RemoteProjectChats {
                 ...(imageIds ? { imageIds } : {}),
             } }),
         };
-        this.links.put(projectId, link.id, link);
+        this.putLink(projectId, link.id, link);
         void this.advance();
         return publicLink(link, host.label);
     }
@@ -569,6 +589,7 @@ export class RemoteProjectChats {
         const link = this.links.get(projectId, id);
         if (!link) return false;
         this.links.delete(projectId, id);
+        this.linksChanged(projectId);
         await this.purgeOrphan(link).catch(() => undefined);
         return true;
     }
@@ -913,7 +934,7 @@ export class RemoteProjectChats {
 
     private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {
         const { pending: _pending, ...rest } = link;
-        this.links.put(link.projectId, link.id, { ...rest, ...update, updatedAt: this.now().toISOString() });
+        this.putLink(link.projectId, link.id, { ...rest, ...update, updatedAt: this.now().toISOString() });
     }
 
     /** The host a project's `runOn.serverId` names; undefined for an unknown remote. */

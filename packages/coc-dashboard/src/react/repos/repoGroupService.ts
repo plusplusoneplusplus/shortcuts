@@ -272,6 +272,11 @@ export function listSandboxThreads(groupId: string, baseUrl?: string): Promise<S
     return entry.read;
 }
 
+/** Forget one project's shared sandbox thread read (its server signalled a change), so the next listing asks again. */
+export function forgetSandboxThreadRead(groupId: string, baseUrl?: string): void {
+    sandboxThreadReads.delete(`${baseUrl ?? ''}\u0000${groupId}`);
+}
+
 /** Forget shared sandbox thread reads, so the next listing asks the server. */
 export function resetSandboxThreadReads(): void {
     sandboxThreadReads.clear();
