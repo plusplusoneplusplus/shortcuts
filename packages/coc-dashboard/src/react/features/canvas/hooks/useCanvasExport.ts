@@ -13,7 +13,7 @@ import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canvas-panel-model';
 import { exportCanvasAsHtml } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
-import { notesFiles } from '../../../api/notesFiles';
+import { notesFiles } from '../../notes/notesFiles';
 
 const EXPORT_STATUS_MS = 2500;
 

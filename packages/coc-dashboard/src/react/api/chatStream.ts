@@ -13,8 +13,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { EventService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 export interface ChatStreamOptions {
     /** The chat's workspace, when known. */
