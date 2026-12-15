@@ -128,7 +128,6 @@ import { RenameDialog } from '../../ui/RenameDialog';
 import { ToastContainer, useToast } from '../../ui/Toast';
 import { useConversationArchive, useConversationPin } from './hooks/useConversationPin';
 import { DeleteChatConfirmDialog } from './conversation/DeleteChatConfirmDialog';
-import { repoChatList } from '../../api/repoChatList';
 import { RewindConfirmDialog } from './conversation/RewindConfirmDialog';
 import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
@@ -2497,7 +2496,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setDeleteDialog({ pending: true, error: null });
         try {
             // ChatService.DeleteChat on the chat's owning server (same call as the list's Delete).
-            await repoChatList(client).deleteHistory(workspaceId ?? '', processId);
+            await chatRpc(client).deleteChat({ id: processId });
         } catch (err) {
             setDeleteDialog({ pending: false, error: getSpaCocClientErrorMessage(err, 'Could not delete the chat.') });
             return;

@@ -1,14 +1,12 @@
 /**
- * The REST repo chat list calls (`client.workspaces.history`, `pinned`,
- * `deleteHistory`, `deleteHistoryBulk` in coc-client) over
- * ChatService.ListChats (repo_id + include_detail) and DeleteChat, keeping the
- * REST answers: history rows with ms timestamps, pinned entries with ISO
- * strings, bulk delete results per id. Lets the dashboard move onto the RPC
- * without changing its chat list shapes. Browser-safe.
+ * Test-only: the old REST repo chat list answers (history rows with ms
+ * timestamps, pinned entries with ISO strings, bulk delete results) over
+ * ChatService.ListChats/DeleteChat, so server suites written against the old
+ * `/api/workspaces/:id/history|pinned` wire keep running end to end.
  */
 import { Code, ConnectError, type CallOptions, type Client } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import type { Chat, ChatListDetail, ChatService } from './gen/coc/v1/chat_pb';
+import type { Chat, ChatListDetail, ChatService } from '@plusplusoneplusplus/coc-api';
 
 /** Finished statuses the repo history list shows (running chats come from the queue). */
 export const REPO_HISTORY_STATUSES = ['completed', 'failed', 'cancelled'] as const;

@@ -52,7 +52,7 @@ import { mergeCompactingConversations, isCompactingProcess } from './compacting-
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
 import { queueApi } from '../../api/queue';
-import { repoChatList } from '../../api/repoChatList';
+import { listRepoChatHistory } from './repoChatRows';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -348,7 +348,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (unresolvedRemote) return;
         const request = ++historyGenerationRef.current;
         try {
-            const data = await repoChatList(cloneClient).history(workspaceId, { limit: 100, offset }, { priority: 'high' });
+            const data = await listRepoChatHistory(cloneClient, workspaceId, { limit: 100, offset });
             if (request !== historyGenerationRef.current || ownerRef.current !== ownerKey) return;
             const items = withPendingChatStamps(data.history as ProcessHistoryItem[]);
             const nextHasMore = data.hasMore ?? false;
@@ -387,7 +387,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 : Promise.resolve(null);
             const [queueData, historyData, groupPinsData] = await Promise.all([
                 readWorkspaceQueue(client, workspaceId, refresh).catch(failed),
-                repoChatList(client).history(workspaceId, { limit: 100, offset: 0 }, { priority: 'high' }).catch(failed),
+                listRepoChatHistory(client, workspaceId, { limit: 100, offset: 0 }).catch(failed),
                 groupPinsRequest,
             ]);
             if (generation !== fetchGenerationRef.current || ownerRef.current !== ownerKey) return;
