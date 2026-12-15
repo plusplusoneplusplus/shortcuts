@@ -348,6 +348,13 @@ describe('Connect RPC: ChatService', () => {
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
     });
 
+    it('names the checkouts a chat works in (work_repo_ids) on GetChat', async () => {
+        addProcess({ id: 'r1', workspaceId: 'ws-repo', title: 'Repo chat' });
+        expect((await chats().getChat({ id: 'r1' })).chat?.workRepoIds).toEqual(['ws-repo']);
+        expect((await chats().getChat({ id: 'g1' })).chat?.workRepoIds).toEqual([]);
+        expect((await chats().getChat({ id: 't1' })).chat?.workRepoIds).toEqual([]);
+    });
+
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {
         summaryScopes.length = 0;
         const { chat } = await chats().getChat({ id: 't1' });
