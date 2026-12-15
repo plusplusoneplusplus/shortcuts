@@ -82,15 +82,9 @@ async function waitForStreamingToComplete(page: Page): Promise<void> {
  * subscription exists and any subsequently-released chunk is delivered rather
  * than dropped in the pre-subscription window.
  *
- * Only the MAIN process stream relays chunks. A conversation view also opens a
- * warm-only stream (`warmOnly` on the Watch request, from `useWarmClientStatus`)
- * that sends its OWN immediate heartbeat — but it subscribes on a chunk-less
- * path and, unlike the main stream, skips the `await store.requestFlush(...)`
- * step, so its heartbeat almost always lands first. Counting it would resolve
- * {@link waitForSseSubscribed} before the chunk subscription is live, letting
- * the first released chunk slip through the pre-subscription window — the exact
- * flake this guard exists to prevent. So we ignore the warm-only stream and only
- * latch on the main stream's heartbeat.
+ * The main and warm-status subscriptions can share one Watch. Only the main
+ * subscription's activity heartbeat proves that its output listener is ready;
+ * neither the stream-wide heartbeat nor warm-status events are sufficient.
  *
  * Must be called BEFORE navigation so the init script patches `fetch`
  * before app scripts construct it. The flag resets on every document load.
@@ -104,15 +98,32 @@ async function instrumentSseHeartbeat(page: Page): Promise<void> {
         window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             const response = await nativeFetch(input, init);
             const href = String(input instanceof Request ? input.url : input);
-            const sent = bodyText(init?.body);
-            if (!href.includes('EventService/Watch') || !sent.includes('"activity":true') || sent.includes('"warmOnly":true') || !response.body) {
+            if (!href.includes('EventService/Watch') || !response.body) {
                 return response;
             }
-            const decoder = new TextDecoder();
+            const sent = bodyText(init?.body);
+            // The request is one Connect envelope, followed by its JSON body.
+            const request = JSON.parse(sent.slice(5));
+            const mainIds = new Set(request.subscriptions
+                .filter((s: any) => s.chat?.activity && !s.chat.warmOnly).map((s: any) => s.id));
+            if (!mainIds.size) return response;
+            let pending = new Uint8Array(0);
             const watched = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
                 transform(chunk, controller) {
-                    if (decoder.decode(chunk, { stream: true }).includes('"kind":"heartbeat"')) {
-                        (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
+                    const bytes = new Uint8Array(pending.length + chunk.length);
+                    bytes.set(pending);
+                    bytes.set(chunk, pending.length);
+                    pending = bytes;
+                    while (pending.length >= 5) {
+                        const length = new DataView(pending.buffer, pending.byteOffset, pending.byteLength).getUint32(1);
+                        if (pending.length < length + 5) break;
+                        if (pending[0] === 0) {
+                            const event = JSON.parse(new TextDecoder().decode(pending.subarray(5, length + 5)));
+                            if (mainIds.has(event.subscriptionId) && event.activity?.kind === 'heartbeat') {
+                                (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
+                            }
+                        }
+                        pending = pending.slice(length + 5);
                     }
                     controller.enqueue(chunk);
                 },
