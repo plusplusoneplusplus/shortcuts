@@ -204,6 +204,18 @@ export const COPILOT_MODEL_PRICING: readonly CopilotModelPricing[] = [
         source: COPILOT_PRICING_SOURCE,
     },
     {
+        modelId: 'gpt-6.1-terra',
+        displayName: 'GPT-6.1 Terra',
+        provider: 'openai',
+        releaseStatus: 'GA',
+        category: 'Versatile',
+        usdPerMillionInputTokens: 1,
+        usdPerMillionCachedInputTokens: 0.05,
+        usdPerMillionCacheWriteTokens: 1.25,
+        usdPerMillionOutputTokens: 5,
+        source: COPILOT_PRICING_SOURCE,
+    },
+    {
         modelId: 'claude-haiku-4.5',
         displayName: 'Claude Haiku 4.5',
         provider: 'anthropic',

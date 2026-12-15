@@ -79,6 +79,12 @@ export interface ProjectUsageDeps {
     store: Pick<ProcessStore, 'getAllProcesses'> & { getDatabase?: ProcessStore['getDatabase'] };
     localThreads?(projectId: string): Promise<LocalUsageThread[]>;
     remoteThreads?(projectId: string): Promise<RemoteUsageThread[]>;
+    /**
+     * The project chat's id. Only that chat is labeled the project chat; other
+     * chats in the project folder are threads run in place. Without it, every
+     * chat in the project folder counts as the project chat.
+     */
+    projectChatId?(projectId: string): string | undefined;
     /** Ask a remote server for the usage of some of its chats. */
     remoteUsage?(baseUrl: string, chatIds: string[], days: number): Promise<ProjectUsage>;
     /** The PRs a chat opened, with state and diff size as last read (ChatPullRequests). */
@@ -214,6 +220,9 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
     /** Usage of `processes` (already filtered), as threads of `projectId` when given. */
     function summarize(processes: AIProcess[], projectId: string | undefined, workspaceOf: Map<string, string> = new Map(), linkOf: Map<string, string> = new Map()): ProjectUsage {
         const wsOf = (p: AIProcess) => workspaceOf.get(p.id) ?? (p.metadata?.workspaceId as string | undefined) ?? '';
+        const projectChatId = projectId !== undefined && deps.projectChatId ? deps.projectChatId(projectId) : undefined;
+        const isProjectChat = (p: AIProcess) => projectId !== undefined && wsOf(p) === projectId
+            && (!deps.projectChatId || p.id === projectChatId);
         const byId = new Map(processes.map(p => [p.id, p]));
         const agg = aggregateChatUsage(processes);
         const prs = pullRequestCounts(deps.store, processes.map(p => p.id));
@@ -227,7 +236,7 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
                 workspaceId: wsOf(p),
                 serverId: '',
                 serverLabel: '',
-                projectChat: projectId !== undefined && wsOf(p) === projectId,
+                projectChat: isProjectChat(p),
                 model: chat.model,
                 usage: chat.usage,
                 pullRequests: Math.max(prs.get(chat.id) ?? 0, deps.pullRequests?.forChat(chat.id).length ?? 0),
@@ -243,7 +252,8 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             total: agg.total,
             models: Object.entries(agg.byModel).map(([model, usage]) => ({ model, usage })).sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
             threads,
-            threadCount: processes.filter(p => projectId === undefined || wsOf(p) !== projectId).length,
+            // The rows listed, less the project chat: the tile and the list count the same chats.
+            threadCount: threads.filter(t => !t.projectChat).length,
             pullRequests: sumOf(threads, 'pullRequests'),
             mergedPullRequests: sumOf(threads, 'mergedPullRequests'),
             linesAdded: sumOf(threads, 'linesAdded'),
