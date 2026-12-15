@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
+import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
 import { createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
@@ -1062,6 +1063,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduler: backgroundScheduler,
         },
         canvases: canvasMutations,
+        canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
@@ -1314,7 +1316,7 @@ export type { WSClient, ExplorerWatchHandler, ProcessSummary, MarkdownCommentSum
 export { TerminalWebSocketServer } from './terminal/index';
 export { TerminalSessionManager, toSessionInfo } from './terminal/index';
 export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo, TerminalClientMessage, TerminalServerMessage } from './terminal/index';
-export { registerTerminalRoutes } from './terminal/terminal-routes';
+export { createTerminalOps } from './terminal/terminal-ops';
 export { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 export type { LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';

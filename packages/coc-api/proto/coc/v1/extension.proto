@@ -12,7 +12,8 @@ import "google/protobuf/timestamp.proto";
 // verbs, plus Install.
 //
 // Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
-// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
+// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>",
+// "canvas-extension:<key>".
 // A plugin is on for a chat when the chat's own setting says so, else the
 // project's, else the global one; with no setting anywhere it is on.
 //
@@ -97,6 +98,23 @@ service ExtensionService {
   // itself stays. An MCP server is removed from the config file that defines
   // it (FailedPrecondition when a member repo defines it).
   rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
+  // Language servers of a repo: its stored config (definitions, search
+  // paths, turned-off ids) with the presets layered in, what it can install,
+  // and the live sessions. Only the config is stored; sessions live in memory.
+  rpc GetLanguageServers(GetLanguageServersRequest) returns (GetLanguageServersResponse);
+  // UpdateLanguageServers writes the fields in update_mask ("definitions",
+  // "search_paths", "disabled"); an empty mask replaces the whole config
+  // (omitted fields fall back to their defaults). An invalid config is
+  // refused whole with INVALID_ARGUMENT and a LanguageServerRejection detail
+  // (field errors plus the config still on disk).
+  rpc UpdateLanguageServers(UpdateLanguageServersRequest) returns (UpdateLanguageServersResponse);
+  // InstallLanguageServer installs a missing toolchain server (one of
+  // `installable`) into CoC's data folder and retries the repo's sessions of
+  // it. Can take minutes. INVALID_ARGUMENT when CoC cannot install it here.
+  rpc InstallLanguageServer(InstallLanguageServerRequest) returns (InstallLanguageServerResponse);
+  // RetryLanguageServer restarts one session. NOT_FOUND for an unknown
+  // session, UNAVAILABLE when the language-server runtime is off.
+  rpc RetryLanguageServer(RetryLanguageServerRequest) returns (RetryLanguageServerResponse);
 }
 
 enum ExtensionKind {
@@ -111,6 +129,11 @@ enum ExtensionKind {
   // required. List only; Update with an empty id and kind LLM_TOOL takes
   // `llm_tool_policy.disabled` / `llm_tool_policy.approval_required`.
   EXTENSION_KIND_LLM_TOOL = 7;
+  // Copilot extensions that open canvases ("canvas-extension:<key>"),
+  // discovered for repo_id; listed only when asked by kind, and empty while
+  // canvas extensions are turned off. List only: open one with
+  // DocumentService.OpenDocument.
+  EXTENSION_KIND_CANVAS_EXTENSION = 8;
 }
 
 // Where a skill, or a skill folder, comes from.
@@ -479,3 +502,96 @@ message DeleteExtensionRequest {
 }
 
 message DeleteExtensionResponse {}
+
+// A repo's language servers. Definitions are JSON objects in the
+// language-servers.json shape (id, displayName, command, args, languages,
+// fileExtensions, ...).
+message LanguageServers {
+  // As stored for this repo, without preset layering.
+  repeated google.protobuf.Struct definitions = 1;
+  // Presets layered with the repo's overrides: what settings show.
+  repeated google.protobuf.Struct effective = 2;
+  // Definitions available for lazy activation.
+  repeated google.protobuf.Struct startable = 3;
+  // Executable folders placed before the inherited PATH (~ = home folder).
+  repeated string search_paths = 4;
+  // Definition ids this repo turned off.
+  repeated string disabled = 5;
+  // Definition ids CoC can install on this machine with one click.
+  repeated string installable = 6;
+  // "ok", "missing" or "invalid".
+  string status = 7;
+  repeated LanguageServerWarning warnings = 8;
+  repeated LanguageServerSession sessions = 9;
+}
+
+message LanguageServerWarning {
+  string kind = 1;
+  string message = 2;
+}
+
+// One live session (a definition at a project root).
+message LanguageServerSession {
+  string id = 1;
+  string definition_id = 2;
+  string display_name = 3;
+  string project_root = 4;
+  // "starting", "ready", "indexing", "missing", "failed", ...
+  string status = 5;
+  string detail = 6;
+  string runtime = 7;
+  string recovery_command = 8;
+  google.protobuf.Timestamp last_attempt_at = 9;
+}
+
+message LanguageServerFieldError {
+  // Path in the request config, e.g. "definitions[0].command".
+  string field = 1;
+  string message = 2;
+}
+
+// Error detail of a refused UpdateLanguageServers.
+message LanguageServerRejection {
+  repeated LanguageServerFieldError errors = 1;
+  // The config still on disk, to restore the last valid state.
+  repeated google.protobuf.Struct definitions = 2;
+  repeated string search_paths = 3;
+  repeated string disabled = 4;
+}
+
+message GetLanguageServersRequest {
+  string repo_id = 1;
+}
+
+message GetLanguageServersResponse {
+  LanguageServers language_servers = 1;
+}
+
+message UpdateLanguageServersRequest {
+  string repo_id = 1;
+  // Only definitions, search_paths and disabled are read.
+  LanguageServers language_servers = 2;
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateLanguageServersResponse {
+  LanguageServers language_servers = 1;
+}
+
+message InstallLanguageServerRequest {
+  string repo_id = 1;
+  string definition_id = 2;
+}
+
+message InstallLanguageServerResponse {
+  LanguageServers language_servers = 1;
+}
+
+message RetryLanguageServerRequest {
+  string repo_id = 1;
+  string session_id = 2;
+}
+
+message RetryLanguageServerResponse {
+  LanguageServers language_servers = 1;
+}

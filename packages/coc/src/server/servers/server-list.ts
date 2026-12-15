@@ -3,11 +3,13 @@
  * `local`, then each registered remote CoC server) with its connection state
  * and sandbox capacity, so an agent can pick a `server` for a sandbox thread.
  *
- * Capacity comes from each server's own `GET /api/sandboxes/status`. Listing
+ * Capacity comes from each server's own `SandboxService.GetSandboxCapacity`. Listing
  * never connects an idle tunnel, and rows never carry paths, URLs or
  * credentials (the disk location is dropped).
  */
 
+import { Code, ConnectError } from '@connectrpc/connect';
+import { capacityJson, createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
 import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
 import type { RemoteServerSource } from './workspace-directory';
 
@@ -96,10 +98,15 @@ export function createServerList(options: ServerListOptions): () => Promise<Serv
     }
 
     async function remoteStatus(baseUrl: string): Promise<SandboxManagerStatus> {
-        const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/api/sandboxes/status`, { signal: AbortSignal.timeout(timeoutMs) });
-        if (response.status === 404) {throw new Error('this server runs an older CoC without sandbox status');}
-        if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
-        return await response.json() as SandboxManagerStatus;
+        const client = createCocClient(SandboxService, createCocTransport({ baseUrl, fetch: fetchImpl }));
+        try {
+            return capacityJson(await client.getSandboxCapacity({}, { timeoutMs })) as SandboxManagerStatus;
+        } catch (err) {
+            if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
+                throw new Error('this server runs an older CoC without sandbox status');
+            }
+            throw new Error(err instanceof ConnectError ? err.rawMessage : errorText(err));
+        }
     }
 
     return async () => {

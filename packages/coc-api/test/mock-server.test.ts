@@ -174,6 +174,8 @@ describe('mock CoC server', () => {
         expect((await docs.getDocument({ id: 'doc-diagram' })).content).toBe('{"elements":[]}');
         expect((await docs.listDocuments({ versionsOf: 'doc-plan' })).documents.map(d => d.revision)).toEqual(['2']);
         await expect(docs.runDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(docs.openDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(docs.openDocument({ chatId: 'chat-global-1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
         expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -577,6 +579,20 @@ describe('mock CoC server', () => {
         expect(sides?.path).toBe(path);
         expect(sides?.head?.content).toContain('API_VERSION = 6');
         expect(sides?.base?.content).toContain('API_VERSION = 5');
+
+        // PR 1312 carries one file of each kind for Changes views.
+        const whole = (await prs.getPullRequestDiff({ repoId, number: 1312 })).diff;
+        for (const marker of ['new file mode', 'deleted file mode', 'rename from packages/coc-api/src/badges.ts', 'Binary files /dev/null and b/docs/images/schedules.png differ', '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };']) {
+            expect(whole).toContain(marker);
+        }
+        expect((await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/pr-badges.ts' })).diff).toContain('rename to packages/coc-api/src/pr-badges.ts');
+        const added = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/schedules.ts', sides: true })).sides;
+        expect([added?.base?.exists, added?.head?.exists]).toEqual([false, true]);
+        expect(added?.head?.content).toContain('export function nextRun');
+        const deleted = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/legacy-badges.ts', sides: true })).sides;
+        expect([deleted?.base?.exists, deleted?.head?.exists]).toEqual([true, false]);
+        const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
+        expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
     });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);
@@ -986,6 +1002,10 @@ describe('mock CoC server: extensions and slash commands', () => {
             ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
         ]);
         expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+        expect(await chats().runCommand({ chatId: 'chat-global-1', name: 'kusto' })).toMatchObject({ handled: false });
+        await expect(chats().runCommand({ chatId: 'nope', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
+        const canvasExtensions = await createCocClient(ExtensionService, transport()).listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: 'repo-shortcuts' });
+        expect(canvasExtensions.extensions).toEqual([]);
 
         const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
         await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });

@@ -32,6 +32,14 @@ import type { ThreadRunReport, ThreadRunReportOutcome } from './remote-project-c
 const MAX_SUMMARY = 8_000;
 const MAX_NOTICE_SUMMARY = 1_000;
 
+/** Tools a reply ends with that never replace its text (same set the dashboard hides). */
+const EPILOGUE_TOOLS = new Set(['suggest_follow_ups', 'react', 'update_checklist']);
+
+function isEpilogueTool(name: string | undefined): boolean {
+    if (!name) return false;
+    return EPILOGUE_TOOLS.has(name.replace(/^mcp__coc_llm_tools__/, '').replace(/^coc_llm_tools-/, ''));
+}
+
 /** Final text of the latest request; aggregated turn content can include progress. */
 export function threadRunSummary(process: Pick<AIProcess, 'conversationTurns'>): string {
     const turns = process.conversationTurns ?? [];
@@ -42,11 +50,14 @@ export function threadRunSummary(process: Pick<AIProcess, 'conversationTurns'>):
         // Do not fall back to an earlier message when the last response has no final text.
         if (turn.streaming || turn.interrupted) return '';
         if (!turn.timeline?.length) return turn.content.trim();
+        // Text after the last real tool call or steer is the answer. Claude ends turns with
+        // suggest_follow_ups (then an empty content item); such epilogue tools keep the text.
         let text = '';
         for (const item of turn.timeline) {
             if (item.type === 'content') text += item.content ?? '';
-            else if (item.type === 'tool-start' || item.type === 'tool-complete'
-                || item.type === 'tool-failed' || item.type === 'steering') text = '';
+            else if ((item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')
+                && !isEpilogueTool(item.toolCall?.name)) text = '';
+            else if (item.type === 'steering') text = '';
         }
         return text.trim();
     }

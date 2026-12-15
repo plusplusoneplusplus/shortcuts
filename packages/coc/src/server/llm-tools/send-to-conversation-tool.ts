@@ -543,6 +543,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         return { error: `Invalid deliveryMode: '${String(args.deliveryMode)}'.`, dispatchState: 'not-started' };
                     }
                     if (!directory.postRemoteChat) return { error: 'Remote follow-up transport is unavailable. No follow-up was sent.', dispatchState: 'not-started' };
+                    // A project thread this chat started already reports each finished run back here.
+                    const reportingThread = parentProcessId && callerWorkspaceId
+                        ? runtime?.projectThreads?.reportingThread?.(callerWorkspaceId, { ...target, processId: targetProcessId, parentProcessId })
+                        : undefined;
                     try {
                         const result = await directory.postRemoteChat({
                             ...target, processId: targetProcessId, content,
@@ -552,7 +556,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             ...(!model && effortTier ? { effortTier } : {}),
                             ...(args.deliveryMode ? { deliveryMode: args.deliveryMode } : {}),
                             // Tracked admission carries no files, so a follow-up with images is sent untracked.
-                            ...(runtime?.getRemoteResultsEnabled && parentProcessId && callerWorkspaceId && images.attachments.length === 0 ? { resultOrigin: {
+                            // Not for a reporting project thread: its result would arrive twice.
+                            ...(!reportingThread && runtime?.getRemoteResultsEnabled && parentProcessId && callerWorkspaceId && images.attachments.length === 0 ? { resultOrigin: {
                                 parent: { workspaceId: callerWorkspaceId, processId: parentProcessId },
                                 title: 'Remote follow-up',
                                 requestId: remoteRequestId(parentProcessId, callerWorkspaceId, invocation.toolCallId),
@@ -564,7 +569,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             turnIndex: result.turnIndex,
                             ...(result.delivery ? { delivery: result.delivery } : {}),
                             openLink: buildDashboardChatReference(result.serverIdentity, target.workspaceId, result.processId),
-                            resultDelivery: result.resultDelivery ?? { status: 'unavailable', reason: 'The remote follow-up was admitted, but automatic result return to the originating conversation '
+                            resultDelivery: result.resultDelivery ?? (reportingThread ? { status: 'tracked', jobId: reportingThread } : undefined) ?? { status: 'unavailable', reason: 'The remote follow-up was admitted, but automatic result return to the originating conversation '
                                 + '(including WhatsApp/Teams) is unavailable. Use openLink to inspect its outcome; do not send a duplicate follow-up.' },
                         };
                     } catch (error) {
