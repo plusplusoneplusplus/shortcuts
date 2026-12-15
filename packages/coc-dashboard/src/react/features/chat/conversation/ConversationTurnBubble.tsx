@@ -85,6 +85,7 @@ export {
 } from './markdownHtml';
 import { readQueueImages } from '../../../queue/queueRpc';
 
+const NO_TEXT_RESPONSE = '(No text response)';
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
 function escapeAttr(value: string): string {
@@ -1126,7 +1127,10 @@ function buildAssistantRender(
         }
     }
 
-    if (!hasContent) {
+    // Older replies stored "(No text response)" even when the answer came in a task_complete summary.
+    const answeredByTaskComplete = turn.content === NO_TEXT_RESPONSE
+        && [...callsById.values()].some(call => !call.parentToolCallId && !!getInlineTaskCompleteSummary(call));
+    if (!hasContent && !answeredByTaskComplete) {
         const fallbackHtml = toContentHtml(turn.content || '', wsId, options);
         if (fallbackHtml) {
             chunks.unshift({ kind: 'content', key: 'content-fallback', html: fallbackHtml });

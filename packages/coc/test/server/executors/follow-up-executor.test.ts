@@ -925,6 +925,45 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
+    describe('reply text from a task_complete summary', () => {
+        const taskComplete = (summary: string, status = 'completed') => ({
+            id: 'tc', name: 'task_complete', status, startTime: new Date(), args: { summary }, result: summary,
+        });
+        async function run(id: string, response: string, toolCalls: unknown[], stop = false) {
+            const inFlightTurns = new Map<string, any>();
+            sdkMocks.mockSendMessage.mockImplementation(async () => {
+                if (stop) inFlightTurns.get(id)!.controller.abort();
+                return { success: true, response, toolCalls, sessionId: 'sess-1' };
+            });
+            await store.addProcess(makeProcess({ id }));
+            await makeExecutor(store, { inFlightTurns } as any).executeFollowUp(id, 'msg');
+            return store.processes.get(id)!;
+        }
+
+        it('stores the summary when the reply text is empty', async () => {
+            const updated = await run('tc-empty', '', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('CHERRY');
+            expect(updated.result).toBe('CHERRY');
+        });
+
+        it('keeps the reply text when there is also a summary', async () => {
+            const updated = await run('tc-text', 'Here it is.', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('Here it is.');
+        });
+
+        it('keeps "(No text response)" with no finished summary', async () => {
+            const updated = await run('tc-none', '', [taskComplete('CHERRY', 'failed')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('(No text response)');
+        });
+
+        it('keeps a stopped reply empty', async () => {
+            const updated = await run('tc-stop', '', [taskComplete('CHERRY')], true);
+            const lastTurn = updated.conversationTurns?.at(-1);
+            expect(lastTurn?.content).toBe('');
+            expect(lastTurn?.interrupted).toBe(true);
+        });
+    });
+
     it('keeps a reply stopped before any output as an empty Stopped turn, not an error line', async () => {
         const inFlightTurns = new Map<string, any>();
         sdkMocks.mockSendMessage.mockImplementation(async () => {
