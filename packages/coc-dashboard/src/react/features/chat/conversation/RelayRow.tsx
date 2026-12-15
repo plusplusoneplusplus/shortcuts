@@ -156,7 +156,8 @@ export function RelayRow({ items, wsId, defaultOpen }: { items: RelayItem[]; wsI
                     ))}
                 </span>
                 {lone && items[0].error && (
-                    <span className="flex-shrink-0 text-[#c4314b] dark:text-[#f48771]" data-testid="relay-row-error">
+                    // The error gives way (truncates, full text on hover) instead of widening the row past the chat column.
+                    <span className="min-w-0 truncate text-[#c4314b] dark:text-[#f48771]" title={items[0].error} data-testid="relay-row-error">
                         <span aria-hidden="true">· </span>{items[0].error}
                     </span>
                 )}
