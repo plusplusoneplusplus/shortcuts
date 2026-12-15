@@ -69,3 +69,35 @@ export async function fetchUnseenCount(workspaceId: string, route?: SeenStateRou
     const res = await chatListApi(getCocClientFor(resolveRoute(workspaceId, route).baseUrl)).getUnseenCount(workspaceId);
     return res.unseenCount;
 }
+
+/** How long to gather chat updates before one seen-map reload. */
+export const SEEN_RELOAD_DELAY_MS = 400;
+
+/**
+ * Call `onChange` (at most once per {@link SEEN_RELOAD_DELAY_MS}) when the
+ * server announces an update to a finished chat in `workspaceIds`: read and
+ * unread marks made on another device (the iOS app, another tab) arrive as
+ * such updates, so a listener reloads its seen map. Running chats are left
+ * out: their read state can't change and they update on every streamed step.
+ * Returns the unsubscribe function.
+ */
+export function onFinishedChatUpdates(workspaceIds: ReadonlySet<string>, baseUrl: string | undefined, onChange: () => void): () => void {
+    const eventName = baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const handle = (event: Event) => {
+        const detail = (event as CustomEvent).detail;
+        if (baseUrl && detail?.baseUrl !== baseUrl) return;
+        const message = baseUrl ? detail?.message : detail;
+        if (message?.type !== 'process-updated') return;
+        const process = message.process;
+        if (!process || !workspaceIds.has(process.workspaceId)) return;
+        if (process.status !== 'completed' && process.status !== 'failed') return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { timer = undefined; onChange(); }, SEEN_RELOAD_DELAY_MS);
+    };
+    window.addEventListener(eventName, handle);
+    return () => {
+        window.removeEventListener(eventName, handle);
+        if (timer) clearTimeout(timer);
+    };
+}
