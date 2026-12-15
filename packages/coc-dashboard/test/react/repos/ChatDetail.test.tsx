@@ -3651,7 +3651,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-remote')).toBeTruthy());
             resetCloneRegistryForTests();
             fireEvent.click(screen.getByTestId('remove-pending-pm-remote'));
-            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('/ChatService/DeleteMessage'))).toBe(false);
+            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('.ChatService/DeleteMessage'))).toBe(false);
         });
 
         // Regression: queued-message-survives-chat-switch.

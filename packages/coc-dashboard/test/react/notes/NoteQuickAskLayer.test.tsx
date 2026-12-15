@@ -3,7 +3,7 @@
  * one-shot answer) client half.
  *
  * Wires the shared Quick Ask pill / Cmd+J / popover to a WYSIWYG note text
- * selection and POSTs to the stateless `POST /api/quick-ask/answer` endpoint
+ * selection and asks the stateless Quick Ask (ChatService SendMessage side_note)
  * (no processId, no persistence). These tests mock the selection reader, the
  * feature flag, and `fetchApi`, then drive the pill→input→answer flow.
  */
@@ -37,13 +37,16 @@ vi.mock('../../../src/react/features/chat/quick-ask/quick-ask-selection', () => 
     MIN_SELECTION_CHARS: 2,
     CONTEXT_CHARS: 80,
 }));
-// The layer routes every request through `requestForWorkspace(workspaceId, …)`
-// so it follows the workspace's clone. The adapter below keeps the existing
-// `fetchApiMock(path, opts)` assertions readable; `requestForWorkspaceMock`
-// additionally records the workspace id each call was routed with.
-vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
+// The layer asks over ChatService SendMessage (side_note, no chat) through
+// `quickAskAnswer(workspaceId, ask, options)`. The adapter below records the
+// workspace in `requestForWorkspaceMock` and hands `fetchApiMock(workspaceId,
+// { signal, body })` the ask as JSON, so assertions read the request.
+vi.mock('../../../src/react/features/chat/quick-ask/sideNoteRpc', async importOriginal => ({
     ...await importOriginal<object>(),
-    requestForWorkspace: requestForWorkspaceMock,
+    quickAskAnswer: (workspaceId: string, ask: unknown, options?: { signal?: AbortSignal }) => {
+        requestForWorkspaceMock(workspaceId);
+        return fetchApiMock(workspaceId, { ...options, body: JSON.stringify(ask) });
+    },
 }));
 // AC-03 persistence is exercised end-to-end against a real editor in
 // sidenoteRefPlacement.test.ts; here we only assert the layer WIRES it (calls it
@@ -107,8 +110,6 @@ beforeEach(() => {
     getSelectionMock.mockReturnValue(SELECTION);
     fetchApiMock.mockReset();
     requestForWorkspaceMock.mockReset();
-    requestForWorkspaceMock.mockImplementation(
-        (_workspaceId: unknown, path: string, opts?: RequestInit) => fetchApiMock(path, opts));
     enabledMock.mockReset();
     enabledMock.mockReturnValue(true);
     insertSidenoteRefMock.mockReset();
@@ -234,9 +235,7 @@ describe('NoteQuickAskLayer — AC-01/AC-02 empty vs typed question', () => {
         // AC-02: stateless answer endpoint, never a chat process route.
         expect(fetchApiMock).toHaveBeenCalledTimes(1);
         const [path, opts] = fetchApiMock.mock.calls[0];
-        expect(path).toBe('/api/quick-ask/answer?workspace=ws-1');
-        expect(path).not.toContain('/processes/');
-        expect(opts.method).toBe('POST');
+        expect(path).toBe('ws-1');
         const body = JSON.parse(opts.body);
         // AC-02 grounding: selection ± a bounded window only — NOT the whole note.
         expect(body).toEqual({

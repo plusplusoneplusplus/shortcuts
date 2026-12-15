@@ -201,12 +201,14 @@ export const automationTimestamp = (value: string) => timestampFromDate(new Date
 export interface AutomationCalls {
     listAutomations(req: { projectId?: string; repoId?: string; projectOnly?: boolean; skipLastRun?: boolean }): Promise<{ automations: Automation[] }>;
     getAutomation(req: { id: string; includeEvents?: boolean }): Promise<{ automation?: Automation; eventSource?: RepoEventSource; skippedEvents?: RepoEventSkip[] }>;
-    createAutomation(req: { projectId?: string; repoId?: string; automation: Automation }): Promise<{ automation?: Automation }>;
+    createAutomation(
+        req: { projectId?: string; repoId?: string; automation: Automation; validateOnly?: boolean; refinePrompt?: boolean; refineHint?: string },
+        options?: { signal?: AbortSignal },
+    ): Promise<{ automation?: Automation; rawPrompt?: string }>;
     updateAutomation(req: { automation: Automation; updateMask: { paths: string[] } }): Promise<{ automation?: Automation; apiToken?: string }>;
     deleteAutomation(req: { id: string }): Promise<unknown>;
     runAutomation(req: { id: string; text?: string }): Promise<{ run?: AutomationRun }>;
     listAutomationRuns(req: { id: string }): Promise<{ runs: AutomationRun[] }>;
-    refineAutomationPrompt?(req: { projectId?: string; repoId?: string; prompt: string; hint?: string; model?: string }, options?: { signal?: AbortSignal }): Promise<{ prompt: string; raw: string }>;
 }
 
 /** Project workspaces (`group-…`) scope by project; any other workspace is a repo. */
@@ -296,11 +298,11 @@ export function createScheduleFacade(client: AutomationCalls) {
             request: { instructions: string; hint?: string; model?: string },
             options: { signal?: AbortSignal } = {},
         ): Promise<{ refined: string; raw: string }> {
-            if (!client.refineAutomationPrompt) {throw new ConnectError('prompt refinement is not available', Code.Unimplemented);}
-            const res = await client.refineAutomationPrompt({
-                ...automationScope(workspaceId), prompt: request.instructions, hint: request.hint ?? '', model: request.model ?? '',
+            const res = await client.createAutomation({
+                ...automationScope(workspaceId), validateOnly: true, refinePrompt: true, refineHint: request.hint ?? '',
+                automation: create(AutomationSchema, { action: { kind: AutomationActionKind.PROMPT, prompt: request.instructions, model: request.model ?? '' } }),
             }, options);
-            return { refined: res.prompt, raw: res.raw };
+            return { refined: res.automation?.action?.prompt ?? '', raw: res.rawPrompt ?? '' };
         },
     };
 }

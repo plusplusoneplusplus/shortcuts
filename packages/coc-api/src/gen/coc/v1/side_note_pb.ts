@@ -4,15 +4,13 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/side_note.proto.
  */
 export const file_coc_v1_side_note: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvc2lkZV9ub3RlLnByb3RvEgZjb2MudjEiawoOU2lkZU5vdGVBbmNob3ISFQoNc2VsZWN0ZWRfdGV4dBgBIAEoCRIWCg5jb250ZXh0X2JlZm9yZRgCIAEoCRIVCg1jb250ZXh0X2FmdGVyGAMgASgJEhMKC2ZpbmdlcnByaW50GAQgASgJIkIKDFNpZGVOb3RlVHVybhIVCghxdWVzdGlvbhgBIAEoCUgAiAEBEg4KBmFuc3dlchgCIAEoCUILCglfcXVlc3Rpb24imQIKCFNpZGVOb3RlEgoKAmlkGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSEgoKdHVybl9pbmRleBgDIAEoBRImCgZhbmNob3IYBCABKAsyFi5jb2MudjEuU2lkZU5vdGVBbmNob3ISFQoIcXVlc3Rpb24YBSABKAlIAIgBARIOCgZhbnN3ZXIYBiABKAkSDQoFbGFiZWwYByABKAkSEgoFbW9kZWwYCCABKAlIAYgBARIjCgV0dXJucxgJIAMoCzIULmNvYy52MS5TaWRlTm90ZVR1cm4SLgoKY3JlYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCCwoJX3F1ZXN0aW9uQggKBl9tb2RlbCI9ChRMaXN0U2lkZU5vdGVzUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCSI9ChVMaXN0U2lkZU5vdGVzUmVzcG9uc2USJAoKc2lkZV9ub3RlcxgBIAMoCzIQLmNvYy52MS5TaWRlTm90ZSKeAQoVQ3JlYXRlU2lkZU5vdGVSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEhIKCnR1cm5faW5kZXgYAyABKAUSJgoGYW5jaG9yGAQgASgLMhYuY29jLnYxLlNpZGVOb3RlQW5jaG9yEhUKCHF1ZXN0aW9uGAUgASgJSACIAQFCCwoJX3F1ZXN0aW9uIj0KFkNyZWF0ZVNpZGVOb3RlUmVzcG9uc2USIwoJc2lkZV9ub3RlGAEgASgLMhAuY29jLnYxLlNpZGVOb3RlImUKFFJlcGx5U2lkZU5vdGVSZXF1ZXN0Eg8KB2NoYXRfaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEhQKDHNpZGVfbm90ZV9pZBgDIAEoCRIQCghxdWVzdGlvbhgEIAEoCSI8ChVSZXBseVNpZGVOb3RlUmVzcG9uc2USIwoJc2lkZV9ub3RlGAEgASgLMhAuY29jLnYxLlNpZGVOb3RlIlQKFURlbGV0ZVNpZGVOb3RlUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIUCgxzaWRlX25vdGVfaWQYAyABKAkiGAoWRGVsZXRlU2lkZU5vdGVSZXNwb25zZSLHAQoPUXVpY2tBc2tSZXF1ZXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1zZWxlY3RlZF90ZXh0GAIgASgJEhYKDmNvbnRleHRfYmVmb3JlGAMgASgJEhUKDWNvbnRleHRfYWZ0ZXIYBCABKAkSFQoIcXVlc3Rpb24YBSABKAlIAIgBARIlCgdoaXN0b3J5GAYgAygLMhQuY29jLnYxLlNpZGVOb3RlVHVybhINCgVpbWFnZRgHIAEoCUILCglfcXVlc3Rpb24iRgoQUXVpY2tBc2tSZXNwb25zZRIOCgZhbnN3ZXIYASABKAkSDQoFbW9kZWwYAiABKAkSEwoLdXNlZF92aXNpb24YAyABKAhiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvc2lkZV9ub3RlLnByb3RvEgZjb2MudjEiawoOU2lkZU5vdGVBbmNob3ISFQoNc2VsZWN0ZWRfdGV4dBgBIAEoCRIWCg5jb250ZXh0X2JlZm9yZRgCIAEoCRIVCg1jb250ZXh0X2FmdGVyGAMgASgJEhMKC2ZpbmdlcnByaW50GAQgASgJIkIKDFNpZGVOb3RlVHVybhIVCghxdWVzdGlvbhgBIAEoCUgAiAEBEg4KBmFuc3dlchgCIAEoCUILCglfcXVlc3Rpb24i0QEKCFNpZGVOb3RlEhIKCnR1cm5faW5kZXgYASABKAUSJgoGYW5jaG9yGAIgASgLMhYuY29jLnYxLlNpZGVOb3RlQW5jaG9yEhUKCHF1ZXN0aW9uGAMgASgJSACIAQESDQoFbGFiZWwYBCABKAkSEgoFbW9kZWwYBSABKAlIAYgBARIjCgV0dXJucxgGIAMoCzIULmNvYy52MS5TaWRlTm90ZVR1cm4SEwoLdXNlZF92aXNpb24YByABKAhCCwoJX3F1ZXN0aW9uQggKBl9tb2RlbCKZAQoPU2lkZU5vdGVSZXF1ZXN0EhQKDHNpZGVfbm90ZV9pZBgBIAEoCRISCgp0dXJuX2luZGV4GAIgASgFEiYKBmFuY2hvchgDIAEoCzIWLmNvYy52MS5TaWRlTm90ZUFuY2hvchIlCgdoaXN0b3J5GAQgAygLMhQuY29jLnYxLlNpZGVOb3RlVHVybhINCgVpbWFnZRgFIAEoCWIGcHJvdG8z");
 
 /**
  * Where the selection sits in the turn, kept for fuzzy relocation.
@@ -55,7 +53,7 @@ export const SideNoteAnchorSchema: GenMessage<SideNoteAnchor> = /*@__PURE__*/
   messageDesc(file_coc_v1_side_note, 0);
 
 /**
- * One question and answer of a side-note thread or a QuickAsk history.
+ * One question and answer of a side note thread or a Quick Ask history.
  *
  * @generated from message coc.v1.SideNoteTurn
  */
@@ -83,67 +81,55 @@ export const SideNoteTurnSchema: GenMessage<SideNoteTurn> = /*@__PURE__*/
   messageDesc(file_coc_v1_side_note, 1);
 
 /**
+ * Message.side_note: what a ROLE_SIDE_NOTE message is about. The message's
+ * text part is the first answer (Markdown).
+ *
  * @generated from message coc.v1.SideNote
  */
 export type SideNote = Message<"coc.v1.SideNote"> & {
   /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * @generated from field: string chat_id = 2;
-   */
-  chatId: string;
-
-  /**
    * Index of the assistant turn the selection is in.
    *
-   * @generated from field: int32 turn_index = 3;
+   * @generated from field: int32 turn_index = 1;
    */
   turnIndex: number;
 
   /**
-   * @generated from field: coc.v1.SideNoteAnchor anchor = 4;
+   * @generated from field: coc.v1.SideNoteAnchor anchor = 2;
    */
   anchor?: SideNoteAnchor | undefined;
 
   /**
-   * @generated from field: optional string question = 5;
+   * @generated from field: optional string question = 3;
    */
   question?: string | undefined;
 
   /**
-   * Markdown answer of the first turn.
-   *
-   * @generated from field: string answer = 6;
-   */
-  answer: string;
-
-  /**
    * Chip label: the start of the selection.
    *
-   * @generated from field: string label = 7;
+   * @generated from field: string label = 4;
    */
   label: string;
 
   /**
-   * @generated from field: optional string model = 8;
+   * @generated from field: optional string model = 5;
    */
   model?: string | undefined;
 
   /**
    * The whole thread once a follow-up was answered; turn 0 mirrors
-   * question/answer. Empty means a single turn.
+   * question and the message text. Empty means a single turn.
    *
-   * @generated from field: repeated coc.v1.SideNoteTurn turns = 9;
+   * @generated from field: repeated coc.v1.SideNoteTurn turns = 6;
    */
   turns: SideNoteTurn[];
 
   /**
-   * @generated from field: google.protobuf.Timestamp created_at = 10;
+   * Quick Ask on an image crop: a vision model answered.
+   *
+   * @generated from field: bool used_vision = 7;
    */
-  createdAt?: Timestamp | undefined;
+  usedVision: boolean;
 };
 
 /**
@@ -154,273 +140,51 @@ export const SideNoteSchema: GenMessage<SideNote> = /*@__PURE__*/
   messageDesc(file_coc_v1_side_note, 2);
 
 /**
- * @generated from message coc.v1.ListSideNotesRequest
- */
-export type ListSideNotesRequest = Message<"coc.v1.ListSideNotesRequest"> & {
-  /**
-   * @generated from field: string chat_id = 1;
-   */
-  chatId: string;
-
-  /**
-   * @generated from field: string workspace_id = 2;
-   */
-  workspaceId: string;
-};
-
-/**
- * Describes the message coc.v1.ListSideNotesRequest.
- * Use `create(ListSideNotesRequestSchema)` to create a new message.
- */
-export const ListSideNotesRequestSchema: GenMessage<ListSideNotesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 3);
-
-/**
- * @generated from message coc.v1.ListSideNotesResponse
- */
-export type ListSideNotesResponse = Message<"coc.v1.ListSideNotesResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.SideNote side_notes = 1;
-   */
-  sideNotes: SideNote[];
-};
-
-/**
- * Describes the message coc.v1.ListSideNotesResponse.
- * Use `create(ListSideNotesResponseSchema)` to create a new message.
- */
-export const ListSideNotesResponseSchema: GenMessage<ListSideNotesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 4);
-
-/**
- * CreateSideNote runs the lookup and saves the answer.
+ * SendMessageRequest.side_note: ask about a selection instead of sending into
+ * the conversation. SendMessageRequest.text is the question (blank asks for a
+ * brief explanation); workspace_id is required.
  *
- * @generated from message coc.v1.CreateSideNoteRequest
+ * @generated from message coc.v1.SideNoteRequest
  */
-export type CreateSideNoteRequest = Message<"coc.v1.CreateSideNoteRequest"> & {
+export type SideNoteRequest = Message<"coc.v1.SideNoteRequest"> & {
   /**
-   * @generated from field: string chat_id = 1;
+   * Follow-up in this saved side note's thread (ResourceExhausted once it has
+   * 10 turns); the fields below are ignored.
+   *
+   * @generated from field: string side_note_id = 1;
    */
-  chatId: string;
+  sideNoteId: string;
 
   /**
-   * @generated from field: string workspace_id = 2;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: int32 turn_index = 3;
+   * @generated from field: int32 turn_index = 2;
    */
   turnIndex: number;
 
   /**
-   * @generated from field: coc.v1.SideNoteAnchor anchor = 4;
+   * @generated from field: coc.v1.SideNoteAnchor anchor = 3;
    */
   anchor?: SideNoteAnchor | undefined;
 
   /**
-   * Unset or blank asks for a brief explanation of the selection.
+   * Quick Ask (no chat_id) only: earlier turns, at most the last 10 used.
    *
-   * @generated from field: optional string question = 5;
-   */
-  question?: string | undefined;
-};
-
-/**
- * Describes the message coc.v1.CreateSideNoteRequest.
- * Use `create(CreateSideNoteRequestSchema)` to create a new message.
- */
-export const CreateSideNoteRequestSchema: GenMessage<CreateSideNoteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 5);
-
-/**
- * @generated from message coc.v1.CreateSideNoteResponse
- */
-export type CreateSideNoteResponse = Message<"coc.v1.CreateSideNoteResponse"> & {
-  /**
-   * @generated from field: coc.v1.SideNote side_note = 1;
-   */
-  sideNote?: SideNote | undefined;
-};
-
-/**
- * Describes the message coc.v1.CreateSideNoteResponse.
- * Use `create(CreateSideNoteResponseSchema)` to create a new message.
- */
-export const CreateSideNoteResponseSchema: GenMessage<CreateSideNoteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 6);
-
-/**
- * ReplySideNote answers a follow-up question with the saved thread as history
- * and appends the turn. ResourceExhausted once the thread has 10 turns.
- *
- * @generated from message coc.v1.ReplySideNoteRequest
- */
-export type ReplySideNoteRequest = Message<"coc.v1.ReplySideNoteRequest"> & {
-  /**
-   * @generated from field: string chat_id = 1;
-   */
-  chatId: string;
-
-  /**
-   * @generated from field: string workspace_id = 2;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string side_note_id = 3;
-   */
-  sideNoteId: string;
-
-  /**
-   * @generated from field: string question = 4;
-   */
-  question: string;
-};
-
-/**
- * Describes the message coc.v1.ReplySideNoteRequest.
- * Use `create(ReplySideNoteRequestSchema)` to create a new message.
- */
-export const ReplySideNoteRequestSchema: GenMessage<ReplySideNoteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 7);
-
-/**
- * @generated from message coc.v1.ReplySideNoteResponse
- */
-export type ReplySideNoteResponse = Message<"coc.v1.ReplySideNoteResponse"> & {
-  /**
-   * @generated from field: coc.v1.SideNote side_note = 1;
-   */
-  sideNote?: SideNote | undefined;
-};
-
-/**
- * Describes the message coc.v1.ReplySideNoteResponse.
- * Use `create(ReplySideNoteResponseSchema)` to create a new message.
- */
-export const ReplySideNoteResponseSchema: GenMessage<ReplySideNoteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 8);
-
-/**
- * @generated from message coc.v1.DeleteSideNoteRequest
- */
-export type DeleteSideNoteRequest = Message<"coc.v1.DeleteSideNoteRequest"> & {
-  /**
-   * @generated from field: string chat_id = 1;
-   */
-  chatId: string;
-
-  /**
-   * @generated from field: string workspace_id = 2;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string side_note_id = 3;
-   */
-  sideNoteId: string;
-};
-
-/**
- * Describes the message coc.v1.DeleteSideNoteRequest.
- * Use `create(DeleteSideNoteRequestSchema)` to create a new message.
- */
-export const DeleteSideNoteRequestSchema: GenMessage<DeleteSideNoteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 9);
-
-/**
- * @generated from message coc.v1.DeleteSideNoteResponse
- */
-export type DeleteSideNoteResponse = Message<"coc.v1.DeleteSideNoteResponse"> & {
-};
-
-/**
- * Describes the message coc.v1.DeleteSideNoteResponse.
- * Use `create(DeleteSideNoteResponseSchema)` to create a new message.
- */
-export const DeleteSideNoteResponseSchema: GenMessage<DeleteSideNoteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 10);
-
-/**
- * QuickAsk is the same grounded lookup for a note or PDF selection, with no
- * chat and nothing saved. The client sends the earlier turns as history.
- *
- * @generated from message coc.v1.QuickAskRequest
- */
-export type QuickAskRequest = Message<"coc.v1.QuickAskRequest"> & {
-  /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string selected_text = 2;
-   */
-  selectedText: string;
-
-  /**
-   * @generated from field: string context_before = 3;
-   */
-  contextBefore: string;
-
-  /**
-   * @generated from field: string context_after = 4;
-   */
-  contextAfter: string;
-
-  /**
-   * @generated from field: optional string question = 5;
-   */
-  question?: string | undefined;
-
-  /**
-   * At most the last 10 turns are used.
-   *
-   * @generated from field: repeated coc.v1.SideNoteTurn history = 6;
+   * @generated from field: repeated coc.v1.SideNoteTurn history = 4;
    */
   history: SideNoteTurn[];
 
   /**
-   * A base64 image data URL of a region crop: a vision model reads it, and
-   * selected_text may be empty.
+   * Quick Ask only: a base64 image data URL of a region crop; a vision model
+   * reads it and anchor.selected_text may be empty.
    *
-   * @generated from field: string image = 7;
+   * @generated from field: string image = 5;
    */
   image: string;
 };
 
 /**
- * Describes the message coc.v1.QuickAskRequest.
- * Use `create(QuickAskRequestSchema)` to create a new message.
+ * Describes the message coc.v1.SideNoteRequest.
+ * Use `create(SideNoteRequestSchema)` to create a new message.
  */
-export const QuickAskRequestSchema: GenMessage<QuickAskRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 11);
-
-/**
- * @generated from message coc.v1.QuickAskResponse
- */
-export type QuickAskResponse = Message<"coc.v1.QuickAskResponse"> & {
-  /**
-   * @generated from field: string answer = 1;
-   */
-  answer: string;
-
-  /**
-   * @generated from field: string model = 2;
-   */
-  model: string;
-
-  /**
-   * @generated from field: bool used_vision = 3;
-   */
-  usedVision: boolean;
-};
-
-/**
- * Describes the message coc.v1.QuickAskResponse.
- * Use `create(QuickAskResponseSchema)` to create a new message.
- */
-export const QuickAskResponseSchema: GenMessage<QuickAskResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_side_note, 12);
+export const SideNoteRequestSchema: GenMessage<SideNoteRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_side_note, 3);
 

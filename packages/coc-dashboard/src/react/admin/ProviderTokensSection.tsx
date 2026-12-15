@@ -1,6 +1,6 @@
 /**
  * ProviderTokensSection — Admin panel card for the Azure DevOps organization
- * and the Tavily key over SettingService (Get/UpdateIntegrationCredentials; the
+ * and the Tavily key over SettingService ("integrations.*" settings; the
  * key is never read back). GitHub accounts live in AccountsSection.
  */
 
