@@ -6,7 +6,6 @@ import {
   EventsClient,
   NotesClient,
   ProcessesClient,
-  PullRequestsClient,
   QueueClient,
   WorkspacesClient,
   type CocEventSource,
@@ -92,7 +91,6 @@ describe('CocClient integration wiring', () => {
 
     expect(client.notes).toBeInstanceOf(NotesClient);
     expect(client.processes).toBeInstanceOf(ProcessesClient);
-    expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
     expect(client.queue).toBeInstanceOf(QueueClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
@@ -109,7 +107,6 @@ describe('CocClient integration wiring', () => {
     const httpDomains = [
       client.notes,
       client.processes,
-      client.pullRequests,
       client.queue,
       client.workspaces,
     ];
@@ -123,7 +120,6 @@ describe('CocClient integration wiring', () => {
     await client.request('/health');
     await client.notes.listRoots('repo-a');
     await client.processes.list();
-    await client.pullRequests.getProviderConfig();
     await client.queue.enqueue({ type: 'chat', payload: {} });
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
@@ -132,7 +128,6 @@ describe('CocClient integration wiring', () => {
       '/health',
       '/workspaces/repo-a/notes/roots',
       '/processes',
-      '/providers/config',
       '/queue',
       '/workspaces',
       '/direct',
@@ -368,7 +363,6 @@ function typeCheckPublicSurface(): string {
       type GitCommit,
       type GlobalPreferences,
       type HealthResponse,
-      type MemoryConfig,
       type ModelInfo,
       type NormalizedCocClientOptions,
       type ProcessStreamOptions,
@@ -424,7 +418,6 @@ function typeCheckPublicSurface(): string {
       nativeFileIndex: { loaded: true },
       nativeNotesIndex: { loaded: true },
     };
-    const memoryConfig: MemoryConfig = { storageDir: 'C:\\\\memory', backend: 'file' };
     const model: ModelInfo = { id: 'gpt-test', enabled: true };
     const process: AIProcess = {
       id: 'proc-1',
@@ -488,7 +481,6 @@ function typeCheckPublicSurface(): string {
       commit,
       branchRange,
       health,
-      memoryConfig,
       model,
       process,
       workspace,

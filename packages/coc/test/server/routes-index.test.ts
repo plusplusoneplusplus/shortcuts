@@ -743,8 +743,8 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);
         // Terminals are RPC-only (ServerService); the WebSocket stays.
         expect(patterns.some(p => p.includes('/terminals'))).toBe(false);
-        // Memory
-        expect(patterns.some(p => p.includes('/api/memory'))).toBe(true);
+        // Memory config was removed.
+        expect(patterns.some(p => p.includes('/api/memory'))).toBe(false);
     });
 
     it('does not mutate the opts object', () => {

@@ -3,10 +3,11 @@
  *
  * Bootstrap config comes from window.__DASHBOARD_CONFIG__ (set by the HTML
  * template).  Feature flags are refreshed at page load from the
- * GET /api/config/runtime endpoint so that admin config changes take effect
+ * server's runtime config (ServerService.GetServer, Server.features) so admin changes take effect
  * on refresh without a server restart.
  */
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { fetchRuntimeConfig } from '../api/runtimeConfig';
 
 interface DashboardConfig {
     apiBasePath: string;
@@ -14,7 +15,7 @@ interface DashboardConfig {
     hostname?: string;
     /**
      * Raw feature-flag map as embedded by the server / returned by
-     * GET /api/config/runtime. Flags are flattened onto this object on read,
+     * the runtime config (Server.features). Flags are flattened onto this object on read,
      * so new registry-driven flags need no per-flag plumbing here — read them
      * with isFeatureEnabled()/getFeatureValue() or add a typed accessor below.
      */
@@ -79,12 +80,12 @@ interface DashboardConfig {
     chatPadEnabled?: boolean;
     /**
      * Whether opt-in Git worktree execution is enabled (feature flag). Doubles
-     * as the target-server capability signal exposed via GET /api/config/runtime.
+     * as the target-server capability signal in the runtime config (Server.features).
      */
     gitWorktreeExecutionEnabled?: boolean;
     /**
      * Whether the chat Style selector is enabled (feature flag). Doubles as the
-     * target-server capability signal exposed via GET /api/config/runtime.
+     * target-server capability signal in the runtime config (Server.features).
      */
     chatStyleSelectorEnabled?: boolean;
     /** Whether idle follow-ups may select a different concrete provider. */
@@ -203,7 +204,7 @@ export function getFeatureValue(flag: string): unknown {
 }
 
 /**
- * Fetch fresh feature flags from GET /api/config/runtime and merge them
+ * Fetch fresh feature flags (fetchRuntimeConfig) and merge them
  * into the active config.  Called once on page load from App initialization.
  * Non-fatal: if the endpoint fails, the SPA falls back to bootstrap config.
  */
@@ -224,9 +225,7 @@ async function _doLoadRuntimeConfig(): Promise<void> {
 async function _fetchAndApplyRuntimeConfig(apiBase: string): Promise<void> {
     try {
         const bootstrap = getBootstrapConfig();
-        const resp = await fetch(`${apiBase}/config/runtime`);
-        if (!resp.ok) return;
-        const data = await resp.json();
+        const data = await fetchRuntimeConfig({ apiBase });
         if (!data || typeof data !== 'object' || !data.features) return;
 
         // Merge runtime features into the active config, preserving

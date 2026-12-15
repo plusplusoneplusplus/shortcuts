@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
 
-const { saveProviderConfig } = vi.hoisted(() => ({
-    saveProviderConfig: vi.fn(),
+const { addGitHubToken, saveAdoOrgUrl } = vi.hoisted(() => ({
+    addGitHubToken: vi.fn(),
+    saveAdoOrgUrl: vi.fn(),
 }));
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        agentProviders: {
-            listModels: vi.fn().mockResolvedValue({ models: [] }),
-        },
-        pullRequests: {
-            saveProviderConfig,
-        },
-    }),
+    getSpaCocClient: () => ({ options: {} }),
+}));
+vi.mock('../../../../src/react/admin/accounts/accountsApi', () => ({
+    accountsApi: () => ({ addGitHubToken }),
+}));
+vi.mock('../../../../src/react/api/integrations', () => ({
+    integrationCredentialsApi: () => ({ saveAdoOrgUrl }),
 }));
 
 async function renderPanel(props: { detected?: 'GitHub' | 'ADO' | string | null; remoteUrl?: string; onConfigured?: () => void } = {}) {
@@ -36,7 +36,8 @@ async function renderPanel(props: { detected?: 'GitHub' | 'ADO' | string | null;
 beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
-    saveProviderConfig.mockResolvedValue(undefined);
+    addGitHubToken.mockResolvedValue({ id: 'github:github.com:me' });
+    saveAdoOrgUrl.mockResolvedValue({ adoOrgUrl: 'https://dev.azure.com/myorg', hasTavilyApiKey: false });
     vi.useRealTimers();
 });
 
@@ -101,25 +102,25 @@ describe('save button disabled state', () => {
 // ── Successful save ────────────────────────────────────────────────────────────
 
 describe('successful save', () => {
-    it('saves GitHub provider config through the typed pull requests client', async () => {
+    it('adds a GitHub token as a connected account', async () => {
         await act(async () => { await renderPanel({ detected: 'GitHub' }); });
 
         fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'ghp_tok' } });
         await act(async () => { fireEvent.click(screen.getByTestId('save-button')); });
 
-        await waitFor(() => expect(saveProviderConfig).toHaveBeenCalledWith({ github: { token: 'ghp_tok' } }));
+        await waitFor(() => expect(addGitHubToken).toHaveBeenCalledWith('ghp_tok'));
+        expect(saveAdoOrgUrl).not.toHaveBeenCalled();
     });
 
-    it('saves ADO provider config through the typed pull requests client', async () => {
+    it('saves the ADO organization URL', async () => {
         await act(async () => { await renderPanel({ detected: 'ADO' }); });
 
         fireEvent.change(screen.getByTestId('org-url-input'), { target: { value: 'https://dev.azure.com/myorg' } });
         fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'my-pat' } });
         await act(async () => { fireEvent.click(screen.getByTestId('save-button')); });
 
-        await waitFor(() => expect(saveProviderConfig).toHaveBeenCalledWith({
-            ado: { token: 'my-pat', orgUrl: 'https://dev.azure.com/myorg' },
-        }));
+        await waitFor(() => expect(saveAdoOrgUrl).toHaveBeenCalledWith('https://dev.azure.com/myorg'));
+        expect(addGitHubToken).not.toHaveBeenCalled();
     });
 
     it('preserves server-side ADO org URL validation by saving an empty org URL when only token is entered', async () => {
@@ -128,9 +129,7 @@ describe('successful save', () => {
         fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'my-pat' } });
         await act(async () => { fireEvent.click(screen.getByTestId('save-button')); });
 
-        await waitFor(() => expect(saveProviderConfig).toHaveBeenCalledWith({
-            ado: { token: 'my-pat', orgUrl: '' },
-        }));
+        await waitFor(() => expect(saveAdoOrgUrl).toHaveBeenCalledWith(''));
     });
 
     it('shows success message after save', async () => {
@@ -159,28 +158,18 @@ describe('successful save', () => {
 
 describe('failed save', () => {
     it('displays inline error message on failed save', async () => {
-        saveProviderConfig.mockRejectedValue(new CocApiError({
-            status: 400,
-            statusText: 'Bad Request',
-            url: '/providers/config',
-            message: 'ado.orgUrl must be a non-empty string',
-        }));
+        addGitHubToken.mockRejectedValue(new ConnectError('GitHub rejected the token', Code.InvalidArgument));
         await act(async () => { await renderPanel({ detected: 'GitHub' }); });
 
         fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'bad-token' } });
         await act(async () => { fireEvent.click(screen.getByTestId('save-button')); });
 
         await waitFor(() => expect(screen.getByTestId('save-error')).toBeInTheDocument());
-        expect(screen.getByText(/Error:.*ado\.orgUrl must be a non-empty string/)).toBeInTheDocument();
+        expect(screen.getByText(/Error:.*GitHub rejected the token/)).toBeInTheDocument();
     });
 
     it('does not call onConfigured on failed save', async () => {
-        saveProviderConfig.mockRejectedValue(new CocApiError({
-            status: 401,
-            statusText: 'Unauthorized',
-            url: '/providers/config',
-            message: 'Unauthorized',
-        }));
+        addGitHubToken.mockRejectedValue(new ConnectError('Unauthorized', Code.Unavailable));
         const { onConfigured } = await act(async () => renderPanel({ detected: 'GitHub' }));
 
         fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'bad-token' } });

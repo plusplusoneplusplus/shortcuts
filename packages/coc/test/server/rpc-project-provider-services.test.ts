@@ -74,6 +74,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
                     loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
                 },
                 getDefaultProvider: () => 'copilot',
+                checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'Claude SDK is not installed.' } }),
             });
         });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
@@ -247,5 +248,15 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect(copilot.models.length).toBeGreaterThan(0);
         expect(copilot.models.every(m => m.id && m.name)).toBe(true);
         expect(providers[1]).toMatchObject({ available: false, unavailableReason: 'Codex SDK is not installed.', models: [] });
+    });
+
+    it('checks every SDK, turned-off providers too, only when asked', async () => {
+        const plain = await client(ProviderService).listProviders({ includeDisabled: true, statusOnly: true });
+        expect(plain.providers.every(p => !p.sdkAvailable && !p.sdkError)).toBe(true);
+        const { providers } = await client(ProviderService).listProviders({ includeDisabled: true, statusOnly: true, checkSdk: true });
+        const byId = Object.fromEntries(providers.map(p => [p.id, p]));
+        expect(byId.copilot).toMatchObject({ sdkAvailable: true, sdkError: '' });
+        expect(byId.claude).toMatchObject({ enabled: false, sdkAvailable: false, sdkError: 'Claude SDK is not installed.' });
+        expect(byId.codex).toMatchObject({ sdkAvailable: false, sdkError: '' });
     });
 });

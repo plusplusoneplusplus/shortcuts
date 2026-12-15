@@ -7,7 +7,6 @@
  */
 
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { CLIConfig, QueuePersistence } from '../storage/export-import-types';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
@@ -40,8 +39,6 @@ export interface AdminRouteOptions {
     runtimeConfigService?: RuntimeConfigService;
     /** Exit code to use for restart (injected to avoid circular import). Defaults to 75. */
     restartExitCode?: number;
-    /** SDK service registry for per-provider availability checks. */
-    sdkServiceRegistry?: SDKServiceRegistry;
     /** Override token TTL in ms (for testing). Defaults to TOKEN_EXPIRY_MS (5 min). */
     tokenTtlMs?: number;
 }

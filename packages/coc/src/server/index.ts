@@ -927,7 +927,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         resolveAiServiceForProvider,
         cronEmit: cronInfra?.emit,
         hostname: os.hostname(),
-        bindAddress: host,
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
@@ -1056,6 +1055,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
             dashboardBuild: getDashboardBuildId,
             chatCount: () => store.getProcessCount(),
+            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+            bindAddress: host,
         },
         devices: {
             getPort: () => Number(new URL(localBaseUrl).port) || port,

@@ -37,6 +37,10 @@ export class RestAgentProvidersClient {
     return this.transport.request<AgentProvidersResponse>('/agent-providers');
   }
 
+  sdkAvailability(): Promise<Record<string, { available: boolean; error?: string }>> {
+    return this.transport.request<Record<string, { available: boolean; error?: string }>>('/admin/providers/availability');
+  }
+
   /**
    * Returns the current SDK install status for the given optional provider
    * ('codex' or 'claude').
