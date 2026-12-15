@@ -727,8 +727,6 @@ describe('registerAllRoutes', () => {
 
         // Processes
         expect(patterns.some(p => p.includes('/api/processes'))).toBe(true);
-        // Queue
-        expect(patterns.some(p => p.includes('/provider'))).toBe(true);
         // Schedules (nested under /api/workspaces/:id/schedules)
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
         // Tasks (nested under /api/workspaces/:id/tasks)

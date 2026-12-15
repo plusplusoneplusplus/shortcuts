@@ -1,4 +1,3 @@
-import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,15 +13,14 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async importOriginal => ({
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../../src/server/queue/sqlite-queue-persistence';
 import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
-import { createRouter } from '../../src/server/shared/router';
+import { QueueOpError, type QueueOps } from '../../src/server/queue/queue-ops';
 import type { Route } from '../../src/server/types';
 
 describe('queued job provider', () => {
     let bridge: MultiRepoQueueRouter;
-    let server: http.Server;
+    let ops: QueueOps;
     let db: NativeDatabase;
     let persistence: SqliteQueuePersistence;
-    let baseUrl: string;
     let auto: boolean;
     let validate: ReturnType<typeof vi.fn>;
     let manager: ReturnType<MultiRepoQueueRouter['getManagerByRepoId']>;
@@ -49,26 +47,27 @@ describe('queued job provider', () => {
             config: { model: 'old-model', reasoningEffort: 'high', timeoutMs: 1234, afterEffortTier: 'medium' },
         });
         const routes: Route[] = [];
-        registerQueueRoutes(routes, bridge, undefined, undefined, {
+        ops = registerQueueRoutes(routes, bridge, undefined, undefined, {
             getDefaultProvider: () => 'copilot', isAutoProviderRoutingActive: () => auto,
             validateProvider: provider => validate(provider),
             getEffortTiersForProvider: () => ({ medium: { model: 'gpt-6.1-sol', reasoningEffort: 'medium' } }) as any,
         });
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
     });
     afterEach(async () => {
-        await new Promise<void>(resolve => server.close(() => resolve()));
         persistence.dispose();
         bridge.dispose();
         db.close();
     });
-    async function request(provider?: unknown, workspace = 'owner', id = 'job') {
-        const response = await fetch(`${baseUrl}/api/queue/${id}/provider?workspace=${workspace}`, {
-            ...(provider !== undefined ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider }) } : {}),
-        });
-        return { status: response.status, body: await response.json() as any };
+    /** GetChat include_queue_providers (no provider) or UpdateChat queue.provider, as status + body. */
+    async function request(provider?: unknown, id = 'job'): Promise<{ status: number; body: any }> {
+        try {
+            return provider === undefined
+                ? { status: 200, body: { providers: await ops.providerChoices(id) } }
+                : { status: 200, body: await ops.setProvider(id, provider as string) };
+        } catch (error) {
+            if (error instanceof QueueOpError) {return { status: error.status, body: { error: error.message } };}
+            throw error;
+        }
     }
 
     it('offers enabled, available providers and Auto from the owning server', async () => {
@@ -79,7 +78,7 @@ describe('queued job provider', () => {
     it('persists provider and remapped tier, preserves payload, and executes the updated task', async () => {
         const changed = vi.fn();
         bridge.on('queueChange', changed);
-        const result = await request('codex', 'owner', 'queue_job');
+        const result = await request('codex');
         expect(result.status).toBe(200);
         expect(result.body.task).toMatchObject({ provider: 'codex', config: { model: 'gpt-6.1-sol', reasoningEffort: 'medium', afterEffortTier: 'medium', timeoutMs: 1234 }, payload: { prompt: 'Do the task', context: { files: ['plan.md'] } } });
         expect(result.body.task.payload.model).toBeUndefined();
@@ -131,10 +130,9 @@ describe('queued job provider', () => {
         auto = false;
         expect((await request('auto')).status).toBe(400);
     });
-    it('requires the exact workspace and never searches other queues', async () => {
-        expect((await request('codex', 'other')).status).toBe(404);
+    it('answers 404 for a task no queue holds', async () => {
         expect((await request('codex', 'missing')).status).toBe(404);
-        expect((await fetch(`${baseUrl}/api/queue/job/provider`, { method: 'PATCH' })).status).toBe(400);
+        expect((await request(undefined, 'missing')).status).toBe(404);
     });
     it.each(['running', 'completed', 'cancelled'])('rejects %s jobs', async status => {
         manager!.updateTask('job', { status: status as any });

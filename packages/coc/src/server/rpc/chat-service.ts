@@ -744,7 +744,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return { chat: create(ChatSchema, { id: req.id, queue: queueTaskFromRow(detail.task) }) };
             }
             const chat = res.chat;
-            if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt)) {
+            if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt || req.includeQueueProviders)) {
                 // The list row is a summary; the detail read carries payload and config (and
                 // rebuilds a finished task from its stored record).
                 if (req.includeQueueTask) {
@@ -753,6 +753,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
                 if (chat.queue && req.includeQueueImages) {chat.queue.images = (await queueCall(() => queueOps().images(taskId))).images;}
                 if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = await queueCall(() => queueOps().resolvedPrompt(taskId)) as JsonObject;}
+                if (chat.queue && req.includeQueueProviders) {chat.queue.providerChoices = await queueCall(() => queueOps().providerChoices(taskId));}
             }
             return res;
         },

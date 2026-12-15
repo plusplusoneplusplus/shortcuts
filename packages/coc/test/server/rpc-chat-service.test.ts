@@ -256,6 +256,9 @@ describe('Connect RPC: ChatService', () => {
                 task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
                 cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
                 create: async (body: unknown) => { enqueued.push(body); return { task: { id: 'task-9' } }; },
+                detail: async (id: string) => QUEUED_TASKS.has(id) ? { task: { id, type: 'chat', status: 'queued' } } : undefined,
+                providerChoices: async (id: string) => { queueCalls.push(['providerChoices', id]); return ['auto', 'codex']; },
+                setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
@@ -413,6 +416,15 @@ describe('Connect RPC: ChatService', () => {
         expect(chat).toMatchObject({ id: 'queue_task-5', state: ChatState.IDLE });
         addProcess({ id: 'g3', workspaceId: GLOBAL, status: 'cancelled', activityAt: '2026-12-12T22:00:00Z' });
         expect((await chats().getChat({ id: 'g3' })).chat?.state).toBe(ChatState.IDLE);
+    });
+
+    it('reads and changes a queued chat\'s provider', async () => {
+        const { chat } = await chats().getChat({ id: 'queue_task-5', includeQueueProviders: true });
+        expect(chat?.queue?.providerChoices).toEqual(['auto', 'codex']);
+        await chats().updateChat({ chat: { id: 'queue_task-5', queue: { provider: 'codex' } }, updateMask: { paths: ['queue.provider'] } });
+        expect(queueCalls).toEqual([['providerChoices', 'task-5'], ['setProvider', 'task-5', 'codex']]);
+        await expect(chats().updateChat({ chat: { id: 'queue_task-5', queue: {} }, updateMask: { paths: ['queue.provider'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('reports the model a chat last ran on when it was started without one', async () => {

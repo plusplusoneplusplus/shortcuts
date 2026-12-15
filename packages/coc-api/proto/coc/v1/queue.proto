@@ -55,6 +55,14 @@ message QueueTask {
   // with, in the old REST shape (taskId, type, planFilePath,
   // planFileContent, promptFilePath, promptFileContent, resolvedPrompt).
   google.protobuf.Struct resolved_prompt = 15;
+  // A queued independent Ask/Autopilot chat's provider: "auto", a provider
+  // id, or empty for the default. Written with UpdateChat mask
+  // "queue.provider"; reads leave it empty (details.payload carries it).
+  string provider = 16;
+  // Only on GetChat with include_queue_providers: the providers this queued
+  // chat can switch to ("auto" first when auto routing is on). Fails with
+  // FailedPrecondition once the chat no longer waits as an independent chat.
+  repeated string provider_choices = 17;
 }
 
 // A stop line in the queue: the queue pauses when it reaches it.
