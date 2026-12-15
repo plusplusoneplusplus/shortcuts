@@ -476,13 +476,20 @@ it('closing tier configuration with Escape keeps the underlying modal and draft'
 
 describe('browser approved sites exact machine ownership', () => {
     it('routes list, add and removal only to the selected server with duplicate machine labels', async () => {
-        routes['GET /api/admin/browser-approved-sites'] = () => ({ sites: [] });
-        routes[`GET ${B}/api/admin/browser-approved-sites`] = () => ({ sites: [] });
-        routes[`POST ${B}/api/admin/browser-approved-sites`] = (_url, init) => {
-            expect(JSON.parse(String(init?.body))).toEqual({ url: 'https://docs.example.com/path' });
-            return { site: 'example.com', added: true, sites: ['example.com'] };
+        // `browser.approvedSites` over SettingService, one list per server.
+        const KEY = 'browser.approvedSites';
+        const GET = '/rpc/coc.v1.SettingService/GetSettings';
+        const UPDATE = '/rpc/coc.v1.SettingService/UpdateSettings';
+        const bodyOf = (init?: RequestInit) => JSON.parse(typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array));
+        let remoteSites: string[] = [];
+        const writes: string[][] = [];
+        routes[`POST ${GET}`] = () => ({ values: { [KEY]: [] } });
+        routes[`POST ${B}${GET}`] = () => ({ values: { [KEY]: remoteSites } });
+        routes[`POST ${B}${UPDATE}`] = (_url, init) => {
+            remoteSites = bodyOf(init).values[KEY];
+            writes.push(remoteSites);
+            return { values: { [KEY]: remoteSites } };
         };
-        routes[`DELETE ${B}/api/admin/browser-approved-sites/example.com`] = () => ({ removed: true, sites: [] });
         render(<Shell><BrowserApprovedSites /></Shell>);
         await screen.findByTestId('browser-approved-sites-empty');
         await selectMachine('server:b');
@@ -492,11 +499,8 @@ describe('browser approved sites exact machine ownership', () => {
         expect(await screen.findByText('Added example.com.')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Remove example.com' }));
         await screen.findByTestId('browser-approved-sites-empty');
-        const writes = calls.filter(c => c.method !== 'GET');
-        expect(writes.map(c => `${c.method} ${c.url}`)).toEqual([
-            `POST ${B}/api/admin/browser-approved-sites`,
-            `DELETE ${B}/api/admin/browser-approved-sites/example.com`,
-        ]);
-        expect(calls.some(c => c.url.startsWith(`${A}/api/admin/browser-approved-sites`))).toBe(false);
+        expect(writes).toEqual([['example.com'], []]);
+        expect(calls.filter(c => c.url.endsWith(UPDATE)).map(c => c.url)).toEqual([`${B}${UPDATE}`, `${B}${UPDATE}`]);
+        expect(calls.some(c => c.url.startsWith(`${A}/rpc/coc.v1.SettingService`))).toBe(false);
     });
 });
