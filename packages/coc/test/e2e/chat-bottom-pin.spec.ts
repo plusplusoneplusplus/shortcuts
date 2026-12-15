@@ -4,6 +4,9 @@
  * checklist cards), until the user scrolls up. An explicit turnIndex target
  * and an unread ("New") divider above the viewport win over the pin.
  *
+ * Sending a message while scrolled up jumps to the newest message and pins
+ * there as the reply grows; scrolling up afterwards still releases the pin.
+ *
  * Before the fix the view scrolled to the bottom only when `turns` changed,
  * so anything that grew later left the last reply cut off with the
  * jump-down button showing (153px at 800x600 in a project chat).
@@ -141,6 +144,62 @@ test.describe('chat opens pinned to the newest message', () => {
             await page.waitForTimeout(500);
             await expect(divider).toBeInViewport();
             expect(await gap(page)).toBeGreaterThan(300);
+        } finally {
+            safeRmSync(rootPath);
+        }
+    });
+
+    test('sending while scrolled up jumps to the newest message and stays pinned as the reply grows', async ({ page, serverUrl, mockAI }) => {
+        const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-bottom-pin-send-'));
+        const wsId = `pin-send-${Date.now().toString(36)}`;
+        try {
+            await seedWorkspace(serverUrl, wsId, 'pin', rootPath);
+            mockAI.mockSendMessage.mockResolvedValueOnce({
+                success: true, sessionId: 'sess-pin-send',
+                response: Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of the reply.`).join('\n\n'),
+            });
+            const task = await seedQueueTask(serverUrl, { repoId: wsId, payload: { workspaceId: wsId, prompt: 'Question' } });
+            const url = `${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity/${encodeURIComponent(`queue_${task.id as string}`)}`;
+            await page.goto(url);
+            await expect(page.locator('.chat-message')).toHaveCount(2, { timeout: 15_000 });
+            await expect(page.locator('.streaming-indicator')).toHaveCount(0, { timeout: 15_000 });
+            await expect.poll(() => gap(page)).toBe(0);
+
+            // The user scrolls up to reread, then sends.
+            await page.locator(SCROLLER).hover();
+            await page.mouse.wheel(0, -600);
+            await expect.poll(() => gap(page)).toBeGreaterThan(300);
+            await expect(page.getByTestId('scroll-to-bottom-btn')).toHaveClass(/visible/);
+            let finish: (() => void) | undefined;
+            mockAI.mockSendMessage.mockImplementationOnce(async () => {
+                await new Promise<void>(resolve => { finish = resolve; });
+                return { success: true, response: Array.from({ length: 30 }, (_, i) => `Follow-up line ${i}.`).join('\n\n'), sessionId: 'sess-pin-send' };
+            });
+            await page.fill('[data-testid="activity-chat-input"]', 'Follow-up question');
+            await page.keyboard.press('Enter');
+
+            // At once at the bottom, with the sent message in view.
+            await expect.poll(() => gap(page)).toBe(0);
+            await expect(page.locator('.chat-message.user').last()).toContainText('Follow-up question', { timeout: 15_000 });
+            await expect(page.locator('.chat-message.user').last()).toBeInViewport();
+            await expect(page.getByTestId('scroll-to-bottom-btn')).not.toHaveClass(/visible/);
+
+            // The reply grows and lands: still pinned.
+            await growLastMessage(page, 200);
+            await expect.poll(() => gap(page)).toBe(0);
+            await expect.poll(() => finish !== undefined).toBe(true);
+            finish!();
+            await expect(page.locator('.chat-message.assistant').last()).toContainText('Follow-up line 29', { timeout: 15_000 });
+            await expect.poll(() => gap(page)).toBe(0);
+
+            // Scrolling up after the send still releases the pin.
+            await page.locator(SCROLLER).hover();
+            await page.mouse.wheel(0, -400);
+            await expect.poll(() => gap(page)).toBeGreaterThan(300);
+            const before = await page.locator(SCROLLER).evaluate(el => el.scrollTop);
+            await growLastMessage(page, 250);
+            await page.waitForTimeout(500);
+            expect(await page.locator(SCROLLER).evaluate(el => el.scrollTop)).toBe(before);
         } finally {
             safeRmSync(rootPath);
         }
