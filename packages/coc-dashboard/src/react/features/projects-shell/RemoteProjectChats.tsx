@@ -355,11 +355,20 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
 }
 
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
-export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft = '', onDraftChange, className }: {
+export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft = '', onDraftChange, className, pending, externalError, onBusyChange, onLateResult }: {
     project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void;
     /** The text to start with, and a way to keep it outside (a closed dialog keeps its draft). */
     draft?: string; onDraftChange?: (text: string) => void; className?: string;
+    /** A start from an earlier, closed composer is still running. */
+    pending?: boolean;
+    /** The refusal of such an earlier start, shown until a new send begins. */
+    externalError?: string | null;
+    onBusyChange?: (busy: boolean) => void;
+    /** The start finished after this composer was closed: nothing is navigated or cleared here. */
+    onLateResult?: (result: { text: string; chat?: SandboxThread; error?: string }) => void;
 }) {
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     useNewChatFocus(inputRef);
     const [content, setContentState] = useState(draft);
@@ -369,18 +378,25 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
     const [error, setError] = useState<string | null>(null);
     const send = async () => {
         const text = content.trim();
-        if (!text || busy) return;
+        if (!text || busy || pending) return;
         setBusy(true);
+        onBusyChange?.(true);
         setError(null);
         try {
             const chat = await startSandboxThread(project.workspaceId, { content: text, mode });
-            setContent('');
-            onStarted?.(chat);
-            window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            if (alive.current) {
+                setContent('');
+                onStarted?.(chat);
+                window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            } else {
+                onLateResult?.({ text, chat });
+            }
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not start the chat.'));
+            const message = getSpaCocClientErrorMessage(err, 'Could not start the chat.');
+            if (alive.current) setError(message); else onLateResult?.({ text, error: message });
         } finally {
-            setBusy(false);
+            onBusyChange?.(false);
+            if (alive.current) setBusy(false);
         }
     };
     return (
@@ -402,12 +418,12 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
                     <option value="autopilot">Autopilot</option>
                     <option value="ask">Ask</option>
                 </select>
-                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy} data-testid="projects-remote-send"
+                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy || pending} data-testid="projects-remote-send"
                     className="ml-auto rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                    {busy ? 'Starting…' : 'Send'}
+                    {busy || pending ? 'Starting…' : 'Send'}
                 </button>
             </div>
-            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+            {(error ?? externalError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? externalError}</div>}
         </div>
     );
 }
@@ -429,6 +445,19 @@ export function NewThreadButton({ project, serverId, serverLabel }: { project: S
     const [open, setOpen] = useState(false);
     const draftKey = `${project.baseUrl ?? ''}|${project.workspaceId}`;
     const close = useCallback(() => setOpen(false), []);
+    const [pending, setPending] = useState(false);
+    const [lateError, setLateError] = useState<string | null>(null);
+    const [generation, setGeneration] = useState(0);
+    const onBusyChange = useCallback((busy: boolean) => { setPending(busy); if (busy) setLateError(null); }, []);
+    const onLateResult = useCallback(({ text, chat, error }: { text: string; chat?: SandboxThread; error?: string }) => {
+        if (error) { setLateError(error); return; }
+        if (chat) notifyRemoteProjectChatsChanged(project.workspaceId);
+        // Text typed since the send stays; the sent text is dropped.
+        if (newThreadDrafts.get(draftKey)?.trim() === text) {
+            newThreadDrafts.delete(draftKey);
+            setGeneration(g => g + 1);
+        }
+    }, [draftKey, project.workspaceId]);
     return (
         <>
             <button type="button" onClick={() => setOpen(true)} aria-label="New thread" title="New thread: start work without the project chat" data-testid="projects-new-thread"
@@ -436,7 +465,8 @@ export function NewThreadButton({ project, serverId, serverLabel }: { project: S
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
             </button>
             <Dialog open={open} onClose={close} title="New thread" id="new-thread-dialog" className="max-w-[560px]">
-                <RemoteComposer project={project} serverId={serverId} serverLabel={serverLabel} className="px-0 pb-0" draft={newThreadDrafts.get(draftKey) ?? ''}
+                <RemoteComposer key={generation} project={project} serverId={serverId} serverLabel={serverLabel} className="px-0 pb-0"
+                    pending={pending} externalError={lateError} onBusyChange={onBusyChange} onLateResult={onLateResult} draft={newThreadDrafts.get(draftKey) ?? ''}
                     onDraftChange={text => { if (text) newThreadDrafts.set(draftKey, text); else newThreadDrafts.delete(draftKey); }}
                     onStarted={() => { notifyRemoteProjectChatsChanged(project.workspaceId); close(); }} />
             </Dialog>

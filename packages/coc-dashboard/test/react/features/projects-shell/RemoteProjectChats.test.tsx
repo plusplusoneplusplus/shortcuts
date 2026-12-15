@@ -284,6 +284,56 @@ describe('NewThreadButton', () => {
         open();
         expect(screen.getByTestId('projects-remote-input')).toHaveValue('half a thought');
     });
+
+    function deferred<T>() {
+        let resolve!: (v: T) => void; let reject!: (e: unknown) => void;
+        const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+        return { promise, resolve, reject };
+    }
+    const sendThenClose = (text: string) => {
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: text } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-remote-input')).toBeNull();
+    };
+
+    it('does not open the new thread when the dialog was closed while it started, and keeps newer text', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('first');
+        open();
+        expect(screen.getByTestId('projects-remote-send')).toBeDisabled();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'first, then more' } });
+        fireEvent.keyDown(document, { key: 'Escape' });
+        d.resolve({ thread: chat({ id: 'rc9' }) });
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1));
+        await Promise.resolve(); await Promise.resolve();
+        expect(window.location.hash).toBe('');
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('first, then more');
+    });
+
+    it('drops the sent text when nothing new was typed after closing', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('only this');
+        d.resolve({ thread: chat({ id: 'rc9' }) });
+        await waitFor(() => { open(); expect(screen.getByTestId('projects-remote-input')).toHaveValue(''); });
+        expect(window.location.hash).toBe('');
+    });
+
+    it('shows a refusal that comes after closing when the dialog opens again', async () => {
+        const d = deferred<unknown>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('keep me');
+        d.reject(new Error('This server runs 4 sandboxes already'));
+        await waitFor(() => { open(); expect(screen.getByRole('alert')).toHaveTextContent('This server runs 4 sandboxes already'); });
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('keep me');
+    });
 });
 
 describe('RemoteChatRows', () => {

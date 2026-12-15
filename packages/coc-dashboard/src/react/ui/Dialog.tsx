@@ -94,14 +94,26 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         };
     }, [open, hidden, trapFocus]);
 
-    // Closing hands focus back to what had it when the dialog opened (or `returnFocusRef`).
+    // Hand focus back to the opener, but only while the user has not moved it elsewhere:
+    // focus still inside the dialog, or lost on <body>.
+    const restoreFocus = (panel: HTMLElement | null) => {
+        const active = document.activeElement;
+        const free = !active || active === document.body || !!panel?.contains(active);
+        const previous = returnFocusRef?.current ?? openerRef.current;
+        if (free && previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+
     useEffect(() => {
         if (!open) return;
-        return () => {
-            const previous = returnFocusRef?.current ?? openerRef.current;
-            if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-        };
+        const panel = panelRef.current;
+        return () => restoreFocus(panel);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, returnFocusRef]);
+
+    useEffect(() => {
+        if (open && hidden) restoreFocus(panelRef.current);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, hidden]);
 
     useEffect(() => {
         if (!open || hidden) return;

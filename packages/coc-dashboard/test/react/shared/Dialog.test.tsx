@@ -255,4 +255,51 @@ describe('Dialog focus return', () => {
         expect(screen.queryByTestId('dialog-overlay')).toBeNull();
         expect(document.body).toHaveFocus();
     });
+
+    function MinimizeHarness() {
+        const [open, setOpen] = useState(false);
+        const [hidden, setHidden] = useState(false);
+        return (
+            <>
+                <button data-testid="opener" onClick={() => { setHidden(false); setOpen(true); }}>Open</button>
+                <input data-testid="elsewhere" />
+                <button data-testid="finish" onClick={() => setOpen(false)}>Finish</button>
+                <Dialog open={open} hidden={hidden} onClose={() => setOpen(false)} onMinimize={() => setHidden(true)} title="T">
+                    <input data-testid="inside" />
+                </Dialog>
+            </>
+        );
+    }
+
+    it('returns focus to the opener when the dialog is minimized', () => {
+        render(<MinimizeHarness />);
+        screen.getByTestId('opener').focus();
+        fireEvent.click(screen.getByTestId('opener'));
+        screen.getByTestId('inside').focus();
+        fireEvent.click(screen.getByTestId('dialog-minimize-btn'));
+        expect(screen.getByTestId('opener')).toHaveFocus();
+    });
+
+    it('does not move focus when a minimized dialog closes later and the user is elsewhere', () => {
+        render(<MinimizeHarness />);
+        screen.getByTestId('opener').focus();
+        fireEvent.click(screen.getByTestId('opener'));
+        fireEvent.click(screen.getByTestId('dialog-minimize-btn'));
+        screen.getByTestId('elsewhere').focus();
+        fireEvent.click(screen.getByTestId('finish'));
+        expect(screen.queryByTestId('dialog-overlay')).toBeNull();
+        expect(screen.getByTestId('elsewhere')).toHaveFocus();
+    });
+
+    it('does not steal focus on close when the user focused another field', () => {
+        render(<Harness />);
+        screen.getByTestId('opener').focus();
+        fireEvent.click(screen.getByTestId('opener'));
+        const other = document.createElement('input');
+        document.body.appendChild(other);
+        other.focus();
+        fireEvent.click(screen.getByTestId('dialog-close-btn'));
+        expect(other).toHaveFocus();
+        other.remove();
+    });
 });
