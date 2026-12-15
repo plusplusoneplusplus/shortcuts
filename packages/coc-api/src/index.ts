@@ -30,7 +30,6 @@ export * from './gen/coc/v1/work_item_pb';
 export * from './api-version';
 export * from './attachments';
 export * from './automation-compat';
-export * from './canvases-compat';
 export * from './chat-list-compat';
 export * from './chat-messages-compat';
 export * from './chat-reads-compat';

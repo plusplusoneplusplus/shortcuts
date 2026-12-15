@@ -4,11 +4,13 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 
 const list = vi.fn();
 /** Connected servers' artifact lists, by base URL; a server missing here refuses. */
-const remoteLists = new Map<string, () => Promise<ArtifactSummary[]>>();
+const remoteLists = new Map<string, () => Promise<File[]>>();
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ artifacts: { list } }),
     getCocClientFor: (baseUrl?: string) => baseUrl
@@ -28,9 +30,15 @@ function parseOpen(hash: string) {
     return route.kind === 'artifacts' ? route.open ?? null : null;
 }
 
-function artifact(id: string, updatedAt: string, extra: Partial<ArtifactSummary> = {}): ArtifactSummary {
-    return { id, workspaceId: 'ws', title: `T ${id}`, kind: 'markdown', revision: 1, createdAt: updatedAt, updatedAt, lastEditor: 'ai', ...extra } as ArtifactSummary;
+function artifact(id: string, updatedAt: string, extra: { title?: string; kind?: string; language?: string; processId?: string } = {}): File {
+    const at = Date.parse(updatedAt);
+    return create(FileSchema, {
+        path: id, name: extra.title ?? `T ${id}`,
+        ...(Number.isFinite(at) ? { updatedAt: timestampFromDate(new Date(at)) } : {}),
+        document: { format: extra.kind ?? 'markdown', language: extra.language ?? '', chatId: extra.processId ?? '' },
+    });
 }
+const ofKind = (kind: string, language?: string) => artifact('k', 'x', { kind, language });
 
 const project = { workspaceId: 'group-a', selectionId: 'group-a', name: 'Shop' };
 // The same raw id as the local project, on a connected server.
@@ -44,7 +52,7 @@ describe('ArtifactsView', () => {
             if (ws === 'bad') throw new Error('500');
             return ws === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z')] : [artifact('g', '2026-01-03T00:00:00Z'), artifact('g2', '2026-01-01T00:00:00Z')];
         });
-        expect(all.items.map(e => `${e.source.name}:${e.artifact.id}`)).toEqual(['No project:g', 'Shop:p', 'No project:g2']);
+        expect(all.items.map(e => `${e.source.name}:${e.artifact.path}`)).toEqual(['No project:g', 'Shop:p', 'No project:g2']);
         expect(all.failedServers).toEqual([]);
     });
 
@@ -55,18 +63,18 @@ describe('ArtifactsView', () => {
             if (source === slow) return new Promise(() => { /* never answers */ });
             return Promise.resolve([artifact('p', '2026-01-02T00:00:00Z')]);
         }, undefined, 20);
-        expect(all.items.map(e => e.artifact.id)).toEqual(['p']);
+        expect(all.items.map(e => e.artifact.path)).toEqual(['p']);
         expect(all.failedServers).toEqual(['mac-mini', 'ubuntu-arm']);
     });
 
     it('sorts artifact kinds under the type chips', () => {
-        expect(artifactType({ kind: 'markdown' })).toBe('documents');
-        expect(artifactType({ kind: 'html' })).toBe('documents');
-        expect(artifactType({ kind: 'svg' })).toBe('images');
-        expect(artifactType({ kind: 'image' })).toBe('images');
-        expect(artifactType({ kind: 'code', language: 'svg' })).toBe('images');
-        expect(artifactType({ kind: 'excalidraw' })).toBe('drawings');
-        expect(artifactType({ kind: 'code', language: 'python' })).toBe('code');
+        expect(artifactType(ofKind('markdown'))).toBe('documents');
+        expect(artifactType(ofKind('html'))).toBe('documents');
+        expect(artifactType(ofKind('svg'))).toBe('images');
+        expect(artifactType(ofKind('image'))).toBe('images');
+        expect(artifactType(ofKind('code', 'svg'))).toBe('images');
+        expect(artifactType(ofKind('excalidraw'))).toBe('drawings');
+        expect(artifactType(ofKind('code', 'python'))).toBe('code');
     });
 
     it('turns projects into sources and names unreachable servers', () => {
@@ -84,14 +92,14 @@ describe('ArtifactsView', () => {
             { artifact: artifact('a', 'x', { title: 'Release notes' }), source: project },
             { artifact: artifact('b', 'x', { title: 'Script', kind: 'code', language: 'python' }), source: GLOBAL_ARTIFACT_SOURCE },
         ];
-        expect(filterArtifacts(items, 'release').map(i => i.artifact.id)).toEqual(['a']);
-        expect(filterArtifacts(items, 'shop').map(i => i.artifact.id)).toEqual(['a']);
-        expect(filterArtifacts(items, 'PYTHON').map(i => i.artifact.id)).toEqual(['b']);
+        expect(filterArtifacts(items, 'release').map(i => i.artifact.path)).toEqual(['a']);
+        expect(filterArtifacts(items, 'shop').map(i => i.artifact.path)).toEqual(['a']);
+        expect(filterArtifacts(items, 'PYTHON').map(i => i.artifact.path)).toEqual(['b']);
         expect(filterArtifacts(items, ' ')).toHaveLength(2);
-        expect(filterArtifacts(items, '', 'code').map(i => i.artifact.id)).toEqual(['b']);
-        expect(filterArtifacts(items, '', 'documents').map(i => i.artifact.id)).toEqual(['a']);
+        expect(filterArtifacts(items, '', 'code').map(i => i.artifact.path)).toEqual(['b']);
+        expect(filterArtifacts(items, '', 'documents').map(i => i.artifact.path)).toEqual(['a']);
         expect(filterArtifacts(items, 'release', 'code')).toHaveLength(0);
-        expect(filterArtifacts([{ artifact: artifact('r', 'x'), source: remote }], 'ubuntu').map(i => i.artifact.id)).toEqual(['r']);
+        expect(filterArtifacts([{ artifact: artifact('r', 'x'), source: remote }], 'ubuntu').map(i => i.artifact.path)).toEqual(['r']);
     });
 
     it('filters cards with the type chips', async () => {

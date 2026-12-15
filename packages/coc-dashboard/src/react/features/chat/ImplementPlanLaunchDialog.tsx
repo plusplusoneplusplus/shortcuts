@@ -36,7 +36,7 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
-import { canvasesApi } from '../../api/canvases';
+import { canvasesApi } from '../canvas/canvasRecords';
 import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { queueApi } from '../../api/queue';

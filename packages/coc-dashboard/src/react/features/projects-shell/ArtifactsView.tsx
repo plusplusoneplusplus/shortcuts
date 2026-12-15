@@ -11,14 +11,15 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import { create } from '@bufbuild/protobuf';
+import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
-import { artifactKindLabel, sortArtifacts } from './ArtifactStrip';
+import { artifactIdOf, artifactKindLabel, artifactKindOf, artifactUpdatedAt, sortArtifacts } from './ArtifactStrip';
 import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef, type ShellProject } from './projectsModel';
-import { artifactsApi } from '../../api/canvases';
+import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 
 /**
@@ -104,10 +105,10 @@ export function ServerName({ source, testId }: { source: ArtifactSource; testId:
     return <span data-testid={testId} className="flex-none truncate rounded bg-[#f0f0f0] px-1 text-[11px] text-[#8a8a8a] dark:bg-[#2a2a2a]">{source.serverLabel}</span>;
 }
 
-export interface ListedArtifact { artifact: ArtifactSummary; source: ArtifactSource }
+export interface ListedArtifact { artifact: File; source: ArtifactSource }
 
-function readArtifacts(source: ArtifactSource): Promise<ArtifactSummary[]> {
-    return artifactsApi(getCocClientFor(source.baseUrl)).list(source.workspaceId);
+function readArtifacts(source: ArtifactSource): Promise<File[]> {
+    return listArtifactFiles(getCocClientFor(source.baseUrl), source.workspaceId);
 }
 
 function sortListed(items: readonly ListedArtifact[]): ListedArtifact[] {
@@ -118,7 +119,7 @@ function sortListed(items: readonly ListedArtifact[]): ListedArtifact[] {
 /** Every source's artifacts, newest first. A source that fails is skipped; a failed connected server is named. */
 export async function loadAllArtifacts(
     sources: readonly ArtifactSource[],
-    list: (source: ArtifactSource) => Promise<ArtifactSummary[]> = readArtifacts,
+    list: (source: ArtifactSource) => Promise<File[]> = readArtifacts,
     onProgress?: (reads: SourceReads<ListedArtifact>) => void,
     timeoutMs?: number,
 ): Promise<SourceReads<ListedArtifact>> {
@@ -138,11 +139,11 @@ export const ARTIFACT_TYPES: ReadonlyArray<{ id: ArtifactType; label: string }> 
 ];
 
 /** Which type chip an artifact falls under. */
-export function artifactType(artifact: Pick<ArtifactSummary, 'kind' | 'language'>): Exclude<ArtifactType, 'all'> {
-    switch (artifact.kind) {
+export function artifactType(artifact: Pick<File, 'document'>): Exclude<ArtifactType, 'all'> {
+    switch (artifactKindOf(artifact)) {
         case 'svg': case 'image': return 'images';
         case 'excalidraw': return 'drawings';
-        case 'code': return artifact.language === 'svg' ? 'images' : 'code';
+        case 'code': return artifact.document?.language === 'svg' ? 'images' : 'code';
         default: return 'documents';
     }
 }
@@ -151,7 +152,7 @@ export function filterArtifacts(items: readonly ListedArtifact[], query: string,
     const q = query.trim().toLowerCase();
     return items.filter(({ artifact, source }) =>
         (type === 'all' || artifactType(artifact) === type)
-        && (!q || (artifact.title ?? '').toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
+        && (!q || artifact.name.toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
             || (source.serverLabel ?? '').toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q)));
 }
 
@@ -196,12 +197,12 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
     // a shared link) it still opens, named by its source alone.
     const selected = useMemo<ListedArtifact | null>(() => {
         if (!open) return null;
-        const listed = items?.find(({ artifact, source }) => artifact.id === open.artifactId && source.selectionId === open.selectionId);
+        const listed = items?.find(({ artifact, source }) => artifactIdOf(artifact) === open.artifactId && source.selectionId === open.selectionId);
         if (listed) return listed;
-        return { artifact: { id: open.artifactId } as ArtifactSummary, source: sourceFor(open.selectionId, sources) };
+        return { artifact: create(FileSchema, { path: open.artifactId }), source: sourceFor(open.selectionId, sources) };
     }, [open?.selectionId, open?.artifactId, items, sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const select = (entry: ListedArtifact | null) => {
-        location.hash = entry ? artifactHash(entry.source.selectionId, entry.artifact.id) : ARTIFACTS_HASH;
+        location.hash = entry ? artifactHash(entry.source.selectionId, artifactIdOf(entry.artifact)) : ARTIFACTS_HASH;
     };
     const selectedRemote = !!selected && (!!selected.source.baseUrl || !!parseRemoteCloneKey(selected.source.selectionId));
 
@@ -236,16 +237,16 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                     <div className={cn('grid gap-3', selected ? 'grid-cols-1' : '[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')}>
                         {shown.map(entry => {
                             const { artifact, source } = entry;
-                            const active = selected?.artifact.id === artifact.id && selected.source.selectionId === source.selectionId;
+                            const active = !!selected && artifactIdOf(selected.artifact) === artifactIdOf(artifact) && selected.source.selectionId === source.selectionId;
                             return (
-                                <button key={`${source.selectionId}/${artifact.id}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
+                                <button key={`${source.selectionId}/${artifactIdOf(artifact)}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] min-w-0 flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
-                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.title || 'Untitled'}</span>
+                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.name || 'Untitled'}</span>
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                         <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
-                                        <span className="ml-auto flex-none">{timeAgo(artifact.updatedAt)}</span>
+                                        <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
                                 </button>
                             );
@@ -261,15 +262,15 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />
-                        {selected.artifact.processId && (
-                            <a href={chatHash(selected.source.selectionId, selected.artifact.processId)} data-testid="projects-artifacts-open-chat"
+                        {selected.artifact.document?.chatId && (
+                            <a href={chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
                                 className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
                         {/* A remote artifact is read from its own server; a local one stays on this page's origin. */}
-                        <CanvasPanel key={`${selected.source.selectionId}|${selected.artifact.id}`} workspaceId={selected.source.workspaceId}
-                            routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={selected.artifact.id} liveEvent={null} />
+                        <CanvasPanel key={`${selected.source.selectionId}|${artifactIdOf(selected.artifact)}`} workspaceId={selected.source.workspaceId}
+                            routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} />
                     </div>
                 </div>
             )}

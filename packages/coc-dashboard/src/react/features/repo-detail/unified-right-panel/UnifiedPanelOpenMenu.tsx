@@ -72,7 +72,7 @@ import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
-import { canvasesApi, extensionCanvasesApi } from '../../../api/canvases';
+import { canvasesApi, extensionCanvasesApi } from '../../canvas/canvasRecords';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
