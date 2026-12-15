@@ -54,30 +54,30 @@ describe('page-local Watch owner', () => {
         expect(streams).toHaveLength(1);
         same.abort.abort();
         await flush();
+        streams[1].push({ heartbeat: true });
+        await flush();
         expect(streams[0].signal.aborted).toBe(true);
         expect(streams[1].request.subscriptions).toHaveLength(1);
         a.abort.abort();
         expect(streams[1].signal.aborted).toBe(true);
     });
 
-    it('resyncs surviving subscriptions after membership changes and rejects obsolete chunks', async () => {
+    it('keeps chat traffic separate so list membership does not restart chats', async () => {
         const chat = listen({ case: 'chat', value: { chatId: 'c', activity: true } });
         await flush();
         streams[0].push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: { revision: 1 } } });
         await flush();
         const files = listen({ case: 'files', value: { repoId: 'ws' } });
         await flush();
-        expect(streams[0].signal.aborted).toBe(true);
-        streams[0].push({ subscriptionId: 'chat', activity: { kind: 'chunk', data: { content: 'obsolete' } } });
-        streams[1].push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: { revision: 2 } } });
-        streams[1].push({ subscriptionId: 'chat', activity: { kind: 'chunk', data: { content: 'new' } } });
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'chat', activity: { kind: 'chunk', data: { content: 'new' } } });
         await flush();
-        expect(chat.events).toHaveLength(3);
-        expect(JSON.stringify(chat.events)).not.toContain('obsolete');
-        expect(chat.disconnect).toHaveBeenCalled();
+        expect(chat.events).toHaveLength(2);
+        expect(chat.disconnect).not.toHaveBeenCalled();
         files.abort.abort();
         await flush();
-        expect(streams[2].request.subscriptions[0].id).toBe('chat');
+        expect(streams).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(false);
     });
 
     it('closes after thirty seconds hidden, keeps intent and reconnects once on visibility', async () => {
@@ -141,36 +141,118 @@ describe('page-local Watch owner', () => {
         expect(streams[0].signal.aborted).toBe(false);
     });
 
-    it('fails explicitly at 33 subscriptions instead of opening another stream', async () => {
+    it('logs overflow and leaves existing refresh active instead of throwing', async () => {
         for (let i = 0; i < 32; i++) listen({ case: 'files', value: { repoId: String(i) } });
         const overflow = listen({ case: 'files', value: { repoId: 'overflow' } });
-        await expect(overflow.done).rejects.toThrow('at most 32');
+        expect(overflow.disconnect).toHaveBeenCalledWith(expect.objectContaining({ message: 'Watch subscription limit reached' }));
         await flush();
         expect(streams).toHaveLength(1);
         expect(streams[0].request.subscriptions).toHaveLength(32);
     });
 
-    it('does not receive a transient notification emitted during abort-before-replace', async () => {
+    it('keeps reading the old stream until the replacement opens, without duplicate synced', async () => {
         const notifications = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
         await flush();
-        let boundaryEvents = 0;
-        const originalFetch = fetchMock.getMockImplementation()!;
-        fetchMock.mockImplementation(async (url, init) => {
-            const response = await originalFetch(url, init);
-            init.signal.addEventListener('abort', () => {
-                boundaryEvents++;
-                streams.at(-1)!.push({ subscriptionId: 'notifications', notification: {
-                    projectId: 'p', chatId: 'c', title: 'Boundary event',
-                } });
-            }, { once: true });
-            return response;
-        });
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
         const files = listen({ case: 'files', value: { repoId: 'ws' } });
         await flush();
-        // The first stream was created before installing the abort observer.
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'notifications', notification: { projectId: 'p', chatId: 'c', title: 'Boundary event' } });
+        streams[0].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['before'] } });
+        await flush();
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        streams[1].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['after'] } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(notifications.events.filter((event: any) => event.case === 'notification')).toHaveLength(1);
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(1);
+        expect(changes.disconnect).not.toHaveBeenCalled();
         files.abort.abort();
         await flush();
-        expect(boundaryEvents).toBe(1);
-        expect(notifications.events).toHaveLength(0);
+        streams[1].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['during-remove'] } });
+        streams[2].push({ heartbeat: true });
+        streams[2].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'changed')).toHaveLength(3);
+    });
+
+    it('retains the old transport when the candidate cannot open and retries', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        fetchMock.mockRejectedValueOnce(new Error('unavailable'));
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[0].push({ subscriptionId: 'changes', changed: { topic: 'chats' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(streams).toHaveLength(2);
+    });
+
+    it('switches chat subscriptions without reopening the lists transport', async () => {
+        listen({ case: 'changes', value: {} });
+        const firstChat = listen({ case: 'chat', value: { chatId: 'first', activity: true } });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[1].push({ heartbeat: true });
+        await flush();
+        firstChat.abort.abort();
+        listen({ case: 'chat', value: { chatId: 'second', activity: true } });
+        await flush();
+        expect(streams).toHaveLength(3);
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(streams[2].request.subscriptions[0].chat.chatId).toBe('second');
+    });
+
+    it('switches each subscription on its first event while others keep the old source', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        const notifications = listen({ case: 'notifications', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        streams[0].push({ subscriptionId: 'notifications', notification: { title: 'old stream still active' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(changes.events.filter((e: any) => e.case === 'synced')).toHaveLength(1);
+        expect(notifications.events.filter((e: any) => e.case === 'notification')).toHaveLength(1);
+        streams[1].push({ heartbeat: true });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+    });
+
+    it('keeps only notifications after the hidden grace and fully resyncs on return', async () => {
+        const notifications = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(HIDDEN_WATCH_GRACE_MS);
+        expect(streams[1].request.subscriptions).toEqual([{ id: 'notifications', notifications: {} }]);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'notifications', notification: { title: 'Hidden event' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(notifications.events.filter((event: any) => event.case === 'notification')).toHaveLength(1);
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        streams[2].push({ heartbeat: true });
+        streams[2].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
     });
 });
