@@ -39,10 +39,14 @@ test('Notes Chat header exposes the conversation metadata popover', async ({ pag
             promptPreview: 'What is this note about?',
             metadata: { queueTaskId: TASK_ID, mode: 'ask', notePath: NOTE_PATH, noteTitle: 'metadata' },
         });
-        const bindRes = await request(
-            `${serverUrl}/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/notes/chat-bindings/by-path?path=${encodeURIComponent(NOTE_PATH)}`,
-            { method: 'PUT', body: JSON.stringify({ taskId: TASK_ID }) },
-        );
+        const bindRes = await request(`${serverUrl}/rpc/coc.v1.FileService/UpdateFile`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                root: { kind: 'ROOT_KIND_NOTES', id: WORKSPACE_ID }, path: NOTE_PATH,
+                file: { noteChat: { chatId: TASK_ID } }, updateMask: 'noteChat',
+            }),
+        });
         expect(bindRes.status).toBe(200);
 
         const store = createNotesStore({

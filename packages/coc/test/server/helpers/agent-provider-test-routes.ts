@@ -13,6 +13,7 @@ import type { Route } from '../../../src/server/types';
 import { sendJson } from '../../../src/server/shared/router';
 import {
     buildAgentProvidersResponse,
+    clearProviderModelCache,
     getProviderEffortTiers,
     getProviderModelEfforts,
     getProviderModelSettings,
@@ -64,6 +65,8 @@ export function registerProviderQuotaTestRoute(routes: Route[], ctx: AgentProvid
 
 /** Registers the quota route plus REST-shaped test routes over the provider ops. */
 export function registerAgentProviderTestRoutes(routes: Route[], ctx: AgentProvidersRouteContext): void {
+    // Each test brings its own SDK services; never answer from another test's model list.
+    clearProviderModelCache();
     registerProviderQuotaTestRoute(routes, ctx);
     const route = (method: string, pattern: RegExp | string, run: (provider: string, body: Record<string, unknown>) => Promise<unknown>) => {
         routes.push({

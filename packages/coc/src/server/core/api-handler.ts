@@ -26,7 +26,6 @@ import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
 import { registerBrowseHelperRoute } from '../workspaces/server-fs';
-import { registerNoteChatBindingRoutes } from '../notes/note-chat-bindings-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -296,7 +295,6 @@ export function registerApiRoutes(
         startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
         registerBrowseHelperRoute(routes);
         registerApiProcessRoutes(ctx);
-        registerNoteChatBindingRoutes(ctx);
     } finally {
         (routes as any).push = _origPush;
     }

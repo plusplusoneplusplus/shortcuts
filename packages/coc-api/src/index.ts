@@ -24,6 +24,7 @@ export * from './gen/coc/v1/remote_server_pb';
 export * from './gen/coc/v1/sandbox_pb';
 export * from './gen/coc/v1/server_pb';
 export * from './gen/coc/v1/setting_pb';
+export * from './gen/coc/v1/side_note_pb';
 export * from './gen/coc/v1/turn_pb';
 export * from './gen/coc/v1/work_item_pb';
 
@@ -61,7 +62,9 @@ export * from './repo-chat-list-compat';
 export * from './repo-git-compat';
 export * from './sandboxes-compat';
 export * from './search';
+export * from './side-notes-compat';
 export * from './skills-compat';
+export * from './task-generation';
 export * from './tasks-compat';
 export * from './tool-output';
 export * from './turn-actions-compat';

@@ -15,6 +15,7 @@ import { FileService, NotesConflict, createNotesFilesFacade } from '@plusplusone
 import type {
     CocClient,
     CreateNoteNodeResponse,
+    NoteChatBindingsResponse,
     NoteContentResponse,
     NoteFilePreviewResponse,
     NoteNodeType,
@@ -62,5 +63,9 @@ export function notesFiles(client: CocClient) {
         addRoot: (ws: string, rootPath: string): Promise<NotesRootEntry> => call(() => notes.addRoot(ws, rootPath)),
         removeRoot: (ws: string, rootPath: string): Promise<{ removed: string }> => call(() => notes.removeRoot(ws, rootPath)),
         previewFile: (ws: string, path: string): Promise<NoteFilePreviewResponse> => call(() => notes.filePreview(ws, path)),
+        listChatBindings: (ws: string): Promise<NoteChatBindingsResponse> => call(() => notes.listChatBindings(ws)),
+        setChatBindingByPath: (ws: string, notePath: string, taskId: string): Promise<void> =>
+            call(async () => { await notes.setChatBinding(ws, notePath, taskId); }),
+        deleteChatBindingByPath: (ws: string, notePath: string): Promise<void> => call(() => notes.deleteChatBinding(ws, notePath)),
     };
 }

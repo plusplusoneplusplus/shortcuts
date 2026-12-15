@@ -104,9 +104,19 @@ message File {
   // be renamed or deleted.
   bool system = 9;
   // Server roots: the folder is a git repo (has a .git entry).
-  bool is_git_repo = 13;
+  bool is_git_repo = 14;
   // Task roots: the task plan view of the entry.
   TaskInfo task = 12;
+  // Notes roots: the chat bound to this note, or to this folder's section
+  // chat. Set by ListFiles note_chats; written with UpdateFile mask "note_chat".
+  NoteChat note_chat = 13;
+}
+
+// A chat bound to a note or a notes folder (section).
+message NoteChat {
+  // The chat's id; empty in an UpdateFile clears the binding.
+  string chat_id = 1;
+  google.protobuf.Timestamp created_at = 2;
 }
 
 // What a task root says about a file or folder.
@@ -142,7 +152,10 @@ message ListFilesRequest {
   // Repo roots: include files .gitignore hides.
   bool show_ignored = 5;
   // Server roots: include folders whose names start with a dot.
-  bool show_hidden = 6;
+  bool show_hidden = 7;
+  // Notes roots: list only the paths bound to a chat (notes and section
+  // folders), each with note_chat set; path and recursive are ignored.
+  bool note_chats = 6;
 }
 
 message ListFilesResponse {
@@ -201,7 +214,7 @@ message UpdateFileRequest {
   Root root = 1;
   // The file's current path.
   string path = 2;
-  // New values for the masked fields: path, pinned, order.
+  // New values for the masked fields: path, pinned, order, note_chat (notes roots).
   File file = 3;
   google.protobuf.FieldMask update_mask = 4;
   // For "content": UTF-8 text, or base64 when binary is set.

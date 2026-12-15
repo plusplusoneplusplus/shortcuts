@@ -6,8 +6,8 @@
  * exactly what the chat Quick Ask loop already consumes. This layer reuses that
  * loop wholesale: it watches for selections inside `containerRef`, raises the
  * shared {@link QuickAskPill} (or Cmd/Ctrl+J), expands into {@link QuickAskInput}
- * for an optional custom question, then POSTs the selection ± page context to the
- * stateless `POST /api/quick-ask/answer` endpoint and shows the answer in the
+ * for an optional custom question, then sends the selection ± page context to the
+ * stateless ChatService QuickAsk RPC and shows the answer in the
  * shared {@link QuickAskSidenotePopover}.
  *
  * The answer never enters a chat thread and is not saved: it is a one-shot
@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { requestForWorkspace } from '../../../../repos/cloneRegistry';
+import { quickAskApi } from '../../../../api/quickAsk';
 import { useCloneBaseUrl } from '../../../../repos/cloneRouting';
 import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskPill } from '../../../chat/quick-ask/QuickAskPill';
@@ -75,20 +75,14 @@ export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuick
     ) => {
         if (!workspaceId) {return;}
         const request = beginRequest(noteId, turnIndex);
-        const path = `/api/quick-ask/answer?workspace=${encodeURIComponent(workspaceId)}`;
-        requestForWorkspace<{ answer?: string; model?: string }>(workspaceId, path, {
-            method: 'POST',
-            signal: request.signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                selectedText: sel.selectedText,
-                contextBefore: sel.contextBefore,
-                contextAfter: sel.contextAfter,
-                question,
-                ...(history.length ? { history } : {}),
-            }),
-        })
-            .then(data => {
+        quickAskApi(workspaceId).answer({
+            selectedText: sel.selectedText,
+            contextBefore: sel.contextBefore,
+            contextAfter: sel.contextAfter,
+            question,
+            ...(history.length ? { history } : {}),
+        }, { signal: request.signal })
+            .then((data: { answer?: string; model?: string }) => {
                 if (!request.isCurrent()) return;
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
                 if (!answer) {throw new Error('Malformed response');}

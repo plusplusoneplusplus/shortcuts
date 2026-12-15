@@ -28,6 +28,7 @@ import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
 import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { ServerFsError, browseServerFolder, readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
 import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
+import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
 
 export interface FileServiceDeps {
     /** This server's own REST base URL. */
@@ -44,6 +45,8 @@ export interface FileServiceDeps {
     notesRoots?: NotesRootOps;
     /** PreviewFile / ResolveFile; without it they are Unimplemented. */
     previews?: FilePreviewOps;
+    /** Notes roots' chat bindings (ListFiles note_chats, UpdateFile note_chat); Unimplemented without it. */
+    noteChats?: NoteChatOps;
     /** The server root (ROOT_KIND_SERVER): trusted reads need the data folder and the registered repos. */
     serverFs?: ServerFsOptions;
 }
@@ -525,6 +528,27 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         return deps.notesRoots;
     };
 
+    const noteChats = (): NoteChatOps => {
+        if (!deps.noteChats) {throw new ConnectError('note chat bindings are not served here', Code.Unimplemented);}
+        return deps.noteChats;
+    };
+    const noteChatWorkspace = (root: Root | undefined): string => {
+        if (root?.kind !== RootKind.NOTES) {throw new ConnectError('note chats are on notes roots', Code.InvalidArgument);}
+        return required(root.id, 'root.id');
+    };
+    function updateNoteChat(root: Root | undefined, rawPath: string, chatId: string): File {
+        const workspaceId = noteChatWorkspace(root);
+        const path = normalizeRelativeNotePath(rawPath);
+        if (!path) {throw new ConnectError('path must be a relative note or folder path', Code.InvalidArgument);}
+        const id = chatId.trim();
+        if (!id) {
+            noteChats().unbind(workspaceId, path);
+            return file({ path, name: nameOf(path) });
+        }
+        const bound = noteChats().bind(workspaceId, path, id);
+        return file({ path, name: nameOf(path), noteChat: { chatId: bound.taskId, createdAt: timestamp(bound.createdAt) } });
+    }
+
     const taskFiles = deps.tasks ? createTaskFiles(deps.tasks) : undefined;
     const tasksOf = (root: Root | undefined) => {
         if (root?.kind !== RootKind.TASKS) {return undefined;}
@@ -546,6 +570,13 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             }
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.listFiles(req, ctx);}
+            if (req.noteChats) {
+                const workspaceId = noteChatWorkspace(req.root);
+                const files = Object.entries(noteChats().list(workspaceId)).map(([path, b]) => file({
+                    path, name: nameOf(path), noteChat: { chatId: b.taskId, createdAt: timestamp(b.createdAt) },
+                }));
+                return { files, truncated: false };
+            }
             return opsFor(req.root, req.showIgnored).list(clean(req.path), req.recursive, req.depth);
         },
         async getFile(req, ctx) {
@@ -575,8 +606,12 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             // A notes folder order may name the root itself ("").
             let path = mask.length === 1 && mask[0] === 'order' ? pathIn(req.root, req.path) : required(pathIn(req.root, req.path), 'path');
             if (mask.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            const unknown = mask.filter(f => !['content', 'path', 'pinned', 'order'].includes(f));
+            const unknown = mask.filter(f => !['content', 'path', 'pinned', 'order', 'note_chat'].includes(f));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            if (mask.includes('note_chat')) {
+                if (mask.length > 1) {throw new ConnectError('note_chat is updated on its own', Code.InvalidArgument);}
+                return { file: updateNoteChat(req.root, req.path, req.file?.noteChat?.chatId ?? '') };
+            }
             if (mask.includes('pinned') && !ops.pin) {throw new ConnectError('only project files can be pinned', Code.InvalidArgument);}
             if (mask.includes('order') && !ops.order) {throw new ConnectError('order is for notes folders', Code.InvalidArgument);}
             let result: File | undefined;

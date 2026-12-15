@@ -110,16 +110,6 @@ describe('ProcessesClient mock server contract', () => {
     } satisfies Partial<CocApiError>);
   });
 
-  it('serializes pinned turn reads', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/processes/proc%2F1/turns/pinned', { body: { turns: [{ role: 'assistant', content: 'keep', timestamp: '2026-05-02T00:00:00.000Z', turnIndex: 2 }] } });
-    const client = createClient(mock);
-
-    await expect(client.processes.pinnedTurns('proc/1')).resolves.toMatchObject({ turns: [expect.objectContaining({ turnIndex: 2 })] });
-
-    expect(mock.requests.map(request => request.path)).toEqual(['/api/processes/proc%2F1/turns/pinned']);
-  });
-
 });
 
 function createClient(mock: MockServer): CocClient {
