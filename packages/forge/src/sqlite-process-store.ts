@@ -51,7 +51,7 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
-import { finalReplyText } from './utils/final-reply';
+import { finalReplyText, latestNoteText } from './utils/final-reply';
 import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import {
     compactStoredProcessResult,
@@ -1174,9 +1174,12 @@ export class SqliteProcessStore implements ProcessStore {
             if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
                 entry.resolution = { resolved: resolution.resolved, at: resolution.at };
             }
+            const stamp = `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}`;
             const lastReplyPreview = FINISHED_PREVIEW_STATUSES.has(row.status) && row.last_reply_preview
-                ? this.finishedReplyPreview(row.id, `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}`, row.last_reply_preview)
-                : computeReplyPreview(row.last_reply_preview);
+                ? this.finishedReplyPreview(row.id, stamp, row.last_reply_preview, finalReplyText)
+                : row.status === 'running' && row.last_reply_preview
+                    ? this.finishedReplyPreview(row.id, stamp, row.last_reply_preview, latestNoteText)
+                    : computeReplyPreview(row.last_reply_preview);
             if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;
@@ -1198,14 +1201,14 @@ export class SqliteProcessStore implements ProcessStore {
      * change of `stamp`. Falls back to `opening` when those turns hold no
      * response to read.
      */
-    private finishedReplyPreview(id: string, stamp: string, opening: string): string | undefined {
+    private finishedReplyPreview(id: string, stamp: string, opening: string, read: (turns: ConversationTurn[]) => string | undefined): string | undefined {
         const cached = this.finalPreviews.get(id);
         if (cached?.stamp === stamp) return cached.preview;
         let preview: string | undefined;
         try {
             const history = this.native.getProcessHistory(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
             const turns = ((history?.turns ?? []) as unknown as TurnRow[]).map(rowToTurn);
-            const text = finalReplyText(turns);
+            const text = read(turns);
             preview = text === undefined ? computeReplyPreview(opening) : computeReplyPreview(text);
         } catch {
             preview = computeReplyPreview(opening);
