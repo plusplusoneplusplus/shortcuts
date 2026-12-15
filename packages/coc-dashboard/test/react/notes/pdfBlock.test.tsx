@@ -77,8 +77,6 @@ function makeExtension(
     return { options: { onRequestFullWindow } };
 }
 
-/** A cached, ingested arXiv paper embed (has a `.txt` sidecar to ground on). */
-
 function makeProps(
     url = pdfUrl,
     label = 'sample.pdf',

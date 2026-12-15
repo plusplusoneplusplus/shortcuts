@@ -71,7 +71,7 @@ import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
@@ -1433,13 +1433,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         store,
         dataDir,
         getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // arXiv PDF cache for the notes paper-link viewer (Open inline / Popout
-    // need a same-origin copy pdf.js can load).
-    registerPaperIngestRoutes({
-        routes,
-        store,
-        dataDir,
     });
 
     const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });

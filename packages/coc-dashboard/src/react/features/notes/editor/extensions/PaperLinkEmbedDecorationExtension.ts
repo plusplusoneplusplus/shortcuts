@@ -1,6 +1,6 @@
 /**
  * The Notes paper-link decoration: the embeds package's extension with the CoC
- * classifier (arXiv in any form, or a `.pdf` URL) and the desktop-shell check.
+ * classifier (a `.pdf` URL) and the desktop-shell check.
  */
 import type { Node as PMNode } from '@tiptap/pm/model';
 import {

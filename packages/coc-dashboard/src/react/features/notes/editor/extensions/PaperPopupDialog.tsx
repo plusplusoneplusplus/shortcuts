@@ -5,12 +5,11 @@
  * Mirrors the PdfBlock ⛶ full-window flow: RichEditorCore holds a `popupPaper`
  * state, the decoration's ⛶ Popout button (via the extension's
  * `onRequestPopout` option) sets it, and this component resolves the paper to a
- * pdf.js-loadable target (arXiv → ingest → cached `.papers/<id>.pdf`; direct
- * `.pdf` → the href) and then delegates to the existing {@link PdfPopupDialog}
+ * pdf.js-loadable target (the `.pdf` href) and then delegates to the existing {@link PdfPopupDialog}
  * so the maximized modal, pdf.js text layer, Quick Ask, and annotation layers
  * are all reused, not rebuilt.
  *
- * While the paper is being resolved (arXiv ingest is a network round-trip) a
+ * While the paper is being resolved a
  * loading modal is shown at the same maximized size; a resolution failure shows
  * an error with an "open in a new tab" escape hatch. Rendering is fully gated on
  * `paper`: when it is `null` the component returns `null`, so closing unmounts
@@ -83,7 +82,7 @@ export function PaperPopupDialog({
         <Dialog
             open
             onClose={onClose}
-            title={paper.arxiv?.arxivId ?? 'Paper'}
+            title={paper.href}
             className="max-w-[96vw] h-[90vh]"
         >
             {status === 'error' ? (
