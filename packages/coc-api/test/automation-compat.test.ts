@@ -33,6 +33,16 @@ describe('automation compat', () => {
         });
     });
 
+    it('carries the server zone of a cron trigger', () => {
+        const { automation } = scheduleBodyToAutomation({ name: 'A', target: 't', cron: '0 9 * * *' });
+        automation.id = encodeAutomationId('ws-1', 'sch-1');
+        const trigger = automation.triggers[0].kind;
+        if (trigger.case === 'cron') trigger.value.timeZone = 'UTC';
+        expect(automationToScheduleJson(automation).cronTimeZone).toBe('UTC');
+        if (trigger.case === 'cron') trigger.value.timeZone = '';
+        expect(automationToScheduleJson(automation)).not.toHaveProperty('cronTimeZone');
+    });
+
     it('keeps the other trigger kinds when a patch changes only one, and drops the cron on null', () => {
         const current = scheduleBodyToAutomation({ name: 'A', target: 't', cron: '0 1 * * *', events: [{ event: 'push' }] }).automation;
         const cronOnly = scheduleBodyToAutomation({ cron: '0 5 * * *' }, current).automation;

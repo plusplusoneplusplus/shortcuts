@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
+import { localTimeZone } from '@plusplusoneplusplus/coc-native';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -161,6 +162,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dataStats,
                     delegation: delegationCapabilities(deps.delegation),
                     voice,
+                    timeZone: localTimeZone(),
                 }),
             });
         },

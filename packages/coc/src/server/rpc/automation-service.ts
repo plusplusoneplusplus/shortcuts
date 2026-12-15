@@ -12,6 +12,7 @@ import {
 import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import { localTimeZone } from '@plusplusoneplusplus/coc-native';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
 import { repoOnBlockError } from '../schedule/repo-schedule-on';
@@ -143,7 +144,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         const next = s.status === 'active' && s.cron ? nextCronTime(s.cron) : null;
         const last = withLastRun ? manager.getRunHistory(workspaceId, s.id)[0] : undefined;
         const triggers: AutomationTrigger[] = [
-            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: describeCron(s.cron) } } } as AutomationTrigger] : []),
+            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: describeCron(s.cron), timeZone: localTimeZone() } } } as AutomationTrigger] : []),
             ...(s.events ?? []).map(eventTriggerOf),
             ...(s.api ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'api', value: { $typeName: 'coc.v1.ApiTrigger', createdAt: ts(s.api.createdAt) } } } as AutomationTrigger] : []),
         ];

@@ -17,6 +17,14 @@ describe('describeScheduleTriggers', () => {
         })).toBe('Hourly · PR opened · base main · API');
     });
 
+    it('adds the server clock only when its zone differs from the viewer\u2019s', () => {
+        const base = { cronDescription: 'Every day at 09:00', api: null, events: [], nextRun: '2026-12-16T09:00:00Z' };
+        const viewer = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        expect(describeScheduleTriggers({ ...base, cronTimeZone: viewer })).toBe('Every day at 09:00');
+        expect(describeScheduleTriggers(base)).toBe('Every day at 09:00');
+        expect(describeScheduleTriggers({ ...base, cronTimeZone: viewer === 'Asia/Tokyo' ? 'UTC' : 'Asia/Tokyo' })).toContain(' your time)');
+    });
+
     it('says the schedule runs by hand when it has no trigger', () => {
         expect(describeScheduleTriggers({ cronDescription: null, api: null, events: [] })).toBe('Run by hand');
     });

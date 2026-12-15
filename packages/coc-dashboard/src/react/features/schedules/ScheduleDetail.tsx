@@ -3,7 +3,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { StatusBadge, failureLabel } from './ScheduleStatusBadge';
 import { RunHistoryList } from '../chat/RunHistoryList';
 import type { Schedule, RunRecord } from './scheduleTypes';
-import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import { ScheduleTriggersCard } from './ScheduleTriggersCard';
 import { useState, useCallback, useMemo } from 'react';
@@ -212,7 +212,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             )}
                         </h2>
                         <div className="mt-2.5 flex items-center gap-x-5 gap-y-1 flex-wrap text-xs">
-                            <span data-testid="schedule-next-run">
+                            <span data-testid="schedule-next-run" title={describeScheduleNextRun(schedule)}>
                                 {schedule.isRunning
                                     ? 'Running now…'
                                     : schedule.status === 'active' && schedule.nextRun

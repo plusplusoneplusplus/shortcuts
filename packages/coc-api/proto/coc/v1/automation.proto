@@ -50,6 +50,9 @@ message CronTrigger {
   string expression = 1;
   // The expression in words, e.g. "Every day at 09:00". Read-only.
   string text = 2;
+  // IANA name of the zone the server reads the expression in, e.g. "UTC".
+  // Empty when the server did not say.
+  string time_zone = 3;
 }
 
 message RepoEventFilter {

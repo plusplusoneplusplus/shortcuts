@@ -23,6 +23,7 @@ import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
 import { chatHash, type ProjectKind } from './projectsModel';
 import { ScheduleForm } from '../schedules/ScheduleForm';
+import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
@@ -108,8 +109,8 @@ export function wakeupWhen(firesAt: string | null, now = new Date()): string {
 }
 
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
-export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'>): string {
-    if (schedule.cron) return schedule.cronDescription || schedule.cron;
+export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'> & Partial<Pick<Schedule, 'cronTimeZone' | 'nextRun'>>): string {
+    if (schedule.cron) return describeScheduleTimer(schedule) || schedule.cron;
     if (schedule.api) return 'API trigger';
     return 'Manual only';
 }
@@ -311,11 +312,11 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                                     <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                         <span className="truncate text-[14px] font-semibold">{schedule.name}</span>
                                         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                            <span className="truncate">{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
+                                            <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
                                             <ServerName source={source} testId="projects-scheduled-server" />
                                         </span>
                                     </div>
-                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
+                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]" title={describeScheduleNextRun(schedule)}>{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{schedule.status}</span>
                                     <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">Run now</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
