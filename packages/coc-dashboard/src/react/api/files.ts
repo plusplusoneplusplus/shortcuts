@@ -1,19 +1,18 @@
 /**
  * Repo files (Explorer tree, Quick Open listing and search, content search,
- * reads, writes, deletes) and project files over `FileService`, aimed at the
+ * reads, writes, deletes) and the server's own files over `FileService`, aimed at the
  * same server (and through the same fetch) as the clone-aware `CocClient` the
  * caller holds.
  *
  * `repoFiles(client)` keeps the old `client.explorer` method names and
- * answers (`ExplorerTreeResponse`, `ExplorerBlobResponse`, ...);
- * `projectFiles(client)` keeps the old project files answers. Connect errors
+ * answers (`ExplorerTreeResponse`, `ExplorerBlobResponse`, ...). Connect errors
  * throw as `Error`s carrying the server's message and the HTTP `status` the
  * old route sent (404 missing, 400 bad request, 409 conflict); a cancelled
  * call throws an `AbortError`, like an aborted fetch.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, createProjectFilesFacade, createRepoFilesFacade, createServerFilesFacade, type BrowseFoldersJson, type ReplaceFileJson, type ReplaceOptionsJson } from '@plusplusoneplusplus/coc-api';
+import { FileService, RootKind, createRepoFilesFacade, type GetFileResponse, type ListFilesResponse, type ReplaceFileJson, type ReplaceOptionsJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { ExplorerBlobResponse, ExplorerContentSearchOptions, ExplorerContentReplaceResponse, ExplorerContentSearchResponse, ExplorerDeleteResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
@@ -67,28 +66,22 @@ export function repoFiles(client: Pick<CocClient, 'options'>) {
     };
 }
 
-/** The server's own file system: the repo folder picker and trusted read-only reads. */
+/**
+ * The server's own file system (FileService on a SERVER root): the repo
+ * folder picker's listings and trusted read-only reads, as proto answers.
+ */
 export function serverFiles(client: Pick<CocClient, 'options'>) {
     return serverFilesAt(targetOf(client));
 }
 
 /** {@link serverFiles} for a server named by its API base (`<origin>/api`) rather than a client. */
 export function serverFilesAt(target: { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> }) {
-    const files = createServerFilesFacade(createRpcClient(FileService, target));
+    const rpc = createRpcClient(FileService, target);
+    const root = { kind: RootKind.SERVER };
     return {
-        browseFolders: (path: string, options?: { showHidden?: boolean } & Signal): Promise<BrowseFoldersJson> => call(() => files.browseFolders(path, options)),
-        readTrustedBlob: (path: string, options?: Signal): Promise<ExplorerBlobResponse> => call(() => files.readTrustedBlob(path, options)),
-    };
-}
-
-export function projectFiles(client: Pick<CocClient, 'options'>) {
-    const files = createProjectFilesFacade(createRpcClient(FileService, targetOf(client)));
-    return {
-        list: (projectId: string, folder: string) => call(() => files.list(projectId, folder)),
-        write: (projectId: string, path: string, contentBase64: string) => call(() => files.write(projectId, path, contentBase64)),
-        createFolder: (projectId: string, path: string) => call(() => files.createFolder(projectId, path)),
-        move: (projectId: string, from: string, to: string) => call(() => files.move(projectId, from, to)),
-        pin: (projectId: string, path: string, pinned: boolean) => call(() => files.pin(projectId, path, pinned)),
-        remove: (projectId: string, path: string) => call(() => files.remove(projectId, path)),
+        /** A folder's subfolders, plus the parent, drives and browse roots. */
+        listFolders: (path: string, options: { showHidden?: boolean } & Signal = {}): Promise<ListFilesResponse> =>
+            call(() => rpc.listFiles({ root, path, showHidden: options.showHidden === true }, { signal: options.signal })),
+        readFile: (path: string, options: Signal = {}): Promise<GetFileResponse> => call(() => rpc.getFile({ root, path }, { signal: options.signal })),
     };
 }
