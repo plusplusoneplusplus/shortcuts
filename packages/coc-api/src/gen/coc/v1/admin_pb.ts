@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/admin.proto.
  */
 export const file_coc_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvYWRtaW4ucHJvdG8SBmNvYy52MSK2AQoITG9nRW50cnkSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoFbGV2ZWwYAiABKA4yEC5jb2MudjEuTG9nTGV2ZWwSEQoJY29tcG9uZW50GAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSDwoHbWVzc2FnZRgFIAEoCRInCgZmaWVsZHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IqcBCg9MaXN0TG9nc1JlcXVlc3QSIwoJbWluX2xldmVsGAEgASgOMhAuY29jLnYxLkxvZ0xldmVsEhEKCWNvbXBvbmVudBgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEg0KBXF1ZXJ5GAQgASgJEioKBmJlZm9yZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFbGltaXQYBiABKAUiNQoQTGlzdExvZ3NSZXNwb25zZRIhCgdlbnRyaWVzGAEgAygLMhAuY29jLnYxLkxvZ0VudHJ5IksKEFdhdGNoTG9nc1JlcXVlc3QSIwoJbWluX2xldmVsGAEgASgOMhAuY29jLnYxLkxvZ0xldmVsEhIKCnNlc3Npb25faWQYAiABKAkiNgoRV2F0Y2hMb2dzUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLmNvYy52MS5Mb2dFbnRyeSIWChRSZXN0YXJ0U2VydmVyUmVxdWVzdCIXChVSZXN0YXJ0U2VydmVyUmVzcG9uc2UiFQoTR2V0RGF0YVN0YXRzUmVxdWVzdCK+AQoJRGF0YVN0YXRzEhEKCXByb2Nlc3NlcxgBIAEoAxISCgp3b3Jrc3BhY2VzGAIgASgDEg4KBnF1ZXVlcxgDIAEoAxIRCglzY2hlZHVsZXMYBCABKAMSDwoHZ2l0X29wcxgFIAEoAxIYChByZXBvX3ByZWZlcmVuY2VzGAYgASgDEhMKC3ByZWZlcmVuY2VzGAcgASgIEhcKD3ByZXNlcnZlZF9maWxlcxgIIAMoCRIOCgZlcnJvcnMYCSADKAkiWgoUR2V0RGF0YVN0YXRzUmVzcG9uc2USIAoFc3RhdHMYASABKAsyES5jb2MudjEuRGF0YVN0YXRzEg8KB2JhY2tlbmQYAiABKAkSDwoHZGJfcGF0aBgDIAEoCSIRCg9XaXBlRGF0YVJlcXVlc3QiNgoQV2lwZURhdGFSZXNwb25zZRIiCgdkZWxldGVkGAEgASgLMhEuY29jLnYxLkRhdGFTdGF0cyqhAQoITG9nTGV2ZWwSGQoVTE9HX0xFVkVMX1VOU1BFQ0lGSUVEEAASEwoPTE9HX0xFVkVMX1RSQUNFEAESEwoPTE9HX0xFVkVMX0RFQlVHEAISEgoOTE9HX0xFVkVMX0lORk8QAxISCg5MT0dfTEVWRUxfV0FSThAEEhMKD0xPR19MRVZFTF9FUlJPUhAFEhMKD0xPR19MRVZFTF9GQVRBTBAGMukCCgxBZG1pblNlcnZpY2USPQoITGlzdExvZ3MSFy5jb2MudjEuTGlzdExvZ3NSZXF1ZXN0GhguY29jLnYxLkxpc3RMb2dzUmVzcG9uc2USQgoJV2F0Y2hMb2dzEhguY29jLnYxLldhdGNoTG9nc1JlcXVlc3QaGS5jb2MudjEuV2F0Y2hMb2dzUmVzcG9uc2UwARJMCg1SZXN0YXJ0U2VydmVyEhwuY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXF1ZXN0Gh0uY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXNwb25zZRJJCgxHZXREYXRhU3RhdHMSGy5jb2MudjEuR2V0RGF0YVN0YXRzUmVxdWVzdBocLmNvYy52MS5HZXREYXRhU3RhdHNSZXNwb25zZRI9CghXaXBlRGF0YRIXLmNvYy52MS5XaXBlRGF0YVJlcXVlc3QaGC5jb2MudjEuV2lwZURhdGFSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChJjb2MvdjEvYWRtaW4ucHJvdG8SBmNvYy52MSK2AQoITG9nRW50cnkSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoFbGV2ZWwYAiABKA4yEC5jb2MudjEuTG9nTGV2ZWwSEQoJY29tcG9uZW50GAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSDwoHbWVzc2FnZRgFIAEoCRInCgZmaWVsZHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IksKEFdhdGNoTG9nc1JlcXVlc3QSIwoJbWluX2xldmVsGAEgASgOMhAuY29jLnYxLkxvZ0xldmVsEhIKCnNlc3Npb25faWQYAiABKAkiNgoRV2F0Y2hMb2dzUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLmNvYy52MS5Mb2dFbnRyeSIWChRSZXN0YXJ0U2VydmVyUmVxdWVzdCIXChVSZXN0YXJ0U2VydmVyUmVzcG9uc2UiFQoTR2V0RGF0YVN0YXRzUmVxdWVzdCK+AQoJRGF0YVN0YXRzEhEKCXByb2Nlc3NlcxgBIAEoAxISCgp3b3Jrc3BhY2VzGAIgASgDEg4KBnF1ZXVlcxgDIAEoAxIRCglzY2hlZHVsZXMYBCABKAMSDwoHZ2l0X29wcxgFIAEoAxIYChByZXBvX3ByZWZlcmVuY2VzGAYgASgDEhMKC3ByZWZlcmVuY2VzGAcgASgIEhcKD3ByZXNlcnZlZF9maWxlcxgIIAMoCRIOCgZlcnJvcnMYCSADKAkiWgoUR2V0RGF0YVN0YXRzUmVzcG9uc2USIAoFc3RhdHMYASABKAsyES5jb2MudjEuRGF0YVN0YXRzEg8KB2JhY2tlbmQYAiABKAkSDwoHZGJfcGF0aBgDIAEoCSIRCg9XaXBlRGF0YVJlcXVlc3QiNgoQV2lwZURhdGFSZXNwb25zZRIiCgdkZWxldGVkGAEgASgLMhEuY29jLnYxLkRhdGFTdGF0cyqhAQoITG9nTGV2ZWwSGQoVTE9HX0xFVkVMX1VOU1BFQ0lGSUVEEAASEwoPTE9HX0xFVkVMX1RSQUNFEAESEwoPTE9HX0xFVkVMX0RFQlVHEAISEgoOTE9HX0xFVkVMX0lORk8QAxISCg5MT0dfTEVWRUxfV0FSThAEEhMKD0xPR19MRVZFTF9FUlJPUhAFEhMKD0xPR19MRVZFTF9GQVRBTBAGMqoCCgxBZG1pblNlcnZpY2USQgoJV2F0Y2hMb2dzEhguY29jLnYxLldhdGNoTG9nc1JlcXVlc3QaGS5jb2MudjEuV2F0Y2hMb2dzUmVzcG9uc2UwARJMCg1SZXN0YXJ0U2VydmVyEhwuY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXF1ZXN0Gh0uY29jLnYxLlJlc3RhcnRTZXJ2ZXJSZXNwb25zZRJJCgxHZXREYXRhU3RhdHMSGy5jb2MudjEuR2V0RGF0YVN0YXRzUmVxdWVzdBocLmNvYy52MS5HZXREYXRhU3RhdHNSZXNwb25zZRI9CghXaXBlRGF0YRIXLmNvYy52MS5XaXBlRGF0YVJlcXVlc3QaGC5jb2MudjEuV2lwZURhdGFSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.LogEntry
@@ -61,73 +61,6 @@ export const LogEntrySchema: GenMessage<LogEntry> = /*@__PURE__*/
   messageDesc(file_coc_v1_admin, 0);
 
 /**
- * @generated from message coc.v1.ListLogsRequest
- */
-export type ListLogsRequest = Message<"coc.v1.ListLogsRequest"> & {
-  /**
-   * Lowest level to include; unspecified for all.
-   *
-   * @generated from field: coc.v1.LogLevel min_level = 1;
-   */
-  minLevel: LogLevel;
-
-  /**
-   * @generated from field: string component = 2;
-   */
-  component: string;
-
-  /**
-   * @generated from field: string session_id = 3;
-   */
-  sessionId: string;
-
-  /**
-   * Matches message, component and session id, ignoring case.
-   *
-   * @generated from field: string query = 4;
-   */
-  query: string;
-
-  /**
-   * Only entries before this time, to page back.
-   *
-   * @generated from field: google.protobuf.Timestamp before = 5;
-   */
-  before?: Timestamp | undefined;
-
-  /**
-   * At most 1000; 0 means 200.
-   *
-   * @generated from field: int32 limit = 6;
-   */
-  limit: number;
-};
-
-/**
- * Describes the message coc.v1.ListLogsRequest.
- * Use `create(ListLogsRequestSchema)` to create a new message.
- */
-export const ListLogsRequestSchema: GenMessage<ListLogsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 1);
-
-/**
- * @generated from message coc.v1.ListLogsResponse
- */
-export type ListLogsResponse = Message<"coc.v1.ListLogsResponse"> & {
-  /**
-   * @generated from field: repeated coc.v1.LogEntry entries = 1;
-   */
-  entries: LogEntry[];
-};
-
-/**
- * Describes the message coc.v1.ListLogsResponse.
- * Use `create(ListLogsResponseSchema)` to create a new message.
- */
-export const ListLogsResponseSchema: GenMessage<ListLogsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 2);
-
-/**
  * @generated from message coc.v1.WatchLogsRequest
  */
 export type WatchLogsRequest = Message<"coc.v1.WatchLogsRequest"> & {
@@ -149,7 +82,7 @@ export type WatchLogsRequest = Message<"coc.v1.WatchLogsRequest"> & {
  * Use `create(WatchLogsRequestSchema)` to create a new message.
  */
 export const WatchLogsRequestSchema: GenMessage<WatchLogsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 3);
+  messageDesc(file_coc_v1_admin, 1);
 
 /**
  * @generated from message coc.v1.WatchLogsResponse
@@ -168,7 +101,7 @@ export type WatchLogsResponse = Message<"coc.v1.WatchLogsResponse"> & {
  * Use `create(WatchLogsResponseSchema)` to create a new message.
  */
 export const WatchLogsResponseSchema: GenMessage<WatchLogsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 4);
+  messageDesc(file_coc_v1_admin, 2);
 
 /**
  * @generated from message coc.v1.RestartServerRequest
@@ -181,7 +114,7 @@ export type RestartServerRequest = Message<"coc.v1.RestartServerRequest"> & {
  * Use `create(RestartServerRequestSchema)` to create a new message.
  */
 export const RestartServerRequestSchema: GenMessage<RestartServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 5);
+  messageDesc(file_coc_v1_admin, 3);
 
 /**
  * @generated from message coc.v1.RestartServerResponse
@@ -194,7 +127,7 @@ export type RestartServerResponse = Message<"coc.v1.RestartServerResponse"> & {
  * Use `create(RestartServerResponseSchema)` to create a new message.
  */
 export const RestartServerResponseSchema: GenMessage<RestartServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 6);
+  messageDesc(file_coc_v1_admin, 4);
 
 /**
  * @generated from message coc.v1.GetDataStatsRequest
@@ -207,7 +140,7 @@ export type GetDataStatsRequest = Message<"coc.v1.GetDataStatsRequest"> & {
  * Use `create(GetDataStatsRequestSchema)` to create a new message.
  */
 export const GetDataStatsRequestSchema: GenMessage<GetDataStatsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 7);
+  messageDesc(file_coc_v1_admin, 5);
 
 /**
  * @generated from message coc.v1.DataStats
@@ -266,7 +199,7 @@ export type DataStats = Message<"coc.v1.DataStats"> & {
  * Use `create(DataStatsSchema)` to create a new message.
  */
 export const DataStatsSchema: GenMessage<DataStats> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 8);
+  messageDesc(file_coc_v1_admin, 6);
 
 /**
  * @generated from message coc.v1.GetDataStatsResponse
@@ -299,7 +232,7 @@ export type GetDataStatsResponse = Message<"coc.v1.GetDataStatsResponse"> & {
  * Use `create(GetDataStatsResponseSchema)` to create a new message.
  */
 export const GetDataStatsResponseSchema: GenMessage<GetDataStatsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 9);
+  messageDesc(file_coc_v1_admin, 7);
 
 /**
  * @generated from message coc.v1.WipeDataRequest
@@ -312,7 +245,7 @@ export type WipeDataRequest = Message<"coc.v1.WipeDataRequest"> & {
  * Use `create(WipeDataRequestSchema)` to create a new message.
  */
 export const WipeDataRequestSchema: GenMessage<WipeDataRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 10);
+  messageDesc(file_coc_v1_admin, 8);
 
 /**
  * @generated from message coc.v1.WipeDataResponse
@@ -331,7 +264,7 @@ export type WipeDataResponse = Message<"coc.v1.WipeDataResponse"> & {
  * Use `create(WipeDataResponseSchema)` to create a new message.
  */
 export const WipeDataResponseSchema: GenMessage<WipeDataResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_admin, 11);
+  messageDesc(file_coc_v1_admin, 9);
 
 /**
  * @generated from enum coc.v1.LogLevel
@@ -386,16 +319,6 @@ export const LogLevelSchema: GenEnum<LogLevel> = /*@__PURE__*/
  * @generated from service coc.v1.AdminService
  */
 export const AdminService: GenService<{
-  /**
-   * ListLogs is the server's recent log, newest first.
-   *
-   * @generated from rpc coc.v1.AdminService.ListLogs
-   */
-  listLogs: {
-    methodKind: "unary";
-    input: typeof ListLogsRequestSchema;
-    output: typeof ListLogsResponseSchema;
-  },
   /**
    * WatchLogs streams the log live: first the recent entries (oldest first,
    * up to 200), then each new entry as it is written, and an empty message

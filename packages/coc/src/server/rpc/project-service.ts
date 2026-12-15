@@ -271,14 +271,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
     const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId)),
-        async listProjects(req) {
-            const projects = await listAll(req.includeArchived);
-            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const size = req.pageSize > 0 ? req.pageSize : projects.length;
-            const end = start + size;
-            return { projects: projects.slice(start, end), nextPageToken: end < projects.length ? String(end) : '' };
-        },
-
         async getProject(req) {
             return { project: await load(req.id) };
         },

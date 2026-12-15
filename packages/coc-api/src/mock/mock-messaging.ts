@@ -251,7 +251,6 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             return {};
         },
         setReaction: (req) => { state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id')); required(req.reaction, 'reaction'); return {}; },
-        removeReaction: (req) => { state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id')); required(req.reaction, 'reaction'); return {}; },
         sendTyping: (req) => { state.conversation(required(req.conversationId, 'conversation_id')); return {}; },
         markRead: (req) => {
             state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));

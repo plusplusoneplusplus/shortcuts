@@ -1,5 +1,5 @@
 import { clone, create } from '@bufbuild/protobuf';
-import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ServiceImpl } from '@connectrpc/connect';
 import { AdminService, DataStatsSchema, LogEntrySchema, LogLevel, type LogEntry } from '../gen/coc/v1/admin_pb';
 
@@ -26,20 +26,6 @@ export function createMockAdminService(logs: LogEntry[]): ServiceImpl<typeof Adm
             const deleted = stats();
             wiped = true;
             return { deleted };
-        },
-        listLogs: (req) => {
-            const query = req.query.toLowerCase();
-            const before = req.before ? timestampDate(req.before).getTime() : Infinity;
-            const limit = Math.min(req.limit || 200, 1000);
-            return {
-                entries: logs.filter(e =>
-                    e.level >= (req.minLevel || LogLevel.TRACE)
-                    && (!req.component || e.component === req.component)
-                    && (!req.sessionId || e.sessionId === req.sessionId)
-                    && (!query || `${e.message} ${e.component} ${e.sessionId}`.toLowerCase().includes(query))
-                    && (!e.time || timestampDate(e.time).getTime() < before),
-                ).slice(0, limit).map(e => clone(LogEntrySchema, e)),
-            };
         },
         // The mock writes no new log lines: the recent ones (oldest first), then
         // a heartbeat every 15 s until the client goes.

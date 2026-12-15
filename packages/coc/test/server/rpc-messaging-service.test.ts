@@ -91,7 +91,6 @@ class FakeClient {
     async edit() { this.calls.push('edit'); }
     async delete() { this.calls.push('delete'); }
     async react() { this.calls.push('react'); }
-    async unreact() { this.calls.push('unreact'); }
     async typing() { this.calls.push('typing'); }
     async markRead(chatId: string, id: string) { this.calls.push(`markRead ${chatId} ${id}`); }
     async watch(policy: TeamsIc3NotifyPolicy, onEvent: (event: TeamsIc3LiveEvent) => void) {
@@ -194,10 +193,9 @@ describe('Connect RPC: MessagingService', () => {
         await client().editChatMessage({ conversationId: 'c', messageId: '1', text: 'x' });
         await client().deleteChatMessage({ conversationId: 'c', messageId: '1' });
         await client().setReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
-        await client().removeReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
         await client().sendTyping({ conversationId: 'c' });
         await client().markRead({ conversationId: 'c', messageId: '2' });
-        expect(clients[0].calls).toEqual(['edit', 'delete', 'react', 'unreact', 'typing', 'markRead c 2']);
+        expect(clients[0].calls).toEqual(['edit', 'delete', 'react', 'typing', 'markRead c 2']);
         await expect(client().sendChatMessage({ conversationId: 'c', text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 

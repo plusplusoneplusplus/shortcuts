@@ -85,7 +85,7 @@ describe('Connect RPC: EnvironmentService', () => {
     it('rejects bad input and unknown ids with Connect codes', async () => {
         const environments = client(EnvironmentService);
         await expect(environments.createSavedEnvironment({ environment: { name: '' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(environments.getSavedEnvironment({ id: 'env_000000' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(environments.deleteSavedEnvironment({ id: 'env_000000' })).rejects.toMatchObject({ code: Code.NotFound });
         const { environment } = await environments.createSavedEnvironment({ environment: { name: 'E' } });
         await expect(environments.updateSavedEnvironment({ environment: { id: environment!.id }, updateMask: { paths: ['secret_names'] } }))
             .rejects.toBeInstanceOf(ConnectError);
@@ -101,7 +101,7 @@ describe('Connect RPC: EnvironmentService', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
         const { project: attached } = await projects.updateProject({ project: { id: project!.id, savedEnvironmentId: environment!.id }, updateMask: { paths: ['saved_environment_id'] } });
         expect(attached!.savedEnvironmentId).toBe(environment!.id);
-        expect((await environments.getSavedEnvironment({ id: environment!.id })).environment!.projectIds).toEqual([project!.id]);
+        expect((await environments.listSavedEnvironments({})).environments.find(e => e.id === environment!.id)?.projectIds).toEqual([project!.id]);
 
         onProjectChanged.mockClear();
         await environments.deleteSavedEnvironment({ id: environment!.id });

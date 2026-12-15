@@ -1,11 +1,8 @@
-import { create, fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
+import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import {
-    SettingDefinitionSchema, SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType,
-    type SettingDefinition, type SettingScope,
-} from '@plusplusoneplusplus/coc-api';
-import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
+import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '@plusplusoneplusplus/coc-api';
+import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
 import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';
@@ -43,35 +40,12 @@ export const TASK_SETTING_KEYS = ['tasks.folderPaths', 'tasks.hasDefaultFolderPa
 const isTaskKey = (k: string) => (TASK_SETTING_KEYS as readonly string[]).includes(k);
 
 const SOURCE: Record<string, SettingSource> = { default: SettingSource.DEFAULT, file: SettingSource.FILE, runtime: SettingSource.RUNTIME };
-const RUNTIME: Record<string, SettingRuntime> = {
-    live: SettingRuntime.LIVE, reloadable: SettingRuntime.RELOADABLE, restartRequired: SettingRuntime.RESTART_REQUIRED,
-};
-const TYPE: Record<string, SettingType> = {
-    boolean: SettingType.BOOLEAN, string: SettingType.STRING, number: SettingType.NUMBER, enum: SettingType.ENUM, custom: SettingType.OTHER,
-};
 
 /** A JSON value; undefined (absent) becomes null. */
 const value = (v: unknown): Value => fromJson(ValueSchema, v === undefined ? null : JSON.parse(JSON.stringify(v)) as JsonValue);
 
 const toValues = (entries: [string, unknown][]): Record<string, Value> =>
     Object.fromEntries(entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, value(v)]));
-
-export function toSettingDefinition(def: AdminSettingDefinition, defaults: Record<string, unknown>): SettingDefinition {
-    const spec = def.value;
-    const ui = def.ui;
-    const fallback = def.key in defaults ? defaults[def.key] : def.default;
-    return create(SettingDefinitionSchema, {
-        key: def.key,
-        scopes: [SettingScopeKind.SERVER],
-        type: TYPE[spec.kind] ?? SettingType.OTHER,
-        enumValues: spec.kind === 'enum' ? [...spec.values] : [],
-        nullable: 'nullable' in spec && spec.nullable === true,
-        defaultValue: value(fallback),
-        runtime: RUNTIME[def.runtime] ?? SettingRuntime.UNSPECIFIED,
-        label: ui?.label ?? '', hint: ui?.hint ?? '', tab: ui ? ui.tab ?? 'features' : '', group: ui?.group ?? '',
-        order: ui?.order ?? 0, badge: ui?.badge ?? '', dependsOn: ui?.dependsOn ?? '',
-    });
-}
 
 type PrefsScope = { kind: 'user' } | { kind: 'repo'; id: string };
 
@@ -129,16 +103,6 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
         ...createAccountRpcs(deps.dataDir, deps.accounts),
         ...createIntegrationSettingRpcs(deps.dataDir),
         ...createRepoInstructionRpcs(deps.store),
-
-        listSettingDefinitions(req) {
-            if (req.scope && req.scope !== SettingScopeKind.SERVER) {return { definitions: [] };}
-            const defaults = deps.runtimeConfig.defaults;
-            return {
-                definitions: ADMIN_SETTING_DEFINITIONS
-                    .map(d => toSettingDefinition(d, defaults))
-                    .filter(d => !req.tab || d.tab === req.tab),
-            };
-        },
 
         async getSettings(req) {
             if (req.scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(deps.runtimeConfig.getSnapshot(), req.keys);}
