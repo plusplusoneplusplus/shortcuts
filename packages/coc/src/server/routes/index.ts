@@ -1566,7 +1566,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Wire queue task completion → work item status update + commit collection
     wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
-    // Notes mirror of virtual workspaces (GitService.GetNotesMirror / SyncNotesMirror)
+    // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
     const notesMirror = createNotesMirrorOps(
         (workspaceId) => opts.syncEngines?.get(workspaceId),
         (workspaceId) => {

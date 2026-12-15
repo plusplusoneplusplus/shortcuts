@@ -53,7 +53,6 @@ export * from './methods';
 export * from './my-work-compat';
 export * from './my-work-timeline';
 export * from './notes-compat';
-export * from './notes-mirror-compat';
 export * from './file-preview-compat';
 export * from './pairing';
 export * from './project-order';

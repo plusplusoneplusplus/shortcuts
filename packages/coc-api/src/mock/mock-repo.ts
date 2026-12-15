@@ -237,14 +237,20 @@ export function createMockGitService(
     };
     const branch = (r: MockRepo, name: string) => r.branches.find(b => !b.remote && b.name === name);
     const mirrors = createMockNotesMirror();
+    const formatPatch = (repoId: string, shas: string[]) => {
+        const r = repo(repoId);
+        if (shas.length === 0) {throw new ConnectError('format_patch.shas is required', Code.InvalidArgument);}
+        const commits = shas.map(sha => {
+            const found = r.commits.find(c => c.commit.sha.startsWith(sha) && sha.length >= 4);
+            if (!found) {throw new ConnectError(`commit ${sha} not found`, Code.NotFound);}
+            return { sha: found.commit.sha, subject: found.commit.subject, author: found.commit.author, authoredAt: found.commit.committedAt };
+        });
+        const diff = commits.map(c => `From ${c.sha} Mon Sep 17 00:00:00 2001\nSubject: [PATCH] ${c.subject}\n\n`).join('');
+        return { diff, patchSource: { repoId, repoName: repoId, commits, repoSlug: repoId.toLowerCase() } };
+    };
     return {
-        getNotesMirror(req) {
-            return { mirror: mirrors.get(req.repoId) };
-        },
-        syncNotesMirror(req) {
-            return { mirror: mirrors.sync(req.repoId) };
-        },
         getStatus(req) {
+            if (req.notesMirror) {return { notesMirror: mirrors.get(req.repoId) };}
             if (req.notes) {
                 const n = notes(req.repoId);
                 if (!n.initialized) {return { uninitialized: true };}
@@ -254,6 +260,13 @@ export function createMockGitService(
             return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: req.skipChanges ? [] : r.changes, operation: r.operation ?? '', rootPath: `/mock/${req.repoId}` };
         },
         diff(req) {
+            if (req.source.case === 'formatPatch') {return formatPatch(req.repoId, req.source.value.shas);}
+            if (req.notes && req.sides) {
+                const sha = req.source.case === 'commitSha' ? req.source.value : '';
+                const content = notes(req.repoId).commits.find(c => c.sha.startsWith(sha) && sha.length >= 4)?.files.get(req.path);
+                if (content === undefined) {throw new ConnectError(`File not found at revision ${sha}`, Code.NotFound);}
+                return { head: { content, ref: sha, exists: true } };
+            }
             if (req.notes) {
                 const n = notes(req.repoId);
                 const source = req.source.case === 'commitSha' ? n.commits.find(c => c.sha.startsWith(req.source.value as string))?.files : n.changes;
@@ -291,12 +304,6 @@ export function createMockGitService(
             const chatId = repo(req.repoId).chatBindings?.[found.commit.sha] ?? '';
             return { commit: chatId ? create(CommitSchema, { ...found.commit, chatId }) : found.commit, files: req.skipFiles ? [] : found.files };
         },
-        readRevision(req) {
-            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
-            const content = notes(req.repoId).commits.find(c => c.sha.startsWith(req.sha) && req.sha.length >= 4)?.files.get(req.path);
-            if (content === undefined) {throw new ConnectError(`File not found at revision ${req.sha}`, Code.NotFound);}
-            return { content };
-        },
         listBranches(req) {
             const all = repo(req.repoId).branches.filter(b => b.remote === req.remote && (!req.query || b.name.includes(req.query)));
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
@@ -326,17 +333,6 @@ export function createMockGitService(
                 commits: [create(CommitSchema, { ...head, file: create(FileChangeSchema, { path: req.path }) })],
             };
         },
-        exportPatch(req) {
-            const r = repo(req.repoId);
-            if (req.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
-            const commits = req.shas.map(sha => {
-                const found = r.commits.find(c => c.commit.sha.startsWith(sha) && sha.length >= 4);
-                if (!found) {throw new ConnectError(`commit ${sha} not found`, Code.NotFound);}
-                return { sha: found.commit.sha, subject: found.commit.subject, author: found.commit.author, authoredAt: found.commit.committedAt };
-            });
-            const patch = commits.map(c => `From ${c.sha} Mon Sep 17 00:00:00 2001\nSubject: [PATCH] ${c.subject}\n\n`).join('');
-            return { patch, source: { repoId: req.repoId, repoName: req.repoId, commits, repoSlug: req.repoId.toLowerCase() } };
-        },
         listWorktrees(req) {
             repo(req.repoId);
             return { worktrees: [] };
@@ -352,6 +348,7 @@ export function createMockGitService(
                 throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);
             }
             if (req.op.case === 'clone') {return mockClone(req.op.value);}
+            if (req.op.case === 'syncNotesMirror') {return ok({ notesMirror: mirrors.sync(req.repoId) });}
             if (req.op.case === 'pullAll') {return mockPullAll(req.repoId, projectMembers(req.repoId), id => Boolean(repos[id]));}
             const r = repo(req.repoId);
             const op = req.op;

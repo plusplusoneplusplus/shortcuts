@@ -505,7 +505,7 @@ describe('mock CoC server', () => {
             const fileLog = await git.listCommits({ ...at, path: 'Journal/today.md' });
             expect(fileLog.commits.map(c => [c.subject, c.checkpoint])).toEqual([['Add the journal', false], ['[v] First draft', true]]);
             const draft = fileLog.commits[1]!.sha;
-            expect((await git.readRevision({ ...at, sha: draft, path: 'Journal/today.md' })).content).toBe('# Draft\n');
+            expect((await git.diff({ ...at, sides: true, path: 'Journal/today.md', source: { case: 'commitSha', value: draft } })).head?.content).toBe('# Draft\n');
             const checkpoint = await git.run({ ...at, op: { case: 'commit', value: { message: '[v] Today', paths: ['Journal/today.md'] } } });
             expect(checkpoint).toMatchObject({ success: true, committed: true, message: '[v] Today' });
             await expect(git.run({ ...at, op: { case: 'commit', value: { message: '[v] Again', paths: ['Journal/today.md'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
