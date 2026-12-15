@@ -80,7 +80,7 @@ describe('Projects look — links to a project\'s own chat', () => {
         expect(getRepoGroup).toHaveBeenCalledWith('group-coc', undefined);
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC');
         // The project page's chat jumps to the linked turn.
-        expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 });
+        await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 }));
     });
 
     it('opens a remote project\'s own chat on that project\'s page, read from its own server', async () => {
