@@ -3,7 +3,8 @@ import type { PdfUrlClassification } from '@plusplusoneplusplus/tiptap-embeds/pd
 
 export type PdfBlockUrlClassification = PdfUrlClassification;
 
-const NOTES_PDF_ROUTE = /^\/api\/workspaces\/[^/]+\/notes\/(?:image|local-image)$/;
+/** `GET /api/raw` roots a note's PDF is served from (attachments, repo files). */
+const NOTES_PDF_ROOTS = new Set(['notes', 'repo']);
 const PDF_PATH_SUFFIX = /\.pdf$/i;
 
 /**
@@ -33,8 +34,10 @@ export function classifyPdfBlockUrl(
         return { kind: 'invalid' };
     }
 
+    const roots = parsedUrl.searchParams.getAll('root');
     const isNotesPdfRoute = parsedUrl.origin === appUrl.origin
-        && NOTES_PDF_ROUTE.test(parsedUrl.pathname);
+        && parsedUrl.pathname === '/api/raw'
+        && roots.length === 1 && NOTES_PDF_ROOTS.has(roots[0]);
 
     if (isNotesPdfRoute) {
         const paths = parsedUrl.searchParams.getAll('path');

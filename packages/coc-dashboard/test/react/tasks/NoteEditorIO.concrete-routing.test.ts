@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => {
             previewWorkspaceFile: vi.fn().mockResolvedValue({ content: '# Workspace\n', mtime: 1 }),
             writeContent: vi.fn().mockResolvedValue({ path: 'plan.md', updated: true, mtime: 2 }),
         },
-        notes: { uploadImage: vi.fn().mockResolvedValue({ path: '.attachments/image.png' }) },
+        notes: { uploadAttachment: vi.fn().mockResolvedValue({ path: '.attachments/image.png' }) },
     });
     return { local: client(), alpha: client(), beta: client() };
 });
@@ -55,18 +55,18 @@ describe.each([
         expect(mocks.alpha.tasks.writeContent).toHaveBeenCalledWith(
             workspaceId, { path: 'plan.md', content: '# Updated', expectedMtime: 1 },
         );
-        expect(mocks.alpha.notes.uploadImage).toHaveBeenCalledWith(
-            workspaceId, 'image.png', 'data:image/png;base64,AA==',
+        expect(mocks.alpha.notes.uploadAttachment).toHaveBeenCalledWith(
+            workspaceId, 'data:image/png;base64,AA==',
         );
         expect(io.imageApiUrl(workspaceId, '.attachments/image.png')).toBe(
-            `https://alpha.example/api/workspaces/${workspaceId}/notes/image?path=.attachments%2Fimage.png`,
+            `https://alpha.example/api/raw?root=notes&id=${workspaceId}&path=.attachments%2Fimage.png`,
         );
         expect(io.localImageApiUrl(workspaceId, '/preview-root/image.png')).toBe(
-            `https://alpha.example/api/workspaces/${workspaceId}/notes/local-image?path=%2Fpreview-root%2Fimage.png`,
+            `https://alpha.example/api/raw?root=repo&id=${workspaceId}&path=%2Fpreview-root%2Fimage.png`,
         );
         expect(mocks.beta.tasks[readMethod]).not.toHaveBeenCalled();
         expect(mocks.beta.tasks.writeContent).not.toHaveBeenCalled();
-        expect(mocks.beta.notes.uploadImage).not.toHaveBeenCalled();
+        expect(mocks.beta.notes.uploadAttachment).not.toHaveBeenCalled();
         expect(mocks.local.tasks[readMethod]).not.toHaveBeenCalled();
     });
 
@@ -78,9 +78,9 @@ describe.each([
         await io.uploadImage(workspaceId, 'image.png', 'data:image/png;base64,AA==');
         expect(mocks.local.tasks[readMethod]).toHaveBeenCalledTimes(1);
         expect(mocks.local.tasks.writeContent).toHaveBeenCalledTimes(1);
-        expect(mocks.local.notes.uploadImage).toHaveBeenCalledTimes(1);
-        expect(io.imageApiUrl(workspaceId, '.attachments/image.png')).toMatch(/^\/api\/workspaces\//);
-        expect(io.localImageApiUrl(workspaceId, '/preview-root/image.png')).toMatch(/^\/api\/workspaces\//);
+        expect(mocks.local.notes.uploadAttachment).toHaveBeenCalledTimes(1);
+        expect(io.imageApiUrl(workspaceId, '.attachments/image.png')).toMatch(/^\/api\/raw\?/);
+        expect(io.localImageApiUrl(workspaceId, '/preview-root/image.png')).toMatch(/^\/api\/raw\?/);
         expect(mocks.alpha.tasks[readMethod]).not.toHaveBeenCalled();
     });
 
@@ -97,7 +97,7 @@ describe.each([
             .toThrow(/owning remote server is unavailable/i);
         expect(mocks.local.tasks[readMethod]).not.toHaveBeenCalled();
         expect(mocks.local.tasks.writeContent).not.toHaveBeenCalled();
-        expect(mocks.local.notes.uploadImage).not.toHaveBeenCalled();
+        expect(mocks.local.notes.uploadAttachment).not.toHaveBeenCalled();
     });
 
     it('fails closed when its owner disappears from a later registry refresh', async () => {

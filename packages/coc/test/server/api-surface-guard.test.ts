@@ -189,7 +189,7 @@ describe('API surface guard', () => {
     it('serves RPC methods and REST routes (sanity)', () => {
         expect(methods).toContain('coc.v1.ServerService/GetServer');
         expect(server.routes.map(describeRoute)).toContain('GET /api/health');
-        expect(isServedPath(`/api/workspaces/${HOLE}/notes/image`, server.routes)).toBe(true);
+        expect(isServedPath(`/api/workspaces/${HOLE}/schedules/${HOLE}/fire`, server.routes)).toBe(true);
         expect(isServedPath('/api/no-such-route', server.routes)).toBe(false);
         expect(isServedRpc('/rpc/coc.v1.ServerService/GetServer', methods)).toBe(true);
         expect(isServedRpc('/rpc/coc.v1.ServerService/NoSuchMethod', methods)).toBe(false);

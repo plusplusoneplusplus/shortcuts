@@ -218,7 +218,7 @@ describe('workspace-authorized read-only PreviewPane', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Download' }));
         await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
         expect(mocks.fetch).toHaveBeenCalledWith(
-            `https://alpha.example/api/workspaces/${workspaceId}/files/preview?path=${encodeURIComponent(path)}&download=true`,
+            `https://alpha.example/api/raw?root=repo&id=${workspaceId}&download=1&path=${encodeURIComponent(path)}`,
         );
         expect(mocks.createObjectURL).toHaveBeenCalledWith(bytes);
         expect(click.mock.instances[0]).toHaveProperty('download', 'image.png');
@@ -280,7 +280,7 @@ describe('workspacePreview concrete routing', () => {
         setActiveCloneForRouting(alphaRoute);
         await readWorkspacePreview(workspaceId, path, null, new AbortController().signal);
         expect(mocks.local.request).toHaveBeenCalledTimes(1);
-        expect(workspacePreviewUrl(workspaceId, path, null)).toMatch(/^\/api\/workspaces\//);
+        expect(workspacePreviewUrl(workspaceId, path, null)).toMatch(/^\/api\/raw\?/);
         expect(mocks.alpha.request).not.toHaveBeenCalled();
     });
 

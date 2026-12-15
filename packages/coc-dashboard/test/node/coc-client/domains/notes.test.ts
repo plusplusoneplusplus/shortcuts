@@ -3,33 +3,6 @@ import { CocClient, NotesClient } from '../../../../src/react/api/coc-client';
 import { createMockAdapter } from './helpers';
 
 describe('NotesClient', () => {
-  it('calls the notes image endpoint', async () => {
-    const adapter = createMockAdapter({
-      tree: [],
-      notesRoot: 'notes',
-      content: '# Note',
-      path: 'Notebook/Page.md',
-      updated: true,
-      mtime: 123,
-      results: [],
-      truncated: false,
-      version: 1,
-      taskId: 'task-1',
-      exists: true,
-      type: 'note',
-    });
-    const client = new NotesClient(adapter);
-
-    await client.uploadImage('repo/a', 'space image.png', 'data:image/png;base64,AAA=');
-
-    expect(adapter.calls).toMatchObject([
-      {
-        path: '/workspaces/repo%2Fa/notes/image',
-        options: { method: 'POST', body: { fileName: 'space image.png', data: 'data:image/png;base64,AAA=' } },
-      },
-    ]);
-  });
-
   it('calls the note chat endpoint with encoded IDs', async () => {
     const adapter = createMockAdapter({
       task: { id: 'task-1' },
@@ -237,28 +210,5 @@ describe('NotesClient', () => {
     const context = (adapter.calls[0].options?.body as Record<string, any>).payload.context;
     expect(context.noteChat).toEqual({ notePath: 'Notebook/Page.md', noteTitle: 'Page' });
     expect('scope' in context.noteChat).toBe(false);
-  });
-
-  it('passes root param through image uploads', async () => {
-    const adapter = createMockAdapter({
-      content: '# Note',
-      path: 'Page.md',
-      updated: true,
-      mtime: 123,
-      results: [],
-      truncated: false,
-      version: 1,
-      taskId: 'task-1',
-      exists: true,
-      type: 'note',
-    });
-    const client = new NotesClient(adapter);
-    const root = 'docs/notes';
-
-    await client.uploadImage('repo/a', 'img.png', 'data:image/png;base64,AA==', root);
-
-    expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/image', options: { method: 'POST', body: { fileName: 'img.png', data: 'data:image/png;base64,AA==', root } } },
-    ]);
   });
 });

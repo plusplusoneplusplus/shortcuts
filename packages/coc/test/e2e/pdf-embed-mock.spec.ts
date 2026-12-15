@@ -72,7 +72,9 @@ function trackPageErrors(page: import('@playwright/test').Page): Error[] {
 function isSeededPdfUrl(rawUrl: string): boolean {
     try {
         const parsed = new URL(rawUrl);
-        return parsed.pathname === `/api/workspaces/${encodeURIComponent(WS_ID)}/notes/image`
+        return parsed.pathname === '/api/raw'
+            && parsed.searchParams.get('root') === 'notes'
+            && parsed.searchParams.get('id') === WS_ID
             && parsed.searchParams.get('path') === '.attachments/sample.pdf';
     } catch {
         return false;
@@ -143,7 +145,7 @@ test.describe('Notes page — inline PDF embed', () => {
             const iframe = page.locator('[data-testid="pdf-node-view-frame"]');
             await expect(iframe).toHaveAttribute(
                 'src',
-                /\/api\/workspaces\/[^/]+\/notes\/image\?path=\.attachments%2Fsample\.pdf/,
+                /\/api\/raw\?root=notes&id=[^&]+&path=\.attachments%2Fsample\.pdf/,
             );
 
             // The iframe fetched the attachment through the mocked image-get route.

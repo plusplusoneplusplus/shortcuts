@@ -261,7 +261,7 @@ describe('PdfQuickAskLayer — AC-02/AC-03/AC-04 ask → answer', () => {
 describe('PdfQuickAskLayer — nothing is saved', () => {
     it('makes only the answer request and offers no whole-paper toggle', async () => {
         fetchApiMock.mockResolvedValueOnce({ answer: 'A bandwidth-optimal collective.', model: 'm1' });
-        render(<Harness pdfUrl="/api/workspaces/ws-1/notes/image?path=.papers%2F1802.05799.pdf" />);
+        render(<Harness pdfUrl="/api/raw?root=notes&id=ws-1&path=.papers%2F1802.05799.pdf" />);
         await raisePill();
         fireEvent.click(screen.getByTestId('quick-ask-pill'));
         expect(screen.queryByTestId('quick-ask-full-paper-toggle')).toBeNull();

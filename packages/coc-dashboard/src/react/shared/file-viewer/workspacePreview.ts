@@ -1,3 +1,4 @@
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { getApiBase } from '../../utils/config';
@@ -14,7 +15,7 @@ export function workspacePreviewClient(workspaceId: string, routingRef?: string 
 }
 
 export function workspacePreviewUrl(workspaceId: string, path: string, routingRef?: string | null): string {
-    return `${workspaceFileApiBase(workspaceId, routingRef)}/workspaces/${encodeURIComponent(workspaceId)}/files/preview?path=${encodeURIComponent(path)}&download=true`;
+    return `${workspaceFileApiBase(workspaceId, routingRef)}${rawFilePath({ root: 'repo', id: workspaceId, download: true, path })}`;
 }
 
 export function workspaceFileApiBase(workspaceId: string, routingRef?: string | null): string {
@@ -59,7 +60,7 @@ export function workspaceImageResolver(workspaceId: string, documentPath: string
         try {
             const base = workspaceFileApiBase(workspaceId, routingRef);
             const path = resolveDocumentImagePath(documentPath, src);
-            return `${base}/workspaces/${encodeURIComponent(workspaceId)}/files/image?path=${encodeURIComponent(path)}`;
+            return `${base}${rawFilePath({ root: 'repo', id: workspaceId, path })}`;
         } catch {
             return null;
         }

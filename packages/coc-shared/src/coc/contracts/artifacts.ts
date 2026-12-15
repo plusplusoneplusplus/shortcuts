@@ -6,6 +6,8 @@
  * version and comment model, so those types are reused here.
  */
 
+import { rawFilePath } from './raw';
+
 import type { CanvasEditor } from './canvases';
 
 export type ArtifactKind = 'markdown' | 'code' | 'svg' | 'excalidraw' | 'html' | 'image';
@@ -35,8 +37,7 @@ export interface Artifact extends ArtifactSummary {
 
 /** Path (under the API base) of an artifact's raw bytes, served with sandboxing headers. */
 export function artifactRawPath(workspaceId: string, artifactId: string, download = false): string {
-  const path = `/workspaces/${encodeURIComponent(workspaceId)}/artifacts/${encodeURIComponent(artifactId)}/raw`;
-  return download ? `${path}?download=1` : path;
+  return rawFilePath({ root: 'artifact', id: workspaceId, name: artifactId, download });
 }
 
 export interface ListArtifactsResponse {

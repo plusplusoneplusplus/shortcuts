@@ -203,7 +203,10 @@ describe('ToolCallView — task_complete markdown parity with chat messages', ()
         const img = el.querySelector('img')!;
         expect(img).toBeTruthy();
         expect(img.getAttribute('src')).toContain('ws-42');
-        expect(el.innerHTML).toBe(chatMarkdownToHtml(markdown, 'ws-42', {}));
+        // Compare as parsed HTML: the DOM writes the URL's `&` as `&amp;`.
+        const expected = document.createElement('div');
+        expected.innerHTML = chatMarkdownToHtml(markdown, 'ws-42', {});
+        expect(el.innerHTML).toBe(expected.innerHTML);
     });
 
     it('does not resolve workspace-local images without a workspace in context', () => {

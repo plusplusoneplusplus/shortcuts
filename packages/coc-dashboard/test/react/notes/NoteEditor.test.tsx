@@ -36,7 +36,7 @@ const mockLoadContent = vi.fn();
 const mockIOSaveContent = vi.fn();
 const mockUploadImage = vi.fn();
 const mockImageApiUrl = vi.fn((wsId: string, relPath: string) =>
-    `/api/workspaces/${encodeURIComponent(wsId)}/notes/image?path=${encodeURIComponent(relPath)}`);
+    `/api/raw?root=notes&id=${encodeURIComponent(wsId)}&path=${encodeURIComponent(relPath)}`);
 
 const mockIo = {
     loadContent: (...args: unknown[]) => mockLoadContent(...(args as [string, string])),
@@ -149,7 +149,7 @@ describe('NoteEditor', () => {
         mockInsertContent.mockClear();
         mockImageApiUrl.mockClear();
         mockImageApiUrl.mockImplementation((wsId: string, relPath: string) =>
-            `/api/workspaces/${encodeURIComponent(wsId)}/notes/image?path=${encodeURIComponent(relPath)}`);
+            `/api/raw?root=notes&id=${encodeURIComponent(wsId)}&path=${encodeURIComponent(relPath)}`);
         mockSetContent.mockReset();
         mockClearContent.mockReset();
         mockGetHTML.mockReturnValue('<p>content</p>');

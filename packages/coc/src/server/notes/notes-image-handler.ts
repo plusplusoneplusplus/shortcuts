@@ -1,21 +1,24 @@
 /**
- * Notes Image Handler — upload and serve image attachments for notes.
+ * Notes attachments (images and PDFs a note embeds).
  *
- * Default root: images stored under `<notesRoot>/.attachments/<uuid>.<ext>`.
- * Repo-folder roots: images stored co-located at `<repoRoot>/.images/<uuid>.<ext>`.
+ * Default root: stored under `<notesRoot>/.attachments/<uuid>.<ext>`.
+ * Repo-folder roots: stored co-located at `<repoRoot>/.images/<uuid>.<ext>`.
  * Markdown references use relative paths: `.attachments/<uuid>.<ext>` or `.images/<uuid>.<ext>`.
+ *
+ * Uploads are FileService.CreateFile with binary content on a NOTES root
+ * ({@link saveNoteAttachment}); the bytes are `GET /api/raw?root=notes`.
  */
 
-import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
-import { sendJSON, sendError } from '../core/api-handler';
-import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
+import { sendError } from '../core/api-handler';
+import { handleAPIError, notFound } from '../errors';
 import { serveStaticFile } from '../shared/router';
 import type { Route } from '../types';
+import { registerRawRoot } from '../raw/raw-route';
 import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
@@ -34,9 +37,13 @@ const ATTACHMENTS_DIR = '.attachments';
 /** Image directory for repo-folder roots (co-located in the repo). */
 const IMAGES_DIR = '.images';
 
-// ============================================================================
-// Helpers
-// ============================================================================
+/** An attachment refused, with the HTTP-style status of the reason. */
+export class NoteAttachmentError extends Error {
+    constructor(message: string, readonly statusCode: number) {
+        super(message);
+        this.name = 'NoteAttachmentError';
+    }
+}
 
 /**
  * Return the image storage directory name for the given root.
@@ -47,32 +54,47 @@ function getImageDirName(resolved: ResolvedNotesRoot): string {
 }
 
 /**
- * Parse a base64 data URL and return the buffer and detected extension.
- * Accepts image data URLs (`data:image/png;base64,…`) and PDF data URLs
- * (`data:application/pdf;base64,…`).
+ * Store an attachment in a notes root under a fresh name. Only the extension of
+ * `fileName` is used (it must be an image or PDF type); the answer is the
+ * root-relative path the note references.
  */
-function parseDataUrl(data: string): { buffer: Buffer; ext: string } | null {
-    const imageMatch = /^data:image\/(\w+);base64,(.+)$/.exec(data);
-    if (imageMatch) {
-        const mimeSubtype = imageMatch[1].toLowerCase();
-        const ext = mimeSubtype === 'jpeg' ? '.jpg' : `.${mimeSubtype}`;
-        try {
-            const buffer = Buffer.from(imageMatch[2], 'base64');
-            return { buffer, ext };
-        } catch {
-            return null;
-        }
+export async function saveNoteAttachment(
+    dataDir: string,
+    ws: WorkspaceInfo,
+    root: string | undefined,
+    fileName: string,
+    data: Buffer,
+): Promise<{ path: string; rootId: string }> {
+    const rawExt = path.extname(fileName).toLowerCase();
+    const ext = rawExt === '.jpeg' ? '.jpg' : rawExt;
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+        throw new NoteAttachmentError(`File type "${rawExt || fileName}" is not allowed. Allowed: ${[...ALLOWED_EXTENSIONS].join(', ')}`, 400);
     }
-    const pdfMatch = /^data:application\/pdf;base64,(.+)$/.exec(data);
-    if (pdfMatch) {
-        try {
-            const buffer = Buffer.from(pdfMatch[1], 'base64');
-            return { buffer, ext: '.pdf' };
-        } catch {
-            return null;
-        }
+    // PDFs get a larger cap than images.
+    const isPdf = ext === '.pdf';
+    const maxSize = isPdf ? MAX_PDF_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
+    if (data.length > maxSize) {
+        const label = isPdf ? 'PDF' : 'Image';
+        throw new NoteAttachmentError(`${label} too large (${Math.round(data.length / 1024 / 1024)}MB). Maximum: ${maxSize / 1024 / 1024}MB`, 400);
     }
-    return null;
+
+    const prefs = readRepoPreferences(dataDir, ws.id);
+    const resolved = resolveNotesRoot(dataDir, ws.id, ws.rootPath, root, prefs.additionalNotesRoots);
+    if (isRootResolveError(resolved)) {throw new NoteAttachmentError(resolved.error, resolved.statusCode);}
+
+    const imgDirName = getImageDirName(resolved);
+    const safeImageDir = resolved.isDefault
+        ? undefined
+        : await loadNativeNotesFs().resolveSafeNotesPath(resolved.absolutePath, imgDirName);
+    if (safeImageDir && isNativeNotesPathError(safeImageDir)) {
+        throw new NoteAttachmentError(safeImageDir.error, safeImageDir.statusCode);
+    }
+    const attachmentsDir = safeImageDir?.absolutePath ?? path.join(resolved.absolutePath, imgDirName);
+
+    await fs.promises.mkdir(attachmentsDir, { recursive: true });
+    const storedName = `${crypto.randomUUID()}${ext}`;
+    await fs.promises.writeFile(path.join(attachmentsDir, storedName), data);
+    return { path: `${imgDirName}/${storedName}`, rootId: resolved.rootId };
 }
 
 // ============================================================================
@@ -80,7 +102,8 @@ function parseDataUrl(data: string): { buffer: Buffer; ext: string } | null {
 // ============================================================================
 
 /**
- * Register notes image API routes on the given route table.
+ * Serve `root=notes` on `/api/raw`: `id` is the workspace, `name` the notes
+ * root ("" = default), `path` an attachment under the root's attachment folder.
  * Mutates the `routes` array in-place.
  */
 export function registerNotesImageRoutes(
@@ -88,179 +111,58 @@ export function registerNotesImageRoutes(
     store: ProcessStore,
     dataDir: string,
 ): void {
+    registerRawRoot(routes, 'notes', async (_req, res, query) => {
+        const id = query.get('id') ?? '';
+        const ws = (await store.getWorkspaces()).find(w => w.id === id);
+        if (!ws) return void handleAPIError(res, notFound('Workspace'));
+        const imagePath = query.get('path') ?? '';
+        const rootParam = query.get('name') || undefined;
 
-    // ------------------------------------------------------------------
-    // POST /api/workspaces/:id/notes/image — Upload image attachment
-    // Body: { fileName, data, root? }
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/image$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
+        if (!imagePath) {
+            return sendError(res, 400, 'Missing "path" query parameter');
+        }
 
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
+        // Resolve notes root (default or repo-folder)
+        const prefs = readRepoPreferences(dataDir, ws.id);
+        const resolved = resolveNotesRoot(dataDir, ws.id, ws.rootPath, rootParam, prefs.additionalNotesRoots);
+        if (isRootResolveError(resolved)) {
+            return sendError(res, resolved.statusCode, resolved.error);
+        }
 
-            const { fileName, data, root: rootParam } = body;
-
-            if (!fileName || typeof fileName !== 'string') {
-                return sendError(res, 400, 'Missing or invalid "fileName" field');
+        const notesRoot = resolved.absolutePath;
+        const imgDirName = getImageDirName(resolved);
+        const imgDir = path.join(notesRoot, imgDirName);
+        let resolvedPath: string;
+        if (resolved.isDefault) {
+            resolvedPath = path.resolve(notesRoot, imagePath);
+            if (!isWithinDirectory(resolvedPath, notesRoot)) {
+                return sendError(res, 403, 'Access denied: path is outside notes directory');
             }
-            if (!data || typeof data !== 'string') {
-                return sendError(res, 400, 'Missing or invalid "data" field (expected base64 data URL)');
+            if (!isWithinDirectory(resolvedPath, imgDir)) {
+                return sendError(res, 403, `Access denied: path must be within ${imgDirName} directory`);
             }
-
-            const parsed = parseDataUrl(data);
-            if (!parsed) {
-                return sendError(res, 400, 'Invalid data URL format — expected data:image/<type>;base64,... or data:application/pdf;base64,...');
+        } else {
+            const safePath = await loadNativeNotesFs().resolveSafeNotesPath(notesRoot, imagePath);
+            if (isNativeNotesPathError(safePath)) {
+                return sendError(res, safePath.statusCode, safePath.error);
             }
-
-            // Validate extension
-            if (!ALLOWED_EXTENSIONS.has(parsed.ext)) {
-                return sendError(res, 400, `File type "${parsed.ext}" is not allowed. Allowed: ${[...ALLOWED_EXTENSIONS].join(', ')}`);
+            const imagePrefix = `${imgDirName}/`;
+            if (!safePath.relativePath.startsWith(imagePrefix)) {
+                return sendError(res, 403, `Access denied: path must be within ${imgDirName} directory`);
             }
-
-            // Validate size (PDFs get a larger cap than images)
-            const isPdf = parsed.ext === '.pdf';
-            const maxSize = isPdf ? MAX_PDF_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
-            if (parsed.buffer.length > maxSize) {
-                const label = isPdf ? 'PDF' : 'Image';
-                return sendError(res, 400, `${label} too large (${Math.round(parsed.buffer.length / 1024 / 1024)}MB). Maximum: ${maxSize / 1024 / 1024}MB`);
+            const safeImagePath = await loadNativeNotesFs().resolveSafeNotesPath(
+                imgDir,
+                safePath.relativePath.slice(imagePrefix.length),
+            );
+            if (isNativeNotesPathError(safeImagePath)) {
+                return sendError(res, safeImagePath.statusCode, safeImagePath.error);
             }
+            resolvedPath = safeImagePath.absolutePath;
+        }
 
-            // Resolve notes root (default or repo-folder)
-            const prefs = readRepoPreferences(dataDir, ws.id);
-            const resolved = resolveNotesRoot(dataDir, ws.id, ws.rootPath, rootParam, prefs.additionalNotesRoots);
-            if (isRootResolveError(resolved)) {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const imgDirName = getImageDirName(resolved);
-            const safeImageDir = resolved.isDefault
-                ? undefined
-                : await loadNativeNotesFs().resolveSafeNotesPath(resolved.absolutePath, imgDirName);
-            if (safeImageDir && isNativeNotesPathError(safeImageDir)) {
-                return sendError(res, safeImageDir.statusCode, safeImageDir.error);
-            }
-            const attachmentsDir = safeImageDir?.absolutePath ?? path.join(resolved.absolutePath, imgDirName);
-
-            try {
-                await fs.promises.mkdir(attachmentsDir, { recursive: true });
-
-                const uuid = crypto.randomUUID();
-                const storedName = `${uuid}${parsed.ext}`;
-                const fullPath = path.join(attachmentsDir, storedName);
-                const relativePath = `${imgDirName}/${storedName}`;
-
-                await fs.promises.writeFile(fullPath, parsed.buffer);
-
-                sendJSON(res, 201, { path: relativePath, rootId: resolved.rootId });
-            } catch (err: any) {
-                return sendError(res, 500, 'Failed to save image: ' + err.message);
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/notes/image?path=.attachments/xxx.png&root=...
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/image$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const parsed = url.parse(req.url || '/', true);
-            const imagePath = typeof parsed.query.path === 'string' ? parsed.query.path : '';
-            const rootParam = typeof parsed.query.root === 'string' ? parsed.query.root : undefined;
-
-            if (!imagePath) {
-                return sendError(res, 400, 'Missing "path" query parameter');
-            }
-
-            // Resolve notes root (default or repo-folder)
-            const prefs = readRepoPreferences(dataDir, ws.id);
-            const resolved = resolveNotesRoot(dataDir, ws.id, ws.rootPath, rootParam, prefs.additionalNotesRoots);
-            if (isRootResolveError(resolved)) {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const notesRoot = resolved.absolutePath;
-            const imgDirName = getImageDirName(resolved);
-            const imgDir = path.join(notesRoot, imgDirName);
-            let resolvedPath: string;
-            if (resolved.isDefault) {
-                resolvedPath = path.resolve(notesRoot, imagePath);
-                if (!isWithinDirectory(resolvedPath, notesRoot)) {
-                    return sendError(res, 403, 'Access denied: path is outside notes directory');
-                }
-                if (!isWithinDirectory(resolvedPath, imgDir)) {
-                    return sendError(res, 403, `Access denied: path must be within ${imgDirName} directory`);
-                }
-            } else {
-                const safePath = await loadNativeNotesFs().resolveSafeNotesPath(notesRoot, imagePath);
-                if (isNativeNotesPathError(safePath)) {
-                    return sendError(res, safePath.statusCode, safePath.error);
-                }
-                const imagePrefix = `${imgDirName}/`;
-                if (!safePath.relativePath.startsWith(imagePrefix)) {
-                    return sendError(res, 403, `Access denied: path must be within ${imgDirName} directory`);
-                }
-                const safeImagePath = await loadNativeNotesFs().resolveSafeNotesPath(
-                    imgDir,
-                    safePath.relativePath.slice(imagePrefix.length),
-                );
-                if (isNativeNotesPathError(safeImagePath)) {
-                    return sendError(res, safeImagePath.statusCode, safeImagePath.error);
-                }
-                resolvedPath = safeImagePath.absolutePath;
-            }
-
-            const served = serveStaticFile(resolvedPath, res);
-            if (!served) {
-                return sendError(res, 404, 'Image not found');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/notes/local-image?path=<absolute-path>
-    // Serves image files from within the workspace rootPath.
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/local-image$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const parsed = url.parse(req.url || '/', true);
-            const imagePath = typeof parsed.query.path === 'string' ? parsed.query.path : '';
-
-            if (!imagePath) {
-                return sendError(res, 400, 'Missing "path" query parameter');
-            }
-
-            const resolved = path.resolve(imagePath);
-
-            // Security: file must be within the workspace root
-            if (!ws.rootPath || !isWithinDirectory(resolved, ws.rootPath)) {
-                return sendError(res, 403, 'Access denied: path is outside workspace root');
-            }
-
-            // Validate file extension
-            const ext = path.extname(resolved).toLowerCase();
-            if (!ALLOWED_EXTENSIONS.has(ext)) {
-                return sendError(res, 403, `File type "${ext}" is not allowed`);
-            }
-
-            const served = serveStaticFile(resolved, res);
-            if (!served) {
-                return sendError(res, 404, 'Image not found');
-            }
-        },
+        const served = serveStaticFile(resolvedPath, res);
+        if (!served) {
+            return sendError(res, 404, 'Image not found');
+        }
     });
 }

@@ -153,17 +153,17 @@ describe('PDF bytes — remote-clone URL building', () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
 
         expect(defaultNoteEditorIO.imageApiUrl(REMOTE_WS, '.attachments/1706.03762.pdf', 'default'))
-            .toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/image`
-                + `?path=${encodeURIComponent('.attachments/1706.03762.pdf')}&root=default`);
+            .toBe(`${REMOTE_BASE}/api/raw?root=notes&id=${REMOTE_WS}&name=default`
+                + `&path=${encodeURIComponent('.attachments/1706.03762.pdf')}`);
         expect(defaultNoteEditorIO.localImageApiUrl(REMOTE_WS, '/home/u/chart.png'))
-            .toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/local-image`
-                + `?path=${encodeURIComponent('/home/u/chart.png')}`);
+            .toBe(`${REMOTE_BASE}/api/raw?root=repo&id=${REMOTE_WS}`
+                + `&path=${encodeURIComponent('/home/u/chart.png')}`);
     });
 
     it('image / local-image URLs for a local workspace stay the exact relative paths', () => {
         expect(defaultNoteEditorIO.imageApiUrl(LOCAL_WS, '.attachments/a.png'))
-            .toBe(`/api/workspaces/${LOCAL_WS}/notes/image?path=${encodeURIComponent('.attachments/a.png')}`);
+            .toBe(`/api/raw?root=notes&id=${LOCAL_WS}&path=${encodeURIComponent('.attachments/a.png')}`);
         expect(defaultNoteEditorIO.localImageApiUrl(LOCAL_WS, 'C:\\src\\chart.png'))
-            .toBe(`/api/workspaces/${LOCAL_WS}/notes/local-image?path=${encodeURIComponent('C:\\src\\chart.png')}`);
+            .toBe(`/api/raw?root=repo&id=${LOCAL_WS}&path=${encodeURIComponent('C:\\src\\chart.png')}`);
     });
 });

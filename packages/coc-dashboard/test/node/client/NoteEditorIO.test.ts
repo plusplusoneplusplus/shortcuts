@@ -19,11 +19,11 @@ function createStubIO(): NoteEditorIO & { calls: { method: string; args: string[
         uploadImage: async () => ({ path: '' }),
         imageApiUrl: (wsId, relPath) => {
             calls.push({ method: 'imageApiUrl', args: [wsId, relPath] });
-            return `/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(relPath)}`;
+            return `/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(relPath)}`;
         },
         localImageApiUrl: (wsId, absPath) => {
             calls.push({ method: 'localImageApiUrl', args: [wsId, absPath] });
-            return `/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(absPath)}`;
+            return `/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(absPath)}`;
         },
     };
 }
@@ -34,7 +34,7 @@ describe('rewriteHtmlImageSrc', () => {
         const html = '<img src=".attachments/abc.png" alt="pic">';
         const result = rewriteHtmlImageSrc(html, io, 'ws1');
 
-        expect(result).toContain('/api/workspaces/ws1/notes/image?path=');
+        expect(result).toContain('/api/raw?root=notes&id=ws1&path=');
         expect(io.calls).toContainEqual({
             method: 'imageApiUrl',
             args: ['ws1', '.attachments/abc.png'],
@@ -46,7 +46,7 @@ describe('rewriteHtmlImageSrc', () => {
         const html = '<img src="C:\\repo\\chart.png">';
         const result = rewriteHtmlImageSrc(html, io, 'ws1');
 
-        expect(result).toContain('/api/workspaces/ws1/notes/local-image?path=');
+        expect(result).toContain('/api/raw?root=repo&id=ws1&path=');
         expect(io.calls).toContainEqual({
             method: 'localImageApiUrl',
             args: ['ws1', 'C:\\repo\\chart.png'],
@@ -58,7 +58,7 @@ describe('rewriteHtmlImageSrc', () => {
         const html = '<img src="D:/projects/img.jpg">';
         const result = rewriteHtmlImageSrc(html, io, 'ws1');
 
-        expect(result).toContain('/notes/local-image');
+        expect(result).toContain('/raw?root=repo&');
         expect(io.calls.some(c => c.method === 'localImageApiUrl')).toBe(true);
     });
 
@@ -67,7 +67,7 @@ describe('rewriteHtmlImageSrc', () => {
         const html = '<img src="/home/user/photo.png">';
         const result = rewriteHtmlImageSrc(html, io, 'ws1');
 
-        expect(result).toContain('/notes/local-image');
+        expect(result).toContain('/raw?root=repo&');
         expect(io.calls).toContainEqual({
             method: 'localImageApiUrl',
             args: ['ws1', '/home/user/photo.png'],
@@ -76,7 +76,7 @@ describe('rewriteHtmlImageSrc', () => {
 
     it('should not double-rewrite /api/ paths', () => {
         const io = createStubIO();
-        const html = '<img src="/api/workspaces/ws/notes/image?path=.attachments%2Ftest.png">';
+        const html = '<img src="/api/raw?root=notes&id=ws&path=.attachments%2Ftest.png">';
         const result = rewriteHtmlImageSrc(html, io, 'ws');
 
         // /api/ paths should be left alone
@@ -104,9 +104,9 @@ describe('rewriteHtmlImageSrc', () => {
         const result = rewriteHtmlImageSrc(html, io, 'ws1');
 
         // .attachments rewritten
-        expect(result).toContain('/notes/image?path=');
+        expect(result).toContain('/raw?root=notes&');
         // Absolute paths rewritten
-        expect(result).toContain('/notes/local-image?path=');
+        expect(result).toContain('/raw?root=repo&');
         // External URL untouched
         expect(result).toContain('https://cdn.example.com/d.png');
 
@@ -136,7 +136,7 @@ describe('defaultNoteEditorIO.localImageApiUrl', () => {
     it('should build correct URL for Windows path', () => {
         const url = defaultNoteEditorIO.localImageApiUrl('my-ws', 'C:\\src\\repo\\chart.png');
         expect(url).toBe(
-            '/api/workspaces/my-ws/notes/local-image?path=' +
+            '/api/raw?root=repo&id=my-ws&path=' +
             encodeURIComponent('C:\\src\\repo\\chart.png')
         );
     });
@@ -144,13 +144,13 @@ describe('defaultNoteEditorIO.localImageApiUrl', () => {
     it('should build correct URL for Unix path', () => {
         const url = defaultNoteEditorIO.localImageApiUrl('my-ws', '/home/user/img.png');
         expect(url).toBe(
-            '/api/workspaces/my-ws/notes/local-image?path=' +
+            '/api/raw?root=repo&id=my-ws&path=' +
             encodeURIComponent('/home/user/img.png')
         );
     });
 
     it('should encode workspace ID with special characters', () => {
         const url = defaultNoteEditorIO.localImageApiUrl('ws/special', '/path/img.png');
-        expect(url).toContain('/api/workspaces/ws%2Fspecial/notes/local-image');
+        expect(url).toContain('/api/raw?root=repo&id=ws%2Fspecial');
     });
 });

@@ -76,7 +76,7 @@ describe('richEditorHtmlToMarkdown', () => {
     });
 
     it('rewrites API image URLs back to their relative source form', () => {
-        const html = '<p><img src="/api/workspaces/ws1/notes/image?path=.attachments%2Fpic.png" alt="a"></p>';
+        const html = '<p><img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fpic.png" alt="a"></p>';
         const result = richEditorHtmlToMarkdown({ html, frontMatter: { kind: 'none' } });
         expect(result).toContain('![a](.attachments/pic.png)');
     });
@@ -98,12 +98,12 @@ describe('richEditorHtmlToMarkdown', () => {
 // the single required escape layer.
 describe('PDF label escaping through the rich-editor pipeline', () => {
     // richEditorHtmlToMarkdown rewrites API image URLs back to relative paths using
-    // the production `/api/workspaces/<ws>/notes/image?path=` shape, so this io must
+    // the production `/api/raw?root=notes&id=<ws>&path=` shape, so this io must
     // mint that shape for the save→load round-trip's PDF URL to survive.
     const pdfIo: MarkdownDocumentIO = {
         ...io,
         imageApiUrl: (wsId, relPath) =>
-            `/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(relPath)}`,
+            `/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(relPath)}`,
     };
     const onDisk = '![OSDI\\_2026\\_Paper\\_Survey.pdf](.attachments/a.pdf)\n';
 

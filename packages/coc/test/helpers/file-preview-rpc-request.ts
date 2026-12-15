@@ -4,7 +4,7 @@
  * FileService PreviewFile / ResolveFile on the same server, via coc-api's
  * facade, and answers in that wire's shape: the HTTP status the route used to
  * send and its JSON body. Downloads (`download=true` without `resolve`) are
- * still REST and are not handled here.
+ * `GET /api/raw` bytes: `rawDownloadUrl` rewrites those URLs.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -22,6 +22,20 @@ export function isFilePreviewUrl(url: string): boolean {
     const parsed = new URL(url);
     return PREVIEW.test(parsed.pathname)
         && (parsed.searchParams.get('download') !== 'true' || parsed.searchParams.get('resolve') === 'true');
+}
+
+/**
+ * The `GET /api/raw` URL for an old `files/preview?download=true` URL, or
+ * undefined when the URL is not such a download.
+ */
+export function rawDownloadUrl(url: string): string | undefined {
+    const parsed = new URL(url);
+    const m = PREVIEW.exec(parsed.pathname);
+    if (!m || m[2] !== 'preview' || parsed.searchParams.get('download') !== 'true' || parsed.searchParams.get('resolve') === 'true') {return undefined;}
+    const raw = new URLSearchParams({ root: 'repo', id: decodeURIComponent(m[1]), download: '1' });
+    const filePath = parsed.searchParams.get('path');
+    if (filePath !== null) {raw.set('path', filePath);}
+    return `${parsed.origin}/api/raw?${raw}`;
 }
 
 const STATUS: Partial<Record<Code, number>> = {

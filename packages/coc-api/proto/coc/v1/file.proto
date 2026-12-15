@@ -207,7 +207,10 @@ message CreateFileRequest {
   Root root = 1;
   string path = 2;
   bool is_dir = 3;
-  // Files: UTF-8 text, or base64 when binary is set.
+  // Files: UTF-8 text, or base64 when binary is set. On a notes root, binary
+  // content is an attachment (an image or PDF a note embeds): only path's
+  // extension is used, the file lands under the root's attachment folder with
+  // a fresh name, and the response's file.path is the path to reference.
   string content = 4;
   bool binary = 5;
 }

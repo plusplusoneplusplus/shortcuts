@@ -46,7 +46,7 @@ beforeEach(() => {
     pdfjsStub.lastProps = null;
 });
 
-const pdfUrl = '/api/workspaces/ws1/notes/image?path=.attachments%2Fsample.pdf';
+const pdfUrl = '/api/raw?root=notes&id=ws1&path=.attachments%2Fsample.pdf';
 const externalPdfUrl = 'https://files.example/sample.pdf';
 
 type ExtensionConfig = {

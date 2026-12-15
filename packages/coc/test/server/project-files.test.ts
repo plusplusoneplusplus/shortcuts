@@ -41,7 +41,8 @@ describe('project files', () => {
     let dataDir: string;
     let store: SqliteProcessStore;
     let server: http.Server;
-    let api: string;
+    let origin: string;
+    const raw = (query: string, project = groupId) => request(`${origin}/api/raw?root=project-files&id=${project}&${query}`);
     let groupId: string;
     let root: string;
     let events: Array<{ workspaceId: string; action: string }>;
@@ -60,7 +61,7 @@ describe('project files', () => {
         });
         server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        api = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/repo-groups/${groupId}/files`;
+        origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
         files = projectFilesRpc({ dataDir, onPinsChanged: id => events.push({ workspaceId: id, action: 'updated' }) });
     });
 
@@ -109,23 +110,23 @@ describe('project files', () => {
         const inner = await files.list(groupId, 'notes');
         expect(inner.entries).toMatchObject([{ path: 'notes/plan.md', name: 'plan.md', type: 'file', size: 6 }]);
 
-        const read = await request(`${api}/content?path=notes%2Fplan.md`);
+        const read = await raw('path=notes%2Fplan.md');
         expect(read.status).toBe(200);
         expect(read.body).toBe('# Plan');
         expect(read.headers['content-type']).toContain('text/markdown');
         expect(read.headers['x-content-type-options']).toBe('nosniff');
         expect(read.headers['content-security-policy']).toBeTruthy();
-        const download = await request(`${api}/content?path=b.txt&download=1`);
+        const download = await raw('download=1&path=b.txt');
         expect(download.headers['content-disposition']).toBe("attachment; filename*=UTF-8''b.txt");
     });
 
     it('refuses paths outside the folder and missing files', async () => {
         expect((await upload('../escape.txt', 'x')).status).toBe(400);
         expect(fs.existsSync(path.join(dataDir, 'repos', groupId, 'escape.txt'))).toBe(false);
-        expect((await request(`${api}/content?path=..%2Fgroup.json`)).status).toBe(400);
-        expect((await request(`${api}/content?path=nope.txt`)).status).toBe(404);
+        expect((await raw('path=..%2Fgroup.json')).status).toBe(400);
+        expect((await raw('path=nope.txt')).status).toBe(404);
         expect((await wire(files.list('group-missing', ''))).status).toBe(404);
-        expect((await request(`${api.replace(groupId, 'group-missing')}/content?path=a.txt`)).status).toBe(404);
+        expect((await raw('path=a.txt', 'group-missing')).status).toBe(404);
     });
 
     it('pins a file, follows it through a folder move, and drops it on delete', async () => {
