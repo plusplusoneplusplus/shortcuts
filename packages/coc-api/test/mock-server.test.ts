@@ -9,7 +9,7 @@ import { CompareBase,
 } from '../src';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
-import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
+import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
@@ -560,6 +560,55 @@ describe('mock CoC server', () => {
         expect((await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 })).pullRequest?.autoMerge?.state).toBe(AutoMergeState.ARMED);
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('reviews, comments, resolves, reads a failed check log and merges a pull request', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        const review = await prs.submitReview({
+            repoId, number: 1316, event: ReviewEvent.REQUEST_CHANGES, body: 'Two things',
+            comments: [{ position: { path: 'packages/coc-api/src/index.ts', endLine: 2 }, body: 'Why 6?' }],
+        });
+        expect(review.reviewId).not.toBe('');
+        const reviewers = (await prs.listReviewers({ repoId, number: 1316 })).reviewers;
+        expect(reviewers.find(r => r.person?.login === 'mock-user')?.vote).toBe(ReviewVote.REJECTED);
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.REQUEST_CHANGES })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.COMMENT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE, comments: [{ position: { path: 'a.ts', startLine: 5, endLine: 2 }, body: 'x' }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+
+        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
+        expect([thread?.path, thread?.comments[0]?.body]).toEqual(['', 'General note']);
+        const { comment } = await prs.replyToReviewThread({ repoId, number: 1316, threadId: thread!.id, body: 'Agreed' });
+        expect(comment?.author?.login).toBe('mock-user');
+        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
+        expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['General note', 'Agreed']);
+        expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
+        expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2)).toBe(true);
+        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
+        expect(log.lines).toHaveLength(3);
+        expect(log.lines.at(-1)).toContain('exit code 1');
+        expect(log.totalLines).toBeGreaterThan(3);
+        expect(log.step).toBe('Windows tests');
+        await expect(prs.getCheckLog({ repoId, number: 1310, checkId: 'missing' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        await expect(prs.mergePullRequest({ repoId, number: 1300 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.mergePullRequest({ repoId, number: 1306, expectedHeadSha: 'stale' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const merged = await prs.mergePullRequest({ repoId, number: 1306, mergeMethod: 'squash' });
+        expect(merged.state).toBe(PullRequestState.MERGED);
+        expect((await prs.getPullRequest({ repoId, number: 1306 })).pullRequest?.state).toBe(PullRequestState.MERGED);
+
+        // PR 1312 carries the whole iOS review flow: description, mixed checks with a failed log, open and resolved threads.
+        const rich = await prs.listPullRequestChecks({ repoId, number: 1312 });
+        expect(rich.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SUCCESS, CheckState.SKIPPED, CheckState.FAILURE]);
+        expect(rich.state).toBe(ChecksState.FAILING);
+        expect((await prs.getCheckLog({ repoId, number: 1312, checkId: 'ck12-windows' })).lines.at(-1)).toContain('exit code 1');
+        const richThreads = (await prs.listReviewThreads({ repoId, number: 1312 })).threads;
+        expect((await prs.listPullRequestChats({ repoId, number: 1312 })).chats.map(c => c.chatId)).toEqual(['chat-coc-api']);
+        expect(richThreads.map(t => [t.path.split('/').pop(), t.startLine, t.resolved])).toEqual([['search.ts', 2, false], ['search.ts', 13, false], ['schedules.ts', 3, true]]);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
     it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
         const prs = client(PullRequestService);

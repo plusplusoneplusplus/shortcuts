@@ -1,8 +1,16 @@
 import type { GitHubRestApi } from './rest-client';
 import type { IPullRequestsService } from '../providers/interfaces';
+import { PullRequestPreconditionError } from '../providers/types';
 import type {
+    CheckLog,
     CheckStatus,
     Comment,
+    CreateReviewThreadInput,
+    MergePullRequestInput,
+    MergePullRequestResult,
+    ReviewCommentPosition,
+    SubmitReviewInput,
+    SubmittedReview,
     CommentThread,
     CreatePullRequestInput,
     Identity,
@@ -311,6 +319,45 @@ function mapGitHubThreadContext(c: GitHubComment): CommentThread['threadContext'
     };
 }
 
+interface GraphqlThreadsPage {
+    repository?: { pullRequest?: { reviewThreads?: {
+        pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+        nodes?: { id: string; isResolved: boolean; comments?: { nodes?: { databaseId?: number | null }[] } }[];
+    } } };
+}
+
+const REVIEW_EVENT: Record<SubmitReviewInput['event'], string> = {
+    'approve': 'APPROVE', 'request-changes': 'REQUEST_CHANGES', 'comment': 'COMMENT',
+};
+
+/** GitHub's review comment position fields (`line`, `side`, and `start_*` for ranges). */
+function githubPosition(p: ReviewCommentPosition): Record<string, unknown> {
+    const side = p.side === 'left' ? 'LEFT' : 'RIGHT';
+    const multi = p.startLine !== undefined && p.startLine > 0 && p.startLine < p.endLine;
+    return {
+        path: p.filePath.replace(/^\/+/, ''),
+        line: p.endLine,
+        side,
+        ...(multi ? { start_line: p.startLine, start_side: side } : {}),
+    };
+}
+
+/** HTTP status of a GitHub client rejection, when it has one. */
+function statusOf(error: unknown): number | undefined {
+    const status = (error as { status?: unknown } | null)?.status;
+    return typeof status === 'number' ? status : undefined;
+}
+
+/** `2026-12-15T02:01:33.1234567Z ` at the start of each Actions log line. */
+const LOG_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/;
+
+/** The last `tail` lines of a log text, timestamps stripped. */
+export function tailLogLines(text: string, tail: number): { lines: string[]; totalLines: number } {
+    const all = text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').map(l => l.replace(LOG_TIMESTAMP, ''));
+    const lines = text === '' ? [] : all;
+    return { lines: lines.slice(Math.max(0, lines.length - tail)), totalLines: lines.length };
+}
+
 // ── adapter ──────────────────────────────────────────────────
 
 /**
@@ -439,20 +486,65 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
     }
 
     async getThreads(_repositoryId: string, pullRequestId: number | string): Promise<CommentThread[]> {
-        const { data } = await this.octokit.pulls.listReviewComments({
-            owner: this.owner,
-            repo: this.repo,
-            pull_number: Number(pullRequestId),
-        });
+        const comments: GitHubComment[] = [];
+        for (let page = 1; ; page++) {
+            const { data } = await this.octokit.pulls.listReviewComments({
+                owner: this.owner,
+                repo: this.repo,
+                pull_number: Number(pullRequestId),
+                per_page: 100,
+                page,
+            });
+            comments.push(...data as unknown as GitHubComment[]);
+            if ((data as unknown[]).length < 100) break;
+        }
+        const resolved = await this.readResolvedThreads(Number(pullRequestId)).catch(() => undefined);
 
-        // GitHub review comments are flat; group each as a single-comment thread
-        return (data as unknown as GitHubComment[]).map(c => ({
-            id: c.id,
-            comments: [mapGitHubComment(c)],
-            status: 'active' as const,
-            createdAt: new Date(c.created_at),
-            threadContext: mapGitHubThreadContext(c),
-        }));
+        // Review comments are flat; replies point at the thread's first comment.
+        const threads = new Map<number, CommentThread>();
+        for (const c of comments) {
+            const rootId = c.in_reply_to_id ?? c.id;
+            const thread = threads.get(rootId);
+            if (thread) {
+                thread.comments.push(mapGitHubComment(c));
+                continue;
+            }
+            threads.set(rootId, {
+                id: rootId,
+                comments: [mapGitHubComment(c)],
+                status: resolved?.get(rootId) ? 'resolved' : 'active',
+                createdAt: new Date(c.created_at),
+                threadContext: mapGitHubThreadContext(c),
+            });
+        }
+        return [...threads.values()];
+    }
+
+    /** Whether each review thread is resolved, keyed by its first comment's id (GraphQL only). */
+    private async readResolvedThreads(pullNumber: number): Promise<Map<number, boolean>> {
+        const out = new Map<number, boolean>();
+        for (const t of await this.listGraphqlThreads(pullNumber)) {
+            if (t.rootId !== undefined) out.set(t.rootId, t.isResolved);
+        }
+        return out;
+    }
+
+    private async listGraphqlThreads(pullNumber: number): Promise<{ id: string; isResolved: boolean; rootId?: number }[]> {
+        const out: { id: string; isResolved: boolean; rootId?: number }[] = [];
+        let after: string | null = null;
+        for (let i = 0; i < 20; i++) {
+            const data: GraphqlThreadsPage = await this.octokit.graphql<GraphqlThreadsPage>(
+                `query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`,
+                { owner: this.owner, repo: this.repo, n: pullNumber, after },
+            );
+            const page = data.repository?.pullRequest?.reviewThreads;
+            for (const node of page?.nodes ?? []) {
+                out.push({ id: node.id, isResolved: node.isResolved, rootId: node.comments?.nodes?.[0]?.databaseId ?? undefined });
+            }
+            if (!page?.pageInfo?.hasNextPage) break;
+            after = page.pageInfo.endCursor ?? null;
+        }
+        return out;
     }
 
     async createThread(
@@ -640,6 +732,136 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
                 query: `mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{id}}}`,
                 variables: { id: nodeId },
             });
+        }
+    }
+
+    async submitReview(_repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview> {
+        const { data } = await this.octokit.request<{ id: number; html_url?: string }>(
+            'POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews',
+            {
+                owner: this.owner,
+                repo: this.repo,
+                pull_number: Number(pullRequestId),
+                event: REVIEW_EVENT[input.event],
+                ...(input.body ? { body: input.body } : {}),
+                ...(input.comments?.length
+                    ? { comments: input.comments.map(c => ({ ...githubPosition(c), body: c.body })) }
+                    : {}),
+            },
+        );
+        return { id: String(data.id), url: data.html_url };
+    }
+
+    async createReviewThread(_repositoryId: string, pullRequestId: number | string, input: CreateReviewThreadInput): Promise<CommentThread> {
+        if (!input.position) {
+            return this.createThread(_repositoryId, pullRequestId, input.body);
+        }
+        const { data: pr } = await this.octokit.pulls.get({ owner: this.owner, repo: this.repo, pull_number: Number(pullRequestId) });
+        const { data } = await this.octokit.request<GitHubComment>(
+            'POST /repos/{owner}/{repo}/pulls/{pull_number}/comments',
+            {
+                owner: this.owner,
+                repo: this.repo,
+                pull_number: Number(pullRequestId),
+                commit_id: (pr as unknown as GitHubPullRequest).head.sha,
+                body: input.body,
+                ...githubPosition(input.position),
+            },
+        );
+        return {
+            id: data.id,
+            comments: [mapGitHubComment(data)],
+            status: 'active',
+            createdAt: new Date(data.created_at),
+            threadContext: mapGitHubThreadContext(data),
+        };
+    }
+
+    async replyToThread(_repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment> {
+        const { data } = await this.octokit.request<GitHubComment>(
+            'POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies',
+            { owner: this.owner, repo: this.repo, pull_number: Number(pullRequestId), comment_id: Number(threadId), body },
+        );
+        return mapGitHubComment(data);
+    }
+
+    async setThreadResolved(_repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void> {
+        const thread = (await this.listGraphqlThreads(Number(pullRequestId))).find(t => String(t.rootId) === threadId);
+        if (!thread) {
+            throw Object.assign(new Error(`Review thread ${threadId} not found`), { status: 404 });
+        }
+        if (thread.isResolved === resolved) return;
+        const mutation = resolved ? 'resolveReviewThread' : 'unresolveReviewThread';
+        await this.octokit.graphql(
+            `mutation($id:ID!){${mutation}(input:{threadId:$id}){thread{id}}}`,
+            { id: thread.id },
+        );
+    }
+
+    async getCheckLog(_repositoryId: string, _pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog> {
+        const jobId = /^check-(\d+)$/.exec(check.id)?.[1];
+        if (!jobId) {
+            throw new PullRequestPreconditionError(`${check.name} is a commit status, which has no log on GitHub`);
+        }
+        let text: string;
+        try {
+            const { data } = await this.octokit.request<unknown>(
+                'GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs',
+                { owner: this.owner, repo: this.repo, job_id: Number(jobId) },
+            );
+            text = typeof data === 'string' ? data
+                : data instanceof Uint8Array || data instanceof ArrayBuffer ? Buffer.from(data as Uint8Array).toString('utf8')
+                : '';
+        } catch (error) {
+            // Check runs from other apps (not GitHub Actions) have no job log.
+            if (statusOf(error) === 404) {
+                throw new PullRequestPreconditionError(`${check.name} is not a GitHub Actions job, or its log has expired`);
+            }
+            throw error;
+        }
+        return { ...tailLogLines(text, tailLines), step: check.name, url: check.detailsUrl };
+    }
+
+    async mergePullRequest(_repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult> {
+        try {
+            const { data } = await this.octokit.request<{ merged?: boolean; sha?: string; message?: string }>(
+                'PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge',
+                {
+                    owner: this.owner,
+                    repo: this.repo,
+                    pull_number: Number(pullRequestId),
+                    ...(input.mergeMethod ? { merge_method: input.mergeMethod } : {}),
+                    ...(input.commitTitle ? { commit_title: input.commitTitle } : {}),
+                    ...(input.commitMessage ? { commit_message: input.commitMessage } : {}),
+                    ...(input.expectedHeadSha ? { sha: input.expectedHeadSha } : {}),
+                },
+            );
+            if (data.merged === false) {
+                throw new PullRequestPreconditionError(data.message || 'GitHub did not merge the pull request');
+            }
+            if (input.deleteSourceBranch) await this.deleteHeadBranch(Number(pullRequestId));
+            return { merged: true, mergeCommitSha: data.sha };
+        } catch (error) {
+            const status = statusOf(error);
+            // 405: not mergeable (checks, reviews, conflicts, method not allowed); 409: head moved.
+            if (status === 405 || status === 409 || status === 422) {
+                throw new PullRequestPreconditionError(error instanceof Error ? error.message : String(error));
+            }
+            throw error;
+        }
+    }
+
+    /** Best-effort: delete a merged pull request's branch when it lives in this repo. */
+    private async deleteHeadBranch(pullNumber: number): Promise<void> {
+        try {
+            const { data } = await this.octokit.pulls.get({ owner: this.owner, repo: this.repo, pull_number: pullNumber });
+            const head = (data as unknown as { head: { ref: string; repo?: { full_name?: string } | null } }).head;
+            if (head.repo?.full_name?.toLowerCase() !== `${this.owner}/${this.repo}`.toLowerCase()) return;
+            await this.octokit.request('DELETE /repos/{owner}/{repo}/git/refs/{ref}', {
+                owner: this.owner, repo: this.repo, ref: `heads/${head.ref}`,
+            });
+        } catch {
+            // The merge went through; a branch left behind is harmless.
         }
     }
 }

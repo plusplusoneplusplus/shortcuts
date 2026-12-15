@@ -1,5 +1,11 @@
 import type {
+    CheckLog,
     Comment,
+    CreateReviewThreadInput,
+    MergePullRequestInput,
+    MergePullRequestResult,
+    SubmitReviewInput,
+    SubmittedReview,
     CommentThread,
     CreatePullRequestInput,
     CreateWorkItemInput,
@@ -84,6 +90,29 @@ export interface IPullRequestsService {
         enabled: boolean,
         opts?: { mergeMethod?: string },
     ): Promise<void>;
+    /**
+     * Post one review: a verdict, a body and line comments. GitHub posts a
+     * pull request review; ADO posts each comment and the body as threads and
+     * sets the user's vote. Optional.
+     */
+    submitReview?(repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview>;
+    /** Start a comment thread, general or on lines of a file. Optional. */
+    createReviewThread?(repositoryId: string, pullRequestId: number | string, input: CreateReviewThreadInput): Promise<CommentThread>;
+    /** Add a reply to a thread (ids as `getThreads` returns them). Optional. */
+    replyToThread?(repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment>;
+    /** Resolve a thread, or reopen it with `resolved: false`. Optional. */
+    setThreadResolved?(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void>;
+    /**
+     * The last `tailLines` lines of a check's log, for a check `getChecks`
+     * returned. Rejects with `PullRequestPreconditionError` when the check has
+     * no readable log (a legacy status, an external service). Optional.
+     */
+    getCheckLog?(repositoryId: string, pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog>;
+    /**
+     * Merge (GitHub) or complete (ADO) the pull request now. Rejects with
+     * `PullRequestPreconditionError` when it can't be merged. Optional.
+     */
+    mergePullRequest?(repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 }
 
 export interface IWorkItemsService {

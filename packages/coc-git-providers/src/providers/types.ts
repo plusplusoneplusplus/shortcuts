@@ -42,6 +42,83 @@ export interface CommentThread {
     };
 }
 
+/** Where a new review comment goes: a file and 1-based lines on one side of the diff. */
+export interface ReviewCommentPosition {
+    /** Repository-relative path, no leading slash. */
+    filePath: string;
+    /** 1-based last line of the range. */
+    endLine: number;
+    /** 1-based first line; equal to `endLine` (or absent) for one line. */
+    startLine?: number;
+    /** `left` = the old file, `right` (default) = the new one. */
+    side?: 'left' | 'right';
+}
+
+export interface NewReviewComment extends ReviewCommentPosition {
+    body: string;
+}
+
+/** `approve`, `request-changes` (ADO: "waiting for author") or `comment` (no vote). */
+export type ReviewEvent = 'approve' | 'request-changes' | 'comment';
+
+export interface SubmitReviewInput {
+    event: ReviewEvent;
+    /** Markdown; may be empty for `approve`. */
+    body?: string;
+    comments?: NewReviewComment[];
+}
+
+export interface SubmittedReview {
+    /** The provider's review id (GitHub), or empty when the provider has no review object (ADO). */
+    id: string;
+    url?: string;
+}
+
+export interface CreateReviewThreadInput {
+    body: string;
+    /** Absent for a general (not on lines) comment. */
+    position?: ReviewCommentPosition;
+}
+
+/** The end of one check's log. */
+export interface CheckLog {
+    /** The last lines, oldest first, without trailing newlines. */
+    lines: string[];
+    /** How many lines the whole log has. */
+    totalLines: number;
+    /** Which part of the check the lines come from (an ADO task name, a GitHub job name). */
+    step?: string;
+    /** Web page of the log, when known. */
+    url?: string;
+}
+
+export interface MergePullRequestInput {
+    /** merge, squash or rebase; absent = the provider's default. */
+    mergeMethod?: string;
+    commitTitle?: string;
+    commitMessage?: string;
+    deleteSourceBranch?: boolean;
+    /** Refuse to merge when the head moved past this commit. */
+    expectedHeadSha?: string;
+}
+
+export interface MergePullRequestResult {
+    /** False when the provider accepted the merge but finishes it later (ADO). */
+    merged: boolean;
+    mergeCommitSha?: string;
+}
+
+/**
+ * A provider write the pull request cannot take as it is: not mergeable,
+ * head changed, merge method not allowed. Maps to HTTP 409 / FailedPrecondition.
+ */
+export class PullRequestPreconditionError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'PullRequestPreconditionError';
+    }
+}
+
 export type PullRequestStatus = 'open' | 'closed' | 'merged' | 'draft';
 
 export type ReviewVote =
