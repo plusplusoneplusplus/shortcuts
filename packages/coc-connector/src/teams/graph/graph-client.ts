@@ -44,6 +44,8 @@ export interface GraphMessage {
     deletedDateTime?: string | null;
     replyToId?: string;
     attachments?: GraphMessageAttachment[] | null;
+    /** Present on root posts read with `expandReplies`. */
+    replies?: GraphMessage[];
 }
 
 export interface GraphTeam {
@@ -56,6 +58,8 @@ export interface GraphChannel {
     id: string;
     displayName: string;
     description?: string;
+    isArchived?: boolean;
+    membershipType?: string;
 }
 
 export interface GraphListResponse {
@@ -376,10 +380,10 @@ export class GraphClient {
 
     /** A single authoritative root/reply page; cursors stay scoped to this collection. */
     async listChannelMessagePage(teamId: string, channelId: string, rootId?: string,
-        nextLink?: string, signal?: AbortSignal, top = 50): Promise<GraphListResponse> {
+        nextLink?: string, signal?: AbortSignal, top = 50, expandReplies = false): Promise<GraphListResponse> {
         const collection = `${this.graphBase}/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}`
             + '/messages' + (rootId ? `/${encodeURIComponent(rootId)}/replies` : '');
-        const url = new URL(nextLink ?? `${collection}?$top=${top}`);
+        const url = new URL(nextLink ?? `${collection}?$top=${top}${expandReplies && !rootId ? '&$expand=replies' : ''}`);
         const path = url.pathname.split('/');
         const expectedPath = new URL(collection).pathname.split('/');
         if (url.origin !== new URL(this.graphBase).origin || path.length !== expectedPath.length
