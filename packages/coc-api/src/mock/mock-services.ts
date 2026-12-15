@@ -26,6 +26,7 @@ import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
+import { mockProjectFeed } from './mock-project-activity';
 import { GitService } from '../gen/coc/v1/git_pb';
 import { blankMockRepo, createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
@@ -579,6 +580,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const chat: ServiceImpl<typeof ChatService> = {
         listChats: (req) => {
+            if (req.projectFeed) {
+                const project = store.data.projects.find(p => p.id === req.projectId);
+                return mockProjectFeed(req, project?.repos.map(r => ({ id: r.id, name: r.name })), store.data.chats);
+            }
             const all = store.data.chats.filter(c => matches(c, req)).sort(byRecent);
             const { items, next } = page(all, req.pageSize, req.pageToken);
             return { chats: items, nextPageToken: next };
@@ -1173,11 +1178,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
     const repos = mockReposFor(store.data.repos, options.repos ?? defaultMockRepos());
-    const files = createMockFileService(repos, undefined, undefined, projectId => {
+    const projectMembers = (projectId: string) => {
         const project = store.data.projects.find(p => p.id === projectId);
         return project?.repos.map(r => ({ id: r.id, name: r.name }));
-    });
-    const git = createMockGitService(repos);
+    };
+    const files = createMockFileService(repos, undefined, undefined, projectMembers);
+    const git = createMockGitService(repos, projectMembers);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
     const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), (repoId, item) => {
