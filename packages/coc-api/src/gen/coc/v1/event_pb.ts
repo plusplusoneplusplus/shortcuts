@@ -157,7 +157,7 @@ export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
    *   "sandboxes"  sandboxes or their threads, here or on a remote server
    *                this one relays for
    *   "servers"    the remote server list, or a remote's status or identity
-   *   "queue"      a repo's queue (workspace: the repo) or a queue drain
+   *   "queue"      a repo's queue (workspace: the repo)
    *   "tasks"      task files or workflows of a repo
    *   "notes"      notes files (ids: the changed note paths)
    *   "schedules"  schedules or their runs

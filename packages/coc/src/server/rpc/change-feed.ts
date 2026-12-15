@@ -45,11 +45,8 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
         case 'project-order-changed':
             return { topics: ['projects'] };
         case 'queue-updated':
-        case 'drain-start':
-        case 'drain-progress':
-        case 'drain-complete':
-        case 'drain-timeout':
-            return { topics: ['queue'] };
+            // Every repo snapshot comes with an all-repos aggregate (no repoId): signal the repo's only.
+            return { topics: (m.queue as { repoId?: unknown } | undefined)?.repoId ? ['queue'] : [] };
         case 'tasks-changed':
         case 'workflows-changed':
             return { topics: ['tasks'] };

@@ -48,8 +48,8 @@ describe('signalsOfServerMessage', () => {
 
     it('maps the other store events to their topics', () => {
         const topics = (type: string) => signalsOfServerMessage({ type }).topics;
-        expect(topics('queue-updated')).toEqual(['queue']);
-        expect(topics('drain-complete')).toEqual(['queue']);
+        expect(signalsOfServerMessage({ type: 'queue-updated', queue: { repoId: 'r1' } } as never).topics).toEqual(['queue']);
+        expect(topics('queue-updated')).toEqual([]);
         expect(topics('tasks-changed')).toEqual(['tasks']);
         expect(topics('schedule-run-complete')).toEqual(['schedules']);
         expect(topics('work-item-removed')).toEqual(['work_items']);
