@@ -33,9 +33,6 @@ vi.mock('../../../src/react/features/chat/quick-ask/sideNoteRpc', async importOr
         return fetchApiMock(workspaceId, { ...options, body: JSON.stringify(ask) });
     },
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => enabledMock(),
-}));
 
 import { PdfRegionAskLayer }
     from '../../../src/react/features/notes/editor/extensions/PdfRegionAskLayer';
@@ -217,9 +214,4 @@ describe('PdfRegionAskLayer — disabled paths', () => {
         expect(screen.queryByTestId('pdf-region-ask-toggle')).toBeNull();
     });
 
-    it('renders nothing when the feature flag is off', () => {
-        enabledMock.mockReturnValue(false);
-        render(<Harness />);
-        expect(screen.queryByTestId('pdf-region-ask-toggle')).toBeNull();
-    });
 });

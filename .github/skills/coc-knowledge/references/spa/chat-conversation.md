@@ -729,7 +729,7 @@ arbitrary shell output.
 
 ## Quick Ask side-notes
 
-Gated by the live server flag `features.quickAskSidenotes`. Selecting text in an assistant
+Selecting text in an assistant
 turn's `MarkdownView` raises a floating pill (`Cmd/Ctrl+J` is the keyboard alternative);
 the answer attaches to that message's Side notes row. Components live under
 `features/chat/quick-ask/`: `useQuickAskSidenotes`, selection and anchoring helpers,
@@ -793,9 +793,8 @@ Cap: `MAX_QUICK_ASK_TURNS` (10).
 receives `onAttachContext` — offers **Attach**, sending the selection to
 `useAttachedContext().add(turnIndex, 'assistant', snippet)`. `ChatDetail` wraps that `add`
 in `handleAttachContext`, which also focuses the composer (`richTextRef.current?.focus()`);
-the same wrapper serves the right-click menu path. Because the layer mounts only under
-`features.quickAskSidenotes`, the right-click **Attach as context** menu item is the
-flag-independent path. `ChatDetail` drops attached `turn` items when its owner changes.
+the same wrapper serves the right-click menu path. The right-click **Attach as context** menu item is the
+keyboard-free path. `ChatDetail` drops attached `turn` items when its owner changes.
 
 A sent turn snippet is stored and sent as a leading
 `<context from="user|assistant" turn="N">` block (N is the canonical `turnIndex` in the

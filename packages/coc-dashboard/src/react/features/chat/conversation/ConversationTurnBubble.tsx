@@ -23,7 +23,6 @@ import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySetting
 import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../../utils/config';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
-import { useQuickAskSidenotesEnabled } from '../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
@@ -169,8 +168,7 @@ interface ConversationTurnBubbleProps {
     openNotePath?: string;
     /**
      * Quick Ask side-notes for this process (persisted + optimistic), filtered
-     * per turn inside the bubble. Only used on assistant turns when the
-     * admin `features.quickAskSidenotes` flag is on.
+     * per turn inside the bubble. Only used on assistant turns.
      */
     sidenotes?: ClientSideNote[];
     /** Run a Quick Ask lookup for a captured selection in this turn. */
@@ -1334,8 +1332,44 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
 /** Reasons the server stores when the user stopped the turn (forge USER_STOP_INTERRUPTION_REASON, or a cancelled orphan). */
 const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
 
+/** Reasons the server stores when a restart or shutdown cut the turn off (sweep, restart intent, killed provider). */
+const RESTART_REASON = /orphaned by server restart|interrupted by server restart|server (?:is )?(?:shutting down|restart)|exit(?:ed)?(?: with)? code 143\b|\bSIGTERM\b/i;
+const TIMEOUT_REASON = /\btim(?:ed|e)[ -]?out\b/i;
+
+export type InterruptionKind = 'stopped' | 'restart' | 'timeout' | 'other';
+
+/** Why a turn ended early, from its stored interruption reason. */
+export function interruptionKind(reason: string | undefined): InterruptionKind {
+    if (reason === undefined) return 'other';
+    if (USER_STOP_REASONS.has(reason)) return 'stopped';
+    if (RESTART_REASON.test(reason)) return 'restart';
+    if (TIMEOUT_REASON.test(reason)) return 'timeout';
+    return 'other';
+}
+
+const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string }> = {
+    stopped: {
+        title: 'Stopped',
+        body: 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.',
+    },
+    restart: {
+        title: 'Server restarted',
+        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept below; send a follow-up to continue.',
+    },
+    timeout: {
+        title: 'Timed out',
+        body: 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+    other: {
+        title: 'Partial response preserved',
+        body: 'This turn ended before it finished. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+};
+
 function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string; onContinue?: () => void; action?: React.ReactNode }) {
-    const stopped = reason !== undefined && USER_STOP_REASONS.has(reason);
+    const kind = interruptionKind(reason);
+    const stopped = kind === 'stopped';
+    const text = INTERRUPTION_TEXT[kind];
     return (
         <aside
             className={cn(
@@ -1344,20 +1378,19 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 'dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100',
             )}
             data-testid="interrupted-turn-banner"
+            data-kind={kind}
             role="status"
         >
-            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">⏱</span>
+            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">{kind === 'restart' ? '↻' : '⏱'}</span>
             <div className="min-w-0 flex-1">
                 <div
                     className="text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 mb-0.5"
                     data-testid="interrupted-turn-title"
                 >
-                    {stopped ? 'Stopped' : 'Partial response preserved'}
+                    {text.title}
                 </div>
-                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
-                    {stopped
-                        ? 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.'
-                        : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
+                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]" data-testid="interrupted-turn-body">
+                    {text.body}
                 </div>
                 {reason && !stopped && (
                     <div
@@ -1413,7 +1446,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const assistantProvider = turn.provider ?? provider;
     const assistantProviderLabel = getProviderLabel(assistantProvider);
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
-    const quickAskSidenotesEnabled = useQuickAskSidenotesEnabled();
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
@@ -2434,21 +2466,20 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
                     )}
-                    {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
+                    {!isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}
                             turnIndex={turnIndex}
                             streaming={turn.streaming}
-                            askEnabled={quickAskSidenotesEnabled}
                             onReply={onReplyToSelection}
-                            notes={quickAskSidenotesEnabled ? (sidenotes ?? []).filter(n => n.turnIndex === turnIndex) : []}
+                            notes={(sidenotes ?? []).filter(n => n.turnIndex === turnIndex)}
                             onAsk={(sel, question) => onCreateSidenote?.(sel, question)}
                             onRetry={id => onRetrySidenote?.(id)}
                             onDelete={id => onDeleteSidenote?.(id)}
                             onCopy={(note, text) => onCopySidenote?.(note, text)}
                             onFollowUp={onFollowUpSidenote}
                             onRetryTurn={onRetrySidenoteTurn}
-                            onAttachContext={quickAskSidenotesEnabled ? onAttachContext : undefined}
+                            onAttachContext={onAttachContext}
                         />
                     )}
                     {!isUser && turn.streaming && (

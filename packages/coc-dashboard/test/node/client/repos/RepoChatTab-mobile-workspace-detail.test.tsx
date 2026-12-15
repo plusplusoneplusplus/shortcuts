@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isRailStatusActionsEnabled: () => false,
     isSchedulesInScheduledSlideEnabled: () => mocks.schedulesEnabled,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));

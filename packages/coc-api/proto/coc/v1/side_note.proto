@@ -11,8 +11,6 @@ package coc.v1;
 // - SendMessage with side_note and no chat_id is Quick Ask on a note or PDF
 //   selection: answered, nothing saved.
 // - DeleteMessage with a side note's id deletes it.
-// These answer FailedPrecondition while the admin features.quickAskSidenotes
-// flag is off.
 
 // Where the selection sits in the turn, kept for fuzzy relocation.
 message SideNoteAnchor {

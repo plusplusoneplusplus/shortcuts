@@ -1,6 +1,5 @@
 /**
- * Ctrl/Cmd+1–9 switch browser tabs and a held modifier reveals their hints
- * (`features.browserTabShortcuts`, default on).
+ * Ctrl/Cmd+1–9 switch browser tabs and a held modifier reveals their hints.
  *
  * Numbering rules are unit-tested in `browserTabShortcuts.test.ts`; these cases
  * prove the panel's hints and switching agree with the rendered strip after
@@ -75,7 +74,7 @@ import {
 import { clearUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { moveTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { BROWSER_TAB_HINT_DELAY_MS } from '../../../src/react/features/repo-detail/unified-right-panel/browserTabShortcuts';
-import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
+import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 
 const WS = 'ws-1';
@@ -165,25 +164,7 @@ describe('browser tab shortcuts', () => {
         expect(activeId()).toBe(a.id);
     });
 
-    it('is off for a saved false: no hints, no aria shortcuts, and the keys pass through', () => {
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: false });
-        native.enabled = true;
-        render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
-        expect(native.setTabShortcuts).toHaveBeenLastCalledWith(false);
-        const a = openBrowser('a.test');
-        openBrowser('b.test');
-        focusChrome();
-        expect(digit(1).defaultPrevented).toBe(false);
-        expect(activeId()).not.toBe(a.id);
-        vi.useFakeTimers();
-        reveal();
-        expect(hints()).toEqual([]);
-        expect(document.querySelector('[aria-keyshortcuts]')).toBeNull();
-        act(() => { native.emit({ viewId: browserTabs()[1].resourceId, digit: 1 }); });
-        expect(activeId()).not.toBe(a.id);
-    });
-
-    it('switches by visible browser-tab order, with 9 for the last, and follows live opt-in', () => {
+    it('switches by visible browser-tab order, with 9 for the last', () => {
         native.enabled = true;
         render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
         const a = openBrowser('a.test');
@@ -191,7 +172,6 @@ describe('browser tab shortcuts', () => {
         fireEvent.click(screen.getByTestId('unified-panel-open-notes'));
         const b = openBrowser('b.test');
         const c = openBrowser('c.test');
-        act(() => { applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true }); });
         expect(native.setTabShortcuts).toHaveBeenLastCalledWith(true);
         // Notes is a web tab in the same section as the pages, numbered in strip order.
         const notesId = `browser|@workspace|${WS}|coc-notes`;
@@ -218,16 +198,9 @@ describe('browser tab shortcuts', () => {
         expect(key('keydown', { key: '1', code: 'Numpad1', ctrlKey: true }).defaultPrevented).toBe(false);
         expect(digit(1, { ctrlKey: false, metaKey: true }).defaultPrevented).toBe(false);
         expect(activeId()).toBe(c.id);
-
-        act(() => { applyRuntimeConfigPatch({ browserTabShortcutsEnabled: false }); });
-        expect(native.setTabShortcuts).toHaveBeenLastCalledWith(false);
-        focusChrome();
-        expect(digit(1).defaultPrevented).toBe(false);
-        expect(activeId()).toBe(c.id);
     });
 
     it('shows compact hints only after a held modifier, matching order after reorder and close', () => {
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
         render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
         const a = openBrowser('a.test');
         const b = openBrowser('b.test');
@@ -267,7 +240,6 @@ describe('browser tab shortcuts', () => {
     });
 
     it('hides hints on another chord, window blur, a hidden page and an owner change', () => {
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
         const view = render(<UnifiedRightPanel workspaceId={WS} chatId="chat-1" dock={dockStub()} />);
         openBrowser('a.test');
         focusChrome();
@@ -303,7 +275,6 @@ describe('browser tab shortcuts', () => {
     });
 
     it('leaves editor, terminal and outside focus alone but works from the address bar', () => {
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
         render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
         const a = openBrowser('a.test');
         const b = openBrowser('b.test');
@@ -331,7 +302,6 @@ describe('browser tab shortcuts', () => {
 
     it('uses Command and ⌘ hints on macOS', () => {
         vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
         render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
         const a = openBrowser('a.test');
         const b = openBrowser('b.test');
@@ -351,7 +321,6 @@ describe('browser tab shortcuts', () => {
 
     it('honours native page events only from the active visible browser view', () => {
         native.enabled = true;
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });
         const view = render(<UnifiedRightPanel workspaceId={WS} dock={dockStub()} />);
         const a = openBrowser('a.test');
         const b = openBrowser('b.test');

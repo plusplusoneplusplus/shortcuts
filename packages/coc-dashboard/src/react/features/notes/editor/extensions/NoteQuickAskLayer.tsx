@@ -30,8 +30,7 @@
  * removes the marker node via {@link deleteSidenoteRef}, which also removes the
  * derived underline and bottom definition on save.
  *
- * Gated behind the same admin `features.quickAskSidenotes` flag as chat
- * side-notes and a no-op without a `workspaceId`, so it is always safe to mount.
+ * A no-op without a `workspaceId`, so it is always safe to mount.
  * The host mounts it only in WYSIWYG (rich) mode — never over the raw-markdown
  * source textarea (AC-01: no pill in source view).
  */
@@ -40,7 +39,6 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { quickAskAnswer } from '../../../chat/quick-ask/sideNoteRpc';
 import { useCloneBaseUrl } from '../../../../repos/cloneRouting';
-import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskPill } from '../../../chat/quick-ask/QuickAskPill';
 import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
@@ -96,7 +94,7 @@ function phraseBeforeChip(chip: Element, max = 200): string {
 }
 
 export function NoteQuickAskLayer({ containerRef, workspaceId, editor }: NoteQuickAskLayerProps) {
-    const enabled = useQuickAskSidenotesEnabled() && !!workspaceId;
+    const enabled = !!workspaceId;
 
     const baseUrl = useCloneBaseUrl(workspaceId);
     const owner = useMemo(() => ({ workspaceId, baseUrl, enabled }), [workspaceId, baseUrl, enabled]);

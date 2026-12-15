@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { ChecksState, PullRequestSchema, PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
+import { ChecksState, DiffStatsSchema, PullRequestSchema, PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
@@ -119,7 +119,10 @@ export function createChatPullRequests(deps: ChatPullRequestsDeps): ChatPullRequ
             if (state === PullRequestState.OPEN || state === PullRequestState.DRAFT) {
                 checks = checksState(await fetchChecks(entry.identity).catch(() => []));
             }
-            entry.pr = create(PullRequestSchema, { ...entry.pr, title: snapshot.title || entry.pr.title, state, checks });
+            const diffStats = snapshot.additions !== undefined && snapshot.deletions !== undefined
+                ? create(DiffStatsSchema, { additions: snapshot.additions, deletions: snapshot.deletions, changedFiles: snapshot.changedFiles ?? 0 })
+                : entry.pr.diffStats;
+            entry.pr = create(PullRequestSchema, { ...entry.pr, title: snapshot.title || entry.pr.title, state, checks, ...(diffStats ? { diffStats } : {}) });
         } catch {
             // Not signed in or offline: keep what we had and try again later.
         }

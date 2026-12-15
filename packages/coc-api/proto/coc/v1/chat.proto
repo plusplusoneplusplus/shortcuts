@@ -308,6 +308,10 @@ message ChatListDetail {
   // Open decision cards (request_decision) waiting on the user. A chat with
   // one counts as waiting on the user even when no turn is running.
   int32 open_decision_count = 44;
+  // Decision cards the chat posted (request_decision), oldest first, with
+  // their state. Full view only. Answer one with AnswerQuestion
+  // (question_id = its id).
+  repeated ChatDecision decisions = 45;
 }
 
 message ChatCompaction {
@@ -1351,4 +1355,28 @@ message LaunchTerminalResponse {
   // Why nothing launched, when launched is false.
   string reason = 5;
   string command = 6;
+}
+
+// A decision card: one question, 2 to 4 options, one recommended.
+message ChatDecision {
+  // "dec_..." id.
+  string id = 1;
+  string question = 2;
+  repeated ChatDecisionOption options = 3;
+  // Index into options.
+  int32 recommended = 4;
+  string reason = 5;
+  // "open", "answered" or "closed" (withdrawn).
+  string state = 6;
+  // The chosen option's index once answered.
+  optional int32 chosen = 7;
+  // "user" (a tap) or "agent" (close_decision after an answer in words).
+  string answered_by = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp settled_at = 10;
+}
+
+message ChatDecisionOption {
+  string label = 1;
+  string consequence = 2;
 }

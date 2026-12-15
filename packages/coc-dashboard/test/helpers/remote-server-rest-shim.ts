@@ -1,5 +1,5 @@
 /**
- * Test-only stand-in for the RemoteServerService RPC client.
+ * Test-only stand-in for ServerService's remote-server methods.
  *
  * The dashboard reads the server registry over Connect RPC, but many older
  * tests fake the registry by stubbing `fetch` for the `/api/servers` REST
@@ -13,7 +13,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerStatus,
+    RemoteServerAction, RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerStatus,
 } from '@plusplusoneplusplus/coc-api';
 
 type Json = Record<string, any>;
@@ -56,7 +56,7 @@ function restInput(kind: RemoteServerKind, label: string, address: string, local
     return { kind: 'ssh', label, host: address, localPort };
 }
 
-/** A RemoteServerService client that speaks the old `/api/servers` REST routes. */
+/** ServerService's remote-server methods, speaking the old `/api/servers` REST routes. */
 export function createRemoteServerRestClient(target: { apiBase: string; fetch?: FetchLike }) {
     const base = target.apiBase.replace(/\/+$/, '');
     const call = async <T = Json>(path: string, method = 'GET', body?: unknown): Promise<T> => {
@@ -83,7 +83,10 @@ export function createRemoteServerRestClient(target: { apiBase: string; fetch?: 
         async listRemoteServers() {
             return { servers: ((await call<Json[]>('/servers')) ?? []).map(toServer) };
         },
-        async addRemoteServer(req: Json) {
+        async createRemoteServer(req: Json) {
+            if (req.validateOnly) {
+                return { health: toHealth(await call('/servers/test', 'POST', restInput(req.kind, 'test', req.address, req.localPort))) };
+            }
             return { server: toServer(await call('/servers', 'POST', restInput(req.kind, req.label, req.address, req.localPort))) };
         },
         async updateRemoteServer(req: Json) {
@@ -96,26 +99,19 @@ export function createRemoteServerRestClient(target: { apiBase: string; fetch?: 
             }
             return { server: toServer(await call(id(patch.id), 'PATCH', body)) };
         },
-        async removeRemoteServer(req: Json) {
+        async deleteRemoteServer(req: Json) {
             await call(id(req.id), 'DELETE');
             return {};
         },
-        async testRemoteServer(req: Json) {
-            const health = await call('/servers/test', 'POST', restInput(req.kind, 'test', req.address, req.localPort));
-            return {
-                online: health?.status === 'online', version: health?.version ?? '', serverName: health?.serverName ?? '',
-                error: health?.error ?? '', health: toHealth(health),
-            };
-        },
-        async reconnectRemoteServer(req: Json) {
+        async runRemoteServer(req: Json) {
+            if (req.action === RemoteServerAction.RESTART) {
+                const result = await call(`${id(req.id)}/restart`, 'POST');
+                return { server: await reread(req.id), message: result?.message ?? '' };
+            }
             const runtime = await call(`${id(req.id)}/reconnect`, 'POST');
-            return { server: runtime ? toServer({ ...runtime, id: runtime.id ?? runtime.serverId ?? req.id }) : await reread(req.id) };
+            return { server: runtime ? toServer({ ...runtime, id: runtime.id ?? runtime.serverId ?? req.id }) : await reread(req.id), message: '' };
         },
-        async restartRemoteServer(req: Json) {
-            const result = await call(`${id(req.id)}/restart`, 'POST');
-            return { message: result?.message ?? '' };
-        },
-        async getRemoteServerHealth(req: Json) {
+        async getRemoteServer(req: Json) {
             return { health: toHealth(await call(`${id(req.id)}/health`)) };
         },
     };

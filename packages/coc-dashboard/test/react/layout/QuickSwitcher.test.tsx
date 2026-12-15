@@ -102,13 +102,6 @@ describe('QuickSwitcher', () => {
         textarea.remove();
     });
 
-    it('does nothing while the flag is off', () => {
-        mockEnabled = false;
-        render(<QuickSwitcher />);
-        pressCtrlK();
-        expect(screen.queryByTestId('quick-switcher-input')).toBeNull();
-    });
-
     it('records visited hashes and lists them first under Recent with machine and time', async () => {
         render(<QuickSwitcher />);
         act(() => {

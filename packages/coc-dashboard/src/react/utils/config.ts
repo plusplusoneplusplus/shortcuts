@@ -70,8 +70,6 @@ interface DashboardConfig {
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
     gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
-    /** Whether diff headers offer searchable changed-file navigation (feature flag, default on). */
-    diffFilePickerEnabled?: boolean;
     /** Full-content search within multi-file reviews (feature flag, default off). */
     diffContentSearchEnabled?: boolean;
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
@@ -99,29 +97,16 @@ interface DashboardConfig {
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
-    /** Whether Quick Ask side-notes on assistant chat turns are enabled (admin: Quick Ask side-notes). */
-    quickAskSidenotesEnabled?: boolean;
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
-    /** Whether pinned repos / repo groups get their own segments in the scope slide switcher. Default false. */
-    pinnedScopesEnabled?: boolean;
     /** Whether schedule management lives in the chat-list "Scheduled" slide (definitions list + right-pane create/edit) instead of the Schedules tab. */
     schedulesInScheduledSlideEnabled?: boolean;
     /** Whether user-created chat folders are shown in the chat list. Default false. */
     chatFoldersEnabled?: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats. Default false. */
     repoGroupAggregatedChatsEnabled?: boolean;
-    /** Whether the collapsed workspace rail offers manual sidebar refresh. Default false. */
-    railManualRefreshEnabled?: boolean;
-    adminMachineSwitchEnabled?: boolean;
-    /** Whether the collapsed workspace rail mirrors the Admin and quota controls. Default false. */
-    railStatusActionsEnabled?: boolean;
-    schedulerDelayHintEnabled?: boolean;
-    quickSwitcherEnabled?: boolean;
     /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
     projectsShellEnabled?: boolean;
-    /** Whether chat composers show the client-side English word hint. Default true. */
-    composerWordHintEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
     voiceDictationEnabled?: boolean;
     /** Whether dictation plays start/stop/error tones. Default true. */
@@ -131,8 +116,6 @@ interface DashboardConfig {
     fileHistoryEnabled?: boolean;
     fileBlameEnabled?: boolean;
     /** Whether right-panel web tabs show `coc://` To-do, Settings and Terminal pages. Default false. */
-    /** Whether Ctrl/Cmd+1–9 switch right-panel browser tabs and held-modifier hints show. Default false. */
-    browserTabShortcutsEnabled?: boolean;
     /** Whether right-panel web pages belong to the conversation that opened them. Default false. */
     chatScopedBrowserTabsEnabled?: boolean;
     /** Whether the desktop browser toolbar shows the favorites star menu. Default false. */
@@ -141,8 +124,6 @@ interface DashboardConfig {
     browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
     /** Whether the owning server allows confirmed permanent Explorer deletion. Default true. */
     explorerDeleteEnabled?: boolean;
-    /** Desktop: whether local .html/.htm chat links open as a rendered page tab. Default true. */
-    htmlPageTabEnabled?: boolean;
     /** Typing-driven client prewarm debounce (ms), resolved from env on the server. */
     prewarmDebounceMs?: number;
     /** Warm-client idle TTL (ms), resolved from env on the server. `0` means warming is disabled. */
@@ -308,11 +289,6 @@ export function isTerminalEnabled(): boolean {
     return getConfig().terminalEnabled !== false;
 }
 
-/** Desktop HTML page tabs (`features.htmlPageTab`); on unless the server says off. */
-export function isHtmlPageTabEnabled(): boolean {
-    return getConfig().htmlPageTabEnabled !== false;
-}
-
 /** Read-only Git history for right-panel file tabs (`features.fileHistory`); off unless the server says on. */
 export function isFileHistoryEnabled(): boolean {
     return getConfig().fileHistoryEnabled === true;
@@ -321,11 +297,6 @@ export function isFileHistoryEnabled(): boolean {
 /** Git blame toggle for right-panel file tabs (`features.fileBlame`); off unless the server says on. */
 export function isFileBlameEnabled(): boolean {
     return getConfig().fileBlameEnabled === true;
-}
-
-/** Ctrl/Cmd+number browser-tab switching and hints (`features.browserTabShortcuts`); on unless the server says off. */
-export function isBrowserTabShortcutsEnabled(): boolean {
-    return getConfig().browserTabShortcutsEnabled !== false;
 }
 
 /** Right-panel web pages owned by the conversation that opened them (`features.chatScopedBrowserTabs`); off unless the server says on. */
@@ -349,16 +320,6 @@ export function getBrowserSearchEngine(): BrowserSearchEngine {
 /** Projects shell, the new look (`features.projectsShell`); off unless the server turns it on. */
 export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
-}
-
-/** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); on unless the server says off. */
-export function isQuickSwitcherEnabled(): boolean {
-    return getConfig().quickSwitcherEnabled !== false;
-}
-
-/** Scheduler delay labels on the ALL/AP buttons (`features.schedulerDelayHint`); on unless the server says off. */
-export function isSchedulerDelayHintEnabled(): boolean {
-    return getConfig().schedulerDelayHintEnabled !== false;
 }
 
 /** Local Explorer deletion (`features.explorerDelete`); on unless the server says off. */
@@ -429,19 +390,9 @@ export function isShowPlanDepTab(): boolean {
     return getConfig().showPlanDepTab === true;
 }
 
-/** Live `features.quickAskSidenotes` flag (admin: Quick Ask side-notes). */
-export function isQuickAskSidenotesEnabled(): boolean {
-    return getConfig().quickAskSidenotesEnabled === true;
-}
-
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */
 export function isScopeSwitcherEnabled(): boolean {
     return getConfig().scopeSwitcherEnabled === true;
-}
-
-/** Returns true when pinned repos / repo groups render as their own scope-switcher segments. */
-export function isPinnedScopesEnabled(): boolean {
-    return getConfig().pinnedScopesEnabled === true;
 }
 
 /** Returns true when schedule management in the chat-list "Scheduled" slide is enabled. */
@@ -533,11 +484,6 @@ export function isGitCommitLookupEnabled(): boolean {
 }
 
 
-/** Searchable changed-file navigation from diff headers (`features.diffFilePicker`); on unless the server says off. */
-export function isDiffFilePickerEnabled(): boolean {
-    return getConfig().diffFilePickerEnabled !== false;
-}
-
 /** Full-content review search is opt-in (`features.diffContentSearch`). */
 export function isDiffContentSearchEnabled(): boolean {
     return getConfig().diffContentSearchEnabled === true;
@@ -567,21 +513,6 @@ export function isChatFoldersEnabled(): boolean {
     return getConfig().chatFoldersEnabled === true;
 }
 
-/** Returns true when the collapsed rail offers manual sidebar refresh. */
-export function isRailManualRefreshEnabled(): boolean {
-    return getConfig().railManualRefreshEnabled !== false;
-}
-
-/** Returns true when Desktop Admin may target a registered remote server (`features.adminMachineSwitch`); on unless the server says off. */
-export function isAdminMachineSwitchEnabled(): boolean {
-    return getConfig().adminMachineSwitchEnabled !== false;
-}
-
-/** Returns true when the collapsed workspace rail mirrors Admin and quota (`features.railStatusActions`). */
-export function isRailStatusActionsEnabled(): boolean {
-    return getConfig().railStatusActionsEnabled !== false;
-}
-
 /**
  * Returns true when a repo group's Workspace chat list aggregates group-owned
  * and member chats (`features.repoGroupAggregatedChats`). Gates UI only — the
@@ -589,14 +520,6 @@ export function isRailStatusActionsEnabled(): boolean {
  */
 export function isRepoGroupAggregatedChatsEnabled(): boolean {
     return getConfig().repoGroupAggregatedChatsEnabled === true;
-}
-
-/**
- * Returns true when chat composers show the client-side English word hint
- * (`features.composerWordHint`). Default on; only an explicit `false` disables it.
- */
-export function isComposerWordHintEnabled(): boolean {
-    return getConfig().composerWordHintEnabled !== false;
 }
 
 /** Returns true when chat composers show the voice dictation mic button (`voice.enabled`, default off). */

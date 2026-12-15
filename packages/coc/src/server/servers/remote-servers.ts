@@ -16,7 +16,7 @@ export interface CreateRemoteServersOptions {
     onTopologyChanged?: (serverId: string, action: RemoteServerTopologyAction) => void;
 }
 
-/** The remote server registry behind RemoteServerService: runtime, commit transfer and change broadcasts. */
+/** The remote server registry behind ServerService: runtime, commit transfer and change broadcasts. */
 export interface RemoteServers {
     runtime: RemoteServerRuntimeService;
     transfer: CommitTransfer;

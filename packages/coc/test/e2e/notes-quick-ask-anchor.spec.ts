@@ -21,16 +21,6 @@ function seedTree(): NoteTreeNode[] {
 }
 
 async function enableQuickAsk(page: import('@playwright/test').Page): Promise<void> {
-    await page.route('**/rpc/coc.v1.ServerService/GetServer', async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        const features = { ...(json.server?.features ?? {}), quickAskSidenotesEnabled: true };
-        await route.fulfill({
-            status: response.status(),
-            headers: { ...response.headers(), 'content-type': 'application/json' },
-            body: JSON.stringify({ ...json, server: { ...json.server, features } }),
-        });
-    });
     // Quick Ask is SendMessage with side_note and no chat.
     await page.route('**/rpc/coc.v1.ChatService/SendMessage', async (route) => {
         await route.fulfill({

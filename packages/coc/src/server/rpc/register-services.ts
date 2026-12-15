@@ -13,13 +13,13 @@ import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
 import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
-import { registerAdminService } from './admin-service';
+import { createAdminMethods } from './admin-service';
 import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
 import { createChatAutomations } from './chat-automations';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { registerCommentService } from './comment-service';
-import { registerDeviceService, type DeviceServiceDeps } from './device-service';
+import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerDocumentService, type DocumentServiceDeps } from './document-service';
 import { registerEnvironmentService } from './environment-service';
 import { registerExtensionService } from './extension-service';
@@ -30,7 +30,7 @@ import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
-import { registerRemoteServerService } from './remote-server-service';
+import { createRemoteServerMethods } from './remote-server-service';
 import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
@@ -44,7 +44,7 @@ export interface RpcServerContext {
     store: ChatServiceDeps['store'];
     /** Values for ServerService.GetServer. */
     server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
-    /** Values for DeviceService pairing. */
+    /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvases: DocumentServiceDeps['canvases'];
     canvasExtensions: NonNullable<DocumentServiceDeps['canvasExtensions']>;
@@ -65,10 +65,6 @@ export interface RpcServerContext {
 export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext): void {
     const { deps } = ctx;
 
-    registerAdminService(router, {
-        admin: deps.admin,
-    });
-
     registerAutomationService(router, {
         dataDir: ctx.dataDir,
         store: ctx.store,
@@ -83,7 +79,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         store: ctx.store,
         machineName: ctx.server.getName,
         changes: ctx.changes,
-        pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
+        pullRequests: deps.chatPullRequests ?? createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
         canvasExtensions: ctx.canvasExtensions,
         chatActions: deps.chatActions,
@@ -104,11 +100,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerCommentService(router, deps.comments);
-
-    registerDeviceService(router, {
-        dataDir: ctx.dataDir,
-        ...ctx.devices,
-    });
 
     registerDocumentService(router, {
         store: ctx.store,
@@ -164,10 +155,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         actions: deps.pullRequestActions,
     });
 
-    registerRemoteServerService(router, {
-        remoteServers: deps.remoteServers,
-    });
-
     registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
     registerServerService(router, {
@@ -177,6 +164,11 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         stats: deps.stats,
         terminals: deps.terminals,
         voice: deps.voice,
+        admin: deps.admin,
+    }, {
+        ...createAdminMethods({ admin: deps.admin }),
+        ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
+        ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });
 
     registerSettingService(router, {

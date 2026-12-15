@@ -1,6 +1,6 @@
 /**
  * The workspace (repo) list, discovery and background git-info refresh behind
- * ProjectService.ListRepos `all`, UpdateRepo and DiscoverRepos.
+ * ProjectService.ListRepos `all`, UpdateRepo and ListRepos `discover_path`.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -110,7 +110,7 @@ export async function listWorkspaceEntries(store: ProcessStore, dataDir: string 
             return group ? [[ws.id, group] as const] : [];
         })
         : []);
-    // ...and their place in the user's order (ProjectService.ReorderProjects).
+    // ...and their place in the user's order (Project.sort_order).
     const sortOrders = dataDir
         ? projectSortOrders(dataDir, [...groups].map(([id, g]) => ({ id, name: g.name, pinned: !!g.pinnedAt })))
         : new Map<string, number>();

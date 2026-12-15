@@ -78,11 +78,9 @@ const { mockState } = vi.hoisted(() => ({
 
 // Config
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
     getFeatureValue: () => undefined,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
@@ -100,7 +98,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => false,
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -824,7 +821,8 @@ describe('ChatDetail shared paged hydration', () => {
         pagedFetch();
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-member" sourceSelectionId="remote:missing:ws-member" /></Wrap>);
         await act(async () => {});
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/'))).toBe(false);
+        // Side-notes load through their own workspace-owner routing.
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/') && !String(url).includes('/sidenotes'))).toBe(false);
     });
     it('starts at the bottom, keeps older pages on reconnect and resets to latest/bottom on a changed revision', async () => {
         pagedFetch();

@@ -36,9 +36,6 @@ vi.mock('../../../src/react/features/chat/quick-ask/sideNoteRpc', async importOr
         return fetchApiMock(workspaceId, { ...options, body: JSON.stringify(ask) });
     },
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => enabledMock(),
-}));
 
 import { PdfQuickAskLayer }
     from '../../../src/react/features/notes/editor/extensions/PdfQuickAskLayer';
@@ -280,11 +277,4 @@ describe('PdfQuickAskLayer — disabled paths', () => {
         expect(screen.queryByTestId('quick-ask-pill')).toBeNull();
     });
 
-    it('is a no-op when the feature flag is off', async () => {
-        enabledMock.mockReturnValue(false);
-        render(<Harness />);
-        fireEvent.mouseUp(document);
-        await new Promise(r => setTimeout(r, 0));
-        expect(screen.queryByTestId('quick-ask-pill')).toBeNull();
-    });
 });

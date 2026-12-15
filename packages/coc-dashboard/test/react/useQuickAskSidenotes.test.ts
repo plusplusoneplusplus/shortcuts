@@ -5,9 +5,6 @@ const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 // ChatService calls as `requestMock(method, request)`, answered with proto shapes.
 const rpcClient = { chatRpc: new Proxy({}, { get: (_t, method) => (req: unknown) => requestMock(method, req) }) };
 
-vi.mock('../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => true,
-}));
 // The hook routes every call through the clone registry so a remote clone's
 // side-notes are written on ITS server, not the local data dir.
 vi.mock('../../src/react/repos/cloneRegistry', async original => ({

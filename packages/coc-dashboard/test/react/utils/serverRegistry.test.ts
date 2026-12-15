@@ -13,7 +13,7 @@ import {
 const LEGACY_REGISTRY_KEY = 'coc-remote-servers';
 const MIGRATION_DONE_KEY = 'coc-remote-servers-api-migrated';
 
-const RPC = '/rpc/coc.v1.RemoteServerService/';
+const RPC = '/rpc/coc.v1.ServerService/';
 
 /** A Connect unary JSON answer (or a Connect error when status is not 2xx). */
 function connectResponse(body: unknown, status = 200): Response {
@@ -31,7 +31,7 @@ const bodyText = (body: unknown) => typeof body === 'string' ? body : body ? new
 
 /** The RPC method and decoded request body of each fetch call. */
 function rpcCalls(fetchMock: ReturnType<typeof vi.fn>): Array<[string, unknown]> {
-    return fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*\/coc\.v1\.RemoteServerService\//, ''), JSON.parse(bodyText(init?.body))]);
+    return fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*\/coc\.v1\.ServerService\//, ''), JSON.parse(bodyText(init?.body))]);
 }
 
 describe('serverRegistry API client', () => {
@@ -64,7 +64,7 @@ describe('serverRegistry API client', () => {
             .mockResolvedValueOnce(connectResponse({ server: { ...PROTO_A, label: 'B' } }))
             .mockResolvedValueOnce(connectResponse({}))
             .mockResolvedValueOnce(connectResponse({
-                online: true, health: { serverId: 'test', online: true, kind: 'REMOTE_SERVER_KIND_URL', checkedAt: at(1) },
+                health: { serverId: 'test', online: true, kind: 'REMOTE_SERVER_KIND_URL', checkedAt: at(1) },
             }));
 
         await expect(addRemoteServer({ kind: 'url', label: 'A', url: 'http://a.example.com' })).resolves.toEqual(SERVER_A);
@@ -73,10 +73,10 @@ describe('serverRegistry API client', () => {
         await expect(testRemoteServer({ kind: 'url', label: 'A', url: 'http://a.example.com' })).resolves.toMatchObject({ status: 'online' });
 
         expect(rpcCalls(fetchMock)).toEqual([
-            ['AddRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'A', address: 'http://a.example.com' }],
+            ['CreateRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'A', address: 'http://a.example.com' }],
             ['UpdateRemoteServer', { server: { id: 'a', label: 'B' }, updateMask: 'label' }],
-            ['RemoveRemoteServer', { id: 'a' }],
-            ['TestRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', address: 'http://a.example.com' }],
+            ['DeleteRemoteServer', { id: 'a' }],
+            ['CreateRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'A', address: 'http://a.example.com', validateOnly: true }],
         ]);
     });
 
@@ -94,7 +94,7 @@ describe('serverRegistry API client', () => {
 
         expect(servers).toHaveLength(1);
         expect(rpcCalls(fetchMock)[1]).toEqual([
-            'AddRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'Old Box', address: 'http://old.example.com' },
+            'CreateRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'Old Box', address: 'http://old.example.com' },
         ]);
         expect(localStorage.getItem(LEGACY_REGISTRY_KEY)).not.toBeNull();
         expect(localStorage.getItem(MIGRATION_DONE_KEY)).toBe('true');

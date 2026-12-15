@@ -85,7 +85,6 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
             expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
-            expect(DEFAULT_CONFIG.features.pinnedScopes).toBe(true);
             expect(DEFAULT_CONFIG.defaultProvider).toBe('copilot');
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
@@ -1181,7 +1180,6 @@ timeout: 300
                 '  botManagedConversations: true',
                 '  chatPad: true',
                 '  diffContentSearch: true',
-                '  diffFilePicker: false',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -1209,18 +1207,10 @@ timeout: 300
                 '  autoAgentProviderRouting: true',
                 '  repoGroupExclusiveWriter: true',
                 '  repoGroupAggregatedChats: true',
-                '  quickAskSidenotes: true',
                 '  scopeSwitcher: true',
-                '  pinnedScopes: true',
                 '  schedulesInScheduledSlide: true',
                 '  chatFolders: true',
-                '  adminMachineSwitch: true',
-                '  railManualRefresh: true',
-                '  railStatusActions: true',
-                '  schedulerDelayHint: false',
-                '  quickSwitcher: true',
                 '  projectsShell: true',
-                '  composerWordHint: false',
                 '  chatProviderSwitching: true',
                 '  sensitiveInput: true',
                 '  explorerEditorTabs: false',
@@ -1228,11 +1218,9 @@ timeout: 300
                 '  mcpServer: true',
                 '  fileHistory: true',
                 '  fileBlame: true',
-                '  browserTabShortcuts: false',
                 '  chatScopedBrowserTabs: true',
                 '  browserFavorites: true',
                 '  browserSearchEngine: bing',
-                '  htmlPageTab: false',
                 '  chatStyleSelector: true',
                 '  defaultChatStyle: direct',
                 '  chatStylePrompts:',
@@ -1276,7 +1264,6 @@ timeout: 300
             expect(result.resolved.browserControl.framesEnabled).toBe(false);
             expect(result.resolved.browserControl.richPasteEnabled).toBe(false);
             expect(result.resolved.browserControl.backgroundEnabled).toBe(false);
-            expect(result.resolved.features.browserTabShortcuts).toBe(false);
             expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
             expect(result.resolved.features.browserFavorites).toBe(true);
             expect(result.resolved.features.browserSearchEngine).toBe('bing');
@@ -1292,8 +1279,7 @@ timeout: 300
         });
 
         describe.each([
-            'railManualRefresh', 'railStatusActions',
-            'explorerDelete', 'browserTabShortcuts', 'chatScopedBrowserTabs',
+            'explorerDelete', 'chatScopedBrowserTabs',
             'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
         ] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
@@ -1575,13 +1561,11 @@ timeout: 300
                     "enabled": false,
                   },
                   "features": {
-                    "adminMachineSwitch": true,
                     "autoAgentProviderRouting": false,
                     "autoMemoryPromotion": true,
                     "botManagedConversations": false,
                     "browserFavorites": false,
                     "browserSearchEngine": "off",
-                    "browserTabShortcuts": true,
                     "chatFolders": false,
                     "chatPad": false,
                     "chatProviderSwitching": false,
@@ -1590,28 +1574,19 @@ timeout: 300
                     "chatStyleSelector": true,
                     "commitChatLens": true,
                     "commitChatLensDormantMode": "ghost",
-                    "composerWordHint": true,
                     "defaultChatStyle": "default",
                     "diffContentSearch": false,
-                    "diffFilePicker": true,
                     "explorerDelete": true,
                     "explorerEditorTabs": true,
                     "fileBlame": false,
                     "fileHistory": false,
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
-                    "htmlPageTab": true,
                     "mcpServer": true,
-                    "pinnedScopes": true,
                     "projectsShell": false,
                     "queryPullRequestTool": true,
-                    "quickAskSidenotes": true,
-                    "quickSwitcher": true,
-                    "railManualRefresh": true,
-                    "railStatusActions": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
-                    "schedulerDelayHint": true,
                     "schedulesInScheduledSlide": true,
                     "scopeSwitcher": true,
                     "sensitiveInput": false,
@@ -1835,13 +1810,11 @@ timeout: 300
                   "dreams.timeoutMs": "default",
                   "effortLevels.enabled": "default",
                   "excalidraw.enabled": "default",
-                  "features.adminMachineSwitch": "default",
                   "features.autoAgentProviderRouting": "default",
                   "features.autoMemoryPromotion": "file",
                   "features.botManagedConversations": "default",
                   "features.browserFavorites": "default",
                   "features.browserSearchEngine": "default",
-                  "features.browserTabShortcuts": "default",
                   "features.chatFolders": "default",
                   "features.chatPad": "default",
                   "features.chatProviderSwitching": "default",
@@ -1850,27 +1823,18 @@ timeout: 300
                   "features.chatStyleSelector": "default",
                   "features.commitChatLens": "default",
                   "features.commitChatLensDormantMode": "default",
-                  "features.composerWordHint": "default",
                   "features.defaultChatStyle": "default",
                   "features.diffContentSearch": "default",
-                  "features.diffFilePicker": "default",
                   "features.explorerDelete": "default",
                   "features.explorerEditorTabs": "default",
                   "features.fileBlame": "default",
                   "features.fileHistory": "default",
                   "features.gitWorktreeExecution": "file",
-                  "features.htmlPageTab": "default",
                   "features.mcpServer": "default",
-                  "features.pinnedScopes": "default",
                   "features.projectsShell": "default",
                   "features.queryPullRequestTool": "default",
-                  "features.quickAskSidenotes": "default",
-                  "features.quickSwitcher": "default",
-                  "features.railManualRefresh": "default",
-                  "features.railStatusActions": "default",
                   "features.repoGroupAggregatedChats": "default",
                   "features.repoGroupExclusiveWriter": "default",
-                  "features.schedulerDelayHint": "default",
                   "features.schedulesInScheduledSlide": "default",
                   "features.scopeSwitcher": "default",
                   "features.sensitiveInput": "default",

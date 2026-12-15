@@ -45,7 +45,6 @@ import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedS
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
 import { isRalphEnabled, isCronEnabled, isCommitChatLensEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
-import { useSchedulerDelayHintEnabled } from '../../hooks/feature-flags/useSchedulerDelayHintEnabled';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
 import { useChatFoldersEnabled } from '../../hooks/feature-flags/useChatFoldersEnabled';
 import { useChatFolders } from './hooks/useChatFolders';
@@ -358,9 +357,8 @@ export function ChatListPane({
     // target this clone's server. workspaceId may be undefined (e.g. floating
     // panes) → default origin client, unchanged.
     const cloneClient = useCocClient(workspaceId);
-    const schedulerDelayHintEnabled = useSchedulerDelayHintEnabled();
-    const allDelayLabel = schedulerDelayHintEnabled ? schedulerDelayLabel(taskDelayMinutes, 'all') : undefined;
-    const autopilotDelayLabel = schedulerDelayHintEnabled ? schedulerDelayLabel(autopilotTaskDelayMinutes, 'autopilot') : undefined;
+    const allDelayLabel = schedulerDelayLabel(taskDelayMinutes, 'all');
+    const autopilotDelayLabel = schedulerDelayLabel(autopilotTaskDelayMinutes, 'autopilot');
 
     /** Check if a task is the currently selected one (processId-aware). */
     const isSelected = useCallback((taskId: string): boolean => {

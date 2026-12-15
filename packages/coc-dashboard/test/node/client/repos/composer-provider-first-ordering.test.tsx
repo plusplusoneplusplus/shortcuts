@@ -45,7 +45,6 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
 }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,

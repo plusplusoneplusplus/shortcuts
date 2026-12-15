@@ -1,9 +1,9 @@
 import { create, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import type { ConnectRouter, ServiceImpl } from '@connectrpc/connect';
+import type { ServiceImpl } from '@connectrpc/connect';
 import {
-    AdminService, DataStatsSchema, LogEntrySchema, LogLevel, WatchLogsResponseSchema,
-    type DataStats, type LogEntry, type WatchLogsResponse,
+    DataStatsSchema, ServerDataStatsSchema, LogEntrySchema, LogLevel, WatchLogsResponseSchema,
+    type DataStats, type LogEntry, type ServerDataStats, type ServerService, type WatchLogsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import type { WipeResult } from '../storage/data-wiper';
@@ -53,7 +53,14 @@ export function toLogEntry(e: LogEntryJson): LogEntry {
     });
 }
 
-export function createAdminService(deps: AdminServiceDeps): ServiceImpl<typeof AdminService> {
+/** Server.data_stats: what WipeData would delete now, and where it lives. */
+export async function readDataStats(admin: Pick<AdminDataOps, 'stats'>): Promise<ServerDataStats> {
+    const { wipe, backend, dbPath } = await admin.stats();
+    return create(ServerDataStatsSchema, { stats: toDataStats(wipe), backend, dbPath: dbPath ?? '' });
+}
+
+/** ServerService's log and data methods: WatchLogs, RestartServer, WipeData. */
+export function createAdminMethods(deps: AdminServiceDeps): Pick<ServiceImpl<typeof ServerService>, 'watchLogs' | 'restartServer' | 'wipeData'> {
     const levelOf = (level: LogLevel): CapturedLevel | undefined => (LEVEL_NAMES[level] || undefined) as CapturedLevel | undefined;
 
     return {
@@ -103,17 +110,8 @@ export function createAdminService(deps: AdminServiceDeps): ServiceImpl<typeof A
             return {};
         },
 
-        async getDataStats() {
-            const { wipe, backend, dbPath } = await deps.admin.stats();
-            return { stats: toDataStats(wipe), backend, dbPath: dbPath ?? '' };
-        },
-
         async wipeData() {
             return { deleted: toDataStats(await deps.admin.wipe()) };
         },
     };
-}
-
-export function registerAdminService(router: ConnectRouter, deps: AdminServiceDeps): void {
-    router.service(AdminService, createAdminService(deps));
 }

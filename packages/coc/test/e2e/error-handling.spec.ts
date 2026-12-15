@@ -169,7 +169,7 @@ test.describe('Error Handling (008)', () => {
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
         // Make the wipe call fail
-        await page.route('**/rpc/coc.v1.AdminService/WipeData', route =>
+        await page.route('**/rpc/coc.v1.ServerService/WipeData', route =>
             route.fulfill({
                 status: 500,
                 contentType: 'application/json',
@@ -199,8 +199,9 @@ test.describe('Error Handling (008)', () => {
         await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 
         // Now intercept stats API for preview
-        await page.route('**/rpc/coc.v1.AdminService/GetDataStats', route =>
-            route.fulfill({
+        await page.route('**/rpc/coc.v1.ServerService/GetServer', route => !route.request().postData()?.includes('dataStats')
+            ? route.continue()
+            : route.fulfill({
                 status: 500,
                 contentType: 'application/json',
                 body: JSON.stringify({ error: 'stats unavailable' }),
@@ -312,7 +313,7 @@ test.describe('Error Handling (008)', () => {
 
         // Return to admin — intercept to verify stats API is called again
         const statsPromise = page.waitForRequest(req =>
-            req.url().includes('/rpc/coc.v1.AdminService/GetDataStats'),
+            req.url().includes('/rpc/coc.v1.ServerService/GetServer') && !!req.postData()?.includes('dataStats'),
         );
 
         await page.click('#admin-toggle');

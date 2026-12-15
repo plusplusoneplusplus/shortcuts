@@ -16,9 +16,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: appState }),
 }));
 vi.mock('../../../src/react/contexts/ReposContext', () => ({ useReposOptional: () => null }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => true,
-}));
 const owner = { workspaceId: 'member', selectionId: 'remote:server-a:member', baseUrl: 'https://owner.test', rootPath: '/owner-root' };
 function wrapper({ children }: { children: ReactNode }) {
     return <WorkspaceOwnerContext.Provider value={owner}>{children}</WorkspaceOwnerContext.Provider>;

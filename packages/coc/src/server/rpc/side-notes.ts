@@ -21,7 +21,6 @@ import type { ChatSideNote } from '../processes/chat-sidenotes/chat-sidenotes-ma
 import { SideNoteError, type SideNoteErrorKind, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 
 const CODES: Record<SideNoteErrorKind, Code> = {
-    disabled: Code.FailedPrecondition,
     invalid: Code.InvalidArgument,
     not_found: Code.NotFound,
     limit: Code.ResourceExhausted,

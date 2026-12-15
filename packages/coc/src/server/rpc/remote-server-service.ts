@@ -1,8 +1,8 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerService, RemoteServerStatus, type RemoteServer,
+    RemoteServerAction, RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerStatus, type RemoteServer, type ServerService,
     type RemoteServerHealth as RemoteServerHealthMessage,
 } from '@plusplusoneplusplus/coc-api';
 import type { RemoteServerWithRuntime as RemoteServerJson, RemoteServerHealth, RemoteServerKind as KindJson } from '../servers/remote-server-types';
@@ -82,7 +82,11 @@ async function guard<T>(run: () => T | Promise<T>, fallback = Code.InvalidArgume
     }
 }
 
-export function createRemoteServerService(deps: RemoteServerServiceDeps): ServiceImpl<typeof RemoteServerService> {
+type RemoteServerMethods = Pick<ServiceImpl<typeof ServerService>,
+    'listRemoteServers' | 'getRemoteServer' | 'createRemoteServer' | 'updateRemoteServer' | 'deleteRemoteServer' | 'runRemoteServer' | 'transferCommits'>;
+
+/** ServerService's remote-server methods. */
+export function createRemoteServerMethods(deps: RemoteServerServiceDeps): RemoteServerMethods {
     const { runtime, transfer, changed } = deps.remoteServers;
     /** Reconnect answers only runtime state; the list has the whole record. */
     const reread = (id: string) => {
@@ -90,12 +94,19 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
         if (!found) {throw notFound(id);}
         return toRemoteServer(found);
     };
-    const action = async (id: string, run: () => unknown) => {
-        requireId(id);
-        const state = await guard(run);
+    const reconnect = async (id: string) => {
+        const state = await guard(() => runtime.reconnect(id));
         if (!state) {throw notFound(id);}
         changed(id, 'connection');
-        return { server: reread(id) };
+        return { server: reread(id), message: '' };
+    };
+    const restart = async (id: string) => {
+        const outcome = await guard(() => runtime.restart(id));
+        if (!outcome) {throw notFound(id);}
+        if (!outcome.result.ok) {
+            throw new ConnectError(`Failed to restart remote server "${outcome.server.label}": ${outcome.result.error ?? 'unknown error'}`, Code.Unavailable);
+        }
+        return { server: reread(id), message: 'Server is restarting...' };
     };
 
     return {
@@ -103,7 +114,18 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
             return { servers: runtime.list().map(toRemoteServer) };
         },
 
-        async addRemoteServer(req) {
+        async getRemoteServer(req) {
+            const server = reread(requireId(req.id));
+            const health = await runtime.healthById(req.id);
+            if (!health) {throw notFound(req.id);}
+            return { server, health: toRemoteServerHealth(health) };
+        },
+
+        async createRemoteServer(req) {
+            if (req.validateOnly) {
+                const health = await guard(() => runtime.test(runtime.validateCreate(input(req.kind, req.label || 'test', req.address, req.localPort))));
+                return { health: toRemoteServerHealth(health) };
+            }
             const created = await guard(() => runtime.create(input(req.kind, req.label, req.address, req.localPort)));
             changed(created.id, 'added');
             return { server: toRemoteServer(created) };
@@ -127,35 +149,19 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
             return { server: toRemoteServer(updated) };
         },
 
-        removeRemoteServer(req) {
+        deleteRemoteServer(req) {
             if (!runtime.remove(requireId(req.id))) {throw notFound(req.id);}
             changed(req.id, 'removed');
             return {};
         },
 
-        async testRemoteServer(req) {
-            const health = await guard(() => runtime.test(runtime.validateCreate(input(req.kind, 'test', req.address, req.localPort))));
-            return {
-                online: health.status === 'online', version: health.version ?? '', serverName: health.serverName ?? '', error: health.error ?? '',
-                health: toRemoteServerHealth(health),
-            };
-        },
-
-        reconnectRemoteServer: (req) => action(req.id, () => runtime.reconnect(req.id)),
-
-        async restartRemoteServer(req) {
-            const outcome = await guard(() => runtime.restart(requireId(req.id)));
-            if (!outcome) {throw notFound(req.id);}
-            if (!outcome.result.ok) {
-                throw new ConnectError(`Failed to restart remote server "${outcome.server.label}": ${outcome.result.error ?? 'unknown error'}`, Code.Unavailable);
+        runRemoteServer(req) {
+            const id = requireId(req.id);
+            switch (req.action) {
+                case RemoteServerAction.RECONNECT: return reconnect(id);
+                case RemoteServerAction.RESTART: return restart(id);
+                default: throw new ConnectError('an action is required', Code.InvalidArgument);
             }
-            return { message: 'Server is restarting...' };
-        },
-
-        async getRemoteServerHealth(req) {
-            const health = await runtime.healthById(requireId(req.id));
-            if (!health) {throw notFound(req.id);}
-            return { health: toRemoteServerHealth(health) };
         },
 
         async transferCommits(req) {
@@ -169,8 +175,4 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
 
 function addressPatch(kind: KindJson, address: string): Record<string, string> {
     return kind === 'url' ? { url: address } : kind === 'devtunnel' ? { tunnelId: address } : { host: address };
-}
-
-export function registerRemoteServerService(router: ConnectRouter, deps: RemoteServerServiceDeps): void {
-    router.service(RemoteServerService, createRemoteServerService(deps));
 }

@@ -152,7 +152,8 @@ test('thread name keeps its room at a ~270px chat column; the summary gives way'
 
     // The row still opens, and the thread is still one click away.
     const sent = page.locator('[data-case="sent"]');
-    await sent.getByTestId('relay-row-summary').click();
+    // Click the chevron: the thread chip in the middle of the row opens its thread (#1663), not the row.
+    await sent.getByTestId('relay-row-summary').locator(':scope > svg').last().click();
     await expect(sent.getByTestId('relay-row-summary')).toHaveAttribute('aria-expanded', 'true');
     await expect(sent.getByTestId('relay-view-link')).toHaveAttribute('href', `#repos/ws/chats/${encodeURIComponent(LONG_NAME)}`);
     // The chevron rotates with a CSS transition; mid-turn its box is up to ~2.5px
