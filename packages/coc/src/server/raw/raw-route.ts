@@ -15,6 +15,7 @@
  *   GET /api/raw?root=notes&id=<repo>[&name=<root>]&path=<.attachments/...>
  *   GET /api/raw?root=project-files&id=<project>[&download=1]&path=<path>
  *   GET /api/raw?root=artifact&id=<repo>&name=<artifact>[&download=1]
+ *   GET /api/raw?root=artifact&id=<repo>&name=<artifact>&thumb=1  an image up to 2 MB, ETag per revision
  */
 
 import type * as http from 'http';

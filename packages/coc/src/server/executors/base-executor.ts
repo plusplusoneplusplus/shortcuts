@@ -728,7 +728,14 @@ export abstract class BaseExecutor {
             this.writeResidualLiveStatus(processId, agentIdle
                 ? formatResidualTasksStatus([...tasks.backgroundShells, ...tasks.backgroundAgents])
                 : undefined);
-            if (agentIdle) this.onBackgroundAgentIdle(processId);
+            if (agentIdle) {
+                // The reply is complete but the turn stays open for the tasks.
+                // Throttled flushes may have stopped at the first chunk, and
+                // the final write waits for the tasks: store the whole reply
+                // now so any read in this window sees all of it.
+                void this.flushConversationTurn(processId, true);
+                this.onBackgroundAgentIdle(processId);
+            }
         };
     }
 
