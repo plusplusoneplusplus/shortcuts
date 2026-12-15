@@ -190,6 +190,11 @@ those suites depend on the config module.
 inside `ComposerPopup` (anchored above the input, outside-click dismiss, highlighted
 `[data-menu-item]` scrolled into view) and share `popupRowClass` / `PopupGlyph`. They hold
 no selection state; the composer owns the highlight and the key chain.
+`NewChatArea` and `FollowUpInputArea` share that chain through `composerMenus.tsx`:
+`routeComposerInput` (typing goes to the open `/model` filter, else to the `/`, `#` and file
+menus), `handleComposerMenuKeys` (priority model > `/` > `#repo` > file; Enter/Tab picks)
+and `<ComposerMenus>` (renders the three popups). `beforeInsert` lets the follow-up
+composer skip its next editor sync.
 
 ### Repo mentions (`#`)
 

@@ -31,14 +31,13 @@ import { useRepoPreferences } from '../../hooks/preferences/useRepoPreferences';
 import { patchRepoPreferences } from '../../api/repoPreferences';
 import { useSlashCommands } from './hooks/useSlashCommands';
 import { useModelCommand, selectPickableModels } from './hooks/useModelCommand';
-import { SlashCommandMenu, getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
+import { getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
 import { BrowserModePill } from './BrowserModePill';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
+import { ComposerMenus, handleComposerMenuKeys, routeComposerInput, type ComposerMenuState } from './composerMenus';
 import { useRepoMentions } from './hooks/useRepoMentions';
 import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './hooks/useFileMentions';
 import { useFileMentionRepos } from './hooks/useFileMentionRepos';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
@@ -540,6 +539,9 @@ export function InitialChatComposer({
     // members, or the single repo of a plain chat.
     const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
     const fileMentions = useFileMentions(fileMentionRepos, !sending);
+    const menuState: ComposerMenuState = {
+        value: input, setValue: setInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+    };
     const { effectiveModel: defaultModelId, effectiveModelName: defaultModelLabel } = useDefaultModelForMode(workspaceId, selectedMode, availableModels, selectedProviderForClientHooks, cloneBaseUrl);
     const validModelOverride = useMemo(() => {
         const override = modelCommand.modelOverride;
@@ -1857,65 +1859,11 @@ export function InitialChatComposer({
                             setInput(val);
                             setCursorPos(pos);
                             cursorTouchedRef.current = true;
-                            if (modelCommand.modelMenuVisible) {
-                                modelCommand.setModelFilter(val);
-                            } else {
-                                slashCommands.handleInputChange(val, pos);
-                                repoMentions.handleInputChange(val, pos);
-                                fileMentions.handleInputChange(val, pos);
-                            }
+                            routeComposerInput(menuState, val, pos);
                         }}
                         onKeyDown={(e) => {
-                            // Priority 1: model command menu
-                            if (modelCommand.handleModelKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const model = modelCommand.filteredModels[modelCommand.modelHighlightIndex];
-                                    if (model) {
-                                        modelCommand.handleModelSelect(model.id);
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2: slash command menu
-                            if (slashCommands.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const skill = slashCommands.filteredSkills[slashCommands.highlightIndex];
-                                    if (skill?.name === 'model') {
-                                        setInput('');
-                                        richTextRef.current?.setValue('');
-                                        slashCommands.dismissMenu();
-                                        modelCommand.showModelMenu();
-                                    } else if (skill) {
-                                        slashCommands.selectSkill(skill.name, input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2b: repo-mention menu. Slots in after the
-                            // slash menu so the existing handlers keep their
-                            // relative order; it only consumes keys while open.
-                            if (repoMentions.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
-                                    if (member?.name) {
-                                        repoMentions.selectMember(repoMentionText(member), input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
-                                return;
-                            }
-                            // Priority 2c: file-mention menu. Last of the popups,
-                            // so it can never take a key from the `/`, model, or
-                            // `#repo` menus; it consumes Tab/Enter only while open.
-                            if (fileMentions.handleKeyDown(e)) {
-                                if (e.key === 'Enter' || e.key === 'Tab') {
-                                    const result = fileMentions.results[fileMentions.highlightIndex];
-                                    if (result) {
-                                        fileMentions.selectResult(result, input, setInput, richTextRef);
-                                        richTextRef.current?.focus();
-                                    }
-                                }
+                            // Priority 1-2c: model, `/`, `#repo` and file popups.
+                            if (handleComposerMenuKeys(menuState, e)) {
                                 return;
                             }
                             // Priority 3: inline ghost-text accept (Tab, no modifiers).
@@ -2132,45 +2080,7 @@ export function InitialChatComposer({
                             </button>
                         )}
                     </div>
-                    <SlashCommandMenu
-                        skills={augmentedSkills}
-                        filter={slashCommands.menuFilter}
-                        onSelect={(name) => {
-                            if (name === 'model') {
-                                setInput('');
-                                richTextRef.current?.setValue('');
-                                slashCommands.dismissMenu();
-                                modelCommand.showModelMenu();
-                                richTextRef.current?.focus();
-                            } else {
-                                slashCommands.selectSkill(name, input, setInput, richTextRef);
-                                richTextRef.current?.focus();
-                            }
-                        }}
-                        onDismiss={slashCommands.dismissMenu}
-                        visible={slashCommands.menuVisible}
-                        highlightIndex={slashCommands.highlightIndex}
-                    />
-                    <RepoMentionMenu
-                        members={repoMentions.filteredMembers}
-                        onSelect={(name) => {
-                            repoMentions.selectMember(name, input, setInput, richTextRef);
-                            richTextRef.current?.focus();
-                        }}
-                        onDismiss={repoMentions.dismissMenu}
-                        visible={repoMentions.menuVisible}
-                        highlightIndex={repoMentions.highlightIndex}
-                    />
-                    <FileMentionMenu
-                        results={fileMentions.results}
-                        onSelect={(result) => {
-                            fileMentions.selectResult(result, input, setInput, richTextRef);
-                            richTextRef.current?.focus();
-                        }}
-                        onDismiss={fileMentions.dismissMenu}
-                        visible={fileMentions.menuVisible}
-                        highlightIndex={fileMentions.highlightIndex}
-                    />
+                    <ComposerMenus state={menuState} skills={augmentedSkills} />
                 </div>
                 </div>
             </div>

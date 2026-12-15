@@ -7,15 +7,13 @@ import { openUnifiedPasteTab } from '../repo-detail/unified-right-panel/unifiedP
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { cn } from '../../ui/cn';
 import { RichTextInput, type RichTextInputHandle } from '../../shared/RichTextInput';
-import { SlashCommandMenu } from './SlashCommandMenu';
+import { ComposerMenus, handleComposerMenuKeys, routeComposerInput, type ComposerMenuState, type ComposerSlashCommands } from './composerMenus';
+import type { UseModelCommandResult } from './hooks/useModelCommand';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
 import { useRepoMentions } from './hooks/useRepoMentions';
 import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './hooks/useFileMentions';
 import { useFileMentionRepos } from './hooks/useFileMentionRepos';
-import type { FileMentionResult } from './hooks/useFileMentionSearch';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
 import { useResolveCloneBaseUrl } from '../../repos/cloneRouting';
@@ -148,36 +146,9 @@ export interface FollowUpInputAreaProps {
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
     task: any;
-    slashCommands: {
-        handleInputChange: (val: string, cursor: number) => void;
-        handleKeyDown: (e: React.KeyboardEvent) => boolean;
-        selectSkill: (
-            name: string,
-            input: string,
-            setInput: (v: string) => void,
-            ref?: React.RefObject<RichTextInputHandle>,
-        ) => void;
-        dismissMenu: () => void;
-        menuVisible: boolean;
-        menuFilter: string;
-        filteredSkills: SkillItem[];
-        highlightIndex: number;
-        activeCommandHint?: string | null;
-    };
+    slashCommands: ComposerSlashCommands;
     /** Model command state for the /model meta-command */
-    modelCommand?: {
-        modelMenuVisible: boolean;
-        modelFilter: string;
-        filteredModels: ModelInfo[];
-        modelHighlightIndex: number;
-        modelOverride: string | null;
-        setModelOverride: (model: string | null) => void;
-        handleModelSelect: (modelId: string) => void;
-        showModelMenu: (filter?: string) => void;
-        dismissModelMenu: () => void;
-        handleModelKeyDown: (e: React.KeyboardEvent<HTMLElement>) => boolean;
-        setModelFilter: (filter: string) => void;
-    };
+    modelCommand?: UseModelCommandResult;
     /** Current session model ID (for showing checkmark in model picker) */
     sessionModel?: string;
     /** When true, the ask/autopilot mode selector is hidden */
@@ -520,6 +491,10 @@ export function FollowUpInputArea({
     // skipNextSyncRef is set by selectSkill callers so the effect does not overwrite the cursor
     // position that selectSkill already placed synchronously via ref.current.setValue(text, cursor).
     const skipNextSyncRef = useRef(false);
+    const menuState: ComposerMenuState = {
+        value: followUpInput, setValue: setFollowUpInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+        beforeInsert: () => { skipNextSyncRef.current = true; },
+    };
     useEffect(() => {
         if (skipNextSyncRef.current) {
             skipNextSyncRef.current = false;
@@ -591,58 +566,8 @@ export function FollowUpInputArea({
 
     // Shared handler for the editor key events, used by both layouts.
     function handleEditorKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-        // Priority 1: model command menu
-        if (modelCommand?.handleModelKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const model = modelCommand.filteredModels[modelCommand.modelHighlightIndex];
-                if (model) {
-                    modelCommand.handleModelSelect(model.id);
-                }
-            }
-            return;
-        }
-        // Priority 2: slash command menu (skills + /model entry)
-        if (slashCommands.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const skill = slashCommands.filteredSkills[slashCommands.highlightIndex];
-                if (skill) {
-                    if (skill.name === 'model' && modelCommand) {
-                        setFollowUpInput('');
-                        richTextRef.current?.setValue('');
-                        slashCommands.dismissMenu();
-                        modelCommand.showModelMenu();
-                    } else {
-                        skipNextSyncRef.current = true;
-                        slashCommands.selectSkill(skill.name, followUpInput, setFollowUpInput, richTextRef);
-                    }
-                }
-            }
-            return;
-        }
-        // Priority 2b: repo-mention menu. Slots in after the slash menu so the
-        // existing handlers keep their relative order; it only consumes keys
-        // while open.
-        if (repoMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
-                if (member?.name) {
-                    skipNextSyncRef.current = true;
-                    repoMentions.selectMember(repoMentionText(member), followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
-            return;
-        }
-        // Priority 2c: file-mention menu. Last of the popups, so it can never
-        // take a key from the `/`, model, or `#repo` menus; it consumes
-        // Tab/Enter only while open.
-        if (fileMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const result = fileMentions.results[fileMentions.highlightIndex];
-                if (result) {
-                    skipNextSyncRef.current = true;
-                    fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
+        // Priority 1-2c: model, `/`, `#repo` and file popups.
+        if (handleComposerMenuKeys(menuState, e)) {
             return;
         }
         // Priority 3: inline ghost-text accept (Tab, no modifiers).
@@ -731,39 +656,7 @@ export function FollowUpInputArea({
         setFollowUpInput(val);
         setFollowUpCursorPos(cursorPos);
         followUpCursorTouchedRef.current = true;
-        if (modelCommand?.modelMenuVisible) {
-            modelCommand.setModelFilter(val);
-        } else {
-            slashCommands.handleInputChange(val, cursorPos);
-            repoMentions.handleInputChange(val, cursorPos);
-            fileMentions.handleInputChange(val, cursorPos);
-        }
-    }
-
-    function handleFileMentionSelect(result: FileMentionResult) {
-        skipNextSyncRef.current = true;
-        fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleRepoMentionSelect(name: string) {
-        skipNextSyncRef.current = true;
-        repoMentions.selectMember(name, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleSlashSelect(name: string) {
-        if (name === 'model' && modelCommand) {
-            setFollowUpInput('');
-            richTextRef.current?.setValue('');
-            slashCommands.dismissMenu();
-            modelCommand.showModelMenu();
-            richTextRef.current?.focus();
-        } else {
-            skipNextSyncRef.current = true;
-            slashCommands.selectSkill(name, followUpInput, setFollowUpInput, richTextRef);
-            richTextRef.current?.focus();
-        }
+        routeComposerInput(menuState, val, cursorPos);
     }
 
     function resetSessionContextDragState() {
@@ -1516,28 +1409,7 @@ export function FollowUpInputArea({
                             onConfirm={confirmProviderSwitch}
                             onCancel={cancelProviderSwitch}
                         />
-                        <SlashCommandMenu
-                            skills={skills}
-                            filter={slashCommands.menuFilter}
-                            onSelect={handleSlashSelect}
-                            onDismiss={slashCommands.dismissMenu}
-                            visible={slashCommands.menuVisible}
-                            highlightIndex={slashCommands.highlightIndex}
-                        />
-                        <RepoMentionMenu
-                            members={repoMentions.filteredMembers}
-                            onSelect={handleRepoMentionSelect}
-                            onDismiss={repoMentions.dismissMenu}
-                            visible={repoMentions.menuVisible}
-                            highlightIndex={repoMentions.highlightIndex}
-                        />
-                        <FileMentionMenu
-                            results={fileMentions.results}
-                            onSelect={handleFileMentionSelect}
-                            onDismiss={fileMentions.dismissMenu}
-                            visible={fileMentions.menuVisible}
-                            highlightIndex={fileMentions.highlightIndex}
-                        />
+                        <ComposerMenus state={menuState} skills={skills} />
                     </div>
                 </div>
         </div>
