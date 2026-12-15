@@ -34,6 +34,7 @@ vi.mock('../../../src/react/shared/ExcalidrawPreview', () => ({
 import { CanvasEmbed } from '../../../src/react/shared/CanvasEmbed';
 import { ChatRenderContextProvider } from '../../../src/react/features/chat/conversation/ChatRenderContext';
 import {
+    CanvasTabGuestProvider,
     UnifiedPanelHostProvider,
     type UnifiedPanelHost,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -131,6 +132,25 @@ describe('canvas embed → unified panel canvas tab', () => {
             browserChatId: 'task-A',
             ownerWorkspaceId: 'ws-1',
             label: 'Release plan',
+        });
+    });
+
+    // A project thread opened in the panel's Threads tab renders under
+    // host={null}; its canvases still open as tabs of the chat the panel shows.
+    it('opens an embed from a thread shown inside the panel as a tab of the panel\'s chat', async () => {
+        render(
+            <UnifiedPanelHostProvider host={null}>
+                <CanvasTabGuestProvider guest={{ chatId: 'thread-1', host: { workspaceId: 'group-acme', chatId: 'orchestrator' } }}>
+                    <ChatRenderContextProvider value={{ wsId: 'ws-member', chatId: 'thread-1' }}>
+                        <CanvasEmbed workspaceId="ws-member" canvasId="canvas-9" />
+                    </ChatRenderContextProvider>
+                </CanvasTabGuestProvider>
+            </UnifiedPanelHostProvider>,
+        );
+        await screen.findByTestId('canvas-embed-document');
+        await act(async () => { screen.getByTestId('canvas-embed-open-in-panel').click(); });
+        expect(visibleTabs(readUnifiedPanelState('group-acme'), 'orchestrator')[0]).toMatchObject({
+            kind: 'browser', browserUrl: 'coc://artifact/canvas-9', browserChatId: 'orchestrator', ownerWorkspaceId: 'ws-member',
         });
     });
 
