@@ -73,6 +73,15 @@ describe('Connect RPC: AutomationService', () => {
         await expect(client().getAutomation({ id: 'junk' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
+    it('validates without saving, and refines only with validate_only (Unavailable without an AI service)', async () => {
+        const checked = await client().createAutomation({ repoId: REPO, validateOnly: true, automation: draft('Dry') });
+        expect(checked.automation?.name).toBe('Dry');
+        expect((await client().listAutomations({ repoId: REPO })).automations.map(a => a.name)).not.toContain('Dry');
+        await expect(client().createAutomation({ repoId: REPO, validateOnly: true, automation: draft('X', 'not a cron') })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().createAutomation({ repoId: REPO, refinePrompt: true, automation: draft('X') })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().createAutomation({ repoId: REPO, validateOnly: true, refinePrompt: true, automation: draft('X') })).rejects.toMatchObject({ code: Code.Unavailable });
+    });
+
     it('updates only the masked fields and rejects unknown paths', async () => {
         const a = (await client().createAutomation({ repoId: REPO, automation: draft('Deps') })).automation!;
         const paused = await client().updateAutomation({

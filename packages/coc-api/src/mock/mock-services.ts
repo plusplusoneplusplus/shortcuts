@@ -1102,7 +1102,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getAutomation: (req) => ({ automation: automationOf(req.id), ...mockEventStatus(req.includeEvents) }),
         createAutomation: (req) => {
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
-            if (!req.automation?.name.trim() || !req.automation.action?.prompt.trim()) {throw new ConnectError('name and action.prompt are required', Code.InvalidArgument);}
+            if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
+            if (req.refinePrompt) {
+                if (!req.validateOnly) {throw new ConnectError('refine_prompt needs validate_only', Code.InvalidArgument);}
+                return mockRefinePrompt(req.automation, req.refineHint);
+            }
+            if (!req.automation.name.trim() || !req.automation.action?.prompt.trim()) {throw new ConnectError('name and action.prompt are required', Code.InvalidArgument);}
+            if (req.validateOnly) {return { automation: req.automation };}
             const created = create(AutomationSchema, {
                 ...req.automation, id: store.id('auto'), projectId: req.projectId, repoId: req.repoId,
                 state: req.automation.state || AutomationState.ACTIVE, createdAt: timestampFromDate(new Date()), running: false, lastRun: undefined,
@@ -1144,7 +1150,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock has no dreams: no cards, and running them is NotFound.
         listDreamCards: () => ({ cards: [], automationId: '' }),
         updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
-        refineAutomationPrompt: (req) => mockRefinePrompt(req),
     };
 
     const messagingState = new MockMessaging(new Date(), delayMs);
