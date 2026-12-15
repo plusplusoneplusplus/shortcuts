@@ -59,15 +59,12 @@ function localRepo(id: string) {
 }
 
 describe('useRemoteCloneEvents', () => {
-    it('serves topology on the existing remote-owner socket and keeps requests out of global events', () => {
+    it('serves topology on the existing remote-owner socket', () => {
         const repo = remoteRepo('w1', 'http://127.0.0.1:5000', 'online');
         const selected = buildRemoteCloneKey(repo.workspace.remote.serverId, 'w1');
         publishDashboardTopology(selected, [repo.workspace]);
         mockUseRepos.mockReturnValue({ repos: [repo] });
-        const onMessage = vi.fn();
-        const listener = vi.fn();
-        window.addEventListener('coc-remote-ws-message', listener);
-        const { unmount } = renderHook(() => useRemoteCloneEvents(onMessage, selected));
+        const { unmount } = renderHook(() => useRemoteCloneEvents(selected));
         const socket = sockets.get(repo.workspace.baseUrl)!;
         socket.opts.onOpen();
         const capability = socket.send.mock.lastCall![0];
@@ -78,12 +75,9 @@ describe('useRemoteCloneEvents', () => {
         expect(socket.send.mock.lastCall![0]).toEqual({ type: 'dashboard-workspaces-result', reply: {
             id: 'req', ok: true, workspaces: [expect.objectContaining({ workspaceId: 'w1', online: true })],
         } });
-        expect(onMessage).not.toHaveBeenCalled();
-        expect(listener).not.toHaveBeenCalled();
         expect(connectSpy).toHaveBeenCalledOnce();
         unmount();
         expect(socket.send).toHaveBeenLastCalledWith({ type: 'dashboard-discovery-clear' });
-        window.removeEventListener('coc-remote-ws-message', listener);
         publishDashboardTopology(null, []);
     });
 
@@ -101,7 +95,7 @@ describe('useRemoteCloneEvents', () => {
                 localRepo('local'),
             ],
         });
-        renderHook(() => useRemoteCloneEvents(vi.fn()));
+        renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).toHaveBeenCalledTimes(2);
         expect(connectSpy.mock.calls.map(c => c[0]).sort()).toEqual([
             'http://127.0.0.1:4000',
@@ -116,14 +110,14 @@ describe('useRemoteCloneEvents', () => {
                 remoteRepo('w2', 'http://127.0.0.1:4000', 'online'),
             ],
         });
-        renderHook(() => useRemoteCloneEvents(vi.fn()));
+        renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).toHaveBeenCalledTimes(1);
     });
 
     it('subscribes an online group owner even when no physical repository from that server is listed', () => {
         mockUseRepos.mockReturnValue({ repos: [],
             remoteGroupWorkspaces: [remoteRepo('group-only', 'https://group-owner.example', 'online').workspace] });
-        renderHook(() => useRemoteCloneEvents(vi.fn()));
+        renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).toHaveBeenCalledWith('https://group-owner.example', expect.any(Object));
     });
 
@@ -134,41 +128,13 @@ describe('useRemoteCloneEvents', () => {
                 remoteRepo('w2', 'http://127.0.0.1:5000', 'connecting'),
             ],
         });
-        renderHook(() => useRemoteCloneEvents(vi.fn()));
+        renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).not.toHaveBeenCalled();
-    });
-
-    it('routes socket messages into the shared onMessage handler', () => {
-        const onMessage = vi.fn();
-        mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
-        renderHook(() => useRemoteCloneEvents(onMessage));
-
-        const msg = { type: 'process-updated', process: { id: 'p1', status: 'completed' } };
-        sockets.get('http://127.0.0.1:4000')!.opts.onMessage(msg);
-        expect(onMessage).toHaveBeenCalledWith(msg, 'http://127.0.0.1:4000');
-    });
-
-    it('emits the owner base URL with remote socket messages', () => {
-        const listener = vi.fn();
-        window.addEventListener('coc-remote-ws-message', listener);
-        mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
-        const { unmount } = renderHook(() => useRemoteCloneEvents(vi.fn()));
-
-        const msg = { type: 'git-changed', workspaceId: 'w1' };
-        sockets.get('http://127.0.0.1:4000')!.opts.onMessage(msg);
-
-        expect(listener).toHaveBeenCalledTimes(1);
-        expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({
-            message: msg,
-            baseUrl: 'http://127.0.0.1:4000',
-        });
-        window.removeEventListener('coc-remote-ws-message', listener);
-        unmount();
     });
 
     it('closes the socket when a clone goes offline', () => {
         mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
-        const { rerender } = renderHook(() => useRemoteCloneEvents(vi.fn()));
+        const { rerender } = renderHook(() => useRemoteCloneEvents());
         const close = sockets.get('http://127.0.0.1:4000')!.close;
         expect(close).not.toHaveBeenCalled();
 
@@ -179,7 +145,7 @@ describe('useRemoteCloneEvents', () => {
 
     it('opens a socket for a newly-online clone without tearing down stable ones', () => {
         mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
-        const { rerender } = renderHook(() => useRemoteCloneEvents(vi.fn()));
+        const { rerender } = renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).toHaveBeenCalledTimes(1);
         const stableClose = sockets.get('http://127.0.0.1:4000')!.close;
 
@@ -196,7 +162,7 @@ describe('useRemoteCloneEvents', () => {
 
     it('reports the live link to the connection dot store: open, dropped, and dropped when the server goes offline', () => {
         mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
-        const { rerender } = renderHook(() => useRemoteCloneEvents(vi.fn()));
+        const { rerender } = renderHook(() => useRemoteCloneEvents());
         const opts = sockets.get('http://127.0.0.1:4000')!.opts;
         // A first connect that fails before opening is not a drop.
         opts.onStatusChange('closed');
@@ -219,7 +185,7 @@ describe('useRemoteCloneEvents', () => {
                 remoteRepo('w2', 'http://127.0.0.1:5000', 'online'),
             ],
         });
-        const { unmount } = renderHook(() => useRemoteCloneEvents(vi.fn()));
+        const { unmount } = renderHook(() => useRemoteCloneEvents());
         unmount();
         expect(sockets.get('http://127.0.0.1:4000')!.close).toHaveBeenCalledTimes(1);
         expect(sockets.get('http://127.0.0.1:5000')!.close).toHaveBeenCalledTimes(1);
@@ -227,7 +193,7 @@ describe('useRemoteCloneEvents', () => {
 
     it('no-ops when there are no remote clones', () => {
         mockUseRepos.mockReturnValue({ repos: [localRepo('a'), localRepo('b')] });
-        renderHook(() => useRemoteCloneEvents(vi.fn()));
+        renderHook(() => useRemoteCloneEvents());
         expect(connectSpy).not.toHaveBeenCalled();
     });
 });

@@ -27,9 +27,13 @@ import { MobileScopeBar } from './layout/MobileScopeBar';
 import { Router } from './layout/Router';
 import { FloatingChatManager } from './layout/FloatingChatManager';
 import { useWebSocket } from './hooks/useWebSocket';
-import { getCocClientFor } from './api/cocClient';
+import { getSpaCocClient } from './api/cocClient';
+import type { CocClient } from './api/coc-client';
+import { subscribeChatChanges, type ChatChange } from './api/chatChanges';
+import { followBrowserControlChats } from './shared/file-path/browser-control-activity';
+import { subscribeQueueChanges } from './queue/queueChanges';
+import { subscribeWorkItemChanges } from './features/work-items/workItemChanges';
 import { getUserPreferences } from './api/settings';
-import { workspaceReadSource } from './api/workspaceReads';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from './repos/cloneRegistry';
 import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
 import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEventBridge';
@@ -113,7 +117,7 @@ export function getFileName(path: string): string {
 function AppInner() {
     const { state: appState, dispatch: appDispatch } = useApp();
     const { dispatch: queueDispatch } = useQueue();
-    const { dispatch: workItemDispatch } = useWorkItems();
+    const { state: workItemState, dispatch: workItemDispatch } = useWorkItems();
     const { addNotification } = useNotifications();
     const { toasts, addToast, removeToast } = useToast();
     const prevWsStatusRef = useRef(appState.wsStatus);
@@ -183,125 +187,54 @@ function AppInner() {
         return [...ids];
     }, [appState.workspaces]);
 
-    const onMessage = useCallback((msg: any, baseUrl?: string) => {
-        if (!msg || !msg.type) return;
+    // A changed chat of this server or a remote one (the chat index itself is
+    // ReposContext's): a finished chat drops its cached conversation and, the
+    // first time, raises a notification.
+    const onChatChange = useCallback((change: ChatChange) => {
+        const process = change.process;
+        if (!process) return;
+        const terminalStatuses = ['completed', 'failed', 'cancelled'];
+        if (!terminalStatuses.includes(process.status)) return;
+        appDispatch({ type: 'INVALIDATE_CONVERSATION', processId: process.id });
+        if (seenProcessIdsRef.current.has(process.id)) return;
+        seenProcessIdsRef.current.add(process.id);
+        // Resolve workspace for both display name and ID.
+        const wsId = process.workspaceId;
+        const ws = wsId
+            ? (appState.workspaces as WorkspaceLike[]).find(w => w.id === wsId)
+            : undefined;
+        // Fallback: longest-prefix match on workingDirectory.
+        const resolvedWs = ws
+            ?? (process.workingDirectory
+                ? resolveWorkspaceForPath(process.workingDirectory, appState.workspaces as WorkspaceLike[])
+                : null);
+        const wsName: string | undefined = process.workspaceName
+            ?? resolvedWs?.name
+            ?? (resolvedWs?.rootPath ? resolvedWs.rootPath.replace(/\\/g, '/').split('/').pop() : undefined);
+        const effectiveWsId = process.workspaceId || resolvedWs?.id;
+        addNotification(buildNotificationEntry(process, wsName, effectiveWsId));
+    }, [appDispatch, appState.workspaces, addNotification]);
+    const onChatChangeRef = useRef(onChatChange);
+    onChatChangeRef.current = onChatChange;
+    const followChats = useCallback((client: CocClient) => subscribeChatChanges(client, change => onChatChangeRef.current(change)), []);
+    useEffect(() => followChats(getSpaCocClient()), [followChats]);
+    useEffect(() => { followBrowserControlChats(); }, []);
 
-        // Rebroadcast cron-* WebSocket messages as a generic custom event so
-        // useCrons / useAllCrons hooks refresh without each switch case here.
-        if (typeof msg.type === 'string' && msg.type.startsWith('cron-')) {
-            window.dispatchEvent(new CustomEvent('coc-ws-message', { detail: msg }));
-        }
-
-        switch (msg.type) {
-            case 'process-added':
-                if (msg.process && !baseUrl) appDispatch({ type: 'PROCESS_ADDED', process: msg.process });
-                break;
-            case 'process-updated':
-                if (msg.process) {
-                    if (!baseUrl) appDispatch({ type: 'PROCESS_UPDATED', process: msg.process });
-                    const terminalStatuses = ['completed', 'failed', 'cancelled'];
-                    if (terminalStatuses.includes(msg.process.status)) {
-                        appDispatch({ type: 'INVALIDATE_CONVERSATION', processId: msg.process.id });
-                        if (!seenProcessIdsRef.current.has(msg.process.id)) {
-                            seenProcessIdsRef.current.add(msg.process.id);
-                            // Resolve workspace for both display name and ID.
-                            const wsId = msg.process.workspaceId;
-                            const ws = wsId
-                                ? (appState.workspaces as WorkspaceLike[]).find(w => w.id === wsId)
-                                : undefined;
-                            // Fallback: longest-prefix match on workingDirectory.
-                            const resolvedWs = ws
-                                ?? (msg.process.workingDirectory
-                                    ? resolveWorkspaceForPath(msg.process.workingDirectory, appState.workspaces as WorkspaceLike[])
-                                    : null);
-                            const wsName: string | undefined = msg.process.workspaceName
-                                ?? resolvedWs?.name
-                                ?? (resolvedWs?.rootPath ? resolvedWs.rootPath.replace(/\\/g, '/').split('/').pop() : undefined);
-                            const effectiveWsId = msg.process.workspaceId ?? resolvedWs?.id;
-                            addNotification(buildNotificationEntry(msg.process, wsName, effectiveWsId));
-                        }
-                    }
-                }
-                break;
-            case 'process-removed':
-                if (msg.processId && !baseUrl) appDispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
-                break;
-            case 'processes-cleared':
-                if (!baseUrl) {
-                    appDispatch({ type: 'PROCESSES_CLEARED' });
-                    seenProcessIdsRef.current.clear();
-                }
-                break;
-            case 'queue-updated':
-                if (msg.queue) {
-                    if (msg.queue.repoId) {
-                        queueDispatch({ type: 'REPO_QUEUE_UPDATED', repoId: String(msg.queue.repoId),
-                            queue: msg.queue, source: workspaceReadSource(getCocClientFor(baseUrl)) });
-                    } else if (!baseUrl) {
-                        queueDispatch({ type: 'QUEUE_UPDATED', queue: msg.queue });
-                    }
-                }
-                break;
-            case 'drain-start':
-                queueDispatch({ type: 'DRAIN_START', queued: msg.queued || 0, running: msg.running || 0 });
-                break;
-            case 'drain-progress':
-                queueDispatch({ type: 'DRAIN_PROGRESS', queued: msg.queued || 0, running: msg.running || 0 });
-                break;
-            case 'drain-complete':
-            case 'drain-timeout':
-                queueDispatch({ type: 'DRAIN_COMPLETE' });
-                break;
-            case 'tasks-changed':
-                if (msg.workspaceId) {
-                    window.dispatchEvent(new CustomEvent('tasks-changed', { detail: { wsId: msg.workspaceId } }));
-                }
-                break;
-            case 'schedule-added':
-            case 'schedule-updated':
-            case 'schedule-removed':
-            case 'schedule-triggered':
-            case 'schedule-run-complete':
-                window.dispatchEvent(new CustomEvent('schedule-changed', { detail: msg }));
-                break;
-            case 'notes-changed':
-                if (msg.workspaceId) {
-                    window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: msg.workspaceId, changedPaths: (msg as any).changedPaths ?? [] } }));
-                }
-                break;
-            case 'work-item-added':
-                if (msg.workspaceId && msg.item) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_ADDED', repoId: scopeId, item: msg.item });
-                    }
-                }
-                break;
-            case 'work-item-updated':
-                if (msg.workspaceId && msg.item) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_UPDATED', repoId: scopeId, item: msg.item });
-                    }
-                }
-                break;
-            case 'work-item-removed':
-                if (msg.workspaceId && msg.itemId) {
-                    for (const scopeId of getWorkItemEventScopeIds(String(msg.workspaceId))) {
-                        workItemDispatch({ type: 'WORK_ITEM_REMOVED', repoId: scopeId, id: msg.itemId });
-                    }
-                }
-                break;
-            case 'ralph-session-complete':
-                window.dispatchEvent(new CustomEvent('ralph-session-complete', { detail: { repoId: msg.repoId } }));
-                break;
-            case 'ralph-session-awaiting-input':
-                window.dispatchEvent(new CustomEvent('ralph-session-awaiting-input', {
-                    detail: { repoId: msg.workspaceId, sessionId: msg.sessionId },
-                }));
-                break;
-        }
-    }, [appDispatch, queueDispatch, workItemDispatch, appState.workspaces, addNotification, getWorkItemEventScopeIds]);
-
+    // /ws now carries only the browser-control and dashboard-discovery relays
+    // (and the connection status shown below).
+    const onMessage = useCallback(() => {}, []);
     const { connect, status: wsStatus } = useWebSocket({ onMessage, onConnect: handleConnect });
+
+    // Queue and work item live updates from the local server's change signals.
+    useEffect(() => subscribeQueueChanges(getSpaCocClient(), queueDispatch, () => { void bootstrapQueue(); }), [queueDispatch, bootstrapQueue]);
+    const workItemStateRef = useRef(workItemState);
+    workItemStateRef.current = workItemState;
+    const scopesRef = useRef(getWorkItemEventScopeIds);
+    scopesRef.current = getWorkItemEventScopeIds;
+    useEffect(() => subscribeWorkItemChanges(getSpaCocClient(), workItemDispatch,
+        workspaceId => scopesRef.current(workspaceId),
+        scope => (workItemStateRef.current.workItemsByRepo[scope] ?? []).map(item => item.id),
+    ), [workItemDispatch]);
 
     // Sync WebSocket connection status into AppContext
     useEffect(() => {
@@ -460,7 +393,7 @@ function AppInner() {
             <ReposProvider>
                 {/* Mirror the global /ws event stream to every online remote clone
                     so their tasks transition RUNNING → COMPLETED live (renders null). */}
-                <RemoteCloneEventBridge onMessage={onMessage} />
+                <RemoteCloneEventBridge followChats={followChats} />
                 {/* Neutral app background so the strip to the right of the
                     left-column-width GlobalStatusDock (which only spans the
                     sidebar) paints the app background rather than the bare
