@@ -102,18 +102,20 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
         try {
             const base = extensionCanvasUrl(serverUrl())!;
             const documentId = recordDocumentId(workspaceId, canvasId);
-            const response = await fetch(new URL('/rpc/coc.v1.DocumentService/OpenDocument', base), {
+            const response = await fetch(new URL('/rpc/coc.v1.FileService/RunCanvas', base), {
                 method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: documentId, ...(reload === true ? { reload: true } : {}) }),
+                body: JSON.stringify({
+                    root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: documentId, openExtension: reload === true ? { reload: true } : {},
+                }),
                 signal: AbortSignal.any([view.controller.signal, AbortSignal.timeout(60_000)]),
             });
             const opened: unknown = await response.json();
             if (!current()) throw new Error('Canvas view closed during reopening.');
             if (!response.ok) throw new Error(serverError(opened, response.status));
-            const document = record(opened) ? opened.document : undefined;
-            if (!record(opened) || !record(document) || document.id !== documentId
+            const file = record(opened) ? opened.file : undefined;
+            if (!record(opened) || !record(file) || file.path !== documentId
                 || typeof opened.extensionKey !== 'string' || typeof opened.url !== 'string' || !opened.url
-                || typeof document.title !== 'string') throw new Error('Invalid canvas reopening response.');
+                || typeof file.name !== 'string') throw new Error('Invalid canvas reopening response.');
             view.guest = host.create({ ownerId: owner.contents.id, extensionKey: opened.extensionKey, url: opened.url }, {
                 state: state => {
                     if (current()) owner.contents.send(EXTENSION_CANVAS_STATE_CHANNEL, { viewId, ...state });
@@ -125,7 +127,7 @@ export function registerExtensionCanvasIpc(serverUrl: () => string | undefined):
                 },
             });
             return {
-                ok: true, embed: view.guest.embed, src: view.guest.src, partition: view.guest.partition, title: document.title,
+                ok: true, embed: view.guest.embed, src: view.guest.src, partition: view.guest.partition, title: file.name,
             };
         } catch (error) {
             // A superseded opener must not close the replacement view.

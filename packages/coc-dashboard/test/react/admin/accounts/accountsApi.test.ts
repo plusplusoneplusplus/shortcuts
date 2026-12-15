@@ -58,16 +58,20 @@ describe('accountsApi over SettingService', () => {
         expect(calls[3].body).toEqual({ azureCli: true });
     });
 
-    it('writes rules, a binding and the default through UpdateAccounts masks', async () => {
+    it('writes rules and a binding as settings and the default through UpdateAccount', async () => {
         const { client, calls } = fakeClient(() => ({ accounts: [], rules: [], bindings: [], githubSignIn: false }));
         const api = accountsApi(client);
         await api.setRules([{ pattern: 'github.com/acme', login: 'me' }]);
         await api.setBinding({ scope: 'repo', key: 'ws', host: 'github.com', login: null });
         await api.setDefault('github:github.com:me');
-        expect(calls.map(c => c.body)).toEqual([
-            { updateMask: 'rules', rules: [{ pattern: 'github.com/acme', login: 'me' }] },
-            { updateMask: 'binding', binding: { scope: 'ACCOUNT_BINDING_SCOPE_REPO', key: 'ws', host: 'github.com' } },
-            { updateMask: 'defaultAccountId', defaultAccountId: 'github:github.com:me' },
+        await api.setBinding({ scope: 'project', key: 'p1', host: 'github.com', login: 'me' });
+        const writes = calls.filter(c => !c.url.endsWith('/ListAccounts'));
+        expect(writes.map(c => [c.url.split('/').pop(), c.body])).toEqual([
+            ['UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'accounts.rules': [{ pattern: 'github.com/acme', login: 'me' }] } }],
+            ['UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: 'ws' }, removeKeys: ['accounts.bindings.github.com'] }],
+            ['UpdateAccount', { account: { id: 'github:github.com:me', isDefault: true }, updateMask: 'isDefault' }],
+            ['UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_PROJECT', id: 'p1' }, values: { 'accounts.bindings.github.com': 'me' } }],
         ]);
+        expect(calls.filter(c => c.url.endsWith('/ListAccounts'))).toHaveLength(4);
     });
 });

@@ -1,20 +1,21 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AccountBindingSchema, AccountProvider, AccountRuleSchema, AccountSchema, AccountSignInSchema, AccountSignInState, AccountSource,
+    AccountBindingSchema, AccountBindingScope, AccountProvider, AccountRuleSchema, AccountSchema, AccountSignInSchema, AccountSignInState, AccountSource,
     AzureCliAccountSchema, type Account, type AccountBinding, type AccountRule, type AccountSignIn,
 } from '../gen/coc/v1/account_pb';
-import type { SettingService } from '../gen/coc/v1/setting_pb';
+import { SettingScopeKind, type SettingScope, type SettingService } from '../gen/coc/v1/setting_pb';
+import type { MockSettingKeys } from './mock-integrations';
 
 export type MockAccountRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccounts' | 'deleteAccount'>;
+    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
 
 /**
  * Connected accounts in memory, answering like the server: a GitHub token
  * becomes the account "octocat", the Azure CLI holds one account, sign-ins
  * wait for a device code until GetAccountSignIn sees them a second time.
  */
-export function createMockAccounts(): MockAccountRpcs {
+export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSettingKeys } {
     const accounts: Account[] = [];
     let rules: AccountRule[] = [];
     let bindings: AccountBinding[] = [];
@@ -33,7 +34,37 @@ export function createMockAccounts(): MockAccountRpcs {
     }));
     const state = () => ({ accounts: [...accounts], rules: [...rules], bindings: [...bindings], githubSignIn: true });
 
-    return {
+    const BINDINGS = 'accounts.bindings.';
+    const bindingScope = (scope: SettingScope) => (scope.kind === SettingScopeKind.PROJECT ? AccountBindingScope.PROJECT : AccountBindingScope.REPO);
+    const keys: MockSettingKeys = {
+        has: (scope, key) => (scope?.kind === SettingScopeKind.SERVER && key === 'accounts.rules')
+            || ((scope?.kind === SettingScopeKind.WORKSPACE || scope?.kind === SettingScopeKind.PROJECT) && key.startsWith(BINDINGS)),
+        read(scope, key) {
+            if (key === 'accounts.rules') {return rules.map(r => ({ pattern: r.pattern, login: r.login }));}
+            const host = key.slice(BINDINGS.length);
+            return bindings.find(b => b.scope === bindingScope(scope) && b.key === scope.id && b.host === host)?.login;
+        },
+        write(scope, key, value) {
+            if (key === 'accounts.rules') {
+                const list = (value ?? []) as { pattern?: unknown; login?: unknown }[];
+                if (!Array.isArray(list) || list.some(r => typeof r?.pattern !== 'string' || typeof r?.login !== 'string')) {
+                    throw new ConnectError('accounts.rules must be a list of {pattern, login}', Code.InvalidArgument);
+                }
+                const invalid = list.filter(r => !/^[^/\s]+\/[^/\s]+(\/\*)?$/.test(String(r.pattern))).map(r => String(r.pattern));
+                if (invalid.length) {throw new ConnectError(`Invalid rule patterns: ${invalid.join(', ')}`, Code.InvalidArgument);}
+                rules = list.map(r => create(AccountRuleSchema, { pattern: String(r.pattern), login: String(r.login) }));
+                return;
+            }
+            const host = key.slice(BINDINGS.length);
+            if (!host) {throw new ConnectError(`${key}: host is required`, Code.InvalidArgument);}
+            if (value !== undefined && typeof value !== 'string') {throw new ConnectError(`${key} must be a string`, Code.InvalidArgument);}
+            const scopeKind = bindingScope(scope);
+            bindings = bindings.filter(x => !(x.scope === scopeKind && x.key === scope.id && x.host === host));
+            if (value) {bindings.push(create(AccountBindingSchema, { scope: scopeKind, key: scope.id, host, login: value }));}
+        },
+    };
+
+    return { keys, rpcs: {
         async listAccounts(req) {
             return { ...state(), ...(req.azureCli ? { azureCliAccounts: [azure] } : {}) };
         },
@@ -85,28 +116,14 @@ export function createMockAccounts(): MockAccountRpcs {
             if (!signIns.delete(req.id)) {throw new ConnectError('Unknown sign-in', Code.NotFound);}
             return {};
         },
-        async updateAccounts(req) {
+        async updateAccount(req) {
             const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            for (const p of paths) {
-                if (p === 'rules') {
-                    const invalid = req.rules.filter(r => !/^[^/\s]+\/[^/\s]+(\/\*)?$/.test(r.pattern)).map(r => r.pattern);
-                    if (invalid.length) {throw new ConnectError(`Invalid rule patterns: ${invalid.join(', ')}`, Code.InvalidArgument);}
-                    rules = req.rules.map(r => create(AccountRuleSchema, { pattern: r.pattern, login: r.login }));
-                } else if (p === 'binding') {
-                    const b = req.binding;
-                    if (!b || !b.scope || !b.key || !b.host) {throw new ConnectError('binding scope (repo|project), key and host are required', Code.InvalidArgument);}
-                    bindings = bindings.filter(x => !(x.scope === b.scope && x.key === b.key && x.host === b.host));
-                    if (b.login) {bindings.push(create(AccountBindingSchema, { scope: b.scope, key: b.key, host: b.host, login: b.login }));}
-                } else if (p === 'default_account_id' || p === 'defaultAccountId') {
-                    const target = accounts.find(a => a.id === req.defaultAccountId);
-                    if (!target) {throw new ConnectError('Unknown account', Code.NotFound);}
-                    for (const a of accounts) {if (a.host === target.host) {a.isDefault = a === target;}}
-                } else {
-                    throw new ConnectError(`unknown update_mask path: ${p}`, Code.InvalidArgument);
-                }
-            }
-            return state();
+            if (paths.length === 0 || paths.some(p => p !== 'is_default' && p !== 'isDefault')) {throw new ConnectError('update_mask must be "is_default"', Code.InvalidArgument);}
+            if (req.account?.isDefault !== true) {throw new ConnectError('is_default can only be set; make another account the default instead', Code.InvalidArgument);}
+            const target = accounts.find(a => a.id === req.account?.id);
+            if (!target) {throw new ConnectError('Unknown account', Code.NotFound);}
+            for (const a of accounts) {if (a.host === target.host) {a.isDefault = a === target;}}
+            return { account: target };
         },
         async deleteAccount(req) {
             const i = accounts.findIndex(a => a.id === req.id);
@@ -115,5 +132,5 @@ export function createMockAccounts(): MockAccountRpcs {
             if (removed.isDefault) {const next = accounts.find(a => a.host === removed.host); if (next) {next.isDefault = true;}}
             return {};
         },
-    };
+    } };
 }

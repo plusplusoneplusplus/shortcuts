@@ -9,7 +9,6 @@ import {
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
-import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
@@ -26,7 +25,7 @@ import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
-import { FileService } from '../gen/coc/v1/file_pb';
+import { DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
 import { mockProjectFeed } from './mock-project-activity';
 import { GitService } from '../gen/coc/v1/git_pb';
@@ -372,7 +371,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         store.data.messages = store.data.messages.filter(m => !gone.includes(m));
         for (const m of gone) {store.emit({ removedMessage: m });}
     };
-    const lastUser = (chatId: string) => [...store.data.messages].reverse().find(m => m.chatId === chatId && m.role === Role.USER);
     /** Skills named in a message must be ones the chat's repo can use. */
     const skillsOrThrow = (repoId: string, names: string[]) => {
         const known = new Set(skills.visible(repoId).filter(x => x.enabled).map(x => x.name));
@@ -569,6 +567,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const sideNotes = createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId));
     const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
         listChats: (req) => {
             if (req.projectFeed) {
@@ -674,6 +673,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         listMessages: (req) => {
             store.chat(req.chatId);
+            if (req.sideNotesOnly) {return { messages: sideNotes.list(req.chatId), nextPageToken: '' };}
             if (req.pinnedOnly) {
                 const pinned = store.data.messages.filter(m => m.chatId === req.chatId && m.pinned)
                     .sort((a, b) => Number((b.pinnedAt?.seconds ?? 0n) - (a.pinnedAt?.seconds ?? 0n)));
@@ -692,6 +692,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return { attachment };
         },
         sendMessage: (req) => {
+            if (req.sideNote) {return { message: sideNotes.send(req) };}
             const previous = store.sentFor(req.idempotencyKey);
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
@@ -761,21 +762,42 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (!message || !req.message) {throw new ConnectError(`message ${req.message?.id ?? ''} not found`, Code.NotFound);}
             const paths = req.updateMask?.paths ?? [];
             if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived' && p !== 'text');
+            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            if (paths.includes('text')) {
+                // Edit (or, with the same text, retry): rewind to the user message and send in its place.
+                if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
+                idleOrThrow(target);
+                if (message.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
+                const text = textOf(req.message);
+                if (!text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                rewindFrom(target, message);
+                const sent = userMessage(store, target.id, text, message.attachments);
+                store.data.messages.push(sent);
+                store.emit({ message: sent });
+                const chat = store.touch(target, { preview: text.slice(0, 120), usageLimit: undefined });
+                startReply(chat, text);
+                return { message: sent, chat };
+            }
             for (const path of paths) {
                 if (path === 'pinned') {
                     message.pinned = req.message.pinned;
                     message.pinnedAt = req.message.pinned ? timestampFromDate(new Date()) : undefined;
-                } else if (path === 'archived') {
-                    message.archived = req.message.archived;
                 } else {
-                    throw new ConnectError(`can't update ${path}`, Code.InvalidArgument);
+                    message.archived = req.message.archived;
                 }
             }
             store.emit({ message });
-            return { message };
+            return { message, chat: store.touch(target) };
         },
         deleteMessage: (req) => {
             const target = store.chat(req.chatId);
+            const queuedAt = target.queued.findIndex(q => q.id === req.messageId);
+            if (queuedAt >= 0) {
+                const [queued] = target.queued.splice(queuedAt, 1);
+                return { text: queued.text, images: [], messagesRemoved: 0, chat: store.touch(target) };
+            }
+            if (sideNotes.delete(target.id, req.messageId)) {return { text: '', images: [], messagesRemoved: 0 };}
             idleOrThrow(target);
             const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
             if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
@@ -783,41 +805,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const before = store.data.messages.length;
             rewindFrom(target, original);
             return { text: textOf(original), images: [], messagesRemoved: before - store.data.messages.length, chat: store.touch(target) };
-        },
-        deleteQueuedMessage: (req) => {
-            const target = store.chat(req.chatId);
-            const at = target.queued.findIndex(q => q.id === req.id);
-            if (at < 0) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
-            target.queued.splice(at, 1);
-            return { chat: store.touch(target) };
-        },
-        retryLastTurn: (req) => {
-            const target = store.chat(req.chatId);
-            idleOrThrow(target);
-            const last = lastUser(target.id);
-            if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
-            rewindFrom(target, last);
-            const message = userMessage(store, target.id, textOf(last), last.attachments);
-            store.data.messages.push(message);
-            store.emit({ message });
-            const chat = store.touch(target, { usageLimit: undefined });
-            startReply(chat, textOf(last));
-            return { message, chat };
-        },
-        editMessage: (req) => {
-            const target = store.chat(req.chatId);
-            idleOrThrow(target);
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
-            const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
-            if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
-            if (original.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
-            rewindFrom(target, original);
-            const message = userMessage(store, target.id, req.text, original.attachments);
-            store.data.messages.push(message);
-            store.emit({ message });
-            const chat = store.touch(target, { preview: req.text.slice(0, 120) });
-            startReply(chat, req.text);
-            return { message, chat };
         },
         forkChat: (req) => {
             const source = store.chat(req.chatId);
@@ -857,7 +844,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock runs no Ralph loops or dreams, so no chat groups.
         listChatGroups: () => ({ groups: [] }),
         // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
-        ...createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId)),
         launchTerminal: (req) => ({
             workingDirectory: req.workingDirectory || '/', provider: 'copilot', launched: false, terminal: '',
             reason: 'The mock server has no terminal.', command: 'copilot --yolo',
@@ -1012,77 +998,77 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     /** By document id, or by a bare record id (an `artifact://<id>` link), the chat's own record first. */
     const documentEntry = (id: string, chatId = '') => {
-        const recordId = (d: Document) => { const ref = parseDocumentId(d.id); return ref?.kind === 'artifact' ? ref.artifactId : undefined; };
-        const byRecord = store.data.documents.filter(d => recordId(d.document) === id);
-        const entry = store.data.documents.find(d => d.document.id === id)
-            ?? byRecord.find(d => chatId && d.document.chatId === chatId) ?? byRecord[0];
+        const recordId = (f: File) => parseDocumentId(f.path)?.artifactId;
+        const byRecord = store.data.documents.filter(d => recordId(d.file) === id);
+        const entry = store.data.documents.find(d => d.file.path === id)
+            ?? byRecord.find(d => chatId && d.file.document?.chatId === chatId) ?? byRecord[0];
         if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
         return entry;
     };
-    const inScope = (d: Document, req: { projectId: string; repoId: string; chatId: string }) => {
-        if (req.chatId) {return d.chatId === req.chatId;}
-        if (req.projectId) {return d.projectId === req.projectId;}
-        if (req.repoId) {return d.repoId === req.repoId;}
-        return !d.projectId && !d.repoId;
+    const inScope = (f: File, root: Root | undefined) => {
+        const d = f.document;
+        if (root?.name) {return d?.chatId === root.name;}
+        if (root?.id) {return d?.projectId === root.id || d?.repoId === root.id;}
+        return !d?.projectId && !d?.repoId;
     };
-    const documents: ServiceImpl<typeof DocumentService> = {
-        listDocuments: (req) => {
-            // The mock keeps no history: a document's only version is its latest.
-            if (req.versionsOf) {
-                const entry = documentEntry(req.versionsOf, req.chatId);
-                if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
-                return { documents: [entry.document] };
-            }
-            const kindOk = (d: Document) => req.kind === DocumentKind.UNSPECIFIED ? d.kind !== DocumentKind.CANVAS : d.kind === req.kind;
+    /** FileService on artifacts roots (ROOT_KIND_ARTIFACTS), over the fixture documents. */
+    const artifactFiles: Pick<ServiceImpl<typeof FileService>, 'listFiles' | 'getFile' | 'createFile' | 'updateFile' | 'runCanvas'> = {
+        listFiles: (req) => {
+            // The mock keeps no history: a file's only version is its latest.
+            if (req.versions) {return { files: [documentEntry(req.path, req.root?.name).file] };}
+            const canvasOk = (f: File) => (f.document?.kind === DocumentKind.CANVAS) === req.canvases;
             return {
-                documents: store.data.documents.map(d => d.document)
-                    .filter(d => inScope(d, req) && kindOk(d))
+                files: store.data.documents.map(d => d.file)
+                    .filter(f => inScope(f, req.root) && canvasOk(f))
                     .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
             };
         },
-        getDocument: (req) => {
-            const entry = documentEntry(req.id, req.chatId);
-            if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
-            return { document: entry.document, content: entry.content };
+        getFile: (req) => {
+            const entry = documentEntry(req.path, req.root?.name);
+            if (req.revision && req.revision !== entry.file.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
+            return { file: entry.file, content: entry.content };
         },
-        updateDocument: (req) => {
-            const entry = documentEntry(req.id);
-            const paths = req.updateMask?.paths.length ? req.updateMask.paths : ['content'];
-            const unknown = paths.find(p => p !== 'content' && p !== 'title');
+        updateFile: (req) => {
+            const entry = documentEntry(req.path);
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const unknown = paths.find(p => p !== 'content' && p !== 'name');
             if (unknown) {throw new ConnectError(`can't update ${unknown}`, Code.InvalidArgument);}
-            if (paths.includes('content') && entry.document.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
-            if (paths.includes('title') && entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('rename a note with FileService', Code.InvalidArgument);}
-            if (req.baseRevision && req.baseRevision !== entry.document.revision) {
-                throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
+            if (paths.includes('content') && entry.file.document?.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (req.baseRevision && req.baseRevision !== entry.file.revision) {
+                throw new ConnectError(`document changed: now at revision ${entry.file.revision}`, Code.Aborted);
             }
             if (paths.includes('content')) {entry.content = req.content;}
-            entry.document = create(DocumentSchema, {
-                ...entry.document, ...(paths.includes('title') ? { title: req.title } : {}),
-                revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()), lastEditor: 'user',
+            entry.file = create(FileSchema, {
+                ...entry.file, ...(paths.includes('name') ? { name: req.file?.name ?? '' } : {}),
+                revision: String(Number(entry.file.revision) + 1), updatedAt: timestampFromDate(new Date()),
+                document: create(DocumentInfoSchema, { ...entry.file.document!, lastEditor: 'user' }),
             });
-            return { document: entry.document };
+            return { file: entry.file };
         },
-        createDocument: (req) => {
-            if (req.kind === DocumentKind.CANVAS) {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
-            const note = req.kind === DocumentKind.NOTE;
-            if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
-            const document = create(DocumentSchema, {
-                id: store.id('doc'), kind: note ? DocumentKind.NOTE : DocumentKind.ARTIFACT, format: 'markdown', editable: true, revision: '1',
-                title: req.title || (note ? req.path.replace(/^.*\//, '').replace(/\.md$/, '') : 'Untitled artifact'),
-                path: note ? req.path : '', projectId: req.projectId, repoId: req.repoId, chatId: req.chatId, updatedAt: timestampFromDate(new Date()),
+        createFile: (req) => {
+            if (req.format === 'kusto') {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
+            const root = req.root;
+            const project = !!root?.id && store.data.projects.some(p => p.id === root.id);
+            const file = create(FileSchema, {
+                path: store.id('doc'), name: req.name || 'Untitled artifact', revision: '1', updatedAt: timestampFromDate(new Date()),
+                document: {
+                    kind: DocumentKind.ARTIFACT, format: 'markdown', editable: true, chatId: root?.name ?? '',
+                    ...(project ? { projectId: root?.id } : { repoId: root?.id ?? '' }),
+                },
             });
-            store.data.documents.push({ document, content: req.content });
-            return { document };
+            store.data.documents.push({ file, content: req.content });
+            return { file };
         },
-        runDocument: (req) => {
-            const entry = documentEntry(req.id);
-            if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
-            throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
-        },
-        // The mock runs no Copilot extensions: canvas extensions are always off.
-        openDocument: (req) => {
-            if (req.id) {documentEntry(req.id);} else if (!req.chatId || !req.extensionKey) {
-                throw new ConnectError('id, or chat_id and extension_key, required', Code.InvalidArgument);
+        // The mock runs no Kusto and no Copilot extensions: both are always off.
+        runCanvas: (req) => {
+            if (req.op.case === 'kusto') {
+                const entry = documentEntry(req.path);
+                if (entry.file.document?.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
+                throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
+            }
+            if (req.path) {documentEntry(req.path);} else if (!req.root?.name || req.op.case !== 'openExtension' || !req.op.value.extensionKey) {
+                throw new ConnectError('path, or root.name (a chat) and extension_key, required', Code.InvalidArgument);
             }
             throw new ConnectError('Canvas extensions are turned off', Code.NotFound);
         },
@@ -1156,7 +1142,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
         const project = store.data.projects.find(p => p.id === projectId);
         return project?.repos.map(r => ({ id: r.id, name: r.name }));
     };
-    const files = createMockFileService(repos, undefined, undefined, projectMembers);
+    const baseFiles = createMockFileService(repos, undefined, undefined, projectMembers);
+    const onArtifacts = <K extends keyof typeof artifactFiles>(k: K) => ((req: { root?: Root }, ctx: never) => (req.root?.kind === RootKind.ARTIFACTS
+        ? (artifactFiles[k] as (r: unknown) => unknown)(req)
+        : (baseFiles[k] as (r: unknown, c: never) => unknown)(req, ctx))) as unknown as (typeof baseFiles)[K];
+    const files: ServiceImpl<typeof FileService> = {
+        ...baseFiles,
+        listFiles: onArtifacts('listFiles'), getFile: onArtifacts('getFile'), createFile: onArtifacts('createFile'),
+        updateFile: onArtifacts('updateFile'), runCanvas: onArtifacts('runCanvas'),
+    };
     const git = createMockGitService(repos, projectMembers);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
@@ -1205,7 +1199,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(AutomationService, automation);
         router.service(ChatService, chat);
         router.service(CommentService, comments);
-        router.service(DocumentService, documents);
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
         router.service(FileService, files);
@@ -1224,7 +1217,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         AutomationService,
         ChatService,
         CommentService,
-        DocumentService,
         EventService,
         ExtensionService,
         FileService,

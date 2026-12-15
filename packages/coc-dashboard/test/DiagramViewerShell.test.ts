@@ -215,7 +215,7 @@ describe('DiagramViewerShell canvas-store repoint', () => {
         );
     }
 
-    it('reads the record over DocumentService (canvasesApi), not the removed /api/diagrams route', () => {
+    it('reads the record over FileService (canvasesApi), not the removed /api/diagrams route', () => {
         const source = readSource();
         expect(source).toContain('canvasesApi(');
         expect(source).not.toContain('/diagrams/');

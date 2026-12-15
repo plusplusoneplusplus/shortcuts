@@ -1,6 +1,6 @@
 /**
  * ChatActions: fork, queued-message delete and usage-limit retry, the logic
- * behind ChatService.ForkChat, DeleteQueuedMessage and RetryNow.
+ * behind ChatService.ForkChat, DeleteMessage (queued id) and RetryNow.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';

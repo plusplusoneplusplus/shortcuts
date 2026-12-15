@@ -5,7 +5,7 @@
  * URL format: `/diagram/<workspaceId>/<canvasId>`
  *
  * Excalidraw diagrams are canvases, so this reads the scene straight from the
- * canvas store (DocumentService `GetDocument`) — the legacy
+ * canvas store (FileService `GetFile` on an artifacts root) — the legacy
  * `/api/diagrams` endpoint was removed in the canvas cutover. It renders a
  * full-viewport read-only Excalidraw canvas with pan/zoom; a top bar shows the
  * canvas title and a back button.

@@ -1,7 +1,7 @@
 /**
  * ExcalidrawPreview — read-only Excalidraw canvas for inline chat previews.
  *
- * Reads the scene from the canvas store (DocumentService `GetDocument`)
+ * Reads the scene from the canvas store (FileService `GetFile` on an artifacts root)
  * and renders it with @excalidraw/excalidraw in view-only mode. Pan/zoom are
  * enabled. Excalidraw diagrams are canvases, so this shares the canvas store and
  * the scene-normalization stack with the side panel.

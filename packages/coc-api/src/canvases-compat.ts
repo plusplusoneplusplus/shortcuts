@@ -1,13 +1,13 @@
 /**
  * The REST canvas and artifact clients' calls (`client.canvases.*`,
- * `client.artifacts.*` in coc-client) over DocumentService, keeping the REST
+ * `client.artifacts.*` in coc-client) over FileService artifacts roots, keeping the REST
  * answers: records addressed by (workspace, record id), numeric revisions,
  * ISO times, `type` for canvases and `kind` for artifacts. Lets the dashboard
  * move onto the RPC without changing its canvas shapes. Browser-safe.
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { DocumentKind, type Document, type DocumentService } from './gen/coc/v1/document_pb';
+import { DocumentKind, RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
 import { parseDocumentId, recordDocumentId } from './document-ids';
 
 export type RecordEditor = 'ai' | 'user';
@@ -59,25 +59,25 @@ export class RecordConflict extends Error {
 const iso = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : '');
 const editorOf = (value: string): RecordEditor => (value === 'ai' ? 'ai' : 'user');
 
-/** The REST record summary of a DocumentService artifact or canvas. */
-export function canvasRecordOf(d: Document): CanvasRecordSummary {
-    const ref = parseDocumentId(d.id);
-    const recordId = ref?.kind === 'artifact' ? ref.artifactId : d.id;
-    const workspaceId = ref?.workspaceId ?? '';
-    const svg = d.format === 'svg';
+/** The REST record summary of an artifacts root's file (an artifact or canvas). */
+export function canvasRecordOf(f: File): CanvasRecordSummary {
+    const ref = parseDocumentId(f.path);
+    const d = f.document;
+    const format = d?.format ?? '';
+    const svg = format === 'svg';
     return {
-        id: recordId, workspaceId, title: d.title, type: svg ? 'code' : d.format,
-        ...(d.language || svg ? { language: d.language || 'svg' } : {}),
-        ...(d.mimeType ? { mimeType: d.mimeType } : {}),
-        revision: Number(d.revision) || 0, createdAt: iso(d.createdAt || d.updatedAt), updatedAt: iso(d.updatedAt),
-        ...(d.chatId ? { processId: d.chatId } : {}),
-        lastEditor: editorOf(d.lastEditor),
+        id: ref?.artifactId ?? f.path, workspaceId: ref?.workspaceId ?? '', title: f.name, type: svg ? 'code' : format,
+        ...(d?.language || svg ? { language: d?.language || 'svg' } : {}),
+        ...(d?.mimeType ? { mimeType: d.mimeType } : {}),
+        revision: Number(f.revision) || 0, createdAt: iso(d?.createdAt || f.updatedAt), updatedAt: iso(f.updatedAt),
+        ...(d?.chatId ? { processId: d.chatId } : {}),
+        lastEditor: editorOf(d?.lastEditor ?? ''),
     };
 }
 
-export function artifactRecordOf(d: Document): ArtifactRecordSummary {
-    const { type: _type, ...rest } = canvasRecordOf(d);
-    return { ...rest, kind: d.format };
+export function artifactRecordOf(f: File): ArtifactRecordSummary {
+    const { type: _type, ...rest } = canvasRecordOf(f);
+    return { ...rest, kind: f.document?.format ?? '' };
 }
 
 async function call<T>(work: () => Promise<T>): Promise<T> {
@@ -89,59 +89,58 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
     }
 }
 
-export function createCanvasesFacade(rpc: Client<typeof DocumentService>) {
+export function createCanvasesFacade(rpc: Client<typeof FileService>) {
     const id = recordDocumentId;
-    /** Records of one workspace, optionally one chat's. repo_id names any workspace (repo, project group or global). */
-    const scope = (workspaceId: string, processId?: string) => ({ repoId: workspaceId, chatId: processId ?? '' });
-    const full = (d: Document | undefined, content: string): CanvasRecordFull => ({ ...canvasRecordOf(d!), content });
+    /** The artifacts root of one workspace (repo, project group or global), optionally one chat's records. */
+    const root = (workspaceId = '', processId?: string) => ({ kind: RootKind.ARTIFACTS, id: workspaceId, name: processId ?? '' });
+    const full = (f: File | undefined, content: string): CanvasRecordFull => ({ ...canvasRecordOf(f!), content });
     const get = async (workspaceId: string, recordId: string): Promise<CanvasRecordFull> => {
-        const got = await rpc.getDocument({ id: id(workspaceId, recordId) });
-        return full(got.document, got.content);
+        const got = await rpc.getFile({ root: root(), path: id(workspaceId, recordId) });
+        return full(got.file, got.content);
     };
     const listVersions = async (workspaceId: string, recordId: string): Promise<RecordVersionMeta[]> =>
-        (await rpc.listDocuments({ versionsOf: id(workspaceId, recordId) })).documents.map(d => ({
-            revision: Number(d.revision) || 0, title: d.title, editor: editorOf(d.lastEditor), updatedAt: iso(d.updatedAt),
+        (await rpc.listFiles({ root: root(), path: id(workspaceId, recordId), versions: true })).files.map(f => ({
+            revision: Number(f.revision) || 0, title: f.name, editor: editorOf(f.document?.lastEditor ?? ''), updatedAt: iso(f.updatedAt),
         }));
     const getVersion = async (workspaceId: string, recordId: string, revision: number): Promise<RecordVersion> => {
-        const got = await rpc.getDocument({ id: id(workspaceId, recordId), revision: String(revision) });
-        const d = got.document!;
-        return { revision: Number(d.revision) || revision, title: d.title, editor: editorOf(d.lastEditor), updatedAt: iso(d.updatedAt), content: got.content };
+        const got = await rpc.getFile({ root: root(), path: id(workspaceId, recordId), revision: String(revision) });
+        const f = got.file!;
+        return { revision: Number(f.revision) || revision, title: f.name, editor: editorOf(f.document?.lastEditor ?? ''), updatedAt: iso(f.updatedAt), content: got.content };
     };
     const save = (workspaceId: string, recordId: string, request: { content?: string; expectedRevision?: number; title?: string }) => call(async () => {
-        const paths = [...(request.content !== undefined ? ['content'] : []), ...(request.title !== undefined ? ['title'] : [])];
+        const paths = [...(request.content !== undefined ? ['content'] : []), ...(request.title !== undefined ? ['name'] : [])];
         if (!paths.length) {throw new ConnectError('Provide content or title', Code.InvalidArgument);}
-        const updated = await rpc.updateDocument({
-            id: id(workspaceId, recordId), content: request.content ?? '', title: request.title ?? '', updateMask: { paths },
+        const updated = await rpc.updateFile({
+            root: root(), path: id(workspaceId, recordId), content: request.content ?? '', file: { name: request.title ?? '' }, updateMask: { paths },
             baseRevision: request.expectedRevision !== undefined ? String(request.expectedRevision) : '',
         });
         // The update answers without content: a title-only save reads it back.
-        return request.content !== undefined ? full(updated.document, request.content) : get(workspaceId, recordId);
+        return request.content !== undefined ? full(updated.file, request.content) : get(workspaceId, recordId);
     });
 
     const canvases = {
         /** Every record of the workspace (artifacts and canvases), newest first. */
         async list(workspaceId: string, query?: { processId?: string }): Promise<CanvasRecordSummary[]> {
-            const [artifacts, live] = await Promise.all([DocumentKind.ARTIFACT, DocumentKind.CANVAS].map(kind =>
-                rpc.listDocuments({ ...scope(workspaceId, query?.processId), kind })));
+            const [artifacts, live] = await Promise.all([false, true].map(canvases =>
+                rpc.listFiles({ root: root(workspaceId, query?.processId), canvases })));
             const time = (r: CanvasRecordSummary) => Date.parse(r.updatedAt) || 0;
-            return [...artifacts.documents, ...live.documents].map(canvasRecordOf).sort((a, b) => time(b) - time(a));
+            return [...artifacts.files, ...live.files].map(canvasRecordOf).sort((a, b) => time(b) - time(a));
         },
         /** A new Markdown artifact (`type: 'markdown'`) or, with Kusto on, a Kusto canvas (`type: 'kusto'`). */
         async create(workspaceId: string, request: { type: string; title: string; content: string; processId?: string }): Promise<CanvasRecordFull> {
             const kusto = request.type === 'kusto';
             if (!kusto && request.type !== 'markdown') {throw new ConnectError('Only Markdown artifacts and Kusto canvases can be created here', Code.InvalidArgument);}
-            const created = await rpc.createDocument({
-                ...scope(workspaceId, request.processId), kind: kusto ? DocumentKind.CANVAS : DocumentKind.ARTIFACT,
-                format: kusto ? 'kusto' : '', title: request.title, content: request.content,
+            const created = await rpc.createFile({
+                root: root(workspaceId, request.processId), format: kusto ? 'kusto' : 'markdown', name: request.title, content: request.content,
             });
-            return full(created.document, request.content);
+            return full(created.file, request.content);
         },
         get,
         save,
         /** Runs a Kusto canvas's query, optionally replacing the stored query, cluster or database first. */
         run: (workspaceId: string, recordId: string, overrides?: { query?: string; clusterUrl?: string; database?: string }) => call(async () => {
-            const ran = await rpc.runDocument({ id: id(workspaceId, recordId), ...overrides });
-            return full(ran.document, ran.content);
+            const ran = await rpc.runCanvas({ root: root(), path: id(workspaceId, recordId), op: { case: 'kusto', value: { ...overrides } } });
+            return full(ran.file, ran.content);
         }),
         listVersions,
         getVersion,
@@ -149,13 +148,13 @@ export function createCanvasesFacade(rpc: Client<typeof DocumentService>) {
 
     const artifacts = {
         async list(workspaceId: string, query?: { processId?: string }): Promise<ArtifactRecordSummary[]> {
-            return (await rpc.listDocuments({ ...scope(workspaceId, query?.processId), kind: DocumentKind.ARTIFACT })).documents.map(artifactRecordOf);
+            return (await rpc.listFiles({ root: root(workspaceId, query?.processId) })).files.map(artifactRecordOf);
         },
         /** Fails NotFound for a canvas record, like the old `/artifacts` routes. */
         async get(workspaceId: string, recordId: string): Promise<ArtifactRecordFull> {
-            const got = await rpc.getDocument({ id: id(workspaceId, recordId) });
-            if (got.document?.kind !== DocumentKind.ARTIFACT) {throw new ConnectError('Artifact not found', Code.NotFound);}
-            return { ...artifactRecordOf(got.document!), content: got.content };
+            const got = await rpc.getFile({ root: root(), path: id(workspaceId, recordId) });
+            if (got.file?.document?.kind !== DocumentKind.ARTIFACT) {throw new ConnectError('Artifact not found', Code.NotFound);}
+            return { ...artifactRecordOf(got.file!), content: got.content };
         },
         listVersions,
         getVersion,
