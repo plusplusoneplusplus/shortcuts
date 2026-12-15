@@ -265,7 +265,7 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
-                    <h1 className="m-0 text-[22px] font-bold">Inbox</h1>
+                    <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
                 {visible.length === 0 && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}

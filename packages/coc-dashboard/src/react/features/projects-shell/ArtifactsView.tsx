@@ -210,7 +210,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
         <div className="flex h-full min-h-0" data-testid="projects-artifacts-view">
             <div className={cn('flex min-h-0 flex-col overflow-y-auto', selected ? 'hidden w-[360px] flex-none border-r border-[#e0e0e0] md:flex dark:border-[#2b2b2b]' : 'flex-1')}>
                 <div className={cn('mx-auto flex w-full flex-col gap-4 px-4 py-6', !selected && 'max-w-[960px] md:px-8')}>
-                    <h1 className="m-0 text-[24px] font-semibold">Artifacts</h1>
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Artifacts</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
                         Documents, code and drawings your chats saved, from every project and chat on this machine and your connected servers.
                     </p>
