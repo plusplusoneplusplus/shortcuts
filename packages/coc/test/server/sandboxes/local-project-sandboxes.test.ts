@@ -46,12 +46,28 @@ function makeBareRepo(root: string, name: string): string {
     return bare;
 }
 
-async function call(baseUrl: string, urlPath: string, method = 'GET', body?: unknown) {
-    const res = await fetch(new URL(urlPath, baseUrl), {
-        method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+/**
+ * One request on its own connection (`agent: false`). fetch() reuses idle
+ * keep-alive sockets, and these steps run slow git work between requests: on
+ * Windows the server's 5 s keep-alive close could race the reuse (ECONNRESET).
+ */
+function call(baseUrl: string, urlPath: string, method = 'GET', body?: unknown): Promise<{ status: number; json: () => any }> {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    return new Promise((resolve, reject) => {
+        const req = http.request(new URL(urlPath, baseUrl), {
+            method, agent: false, headers: { 'Content-Type': 'application/json', ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) },
+        }, res => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf-8');
+                resolve({ status: res.statusCode ?? 0, json: () => JSON.parse(text) });
+            });
+            res.on('error', reject);
+        });
+        req.on('error', reject);
+        req.end(payload);
     });
-    const text = await res.text();
-    return { status: res.status, json: () => JSON.parse(text) };
 }
 
 describe('local project sandboxes', () => {
