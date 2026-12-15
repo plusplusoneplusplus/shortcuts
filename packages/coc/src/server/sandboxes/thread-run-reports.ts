@@ -19,6 +19,7 @@ import {
     buildDashboardChatReference,
     THREAD_RESULT_INSTRUCTIONS,
     THREAD_RESULT_PREFIX,
+    THREAD_RESULT_RECEIPT_PREFIX,
     type ThreadResultReport,
 } from '@plusplusoneplusplus/coc-client';
 import {
@@ -38,7 +39,7 @@ export function threadRunReceipt(report: ThreadRunReport): string {
     const { link } = report;
     const identity = [report.projectId, report.parentProcessId, link.id, link.serverId, link.sandboxId,
         link.workspaceId, link.processId ?? null, report.key];
-    return `thread-report-${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
+    return `${THREAD_RESULT_RECEIPT_PREFIX}${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
 }
 
 /** The thread's chat link, when its owning server identity is known. */
