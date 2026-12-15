@@ -813,9 +813,10 @@ describe('mock CoC server', () => {
         const sbx = client(SandboxService);
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
         expect(await sbx.getSandboxCapacity({})).toMatchObject({ state: SandboxCapacityState.OK, max: 4, active: 1, parked: 1 });
-        expect((await sbx.restoreSandbox({ id: 'sbx-2' })).sandbox?.state).toBe(SandboxState.READY);
-        await expect(sbx.restoreSandbox({ id: 'sbx-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        expect((await sbx.addSandboxRepo({ id: 'sbx-2', repo: 'shortcuts' })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
+        const restore = () => sbx.updateSandbox({ sandbox: { id: 'sbx-2', state: SandboxState.READY }, updateMask: { paths: ['state'] } });
+        expect((await restore()).sandbox?.state).toBe(SandboxState.READY);
+        await expect(restore()).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect((await sbx.updateSandbox({ sandbox: { id: 'sbx-2', repos: ['coc-ios', 'shortcuts'] }, updateMask: { paths: ['repos'] } })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
         const prs = await sbx.createSandboxPullRequests({ id: 'sbx-2' });
         expect(prs.results.map(r => [r.repo, r.outcome])).toEqual([['coc-ios', SandboxPullRequestOutcome.EXISTING], ['shortcuts', SandboxPullRequestOutcome.CREATED]]);
         await expect(sbx.deleteSandbox({ id: 'sbx-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });

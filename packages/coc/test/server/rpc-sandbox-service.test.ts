@@ -141,20 +141,26 @@ describe('Connect RPC: SandboxService', () => {
     });
 
     it('restores, adds a repo, opens PRs, parks and deletes', async () => {
-        expect((await client().restoreSandbox({ id: 'abc123' })).sandbox).toMatchObject({ state: SandboxState.READY, serverLabel: 'Mac' });
-        await client().addSandboxRepo({ id: 'abc123', repo: 'docs' });
+        const update = (sandbox: { id: string; state?: SandboxState; repos?: string[] }, path: string, stopChats = false) =>
+            client().updateSandbox({ sandbox, updateMask: { paths: [path] }, stopChats });
+        expect((await update({ id: 'abc123', state: SandboxState.READY }, 'state')).sandbox).toMatchObject({ state: SandboxState.READY, serverLabel: 'Mac' });
+        const have = (await client().getSandbox({ id: 'abc123' })).sandbox!.repos;
+        await update({ id: 'abc123', repos: [...have, 'docs'] }, 'repos');
         expect(host.addRepo).toHaveBeenCalledWith('abc123', 'docs');
+        await expect(update({ id: 'abc123', repos: [] }, 'repos')).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(update({ id: 'abc123', state: SandboxState.FAILED }, 'state')).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(update({ id: 'abc123' }, 'title')).rejects.toMatchObject({ code: Code.InvalidArgument });
         const { results } = await client().createSandboxPullRequests({ id: 'abc123', draft: true });
         expect(host.createPullRequests).toHaveBeenCalledWith('abc123', { draft: true });
         expect(results.map(r => [r.repo, r.outcome, r.error])).toEqual([
             ['app', SandboxPullRequestOutcome.CREATED, ''], ['docs', SandboxPullRequestOutcome.UNCOMMITTED, 'dirty'],
         ]);
-        expect((await client().parkSandbox({ id: 'abc123', stopChats: true })).sandbox?.state).toBe(SandboxState.PARKED);
+        expect((await update({ id: 'abc123', state: SandboxState.PARKED }, 'state', true)).sandbox?.state).toBe(SandboxState.PARKED);
         expect(host.park).toHaveBeenCalledWith('abc123', { stopChats: true });
         await client().deleteSandbox({ id: 'abc123', force: true, purge: true });
         expect(host.remove).toHaveBeenCalledWith('abc123', { force: true, purge: true });
         await expect(client().deleteSandbox({ id: 'abc123' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'chats still run' });
-        await expect(client().restoreSandbox({ id: '../x' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(update({ id: '../x', state: SandboxState.READY }, 'state')).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('lists, starts, applies and forgets project sandbox threads', async () => {
