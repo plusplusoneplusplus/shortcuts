@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // MessagingService reads and writes the signed-in user's Microsoft Teams
@@ -46,11 +47,34 @@ service MessagingService {
   // Deprecated: subscribe through EventService.Watch instead; this RPC goes
   // away once clients have moved.
   rpc WatchMessages(WatchMessagesRequest) returns (stream WatchMessagesResponse);
+
+  // The server's Teams and WhatsApp messaging connections (the bots that
+  // relay chats to CoC), as the Settings page shows and edits them. Status,
+  // config fields and history entries are JSON objects (Struct) in the
+  // shapes the Settings page reads. A provider that is not set up, or
+  // connection history while it is off, is NotFound; a provider that is
+  // turned off is FailedPrecondition for WhatsApp groups and reconnects.
+  rpc GetMessagingConnection(GetMessagingConnectionRequest) returns (GetMessagingConnectionResponse);
+  // Saves config fields (`config`) and/or reconnects; answers the new status.
+  rpc UpdateMessagingConnection(UpdateMessagingConnectionRequest) returns (UpdateMessagingConnectionResponse);
+  // Teams: starts the messaging sign-in (device code or browser).
+  rpc StartMessagingSignIn(StartMessagingSignInRequest) returns (StartMessagingSignInResponse);
+  // Teams connection attempts, newest first.
+  rpc ListMessagingConnectionAttempts(ListMessagingConnectionAttemptsRequest) returns (ListMessagingConnectionAttemptsResponse);
+  rpc GetMessagingConnectionAttempt(GetMessagingConnectionAttemptRequest) returns (GetMessagingConnectionAttemptResponse);
+  // WhatsApp groups the connection can post to; Create makes a new one.
+  rpc ListMessagingGroups(ListMessagingGroupsRequest) returns (ListMessagingGroupsResponse);
+  rpc CreateMessagingGroup(CreateMessagingGroupRequest) returns (CreateMessagingGroupResponse);
+  // The Teams channel's bound chat, the chats it can bind, and binding one.
+  rpc GetChannelBinding(GetChannelBindingRequest) returns (GetChannelBindingResponse);
+  rpc ListChannelBindingChats(ListChannelBindingChatsRequest) returns (ListChannelBindingChatsResponse);
+  rpc UpdateChannelBinding(UpdateChannelBindingRequest) returns (UpdateChannelBindingResponse);
 }
 
 enum MessagingProvider {
   MESSAGING_PROVIDER_UNSPECIFIED = 0;
   MESSAGING_PROVIDER_TEAMS = 1;
+  MESSAGING_PROVIDER_WHATSAPP = 2;
 }
 
 enum MessagingState {
@@ -336,3 +360,119 @@ message SearchMessagesResponse {
 }
 
 message WatchMessagesRequest {}
+
+message GetMessagingConnectionRequest {
+  MessagingProvider provider = 1;
+}
+
+message GetMessagingConnectionResponse {
+  google.protobuf.Struct status = 1;
+  // Teams: the IC3 own-commands and reactions connections.
+  google.protobuf.Struct ic3_own_commands = 2;
+  google.protobuf.Struct reactions = 3;
+}
+
+message UpdateMessagingConnectionRequest {
+  MessagingProvider provider = 1;
+  // Config fields to save, for example {"enabled": true, "tenantId": "..."}.
+  google.protobuf.Struct config = 2;
+  // Connect again after saving.
+  bool reconnect = 3;
+  // WhatsApp reconnect: clear the saved sign-in first (pair again).
+  bool repair = 4;
+}
+
+message UpdateMessagingConnectionResponse {
+  google.protobuf.Struct status = 1;
+}
+
+message StartMessagingSignInRequest {
+  MessagingProvider provider = 1;
+}
+
+message StartMessagingSignInResponse {
+  google.protobuf.Struct sign_in = 1;
+}
+
+message ListMessagingConnectionAttemptsRequest {
+  MessagingProvider provider = 1;
+  int32 offset = 2;
+  // At most 100; 0 = 20.
+  int32 limit = 3;
+}
+
+message ListMessagingConnectionAttemptsResponse {
+  repeated google.protobuf.Struct attempts = 1;
+  int32 total = 2;
+  // -1 when there are no more.
+  int32 next_offset = 3;
+}
+
+message GetMessagingConnectionAttemptRequest {
+  MessagingProvider provider = 1;
+  string id = 2;
+}
+
+message GetMessagingConnectionAttemptResponse {
+  google.protobuf.Struct attempt = 1;
+}
+
+message MessagingGroup {
+  string id = 1;
+  string name = 2;
+}
+
+message ListMessagingGroupsRequest {
+  MessagingProvider provider = 1;
+}
+
+message ListMessagingGroupsResponse {
+  repeated MessagingGroup groups = 1;
+}
+
+message CreateMessagingGroupRequest {
+  MessagingProvider provider = 1;
+  string name = 2;
+}
+
+message CreateMessagingGroupResponse {
+  MessagingGroup group = 1;
+}
+
+message ChannelBinding {
+  string repo_id = 1;
+  string chat_id = 2;
+  string title = 3;
+}
+
+message GetChannelBindingRequest {}
+
+message GetChannelBindingResponse {
+  // Unset when the channel is not bound.
+  ChannelBinding binding = 1;
+  // The bound chat can no longer take the channel.
+  bool unavailable = 2;
+}
+
+message ListChannelBindingChatsRequest {
+  string repo_id = 1;
+  int32 offset = 2;
+}
+
+message ListChannelBindingChatsResponse {
+  repeated ChannelBinding chats = 1;
+  // -1 when there are no more.
+  int32 next_offset = 2;
+}
+
+message UpdateChannelBindingRequest {
+  ChannelBinding binding = 1;
+  // Fail with FailedPrecondition unless the saved binding is still this one
+  // (expect_unbound: still none).
+  ChannelBinding expected = 2;
+  bool expect_unbound = 3;
+}
+
+message UpdateChannelBindingResponse {
+  ChannelBinding binding = 1;
+}

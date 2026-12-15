@@ -673,6 +673,9 @@ message GetChatRequest {
   // config in details), rebuilt from the stored record once the queue no
   // longer tracks it.
   bool include_queue_task = 22;
+  // For a queued independent Ask/Autopilot chat: fill
+  // Chat.queue.provider_choices.
+  bool include_queue_providers = 23;
 }
 
 message GetChatResponse {
@@ -706,6 +709,12 @@ message CreateChatRequest {
   repeated string summarize_chat_ids = 21;
   // With summarize_chat_ids: the new chat inherits the commit chat lens.
   bool lens_chat = 22;
+  // Enqueue this task as the chat: the queue task body (type, payload,
+  // config, priority, display_name, repo_id, folder_path, client_token...,
+  // in camelCase as the queue stores it). The server validates it like any
+  // queued task; other request fields are ignored. Chat.queue carries the
+  // created task.
+  google.protobuf.Struct task = 23;
 }
 
 message CreateChatResponse {
@@ -727,7 +736,8 @@ message UpdateChatRequest {
   // A chat waiting in its queue also takes queue.position (0-based place),
   // queue.priority (only "high", with queue.position 0: moves it to the top
   // as high priority), queue.frozen (with queue.frozen_until) and
-  // queue.admitted.
+  // queue.admitted, and queue.provider (a queued independent Ask/Autopilot
+  // chat only).
   // Also: metadata (merges keys; null removes), auto_compact,
   // auto_compact.paused (false resumes a paused auto-compact), restart_resume
   // (unset cancels a pending resume), usage_limit (unset cancels the pending

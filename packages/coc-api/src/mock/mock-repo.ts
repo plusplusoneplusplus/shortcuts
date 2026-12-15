@@ -252,7 +252,10 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             need(req.path, 'path');
             const rel = mockRepoPath(r.rootPath, req.path);
             if (!rel) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+            // A compare diff is the path's change on the branch: the newest unpushed commit that touched it.
+            const branchSha = () => r.commits.slice(0, r.ahead).find(c => c.files.some(f => f.path === rel))?.commit.sha ?? '';
             const key = req.source.case === 'commitSha' ? `${req.source.value}:${rel}`
+                : req.source.case === 'compare' ? `${branchSha()}:${rel}`
                 : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${rel}`;
             return { diff: r.diffs[key] ?? '' };
         },
@@ -335,6 +338,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             if (req.op.case === 'init' || req.op.case === 'deinit' || req.op.case === 'sync' || req.op.case === 'resetFromOrigin' || req.op.case === 'restoreFile') {
                 throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);
             }
+            if (req.op.case === 'clone') {return mockClone(req.op.value);}
             const r = repo(req.repoId);
             const op = req.op;
             if (op.case === 'stage' || op.case === 'unstage' || op.case === 'discard' || op.case === 'deleteUntracked') {
@@ -496,4 +500,13 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             }
         },
     };
+}
+
+/** Run{clone} on the mock: checks the request like the real server and reports where the clone would land (nothing is cloned). */
+function mockClone(op: { url: string; parentDir: string; dirName: string }): MessageInitShape<typeof RunResponseSchema> {
+    const url = op.url.trim();
+    const parentDir = op.parentDir.trim();
+    if (!url || !parentDir) {throw new ConnectError('url and parent_dir are required', Code.InvalidArgument);}
+    const dir = op.dirName.trim() || url.replace(/[?#].*$/, '').replace(/[\/\\]+$/, '').split(/[\/\\:]/).pop()!.replace(/\.git$/, '');
+    return { success: true, clonedPath: `${parentDir.replace(/[\/\\]+$/, '')}/${dir}` };
 }

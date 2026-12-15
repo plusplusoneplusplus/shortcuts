@@ -51,7 +51,7 @@ export function ownsRemoteDelegationReceipt(digest: string | undefined, token: s
 /**
  * Sender-only trust model; the destination never contacts the origin.
  * - Transport authorization: reaching this API at all (loopback, SSH or DevTunnel
- *   account access), the same boundary as ordinary remote `POST /api/queue`.
+ *   account access), the same boundary as ordinary remote ChatService.CreateChat (`task`).
  * - Origin attribution: `originServerIdentity` is a caller-claimed label. It scopes
  *   receipt keys and result event IDs, never grants authority.
  * - Receipt ownership: the first durable claim binds a digest of the caller's private

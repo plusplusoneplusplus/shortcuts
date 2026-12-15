@@ -1,8 +1,6 @@
 /**
- * POST /api/queue — Enqueue new task
- * POST /api/queue/bulk — Bulk enqueue
- *
- * Also builds the retry and summarize operations ChatService.CreateChat uses.
+ * The chat-creating queue operations ChatService.CreateChat uses: create
+ * (enqueue a task), retry and summarize. The queue has no REST routes.
  */
 
 import * as fs from 'fs';
@@ -12,7 +10,6 @@ import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider 
 import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import { QueueOpError } from '../queue/queue-ops';
 import {
     isWireAttachmentArray,
@@ -20,7 +17,6 @@ import {
     validateAttachments,
 } from '../core/attachment-utils';
 import { processToTaskDetail } from '../shared/process-history-mapper';
-import type { Route } from '../types';
 import {
     serializeTask,
     validateAndParseTask,
@@ -28,7 +24,6 @@ import {
     buildSummarizePrompt,
     type QueueRouteContext,
     type ResolveDefaultProviderOptions,
-    type TaskValidationResult,
     type SummarizeConversation,
 } from './queue-shared';
 import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
@@ -42,20 +37,17 @@ import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspace
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
-function sendPrepareTaskError(res: Parameters<Route['handler']>[1], error: unknown): void {
-    const message = error instanceof Error ? error.message : 'Failed to prepare task';
-    sendError(res, 400, message);
-}
-
 /** Chat-creating queue operations behind ChatService.CreateChat. */
 export interface QueueEnqueueOps {
+    /** Validates and enqueues a task in the old POST /api/queue body shape (type, payload, config, priority...). */
+    create(body: unknown): Promise<{ task: Record<string, unknown> }>;
     /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
     retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
     /** Enqueues an ask chat that summarizes up to 20 chats. */
     summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }>;
 }
 
-export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteContext): QueueEnqueueOps {
+export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
     const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
 
@@ -88,25 +80,18 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
     };
 
     // ------------------------------------------------------------------
-    // POST /api/queue — Enqueue a new task
+    // create — Enqueue a new task (ChatService.CreateChat task)
     // ------------------------------------------------------------------
-    const enqueueHandler: Route['handler'] = async (req, res) => {
-        let body: any;
-        try {
-            body = await parseBody(req);
-        } catch {
-            return sendError(res, 400, 'Invalid JSON');
-        }
-
+    const create = async (body: unknown): Promise<{ task: Record<string, unknown> }> => {
         const validation = validateAndParseTask(body);
         if (!validation.valid) {
-            return sendError(res, 400, validation.error!);
+            throw new QueueOpError(400, validation.error!);
         }
+        const inp = validation.input!;
         try {
-            await prepareTaskForEnqueue(validation.input!, ctx);
+            await prepareTaskForEnqueue(inp, ctx);
         } catch (err) {
-            sendPrepareTaskError(res, err);
-            return;
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to prepare task');
         }
 
         // For brand-new chat tasks, the SPA sends raw data-URL attachments on
@@ -115,26 +100,22 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
         // and the lifecycle runner (which renders the initial user turn from
         // payload.images) both see the right shapes.
         try {
-            decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
+            decodeChatPayloadAttachments(inp.payload as Record<string, unknown>);
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to process attachments';
-            return sendError(res, 400, message);
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to process attachments');
         }
 
         try {
-            const taskId = await enqueue(validation.input!);
+            const taskId = await enqueue(inp);
             const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-            const inp = validation.input!;
             process.stderr.write(`[Queue] enqueue task=${taskId} type=${inp.type} priority=${inp.priority} repoId=${inp.repoId || '-'}\n`);
             maybeBindNoteChat(inp, taskId);
             await claimProjectOrchestrator(inp, taskId, ctx);
-            sendJSON(res, 201, { task: task ? serializeTask(task) : { id: taskId } });
+            return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to enqueue task';
-            return sendError(res, 400, message);
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to enqueue task');
         }
     };
-    routes.push({ method: 'POST', pattern: '/api/queue', handler: enqueueHandler });
 
     // ------------------------------------------------------------------
     // retry — Re-run a failed/cancelled task (ChatService.CreateChat retry_chat_id)
@@ -297,101 +278,6 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
     };
 
     // ------------------------------------------------------------------
-    // POST /api/queue/bulk — Enqueue multiple tasks atomically
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: '/api/queue/bulk',
-        handler: async (req, res) => {
-            let body: any;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
-
-            if (!body.tasks || !Array.isArray(body.tasks)) {
-                return sendError(res, 400, 'Missing or invalid field: tasks (must be an array)');
-            }
-            if (body.tasks.length === 0) {
-                return sendError(res, 400, 'tasks array cannot be empty');
-            }
-            if (body.tasks.length > 100) {
-                return sendError(res, 400, 'tasks array cannot exceed 100 items');
-            }
-
-            // Phase 1: Validate ALL tasks before enqueueing ANY
-            const validations: TaskValidationResult[] = [];
-            const validationErrors: Array<{ index: number; error: string; taskSpec: any }> = [];
-
-            for (let i = 0; i < body.tasks.length; i++) {
-                const taskSpec = body.tasks[i];
-                const validation = validateAndParseTask(taskSpec);
-                validations.push(validation);
-
-                if (!validation.valid) {
-                    validationErrors.push({ index: i, error: validation.error!, taskSpec });
-                }
-            }
-
-            if (validationErrors.length > 0) {
-                return sendJSON(res, 400, {
-                    success: [],
-                    failed: validationErrors,
-                    summary: {
-                        total: body.tasks.length,
-                        succeeded: 0,
-                        failed: validationErrors.length,
-                    },
-                });
-            }
-
-            // Phase 2: Enqueue all validated tasks
-            const successResults: Array<{ index: number; taskId: string; task: Record<string, unknown> }> = [];
-            const enqueueErrors: Array<{ index: number; error: string; taskSpec: any }> = [];
-
-            for (let i = 0; i < validations.length; i++) {
-                const validation = validations[i];
-                const taskSpec = body.tasks[i];
-
-                try {
-                    await prepareTaskForEnqueue(validation.input!, ctx);
-                    decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
-                    const taskId = await enqueue(validation.input!);
-                    const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-
-                    successResults.push({
-                        index: i,
-                        taskId,
-                        task: task ? serializeTask(task) : { id: taskId },
-                    });
-                } catch (err) {
-                    const message = err instanceof Error ? err.message : 'Failed to enqueue task';
-                    enqueueErrors.push({ index: i, error: message, taskSpec });
-                }
-            }
-
-            if (successResults.length > 0) {
-                const taskIds = successResults.map(r => r.taskId).join(',');
-                process.stderr.write(`[Queue] bulk-enqueue count=${successResults.length} taskIds=${taskIds}\n`);
-            }
-
-            const response = {
-                success: successResults,
-                failed: enqueueErrors,
-                summary: {
-                    total: body.tasks.length,
-                    succeeded: successResults.length,
-                    failed: enqueueErrors.length,
-                },
-            };
-
-            const statusCode = enqueueErrors.length === 0 ? 201 : 207;
-            sendJSON(res, statusCode, response);
-        },
-    });
-
-    // ------------------------------------------------------------------
     // summarize — Summarize multiple conversations into a new ask chat
     // (ChatService.CreateChat summarize_chat_ids)
     // ------------------------------------------------------------------
@@ -474,7 +360,7 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
         }
     };
 
-    return { retry, summarize };
+    return { create, retry, summarize };
 }
 
 // ---------------------------------------------------------------------------

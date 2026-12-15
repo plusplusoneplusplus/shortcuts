@@ -23,6 +23,8 @@ import {
 import type { SkillOps } from '../skills/skill-ops';
 import type { LlmToolExtensions } from './llm-tool-extensions';
 import type { McpExtensions } from './mcp-extensions';
+import { createMcpAuthRpcs } from './mcp-auth';
+import type { Route } from '../types';
 import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
@@ -40,6 +42,8 @@ export interface ExtensionServiceDeps {
     mcp?: McpExtensions;
     /** Built-in LLM tools (rpc/llm-tool-extensions.ts); without it LLM tool calls fail (FailedPrecondition). */
     llmTools?: LlmToolExtensions;
+    /** MCP sign-ins: the private route table `registerMcpOauthRoutes` filled; absent when MCP OAuth is off. */
+    mcpAuthRoutes?: readonly Route[];
     /** Copilot extensions that open canvases; listed empty without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'list'>;
 }
@@ -245,6 +249,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
     const SKILL_PATHS = ['global_setting', 'repo_setting'];
 
     return {
+        ...createMcpAuthRpcs(deps.mcpAuthRoutes),
         ...createLanguageServerRpcs(deps.languageServers),
         async listExtensions(req) {
             const kinds = req.kinds.length ? req.kinds : KINDS;

@@ -6,7 +6,6 @@ export { MemoryClient } from './memory';
 export { NotesClient } from './notes';
 export { ProcessesClient } from './processes';
 export { PullRequestsClient } from './pull-requests';
-export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
 export { TasksClient } from './tasks';
 export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';

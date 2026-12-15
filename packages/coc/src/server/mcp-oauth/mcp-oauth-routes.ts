@@ -1,4 +1,8 @@
 /**
+ * MCP sign-in handlers. They register into a PRIVATE route table that
+ * ExtensionService runs in process (rpc/mcp-auth.ts); nothing here is on the
+ * HTTP router.
+ *
  * Routes:
  *   GET    /api/mcp-oauth/pending          List pending OAuth requests
  *   GET    /api/mcp-oauth/pending/:id      Fetch a specific pending request

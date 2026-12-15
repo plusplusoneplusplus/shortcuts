@@ -134,7 +134,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats);
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes);
 
     const projectRpc = registerProjectService(router, deps.projects);
 

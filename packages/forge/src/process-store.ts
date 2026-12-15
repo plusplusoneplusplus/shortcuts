@@ -24,6 +24,11 @@ export interface ProcessHead {
     lastEventAt?: Date;
     /** `metadata` has a `dreamStep` key (dream-cycle steps stay out of chat lists). */
     hasDreamStep: boolean;
+    /**
+     * `metadata` holds a waiting question (`__pendingAskUser`) or a thread
+     * resolution mark: state a chat list can't derive from the columns alone.
+     */
+    hasOpenMarks: boolean;
 }
 
 export interface ForkProcessOptions {
@@ -290,6 +295,8 @@ export interface ProcessFilter {
     parentProcessId?: string;
     status?: AIProcessStatus | AIProcessStatus[];
     type?: AIProcessType;
+    /** Only these processes (summaries reads). An empty list matches none. */
+    ids?: string[];
     /**
      * Inclusive lower time bound. Lightweight metadata/history queries interpret this
      * as conversation activity time: COALESCE(lastEventAt, startTime), so follow-ups

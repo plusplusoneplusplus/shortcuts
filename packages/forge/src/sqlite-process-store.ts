@@ -604,6 +604,22 @@ function rowToWorkspace(row: WorkspaceRow): WorkspaceInfo {
 // ============================================================================
 
 /** The native filter for a {@link ProcessFilter}, matching on start time. */
+/**
+ * listProcessHeads' read. Every column and both flags come from
+ * idx_processes_ws_heads, so no processes row (and none of its overflow
+ * pages) is read; the flag expressions must match the index's text for
+ * SQLite to use them.
+ */
+export function processHeadsSql(statusCount: number): string {
+    // One JSON string for the whole list: converting thousands of rows to JS
+    // objects column by column cost ~10x the read itself.
+    return `SELECT json_group_array(json_array(id, type, status, archived, pinned_at, start_time, end_time, last_event_at,
+                (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),
+                (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0
+                    OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))) AS heads
+            FROM processes WHERE workspace_id = ?${statusCount ? ` AND status IN (${Array(statusCount).fill('?').join(', ')})` : ''}`;
+}
+
 function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFilter | undefined {
     if (!filter) return undefined;
     return {
@@ -851,23 +867,19 @@ export class SqliteProcessStore implements ProcessStore {
 
     async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
         const statuses = filter.status ?? [];
-        const rows = this.db.prepare(`SELECT id, type, status, archived, pinned_at, start_time, end_time, last_event_at,
-                CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL AS has_dream_step
-            FROM processes WHERE workspace_id = ?${statuses.length ? ` AND status IN (${statuses.map(() => '?').join(', ')})` : ''}`,
-        ).all<{
-            id: string; type: string; status: AIProcessStatus; archived: number | null; pinned_at: string | null;
-            start_time: string; end_time: string | null; last_event_at: string | null; has_dream_step: number;
-        }>(filter.workspaceId, ...statuses);
-        return rows.map(row => ({
-            id: row.id,
-            type: row.type,
-            status: row.status,
-            archived: !!row.archived,
-            ...(row.pinned_at ? { pinnedAt: row.pinned_at } : {}),
-            startTime: new Date(row.start_time),
-            ...(row.end_time ? { endTime: isoToDate(row.end_time) } : {}),
-            ...(row.last_event_at ? { lastEventAt: isoToDate(row.last_event_at) } : {}),
-            hasDreamStep: row.has_dream_step === 1,
+        const { heads } = this.db.prepare(processHeadsSql(statuses.length)).get<{ heads: string }>(filter.workspaceId, ...statuses)!;
+        type HeadRow = [string, string, AIProcessStatus, number | null, string | null, string, string | null, string | null, number, number];
+        return (JSON.parse(heads) as HeadRow[]).map(([id, type, status, archived, pinnedAt, startTime, endTime, lastEventAt, dream, marks]) => ({
+            id,
+            type,
+            status,
+            archived: !!archived,
+            ...(pinnedAt ? { pinnedAt } : {}),
+            startTime: new Date(startTime),
+            ...(endTime ? { endTime: isoToDate(endTime) } : {}),
+            ...(lastEventAt ? { lastEventAt: isoToDate(lastEventAt) } : {}),
+            hasDreamStep: dream === 1,
+            hasOpenMarks: marks === 1,
         }));
     }
 
@@ -995,6 +1007,7 @@ export class SqliteProcessStore implements ProcessStore {
             statuses: filter?.status === undefined ? undefined :
                 Array.isArray(filter.status) ? filter.status : [filter.status],
             processType: filter?.type,
+            ids: filter?.ids,
             since: filter?.since?.toISOString(),
             until: filter?.until?.toISOString(),
             limit: filter?.limit,
@@ -1037,6 +1050,7 @@ export class SqliteProcessStore implements ProcessStore {
             statuses: filter?.status === undefined ? undefined :
                 Array.isArray(filter.status) ? filter.status : [filter.status],
             processType: filter?.type,
+            ids: filter?.ids,
             since: filter?.since?.toISOString(),
             until: filter?.until?.toISOString(),
             limit: filter?.limit,

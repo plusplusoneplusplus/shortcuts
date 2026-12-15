@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
@@ -225,7 +226,7 @@ describe('repo sandbox results', () => {
             expect(record?.status).toBe('parked');
             expect(fs.existsSync(kept.rootPath)).toBe(false);
         }
-        const docsClone = path.join(service.sandboxesDir, 'repos', 'git.example.test', 'acme', 'docs.git');
+        const docsClone = clonePath(service.sandboxesDir, URL_DOCS);
         expect(git(docsClone, 'log', '-1', '--format=%s', dirty.branch).trim()).toBe('coc: snapshot before cleanup');
 
         // A parked sandbox comes back with its work, then idles again.

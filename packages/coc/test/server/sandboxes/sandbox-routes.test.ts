@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
@@ -208,8 +209,8 @@ describe('repo sandbox host', () => {
             id: sandbox.workspaceId, name: 'Fix login', rootPath: sandbox.rootPath, virtual: true,
         });
 
-        // Shared bare clones live under sandboxes/repos/<host>/<owner>/<repo>.git.
-        expect(fs.existsSync(path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git', 'HEAD'))).toBe(true);
+        // Shared bare clones live under sandboxes/repos/<name>-<hash>.git.
+        expect(fs.existsSync(path.join(clonePath(path.join(dataDir, 'sandboxes'), URL_APP), 'HEAD'))).toBe(true);
 
         // A second sandbox fetches instead of cloning again.
         const clonesBefore = gitCalls.filter(args => args[0] === 'clone').length;
@@ -268,7 +269,7 @@ describe('repo sandbox host', () => {
 
     it('closes (parks) a sandbox keeping its branch and work, and a chat turn brings it back', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
-        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        const clone = clonePath(path.join(dataDir, 'sandboxes'), URL_APP);
         fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'wip\n');
         await store.addProcess({ id: 'chat1', status: 'failed', startTime: new Date('2026-12-01'), metadata: { workspaceId: sandbox.workspaceId } } as never);
 
@@ -298,7 +299,7 @@ describe('repo sandbox host', () => {
 
     it('removes a sandbox, refusing while running or dirty unless forced', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
-        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        const clone = clonePath(path.join(dataDir, 'sandboxes'), URL_APP);
 
         await store.addProcess({ id: 'run', status: 'running', metadata: { workspaceId: sandbox.workspaceId } } as any);
         expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}`, 'DELETE')).status).toBe(409);
@@ -323,12 +324,12 @@ describe('repo sandbox host', () => {
         location = path.join(tmp, 'custom');
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
         expect(sandbox.rootPath).toBe(path.join(tmp, 'custom', sandbox.id));
-        expect(fs.existsSync(path.join(tmp, 'custom', 'repos', 'git.example.test', 'acme', 'app.git', 'HEAD'))).toBe(true);
+        expect(fs.existsSync(path.join(clonePath(path.join(tmp, 'custom'), URL_APP), 'HEAD'))).toBe(true);
 
         location = path.join(tmp, 'elsewhere');
         const removed = await request(baseUrl, `/api/sandboxes/${sandbox.id}`, 'DELETE');
         expect(removed.status).toBe(200);
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
-        expect(git(path.join(tmp, 'custom', 'repos', 'git.example.test', 'acme', 'app.git'), 'worktree', 'list', '--porcelain')).not.toContain(sandbox.id);
+        expect(git(clonePath(path.join(tmp, 'custom'), URL_APP), 'worktree', 'list', '--porcelain')).not.toContain(sandbox.id);
     });
 });

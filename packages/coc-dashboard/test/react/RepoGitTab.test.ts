@@ -1195,7 +1195,7 @@ describe('RepoGitTab', () => {
         });
 
         it('handleConfirmSkillRun enqueues through typed queue client', () => {
-            expect(source).toContain('cloneClient.queue.enqueue');
+            expect(source).toContain('queueApi(cloneClient).enqueue');
         });
 
         it('handleConfirmSkillRun appends user context to prompt when non-empty', () => {

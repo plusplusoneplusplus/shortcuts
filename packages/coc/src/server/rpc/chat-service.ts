@@ -18,7 +18,7 @@ import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
-import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessHead, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
 import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
@@ -193,6 +193,8 @@ function settingsError(error: unknown): unknown {
 }
 
 const PAGE_SIZE = 20;
+/** Ids per summaries read, well under SQLite's bound-parameter limit. */
+const SUMMARY_ID_CHUNK = 500;
 /** The store pages at most 200 turns; bigger asks are clamped, not refused. */
 const MAX_PAGE_SIZE = 200;
 
@@ -207,6 +209,26 @@ function workspaceFor(projectId: string): string {
 }
 
 /** A chat's state, with the Projects look's rules: a question waits on you, finished chats past their resolve mark are done. */
+/**
+ * Whether a chat list drops this chat for certain, judged from its head
+ * columns alone: archived or unpinned where those are filtered out, or DONE
+ * when done chats are hidden. Mirrors {@link chatState}'s DONE rule, and
+ * keeps any chat whose metadata could change its state (a waiting question,
+ * its own resolution mark).
+ */
+export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefined, filter: { includeArchived?: boolean; pinnedOnly?: boolean; includeDone: boolean }): boolean {
+    if (head.archived && !filter.includeArchived) {return true;}
+    if (filter.pinnedOnly && !head.pinnedAt) {return true;}
+    if (filter.includeDone || head.hasOpenMarks) {return false;}
+    if (head.status === 'running' || head.status === 'cancelling' || head.status === 'queued') {return false;}
+    const mark = group?.threadMarks?.[head.id];
+    const cutoff = mark ? (mark.resolved ? mark.at : undefined) : group?.adoptedAt;
+    if (!cutoff) {return false;}
+    const activity = (head.lastEventAt ?? head.startTime).getTime();
+    const cutoffMs = Date.parse(cutoff);
+    return Number.isFinite(activity) && Number.isFinite(cutoffMs) && activity <= cutoffMs;
+}
+
 function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): ChatState {
     if ((entry.pendingAskUserCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
     switch (entry.status) {
@@ -407,6 +429,25 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
     const recentSends = new Map<string, { message: Message; chat: Chat }>();
 
+    /**
+     * The summaries a chat list can show. Where the store lists heads, chats
+     * the filter certainly drops are skipped before any summary is read: a
+     * project's list otherwise read and parsed every one of its chats
+     * (4,000+ on a big project) to show the few that aren't done.
+     */
+    async function listedSummaries(workspaceId: string, filter: Filter): Promise<ProcessIndexEntry[]> {
+        if (!store.listProcessHeads || !store.getProcessSummaries) {return summaries(workspaceId);}
+        const heads = await store.listProcessHeads({ workspaceId });
+        const group = groupOf(workspaceId);
+        const ids = heads.filter(head => !headIsListedOut(head, group, filter)).map(head => head.id);
+        if (ids.length === heads.length) {return summaries(workspaceId);}
+        const entries: ProcessIndexEntry[] = [];
+        for (let i = 0; i < ids.length; i += SUMMARY_ID_CHUNK) {
+            entries.push(...(await store.getProcessSummaries({ workspaceId, ids: ids.slice(i, i + SUMMARY_ID_CHUNK) })).entries);
+        }
+        return entries;
+    }
+
     async function summaries(workspaceId?: string): Promise<ProcessIndexEntry[]> {
         if (store.getProcessSummaries) {
             return (await store.getProcessSummaries(workspaceId ? { workspaceId } : undefined)).entries;
@@ -486,9 +527,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             // Ask per workspace: an unscoped read walks every repo's chats only to drop them.
             const groupIds = (await store.getWorkspaces()).map(w => w.id).filter(isRepoGroupWorkspaceId);
             const ids = [...new Set([GLOBAL_WORKSPACE_ID, ...groupIds])];
-            entries = (await Promise.all(ids.map(id => summaries(id)))).flat();
+            entries = (await Promise.all(ids.map(id => listedSummaries(id, filter)))).flat();
         } else {
-            entries = await summaries(workspaceFor(filter.projectId));
+            entries = await listedSummaries(workspaceFor(filter.projectId), filter);
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
         const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
@@ -764,7 +805,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return { chat: create(ChatSchema, { id: req.id, queue: queueTaskFromRow(detail.task) }) };
             }
             const chat = res.chat;
-            if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt)) {
+            if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt || req.includeQueueProviders)) {
                 // The list row is a summary; the detail read carries payload and config (and
                 // rebuilds a finished task from its stored record).
                 if (req.includeQueueTask) {
@@ -773,11 +814,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
                 if (chat.queue && req.includeQueueImages) {chat.queue.images = (await queueCall(() => queueOps().images(taskId))).images;}
                 if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = await queueCall(() => queueOps().resolvedPrompt(taskId)) as JsonObject;}
+                if (chat.queue && req.includeQueueProviders) {chat.queue.providerChoices = await queueCall(() => queueOps().providerChoices(taskId));}
             }
             return res;
         },
 
         async createChat(req) {
+            if (req.task) {return createFromQueue(await queueCall(() => queueOps().create(req.task)));}
             if (req.retryChatId) {return createFromQueue(await queueCall(() => queueOps().retry(req.retryChatId, req.model?.provider ? { provider: req.model.provider } : {})));}
             if (req.summarizeChatIds.length > 0) {
                 const { taskId } = await queueCall(() => queueOps().summarize({
@@ -798,7 +841,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 ...(req.skills.length > 0 ? { skills: req.skills } : {}),
             };
             delete modelPayload.context;
-            const result = await post(base(), '/api/queue', 'POST', {
+            const result = await queueCall(() => queueOps().create({
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -808,8 +851,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     ...modelPayload,
                     ...(Object.keys(context).length > 0 ? { context } : {}),
                 },
-            }) as { task?: { id?: string } } | undefined;
-            const taskId = result?.task?.id;
+            }));
+            const taskId = typeof result.task.id === 'string' ? result.task.id : '';
             if (!taskId) {throw new ConnectError('the server did not return the new chat', Code.Internal);}
             const id = toQueueProcessId(taskId);
             const now = timestampFromDate(new Date());

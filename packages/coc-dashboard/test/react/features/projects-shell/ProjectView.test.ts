@@ -267,6 +267,21 @@ describe('sandbox thread resolution', () => {
         });
         expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBeUndefined();
     });
+
+    it('groups a deleted sandbox\'s thread under Resolved, not Idle, once its server lists the removal time', () => {
+        const removed = { ...link, sandboxStatus: 'removed' as const, chatStatus: undefined, activityAt: undefined };
+        const before = panelThreads([], { kind: 'project', project }, null, { sandbox: [removed] });
+        expect(itemStage(before[0])).toBe('idle');
+        const after = panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...removed, resolvedAt: '2026-12-14T00:00:00Z' }] });
+        expect(after[0].resolved).toBe(true);
+        expect(groupThreads(after, '').find(group => group.label === 'Idle')).toBeUndefined();
+    });
+
+    it('keeps a closed sandbox\'s thread open when its server lists no resolve time (it ran after the close)', () => {
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items[0].resolved).toBeUndefined();
+        expect(itemStage(items[0])).toBe('idle');
+    });
 });
 
 describe('prLabel', () => {

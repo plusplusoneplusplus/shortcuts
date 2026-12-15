@@ -109,6 +109,8 @@ export class ProviderFactory {
     static parseAdoRemote(
         url: string,
     ): { orgUrl: string; project: string; repo: string } | null {
+        // `_git/_optimized/repo` and `_git/_full/repo` are ref views of `_git/repo`.
+        url = url.replace(/(\/_git)\/_(?:optimized|full)(?=\/[^/?#])/i, '$1');
         // https://dev.azure.com/org/project/_git/repo
         const devAzureMatch = url.match(
             /https:\/\/dev\.azure\.com\/([^/]+)\/([^/]+)\/_git\/([^/]+)/,
