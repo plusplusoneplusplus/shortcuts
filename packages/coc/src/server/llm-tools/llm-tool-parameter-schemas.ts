@@ -112,6 +112,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
     send_message: {
         type: 'object',
         properties: {
+            project: { type: 'string' },
             thread: { type: 'string' },
             content: { type: 'string' },
             delivery: { type: 'string', enum: ['queue', 'steer'] },
@@ -126,7 +127,6 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             effortTier: { type: 'string' },
             priority: { type: 'string' },
             attachments: { type: 'array', items: { type: 'string' } },
-            project: { type: 'string' },
         },
         required: ['content'],
     },
