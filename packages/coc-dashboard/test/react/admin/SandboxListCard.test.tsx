@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ListSandboxesResponseSchema, SandboxSchema, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
+import { GetSandboxResponseSchema, ListSandboxesResponseSchema, SandboxSchema, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
 import { SandboxListCard, sandboxChatsLine, sandboxRowState, sandboxUsedBy } from '../../../src/react/admin/SandboxListCard';
 import { rpcBaseFromApiBase } from '../../../src/react/api/rpc';
 
@@ -76,10 +76,26 @@ describe('SandboxListCard', () => {
             : listBody([ROWS[1]]));
         render(<SandboxListCard />);
         fireEvent.click(await screen.findByTestId('sandbox-discard'));
-        fireEvent.click(screen.getByTestId('sandbox-discard-confirm'));
+        fireEvent.click(await screen.findByTestId('sandbox-discard-confirm'));
+        expect(screen.queryByTestId('sandbox-discard-warning')).not.toBeInTheDocument();
         await waitFor(() => expect(rpcCalls('DeleteSandbox')).toHaveLength(1));
         expect(JSON.parse(new TextDecoder().decode(rpcCalls('DeleteSandbox')[0][1]?.body as Uint8Array))).toEqual({ id: 'sb2', force: true });
         await waitFor(() => expect(rpcCalls('ListSandboxes')).toHaveLength(2));
+    });
+
+    it.each([
+        [[{ name: 'shortcuts', unpushedCommits: 2 }], "This loses 2 unpushed commits in shortcuts. The thread can't continue unless its branch was pushed."],
+        [[{ name: 'app', unpushedCommits: 1 }, { name: 'lib', uncommitted: true }], "This loses 1 unpushed commit in app, uncommitted changes in lib. The thread can't continue unless its branch was pushed."],
+        [[], null],
+    ])('warns before removing only when work is not pushed (%j)', async (repos, warning) => {
+        mocks.fetch.mockImplementation(async (url: string) => String(url).endsWith('/GetSandbox')
+            ? new Response(JSON.stringify(toJson(GetSandboxResponseSchema, create(GetSandboxResponseSchema, { closeCheck: { repos } }))), { headers: { 'content-type': 'application/json' } })
+            : listBody([ROWS[2]]));
+        render(<SandboxListCard />);
+        fireEvent.click(await screen.findByTestId('sandbox-discard'));
+        await screen.findByTestId('sandbox-discard-confirm');
+        expect(screen.queryByTestId('sandbox-discard-warning')?.textContent ?? null).toBe(warning);
+        expect(rpcCalls('DeleteSandbox')).toHaveLength(0);
     });
 
     it('shows the server error when an action fails', async () => {
