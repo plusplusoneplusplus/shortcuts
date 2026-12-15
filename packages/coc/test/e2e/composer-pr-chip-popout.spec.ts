@@ -12,7 +12,7 @@
  * `ChatDetail` now recovers the id from the process's own `metadata.workspaceId`.
  */
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { request, seedProcess } from './fixtures/seed';
 import { routeChatTurns } from './fixtures/chat-rpc';
 import type { TurnInput } from '@plusplusoneplusplus/coc-api';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
@@ -43,21 +43,15 @@ async function seedRemoteWorkspace(serverUrl: string, id: string): Promise<strin
  * without `?workspace=` can read.
  */
 async function seedChatProcess(serverUrl: string, processId: string, workspaceId: string): Promise<void> {
-    const createRes = await request(`${serverUrl}/api/processes`, {
-        method: 'POST',
-        body: JSON.stringify({
-            id: processId,
-            promptPreview: 'Open a PR for this branch',
-            fullPrompt: 'Open a PR for this branch',
-            status: 'completed',
-            startTime: new Date().toISOString(),
-            type: 'chat',
-            // A resumable session, so the chat renders its composer — the chips dock inside it.
-            sdkSessionId: 'sess-prchip-1',
-            metadata: { workspaceId },
-        }),
+    await seedProcess(serverUrl, processId, {
+        promptPreview: 'Open a PR for this branch',
+        fullPrompt: 'Open a PR for this branch',
+        status: 'completed',
+        type: 'chat',
+        // A resumable session, so the chat renders its composer — the chips dock inside it.
+        sdkSessionId: 'sess-prchip-1',
+        metadata: { workspaceId },
     });
-    if (createRes.status >= 400) throw new Error(`seed process failed: ${createRes.status} ${createRes.body}`);
 }
 
 /**

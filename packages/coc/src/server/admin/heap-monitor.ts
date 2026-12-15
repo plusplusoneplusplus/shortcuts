@@ -1,15 +1,12 @@
 /**
  * Periodically samples V8 heap statistics and logs warnings when
- * memory usage exceeds configurable thresholds. Exposes a route
- * for on-demand heap snapshots via `GET /api/admin/heap`.
+ * memory usage exceeds configurable thresholds.
  */
 
 import * as v8 from 'v8';
-import type { Route } from '../shared/router';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 
 const HEAP_MONITOR_JOB_ID = 'heap-monitor';
-import { sendJson } from '../shared/router';
 
 // ============================================================================
 // Types
@@ -94,19 +91,4 @@ export class HeapMonitor {
     dispose(): void {
         this.stop();
     }
-}
-
-// ============================================================================
-// Route Registration
-// ============================================================================
-
-export function registerHeapRoutes(routes: Route[]): void {
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/heap',
-        handler: async (_req, res) => {
-            const snapshot = getHeapSnapshot();
-            sendJson(res, snapshot);
-        },
-    });
 }

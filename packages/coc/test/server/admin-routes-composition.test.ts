@@ -23,8 +23,6 @@ function routeKey(r: Route): string {
 
 const EXPECTED_ROUTES = [
     'GET /api/admin/export',
-    'GET /api/admin/import-token',
-    'POST /api/admin/import/preview',
     'POST /api/admin/import',
 ];
 
@@ -62,7 +60,7 @@ describe('Admin Routes Composition', () => {
 
     it('each domain module owns a disjoint slice of the route set', () => {
         const domains: Array<[string, (r: Route[], o: AdminRouteOptions) => void, number]> = [
-            ['data', (r, o) => registerDataRoutes(r, o, createAdminDataOps(o)), 4],
+            ['data', (r, o) => registerDataRoutes(r, o, createAdminDataOps(o)), 2],
         ];
         const seen = new Set<string>();
         for (const [, register, count] of domains) {

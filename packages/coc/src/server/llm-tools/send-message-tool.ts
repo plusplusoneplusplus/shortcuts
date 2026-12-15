@@ -62,10 +62,13 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
-            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread`. Failures return errors.',
+            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread`. '
+            + 'With `project` (an id from `list_projects`), sends `content` to another project\'s project chat instead; a project on this server answers back here as a "Result from" message, a remote one keeps its answer (read it via openLink). '
+            + 'Chats of other projects are reachable only this way. Failures return errors.',
         parameters: {
             type: 'object',
             properties: {
+                project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
                 thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included); remote follow-ups also need the remote workspaceId. Omit to start a new thread.' },
                 content: { type: 'string', description: 'The message, or the Ralph goal. Concise Markdown: Task, Context, Deliverable, Constraints. Ask for reports as Outcome, Findings, Evidence, Gaps.' },
                 repos: {
@@ -101,6 +104,9 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             const { thread, ...rest } = args ?? {} as SendMessageArgs;
             // Older callers may still pass `delivery`; every follow-up steers.
             delete (rest as { delivery?: unknown }).delivery;
+            if (rest.project !== undefined && thread !== undefined) {
+                return { error: 'project sends to another project\'s project chat; omit thread.', dispatchState: 'not-started' as const };
+            }
             if (thread !== undefined && (rest.repos !== undefined || rest.server !== undefined)) {
                 return { error: 'repos and server only apply to a new thread; omit thread.' };
             }

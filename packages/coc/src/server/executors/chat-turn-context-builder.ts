@@ -258,6 +258,11 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
             ...(input.dataDir ? { readMarks: () => readRepoGroup(input.dataDir!, input.workspaceId!) } : {}),
+            ...(input.dataDir ? { otherProject: async (projectId: string) => {
+                if (!isRepoGroupWorkspaceId(projectId) || !readRepoGroup(input.dataDir!, projectId)) return undefined;
+                const orchestratorProcessId = await input.sendToConversationRuntime?.projectMessages?.orchestrator(projectId);
+                return { ...(orchestratorProcessId ? { orchestratorProcessId } : {}), readMarks: () => readRepoGroup(input.dataDir!, projectId) };
+            } } : {}),
         }));
     }
 

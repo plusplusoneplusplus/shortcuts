@@ -61,6 +61,8 @@ export interface WorkspaceDirectoryEntry {
     serverIdentity?: string;
     /** Repo groups only. Member IDs use the same addressing as `id`. */
     members?: WorkspaceDirectoryMember[];
+    /** Remote projects only: the project chat (orchestrator) id on that server. */
+    orchestratorProcessId?: string;
 }
 
 export interface WorkspaceDirectoryServer {
@@ -479,12 +481,14 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 const entry = { ...base, id: buildRemoteCloneKey(server.id, ws.id), name: ws.name || ws.id };
                 if (!isRepoGroupWorkspaceId(ws.id)) return { ...entry, type: 'repo' };
                 let memberIds: string[] = [];
+                let orchestratorProcessId: string | undefined;
                 try {
                     // ProjectService.GetProject; peers from before it answer the old /api/repo-groups/:id.
                     let ids: unknown[];
                     try {
                         const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
                         ids = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
+                        if (typeof res?.project?.projectChatId === 'string' && res.project.projectChatId) orchestratorProcessId = res.project.projectChatId;
                     } catch {
                         const group = await requestJson(`${baseUrl}/api/repo-groups/${encodeURIComponent(ws.id)}`, listTimeoutMs);
                         ids = Array.isArray(group?.members) ? group.members.map((m: { workspaceId?: unknown }) => m?.workspaceId) : [];
@@ -497,6 +501,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     ...entry,
                     type: 'group',
                     members: memberIds.map(id => ({ id: buildRemoteCloneKey(server.id, id), name: names.get(id) ?? id })),
+                    ...(orchestratorProcessId ? { orchestratorProcessId } : {}),
                 };
             }));
     }

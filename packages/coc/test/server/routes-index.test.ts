@@ -170,7 +170,6 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
         scheduleManager: makeScheduleManager(),
         dataDir: '/tmp/coc-test',
         configPath: undefined,
-        tokenTtlMs: undefined,
         globalWorkspaceRootPath: '/tmp/global',
         resolvedAiService: {} as any,
         getWsServer: () => wsServer,
@@ -724,8 +723,8 @@ describe('registerAllRoutes', () => {
 
         const patterns = routes.map(r => (typeof r.pattern === 'string' ? r.pattern : r.pattern.toString()));
 
-        // Processes
-        expect(patterns.some(p => p.includes('/api/processes'))).toBe(true);
+        // Processes are RPC-only (ChatService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/processes'))).toBe(false);
         // Schedules (nested under /api/workspaces/:id/schedules)
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
         // Task files and task generation are RPC-only (FileService, ChatService.CreateChat).

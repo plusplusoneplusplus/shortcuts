@@ -104,7 +104,7 @@ export function registerChatReadTestRoutes(routes: Route[], deps: ChatReadOpsDep
     routes.unshift(...read);
 }
 
-/** Read deps from a `registerApiProcessRoutes` context (bot control follows its live feature flag). */
+/** Read deps from an `ApiRouteContext` (bot control follows its live feature flag). */
 export function chatReadDepsOf(ctx: {
     store: ChatReadOpsDeps['store'];
     bridge?: unknown;

@@ -19,7 +19,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import { readNoteContent } from '../../../src/server/executors/note-chat-executor';
 import type { Route } from '../../../src/server/types';
@@ -110,14 +110,13 @@ describe('POST /api/processes/:id/note', () => {
 
         store = createMockProcessStore();
         const routes: Route[] = [];
-        const apiCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
+        const apiCtx: ApiRouteContext = {
             routes,
             store,
             dataDir,
             gitOpsStore: {} as any,
             getWsServer: (() => undefined) as any,
         };
-        registerApiProcessRoutes(apiCtx);
         registerChatMessageTestRoutes(routes, apiCtx);
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));

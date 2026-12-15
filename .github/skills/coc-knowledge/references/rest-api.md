@@ -87,14 +87,9 @@ These are every REST route the server registers (`registerAllRoutes` in `package
 | Method | Path | Why it stays REST |
 |--------|------|-------------------|
 | GET | `/api/health` | Liveness probe for scripts and service managers |
-| GET | `/api/openapi.json`, `/api/docs` | OpenAPI document for the REST routes (`packages/coc/src/server/openapi.yaml`) |
 | GET | `/api/admin/export` | Full data export as a file download |
-| GET | `/api/admin/import-token` | One-time token for the import upload |
-| POST | `/api/admin/import/preview`, `/api/admin/import` | Data import as a file upload |
-| GET | `/api/admin/heap` | Heap snapshot download |
+| POST | `/api/admin/import?mode=replace\|merge` | Data import as a file upload. Takes only an `application/json` body, so a cross-site page can't send one without a CORS preflight; the dashboard previews the file itself |
 | POST | `/api/workspaces/:id/schedules/:scheduleId/fire` | Fires a schedule with its bearer API token (external callers) |
-| POST | `/api/processes` | Seeds a process record (imports, tests) |
-| PATCH | `/api/processes/:id` | Patches raw process fields (no `customTitle` or `metadata`) |
 | GET | `/api/workspaces/:id/files/preview` | File download (`?download=true`) |
 | GET | `/api/workspaces/:id/files/html`, `/files/image` | Raw HTML and image bytes for previews |
 | GET/POST | `/api/workspaces/:id/notes/image` | Note image bytes; image upload |

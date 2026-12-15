@@ -10,14 +10,7 @@ GET /^\/api\/workspaces\/([^/]+)\/files\/preview$/
 GET /^\/api\/workspaces\/([^/]+)\/notes\/image$/
 GET /^\/api\/workspaces\/([^/]+)\/notes\/local-image$/
 GET /api/admin/export
-GET /api/admin/heap
-GET /api/admin/import-token
-GET /api/docs
 GET /api/health
-GET /api/openapi.json
-PATCH /^\/api\/processes\/([^/]+)$/
 POST /^\/api\/workspaces\/([^/]+)\/notes\/image$/
 POST /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/fire$/
 POST /api/admin/import
-POST /api/admin/import/preview
-POST /api/processes

@@ -12,16 +12,12 @@ describe('AdminClient', () => {
       wsPath: '/ws',
     });
 
-    await client.previewImport({ version: 1 });
-    await client.getImportToken();
-    await client.importData({ version: 1 }, { token: 'import-token', mode: 'merge' });
+    await client.importData({ version: 1 }, { mode: 'merge' });
 
     expect(adapter.calls).toMatchObject([
-      { path: '/admin/import/preview', options: { method: 'POST', body: { version: 1 } } },
-      { path: '/admin/import-token' },
       {
         path: '/admin/import',
-        options: { method: 'POST', query: { confirm: 'import-token', mode: 'merge' }, body: { version: 1 } },
+        options: { method: 'POST', query: { mode: 'merge' }, body: { version: 1 } },
       },
     ]);
   });

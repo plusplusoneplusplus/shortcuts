@@ -1,6 +1,6 @@
 /**
  * Tests for admin endpoints: data stats and wipe (AdminService), export and
- * import with token confirmation (REST), version (ServerService).
+ * import (REST, application/json only), version (ServerService).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { resetImportToken } from '@plusplusoneplusplus/coc-server';
+import { seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
@@ -80,7 +80,6 @@ describe('Admin Handler', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-handler-test-'));
-        resetImportToken();
     });
 
     afterEach(async () => {
@@ -92,7 +91,6 @@ describe('Admin Handler', () => {
         sqliteStore?.close();
         sqliteStore = undefined;
         fs.rmSync(dataDir, { recursive: true, force: true });
-        resetImportToken();
     });
 
     async function startServer(): Promise<ExecutionServer> {
@@ -110,17 +108,13 @@ describe('Admin Handler', () => {
             const srv = await startServer();
 
             // Seed some data
-            await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'p1',
-                    promptPreview: 'test',
-                    fullPrompt: 'test',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    type: 'clarification',
-                }),
-                headers: { 'Content-Type': 'application/json' },
+            await seedProcess(srv.store, {
+                id: 'p1',
+                promptPreview: 'test',
+                fullPrompt: 'test',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                type: 'clarification',
             });
 
             const res = await rpc(srv.url, 'AdminService/GetDataStats');
@@ -143,17 +137,13 @@ describe('Admin Handler', () => {
             const srv = await startServer();
 
             // Seed process
-            await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'p1',
-                    promptPreview: 'test',
-                    fullPrompt: 'test',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    type: 'clarification',
-                }),
-                headers: { 'Content-Type': 'application/json' },
+            await seedProcess(srv.store, {
+                id: 'p1',
+                promptPreview: 'test',
+                fullPrompt: 'test',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                type: 'clarification',
             });
 
             // Seed workspace
@@ -280,17 +270,13 @@ describe('Admin Handler', () => {
             const srv = await startServer();
 
             // Seed a process
-            await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'export-p1',
-                    promptPreview: 'export test',
-                    fullPrompt: 'export test prompt',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    type: 'clarification',
-                }),
-                headers: { 'Content-Type': 'application/json' },
+            await seedProcess(srv.store, {
+                id: 'export-p1',
+                promptPreview: 'export test',
+                fullPrompt: 'export test prompt',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                type: 'clarification',
             });
 
             const res = await request(`${srv.url}/api/admin/export`);
@@ -300,118 +286,6 @@ describe('Admin Handler', () => {
             expect(body.metadata.processCount).toBe(1);
             expect(body.processes).toHaveLength(1);
             expect(body.processes[0].id).toBe('export-p1');
-        });
-    });
-
-    describe('GET /api/admin/import-token', () => {
-        it('should return a token and expiry', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/admin/import-token`);
-
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.token).toBeDefined();
-            expect(typeof body.token).toBe('string');
-            expect(body.token.length).toBeGreaterThan(0);
-            expect(body.expiresIn).toBe(300);
-        });
-
-        it('should return a different token each time', async () => {
-            const srv = await startServer();
-            const res1 = await request(`${srv.url}/api/admin/import-token`);
-            const res2 = await request(`${srv.url}/api/admin/import-token`);
-
-            const body1 = JSON.parse(res1.body);
-            const body2 = JSON.parse(res2.body);
-            expect(body1.token).not.toBe(body2.token);
-        });
-    });
-
-    // ========================================================================
-    // POST /api/admin/import/preview
-    // ========================================================================
-
-    describe('POST /api/admin/import/preview', () => {
-        function validPayload() {
-            return {
-                version: 1,
-                exportedAt: new Date().toISOString(),
-                metadata: { processCount: 2, workspaceCount: 1, queueFileCount: 0 },
-                processes: [
-                    { id: 'p1', promptPreview: 'test1', fullPrompt: 'f1', status: 'completed', startTime: new Date().toISOString(), type: 'clarification' },
-                    { id: 'p2', promptPreview: 'test2', fullPrompt: 'f2', status: 'completed', startTime: new Date().toISOString(), type: 'clarification' },
-                ],
-                workspaces: [{ id: 'ws1', name: 'WS1', rootPath: '/tmp/ws1' }],
-                queueHistory: [],
-                preferences: {},
-            };
-        }
-
-        it('should return 200 and preview for valid payload', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/admin/import/preview`, {
-                method: 'POST',
-                body: JSON.stringify(validPayload()),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.valid).toBe(true);
-            expect(body.preview.processCount).toBe(2);
-            expect(body.preview.workspaceCount).toBe(1);
-            expect(body.preview).not.toHaveProperty('wikiCount');
-            expect(body.preview.queueFileCount).toBe(0);
-            expect(body.preview.sampleProcessIds).toEqual(['p1', 'p2']);
-        });
-
-        it('should return 400 and error for invalid payload', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/admin/import/preview`, {
-                method: 'POST',
-                body: JSON.stringify({ version: 999 }),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.valid).toBe(false);
-            expect(body.error).toBeDefined();
-        });
-
-
-
-
-        it('should return 400 for invalid JSON body', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/admin/import/preview`, {
-                method: 'POST',
-                body: 'not json',
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(400);
-        });
-
-        it('should limit sampleProcessIds to 5', async () => {
-            const srv = await startServer();
-            const payload = validPayload();
-            payload.metadata.processCount = 7;
-            for (let i = 3; i <= 7; i++) {
-                payload.processes.push({
-                    id: `p${i}`, promptPreview: `test${i}`, fullPrompt: `f${i}`,
-                    status: 'completed', startTime: new Date().toISOString(), type: 'clarification',
-                } as any);
-            }
-            const res = await request(`${srv.url}/api/admin/import/preview`, {
-                method: 'POST',
-                body: JSON.stringify(payload),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.preview.sampleProcessIds).toHaveLength(5);
         });
     });
 
@@ -434,54 +308,35 @@ describe('Admin Handler', () => {
             };
         }
 
-        it('should reject without confirmation token', async () => {
+        it('should reject a body that is not application/json', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/admin/import`, {
                 method: 'POST',
                 body: JSON.stringify(validPayload()),
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'text/plain' },
             });
 
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('Missing confirmation token');
+            expect(res.status).toBe(415);
+            expect(JSON.parse(res.body).error).toContain('application/json');
+            const processRes = await request(`${srv.url}/api/processes`);
+            expect(JSON.parse(processRes.body).processes).toHaveLength(0);
         });
 
-        it('should reject with invalid token', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/admin/import?confirm=invalid-token`, {
-                method: 'POST',
-                body: JSON.stringify(validPayload()),
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(403);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('Invalid or expired');
-        });
-
-        it('should execute import with valid token (replace mode)', async () => {
+        it('should execute import (replace mode)', async () => {
             const srv = await startServer();
 
             // Seed existing process
-            await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'existing-p1',
-                    promptPreview: 'existing',
-                    fullPrompt: 'existing full',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    type: 'clarification',
-                }),
-                headers: { 'Content-Type': 'application/json' },
+            await seedProcess(srv.store, {
+                id: 'existing-p1',
+                promptPreview: 'existing',
+                fullPrompt: 'existing full',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                type: 'clarification',
             });
 
-            const tokenRes = await request(`${srv.url}/api/admin/import-token`);
-            const { token } = JSON.parse(tokenRes.body);
-
             // Execute import (default mode = replace)
-            const importRes = await request(`${srv.url}/api/admin/import?confirm=${token}`, {
+            const importRes = await request(`${srv.url}/api/admin/import`, {
                 method: 'POST',
                 body: JSON.stringify(validPayload()),
                 headers: { 'Content-Type': 'application/json' },
@@ -509,24 +364,17 @@ describe('Admin Handler', () => {
             const srv = await startServer();
 
             // Seed existing process
-            await request(`${srv.url}/api/processes`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    id: 'existing-p1',
-                    promptPreview: 'existing',
-                    fullPrompt: 'existing full',
-                    status: 'completed',
-                    startTime: new Date().toISOString(),
-                    type: 'clarification',
-                }),
-                headers: { 'Content-Type': 'application/json' },
+            await seedProcess(srv.store, {
+                id: 'existing-p1',
+                promptPreview: 'existing',
+                fullPrompt: 'existing full',
+                status: 'completed',
+                startTime: new Date().toISOString(),
+                type: 'clarification',
             });
 
-            const tokenRes = await request(`${srv.url}/api/admin/import-token`);
-            const { token } = JSON.parse(tokenRes.body);
-
             // Execute import (merge mode)
-            const importRes = await request(`${srv.url}/api/admin/import?confirm=${token}&mode=merge`, {
+            const importRes = await request(`${srv.url}/api/admin/import?mode=merge`, {
                 method: 'POST',
                 body: JSON.stringify(validPayload()),
                 headers: { 'Content-Type': 'application/json' },
@@ -544,36 +392,10 @@ describe('Admin Handler', () => {
             expect(ids).toEqual(['existing-p1', 'imported-p1']);
         });
 
-        it('should not allow import token reuse', async () => {
+        it('should reject an invalid payload', async () => {
             const srv = await startServer();
 
-            const tokenRes = await request(`${srv.url}/api/admin/import-token`);
-            const { token } = JSON.parse(tokenRes.body);
-
-            // First use — succeeds
-            const res1 = await request(`${srv.url}/api/admin/import?confirm=${token}`, {
-                method: 'POST',
-                body: JSON.stringify(validPayload()),
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res1.status).toBe(200);
-
-            // Second use — fails
-            const res2 = await request(`${srv.url}/api/admin/import?confirm=${token}`, {
-                method: 'POST',
-                body: JSON.stringify(validPayload()),
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res2.status).toBe(403);
-        });
-
-        it('should reject invalid payload even with valid token', async () => {
-            const srv = await startServer();
-
-            const tokenRes = await request(`${srv.url}/api/admin/import-token`);
-            const { token } = JSON.parse(tokenRes.body);
-
-            const res = await request(`${srv.url}/api/admin/import?confirm=${token}`, {
+            const res = await request(`${srv.url}/api/admin/import`, {
                 method: 'POST',
                 body: JSON.stringify({ version: 999 }),
                 headers: { 'Content-Type': 'application/json' },
