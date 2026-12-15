@@ -290,6 +290,7 @@ export class RemoteProjectChats {
 
     /** Create the remote sandbox and record the chat; the first message is queued once it is ready. */
     async start(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
+        const requestedAt = Date.now();
         const content = typeof request?.content === 'string' ? request.content.trim() : '';
         if (!content) throw new SandboxError(400, 'content is required');
         const mode = request.mode === 'ask' ? 'ask' : 'autopilot';
@@ -418,6 +419,8 @@ export class RemoteProjectChats {
             sandboxStatus: sandbox.status,
             createdAt: stamp,
             updatedAt: stamp,
+            // From the request to here: mostly the host making its sandbox record.
+            recordMs: Math.max(0, Date.now() - requestedAt),
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
             // Only new threads a chat starts report back; older links are never backfilled.
             ...(request.parentProcessId && this.options.reportRun ? { report: { state: 'watching' as const } } : {}),
@@ -472,7 +475,9 @@ export class RemoteProjectChats {
                         ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
                         ...(chat.usageLimitRetryAt ? { usageLimitRetryAt: chat.usageLimitRetryAt } : {}),
                         ...(chat.artifacts?.length ? { artifacts: chat.artifacts } : {}),
+                        ...(chat.startedAt ? { chatStartedAt: chat.startedAt } : {}),
                     } : {}),
+                    ...(sandbox?.startup ? { startup: sandbox.startup } : {}),
                     ...otherChatsOf(sandbox, link.processId),
                 });
             }
@@ -821,7 +826,10 @@ export class RemoteProjectChats {
         if (link.firstChatOnHost) {
             const first = sandbox.firstChat;
             if (first?.state === 'started' && first.processId) {
-                return this.finish(link, { state: 'started', processId: first.processId, sandboxStatus: 'ready', branch: sandbox.branch });
+                return this.finish(link, {
+                    state: 'started', processId: first.processId, sandboxStatus: 'ready', branch: sandbox.branch,
+                    ...(first.queuedAt ? { chatQueuedAt: first.queuedAt } : {}),
+                });
             }
             if (first?.state === 'failed' || !first) {
                 return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: first?.error ?? `${host.label} did not queue the first message` });
@@ -860,7 +868,7 @@ export class RemoteProjectChats {
                 payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
             }
             const processId = await host.startChat(taskSpec);
-            await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
+            await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch, chatQueuedAt: this.now().toISOString() });
         } catch (error) {
             const uncertain = error instanceof RemoteChatAdmissionError && error.dispatchState === 'uncertain';
             await this.finish(link, {

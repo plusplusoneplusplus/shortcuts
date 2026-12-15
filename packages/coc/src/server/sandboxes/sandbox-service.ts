@@ -337,6 +337,7 @@ export class SandboxService {
                 activityAt,
                 ...(record.parkedAt ? { parkedAt: record.parkedAt } : {}),
                 ...(record.error ? { error: record.error } : {}),
+                ...(record.startup ? { startup: record.startup } : {}),
             };
             return row;
         }));
@@ -604,7 +605,7 @@ export class SandboxService {
         this.startingFirstChats.add(id);
         try {
             const processId = await this.options.startChat(record, chat.request);
-            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'started', processId });
+            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'started', processId, queuedAt: this.now() });
         } catch (error) {
             this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'failed', error: error instanceof Error ? error.message : String(error) });
         } finally {
@@ -973,6 +974,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
+        ...(proc.startTime ? { startedAt: proc.startTime instanceof Date ? proc.startTime.toISOString() : String(proc.startTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
         ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),

@@ -34,7 +34,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
-import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo, type SandboxStartupStep, type SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -125,6 +125,8 @@ export interface SandboxManagerOptions {
     /** Whether a pull request from `branch` of `repo` was merged (a squash merge leaves the branch's commits out of main). Without it, only commits already in main count as merged. */
     branchMerged?: (repo: SandboxRepo, branch: string) => Promise<boolean>;
     now?: () => string;
+    /** Milliseconds for step timings (tests replace it). Default `Date.now`. */
+    clock?: () => number;
 }
 
 /** One checked-out worktree of a sandbox repo, and the work it holds. */
@@ -225,6 +227,7 @@ export class SandboxManager {
     private readonly worktreeGit: WorktreeGitRunner = (args, cwd, opts) => this.git(args, cwd, { timeout: opts?.timeout });
     private readonly runSetup: SandboxSetupRunner;
     private readonly now: () => string;
+    private readonly clock: () => number;
     /** Serializes every Git write (clone, fetch, worktree add/remove, branch, snapshot) per shared clone folder. */
     private readonly cloneLocks = new Map<string, Promise<unknown>>();
     /** Serializes repo additions per sandbox. */
@@ -244,6 +247,7 @@ export class SandboxManager {
         this.git = options.git ?? defaultGit;
         this.runSetup = options.runSetup ?? defaultRunSetup;
         this.now = options.now ?? (() => new Date().toISOString());
+        this.clock = options.clock ?? Date.now;
     }
 
     /** Folder new sandboxes and shared clones go in. */
@@ -366,7 +370,7 @@ export class SandboxManager {
         };
         this.save(sandbox);
 
-        const work = this.prepare(sandbox, planned).finally(() => this.pending.delete(id));
+        const work = this.prepare(sandbox, planned, this.clock()).finally(() => this.pending.delete(id));
         this.pending.set(id, work);
         return sandbox;
     }
@@ -1016,16 +1020,26 @@ export class SandboxManager {
         this.reservedBytes += bytes;
     }
 
-    private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[]): Promise<void> {
-        await this.takePrepareSlot();
+    private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[], startedAt: number): Promise<void> {
+        // Each step's time, kept on the record so slow starts can be told apart (clone, setup, queueing...).
+        const steps: SandboxStartupStep[] = [];
+        const timed = this.stepTimer(steps);
+        const startup = () => ({ startup: { steps, totalMs: Math.max(0, this.clock() - startedAt) } });
+        await timed('slot', undefined, () => this.takePrepareSlot());
         try {
             await fs.promises.mkdir(sandbox.rootPath, { recursive: true });
             const resolved: Array<{ clone: string; baseSha: string }> = [];
             let sizeBytes = 0;
-            for (const repo of planned) {
-                const clone = await this.ensureClone(path.dirname(sandbox.rootPath), repo.parsed);
-                const baseSha = await this.resolveBase(clone, repo.baseRef);
-                sizeBytes += await this.checkoutSize(clone, baseSha);
+            for (const [index, repo] of planned.entries()) {
+                const name = sandbox.repos[index].name;
+                const location = path.dirname(sandbox.rootPath);
+                const cloned = fs.existsSync(path.join(clonePath(location, repo.parsed.url), 'HEAD'));
+                const clone = await timed(cloned ? 'fetch' : 'clone', name, () => this.ensureClone(location, repo.parsed));
+                const { baseSha, size } = await timed('base', name, async () => {
+                    const sha = await this.resolveBase(clone, repo.baseRef);
+                    return { baseSha: sha, size: await this.checkoutSize(clone, sha) };
+                });
+                sizeBytes += size;
                 resolved.push({ clone, baseSha });
             }
             await this.reserveSpace(path.dirname(sandbox.rootPath), sizeBytes);
@@ -1034,45 +1048,70 @@ export class SandboxManager {
                 for (const [index, repo] of planned.entries()) {
                     const { clone, baseSha } = resolved[index];
                     const target = sandbox.repos[index].path;
-                    await this.withCloneLock(clone, () => addWorktree(clone, repo.readOnly
+                    await timed('worktree', sandbox.repos[index].name, () => this.withCloneLock(clone, () => addWorktree(clone, repo.readOnly
                         ? { path: target, base: baseSha, detach: true }
-                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit));
+                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit)));
                     repos.push({ ...sandbox.repos[index], baseSha });
                 }
             } finally {
                 this.reservedBytes -= sizeBytes;
             }
             for (const [index, repo] of planned.entries()) {
-                repos[index] = await this.setUp(repos[index], repo, sandbox);
+                repos[index] = await this.setUp(repos[index], repo, sandbox, steps);
             }
             sandbox = { ...sandbox, sizeBytes };
-            await this.options.onPrepared?.(sandbox);
-            this.save({ ...sandbox, repos, status: 'ready', updatedAt: this.now() });
+            if (this.options.onPrepared) {
+                const prepared = sandbox;
+                await timed('finish', undefined, async () => { await this.options.onPrepared?.(prepared); });
+            }
+            this.save({ ...sandbox, repos, status: 'ready', ...startup(), updatedAt: this.now() });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            this.save({ ...sandbox, status: 'failed', error: message.slice(0, 2000), updatedAt: this.now() });
+            this.save({ ...sandbox, status: 'failed', error: message.slice(0, 2000), ...startup(), updatedAt: this.now() });
         } finally {
             this.givePrepareSlot();
         }
     }
 
+    /** Runs a step and records its time (and whether it threw, or `failed` says it failed) in `steps`. */
+    private stepTimer(steps: SandboxStartupStep[]) {
+        const timed = async <T,>(step: SandboxStartupStepName, repo: string | undefined, run: () => Promise<T>, failed: (value: T) => boolean = () => false): Promise<T> => {
+            const t0 = this.clock();
+            const entry = (bad: boolean): SandboxStartupStep => ({ step, ...(repo ? { repo } : {}), ms: Math.max(0, this.clock() - t0), ...(bad ? { failed: true } : {}) });
+            try {
+                const value = await run();
+                steps.push(entry(failed(value)));
+                return value;
+            } catch (error) {
+                steps.push(entry(true));
+                throw error;
+            }
+        };
+        return timed;
+    }
+
     /** Copy the repo's ignored files in, then run its setup command. Failures are recorded, not thrown. */
-    private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo): Promise<SandboxRepo> {
+    private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo, steps: SandboxStartupStep[] = []): Promise<SandboxRepo> {
+        const timed = this.stepTimer(steps);
         let next = repo;
         let copyError: string | undefined;
         if (planned.copy) {
+            const copy = planned.copy;
             try {
-                next = { ...next, copied: await this.copyIgnored(planned.copy, repo.path) };
+                next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path)) };
             } catch (error) {
                 copyError = `Copying ignored files failed: ${error instanceof Error ? error.message : String(error)}`;
             }
         }
         if (planned.setupCommand) {
-            const env = await this.options.setupEnv?.(sandbox).catch(() => undefined);
-            const result = await this.runSetup(planned.setupCommand, repo.path, env)
-                .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
+            const command = planned.setupCommand;
+            const result = await timed('setup', repo.name, async () => {
+                const env = await this.options.setupEnv?.(sandbox).catch(() => undefined);
+                return this.runSetup(command, repo.path, env)
+                    .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
+            }, run => !run.ok);
             const output = [copyError, result.output.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
-            next = { ...next, setup: { command: planned.setupCommand, ok: result.ok && !copyError, ...(output ? { output } : {}) } };
+            next = { ...next, setup: { command, ok: result.ok && !copyError, ...(output ? { output } : {}) } };
         } else if (copyError) {
             next = { ...next, setup: { command: '', ok: false, output: copyError } };
         }

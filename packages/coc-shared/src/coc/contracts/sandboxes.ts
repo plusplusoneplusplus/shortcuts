@@ -78,6 +78,32 @@ export interface SandboxFirstChat {
     state: 'pending' | 'started' | 'failed';
     processId?: string;
     error?: string;
+    /** When the host queued it (state `started`). */
+    queuedAt?: string;
+}
+
+/**
+ * A step of preparing a sandbox: `slot` waits for a free prepare slot, `clone`
+ * makes the shared bare repo (first use) and `fetch` updates it, `base`
+ * resolves the base commit and checkout size, `worktree` is `git worktree add`,
+ * `copy` brings in ignored files, `setup` runs the repo's setup command and
+ * `finish` is the host's own last step (Git credentials and the like).
+ */
+export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish';
+
+export interface SandboxStartupStep {
+    step: SandboxStartupStepName;
+    /** Repo folder name; absent for sandbox-wide steps. */
+    repo?: string;
+    ms: number;
+    failed?: boolean;
+}
+
+/** How long a sandbox took to get ready, step by step (measured on its host). */
+export interface SandboxStartup {
+    steps: SandboxStartupStep[];
+    /** From the create request to `ready` or `failed`; absent while preparing. */
+    totalMs?: number;
 }
 
 /** A repo a sandbox can add on demand: checked out on the sandbox's branch when asked. */
@@ -232,6 +258,8 @@ export interface SandboxChat {
     usageLimitProvider?: string;
     /** Artifacts the chat saved (write_artifact), newest first. */
     artifacts?: SandboxChatArtifact[];
+    /** When its first run started (the chat's record is made then). */
+    startedAt?: string;
 }
 
 /** An artifact a sandbox chat saved, for its thread row's outputs. */
@@ -297,6 +325,8 @@ export interface SandboxInfo {
     local?: boolean;
     /** The host environment the sandbox uses (see `CreateSandboxRequest.environmentId`). */
     environmentId?: string;
+    /** Preparation timings (kept since Dec 2026; absent on older sandboxes). */
+    startup?: SandboxStartup;
 }
 
 export interface SandboxCapabilities {
@@ -394,6 +424,8 @@ export interface SandboxOverviewRow {
     activityAt: string;
     parkedAt?: string;
     error?: string;
+    /** Preparation timings, when kept. */
+    startup?: SandboxStartup;
 }
 
 /** `GET /api/sandboxes/overview`: every sandbox on this machine, newest activity first. Answers with hosting off. */
@@ -513,6 +545,14 @@ export interface RemoteProjectChat {
     parentProcessId?: string;
     /** Whether the thread's results go back to `parentProcessId` (threads started by a chat only). */
     report?: RemoteProjectChatReport;
+    /** Its sandbox's preparation timings, from the host's listing. */
+    startup?: SandboxStartup;
+    /** How long recording the thread took (making its sandbox record on the host), in ms. */
+    recordMs?: number;
+    /** When its first message was queued in the ready sandbox. */
+    chatQueuedAt?: string;
+    /** When its chat's first run started. */
+    chatStartedAt?: string;
 }
 
 export interface StartRemoteProjectChatRequest {
