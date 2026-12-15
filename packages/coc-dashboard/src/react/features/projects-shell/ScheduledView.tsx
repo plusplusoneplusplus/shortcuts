@@ -13,6 +13,7 @@
  * editing stays in the classic look.
  */
 
+import { useProjectListStatus } from './ProjectListStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -186,6 +187,11 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
     targets?: readonly ScheduleTarget[];
 }) {
     const [creating, setCreating] = useState(false);
+    const list = useProjectListStatus();
+    const noTargetsReason = targets.length > 0 ? undefined
+        : list.state === 'loading' ? 'Projects are still loading'
+            : list.state === 'error' ? 'Projects did not load; try again from the sidebar'
+                : 'Add a project or repo first';
     const [scheduleReads, setScheduleReads] = useState<SourceReads<ListedSchedule> | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -277,7 +283,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                 <div className="flex items-center justify-between gap-3 min-h-[36px]">
                     <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
                     {!creating && (
-                        <button type="button" disabled={targets.length === 0} title={targets.length === 0 ? 'Add a project or repo first' : undefined}
+                        <button type="button" disabled={targets.length === 0} title={noTargetsReason}
                             onClick={() => { setCreating(true); setNotice(null); }}
                             className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
                             New schedule

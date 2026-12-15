@@ -747,6 +747,30 @@ describe('ReposContext', () => {
         });
     });
 
+    it('keeps the last good list when a later refresh fails and only flags the error', async () => {
+        repositoryServiceMocks.listWorkspaces
+            .mockResolvedValueOnce([makeWorkspace('ws-1', 'Repo One')])
+            .mockRejectedValueOnce(new Error('Network fail'));
+        function ErrorFlag() {
+            const { loadError } = useRepos();
+            return <span data-testid="load-error">{String(loadError)}</span>;
+        }
+        render(
+            <Wrapper>
+                <ReposProvider>
+                    <ReposConsumer />
+                    <ErrorFlag />
+                </ReposProvider>
+            </Wrapper>
+        );
+        await waitFor(() => expect(screen.getByTestId('repo-ws-1')).toBeTruthy());
+        expect(screen.getByTestId('load-error').textContent).toBe('false');
+
+        act(() => emitServerChange('repos', ['ws-2'], [], ''));
+        await waitFor(() => expect(screen.getByTestId('load-error').textContent).toBe('true'));
+        expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+    });
+
     it('excludes virtual workspaces from repo list', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce(makeWorkspacesResponse([
                 makeWorkspace('real-ws'),

@@ -3,6 +3,7 @@
  * Claude app's Projects page, with a button to create one.
  */
 
+import { ProjectListProblem } from './ProjectListStatus';
 import { useMemo, useState } from 'react';
 import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
 import { ProjectIcon } from './projectAppearance';
@@ -50,7 +51,7 @@ function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
     );
 }
 
-export function ProjectsListView({ projectSections, statuses, onNewProject, onRetry, loading = false }: {
+export function ProjectsListView({ projectSections, statuses, onNewProject, onRetry, loading = false, loadError = false }: {
     projectSections: ProjectSection[];
     /** Each project's status by selection id, from data the shell already reads. Missing projects show no status line. */
     statuses?: ReadonlyMap<string, ProjectStatus>;
@@ -59,6 +60,8 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
     onRetry?: () => void | Promise<void>;
     /** True until the first project list arrives; keeps "No projects yet" from flashing. */
     loading?: boolean;
+    /** True when the project list could not be loaded; shows the error instead of "No projects yet". */
+    loadError?: boolean;
 }) {
     const [query, setQuery] = useState('');
     const sections = useMemo(() => filterProjectSections(projectSections, query), [projectSections, query]);
@@ -82,7 +85,8 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 )}
                 {total === 0 && loading && <div className="text-[13px] text-[#616161]" data-testid="projects-list-loading">Loading…</div>}
-                {(total === 0 && !loading && !hasErrors) || (total > 0 && sections.length === 0) ? (
+                {total === 0 && !loading && loadError && <ProjectListProblem state="error" retry={onRetry ? () => { void onRetry(); } : undefined} className="text-[13px] text-[#b3261e]" />}
+                {(total === 0 && !loading && !loadError && !hasErrors) || (total > 0 && sections.length === 0) ? (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
                         {total > 0 ? 'No projects match.' : 'No projects yet. Create one, then attach the repos and folders it works on.'}
                     </div>
