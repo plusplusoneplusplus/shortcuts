@@ -78,7 +78,7 @@ record looks like:
 ## CommentService
 
 Task, diff, note and artifact comments are served by the Connect
-`CommentService` (see [rest-api.md](rest-api.md#comments)); the dashboard calls
+`CommentService` (see [rest-api.md](rest-api.md#services)); the dashboard calls
 it through `commentsApi(client)` (`src/react/api/comments.ts`). Kinds plug in
 through `CommentKindHandler` in `server/comments/comment-ops.ts` by reading and
 writing a target's comment list; `createCommentOps` owns validation, CRUD,
