@@ -25,7 +25,7 @@ import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
 import { createExtensionSessionTools } from '../llm-tools/extension-session-tools';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -332,7 +332,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     if (toolBundle.tools.some(tool => tool.name === 'browser') && input.processId) {
         const processId = input.processId;
         browserPrompt = await processOperationAdmission.runExclusive(processId, async () => {
-            const process = await input.store.getProcess(processId, input.workspaceId);
+            const process = await getProcessInfo(input.store, processId, input.workspaceId);
             const activated = input.browserActivation ?? /(?:^|\s)\/browser(?=\s|$)/i.test(input.query ?? '');
             if (activated && process && process.metadata?.browserMode !== true) {
                 await input.store.updateProcess(processId, {

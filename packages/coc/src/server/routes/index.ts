@@ -68,6 +68,7 @@ import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-servi
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
+import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import type { FileServiceDeps } from '../rpc/file-service';
@@ -200,6 +201,8 @@ export interface RegisterRoutesOptions {
     store: ProcessStore;
     /** Server-wide owner for background timers (Sentinel schedules, idle dreams, ...). */
     backgroundScheduler: BackgroundScheduler;
+    /** Change signals for dashboards' `changes` streams (absent in some tests). */
+    changeFeed?: ChangeFeed;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
@@ -1474,6 +1477,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // several close together as one message (one reply).
             reportRun: threadRunReporter,
             endReportPass: running => threadRunReporter.endPass(running),
+            // A new thread lists at once (preparing), not only when its chat starts.
+            onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.

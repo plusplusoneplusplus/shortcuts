@@ -636,7 +636,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.debug(LogCategory.AI, `[QueueExecutor] Follow-up task ${task.id} completed in ${duration}ms`);
                 // Follow-up execution persists failures without throwing; only a
                 // completed response is eligible for the post-response hook.
-                const followUpProcess = await this.store.getProcess(followUpPayload.processId!);
+                // Header only: reconcileRalphGoal reads the turns itself, and only for Ralph grilling chats.
+                const followUpProcess = await getProcessInfo(this.store, followUpPayload.processId!);
                 if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
                     && (await getProcessInfo(this.store, followUpPayload.processId!))?.status === 'completed';
@@ -1081,7 +1082,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
                 turnSaved = true;
 
-                const currentProc = await this.store.getProcess(
+                const currentProc = await getProcessInfo(
+                    this.store,
                     processId,
                     (task.payload as any)?.workspaceId as string | undefined,
                 );

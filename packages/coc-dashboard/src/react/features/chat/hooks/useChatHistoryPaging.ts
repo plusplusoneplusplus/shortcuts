@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 import type { CocClient } from '../../../api/coc-client';
+import { releaseBackgroundReads } from '../../../api/backgroundReads';
 import type { ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { chatReads } from '../../../api/chatReads';
@@ -173,6 +174,7 @@ export function useChatHistoryPaging({
             throw error;
         } finally {
             requests.current.delete(controller);
+            releaseBackgroundReads();
         }
         if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
         if (enabled && data.history && data.process) {

@@ -886,8 +886,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
+    // Change signals for the watch streams and the EventService `changes` target.
+    const changeFeed = new ServerChangeFeed();
     const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
@@ -979,8 +981,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         enabled: teamsMessagesEnabled,
     });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
-    // Change signals for the watch streams and the EventService `changes` target.
-    const changeFeed = new ServerChangeFeed();
     let tailnet: TailnetListener | undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.

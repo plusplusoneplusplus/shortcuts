@@ -11,7 +11,7 @@
  * (which is transient and shown to the person who typed it) this is persisted.
  */
 
-import type { GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type GenericProcessMetadata, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { DangerousCommandDecisionRecord } from './dangerous-command-guard-wiring';
 
@@ -62,7 +62,7 @@ export function recordDangerousCommandDecision(
     const next = previous
         .catch(() => undefined)
         .then(async () => {
-            const proc = await store.getProcess(processId);
+            const proc = await getProcessInfo(store, processId);
             if (!proc) return;
             const decisions = [...readDangerousCommandAudit(proc.metadata), record].slice(
                 -DANGEROUS_COMMAND_AUDIT_LIMIT,

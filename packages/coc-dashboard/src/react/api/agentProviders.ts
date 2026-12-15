@@ -9,6 +9,7 @@ import { ExtensionKind, type EffortTier, type Extension } from '@plusplusoneplus
 import type { CocClient } from './coc-client';
 import type { AgentProviderStatus, AgentProvidersResponse, ModelQueryRequest, ProviderEffortTiersResponse, ProviderInstallStatus, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { afterOpenChat } from './backgroundReads';
 import { call, getAgentProvider, updateAgentProvider, type ProviderRpcTarget } from './providerModels';
 
 export interface ProviderInstallStatusResponse {
@@ -78,7 +79,7 @@ export function agentProvidersApi(client: Pick<CocClient, 'options'>): AgentProv
     });
     return {
         async list() {
-            return { providers: (await statuses()).map(toProviderStatus) };
+            return afterOpenChat(async () => ({ providers: (await statuses()).map(toProviderStatus) }));
         },
 
         async sdkAvailability() {

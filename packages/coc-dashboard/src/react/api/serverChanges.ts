@@ -33,7 +33,7 @@ const UNSUPPORTED = new Set(['unimplemented', 'invalid_argument']);
 
 interface Feed {
     listeners: Set<Listener>;
-    connectListeners: Set<() => void>;
+    connectListeners: Set<(reconnect: boolean) => void>;
     live: boolean;
     /** The stream has been listening before: a later `synced` is a reconnect. */
     everSynced?: boolean;
@@ -75,7 +75,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
                         invalidateRpcReads();
-                        for (const listener of [...feed.connectListeners]) listener();
+                        for (const listener of [...feed.connectListeners]) listener(true);
                         for (const topic of CHANGE_TOPICS) {
                             for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
                         }
@@ -87,9 +87,10 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
                         // The first connect follows reads made seconds ago; a reconnect follows unsignalled changes.
-                        if (feed.everSynced) invalidateRpcReads();
+                        const reconnect = feed.everSynced === true;
+                        if (reconnect) invalidateRpcReads();
                         feed.everSynced = true;
-                        for (const listener of [...feed.connectListeners]) listener();
+                        for (const listener of [...feed.connectListeners]) listener(reconnect);
                     } else if (event.case === 'changed') {
                         const topic = event.value.topic as ChangeTopic;
                         const change = { workspaceIds: event.value.workspaceIds, ids: event.value.ids };
@@ -125,10 +126,14 @@ function join(client: CocClient, add: (feed: Feed) => () => void): () => void {
     const remove = add(current);
     return () => {
         remove();
-        if (current.listeners.size === 0 && current.connectListeners.size === 0 && feeds.get(key) === current) {
-            feeds.delete(key);
-            current.stop?.();
-        }
+        // A view that swaps its subscriptions (unsubscribe, then subscribe in the same
+        // commit) keeps the stream instead of closing and reopening it.
+        queueMicrotask(() => {
+            if (current.listeners.size === 0 && current.connectListeners.size === 0 && feeds.get(key) === current) {
+                feeds.delete(key);
+                current.stop?.();
+            }
+        });
     };
 }
 
@@ -148,9 +153,10 @@ export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, li
 /**
  * Call `listener` each time the client's server stream (re)connects and is
  * listening: changes made while it was down were never signalled, so views
- * re-read then. Keeps the stream open like a topic listener.
+ * re-read then. `reconnect` is false for the stream's first connect, which
+ * follows reads made just before. Keeps the stream open like a topic listener.
  */
-export function subscribeServerConnected(client: CocClient, listener: () => void): () => void {
+export function subscribeServerConnected(client: CocClient, listener: (reconnect: boolean) => void): () => void {
     return join(client, feed => {
         feed.connectListeners.add(listener);
         return () => { feed.connectListeners.delete(listener); };
