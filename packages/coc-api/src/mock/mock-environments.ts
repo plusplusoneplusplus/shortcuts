@@ -1,7 +1,7 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { EnvironmentService, SavedEnvironmentSchema, type SavedEnvironment } from '../gen/coc/v1/environment_pb';
+import { SavedEnvironmentSchema, type ProjectService, type SavedEnvironment } from '../gen/coc/v1/project_pb';
 
 export function defaultMockEnvironments(): SavedEnvironment[] {
     return [create(SavedEnvironmentSchema, {
@@ -13,7 +13,11 @@ export function defaultMockEnvironments(): SavedEnvironment[] {
 }
 
 /** In memory; secret values are kept only as names, like the real server never returns them. */
-export function createMockEnvironmentService(environments: SavedEnvironment[]): ServiceImpl<typeof EnvironmentService> {
+type EnvironmentMethods = Pick<ServiceImpl<typeof ProjectService>,
+    'listSavedEnvironments' | 'createSavedEnvironment' | 'updateSavedEnvironment' | 'deleteSavedEnvironment'>;
+
+/** ProjectService's saved-environment methods. */
+export function createMockEnvironments(environments: SavedEnvironment[]): EnvironmentMethods {
     let next = 1;
     const find = (id: string) => {
         const found = environments.find(e => e.id === id);

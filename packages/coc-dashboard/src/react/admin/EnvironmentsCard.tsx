@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { EnvironmentService, type SavedEnvironment } from '@plusplusoneplusplus/coc-api';
+import { ProjectService, type SavedEnvironment } from '@plusplusoneplusplus/coc-api';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { createRpcClient } from '../api/rpc';
@@ -151,7 +151,7 @@ function EnvironmentEditor({ initial, busy, onSave, onCancel, onDelete }: {
  */
 export function EnvironmentsCard() {
     const server = useAdminServer();
-    const environments = useMemo(() => createRpcClient(EnvironmentService, server), [server]);
+    const environments = useMemo(() => createRpcClient(ProjectService, server), [server]);
     const [rows, setRows] = useState<SavedEnvironment[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<string | 'new' | null>(null);

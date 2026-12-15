@@ -21,7 +21,6 @@ import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { registerCommentService } from './comment-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerDocumentService, type DocumentServiceDeps } from './document-service';
-import { registerEnvironmentService } from './environment-service';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
@@ -107,12 +106,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         canvasExtensions: ctx.canvasExtensions,
         notes: ctx.notes,
         remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
-    });
-
-    registerEnvironmentService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        onProjectChanged: deps.projects.onProjectChanged,
     });
 
     registerExtensionService(router, {
