@@ -10,6 +10,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { safeRm } from '../helpers/safe-rm';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode, uniqueLabel } from './helpers';
 
@@ -22,7 +23,7 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
     });
     afterAll(async () => {
         await t?.close();
-        if (dir) {fs.rmSync(dir, { recursive: true, force: true });}
+        if (dir) {await safeRm(dir);}
     });
 
     const client = () => t.client(ProjectService);

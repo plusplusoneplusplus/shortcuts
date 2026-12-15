@@ -14,6 +14,7 @@ import { GitService, SettingScopeKind, SettingService, createCocClient, createCo
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import { workspaceRequest } from '../helpers/workspace-rpc-request';
+import { safeRm } from '../helpers/safe-rm';
 import type { ExecutionServer } from '../../src/server/types';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
 import { DEFAULT_AUTOCOMMIT_INTERVAL_MS } from '../../src/server/notes/git/notes-git-timer-manager';
@@ -34,8 +35,9 @@ describe('notes auto-commit over RPC', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
-        fs.rmSync(workspaceDir, { recursive: true, force: true });
+        // Windows can still hold git handles from the last interval commit.
+        await safeRm(dataDir);
+        await safeRm(workspaceDir);
     });
 
     async function start() {
