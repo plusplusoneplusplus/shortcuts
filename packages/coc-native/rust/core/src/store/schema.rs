@@ -11,7 +11,7 @@ use super::search_index;
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
 /// The schema every database is stamped with after [`initialize`].
-pub const SCHEMA_VERSION: i64 = 45;
+pub const SCHEMA_VERSION: i64 = 46;
 
 /// Oldest schema this build upgrades: databases written by CoC releases from
 /// 1 October 2026 (v3.5.x) onward. Older steps were squashed into the CREATE
@@ -119,8 +119,9 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     ensure_column(database, "schedule_runs", "summary", "TEXT")?;
 
     // Before v44 the search triggers indexed the hidden blocks of user turns;
-    // before v45, the instructions and raw JSON of thread result turns.
-    if version_before < 45 {
+    // before v45, the instructions and raw JSON of thread result turns;
+    // before v46, the <coc-ask-user-resume> block.
+    if version_before < 46 {
         database.exec(search_index::DROP_RAW_CONTENT_TRIGGERS)?;
     }
     for statement in [
@@ -171,7 +172,7 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     if version_before < 43 {
         database.exec(sql::MOVE_PROCESS_RESULTS)?;
     }
-    if version_before < 44 {
+    if version_before < 46 {
         database.exec(&search_index::reindex_user_turns_with_injected_blocks())?;
     }
     if version_before < 45 {

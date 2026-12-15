@@ -392,3 +392,66 @@ fn upgrading_from_v43_strips_blocks_and_reindexes_thread_results_together() {
         ]
     );
 }
+
+// The user turn that delivers an ask_user answer sent after the asking turn
+// ended (`buildAskUserResumeMessage` in coc `server/llm-tools/ask-user-resume.ts`).
+// Only the questions and answers are indexed, never the server's instructions.
+const ASK_USER_RESUME: &str = "<coc-ask-user-resume>\n\
+Your earlier turn ended (or the server restarted) before the user answered the questions you asked via \
+the ask_user tool. Their answers follow this block.\n\
+</coc-ask-user-resume>\n\n\
+1. Question: \"Which DB?\"\n   Answer: postgres";
+
+#[test]
+fn ask_user_resume_turns_index_only_the_questions_and_answers() {
+    let directory = tempdir().unwrap();
+    let database = open(&directory);
+    add_turn(&database, 0, "user", ASK_USER_RESUME);
+    add_turn(
+        &database,
+        1,
+        "user",
+        "Why does <coc-ask-user-resume>restarted</coc-ask-user-resume> show?",
+    );
+
+    assert_eq!(
+        indexed(&database)[0],
+        Value::Text("1. Question: \"Which DB?\"\n   Answer: postgres".into())
+    );
+    assert_eq!(search(&database, "postgres").len(), 1);
+    assert_eq!(
+        search(&database, "restarted").iter().map(|hit| hit.0).collect::<Vec<_>>(),
+        vec![1],
+        "a quoted block in the user's own text stays"
+    );
+}
+
+#[test]
+fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
+    let directory = tempdir().unwrap();
+    let database = open(&directory);
+    // A v45 database: its triggers kept the <coc-ask-user-resume> block.
+    database
+        .exec(
+            "DROP TRIGGER conversation_search_ai;
+             DROP TRIGGER conversation_search_au;
+             CREATE TRIGGER conversation_search_ai AFTER INSERT ON conversation_turns BEGIN
+                 INSERT INTO conversation_search(rowid, content) VALUES (new.id, trim(new.content));
+             END;
+             PRAGMA user_version = 45;",
+        )
+        .unwrap();
+    add_turn(&database, 0, "user", ASK_USER_RESUME);
+    add_turn(&database, 1, "assistant", "The server restarted earlier.");
+    assert_eq!(search(&database, "restarted").len(), 2);
+
+    schema::initialize(&database).unwrap();
+
+    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
+    assert_eq!(search(&database, "restarted").iter().map(|hit| hit.0).collect::<Vec<_>>(), vec![1]);
+    assert_eq!(search(&database, "postgres").len(), 1);
+
+    add_turn(&database, 2, "user", &ASK_USER_RESUME.replace("postgres", "sqlite"));
+    assert_eq!(search(&database, "sqlite").len(), 1);
+    assert_eq!(search(&database, "restarted").len(), 1);
+}

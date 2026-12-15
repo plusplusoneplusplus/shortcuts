@@ -12,6 +12,7 @@ import { readRestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     classifyRestartIntent,
     clearRestartIntent,
+    clearStaleRestartError,
     collectRestartIntentRuns,
     readRestartIntent,
     recordRestartIntent,
@@ -22,6 +23,7 @@ import {
 import { sweepOrphanedRunningProcesses } from '../../src/server/processes/finalize-orphaned-turn';
 import { MAX_RESTART_RESUMES, RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
 import type { WakeupEnqueueOptions } from '../../src/server/cron/enqueue-wakeup';
+import { toProcessSummary } from '../../src/server/streaming/websocket';
 
 const SHUTDOWN = Date.parse('2026-12-14T21:48:54.000Z');
 const SANDBOX_WS = 'sandbox-sb1';
@@ -69,6 +71,60 @@ describe('restart intent', () => {
     afterEach(() => {
         store.close();
         fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    describe('clearStaleRestartError', () => {
+        it('clears only a restart-interrupted error', () => {
+            expect(clearStaleRestartError(RESTART_INTERRUPTED_ERROR)).toEqual({ error: null });
+            expect(clearStaleRestartError(`${RESTART_INTERRUPTED_ERROR} (Claude Code process exited with code 143)`)).toEqual({ error: null });
+            expect(clearStaleRestartError('Claude Code process exited with code 1')).toEqual({});
+            expect(clearStaleRestartError(undefined)).toEqual({});
+            expect(clearStaleRestartError(null)).toEqual({});
+        });
+
+        /** What the follow-up executor writes when a turn completes. */
+        async function completeTurn(id: string): Promise<void> {
+            await store.appendConversationTurn(id, turnIndex => ({
+                role: 'assistant', content: 'done', timestamp: new Date(), turnIndex, timeline: [],
+            }), { additionalUpdates: current => ({ status: 'completed', endTime: new Date(), ...clearStaleRestartError(current.error) }) });
+        }
+
+        it('drops the stale restart error from the store and the API summary once a resumed turn completes', async () => {
+            // queue_1797302727379-e5uka48: resumed after a restart, completed, yet still showed the error.
+            await store.addProcess(chat('queue_resumed'));
+            const intent = writeRestartIntent(dir, 'restart', [{ processId: 'queue_resumed', taskId: 'resumed', interruptedAt: new Date(SHUTDOWN).toISOString() }], SHUTDOWN)!;
+            await classifyRestartIntent(intent, { store, workspaceExists: () => true });
+            expect((await store.getProcess('queue_resumed'))?.error).toMatch(/^Interrupted by server restart/);
+
+            await store.updateProcess('queue_resumed', { status: 'running' });
+            const events: AIProcess[] = [];
+            store.onProcessChange = event => { if (event.type === 'process-updated' && event.process) events.push(event.process); };
+            await completeTurn('queue_resumed');
+            store.onProcessChange = undefined;
+
+            // The live event (header row only) is what the dashboard merges: it must carry no error.
+            const live = events.at(-1)!;
+            expect(live.status).toBe('completed');
+            expect(live.error).toBeUndefined();
+            expect(toProcessSummary(live).error).toBeUndefined();
+
+            // A fresh store reads what was persisted.
+            const reopened = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+            try {
+                const proc = await reopened.getProcess('queue_resumed');
+                expect(proc?.status).toBe('completed');
+                expect(proc?.error).toBeUndefined();
+                expect(toProcessSummary(proc!).error).toBeUndefined();
+            } finally {
+                reopened.close();
+            }
+        });
+
+        it('keeps any other error on completion', async () => {
+            await store.addProcess(chat('queue_other', { error: 'Claude Code process exited with code 1' }));
+            await completeTurn('queue_other');
+            expect((await store.getProcess('queue_other'))?.error).toBe('Claude Code process exited with code 1');
+        });
     });
 
     describe('collectRestartIntentRuns', () => {
