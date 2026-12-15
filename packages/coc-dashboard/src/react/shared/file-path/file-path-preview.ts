@@ -480,6 +480,8 @@ function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | 
     if (!link.closest('.chat-message')) return null;
     // File-path spans keep their existing rich preview tooltip.
     if (link.classList.contains('file-path-link') || link.hasAttribute('data-full-path')) return null;
+    // Links with their own hover card (PR chips) already show where they go.
+    if (link.hasAttribute('data-hover-card')) return null;
     const href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#')) return null;
     return link;
