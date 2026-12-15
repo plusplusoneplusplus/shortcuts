@@ -44,6 +44,7 @@ import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplus
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
+import { isOrchestratorMetadata } from '../processes/relay-sender';
 import { resolveContinuationMode } from './continuation-mode';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -321,6 +322,15 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
         })();
 
+        // An orchestrator pins its warm client (no idle TTL), so the provider it
+        // just left would otherwise keep a live client forever. Best-effort.
+        if (continuation.providerChanged && isOrchestratorMetadata(process)) {
+            try {
+                void this.getAiServiceForProvider(activeBinding.provider as ChatProvider)
+                    .evictWarm?.({ warmKey: processId })?.catch(() => undefined);
+            } catch { /* source provider disabled: nothing warm to release */ }
+        }
+
         const workingDirectory = process.workingDirectory || this.defaultWorkingDirectory;
 
         const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
@@ -413,6 +423,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 cutoffTurnIndex: options?.historyCutoffTurnIndex,
                 targetProvider: continuation.provider,
                 contextWindow: providerModel.model ? getModelContextWindow(providerModel.model) : undefined,
+                // Orchestrators carry the project's running record, so a
+                // provider switch hands over everything since the last summary.
+                extendedBudget: isOrchestratorMetadata(process),
             });
 
         // No `enqueuedAt`: a follow-up is dispatched directly, so there is no
