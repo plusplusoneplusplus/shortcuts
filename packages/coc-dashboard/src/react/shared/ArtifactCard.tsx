@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import type { ChatArtifactRef } from '../utils/conversationScan';
-import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
@@ -27,7 +27,7 @@ export function artifactKindLabel(kind: string): string {
 
 /** A function that opens an artifact in this chat's panel tab, or null when no panel shows the chat. */
 export function useOpenChatArtifact(workspaceId: string | undefined, chatId: string | undefined): ((ref: ChatArtifactRef) => void) | null {
-    const host = useUnifiedPanelHostForChat(chatId);
+    const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
     return useMemo(() => {
         if (host === null || !workspaceId) return null;
