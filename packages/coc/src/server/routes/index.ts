@@ -112,7 +112,7 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '../terminal/index';
-import { registerRemoteServerRoutes } from '../servers/remote-server-routes';
+import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
@@ -302,6 +302,7 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
+    remoteServers: RemoteServers;
     repoChatHistory: RepoChatHistoryOps;
     repoFiles: FileServiceDeps['repos'];
     stats: StatsOps;
@@ -652,7 +653,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServerRuntime = registerRemoteServerRoutes(routes, {
+    const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
@@ -666,6 +667,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         },
     });
+    const remoteServerRuntime = remoteServers.runtime;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const remoteReturn = new RemoteDelegationReturn({
@@ -1559,6 +1561,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ralphSessions,
             chatSettings,
             turnActions,
+            remoteServers,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,

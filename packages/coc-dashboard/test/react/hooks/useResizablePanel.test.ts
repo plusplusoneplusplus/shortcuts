@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useResizablePanel } from '../../../src/react/hooks/ui/useResizablePanel';
 
@@ -146,7 +146,7 @@ describe('useResizablePanel', () => {
             document.dispatchEvent(new MouseEvent('mouseup'));
         });
 
-        expect(localStorage.getItem(key)).toBe('350');
+        expect(localStorage.getItem(key)).toBe(String(Math.round(350 / 1024 * 1e5) / 1e5));
     });
 
     it('restores width from localStorage', () => {
@@ -184,7 +184,8 @@ describe('useResizablePanel', () => {
 
         rerender({ storageKey: emptyKey });
         await waitFor(() => expect(result.current.width).toBe(360));
-        expect(localStorage.getItem(secondKey)).toBe('420');
+        // Legacy px values are migrated to a fraction of the window width.
+        expect(localStorage.getItem(secondKey)).toBe(String(Math.round(420 / 1024 * 1e5) / 1e5));
     });
 
     it('ignores invalid localStorage values', () => {
@@ -280,7 +281,7 @@ describe('useResizablePanel', () => {
                 document.dispatchEvent(new MouseEvent('mouseup'));
             });
 
-            await waitFor(() => expect(localStorage.getItem(key)).toBe('450'));
+            await waitFor(() => expect(localStorage.getItem(key)).toBe(String(Math.round(450 / 1024 * 1e5) / 1e5)));
         });
     });
 
@@ -464,7 +465,7 @@ describe('useResizablePanel', () => {
             });
 
             expect(result.current.width).toBe(380);
-            expect(localStorage.getItem(key)).toBe('380');
+            expect(localStorage.getItem(key)).toBe(String(Math.round(380 / 768 * 1e5) / 1e5));
         });
     });
 
@@ -555,17 +556,127 @@ describe('useResizablePanel', () => {
             rerender({ max: 500 });
             act(() => { result.current.setSize(420); });
             expect(result.current.width).toBe(420);
-            expect(localStorage.getItem('set-size')).toBe('420');
+            expect(localStorage.getItem('set-size')).toBe(String(Math.round(420 / 1024 * 1e5) / 1e5));
             act(() => { result.current.setSize(9999); });
             expect(result.current.width).toBe(500);
-            expect(localStorage.getItem('set-size')).toBe('500');
+            expect(localStorage.getItem('set-size')).toBe(String(Math.round(500 / 1024 * 1e5) / 1e5));
         });
 
         it('re-enables persistence after applySize', () => {
             const { result } = renderHook(() => useResizablePanel({ storageKey: 'set-size-applied' }));
             act(() => { result.current.applySize(400); });
             act(() => { result.current.setSize(350); });
-            expect(localStorage.getItem('set-size-applied')).toBe('350');
+            expect(localStorage.getItem('set-size-applied')).toBe(String(Math.round(350 / 1024 * 1e5) / 1e5));
+        });
+    });
+
+    describe('proportional persistence (fraction of the reference size)', () => {
+        function resizeWindow(width: number, height = window.innerHeight) {
+            act(() => {
+                Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+                Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+                window.dispatchEvent(new Event('resize'));
+            });
+        }
+        let origW: number;
+        let origH: number;
+        beforeEach(() => {
+            origW = window.innerWidth;
+            origH = window.innerHeight;
+        });
+        afterEach(() => {
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+        });
+
+        function drag(result: { current: ReturnType<typeof useResizablePanel> }, from: number, to: number) {
+            act(() => {
+                result.current.handleMouseDown({ preventDefault: vi.fn(), clientX: from } as unknown as React.MouseEvent);
+            });
+            act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: to })); });
+            act(() => { document.dispatchEvent(new MouseEvent('mouseup')); });
+        }
+
+        it('stores a dragged width as a fraction of the window and scales it on window resize', () => {
+            resizeWindow(1000);
+            const { result } = renderHook(() =>
+                useResizablePanel({ initialWidth: 300, minWidth: 100, maxWidth: 2000, storageKey: 'pct' }),
+            );
+            drag(result, 300, 400);
+            expect(result.current.width).toBe(400);
+            expect(localStorage.getItem('pct')).toBe('0.4');
+
+            resizeWindow(2000);
+            expect(result.current.width).toBe(800);
+            resizeWindow(500);
+            expect(result.current.width).toBe(200);
+            // A window resize never rewrites the user's choice.
+            expect(localStorage.getItem('pct')).toBe('0.4');
+        });
+
+        it('keeps the stored fraction when a small window clamps the panel', () => {
+            resizeWindow(1000);
+            const { result } = renderHook(() =>
+                useResizablePanel({ initialWidth: 300, minWidth: 250, maxWidth: 2000, storageKey: 'pct-clamp' }),
+            );
+            drag(result, 300, 400);
+            resizeWindow(400); // 0.4 * 400 = 160 < min 250
+            expect(result.current.width).toBe(250);
+            resizeWindow(1500);
+            expect(result.current.width).toBe(600);
+            expect(localStorage.getItem('pct-clamp')).toBe('0.4');
+        });
+
+        it('migrates a legacy px value once, as a fraction of the current window', () => {
+            resizeWindow(1600);
+            localStorage.setItem('legacy', '480');
+            const { result } = renderHook(() =>
+                useResizablePanel({ initialWidth: 300, minWidth: 100, maxWidth: 2000, storageKey: 'legacy' }),
+            );
+            expect(result.current.width).toBe(480);
+            expect(localStorage.getItem('legacy')).toBe('0.3');
+            resizeWindow(800);
+            expect(result.current.width).toBe(240);
+        });
+
+        it('uses relativeTo as the reference when given', () => {
+            resizeWindow(1000);
+            const { result, rerender } = renderHook(
+                ({ row }) => useResizablePanel({
+                    direction: 'right', initialWidth: 300, minWidth: 100, maxWidth: 2000,
+                    storageKey: 'row', relativeTo: row,
+                }),
+                { initialProps: { row: 800 } },
+            );
+            // direction right: dragging left by 100 widens to 400.
+            drag(result, 500, 400);
+            expect(result.current.width).toBe(400);
+            expect(localStorage.getItem('row')).toBe('0.5');
+            rerender({ row: 1200 });
+            expect(result.current.width).toBe(600);
+        });
+
+        it('scales a vertical panel with the window height', () => {
+            resizeWindow(1000, 800);
+            localStorage.setItem('vert', '0.5');
+            const { result } = renderHook(() =>
+                useResizablePanel({ direction: 'top', initialWidth: 200, minWidth: 100, maxWidth: 2000, storageKey: 'vert' }),
+            );
+            expect(result.current.width).toBe(400);
+            resizeWindow(1000, 1000);
+            expect(result.current.width).toBe(500);
+        });
+
+        it('keeps an applySize default (not the constant) across a window resize', () => {
+            resizeWindow(1000);
+            const { result } = renderHook(() =>
+                useResizablePanel({ initialWidth: 300, minWidth: 100, maxWidth: 2000, storageKey: 'applied' }),
+            );
+            act(() => { result.current.applySize(520); });
+            expect(result.current.width).toBe(520);
+            resizeWindow(1200);
+            expect(result.current.width).toBe(520);
+            expect(localStorage.getItem('applied')).toBeNull();
         });
     });
 });

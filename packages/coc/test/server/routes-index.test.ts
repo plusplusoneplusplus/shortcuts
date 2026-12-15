@@ -739,8 +739,8 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
         // Logs
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(true);
-        // Remote servers
-        expect(patterns.some(p => p.includes('/api/servers'))).toBe(true);
+        // Remote servers are RPC-only (RemoteServerService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);
         // Terminal status
         expect(patterns.some(p => p.includes('/api/terminal/status'))).toBe(true);
         // Memory

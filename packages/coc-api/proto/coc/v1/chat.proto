@@ -654,6 +654,14 @@ message GetChatRequest {
   bool job_preview = 5;
   // CHAT_VIEW_FULL: read only this many latest turns for derived fields; 0 = all.
   int32 turns_limit = 6;
+  // For a chat in the queue: fill Chat.queue.images.
+  bool include_queue_images = 20;
+  // For a chat in the queue: fill Chat.queue.resolved_prompt.
+  bool include_resolved_prompt = 21;
+  // For a queue chat: fill Chat.queue with the whole task row (payload and
+  // config in details), rebuilt from the stored record once the queue no
+  // longer tracks it.
+  bool include_queue_task = 22;
 }
 
 message GetChatResponse {
@@ -677,6 +685,16 @@ message CreateChatRequest {
   ChatMode mode = 7;
   // Skills to use for this message (slash commands of kind SKILL), by name.
   repeated string skills = 8;
+  // Re-runs a failed or cancelled queued chat as a new chat from its first
+  // message and settings (the other fields are ignored). With
+  // model.provider set to another provider, restarts it there (plain Ask
+  // and Autopilot chats only; FailedPrecondition otherwise).
+  string retry_chat_id = 20;
+  // Starts an Ask chat in project_id (a workspace id) that summarizes these
+  // chats (1-20); text, when set, is the user's extra instructions.
+  repeated string summarize_chat_ids = 21;
+  // With summarize_chat_ids: the new chat inherits the commit chat lens.
+  bool lens_chat = 22;
 }
 
 message CreateChatResponse {

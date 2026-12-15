@@ -14,6 +14,7 @@ import { splitWorkspaceMobilePaneStorageKey } from '../../../src/react/features/
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { DOCK_MIN_CHAT_WIDTH, DOCK_MIN_WIDTH, RESIZE_HANDLE_TOTAL } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import { readWorkspaceLeftWidth } from '../../../src/react/features/repo-detail/WorkspaceLeftWidth';
+import { panelFraction } from '../../helpers/panelSize';
 
 function setInnerWidth(px: number) {
     Object.defineProperty(window, 'innerWidth', { value: px, writable: true, configurable: true });
@@ -170,8 +171,8 @@ describe('SplitWorkspacePanel', () => {
         });
 
         // Persisted under workspace-scoped keys — not global ones.
-        expect(localStorage.getItem(splitWorkspaceDividerStorageKey('ws-alpha'))).toBe('440');
-        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-alpha'))).toBe('500');
+        expect(localStorage.getItem(splitWorkspaceDividerStorageKey('ws-alpha'))).toBe(panelFraction(440, window.innerHeight));
+        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-alpha'))).toBe(panelFraction(500, window.innerWidth));
         // Keys are workspace-scoped: a different workspace has nothing stored.
         expect(localStorage.getItem(splitWorkspaceDividerStorageKey('ws-beta'))).toBeNull();
         expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-beta'))).toBeNull();
@@ -186,17 +187,14 @@ describe('SplitWorkspacePanel', () => {
     });
 
     it('clamps the left width to the viewport budget and restores persistence when widened', () => {
-        localStorage.setItem(splitWorkspaceWidthStorageKey('ws-budget'), '600');
+        // Stored as a share of the window: 45%.
+        localStorage.setItem(splitWorkspaceWidthStorageKey('ws-budget'), '0.45');
         setInnerWidth(1000);
         renderPanel('ws-budget');
 
-        const expectedNarrowWidth = 1000 - DOCK_MIN_CHAT_WIDTH - DOCK_MIN_WIDTH - RESIZE_HANDLE_TOTAL;
+        const expectedNarrowWidth = Math.min(450, 1000 - DOCK_MIN_CHAT_WIDTH - DOCK_MIN_WIDTH - RESIZE_HANDLE_TOTAL);
         expect(screen.getByTestId('split-workspace-left').style.width).toBe(`${expectedNarrowWidth}px`);
-        expect(screen.getByTestId('split-workspace-width-divider')).toHaveAttribute(
-            'aria-valuemax',
-            String(expectedNarrowWidth),
-        );
-        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-budget'))).toBe('600');
+        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-budget'))).toBe('0.45');
 
         act(() => {
             setInnerWidth(1400);
@@ -204,8 +202,17 @@ describe('SplitWorkspacePanel', () => {
             vi.advanceTimersByTime(150);
         });
 
-        expect(screen.getByTestId('split-workspace-left').style.width).toBe('600px');
-        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-budget'))).toBe('600');
+        // 45% of the wider window, still within the left column's max.
+        expect(screen.getByTestId('split-workspace-left').style.width).toBe('630px');
+        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-budget'))).toBe('0.45');
+    });
+
+    it('migrates a legacy px left width to a share of the window', () => {
+        localStorage.setItem(splitWorkspaceWidthStorageKey('ws-legacy'), '480');
+        setInnerWidth(1600);
+        renderPanel('ws-legacy');
+        expect(screen.getByTestId('split-workspace-left').style.width).toBe('480px');
+        expect(localStorage.getItem(splitWorkspaceWidthStorageKey('ws-legacy'))).toBe('0.3');
     });
 
     it('leaves the requested middle-pane budget at 1000px with default widths', () => {
@@ -955,7 +962,7 @@ describe('SplitWorkspacePanel collapsed rail — hover-to-peek', () => {
                 expect(document.querySelector('[data-resize-overlay]')).toBeNull();
                 act(() => { vi.advanceTimersByTime(300); });
                 expect(panel).not.toHaveClass('hidden');
-                expect(localStorage.getItem(splitWorkspaceDividerStorageKey(workspaceId))).toBe('430');
+                expect(localStorage.getItem(splitWorkspaceDividerStorageKey(workspaceId))).toBe(panelFraction(430, window.innerHeight));
                 expect(localStorage.getItem(splitWorkspaceLeftCollapsedStorageKey(workspaceId))).toBe('1');
                 expect(localStorage.getItem(splitWorkspaceDividerStorageKey('unrelated'))).toBeNull();
                 // Once released, ordinary hover dismissal still works.

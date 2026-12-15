@@ -1,20 +1,19 @@
 /**
  * POST /api/queue — Enqueue new task
- * POST /api/queue/:id/retry — Re-run a failed/cancelled task as a fresh copy
  * POST /api/queue/bulk — Bulk enqueue
- * POST /api/queue/summarize — Summarize conversations
- * GET  /api/queue/models — List available AI models
+ *
+ * Also builds the retry and summarize operations ChatService.CreateChat uses.
  */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getActiveModels, modelMetadataStore, sdkServiceRegistry, mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import { setStaticConfigCacheHeaders } from '../shared/router';
+import { QueueOpError } from '../queue/queue-ops';
 import {
     isWireAttachmentArray,
     processMessageAttachments,
@@ -48,7 +47,15 @@ function sendPrepareTaskError(res: Parameters<Route['handler']>[1], error: unkno
     sendError(res, 400, message);
 }
 
-export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteContext): void {
+/** Chat-creating queue operations behind ChatService.CreateChat. */
+export interface QueueEnqueueOps {
+    /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
+    retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
+    /** Enqueues an ask chat that summarizes up to 20 chats. */
+    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }>;
+}
+
+export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
     const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
 
@@ -79,50 +86,6 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
             );
         }
     };
-
-    // ------------------------------------------------------------------
-    // GET /api/queue/models — List available AI model IDs (provider-aware)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/queue/models',
-        handler: async (_req, res) => {
-            let resolution: ResolvedDefaultProviderResolution;
-            try {
-                resolution = await resolveDefaultProviderResolution(ctx);
-            } catch (err) {
-                return sendError(res, 500, err instanceof Error ? err.message : 'Failed to resolve default provider');
-            }
-            const activeProvider = resolution.provider;
-            // Static config — short-lived private cache (resolution succeeded; all
-            // branches below are 200s). Skipped on the 500 early-return above.
-            setStaticConfigCacheHeaders(res);
-            if (activeProvider === 'copilot') {
-                const live = modelMetadataStore.getCachedModels()
-                    .filter(m => m.policy?.state !== 'disabled');
-                const models = live.length > 0
-                    ? live.map(m => m.id)
-                    : getActiveModels().map(m => m.id);
-                sendJSON(res, 200, buildQueueModelsResponse(activeProvider, models, resolution));
-            } else {
-                const sdkService = sdkServiceRegistry.get(activeProvider);
-                if (!sdkService) {
-                    sendJSON(res, 200, buildQueueModelsResponse(activeProvider, [], resolution));
-                    return;
-                }
-                try {
-                    const providerModels = await sdkService.listModels();
-                    sendJSON(res, 200, buildQueueModelsResponse(
-                        activeProvider,
-                        providerModels.map((m: any) => m.id),
-                        resolution,
-                    ));
-                } catch {
-                    sendJSON(res, 200, buildQueueModelsResponse(activeProvider, [], resolution));
-                }
-            }
-        },
-    });
 
     // ------------------------------------------------------------------
     // POST /api/queue — Enqueue a new task
@@ -174,180 +137,164 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
     routes.push({ method: 'POST', pattern: '/api/queue', handler: enqueueHandler });
 
     // ------------------------------------------------------------------
-    // POST /api/queue/:id/retry — Re-run a failed/cancelled task
+    // retry — Re-run a failed/cancelled task (ChatService.CreateChat retry_chat_id)
     //
     // Re-enqueues a brand-new task from the original's preserved
     // payload/config rather than resuming, so it starts a fresh conversation.
-    // An optional `{ provider }` body restarts a chat on another provider
+    // An optional `provider` restarts a chat on another provider
     // (e.g. when the original provider ran out of quota): nothing is handed
     // over, only the original message is re-sent.
     // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/queue\/([^/]+)\/retry$/,
-        handler: async (req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-            // The route id may arrive as either a bare task id or the
-            // `queue_<taskId>` process id (activity-tab links use the latter).
-            const bareId = isQueueProcessId(id) ? toTaskId(id) : id;
+    const retry = async (id: string, body: Record<string, unknown> = {}): Promise<{ task: Record<string, unknown> }> => {
+        // The id may arrive as either a bare task id or the
+        // `queue_<taskId>` process id (activity-tab links use the latter).
+        const bareId = isQueueProcessId(id) ? toTaskId(id) : id;
 
-            let body: Record<string, unknown> = {};
+        if (body.provider !== undefined && body.provider !== null && !isChatProvider(body.provider)) {
+            throw new QueueOpError(400, `Invalid provider: must be one of ${[...VALID_CHAT_PROVIDERS].join(', ')}`);
+        }
+        const requestedProvider = isChatProvider(body.provider) ? body.provider : undefined;
+
+        const loadProcess = async (processOrTaskId: string) => store
+            ? (await store.getProcess(toQueueProcessId(processOrTaskId))) ?? (await store.getProcess(processOrTaskId))
+            : undefined;
+
+        // Resolve the original task: prefer the in-memory record (full
+        // payload/config preserved), then fall back to the persisted
+        // process (survives server restarts).
+        let source: Partial<QueuedTask> | undefined = bridge.findManagerForTask(bareId)?.getTask(bareId);
+        let sourceProcess = await loadProcess(bareId);
+        if (!source && sourceProcess) source = processToTaskDetail(sourceProcess);
+        if (!source) {
+            throw new QueueOpError(404, 'Task not found');
+        }
+
+        // A follow-up turn's failure restarts the chat's original task: its
+        // payload carries the first message and the chat's settings.
+        const followUpOf = (source.payload as Record<string, unknown> | undefined)?.processId;
+        if (typeof followUpOf === 'string' && followUpOf && followUpOf !== sourceProcess?.id) {
+            const rootId = isQueueProcessId(followUpOf) ? toTaskId(followUpOf) : followUpOf;
+            const rootProcess = await loadProcess(rootId);
+            const rootTask = bridge.findManagerForTask(rootId)?.getTask(rootId)
+                ?? (rootProcess ? processToTaskDetail(rootProcess) : undefined);
+            if (rootTask) {
+                source = { ...rootTask, status: source.status };
+                sourceProcess = rootProcess;
+            }
+        }
+
+        // Only terminal failed/cancelled chats can be retried — a running
+        // or queued task is still live and must not be duplicated. The
+        // persisted process status wins over a completed first-turn task,
+        // since a later follow-up turn may be the one that failed.
+        const processStatus = sourceProcess ? processToTaskDetail(sourceProcess).status : undefined;
+        const isTerminalFailure = (status: unknown) => status === 'failed' || status === 'cancelled';
+        const isLive = (status: unknown) => status === 'queued' || status === 'running';
+        if (isLive(source.status) || isLive(processStatus)
+            || (!isTerminalFailure(source.status) && !isTerminalFailure(processStatus))) {
+            throw new QueueOpError(409, `Cannot retry task in status '${processStatus ?? source.status}'; only failed or cancelled tasks can be retried`,
+            );
+        }
+
+        // Build a fresh task spec from the original. Strip:
+        //  - processId: so the retry starts a NEW conversation instead of
+        //    being treated as a follow-up to the failed process.
+        //  - imageTempDir / attachments / fileAttachmentMeta: these point at
+        //    temp files from the original enqueue that may have been cleaned
+        //    up. payload.images (self-contained data URLs) and payload.prompt
+        //    (already includes any text-file content) are preserved.
+        const payload: Record<string, unknown> = { ...((source.payload as Record<string, unknown>) ?? {}) };
+        delete payload.processId;
+        delete payload.imageTempDir;
+        delete payload.attachments;
+        delete payload.fileAttachmentMeta;
+        // Records rebuilt from a persisted process carry no payload kind.
+        if (source.type === 'chat' && !payload.kind) payload.kind = 'chat';
+        const config: Record<string, unknown> = { ...((source.config as Record<string, unknown>) ?? {}) };
+
+        const sourceProvider = resolveChatProvider(payload.provider)
+            ?? resolveChatProvider(sourceProcess?.metadata?.provider);
+        const switchProvider = requestedProvider !== undefined && requestedProvider !== sourceProvider;
+        if (switchProvider) {
+            const unsupported = getRestartUnsupportedReason(source.type, payload);
+            if (unsupported) {
+                throw new QueueOpError(409, unsupported);
+            }
             try {
-                const parsed = await parseBody(req);
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
-            if (body.provider !== undefined && body.provider !== null && !isChatProvider(body.provider)) {
-                return sendError(res, 400, `Invalid provider: must be one of ${[...VALID_CHAT_PROVIDERS].join(', ')}`);
-            }
-            const requestedProvider = isChatProvider(body.provider) ? body.provider : undefined;
-
-            const loadProcess = async (processOrTaskId: string) => store
-                ? (await store.getProcess(toQueueProcessId(processOrTaskId))) ?? (await store.getProcess(processOrTaskId))
-                : undefined;
-
-            // Resolve the original task: prefer the in-memory record (full
-            // payload/config preserved), then fall back to the persisted
-            // process (survives server restarts).
-            let source: Partial<QueuedTask> | undefined = bridge.findManagerForTask(bareId)?.getTask(bareId);
-            let sourceProcess = await loadProcess(bareId);
-            if (!source && sourceProcess) source = processToTaskDetail(sourceProcess);
-            if (!source) {
-                return sendError(res, 404, 'Task not found');
-            }
-
-            // A follow-up turn's failure restarts the chat's original task: its
-            // payload carries the first message and the chat's settings.
-            const followUpOf = (source.payload as Record<string, unknown> | undefined)?.processId;
-            if (typeof followUpOf === 'string' && followUpOf && followUpOf !== sourceProcess?.id) {
-                const rootId = isQueueProcessId(followUpOf) ? toTaskId(followUpOf) : followUpOf;
-                const rootProcess = await loadProcess(rootId);
-                const rootTask = bridge.findManagerForTask(rootId)?.getTask(rootId)
-                    ?? (rootProcess ? processToTaskDetail(rootProcess) : undefined);
-                if (rootTask) {
-                    source = { ...rootTask, status: source.status };
-                    sourceProcess = rootProcess;
-                }
-            }
-
-            // Only terminal failed/cancelled chats can be retried — a running
-            // or queued task is still live and must not be duplicated. The
-            // persisted process status wins over a completed first-turn task,
-            // since a later follow-up turn may be the one that failed.
-            const processStatus = sourceProcess ? processToTaskDetail(sourceProcess).status : undefined;
-            const isTerminalFailure = (status: unknown) => status === 'failed' || status === 'cancelled';
-            const isLive = (status: unknown) => status === 'queued' || status === 'running';
-            if (isLive(source.status) || isLive(processStatus)
-                || (!isTerminalFailure(source.status) && !isTerminalFailure(processStatus))) {
-                return sendError(
-                    res,
-                    409,
-                    `Cannot retry task in status '${processStatus ?? source.status}'; only failed or cancelled tasks can be retried`,
-                );
-            }
-
-            // Build a fresh task spec from the original. Strip:
-            //  - processId: so the retry starts a NEW conversation instead of
-            //    being treated as a follow-up to the failed process.
-            //  - imageTempDir / attachments / fileAttachmentMeta: these point at
-            //    temp files from the original enqueue that may have been cleaned
-            //    up. payload.images (self-contained data URLs) and payload.prompt
-            //    (already includes any text-file content) are preserved.
-            const payload: Record<string, unknown> = { ...((source.payload as Record<string, unknown>) ?? {}) };
-            delete payload.processId;
-            delete payload.imageTempDir;
-            delete payload.attachments;
-            delete payload.fileAttachmentMeta;
-            // Records rebuilt from a persisted process carry no payload kind.
-            if (source.type === 'chat' && !payload.kind) payload.kind = 'chat';
-            const config: Record<string, unknown> = { ...((source.config as Record<string, unknown>) ?? {}) };
-
-            const sourceProvider = resolveChatProvider(payload.provider)
-                ?? resolveChatProvider(sourceProcess?.metadata?.provider);
-            const switchProvider = requestedProvider !== undefined && requestedProvider !== sourceProvider;
-            if (switchProvider) {
-                const unsupported = getRestartUnsupportedReason(source.type, payload);
-                if (unsupported) {
-                    return sendJSON(res, 409, { error: unsupported, code: 'RESTART_UNSUPPORTED' });
-                }
-                try {
-                    await ctx.validateProvider?.(requestedProvider);
-                } catch (err) {
-                    return sendError(res, 400, err instanceof Error ? err.message : `Provider '${requestedProvider}' is unavailable`);
-                }
-                // Model and effort belong to the old provider; drop them so model
-                // resolution falls through to the per-repo/global defaults for
-                // the new one. A recorded Auto routing result is stale too.
-                payload.provider = requestedProvider;
-                delete payload.model;
-                delete payload.reasoningEffort;
-                delete config.model;
-                delete config.reasoningEffort;
-                delete config.effortTier;
-                delete config.afterEffortTier;
-                delete config.customModelEffort;
-                const context = payload.context as Record<string, unknown> | undefined;
-                if (context && typeof context === 'object' && 'autoProviderRouting' in context) {
-                    const { autoProviderRouting: _stale, ...rest } = context;
-                    if (Object.keys(rest).length > 0) payload.context = rest;
-                    else delete payload.context;
-                }
-            }
-            const sourceProcessId = sourceProcess?.id ?? toQueueProcessId(String(source.id ?? bareId));
-            if (payload.kind === 'chat') payload.restartedFrom = sourceProcessId;
-
-            const taskSpec: Record<string, unknown> = {
-                type: source.type,
-                priority: source.priority ?? 'normal',
-                payload,
-                config,
-                displayName: source.displayName,
-            };
-            if (source.repoId) taskSpec.repoId = source.repoId;
-            if (source.folderPath) taskSpec.folderPath = source.folderPath;
-
-            const validation = validateAndParseTask(taskSpec);
-            if (!validation.valid) {
-                return sendError(res, 400, validation.error!);
-            }
-
-            try {
-                await prepareTaskForEnqueue(validation.input!, ctx);
+                await ctx.validateProvider?.(requestedProvider);
             } catch (err) {
-                sendPrepareTaskError(res, err);
-                return;
+                throw new QueueOpError(400, err instanceof Error ? err.message : `Provider '${requestedProvider}' is unavailable`);
             }
+            // Model and effort belong to the old provider; drop them so model
+            // resolution falls through to the per-repo/global defaults for
+            // the new one. A recorded Auto routing result is stale too.
+            payload.provider = requestedProvider;
+            delete payload.model;
+            delete payload.reasoningEffort;
+            delete config.model;
+            delete config.reasoningEffort;
+            delete config.effortTier;
+            delete config.afterEffortTier;
+            delete config.customModelEffort;
+            const context = payload.context as Record<string, unknown> | undefined;
+            if (context && typeof context === 'object' && 'autoProviderRouting' in context) {
+                const { autoProviderRouting: _stale, ...rest } = context;
+                if (Object.keys(rest).length > 0) payload.context = rest;
+                else delete payload.context;
+            }
+        }
+        const sourceProcessId = sourceProcess?.id ?? toQueueProcessId(String(source.id ?? bareId));
+        if (payload.kind === 'chat') payload.restartedFrom = sourceProcessId;
 
-            let taskId: string;
+        const taskSpec: Record<string, unknown> = {
+            type: source.type,
+            priority: source.priority ?? 'normal',
+            payload,
+            config,
+            displayName: source.displayName,
+        };
+        if (source.repoId) taskSpec.repoId = source.repoId;
+        if (source.folderPath) taskSpec.folderPath = source.folderPath;
+
+        const validation = validateAndParseTask(taskSpec);
+        if (!validation.valid) {
+            throw new QueueOpError(400, validation.error!);
+        }
+
+        try {
+            await prepareTaskForEnqueue(validation.input!, ctx);
+        } catch (err) {
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to prepare task');
+        }
+
+        let taskId: string;
+        try {
+            taskId = await enqueue(validation.input!);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Failed to enqueue retry task';
+            throw new QueueOpError(400, message);
+        }
+        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
+        const newProvider = resolveChatProvider((validation.input!.payload as Record<string, unknown>).provider);
+        process.stderr.write(`[Queue] retry source=${bareId} task=${taskId} provider=${newProvider ?? '-'}\n`);
+        maybeBindNoteChat(validation.input!, taskId);
+        if (store && sourceProcess && payload.kind === 'chat') {
             try {
-                taskId = await enqueue(validation.input!);
+                await store.updateProcess(sourceProcess.id, {
+                    metadata: {
+                        ...(sourceProcess.metadata ?? {}),
+                        restartedAs: {
+                            processId: toQueueProcessId(taskId),
+                            ...(newProvider ? { provider: newProvider } : {}),
+                        },
+                    } as any,
+                });
             } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to enqueue retry task';
-                return sendError(res, 400, message);
+                getLogger().warn(LogCategory.AI, `[Queue] Failed to record restart link on ${sourceProcess.id}: ${err instanceof Error ? err.message : String(err)}`);
             }
-            const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-            const newProvider = resolveChatProvider((validation.input!.payload as Record<string, unknown>).provider);
-            process.stderr.write(`[Queue] retry source=${bareId} task=${taskId} provider=${newProvider ?? '-'}\n`);
-            maybeBindNoteChat(validation.input!, taskId);
-            if (store && sourceProcess && payload.kind === 'chat') {
-                try {
-                    await store.updateProcess(sourceProcess.id, {
-                        metadata: {
-                            ...(sourceProcess.metadata ?? {}),
-                            restartedAs: {
-                                processId: toQueueProcessId(taskId),
-                                ...(newProvider ? { provider: newProvider } : {}),
-                            },
-                        } as any,
-                    });
-                } catch (err) {
-                    getLogger().warn(LogCategory.AI, `[Queue] Failed to record restart link on ${sourceProcess.id}: ${err instanceof Error ? err.message : String(err)}`);
-                }
-            }
-            sendJSON(res, 201, { task: task ? serializeTask(task) : { id: taskId } });
-        },
-    });
+        }
+        return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
+    };
 
     // ------------------------------------------------------------------
     // POST /api/queue/bulk — Enqueue multiple tasks atomically
@@ -445,96 +392,89 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
     });
 
     // ------------------------------------------------------------------
-    // POST /api/queue/summarize — Summarize multiple conversations
+    // summarize — Summarize multiple conversations into a new ask chat
+    // (ChatService.CreateChat summarize_chat_ids)
     // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: '/api/queue/summarize',
-        handler: async (req, res) => {
-            if (!store) {
-                return sendError(res, 500, 'Process store not available');
-            }
+    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }> => {
+        if (!store) {
+            throw new QueueOpError(500, 'Process store not available');
+        }
 
-            let body: any;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
 
-            if (!Array.isArray(body.processIds)) {
-                return sendError(res, 400, 'Missing or invalid field: processIds (must be an array)');
-            }
-            if (body.processIds.length < 1) {
-                return sendError(res, 400, 'processIds must contain at least 1 item');
-            }
-            if (body.processIds.length > 20) {
-                return sendError(res, 400, 'processIds cannot exceed 20 items');
-            }
-            if (!body.processIds.every((id: any) => typeof id === 'string' && id.trim().length > 0)) {
-                return sendError(res, 400, 'Each processId must be a non-empty string');
-            }
+        if (!Array.isArray(body.processIds)) {
+            throw new QueueOpError(400, 'Missing or invalid field: processIds (must be an array)');
+        }
+        if (body.processIds.length < 1) {
+            throw new QueueOpError(400, 'processIds must contain at least 1 item');
+        }
+        if (body.processIds.length > 20) {
+            throw new QueueOpError(400, 'processIds cannot exceed 20 items');
+        }
+        if (!body.processIds.every((id: any) => typeof id === 'string' && id.trim().length > 0)) {
+            throw new QueueOpError(400, 'Each processId must be a non-empty string');
+        }
 
-            if (typeof body.workspaceId !== 'string' || !body.workspaceId.trim()) {
-                return sendError(res, 400, 'Missing required field: workspaceId');
+        if (typeof body.workspaceId !== 'string' || !body.workspaceId.trim()) {
+            throw new QueueOpError(400, 'Missing required field: workspaceId');
+        }
+
+        const workspaceId = body.workspaceId.trim();
+        const rawUserPrompt = typeof body.userPrompt === 'string'
+            ? body.userPrompt.trim().slice(0, 2000)
+            : undefined;
+        const lensChat = isInheritedLensChatMode(body.lensChat) ? body.lensChat : undefined;
+        const conversations: SummarizeConversation[] = [];
+        for (const id of body.processIds as string[]) {
+            const normalized = ensureQueueProcessId(id.trim());
+            const proc = await store!.getProcess(normalized, workspaceId);
+            if (proc) {
+                conversations.push({
+                    id: proc.id,
+                    title: proc.title,
+                    status: proc.status,
+                    turns: proc.conversationTurns ?? [],
+                });
             }
+        }
 
-            const workspaceId = body.workspaceId.trim();
-            const rawUserPrompt = typeof body.userPrompt === 'string'
-                ? body.userPrompt.trim().slice(0, 2000)
-                : undefined;
-            const lensChat = isInheritedLensChatMode(body.lensChat) ? body.lensChat : undefined;
-            const conversations: SummarizeConversation[] = [];
-            for (const id of body.processIds as string[]) {
-                const normalized = ensureQueueProcessId(id.trim());
-                const proc = await store!.getProcess(normalized, workspaceId);
-                if (proc) {
-                    conversations.push({
-                        id: proc.id,
-                        title: proc.title,
-                        status: proc.status,
-                        turns: proc.conversationTurns ?? [],
-                    });
-                }
-            }
+        if (conversations.length === 0) {
+            throw new QueueOpError(404, 'None of the requested processes were found');
+        }
 
-            if (conversations.length === 0) {
-                return sendError(res, 404, 'None of the requested processes were found');
-            }
+        const prompt = buildSummarizePrompt(conversations, rawUserPrompt);
 
-            const prompt = buildSummarizePrompt(conversations, rawUserPrompt);
+        const taskSpec = {
+            type: 'chat' as const,
+            priority: 'normal' as const,
+            payload: {
+                kind: 'chat' as const,
+                mode: 'ask' as const,
+                prompt,
+                workspaceId,
+                ...(lensChat ? { context: { lensChat } } : {}),
+            },
+            displayName: `Summarize ${body.processIds.length} conversations`,
+        };
 
-            const taskSpec = {
-                type: 'chat' as const,
-                priority: 'normal' as const,
-                payload: {
-                    kind: 'chat' as const,
-                    mode: 'ask' as const,
-                    prompt,
-                    workspaceId,
-                    ...(lensChat ? { context: { lensChat } } : {}),
-                },
-                displayName: `Summarize ${body.processIds.length} conversations`,
-            };
+        const validation = validateAndParseTask(taskSpec);
+        if (!validation.valid) {
+            throw new QueueOpError(400, validation.error!);
+        }
 
-            const validation = validateAndParseTask(taskSpec);
-            if (!validation.valid) {
-                return sendError(res, 400, validation.error!);
-            }
+        try {
+            await prepareTaskForEnqueue(validation.input!, ctx);
+            const taskId = await enqueue(validation.input!);
+            process.stderr.write(
+                `[Queue] summarize processIds=${body.processIds.length} taskId=${taskId}\n`
+            );
+            return { taskId };
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Failed to enqueue summarize task';
+            throw new QueueOpError(400, message);
+        }
+    };
 
-            try {
-                await prepareTaskForEnqueue(validation.input!, ctx);
-                const taskId = await enqueue(validation.input!);
-                process.stderr.write(
-                    `[Queue] summarize processIds=${body.processIds.length} taskId=${taskId}\n`
-                );
-                sendJSON(res, 201, { taskId });
-            } catch (err) {
-                const message = err instanceof Error ? err.message : 'Failed to enqueue summarize task';
-                return sendError(res, 400, message);
-            }
-        },
-    });
+    return { retry, summarize };
 }
 
 // ---------------------------------------------------------------------------
@@ -719,41 +659,6 @@ function markResolvedAutoProviderRouting(payload: DreamRunPayload, resolution: R
         ...payload.context,
         autoProviderRouting: {
             requested: true,
-            selectedByAuto: true,
-            provider: resolution.provider,
-            fallbackUsed: resolution.fallbackUsed,
-            warnings: resolution.warnings,
-            decisions: resolution.decisions,
-            ...(resolution.fallback ? { fallback: resolution.fallback } : {}),
-        },
-    };
-}
-
-/**
- * @internal exported for tests
- */
-export async function resolveDefaultProviderForQueue(ctx: Pick<QueueRouteContext, 'getDefaultProvider' | 'resolveDefaultProvider'>): Promise<ChatProvider> {
-    return (await resolveDefaultProviderResolution(ctx)).provider;
-}
-
-function buildQueueModelsResponse(
-    provider: ChatProvider,
-    models: string[],
-    resolution: ResolvedDefaultProviderResolution,
-): Record<string, unknown> {
-    return {
-        provider,
-        models,
-        ...buildAutoProviderRoutingMetadata(resolution),
-    };
-}
-
-function buildAutoProviderRoutingMetadata(resolution: ResolvedDefaultProviderResolution): Record<string, unknown> {
-    if (!resolution.selectedByAuto) {
-        return {};
-    }
-    return {
-        autoProviderRouting: {
             selectedByAuto: true,
             provider: resolution.provider,
             fallbackUsed: resolution.fallbackUsed,

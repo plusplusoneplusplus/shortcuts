@@ -18,7 +18,6 @@ import { useReposOptional } from '../../contexts/ReposContext';
 import type { RepoData } from '../../repos/repoGrouping';
 import { formatRelativeTime } from '../../utils/format';
 import {
-    PR_CHIP_STATE_LABELS,
     chatChipInfo,
     isBareLink,
     parseChatLinkHref,
@@ -42,6 +41,9 @@ import {
     type PrChipData,
 } from './linkChipData';
 import type { ThreadStage } from '../../features/projects-shell/projectsModel';
+import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS, PR_STATE_COLORS, PrCardContent, PrStateIcon, placeCard, type PrCardInfo } from './PrHoverCard';
+
+export { PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon } from './PrHoverCard';
 
 type ChipRef = ChatLinkRef | PrLinkRef;
 
@@ -51,9 +53,6 @@ interface ChipPortal {
     mount: HTMLElement;
     ref: ChipRef;
 }
-
-const HOVER_OPEN_MS = 300;
-const HOVER_CLOSE_MS = 150;
 
 // ── Icons ────────────────────────────────────────────────────────────────────
 
@@ -80,37 +79,12 @@ function EyeIcon() {
     return <svg {...svgProps}><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" /><circle cx="8" cy="8" r="1.8" /></svg>;
 }
 
-export function PrStateIcon({ state }: { state: PrChipState | null }) {
-    const common = <><circle cx="4" cy="3.5" r="1.6" /><circle cx="4" cy="12.5" r="1.6" /></>;
-    if (state === 'merged') {
-        return <svg {...svgProps}>{common}<circle cx="12" cy="8" r="1.6" /><path d="M4 5.1v5.8M4 5.1c0 2.5 2 2.9 6.4 2.9" /></svg>;
-    }
-    if (state === 'closed') {
-        return <svg {...svgProps}>{common}<circle cx="12" cy="12.5" r="1.6" /><path d="M4 5.1v5.8M10 3l4 4M14 3l-4 4" /></svg>;
-    }
-    return <svg {...svgProps}>{common}<circle cx="12" cy="12.5" r="1.6" /><path d="M4 5.1v5.8M12 10.9V6.5a2 2 0 0 0-2-2H7.5m1.5-1.6L7.4 4.5 9 6" /></svg>;
-}
-
 export function ChatStageIcon({ stage }: { stage: ThreadStage | null }) {
     if (stage === 'resolved') {return <CheckCircleIcon />;}
     if (stage === 'working') {return <SpinnerIcon />;}
     if (stage === 'waiting') {return <BubbleIcon dots />;}
     return <BubbleIcon />;
 }
-
-export const PR_STATE_COLORS: Record<PrChipState, string> = {
-    open: 'text-[#1a7f37] dark:text-[#3fb950]',
-    draft: 'text-[#6e7781] dark:text-[#8b949e]',
-    merged: 'text-[#8250df] dark:text-[#a371f7]',
-    closed: 'text-[#cf222e] dark:text-[#f85149]',
-};
-
-export const PR_BADGE_COLORS: Record<PrChipState, string> = {
-    open: 'bg-[#e6f4ea] dark:bg-[#1a7f37]/20',
-    draft: 'bg-[#eaeef2] dark:bg-[#6e7781]/20',
-    merged: 'bg-[#efe7fb] dark:bg-[#8250df]/20',
-    closed: 'bg-[#fdeaea] dark:bg-[#cf222e]/20',
-};
 
 // ── Chip icons (portaled into each link) ─────────────────────────────────────
 
@@ -171,45 +145,25 @@ function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readon
     );
 }
 
-function PrHoverCard({ prRef, repo }: { prRef: PrLinkRef; repo: RepoData | null }) {
-    const entry = useLinkChip<PrChipData>(repo ? prChipKey(prRef) : null, () => loadPrChip(prRef, repo as RepoData));
-    if (!repo) {
-        return <div className="text-[#848484]">{prRepoLabel(prRef)}<div className="text-xs mt-1">This repository isn't added to CoC, so its status isn't shown.</div></div>;
-    }
-    if (entry.status === 'loading') {return <div className="text-[#848484]">{prRepoLabel(prRef)} · Loading…</div>;}
-    if (entry.status === 'error') {return <div className="text-[#848484]">{prRepoLabel(prRef)} · Status unavailable</div>;}
+/** The hover card for a PR from its loaded link-chip entry. */
+export function prChipCardInfo(prRef: PrLinkRef, entry: { status: string; value?: PrChipData } | null): PrCardInfo {
+    const repoLabel = prRepoLabel(prRef);
+    if (!entry) {return { repoLabel, message: "This repository isn't added to CoC, so its status isn't shown." };}
+    if (entry.status === 'loading') {return { repoLabel, message: 'Loading…' };}
+    if (entry.status !== 'ready' || !entry.value) {return { repoLabel, message: 'Status unavailable' };}
     const { pr, state, createdAt } = entry.value;
-    const author = pr.author?.displayName;
-    const stats = pr.diffStats;
-    return (
-        <div className="w-[320px] max-w-[80vw]" data-testid="link-chip-pr-card">
-            <div className="text-[15px] font-medium text-[#1e1e1e] dark:text-[#e8e6e1] leading-snug mb-1">{pr.title}</div>
-            <div>{prRepoLabel(prRef)}</div>
-            <div className="flex flex-wrap items-center gap-1">
-                {author && (
-                    <span className="inline-flex items-center gap-1.5">
-                        {pr.author?.avatarUrl
-                            ? <img src={pr.author.avatarUrl} alt="" className="w-[18px] h-[18px] rounded-full" />
-                            : null}
-                        {author}
-                    </span>
-                )}
-                {createdAt && <><span aria-hidden="true">·</span><span>{formatRelativeTime(createdAt)}</span></>}
-                {stats && (
-                    <>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#1a7f37] dark:text-[#3fb950]">+{stats.additions}</span>
-                        <span className="text-[#cf222e] dark:text-[#f85149]">−{stats.deletions}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{stats.changedFiles} file{stats.changedFiles === 1 ? '' : 's'}</span>
-                    </>
-                )}
-            </div>
-            <span className={`inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-md text-[13px] ${PR_BADGE_COLORS[state]} ${PR_STATE_COLORS[state]}`}>
-                <PrStateIcon state={state} />{PR_CHIP_STATE_LABELS[state]}
-            </span>
-        </div>
-    );
+    const name = pr.author?.displayName;
+    return {
+        repoLabel, title: pr.title, state,
+        ...(name ? { author: { name, ...(pr.author?.avatarUrl ? { avatarUrl: pr.author.avatarUrl } : {}) } } : {}),
+        ...(createdAt ? { createdAt } : {}),
+        ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions, changedFiles: pr.diffStats.changedFiles } : {}),
+    };
+}
+
+export function PrHoverCard({ prRef, repo }: { prRef: PrLinkRef; repo: RepoData | null }) {
+    const entry = useLinkChip<PrChipData>(repo ? prChipKey(prRef) : null, () => loadPrChip(prRef, repo as RepoData));
+    return <PrCardContent info={prChipCardInfo(prRef, repo ? entry : null)} />;
 }
 
 interface HoverState {
@@ -217,13 +171,6 @@ interface HoverState {
     top: number;
     left: number;
     above: boolean;
-}
-
-function placeCard(anchor: HTMLElement): Pick<HoverState, 'top' | 'left' | 'above'> {
-    const rect = anchor.getBoundingClientRect();
-    const above = rect.bottom + 200 > window.innerHeight && rect.top > 200;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - 348));
-    return { top: above ? rect.top - 6 : rect.bottom + 6, left, above };
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
@@ -328,7 +275,7 @@ export function useLinkChips(containerRef: React.RefObject<HTMLElement | null>, 
             {hover && createPortal(
                 <div
                     role="tooltip"
-                    className="coc-link-chip-card fixed z-[1000] rounded-xl border border-[#e3e1dc] dark:border-[#3d3d3a] bg-white dark:bg-[#2a2a28] shadow-lg text-[13px] leading-normal text-[#555] dark:text-[#bbb] px-3.5 py-2.5"
+                    className={HOVER_CARD_CLASS}
                     style={{ top: hover.top, left: hover.left, ...(hover.above ? { transform: 'translateY(-100%)' } : {}) }}
                     onMouseEnter={clearTimers}
                     onMouseLeave={scheduleClose}
