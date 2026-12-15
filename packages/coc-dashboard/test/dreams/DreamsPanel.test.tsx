@@ -39,7 +39,8 @@ vi.mock('../../src/react/api/cocClient', () => ({
 
 // DreamsPanel routes every workspace-scoped call through the clone registry so a
 // remote clone hits its own server; locally this resolves to the same client.
-vi.mock('../../src/react/repos/cloneRegistry', () => ({
+vi.mock('../../src/react/repos/cloneRegistry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../src/react/repos/cloneRegistry')>()),
     getCocClientForWorkspace: () => makeClient(),
 }));
 
