@@ -14,6 +14,7 @@ import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
+import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
@@ -492,17 +493,39 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
                 </div>
             )}
             {artifacts.length > 0 && (
-                <div className="relative h-5 w-fit">
-                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled', icon: artifactIcon(a.kind) }))} name={`${item.title} artifacts`}
-                        onSelect={id => { const artifact = artifacts.find(a => a.id === id); if (artifact) onOpenArtifact!(artifact); }}
-                        buttonTestId="projects-thread-artifacts" menuTestId="projects-thread-artifacts-menu" itemTestIdPrefix="projects-thread-artifact-"
-                        trigger={{
-                            label: artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`,
-                            className: 'inline-flex h-5 items-center gap-1 rounded-full border border-[#e0e0e0] px-1.5 text-[11px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]',
-                            content: <>{ARTIFACT_ICON}{artifacts.length}</>,
-                        }} />
+                <div className="h-5 w-fit">
+                    <HoverCard openOnClick testId="projects-thread-artifacts-trigger" className="inline-flex"
+                        card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
+                        <button type="button" data-testid="projects-thread-artifacts" aria-haspopup="true"
+                            aria-label={artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`}
+                            className="inline-flex h-5 items-center gap-1 rounded-full border border-[#e0e0e0] px-1.5 text-[11px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                            {ARTIFACT_ICON}{artifacts.length}
+                        </button>
+                    </HoverCard>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** The hover card on a row's artifacts chip: each artifact, newest first as given, opens on click. */
+function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[]; onOpen: (artifact: ThreadArtifact) => void }) {
+    return (
+        <div className="-mx-2 -my-1 w-[260px] max-w-full" data-testid="projects-thread-artifacts-card">
+            <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-medium text-[#8a8a8a]">
+                {artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`}
+            </div>
+            <ul role="list" aria-label="Artifacts" className="max-h-[260px] overflow-y-auto">
+                {artifacts.map(a => (
+                    <li key={a.id}>
+                        <button type="button" onClick={() => onOpen(a)} data-testid={`projects-thread-artifact-${a.id}`}
+                            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-[#1e1e1e] outline-none hover:bg-[#f0efec] focus-visible:bg-[#f0efec] dark:text-[#e0e0e0] dark:hover:bg-[#363633] dark:focus-visible:bg-[#363633]">
+                            <span aria-hidden="true" className="flex-none text-[#616161] dark:text-[#a0a0a0]">{artifactIcon(a.kind)}</span>
+                            <span className="truncate">{a.title || 'Untitled'}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

@@ -281,10 +281,12 @@ describe('describeCron', () => {
         expect(describeCron('0 9 * * 1-5')).toBe('Weekdays at 09:00');
         expect(describeCron('59 23 * * 1-5')).toBe('Weekdays at 23:59');
         expect(describeCron('0 10 * * 0,6')).toBe('Weekends at 10:00');
+        expect(describeCron('0 10 * * 6,7')).toBe('Weekends at 10:00');
     });
 
     it('returns weekday name for single dow', () => {
         expect(describeCron('0 0 * * 0')).toBe('Every Sunday at 00:00');
+        expect(describeCron('0 9 * * 7')).toBe('Every Sunday at 09:00');
         expect(describeCron('0 8 * * 1')).toBe('Every Monday at 08:00');
         expect(describeCron('0 17 * * 5')).toBe('Every Friday at 17:00');
     });

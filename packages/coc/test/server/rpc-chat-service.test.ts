@@ -701,6 +701,30 @@ describe('Connect RPC: ChatService', () => {
             expect(messages[0].attachments.map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 'image/png', 4, 4]]);
         });
 
+        it('lists every file a user message carried, without the file markup in its text', async () => {
+            const image = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-files-'));
+            const pdf = path.join(dir, 'spec.pdf');
+            fs.writeFileSync(pdf, Buffer.from('%PDF-1.4 x'));
+            const content = 'Look at these\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>'
+                + `\n\n<attached_file name="spec.pdf" path="${pdf}" type="application/pdf" size="10">\nA application/pdf file of 10 bytes. Read it at the path above if you need its contents.\n</attached_file>`
+                + '\n\n<attached_file name="old.md">\n# legacy\n</attached_file>';
+            addProcess({ id: 'g9', workspaceId: GLOBAL }, {}, [turn(0, 'user', content, { images: Array.from({ length: 7 }, () => image) }), turn(1, 'assistant', 'Ok')]);
+            const { messages } = await chats().listMessages({ chatId: 'g9', omitAttachmentData: true });
+            expect(messages[0].parts.map(p => p.kind.case === 'text' ? p.kind.value : '')).toEqual(['Look at these']);
+            expect(messages[0].attachments.slice(7).map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes)])).toEqual([
+                ['a8', 'notes.txt', 'text/plain', 5], ['a9', 'spec.pdf', 'application/pdf', 10], ['a10', 'old.md', 'text/plain', 8],
+            ]);
+            expect(messages[0].attachments).toHaveLength(10);
+            const text = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a8' });
+            expect(Buffer.from(text.attachment!.data).toString()).toBe('hello');
+            const file = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' });
+            expect(Buffer.from(file.attachment!.data).toString()).toBe('%PDF-1.4 x');
+            const image7 = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a7' });
+            expect([...image7.attachment!.data]).toEqual([...png]);
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+
         it('caps tool calls except the kept tools', async () => {
             const tool = (id: string, name: string) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id, name, status: 'completed' as const, startTime: new Date(), args: { thread: 'th-1' }, result: 'Task #3 created' } });
             addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [tool('c1', 'mcp__coc_llm_tools__start_thread'), tool('c2', 'grep')] as ConversationTurn['timeline'] })]);

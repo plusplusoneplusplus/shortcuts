@@ -23,6 +23,7 @@ import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture } from './fixtures/repo-fixtures';
 import { createNotesStore, mockNotesApi, type NoteTreeNode } from './fixtures/notes-fixtures';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
+import { WATCH_ROUTE } from './fixtures/chat-rpc';
 
 const WS_ID = 'ws-notes-mock';
 
@@ -251,12 +252,34 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
         serverUrl,
     }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-notes-mock-'));
+        let signalNotesChange!: () => void;
+        const notesChanged = new Promise<void>(resolve => { signalNotesChange = resolve; });
         try {
             const repoDir = createRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WS_ID, `${WS_ID}-repo`, repoDir);
 
             const store = createNotesStore({ tree: seedTree() });
             await mockNotesApi(page, store);
+
+            await page.route(WATCH_ROUTE, async route => {
+                const raw = route.request().postDataBuffer();
+                const body = raw && JSON.parse(raw.subarray(5).toString('utf8'));
+                const subscription = body?.subscriptions?.find((sub: { changes?: unknown }) => sub.changes);
+                if (!subscription) return route.fallback();
+                await notesChanged;
+                const frame = (flags: number, event: unknown) => {
+                    const json = Buffer.from(JSON.stringify(event));
+                    const header = Buffer.alloc(5);
+                    header[0] = flags;
+                    header.writeUInt32BE(json.length, 1);
+                    return Buffer.concat([header, json]);
+                };
+                await route.fulfill({ contentType: 'application/connect+json', body: Buffer.concat([
+                    frame(0, { subscriptionId: subscription.id, synced: true }),
+                    frame(0, { subscriptionId: subscription.id, changed: { topic: 'notes', workspaceIds: [WS_ID] } }),
+                    frame(2, {}),
+                ]) });
+            });
 
             const pageErrors = trackPageErrors(page);
             await openNotesPage(page, serverUrl, WS_ID);
@@ -267,12 +290,10 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
             });
 
             // Now make the refetch slow and trigger the event-driven refresh that
-            // a NotesWatcher broadcast produces. The tree must stay on screen for
+            // a notes change subscription produces. The tree must stay on screen for
             // the whole in-flight window rather than being swapped for a spinner.
             store.delayRoute('tree', 2500);
-            await page.evaluate((id) => {
-                window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: id } }));
-            }, WS_ID);
+            signalNotesChange();
 
             await expect(page.locator('[data-testid="notes-refreshing"]')).toBeVisible({
                 timeout: 5_000,
@@ -288,6 +309,7 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
 
             expect(pageErrors.map((e) => e.message)).toEqual([]);
         } finally {
+            signalNotesChange();
             safeRmSync(tmpDir);
         }
     });

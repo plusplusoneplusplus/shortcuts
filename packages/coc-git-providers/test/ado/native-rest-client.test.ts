@@ -312,6 +312,8 @@ describe('native Azure DevOps client parity with azure-devops-node-api', () => {
     it('returns the same results and errors', () => {
         expect(native.results.length).toBe(sdk.results.length);
         for (let i = 0; i < sdk.results.length; i++) {
+            // Deliberate divergence: the SDK returned a 404 body as file text.
+            if ((sdk.results[i] as unknown[])[0] === 'missing file') {continue;}
             expect(native.results[i]).toEqual(sdk.results[i]);
         }
     });
@@ -322,7 +324,10 @@ describe('native Azure DevOps client parity with azure-devops-node-api', () => {
         expect(get('get').status).toBe(PullRequestStatus.Active);
         expect(get('changes').changeEntries[0].changeType).toBe(VersionControlChangeType.Edit | VersionControlChangeType.Rename);
         expect(get('commits').rateLimit).toEqual({ limit: 100, remaining: 90 });
-        expect(get('missing file')).toBe('TF401174: The item could not be found.');
+        // An error status is an error, not file content (the SDK returned the 404 body).
+        const missing = native.results.find(r => (r as unknown[])[0] === 'missing file') as unknown[];
+        expect(missing[1]).toBe('threw');
+        expect(JSON.stringify(missing[2])).toContain('404');
     });
 
     it('reports errors as typed-rest-client did, with a kind', async () => {

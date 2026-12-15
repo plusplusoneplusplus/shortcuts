@@ -1,5 +1,5 @@
 /**
- * End-to-end tests validating the full server lifecycle, WebSocket broadcasts,
+ * End-to-end tests validating the full server lifecycle, live change signals,
  * SSE streaming, multi-workspace isolation, concurrent access, and error handling.
  *
  * Uses port 0 (OS-assigned) for test isolation.
@@ -11,7 +11,6 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
@@ -22,6 +21,7 @@ import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-r
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { Code } from '@connectrpc/connect';
 import { collectChatActivity } from '../helpers/chat-activity-rpc';
+import { waitForChange } from '../helpers/watch-changes';
 
 // ============================================================================
 // Helpers
@@ -168,41 +168,14 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // WebSocket Broadcasts
+    // Live updates (EventService.Watch changes)
     // ------------------------------------------------------------------
-    describe('websocket', () => {
-        it('should receive process-added event via WS', async () => {
-            const parsed = new URL(baseUrl);
-            const wsPort = parsed.port;
-
-            const messages = await new Promise<any[]>((resolve, reject) => {
-                const collected: any[] = [];
-                const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/ws`);
-
-                ws.on('open', () => {
-                    // Now create a process via REST to trigger broadcast
-                    seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))).catch(reject);
-                });
-
-                ws.on('message', (data: Buffer | string) => {
-                    const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    collected.push(JSON.parse(text));
-                    // Wait for process-added event (second message after welcome)
-                    if (collected.some(m => m.type === 'process-added')) {
-                        ws.close();
-                    }
-                });
-
-                ws.on('close', () => resolve(collected));
-                ws.on('error', reject);
-                setTimeout(() => {
-                    ws.close();
-                    resolve(collected);
-                }, 3000);
-            });
-
-            expect(messages.some(m => m.type === 'welcome')).toBe(true);
-            expect(messages.some(m => m.type === 'process-added')).toBe(true);
+    describe('live updates', () => {
+        it('signals a new process on the EventService chats topic', async () => {
+            const changed = await waitForChange(baseUrl, 'chats',
+                () => seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))),
+                c => c.ids.includes('ws-proc-1'));
+            expect(changed.topic).toBe('chats');
 
             // Clean up
             await store.removeProcess('ws-proc-1');

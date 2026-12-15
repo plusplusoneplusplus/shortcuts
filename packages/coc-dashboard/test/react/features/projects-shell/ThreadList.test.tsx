@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import {
     DEFAULT_THREAD_VIEW,
     ProjectPinsContext,
@@ -258,11 +258,32 @@ describe('ThreadList', () => {
         expect(chip.textContent).toBe('2');
         expect(chip.getAttribute('aria-label')).toBe('2 artifacts');
         fireEvent.click(chip);
-        const menu = screen.getByTestId('projects-thread-artifacts-menu');
-        expect(within(menu).getAllByRole('menuitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
-        expect(within(menu).getByTestId('projects-thread-artifact-x1').querySelector('svg')).not.toBeNull();
+        const card = screen.getByTestId('projects-thread-artifacts-card');
+        expect(within(card).getAllByRole('listitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        expect(within(card).getByTestId('projects-thread-artifact-x1').querySelector('svg')).not.toBeNull();
         fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
         expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x2', title: '' });
+        expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+    });
+
+    it('lists a row\'s artifacts in a hover card when the chip is hovered', () => {
+        vi.useFakeTimers();
+        try {
+            const onOpen = vi.fn();
+            const onOpenArtifact = vi.fn();
+            const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: 'Notes' }] }];
+            render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen, onOpenArtifact }} />);
+            fireEvent.mouseEnter(screen.getByTestId('projects-thread-artifacts-trigger'));
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+            act(() => { vi.advanceTimersByTime(400); });
+            const card = screen.getByTestId('projects-thread-artifacts-card');
+            expect(within(card).getAllByRole('button').map(el => el.textContent)).toEqual(['Plan', 'Notes']);
+            fireEvent.click(within(card).getByTestId('projects-thread-artifact-x1'));
+            expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x1', title: 'Plan', kind: 'markdown' });
+            expect(onOpen).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {

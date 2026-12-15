@@ -54,7 +54,7 @@ export function describeCron(expr: string): string {
         const time = `${hh}:${mm}`;
         if (dow === '*') return `Every day at ${time}`;
         if (dow === '1-5') return `Weekdays at ${time}`;
-        if (dow === '0,6' || dow === '6,0') return `Weekends at ${time}`;
+        if (dow === '0,6' || dow === '6,0' || dow === '6,7' || dow === '7,6' || dow === '6-7') return `Weekends at ${time}`;
         if (WEEKDAY_NAMES[dow]) return `Every ${WEEKDAY_NAMES[dow]} at ${time}`;
     }
 

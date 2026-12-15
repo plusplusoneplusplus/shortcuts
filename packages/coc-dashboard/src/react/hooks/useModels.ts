@@ -108,7 +108,7 @@ function mapModelsResponse(data: unknown): ModelInfo[] {
  * All model consumers (chat picker, queue dialogs, etc.) use this hook
  * so they automatically reflect the active provider's model list.
  */
-export function useModels(providerOverride?: string, baseUrl?: string): { models: ModelInfo[]; loading: boolean; error: string | null; reload: () => void } {
+export function useModels(providerOverride?: string, baseUrl?: string, enabled = true): { models: ModelInfo[]; loading: boolean; error: string | null; reload: () => void } {
     const provider = providerOverride ?? getActiveProvider();
     const modelsKey = configCacheKey.models(provider, baseUrl);
     // Seed from the session cache so a warm reopen (provider already seen this
@@ -138,6 +138,8 @@ export function useModels(providerOverride?: string, baseUrl?: string): { models
             setLoading(false);
             return;
         }
+        // Not asked yet (the chat page loads its messages first); the effect runs again once enabled.
+        if (!enabled) return;
         setLoading(true);
         setError(null);
         setModels([]);
@@ -154,7 +156,7 @@ export function useModels(providerOverride?: string, baseUrl?: string): { models
                 if (!cancelled) setLoading(false);
             });
         return () => { cancelled = true; };
-    }, [provider, baseUrl, reloadToken]);
+    }, [provider, baseUrl, reloadToken, enabled]);
 
     return { models, loading, error, reload: load };
 }
