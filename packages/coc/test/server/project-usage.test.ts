@@ -69,10 +69,30 @@ describe('project usage', () => {
             ['t1', false, 'sandbox-1', 2], ['orch', true, groupId, 0], ['t2', false, 'sandbox-1', 0],
         ]);
         expect(u.threads.map(t => t.linkId)).toEqual(['link-1', undefined, 'link-1']);
-        expect(u.threadCount).toBe(3);
+        // The listed rows less the project chat; 'idle' used no tokens, so it is neither listed nor counted.
+        expect(u.threadCount).toBe(u.threads.filter(t => !t.projectChat).length);
+        expect(u.threadCount).toBe(2);
         expect(u.pullRequests).toBe(2);
         expect([u.fileCount, u.fileBytes]).toEqual([1, 5]);
         expect(u.uncountedServers).toEqual([]);
+    });
+
+    it('labels only the real project chat; threads run in the project folder keep their titles and are counted', async () => {
+        await addChat('orch', groupId, { tokens: [100, 10] });
+        await addChat('inplace-1', groupId, { tokens: [300, 30] });
+        await addChat('inplace-2', groupId, { tokens: [200, 20] });
+        await addChat('t1', 'sandbox-1', { tokens: [50, 5] });
+        const ops = createProjectUsageOps({
+            dataDir: tmpDir, store, now: () => NOW,
+            projectChatId: id => (id === groupId ? 'orch' : undefined),
+            localThreads: async () => [{ workspaceId: 'sandbox-1', linkId: 'link-1' }],
+        });
+        const u = await ops.projectUsage(groupId, 0);
+        expect(u.threads.map(t => [t.chatId, t.projectChat, t.title])).toEqual([
+            ['inplace-1', false, 'chat inplace-1'], ['inplace-2', false, 'chat inplace-2'], ['orch', true, 'chat orch'], ['t1', false, 'chat t1'],
+        ]);
+        expect(u.threadCount).toBe(3);
+        expect(u.threadCount).toBe(u.threads.length - 1);
     });
 
     it('counts only chats active in the period', async () => {

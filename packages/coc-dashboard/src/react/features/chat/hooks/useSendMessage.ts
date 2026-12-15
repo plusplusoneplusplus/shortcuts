@@ -1,5 +1,5 @@
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips, getBrowserAnnotationChips, type BrowserAnnotationChip } from '../../../shared/file-path/browser-annotation-chips';
-import { extensionCanvasesApi, recordErrorStatus } from '../../../api/canvases';
+import { extensionCanvasesApi, recordErrorStatus } from '../../canvas/canvasRecords';
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef } from 'react';

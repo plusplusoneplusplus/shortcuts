@@ -5,9 +5,10 @@
  */
 
 import { ConnectError } from '@connectrpc/connect';
+import { create } from '@bufbuild/protobuf';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    applyPatchResultJson,
+    RunResponseSchema,
     RemoteServerAction,
     RemoteServerKind as Kind,
     RemoteServerStatus as Status,
@@ -194,7 +195,7 @@ const transferServerId = (id: string | null | undefined) => (id && id !== LOCAL_
  * Cross-clone cherry-pick (ServerService.TransferCommits): this server
  * exports the commits from the source (this server or a remote) and applies
  * them on the target. A refusal on the target (dirty tree, conflicts,
- * repo-mismatch) throws GitRunError.
+ * repo-mismatch) answers `result.success: false` with its flags.
  */
 export async function cherryPickTransfer(req: CherryPickTransferRequest) {
     const shas = req.source.commitHashes ?? (req.source.commitHash ? [req.source.commitHash] : []);
@@ -206,7 +207,7 @@ export async function cherryPickTransfer(req: CherryPickTransferRequest) {
         targetRepoId: req.target.workspaceId,
         stash: req.target.stashAndContinue === true,
     });
-    const result = applyPatchResultJson(req.target.workspaceId, r.result ?? ({ success: false, message: 'No result', conflictPaths: [] } as never));
+    const result = r.result ?? create(RunResponseSchema, { success: false, message: 'No result' });
     return {
         target: { server: { id: transferServerId(req.target.serverId) || LOCAL_TRANSFER_SERVER_ID, label: r.targetServerLabel } },
         result,

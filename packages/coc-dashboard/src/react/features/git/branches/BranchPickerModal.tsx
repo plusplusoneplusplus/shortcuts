@@ -14,7 +14,7 @@
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
-import { gitRun } from '../../../api/gitRun';
+import { gitService } from '../gitService';
 import { gitApi } from '../../../api/git';
 
 const PAGE_SIZE = 50;
@@ -181,9 +181,10 @@ export function BranchPickerModal({
                     await onSelected(branchName);
                 } else {
                     beforeSwitch?.();
-                    const result = await gitRun(client ?? getCocClientForWorkspace(workspaceId)).switchBranch(workspaceId, branchName);
-                    if (result.success === false) {
-                        throw new Error(result.error || 'Switch failed');
+                    const result = await gitService(client ?? getCocClientForWorkspace(workspaceId))
+                        .run({ repoId: workspaceId, op: { case: 'branchSwitch', value: branchName } });
+                    if (!result.success) {
+                        throw new Error(result.message || 'Switch failed');
                     }
                     if (generation !== requestGeneration.current) return;
                     onSwitched?.(branchName);

@@ -1,5 +1,5 @@
 import type { TaskCommentReply } from './tasks';
-import type { EffortTierKey, EnqueueTaskResponse } from './queue';
+import type { EffortTierKey } from './queue';
 import type { ChatProvider, ChatStyle, ReasoningEffort } from './common';
 
 export type NoteNodeType = 'notebook' | 'section' | 'page';
@@ -80,12 +80,6 @@ export interface NoteChatBinding {
 
 export interface NoteChatBindingsResponse {
   bindings: Record<string, NoteChatBinding>;
-}
-
-export interface NoteChatBindingResponse {
-  notePath: string;
-  taskId: string;
-  createdAt: string;
 }
 
 export interface ReorderNotesResponse {
@@ -257,25 +251,6 @@ export type NoteChatMode = 'ask' | 'autopilot';
  */
 export type NoteChatScope = 'per-note' | 'per-section' | 'per-workspace';
 
-/**
- * Request body for `POST /api/processes/:id/note` — retarget the note an
- * existing Notes chat operates on. The server rewrites `metadata.notePath` /
- * `metadata.noteTitle`, which is what follow-up turns read when they snapshot
- * the note for the inline diff, so the diff lands on the note the user is
- * actually looking at.
- */
-export interface SetProcessNoteRequest {
-  /** Notes-root-relative path, forward slashes, no `..` traversal. */
-  notePath: string;
-  /** Display title; defaults server-side to the file name when omitted. */
-  noteTitle?: string;
-}
-
-export interface SetProcessNoteResponse {
-  notePath: string;
-  noteTitle: string;
-}
-
 export interface NoteChatAttachmentPayload {
   name: string;
   mimeType: string;
@@ -330,6 +305,3 @@ export interface CreateNoteChatRequest {
    */
   context?: Record<string, unknown>;
 }
-
-export type CreateNoteChatResponse = EnqueueTaskResponse;
-

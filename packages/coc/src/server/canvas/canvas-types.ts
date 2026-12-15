@@ -6,10 +6,10 @@
  */
 
 import * as crypto from 'crypto';
+import type { CanvasCommentStatus, CanvasEditor, CanvasType, CanvasVersion, CanvasVersionMeta } from '@plusplusoneplusplus/coc-shared/coc';
 
-export type CanvasEditor = 'ai' | 'user';
-
-export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'html' | 'image' | 'kusto' | 'copilot-extension';
+// The record vocabulary the dashboard shares (coc-shared contracts).
+export type { CanvasCommentStatus, CanvasEditor, CanvasType, CanvasVersion, CanvasVersionMeta };
 
 export const CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw', 'html', 'image', 'kusto', 'copilot-extension'];
 
@@ -115,20 +115,6 @@ export type CanvasUpdateResult =
     | { ok: false; reason: 'not-found' }
     | { ok: false; reason: 'revision-conflict'; currentRevision: number }
     | { ok: false; reason: 'edit-mismatch'; error: string };
-
-export interface CanvasVersionMeta {
-    revision: number;
-    title: string;
-    editor: CanvasEditor;
-    updatedAt: string;
-}
-
-export interface CanvasVersion extends CanvasVersionMeta {
-    content: string;
-}
-
-/** `sent`: delivered to the owning chat, waiting for the AI to act on it. */
-export type CanvasCommentStatus = 'open' | 'sent' | 'resolved';
 
 /**
  * A comment on a canvas or artifact record (`kind=artifact` on

@@ -1,4 +1,8 @@
 /**
+ * Test-only copy of the dashboard's artifact/canvas records client
+ * (coc-dashboard src/react/features/canvas/canvasRecords.ts), for server
+ * suites written against the old canvas and artifact routes.
+ *
  * The REST canvas and artifact clients' calls (`client.canvases.*`,
  * `client.artifacts.*` in coc-client) over FileService artifacts roots, keeping the REST
  * answers: records addressed by (workspace, record id), numeric revisions,
@@ -7,8 +11,7 @@
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { DocumentKind, RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
-import { parseDocumentId, recordDocumentId } from './document-ids';
+import { DocumentKind, RootKind, parseDocumentId, recordDocumentId, type File, type FileService } from '@plusplusoneplusplus/coc-api';
 
 export type RecordEditor = 'ai' | 'user';
 

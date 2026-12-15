@@ -15,7 +15,7 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { Excalidraw } from '@excalidraw/excalidraw';
 import { ThemeProvider } from '../../layout/ThemeProvider';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../utils/config';
-import { canvasesApi, recordErrorStatus } from '../../api/canvases';
+import { canvasesApi, recordErrorStatus } from '../canvas/canvasRecords';
 import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';

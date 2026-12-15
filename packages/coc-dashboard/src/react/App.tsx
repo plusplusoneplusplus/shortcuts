@@ -59,7 +59,7 @@ import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
 import { isAdminShellHash } from './admin/adminDialogRoute';
-import { workspacesApi } from './api/workspaces';
+import { repoClient } from './repos/projectRepos';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
 // stays out of the initial bundle even though the host is always mounted.
@@ -369,9 +369,9 @@ function AppInner() {
             // else the local server 404s an unknown remote id. null/local → default.
             // The remote server knows the workspace by its own id, not by our
             // `remote:<serverId>:<id>` selection id.
-            workspacesApi(getCocClientForWorkspace(workspaceId)).reportActiveWorkspace({
+            repoClient(getCocClientForWorkspace(workspaceId)).reportActiveRepo({
                 clientId,
-                workspaceId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : null,
+                repoId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : '',
             }).catch(() => {});
         };
 

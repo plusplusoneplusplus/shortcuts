@@ -103,38 +103,10 @@ export interface Canvas extends CanvasSummary {
   content: string;
 }
 
-export interface ListCanvasesResponse {
-  canvases: CanvasSummary[];
-}
-
-export interface CanvasResponse {
-  canvas: Canvas;
-}
-
 export interface SaveCanvasRequest {
   content?: string;
   expectedRevision?: number;
   title?: string;
-}
-
-/**
- * Body for creating a new canvas from the UI (AC-07 manual Kusto create).
- * The server currently only accepts `type: 'kusto'` and gates the route
- * on the Kusto feature flag.
- */
-export interface CreateCanvasRequest {
-  type: CanvasType;
-  title: string;
-  content: string;
-  /** Links the new canvas to a conversation so it appears in that chat's panel. */
-  processId?: string;
-}
-
-/** Body of the HTTP 409 response when a save hits a stale revision. */
-export interface CanvasConflictResponse {
-  error: 'revision-conflict';
-  currentRevision: number;
-  canvas: Canvas | null;
 }
 
 export interface CanvasVersionMeta {
@@ -146,14 +118,6 @@ export interface CanvasVersionMeta {
 
 export interface CanvasVersion extends CanvasVersionMeta {
   content: string;
-}
-
-export interface ListCanvasVersionsResponse {
-  versions: CanvasVersionMeta[];
-}
-
-export interface CanvasVersionResponse {
-  version: CanvasVersion;
 }
 
 /** `sent`: delivered to the owning chat, waiting for the AI to act on it. */

@@ -10,7 +10,7 @@ import { useCallback, useState } from 'react';
 import type { CocClient } from '../../../api/coc-client';
 import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildBlankKustoContent, extractKustoSeed, pickLatestKustoCanvas } from '../kustoCreate';
-import { canvasesApi } from '../../../api/canvases';
+import { canvasesApi } from '../canvasRecords';
 
 export interface UseCreateKustoCanvasOptions {
     client: CocClient;
