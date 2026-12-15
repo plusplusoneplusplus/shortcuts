@@ -1,7 +1,7 @@
 /**
  * The dashboard's workspace list and edits in the old /api/workspaces JSON
  * shapes, over ProjectService (ListRepos `all`, CreateRepo, UpdateRepo,
- * DeleteRepo, DiscoverRepos, ReportActiveRepo).
+ * DeleteRepo, ListRepos `discover_path`, ReportActiveRepo).
  */
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
@@ -96,8 +96,8 @@ export function createWorkspacesFacade(rpc: Client<typeof ProjectService>) {
         },
 
         async discover(path: string): Promise<{ repos: { path: string; name: string }[] }> {
-            const { repos } = await rpc.discoverRepos({ path });
-            return { repos: repos.map(r => ({ path: r.path, name: r.name })) };
+            const { repos } = await rpc.listRepos({ discoverPath: path });
+            return { repos: repos.map(r => ({ path: r.rootPath, name: r.name })) };
         },
 
         async reportActiveWorkspace(req: { clientId: string; workspaceId: string | null }): Promise<{ activeWorkspaceIds: string[] }> {

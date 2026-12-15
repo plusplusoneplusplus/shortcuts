@@ -159,7 +159,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect((await listed()).map(p => p.id)).toEqual([a.id, b.id]);
     });
 
-    it('saves the user order with ReorderProjects; pins land on top of Pinned; new projects come first', async () => {
+    it('saves the user order with UpdateProject sort_order; pins land on top of Pinned; new projects come first', async () => {
         const projects = client(ProjectService);
         deps.onProjectsReordered = vi.fn();
         const make = async (name: string) => (await projects.createProject({ name })).project!.id;
@@ -167,36 +167,35 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         const b = await make('Beta');
         const c = await make('Gamma');
         const ids = async () => (await listed()).map(p => p.id);
+        const move = (id: string, sortOrder: number) => projects.updateProject({ project: { id, sortOrder }, updateMask: { paths: ['sort_order'] } });
         // Nothing saved: by name.
         expect(await ids()).toEqual([a, b, c]);
 
-        const res = await projects.reorderProjects({ projectIds: [c, a, b] });
-        expect(res.projects.map(p => [p.id, p.sortOrder])).toEqual([[c, 0], [a, 1], [b, 2]]);
-        expect(await ids()).toEqual([c, a, b]);
+        const res = await move(c, 0);
+        expect(res.project!.sortOrder).toBe(0);
+        expect((await listed()).map(p => [p.id, p.sortOrder])).toEqual([[c, 0], [a, 1], [b, 2]]);
         expect(deps.onProjectsReordered).toHaveBeenCalledTimes(1);
         expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'project-order.json'), 'utf-8')).order).toEqual([c, a, b]);
 
-        // Moving a subset keeps the others in place; unknown ids are skipped.
-        await projects.reorderProjects({ projectIds: [b, 'group-gone', c] });
-        expect(await ids()).toEqual([b, a, c]);
+        // Moving down shifts the ones between up; a place past the end moves it last.
+        await move(c, 1);
+        expect(await ids()).toEqual([a, c, b]);
+        await move(a, 99);
+        expect(await ids()).toEqual([c, b, a]);
 
-        // Pinning puts the project on top of Pinned; reordering doesn't unpin it.
-        await projects.updateProject({ project: { id: c, pinned: true }, updateMask: { paths: ['pinned'] } });
+        // Pinning puts the project on top of Pinned; moving doesn't unpin it.
         await projects.updateProject({ project: { id: a, pinned: true }, updateMask: { paths: ['pinned'] } });
         expect(await ids()).toEqual([a, c, b]);
-        // A list mixing sections swaps their places, but pinned projects still list first.
-        await projects.reorderProjects({ projectIds: [b, a] });
-        expect((await listed()).map(p => [p.id, p.pinned])).toEqual([[c, true], [a, true], [b, false]]);
-        expect((await projects.getProject({ id: c })).project!.sortOrder).toBe(0);
-        await projects.reorderProjects({ projectIds: [a, c] });
+        await move(a, 2);
+        expect((await listed()).map(p => [p.id, p.pinned])).toEqual([[a, true], [c, false], [b, false]]);
 
         // A new project goes first among the unpinned.
         const d = await make('Delta');
-        expect(await ids()).toEqual([a, c, d, b]);
+        expect(await ids()).toEqual([a, d, c, b]);
         expect((await listed()).map(p => p.sortOrder)).toEqual([0, 1, 2, 3]);
 
-        const err = await projects.reorderProjects({ projectIds: [a, a] }).catch(e => e);
-        expect(ConnectError.from(err).code).toBe(Code.InvalidArgument);
+        expect(ConnectError.from(await move(a, -1).catch(e => e)).code).toBe(Code.InvalidArgument);
+        expect(ConnectError.from(await move('group-gone', 0).catch(e => e)).code).toBe(Code.NotFound);
     });
 
     it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {

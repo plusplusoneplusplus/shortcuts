@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    EventService, ProjectReorderError, ProjectService, applyProjectReorder, createCocClient, createCocTransport, moveProjectToFront,
+    EventService, ProjectService, createCocClient, createCocTransport, moveProjectToFront, moveProjectToPlace,
     sortProjectsByOrder, startMockCocServer, type MockCocServer, type Project,
 } from '../src';
 
@@ -17,21 +17,21 @@ describe('sortProjectsByOrder', () => {
     });
 });
 
-describe('applyProjectReorder', () => {
-    it('moves the given ids within the places they hold', () => {
-        expect(applyProjectReorder(['p1', 'p2', 'a', 'b', 'c'], ['c', 'a', 'b'])).toEqual(['p1', 'p2', 'c', 'a', 'b']);
-        expect(applyProjectReorder(['a', 'b', 'c', 'd'], ['d', 'b'])).toEqual(['a', 'd', 'c', 'b']);
+describe('moveProjectToPlace', () => {
+    it('moves one id to a place, shifting the ids between', () => {
+        expect(moveProjectToPlace(['a', 'b', 'c', 'd'], 'd', 1)).toEqual(['a', 'd', 'b', 'c']);
+        expect(moveProjectToPlace(['a', 'b', 'c', 'd'], 'a', 2)).toEqual(['b', 'c', 'a', 'd']);
     });
-    it('skips unknown ids and refuses repeats', () => {
-        expect(applyProjectReorder(['a', 'b'], ['gone', 'b', 'a'])).toEqual(['b', 'a']);
-        expect(() => applyProjectReorder(['a', 'b'], ['a', 'a'])).toThrow(ProjectReorderError);
+    it('clamps past the end and leaves unknown ids alone', () => {
+        expect(moveProjectToPlace(['a', 'b'], 'a', 9)).toEqual(['b', 'a']);
+        expect(moveProjectToPlace(['a', 'b'], 'gone', 0)).toEqual(['a', 'b']);
     });
     it('moveProjectToFront', () => {
         expect(moveProjectToFront(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b']);
     });
 });
 
-describe('mock ReorderProjects', () => {
+describe('mock UpdateProject sort_order', () => {
     let server: MockCocServer;
     const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
     /** The projects watch's first snapshot, in the order it lists them. */
@@ -59,16 +59,16 @@ describe('mock ReorderProjects', () => {
         await client.createProject({ name: 'Ann' });
         const before = await listed();
         expect(before.map(x => x.sortOrder)).toEqual([...before.map(x => x.sortOrder)].sort((a, b) => a - b));
-        const unpinned = before.filter(x => !x.pinned).map(x => x.id);
-        const reversed = [...unpinned].reverse();
-        const res = await client.reorderProjects({ projectIds: reversed });
-        expect(res.projects.filter(x => !x.pinned).map(x => x.id)).toEqual(reversed);
-        expect((await listed()).filter(x => !x.pinned).map(x => x.id)).toEqual(reversed);
+        const unpinned = before.filter(x => !x.pinned);
+        const last = unpinned[unpinned.length - 1];
+        await client.updateProject({ project: { id: last.id, sortOrder: unpinned[0].sortOrder }, updateMask: { paths: ['sort_order'] } });
+        const after = (await listed()).filter(x => !x.pinned).map(x => x.id);
+        expect(after).toEqual([last.id, ...unpinned.slice(0, -1).map(x => x.id)]);
     });
 
-    it('refuses a repeated id', async () => {
+    it('refuses a negative place', async () => {
         const [first] = await listed();
-        const err = await projects().reorderProjects({ projectIds: [first.id, first.id] }).catch(e => e);
+        const err = await projects().updateProject({ project: { id: first.id, sortOrder: -1 }, updateMask: { paths: ['sort_order'] } }).catch(e => e);
         expect(ConnectError.from(err).code).toBe(Code.InvalidArgument);
     });
 });

@@ -30,10 +30,10 @@ export interface ProjectContextServiceDeps {
 }
 
 type ContextMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'cloneContextItem' | 'listRemoteRepos'>;
+    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'listRemoteRepos'>;
 
 const MAX_REPOS_PER_ADD = 50;
-const UPDATABLE = new Set(['branch', 'read_only', 'note', 'pinned_files']);
+const UPDATABLE = new Set(['branch', 'read_only', 'note', 'pinned_files', 'checkout']);
 
 const KIND: Record<ProjectContextKind, ContextKind> = {
     folder: ContextKind.FOLDER, github: ContextKind.GITHUB, ado: ContextKind.ADO, git: ContextKind.GIT,
@@ -110,6 +110,20 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
     });
     const named = (name: string): RemoteEntry => create(RemoteEntrySchema, { kind: ContextKind.ADO, name });
 
+    /** Start cloning an item with no checkout here; answer once the clone started (the item's checkout shows the end). */
+    async function startClone(projectId: string, itemId: string): Promise<{ items: ContextItem[] }> {
+        checkProject(projectId);
+        let job: Promise<unknown>;
+        try {
+            job = clones.cloneItem(projectId, itemId);
+        } catch (err) {
+            rethrow(err);
+        }
+        job.catch(() => { /* the failure shows on the item */ });
+        await Promise.race([job.then(() => undefined, () => undefined), new Promise(resolve => setImmediate(resolve))]);
+        return items(projectId);
+    }
+
     return {
         async listContextItems(req) {
             checkProject(req.projectId);
@@ -144,6 +158,11 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
             const item = req.item;
             const itemId = item.id;
             if (!itemId) throw new ConnectError('item.id is required', Code.InvalidArgument);
+            if (paths.includes('checkout')) {
+                if (paths.length > 1) throw new ConnectError('checkout is updated on its own', Code.InvalidArgument);
+                if (item.checkout !== CheckoutState.CLONING) throw new ConnectError('checkout can only be set to CHECKOUT_STATE_CLONING', Code.InvalidArgument);
+                return startClone(req.projectId, itemId);
+            }
             return change(req.projectId, itemId, async () => {
                 const fields = paths.filter(p => p !== 'pinned_files');
                 if (fields.length > 0) {
@@ -164,20 +183,6 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
         async deleteContextItem(req) {
             return change(req.projectId, req.itemId,
                 async () => removeProjectContextItem(dataDir, req.projectId, req.itemId, await store.getWorkspaces()));
-        },
-
-        async cloneContextItem(req) {
-            checkProject(req.projectId);
-            let job: Promise<unknown>;
-            try {
-                job = clones.cloneItem(req.projectId, req.itemId);
-            } catch (err) {
-                rethrow(err);
-            }
-            // A clone takes as long as the repo is big: answer once it started; the item's checkout shows the end.
-            job.catch(() => { /* the failure shows on the item */ });
-            await Promise.race([job.then(() => undefined, () => undefined), new Promise(resolve => setImmediate(resolve))]);
-            return items(req.projectId);
         },
 
         async listRemoteRepos(req) {
